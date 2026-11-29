@@ -367,8 +367,13 @@ function ResourceShapes({ features }: { features: PortalMapFeature[] }) {
     });
 }
 
-function filterSignature(filters: PortalFilters): string {
-    return JSON.stringify(filters);
+function sameViewport(first: PortalMapViewport, second: PortalMapViewport): boolean {
+    return (
+        first.zoom === second.zoom &&
+        first.width === second.width &&
+        first.height === second.height &&
+        portalBoundsKey(first) === portalBoundsKey(second)
+    );
 }
 
 export function PortalMap({
@@ -396,27 +401,30 @@ export function PortalMap({
     const skipFilterUpdate = useRef(false);
     const requestExtent = useRef(!geoFilterEnabled);
     const knownTotalLocations = useRef<number | null>(null);
-    const signature = filterSignature(filters);
-    const previousSignature = useRef(signature);
+    const filterKey = JSON.stringify({ ...filters, bounds: null });
+    const boundsKey = portalBoundsKey(filters.bounds ?? PORTAL_WORLD_BOUNDS);
+    const previousSearch = useRef({ filterKey, boundsKey });
     const handleBasemapStatusChange = useCallback((status: PortalBasemapStatus) => setBasemapStatus(status), []);
     const compatibleMaxZoom = normalizePortalMapMaxZoom(maxZoom);
     const isWideLayout = useMediaQuery(PORTAL_MAP_WIDE_LAYOUT_QUERY);
 
     useEffect(() => {
-        if (previousSignature.current === signature) return;
-        previousSignature.current = signature;
+        const sameFilters = previousSearch.current.filterKey === filterKey;
+        if (sameFilters && previousSearch.current.boundsKey === boundsKey) return;
+        previousSearch.current = { filterKey, boundsKey };
         requestExtent.current = !geoFilterEnabled;
         knownTotalLocations.current = null;
-        setExpandedCluster(null);
+        // The search can finish synchronizing a map movement after its cluster was opened.
+        setExpandedCluster((current) => (current && sameFilters && portalBoundsKey(current.viewport) === boundsKey ? current : null));
         setLocationCount(0);
         setRequest((current) => (current ? { ...current, includeExtent: !geoFilterEnabled } : current));
-    }, [geoFilterEnabled, signature]);
+    }, [boundsKey, filterKey, geoFilterEnabled]);
 
     const handleTechnicalViewport = useCallback(
         (viewport: PortalMapViewport) => {
             const includeExtent = requestExtent.current && !geoFilterEnabled;
             requestExtent.current = false;
-            setExpandedCluster(null);
+            setExpandedCluster((current) => (current && sameViewport(current.viewport, viewport) ? current : null));
             setRequest({ viewport, includeExtent });
         },
         [geoFilterEnabled],

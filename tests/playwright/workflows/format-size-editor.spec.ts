@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
+import { DataCiteFormPage } from '../helpers/page-objects/DataCiteFormPage';
 
 test('edits resource formats and sizes before landing-page setup and preserves them after saving the modal', async ({ page }) => {
     test.setTimeout(240_000);
@@ -8,9 +9,9 @@ test('edits resource formats and sizes before landing-page setup and preserves t
     await expect(page.getByTestId('main-title-input')).toBeVisible({ timeout: 60_000 });
     await page.getByTestId('main-title-input').fill(`Format and size ${Date.now()}`);
     const section = page.getByTestId('format-size-section');
-    if (!(await section.getByTestId('format-size-fields').isVisible())) {
-        await section.getByRole('button', { name: /Format & Size/ }).click();
-    }
+    const form = new DataCiteFormPage(page);
+    const trigger = section.getByRole('button', { name: /Format & Size/ });
+    await form.expandAccordion(trigger);
     await section.getByRole('button', { name: 'Add format' }).click();
     await page.getByTestId('format-select-0').click();
     await page.getByPlaceholder('Search formats or MIME types...').fill('text/csv');
@@ -34,6 +35,7 @@ test('edits resource formats and sizes before landing-page setup and preserves t
     const resourceId = saved.resource.id;
 
     await page.goto(`/editor?resourceId=${resourceId}`);
+    await form.expandAccordion(trigger);
     await expect(page.getByTestId('format-select-0')).toHaveText('CSV', { timeout: 60_000 });
     await expect(page.getByTestId('size-value-0')).toHaveValue('1.5000');
     await expect(page.getByTestId('size-unit-0')).toContainText('GiB');
@@ -46,6 +48,7 @@ test('edits resource formats and sizes before landing-page setup and preserves t
     await setupSave.click();
     await expect(modal).toHaveCount(0, { timeout: 30_000 });
     await page.goto(`/editor?resourceId=${resourceId}`);
+    await form.expandAccordion(trigger);
     await expect(page.getByTestId('format-select-0')).toHaveText('CSV', { timeout: 60_000 });
     await expect(page.getByTestId('size-value-0')).toHaveValue('1.5000');
 });
