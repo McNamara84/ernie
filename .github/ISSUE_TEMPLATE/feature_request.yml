@@ -36,7 +36,7 @@ body:
     id: stakeholder
     attributes:
       label: Stakeholder
-      description: Select the stakeholder who requested the feature, if known. Your choice appears in the issue text.
+      description: Select who requested the feature. This answer is public. For internal reporting, leave it blank so the team can set the restricted field during triage.
       multiple: false
       options:
         - All DataCurators
@@ -55,63 +55,32 @@ body:
   - type: textarea
     id: user-story
     attributes:
-      label: User Story
-      description: Describe the feature from a user's perspective.
+      label: What would you like to do, and why?
+      description: Tell us who needs the change and what is difficult for them today.
       placeholder: |
-        As a **...**, I want **...**, so that **...**.
+        When I search for rock samples in the IGSN Portal, I want to filter by material so I can find basalt samples for my research.
     validations:
       required: true
 
   - type: textarea
     id: acceptance-criteria
     attributes:
-      label: Acceptance Criteria
-      description: Define the conditions that must be met for this feature to be considered complete.
+      label: How would you know it works?
+      description: Give one example of what you would expect to see or be able to do.
       placeholder: |
-        - [ ] Given samples of different materials, when I filter by one material, then only matching samples appear.
+        When I select basalt, every sample in the results has basalt listed as its material.
     validations:
       required: true
-
-  - type: textarea
-    id: proposed-solution
-    attributes:
-      label: Proposed Solution
-      description: Describe how you envision this feature working (optional).
-    validations:
-      required: false
-
-  - type: textarea
-    id: alternatives
-    attributes:
-      label: Alternatives Considered
-      description: Have you considered any alternative approaches? (optional)
-    validations:
-      required: false
-
-  - type: checkboxes
-    id: definition-of-ready
-    attributes:
-      label: Definition of Ready
-      description: Check every item that is already true for this feature request.
-      options:
-        - label: The user role or target user (not Product Owner, not Scrum Master) is named at least in the user story.
-        - label: The user story follows the INVEST criteria (Independent, Negotiable, Valuable, Estimable, Small, Testable).
-        - label: The affected ERNIE page, route, workflow, or data type is named.
-        - label: The problem or user need is clear.
-        - label: The acceptance criteria follow the Given-When-Then format.
-        - label: Acceptance criteria are testable.
-        - label: Relevant Resource or Sample is included/linked when relevant.
-        - label: Sketches, mockups, or wireframes are attached when they could be helpful.
 
   - type: textarea
     id: additional-context
     attributes:
       label: Additional Context
-      description: Any mockups, references, or further information.
+      description: You can add a mockup, a link, an idea for a solution, or an alternative you have tried.
     validations:
       required: false
 
   - type: markdown
     attributes:
       value: |
-        **Ready for work?** This issue is created with the `DoR not met` label by default. Remove it only when the Definition of Ready is met.
+        The ERNIE team reviews your request and removes the `DoR not met` label once it meets the [Definition of Ready](https://github.com/McNamara84/ernie#feature-request-triage).
