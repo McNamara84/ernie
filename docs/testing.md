@@ -618,7 +618,7 @@ desktop projects on a software-rendered CI runner. Functional tests keep their
 normal device profiles, including Safari's pixel ratio 2. The benchmark measures
 from the real selection event through Inertia completion and two animation
 frames, then compares the rendered row IDs with the actual response.
-Run it with `--workers=1`; the WebKit CI shards already use that setting.
+Use `--workers=1` for isolated timing comparisons. The CI shards run with two workers.
 
 This benchmark disables video and trace recording at file scope to keep capture
 overhead outside the measurement. `retain-on-failure` still records passing tests before

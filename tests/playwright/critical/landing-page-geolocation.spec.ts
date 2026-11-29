@@ -60,16 +60,17 @@ async function clickPath(page: Page, path: Locator) {
             position = await path.evaluate((element) => {
                 const svgPath = element as SVGPathElement;
                 const length = svgPath.getTotalLength();
+                const offsets = [-1, 0, 1];
                 for (let distance = length * 0.1; distance < length * 0.9; distance += 2) {
                     const point = svgPath.getPointAtLength(distance);
                     const screenPoint = new DOMPoint(point.x, point.y).matrixTransform(svgPath.getScreenCTM()!);
-                    // Firefox sends mouse events at integer coordinates. Hit-test
-                    // that pixel and its neighbours, away from dashed stroke caps.
-                    const x = Math.round(screenPoint.x);
-                    const y = Math.round(screenPoint.y);
-                    const offsets = [-1, 0, 1];
-                    if (offsets.every((dx) => offsets.every((dy) => document.elementFromPoint(x + dx, y + dy) === svgPath))) {
-                        return { x, y };
+                    // At a half-pixel, rounding up can miss the middle of a thin Firefox stroke.
+                    for (const x of [Math.floor(screenPoint.x), Math.ceil(screenPoint.x)]) {
+                        for (const y of [Math.floor(screenPoint.y), Math.ceil(screenPoint.y)]) {
+                            if (offsets.every((dx) => offsets.every((dy) => document.elementFromPoint(x + dx, y + dy) === svgPath))) {
+                                return { x, y };
+                            }
+                        }
                     }
                 }
                 return null;
