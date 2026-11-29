@@ -328,6 +328,8 @@ The default HTTP timeout is 300 seconds. A cURL 28 response timeout that consume
 
 The local assessment profile builds `Dockerfile.fuji` from the pinned F-UJI 4.0.1 base image. That build installs Chromium because the upstream image starts Playwright but does not include its browser executable. The first build therefore downloads browser packages. Stage and Production receive the same derived image through the digest-pinned image publication workflow.
 
+Resource and IGSN assessments send `use_headless: true` by default. F-UJI can then render reachable landing pages that appear to rely on JavaScript. For an HTTP-only comparison, set `FUJI_USE_HEADLESS=false` in the stack environment and recreate the app and queue workers. Each run records its rendering mode. After an upgrade or configuration change, an active run with a different mode pauses at dispatch. Resuming it adopts the current settings for the remaining items.
+
 The image reads `FUJI_USERNAME` and `FUJI_PASSWORD` at startup and creates the
 Tika log directory from `TIKA_LOG_PATH` (default `/tmp/tika`). When rolling back
 to an image built before this startup change, restore its matching Compose file

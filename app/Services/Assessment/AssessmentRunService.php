@@ -117,6 +117,7 @@ final class AssessmentRunService
             && $run->metric_version === $configuration['metric_version']
             && $run->use_datacite === $configuration['use_datacite']
             && $run->use_github === $configuration['use_github']
+            && $run->use_headless === $configuration['use_headless']
             && $run->concurrency === $configuration['concurrency']
             && $run->requests_per_minute === $configuration['requests_per_minute'];
     }
@@ -553,6 +554,7 @@ final class AssessmentRunService
      *     metric_version: string|null,
      *     use_datacite: bool,
      *     use_github: bool,
+     *     use_headless: bool,
      *     concurrency: int,
      *     requests_per_minute: int
      * }
@@ -571,6 +573,7 @@ final class AssessmentRunService
             'metric_version' => is_string($metricVersion) && trim($metricVersion) !== '' ? trim($metricVersion) : null,
             'use_datacite' => (bool) config('fuji.use_datacite', true),
             'use_github' => (bool) config('fuji.use_github', false),
+            'use_headless' => (bool) config('fuji.use_headless', true),
             'concurrency' => max(1, min(8, (int) config('fuji.assessment.concurrency', 2))),
             'requests_per_minute' => max(1, (int) config('fuji.assessment.requests_per_minute', 80)),
         ];

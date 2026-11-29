@@ -86,7 +86,7 @@ class FujiAssessmentService
     /**
      * @return array{score: float, payload: array<string, mixed>, resolvedUrl: string|null, normalizedIdentifier: string|null}
      */
-    public function assessIdentifier(string $identifier): array
+    public function assessIdentifier(string $identifier, ?bool $useHeadless = null): array
     {
         if (! $this->isConfigured()) {
             throw new FujiAssessmentException(
@@ -102,7 +102,7 @@ class FujiAssessmentService
             $response = $this->baseRequest()
                 ->acceptJson()
                 ->asJson()
-                ->post($this->endpoint(), $this->buildPayload($identifier));
+                ->post($this->endpoint(), $this->buildPayload($identifier, $useHeadless));
         } catch (ConnectionException $exception) {
             $durationMs = $this->transportDurationMs($exception, $this->durationMs($started));
             $curlError = $this->curlErrorCode($exception);
@@ -190,13 +190,14 @@ class FujiAssessmentService
     /**
      * @return array<string, bool|string>
      */
-    private function buildPayload(string $identifier): array
+    private function buildPayload(string $identifier, ?bool $useHeadless): array
     {
         $payload = [
             'object_identifier' => $identifier,
             'test_debug' => (bool) Config::get('fuji.test_debug', false),
             'use_datacite' => (bool) Config::get('fuji.use_datacite', true),
             'use_github' => (bool) Config::get('fuji.use_github', false),
+            'use_headless' => $useHeadless ?? (bool) Config::get('fuji.use_headless', true),
         ];
 
         $metricVersion = Config::get('fuji.metric_version');

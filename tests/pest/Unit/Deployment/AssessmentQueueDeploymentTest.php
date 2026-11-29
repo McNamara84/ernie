@@ -39,6 +39,7 @@ it('isolates FAIR assessments in two configurable persistent workers', function 
         ->toBeArray()
         ->toContain('QUEUE_CONNECTION=database')
         ->toContain('CACHE_STORE=redis')
+        ->toContain('FUJI_USE_HEADLESS=${FUJI_USE_HEADLESS:-true}')
         ->toContain('FUJI_ASSESSMENT_QUEUE_CONNECTION=${FUJI_ASSESSMENT_QUEUE_CONNECTION:-assessment}')
         ->toContain('FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=${FUJI_ASSESSMENT_QUEUE_RETRY_AFTER:-390}')
         ->toContain('FUJI_ASSESSMENT_LEASE_SECONDS=${FUJI_ASSESSMENT_LEASE_SECONDS:-390}')

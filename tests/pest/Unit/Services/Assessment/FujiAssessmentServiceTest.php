@@ -104,7 +104,9 @@ describe('assessIdentifier', function (): void {
             ->toThrow(RuntimeException::class, 'F-UJI is not configured.');
     });
 
-    it('posts the identifier to the F-UJI evaluate endpoint and returns the complete assessment payload', function (): void {
+    it('posts the identifier and configured headless mode to F-UJI and returns the complete assessment payload', function (bool $useHeadless): void {
+        Config::set('fuji.use_headless', $useHeadless);
+
         $payload = [
             'metric_version' => '0.8',
             'summary' => [
@@ -160,14 +162,15 @@ describe('assessIdentifier', function (): void {
             ->and($result['resolvedUrl'])->toBe('https://ernie.example.test/10.5880/test.001/example-dataset')
             ->and($result['normalizedIdentifier'])->toBe('10.5880/test.001');
 
-        Http::assertSent(function ($request): bool {
+        Http::assertSent(function ($request) use ($useHeadless): bool {
             return $request->url() === 'https://fuji.test/fuji/api/v1/evaluate'
                 && $request['object_identifier'] === '10.5880/test.001'
                 && $request['use_datacite'] === true
                 && $request['use_github'] === false
+                && $request['use_headless'] === $useHeadless
                 && $request->hasHeader('Authorization', ['Basic '.base64_encode('admin:secret')]);
         });
-    });
+    })->with([true, false]);
 
     it('throws a generic availability message when the FAIR score is missing and logs the invalid payload details once', function (): void {
         Log::spy();

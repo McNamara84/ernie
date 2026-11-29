@@ -96,6 +96,10 @@
         ],
         "improvements": [
             {
+                "title": "Headless Rendering for FAIR Assessments",
+                "description": "Resource and IGSN assessments now let F-UJI render JavaScript-based landing pages by default to read dynamically generated metadata."
+            },
+            {
                 "title": "IGSN Registration Previews",
                 "description": "Test a single sample or a checkbox selection with a color-coded, copyable preview of each DataCite request. Closing the preview marks successful samples as Registered for the testing team and keeps them eligible for production registration."
             },
