@@ -313,7 +313,7 @@ cache and timeout defaults, deployment/rollback steps and focused test commands.
 
 ### Persistent FAIR assessment queue
 
-Resource and IGSN assessments use database-backed runs and one short queue job per resource. Closing the browser, restarting a worker, or deploying the application therefore does not discard the run snapshot or its progress. Opening `/assessment` again reconnects to an active run; pressing `Check` while a run is active returns that same run, and a paused run is resumed instead of replaced.
+On `/assessment`, **Check Resources** and **Check all** start or resume the same resource assessment and exclude records of type Physical Object. Manual IGSN checks are paused until an IGSN-specific FAIR metric is available. Existing IGSN runs can still be inspected or cancelled. The database stores run progress and the list of records, so reopening the page reconnects to an active run.
 
 The assessment profile starts one `assessment-queue` worker by default. Its shared Redis limiter permits at most 80 F-UJI requests per rolling 60-second window and spaces request starts by at least 750 ms. This avoids overlapping CPU-intensive F-UJI evaluations on single-CPU hosts. Increase `FUJI_ASSESSMENT_CONCURRENCY` only after measuring F-UJI latency and resource use.
 
@@ -327,6 +327,8 @@ The relevant settings are documented in `.env.docker.example`. Keep these relati
 The default HTTP timeout is 300 seconds. A cURL 28 response timeout that consumes this full window becomes a service error after one attempt instead of blocking the worker for three identical attempts. Short DNS/connect failures and retryable HTTP responses remain bounded by `FUJI_ASSESSMENT_MAX_ATTEMPTS`. The run UI reports service errors separately and can retry only those items after a run completes.
 
 The local assessment profile builds `Dockerfile.fuji` from the pinned F-UJI 4.0.1 base image. That build installs Chromium because the upstream image starts Playwright but does not include its browser executable. The first build therefore downloads browser packages. Stage and Production receive the same derived image through the digest-pinned image publication workflow.
+
+Assessment requests send `use_headless: true` by default. F-UJI can then render reachable landing pages that appear to rely on JavaScript. For an HTTP-only comparison, set `FUJI_USE_HEADLESS=false` in the stack environment and recreate the app and queue workers. Each run records its rendering mode. After an upgrade or configuration change, an active run with a different mode pauses at dispatch. Resuming a resource run adopts the current settings for the remaining items.
 
 The image reads `FUJI_USERNAME` and `FUJI_PASSWORD` at startup and creates the
 Tika log directory from `TIKA_LOG_PATH` (default `/tmp/tika`). When rolling back

@@ -104,32 +104,26 @@ class AssessmentController extends Controller
 
     public function checkAll(): JsonResponse
     {
-        $fujiUnavailableResponse = $this->fujiUnavailableResponse();
-
-        if ($fujiUnavailableResponse !== null) {
-            return $fujiUnavailableResponse;
+        $unavailable = $this->assessmentUnavailableResponse(AssessmentScope::RESOURCE);
+        if ($unavailable !== null) {
+            return $unavailable;
         }
 
-        $result = [];
+        $run = $this->assessmentRuns->startOrResume(AssessmentScope::RESOURCE, $this->authenticatedUser());
 
-        foreach (AssessmentScope::cases() as $scope) {
-            $run = $this->assessmentRuns->startOrResume($scope, $this->authenticatedUser());
-            $result["{$scope->value}JobId"] = $run->id;
-        }
-
-        return response()->json($result);
+        return response()->json(['resourceJobId' => $run->id]);
     }
 
     public function resume(string $scope, string $jobId): JsonResponse
     {
-        $fujiUnavailableResponse = $this->fujiUnavailableResponse();
-        if ($fujiUnavailableResponse !== null) {
-            return $fujiUnavailableResponse;
-        }
-
         $run = $this->findRun($scope, $jobId);
         if ($run === null) {
             return response()->json(['error' => 'Assessment run not found.'], 404);
+        }
+
+        $unavailable = $this->assessmentUnavailableResponse($run->scope);
+        if ($unavailable !== null) {
+            return $unavailable;
         }
 
         return response()->json($this->assessmentRunPresenter->present(
@@ -139,14 +133,14 @@ class AssessmentController extends Controller
 
     public function retryServiceFailures(string $scope, string $jobId): JsonResponse
     {
-        $fujiUnavailableResponse = $this->fujiUnavailableResponse();
-        if ($fujiUnavailableResponse !== null) {
-            return $fujiUnavailableResponse;
-        }
-
         $run = $this->findRun($scope, $jobId);
         if ($run === null) {
             return response()->json(['error' => 'Assessment run not found.'], 404);
+        }
+
+        $unavailable = $this->assessmentUnavailableResponse($run->scope);
+        if ($unavailable !== null) {
+            return $unavailable;
         }
 
         return response()->json($this->assessmentRunPresenter->present(
@@ -417,10 +411,9 @@ class AssessmentController extends Controller
 
     private function startScopeJob(AssessmentScope $scope): JsonResponse
     {
-        $fujiUnavailableResponse = $this->fujiUnavailableResponse();
-
-        if ($fujiUnavailableResponse !== null) {
-            return $fujiUnavailableResponse;
+        $unavailable = $this->assessmentUnavailableResponse($scope);
+        if ($unavailable !== null) {
+            return $unavailable;
         }
 
         $run = $this->assessmentRuns->startOrResume($scope, $this->authenticatedUser());
@@ -457,8 +450,12 @@ class AssessmentController extends Controller
         return $user;
     }
 
-    private function fujiUnavailableResponse(): ?JsonResponse
+    private function assessmentUnavailableResponse(AssessmentScope $scope): ?JsonResponse
     {
+        if ($scope === AssessmentScope::IGSN) {
+            return response()->json(['error' => 'IGSN assessments are disabled until an IGSN-specific FAIR metric is available.'], 409);
+        }
+
         $fujiHealth = $this->fujiService->healthStatus();
 
         if ($fujiHealth['healthy']) {

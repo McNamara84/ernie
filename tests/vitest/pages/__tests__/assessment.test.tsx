@@ -552,30 +552,22 @@ describe('Assessment page', () => {
         expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
     });
 
-    it('starts an IGSN assessment and reloads the page after the polling job completes', async () => {
-        mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '22222222-2222-4222-8222-222222222222' } });
-        mockAxiosGet.mockResolvedValueOnce({
-            data: {
-                status: 'completed',
-                progress: 'IGSNs assessment completed.',
-                assessedResources: 2,
-            },
-        });
+    it('explains the disabled IGSN check and does not prompt users to start it', () => {
+        render(
+            <AssessmentPage
+                {...makeProps({
+                    igsnsNeedingAttention: [],
+                    igsnAssessmentSummary: { total: 2, assessed: 0, failed: 0, serviceErrors: 0, skipped: 0, unassessed: 2 },
+                })}
+            />,
+        );
 
-        render(<AssessmentPage {...makeProps()} />);
-
-        act(() => {
-            fireEvent.click(screen.getByRole('button', { name: 'Check IGSNs' }));
-        });
-
-        expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check-igsns');
-
-        await act(async () => {
-            await vi.runAllTimersAsync();
-        });
-
-        expect(mockAxiosGet).toHaveBeenCalledWith('/assessment/check/igsn/22222222-2222-4222-8222-222222222222/status');
-        expect(mockToast.success).toHaveBeenCalledWith('IGSNs assessment completed.');
+        const button = screen.getByRole('button', { name: 'Check IGSNs' });
+        expect(button).toBeDisabled();
+        expect(button).toHaveAccessibleDescription('Manual IGSN checks are paused until an IGSN-specific FAIR metric is available.');
+        expect(screen.getByText('No IGSN assessment results are available yet.')).toBeVisible();
+        fireEvent.click(button);
+        expect(mockAxiosPost).not.toHaveBeenCalled();
     });
 
     it('keeps polling while the assessment is still running and uses LoadingButton state', async () => {
@@ -619,22 +611,20 @@ describe('Assessment page', () => {
         expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
     });
 
-    it('uses scope-aware status fallbacks when polling responses omit progress', async () => {
-        mockAxiosPost.mockResolvedValueOnce({
-            data: {
-                jobId: '22222222-2222-4222-8222-222222222222',
-                status: 'queued',
-            },
-        });
+    it('keeps polling an existing IGSN run independently of the resource controls', async () => {
         mockAxiosGet
             .mockResolvedValueOnce({ data: { status: 'running' } })
             .mockResolvedValueOnce({ data: { status: 'completed', assessedResources: 2 } });
 
-        render(<AssessmentPage {...makeProps()} />);
-
-        act(() => {
-            fireEvent.click(screen.getByRole('button', { name: 'Check IGSNs' }));
-        });
+        render(
+            <AssessmentPage
+                {...makeProps({
+                    igsnAssessmentRun: { jobId: '22222222-2222-4222-8222-222222222222', scope: 'igsn', status: 'queued', progress: 'IGSNs queued.' },
+                })}
+            />,
+        );
+        expect(screen.getByRole('button', { name: 'Check all' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Check IGSNs' })).toBeDisabled();
 
         await act(async () => {
             await vi.advanceTimersByTimeAsync(3000);
@@ -649,6 +639,7 @@ describe('Assessment page', () => {
 
         expect(screen.getByText('IGSNs assessment completed.')).toBeInTheDocument();
         expect(mockToast.success).toHaveBeenCalledWith('IGSNs assessment completed.');
+        expect(mockAxiosPost).not.toHaveBeenCalled();
     });
 
     it('uses a scope-aware paused fallback when a terminal polling response omits progress', async () => {
@@ -800,7 +791,7 @@ describe('Assessment page', () => {
     it.each([
         ['resource', 'Resources'],
         ['igsn', 'IGSNs'],
-    ] as const)('disables the %s check or resume action while cancellation is in flight', (scope, label) => {
+    ] as const)('only blocks resource checks when cancelling a resource run (%s)', (scope, label) => {
         mockAxiosDelete.mockReturnValueOnce(new Promise(() => undefined));
         const run: AssessmentJobStatus = {
             jobId: '11111111-1111-4111-8111-111111111111',
@@ -812,10 +803,10 @@ describe('Assessment page', () => {
 
         render(<AssessmentPage {...makeProps(runProps)} />);
 
-        const resumeButton = screen.getByRole('button', { name: `Resume ${label}` });
+        const checkButton = screen.getByRole('button', { name: scope === 'resource' ? 'Resume Resources' : 'Check IGSNs' });
         const cancelButton = screen.getByRole('button', { name: `Cancel ${label}` });
         const checkAllButton = screen.getByRole('button', { name: 'Check all' });
-        expect(resumeButton).toBeEnabled();
+        expect(checkButton).toHaveProperty('disabled', scope === 'igsn');
         expect(checkAllButton).toBeEnabled();
 
         act(() => {
@@ -823,10 +814,10 @@ describe('Assessment page', () => {
         });
 
         expect(cancelButton).toBeDisabled();
-        expect(resumeButton).toBeDisabled();
-        expect(checkAllButton).toBeDisabled();
+        expect(checkButton).toBeDisabled();
+        expect(checkAllButton).toHaveProperty('disabled', scope === 'resource');
 
-        fireEvent.click(resumeButton);
+        fireEvent.click(checkButton);
         expect(mockAxiosPost).not.toHaveBeenCalled();
     });
 
@@ -895,9 +886,7 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Retry service errors' }));
         });
 
-        expect(mockAxiosPost).toHaveBeenCalledWith(
-            '/assessment/check/resource/11111111-1111-4111-8111-111111111111/retry-service-failures',
-        );
+        expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/retry-service-failures');
         expect(mockToast.success).toHaveBeenCalledWith('Resources service errors queued for retry.');
     });
 
@@ -1055,11 +1044,10 @@ describe('Assessment page', () => {
         expect(mockToast.error).toHaveBeenCalledWith('The FAIR assessment service is currently unavailable. Please try again shortly.');
     });
 
-    it('starts all assessments, warns for partial errors, and polls the started scope', async () => {
+    it('starts and polls only the resource run when Check all is clicked', async () => {
         mockAxiosPost.mockResolvedValueOnce({
             data: {
                 resourceJobId: '11111111-1111-4111-8111-111111111111',
-                igsnError: 'IGSN assessment is already running.',
             },
         });
         mockAxiosGet.mockResolvedValueOnce({
@@ -1070,24 +1058,40 @@ describe('Assessment page', () => {
             },
         });
 
-        render(<AssessmentPage {...makeProps()} />);
+        render(
+            <AssessmentPage
+                {...makeProps({
+                    igsnAssessmentRun: {
+                        jobId: '22222222-2222-4222-8222-222222222222',
+                        scope: 'igsn',
+                        status: 'completed',
+                        progress: 'Previous IGSN run completed.',
+                        serviceErrorResources: 2,
+                    },
+                })}
+            />,
+        );
 
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check all' }));
         });
 
         expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check-all');
+        expect(mockAxiosPost).toHaveBeenCalledTimes(1);
+        expect(screen.getByText('Previous IGSN run completed.')).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Retry service errors' })).not.toBeInTheDocument();
 
         await act(async () => {
             await vi.runAllTimersAsync();
         });
 
-        expect(mockToast.warning).toHaveBeenCalledWith('IGSN assessment is already running.');
+        expect(mockAxiosGet).toHaveBeenCalledExactlyOnceWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
+        expect(mockToast.warning).not.toHaveBeenCalled();
         expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
     });
 
     it.each([
-        [409, { error: 'All assessment jobs are already running.' }, 'warning', 'All assessment jobs are already running.'],
+        [409, {}, 'warning', 'Resources assessment is already running.'],
         [503, { error: 'F-UJI is not configured.' }, 'error', 'FAIR assessment service is not configured.'],
     ])('handles check-all start error status %i', async (status, data, toastMethod, expectedMessage) => {
         mockAxiosPost.mockRejectedValueOnce(createAxiosError(status, data));
@@ -1110,7 +1114,7 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check all' }));
         });
 
-        expect(mockToast.error).toHaveBeenCalledWith('Failed to start the assessment jobs.');
+        expect(mockToast.error).toHaveBeenCalledWith('Failed to start Resources assessment.');
     });
 
     it('uses the standardized unavailable message when a check-all 503 has no error payload', async () => {
@@ -1135,14 +1139,14 @@ describe('Assessment page', () => {
         expect(document.body).not.toHaveTextContent('F-UJI');
     });
 
-    it('keeps all check buttons enabled and shows a provider-neutral health message when the service is unhealthy', () => {
+    it('keeps resource checks enabled and shows a provider-neutral health message when the service is unhealthy', () => {
         render(
             <AssessmentPage {...makeProps({ fujiHealthy: false, fujiStatusMessage: 'F-UJI is currently unavailable. Please try again shortly.' })} />,
         );
 
         expect(screen.getByRole('button', { name: 'Check all' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Check Resources' })).toBeEnabled();
-        expect(screen.getByRole('button', { name: 'Check IGSNs' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Check IGSNs' })).toBeDisabled();
         expect(screen.getByText('FAIR assessment service is currently unavailable. Please try again shortly.')).toBeInTheDocument();
         expect(document.body).not.toHaveTextContent('F-UJI');
     });

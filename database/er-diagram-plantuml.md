@@ -868,6 +868,7 @@ entity "assessment_runs" as assessment_runs {
     metric_version : VARCHAR(100) <<nullable>>
     * use_datacite : BOOLEAN
     * use_github : BOOLEAN
+    * use_headless : BOOLEAN = false
     * concurrency : TINYINT UNSIGNED = 2
     * requests_per_minute : SMALLINT UNSIGNED = 80
     * snapshot_max_resource_id : BIGINT UNSIGNED = 0

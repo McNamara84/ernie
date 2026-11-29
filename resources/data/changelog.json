@@ -96,6 +96,16 @@
         ],
         "improvements": [
             {
+                "title": "Headless Rendering for FAIR Assessments",
+                "description": "FAIR assessments now let F-UJI render JavaScript-based landing pages by default to read dynamically generated metadata.",
+                "references": [{ "type": "pull_request", "number": 1596, "url": "https://github.com/McNamara84/ernie/pull/1596" }]
+            },
+            {
+                "title": "Resource Checks Exclude Physical Samples",
+                "description": "Check all now skips resources with the Physical Object type. Manual IGSN checks are paused until an IGSN-specific FAIR metric is available.",
+                "references": [{ "type": "pull_request", "number": 1596, "url": "https://github.com/McNamara84/ernie/pull/1596" }]
+            },
+            {
                 "title": "IGSN Registration Previews",
                 "description": "Test a single sample or a checkbox selection with a color-coded, copyable preview of each DataCite request. Closing the preview marks successful samples as Registered for the testing team and keeps them eligible for production registration."
             },

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import { FairImprovementIndicator } from '@/components/assessment/fair-improvement-indicator';
 import { ResourceImpactFilters } from '@/components/resource-impact-filters';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { LoadingButton } from '@/components/ui/loading-button';
@@ -57,11 +58,6 @@ const RELOAD_KEYS = [
     'resourceAssessmentRun',
     'igsnAssessmentRun',
 ] as const;
-
-const ENDPOINTS: Record<AssessmentScope, string> = {
-    resource: '/assessment/check-resources',
-    igsn: '/assessment/check-igsns',
-};
 
 const ASSESSMENT_SERVICE_UNAVAILABLE_MESSAGE = 'The FAIR assessment service is currently unavailable. Please try again shortly.';
 
@@ -275,9 +271,12 @@ function emptyStateMessage(summary: AssessmentSummary, scope: AssessmentScope, c
     }
 
     if (summary.assessed === 0 && summary.failed === 0 && summary.serviceErrors === 0 && summary.skipped === 0) {
+        if (scope === 'igsn') {
+            return 'No IGSN assessment results are available yet.';
+        }
         return canRunAssessments
-            ? `No assessment results available yet. Run Check ${scopeLabel(scope)} to populate this list.`
-            : `No assessment results are available yet. Ask an Admin or Group Leader to run Check ${scopeLabel(scope)}.`;
+            ? 'No assessment results available yet. Run Check Resources to populate this list.'
+            : 'No assessment results are available yet. Ask an Admin or Group Leader to run Check Resources.';
     }
 
     if (summary.assessed === 0) {
@@ -512,22 +511,20 @@ export default function Assessment({
 
     startPollingRef.current = startPolling;
 
-    async function handleCheck(scope: AssessmentScope) {
-        patchState(scope, { isChecking: true, progress: `${scopeLabel(scope)} assessment is waiting to start.` });
-        stopPolling(scope);
+    async function handleCheckResources(endpoint: string) {
+        patchState('resource', { isChecking: true, progress: assessmentProgressFallback('resource', 'queued') });
+        stopPolling('resource');
 
         try {
-            const currentState = states[scope];
-            const endpoint =
-                currentState.status === 'paused' && currentState.jobId ? `/assessment/check/${scope}/${currentState.jobId}/resume` : ENDPOINTS[scope];
-            const { data } = await axios.post<AssessmentJobStatus & { jobId: string }>(endpoint);
-            patchState(scope, stateFromStatus(data, data.jobId, scope));
-            startPolling(scope, data.jobId);
+            const { data } = await axios.post<(AssessmentJobStatus & { jobId: string }) | { resourceJobId: string }>(endpoint);
+            const run = 'resourceJobId' in data ? { jobId: data.resourceJobId } : data;
+            patchState('resource', stateFromStatus(run, run.jobId, 'resource'));
+            startPolling('resource', run.jobId);
         } catch (error) {
-            patchState(scope, { isChecking: false, progress: '' });
+            patchState('resource', { isChecking: false, progress: '' });
 
             if (axios.isAxiosError(error) && error.response?.status === 409) {
-                toast.warning(error.response.data?.error ?? `${scopeLabel(scope)} assessment is already running.`);
+                toast.warning(error.response.data?.error ?? 'Resources assessment is already running.');
 
                 return;
             }
@@ -538,7 +535,7 @@ export default function Assessment({
                 return;
             }
 
-            toast.error(`Failed to start ${scopeLabel(scope)} assessment.`);
+            toast.error('Failed to start Resources assessment.');
         }
     }
 
@@ -582,53 +579,6 @@ export default function Assessment({
         }
     }
 
-    async function handleCheckAll() {
-        for (const scope of ['resource', 'igsn'] as AssessmentScope[]) {
-            patchState(scope, { isChecking: true, progress: `${scopeLabel(scope)} assessment is waiting to start.` });
-            stopPolling(scope);
-        }
-
-        try {
-            const { data } = await axios.post<Record<string, string>>('/assessment/check-all');
-
-            for (const scope of ['resource', 'igsn'] as AssessmentScope[]) {
-                const jobId = data[`${scope}JobId`];
-                const error = data[`${scope}Error`];
-
-                if (jobId) {
-                    patchState(scope, { jobId });
-                    startPolling(scope, jobId);
-
-                    continue;
-                }
-
-                patchState(scope, { isChecking: false, progress: '' });
-
-                if (error) {
-                    toast.warning(userFacingAssessmentMessage(error));
-                }
-            }
-        } catch (error) {
-            for (const scope of ['resource', 'igsn'] as AssessmentScope[]) {
-                patchState(scope, { isChecking: false, progress: '' });
-            }
-
-            if (axios.isAxiosError(error) && error.response?.status === 409) {
-                toast.warning(error.response.data?.error ?? 'All assessment jobs are already running.');
-
-                return;
-            }
-
-            if (axios.isAxiosError(error) && error.response?.status === 503) {
-                toast.error(getAssessmentErrorMessage(error, ASSESSMENT_SERVICE_UNAVAILABLE_MESSAGE));
-
-                return;
-            }
-
-            toast.error('Failed to start the assessment jobs.');
-        }
-    }
-
     function assessmentQuery(nextFilters: ResourceImpactFilterState, includeExternal: boolean, includeDraftReview: boolean) {
         return {
             ...(nextFilters.doi !== null ? { doi: nextFilters.doi } : {}),
@@ -665,8 +615,10 @@ export default function Assessment({
         });
     }
 
-    const isAnyChecking = states.resource.isChecking || states.igsn.isChecking;
-    const isAnyCancelling = states.resource.isCancelling || states.igsn.isCancelling;
+    const resourceCheckEndpoint =
+        states.resource.status === 'paused' && states.resource.jobId
+            ? `/assessment/check/resource/${states.resource.jobId}/resume`
+            : '/assessment/check-resources';
     const hasActiveFilters = filters.doi !== null || filters.datacenter_id !== null;
     const fujiAvailabilityMessage = !fujiConfigured
         ? 'The FAIR assessment service is not configured for this environment.'
@@ -691,12 +643,16 @@ export default function Assessment({
                 <div className="flex items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl font-bold tracking-tight">Assessment</h1>
-                        <p className="text-sm text-muted-foreground">FAIR assessment dashboard for resources and IGSNs.</p>
+                        <p className="text-sm text-muted-foreground">Check all skips records with the Physical Object resource type (IGSNs).</p>
                     </div>
 
                     {canRunAssessments && (
-                        <LoadingButton onClick={handleCheckAll} disabled={!fujiConfiguredForActions || isAnyCancelling} loading={isAnyChecking}>
-                            {isAnyChecking ? (
+                        <LoadingButton
+                            onClick={() => handleCheckResources('/assessment/check-all')}
+                            disabled={!fujiConfiguredForActions || states.resource.isCancelling}
+                            loading={states.resource.isChecking}
+                        >
+                            {states.resource.isChecking ? (
                                 'Checking...'
                             ) : (
                                 <>
@@ -766,17 +722,21 @@ export default function Assessment({
                                     {state.isCancelling ? 'Cancelling...' : `Cancel ${scopeLabel(scope)}`}
                                 </LoadingButton>
                             )}
-                            {canRunAssessments && state.jobId && state.status === 'completed' && (state.serviceErrorResources ?? 0) > 0 && (
-                                <LoadingButton
-                                    variant="outline"
-                                    size="sm"
-                                    loading={state.isChecking}
-                                    disabled={state.isChecking || !fujiConfiguredForActions}
-                                    onClick={() => handleRetryServiceErrors(scope)}
-                                >
-                                    {state.isChecking ? 'Retrying...' : 'Retry service errors'}
-                                </LoadingButton>
-                            )}
+                            {canRunAssessments &&
+                                scope === 'resource' &&
+                                state.jobId &&
+                                state.status === 'completed' &&
+                                (state.serviceErrorResources ?? 0) > 0 && (
+                                    <LoadingButton
+                                        variant="outline"
+                                        size="sm"
+                                        loading={state.isChecking}
+                                        disabled={state.isChecking || !fujiConfiguredForActions}
+                                        onClick={() => handleRetryServiceErrors(scope)}
+                                    >
+                                        {state.isChecking ? 'Retrying...' : 'Retry service errors'}
+                                    </LoadingButton>
+                                )}
                         </div>
                     );
                 })}
@@ -814,7 +774,7 @@ export default function Assessment({
                                 <LoadingButton
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => handleCheck('resource')}
+                                    onClick={() => handleCheckResources(resourceCheckEndpoint)}
                                     disabled={!fujiConfiguredForActions || states.resource.isCancelling}
                                     loading={states.resource.isChecking}
                                 >
@@ -844,17 +804,14 @@ export default function Assessment({
                             <div className="space-y-1.5">
                                 <CardTitle>IGSNs needing your attention</CardTitle>
                                 <CardDescription>{summaryText(igsnAssessmentSummary)}</CardDescription>
+                                <p id="igsn-assessment-unavailable" className="text-sm text-muted-foreground">
+                                    Manual IGSN checks are paused until an IGSN-specific FAIR metric is available.
+                                </p>
                             </div>
                             {canRunAssessments && (
-                                <LoadingButton
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => handleCheck('igsn')}
-                                    disabled={!fujiConfiguredForActions || states.igsn.isCancelling}
-                                    loading={states.igsn.isChecking}
-                                >
-                                    {states.igsn.isChecking ? 'Checking...' : states.igsn.status === 'paused' ? 'Resume IGSNs' : 'Check IGSNs'}
-                                </LoadingButton>
+                                <Button variant="outline" size="sm" disabled aria-describedby="igsn-assessment-unavailable">
+                                    Check IGSNs
+                                </Button>
                             )}
                         </CardHeader>
                         <CardContent>

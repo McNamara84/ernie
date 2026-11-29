@@ -799,6 +799,7 @@ erDiagram
         varchar metric_version "100, nullable"
         boolean use_datacite
         boolean use_github
+        boolean use_headless "default false"
         tinyint concurrency "unsigned, default 2"
         smallint requests_per_minute "unsigned, default 80"
         bigint snapshot_max_resource_id "unsigned, default 0"
