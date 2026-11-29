@@ -27,9 +27,18 @@ const mapMock = vi.hoisted(() => ({
 
 const renderPopupHtmlMock = vi.hoisted(() => vi.fn(() => '<p>popup</p>'));
 
-vi.mock('leaflet.markercluster/dist/MarkerCluster.css', () => ({}));
 vi.mock('leaflet.markercluster/dist/MarkerCluster.Default.css', () => ({}));
-vi.mock('leaflet.markercluster', () => ({}));
+vi.mock('leaflet.markercluster', () => ({
+    MarkerClusterGroup: class {
+        addLayer = vi.fn();
+        getVisibleParent = vi.fn(() => (leafletState.visibleParentMode === 'cluster' ? this : null));
+        spiderfy = vi.fn();
+
+        constructor() {
+            leafletState.groups.push(this);
+        }
+    },
+}));
 vi.mock('react-leaflet', () => ({ useMap: () => mapMock }));
 vi.mock('@/components/portal/PortalMapCluster', () => ({ portalMapPopupResource: (feature: PortalMapResourceFeature) => feature.resource }));
 vi.mock('@/lib/portal-map-config', () => ({
@@ -39,16 +48,6 @@ vi.mock('@/lib/portal-map-config', () => ({
 }));
 vi.mock('leaflet', () => ({
     default: {
-        markerClusterGroup: vi.fn(() => {
-            const group = {
-                addLayer: vi.fn(),
-                getVisibleParent: vi.fn(() => (leafletState.visibleParentMode === 'cluster' ? group : null)),
-                spiderfy: vi.fn(),
-            };
-            leafletState.groups.push(group);
-
-            return group;
-        }),
         marker: vi.fn((position: [number, number]) => {
             const marker = { position, bindPopup: vi.fn(), openPopup: vi.fn() };
             leafletState.markers.push(marker);

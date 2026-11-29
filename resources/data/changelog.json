@@ -130,6 +130,16 @@
         ],
         "fixes": [
             {
+                "title": "F-UJI Startup and Health Checks",
+                "description": "With FAIR assessments disabled, the F-UJI container answers health checks even when credentials are missing. Enabling assessments requires a non-blank username and password.",
+                "references": [{ "type": "pull_request", "number": 1595, "url": "https://github.com/McNamara84/ernie/pull/1595" }]
+            },
+            {
+                "title": "Concurrent Landing Page Creation",
+                "description": "Curators can now create a resource's first landing page while another curator creates one for a different resource.",
+                "references": [{ "type": "pull_request", "number": 1595, "url": "https://github.com/McNamara84/ernie/pull/1595" }]
+            },
+            {
                 "title": "RDF/XML Compatibility for DCAT-AP Downloads",
                 "description": "Standalone DCAT-AP and EPOS-DCAT-AP downloads link to their schema with an xml-model processing instruction so strict RDF/XML parsers can read them. OAI-PMH records keep the xsi:schemaLocation attribute on the embedded rdf:RDF element.",
                 "references": [{ "type": "pull_request", "number": 1593, "url": "https://github.com/McNamara84/ernie/pull/1593" }]

@@ -1,12 +1,14 @@
 import { expect } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
+import { prepareHtmlInterception } from '../helpers/navigation';
 
 for (const width of [390, 768, 1024, 1440]) {
     for (const type of ['resource', 'igsn'] as const) {
         test(`${type} template editor keeps module controls inside their rows at ${width}px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 1000 });
             // Render a custom copy through the real page without saving a template.
+            await prepareHtmlInterception(page);
             let injected = false;
             await page.route('**/landing-pages', async (route) => {
                 if (route.request().resourceType() !== 'document') return route.continue();

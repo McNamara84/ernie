@@ -570,6 +570,7 @@ for (const portal of [
 
     test(`${portal.path} cluster navigation stays monotone and exposes colocated records`, async ({ page }) => {
         const requestedZooms: number[] = [];
+        const synchronizedZooms = new Set<number>();
         const delayedResponseControl: { release?: () => void } = {};
         let delayedResponseReleased = false;
 
@@ -615,6 +616,9 @@ for (const portal of [
 
             const zoom = Number(url.searchParams.get('zoom'));
             requestedZooms.push(zoom);
+            if (['north', 'south', 'east', 'west'].every((side) => url.searchParams.get(side) === url.searchParams.get(`viewport[${side}]`))) {
+                synchronizedZooms.add(zoom);
+            }
             if (zoom === 8 && !delayedResponseReleased) {
                 await new Promise<void>((resolve) => {
                     delayedResponseControl.release = resolve;
@@ -692,6 +696,10 @@ for (const portal of [
         let currentZoom = 8;
         for (let click = 0; currentZoom < 18 && click < 8; click++) {
             const previousZoom = currentZoom;
+            // Applying the new search bounds replaces the intermediate markers once more.
+            await expect.poll(() => synchronizedZooms.has(previousZoom)).toBe(true);
+            await expect(map.locator('..')).toHaveAttribute('aria-busy', 'false');
+            await expect(cluster()).toHaveClass(/leaflet-interactive/);
             await cluster().click();
             await expect.poll(() => requestedZooms.at(-1)).toBeGreaterThan(previousZoom);
             currentZoom = requestedZooms.at(-1)!;

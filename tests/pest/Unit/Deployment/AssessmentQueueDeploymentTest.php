@@ -80,13 +80,14 @@ it('does not let the general worker bypass assessment concurrency and rate limit
     'production' => 'docker-compose.prod.yml',
 ]);
 
-it('forwards assessment enablement and queue settings to every app container', function (string $composeFile): void {
-    $compose = assessmentCompose($composeFile);
-    $environment = $compose['services']['app']['environment'] ?? [];
-    $schedulerEnvironment = $compose['services']['scheduler']['environment'] ?? [];
+it('forwards the assessment switch to F-UJI and the assessment settings to the app and scheduler', function (string $composeFile): void {
+    $services = assessmentCompose($composeFile)['services'];
 
-    expect($environment)
+    expect($services['fuji']['environment'])->toContain('FUJI_ENABLED=${FUJI_ENABLED:-false}');
+
+    expect($services['app']['environment'])
         ->toBeArray()
+        ->toContain('FUJI_ENABLED=${FUJI_ENABLED:-false}')
         ->toContain('FUJI_ASSESSMENT_QUEUE_CONNECTION=${FUJI_ASSESSMENT_QUEUE_CONNECTION:-assessment}')
         ->toContain('FUJI_ASSESSMENT_QUEUE=${FUJI_ASSESSMENT_QUEUE:-assessments}')
         ->toContain('FUJI_ASSESSMENT_CONCURRENCY=${FUJI_ASSESSMENT_CONCURRENCY:-1}')
@@ -94,7 +95,7 @@ it('forwards assessment enablement and queue settings to every app container', f
         ->toContain('FUJI_ASSESSMENT_WINDOW_SECONDS=${FUJI_ASSESSMENT_WINDOW_SECONDS:-60}')
         ->toContain('FUJI_ASSESSMENT_MINIMUM_INTERVAL_MS=${FUJI_ASSESSMENT_MINIMUM_INTERVAL_MS:-750}');
 
-    expect($schedulerEnvironment)
+    expect($services['scheduler']['environment'])
         ->toBeArray()
         ->toContain('FUJI_ENABLED=${FUJI_ENABLED:-false}')
         ->toContain('FUJI_ASSESSMENT_QUEUE_CONNECTION=${FUJI_ASSESSMENT_QUEUE_CONNECTION:-assessment}')

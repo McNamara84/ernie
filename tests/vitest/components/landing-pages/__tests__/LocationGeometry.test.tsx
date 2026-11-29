@@ -299,7 +299,6 @@ describe('coverage descriptions with real Leaflet layers', () => {
         // Public map instances are available through the resize listener's context.
         const registration = on.mock.calls.findIndex(([event]) => String(event) === 'resize');
         const map = on.mock.contexts[registration] as L.Map;
-        const listener = on.mock.calls[registration][1];
         act(() => {
             map.fire('resize', { newSize: L.point(200, 200), oldSize: L.point(400, 400) });
         });
@@ -313,7 +312,7 @@ describe('coverage descriptions with real Leaflet layers', () => {
         expect(boundPopup.options.maxWidth).toBe(60);
         expect(boundPopup.options.maxHeight).toBe(60);
         unmount();
-        expect(off).toHaveBeenCalledWith('resize', listener);
+        expect(off.mock.calls).toContainEqual(on.mock.calls[registration]);
     });
 });
 

@@ -328,7 +328,12 @@ The default HTTP timeout is 300 seconds. A cURL 28 response timeout that consume
 
 The local assessment profile builds `Dockerfile.fuji` from the pinned F-UJI 4.0.1 base image. That build installs Chromium because the upstream image starts Playwright but does not include its browser executable. The first build therefore downloads browser packages. Stage and Production receive the same derived image through the digest-pinned image publication workflow.
 
-The derived image refreshes Debian packages, applies the compatible Python updates
+The image reads `FUJI_USERNAME` and `FUJI_PASSWORD` at startup and creates the
+Tika log directory from `TIKA_LOG_PATH` (default `/tmp/tika`). When rolling back
+to an image built before this startup change, restore its matching Compose file
+so it supplies the credentials.
+
+The derived image refreshes Debian packages, applies six Python updates
 in `docker/fuji/requirements.txt`, and checks Python dependency consistency
 before removing the build-only `pip` installer and `ensurepip` bootstrap archive.
 This removes the old libraries bundled inside pip; updating F-UJI's installed
@@ -342,8 +347,7 @@ the application and Nginx images before Stage publication.
 F-UJI 4.0.1 restricts Pandas, Levenshtein, Tika, Uvicorn, and python-dateutil to
 specific release lines. Their newer incompatible releases require an upstream
 compatibility update. The image build keeps these constraints and fails if the
-installed Python packages become inconsistent. Playwright 1.65.2 no longer
-requires Pyee, allowing the inherited package to update to its current release.
+installed Python packages become inconsistent.
 The image also installs `libatomic1`, which Playwright's bundled Node runtime
 needs before it can install Chromium.
 
@@ -1039,7 +1043,7 @@ That is expected unless the matching profile was started:
 - `npm run docker:dev:assessment`
 - `npm run docker:dev:parity`
 
-For F-UJI specifically, the app still treats the integration as disabled until `FUJI_ENABLED=true` is set in `.env.docker` and the stack is restarted.
+With either profile and the default `FUJI_ENABLED=false`, F-UJI serves only its health check at `GET /fuji/api/v1/ui/`. To run assessments, set `FUJI_ENABLED=true` in `.env.docker`, configure a non-blank username and password, and rerun the profile command so Compose picks up the changes.
 
 ### The first startup is slow
 
