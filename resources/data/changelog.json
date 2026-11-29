@@ -130,6 +130,11 @@
         ],
         "fixes": [
             {
+                "title": "F-UJI Startup Credential Check",
+                "description": "The F-UJI assessment service stops at startup if its username or password is missing or blank.",
+                "references": [{ "type": "pull_request", "number": 1595, "url": "https://github.com/McNamara84/ernie/pull/1595" }]
+            },
+            {
                 "title": "Concurrent Landing Page Creation",
                 "description": "Curators can now create a resource's first landing page while another curator creates one for a different resource.",
                 "references": [{ "type": "pull_request", "number": 1595, "url": "https://github.com/McNamara84/ernie/pull/1595" }]

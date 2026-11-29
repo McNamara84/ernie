@@ -4,13 +4,40 @@ import importlib
 import importlib.util
 import os
 import ssl
+import subprocess
+import sys
 import tempfile
+from pathlib import Path
 
 import certifi
 import extruct
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 from uritools import urisplit, uriunsplit
+
+
+def users_file_contents() -> bytes | None:
+    path = Path("/usr/src/app/fuji_server/config/users.py")
+    return path.read_bytes() if path.exists() else None
+
+
+original_users = users_file_contents()
+for name in ("FUJI_USERNAME", "FUJI_PASSWORD"):
+    for invalid in (None, "", " \t"):
+        env = {**os.environ, "FUJI_USERNAME": "test-user", "FUJI_PASSWORD": "test-password"}
+        if invalid is None:
+            del env[name]
+        else:
+            env[name] = invalid
+        result = subprocess.run(
+            [sys.executable, "/usr/local/bin/start-fuji.py"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode != 1 or name not in result.stderr or users_file_contents() != original_users:
+            raise RuntimeError(f"F-UJI must reject a missing or blank {name} before writing users.py")
 
 # GHSA-6q48-6c7w-9gw2: the compromised CA must no longer be trusted by F-UJI.
 certificate_store = ssl.create_default_context(cafile=certifi.where())
@@ -64,4 +91,4 @@ with tempfile.TemporaryDirectory(prefix="fuji-runtime-") as log_directory:
             if page.title() != "F-UJI runtime check":
                 raise RuntimeError("Chromium could not render the runtime check page")
 
-print("F-UJI metadata extraction, dependencies and Chromium work without pip or ensurepip.")
+print("F-UJI rejects blank credentials. Metadata extraction, dependencies and Chromium work without pip or ensurepip.")
