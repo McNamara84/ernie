@@ -312,6 +312,17 @@ For the full local testing strategy, focused commands, and MySQL-sensitive test 
 3. Run the relevant quality checks before opening a pull request.
 4. Open a pull request with a clear description of the change.
 
+### Feature request triage
+
+New feature requests start with the `DoR not met` label. During refinement, the ERNIE team reviews the request with the reporter as needed.
+
+- Identify who will use the feature, what they need, and which ERNIE page, workflow, or data type it affects.
+- Check the story against the INVEST criteria (independent, negotiable, valuable, estimable, small, and testable).
+- Use the reporter's example to write testable acceptance criteria in Given–When–Then form.
+- Link a relevant Resource or Sample and include a sketch or mockup when it helps explain the change.
+
+The team removes `DoR not met` when the request meets these criteria.
+
 ## License
 
 This project is licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
