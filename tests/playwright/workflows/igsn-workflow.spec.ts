@@ -109,18 +109,31 @@ function isolatedCsv(original: { filename: string; igsn: string }, suffix: strin
     };
 }
 
+async function findImportedSample(page: Page, sample: CsvFixture, expectedSamples = 1): Promise<Locator> {
+    // Both samples from a batch share this suffix, even when other workers import at the same time.
+    await page.getByRole('searchbox', { name: 'Search IGSNs by IGSN or title' }).fill(sample.suffix);
+    await expect(page).toHaveURL((url) => url.searchParams.get('search') === sample.suffix);
+    const rows = page.getByRole('table').locator('tbody tr');
+    await expect(rows).toHaveCount(expectedSamples);
+    const row = rows.filter({ has: page.getByRole('cell', { name: sample.igsn, exact: true }) });
+    await expect(row).toBeVisible();
+    return row;
+}
+
 async function prepareRegistrationSample(page: Page, sample: CsvFixture, expectedSamples = 1): Promise<Locator> {
     await page.goto('/dashboard');
     await page.getByTestId('unified-file-input').setInputFiles(sample.file);
     await openIgsnListAfterDashboardUpload(page);
-    // Both samples from a batch share this suffix, even when other workers import at the same time.
-    await page.getByRole('searchbox', { name: 'Search IGSNs by IGSN or title' }).fill(sample.suffix);
-    await expect(page).toHaveURL((url) => url.searchParams.get('search') === sample.suffix);
-    await expect(page.getByRole('button', { name: 'Setup Landing Page' })).toHaveCount(expectedSamples);
-    const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: sample.igsn, exact: true }) });
+    const row = await findImportedSample(page, sample, expectedSamples);
     await row.getByRole('button', { name: 'Setup Landing Page' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByRole('button', { name: 'Create Preview' }).click();
+    const [creation] = await Promise.all([
+        page.waitForResponse(
+            (response) => response.request().method() === 'POST' && /^\/resources\/\d+\/landing-page$/.test(new URL(response.url()).pathname),
+        ),
+        dialog.getByRole('button', { name: 'Create Preview' }).click(),
+    ]);
+    expect(creation.status()).toBe(201);
     await expect(dialog.getByRole('button', { name: 'Update', exact: true })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(row.getByRole('button', { name: 'Register at DataCite' })).toBeEnabled();
@@ -318,13 +331,7 @@ test.describe('IGSN Workflow', () => {
 
         await openIgsnListAfterDashboardUpload(page);
 
-        // Verify IGSN is there (use exact match)
-        const igsnCell = page.getByRole('cell', { name: doveCsv.igsn, exact: true }).first();
-        await expect(igsnCell).toBeVisible({ timeout: 10000 });
-
-        // Get the row containing this IGSN and select it via checkbox
-        // Test user is always admin (see PlaywrightTestSeeder), so bulk delete is available
-        const row = page.locator('tr').filter({ has: igsnCell }).first();
+        const row = await findImportedSample(page, doveCsv);
         const checkbox = row.getByRole('checkbox');
         await checkbox.check();
         await expect(checkbox).toBeChecked();
@@ -351,24 +358,16 @@ test.describe('IGSN Workflow', () => {
     });
 
     test('can export IGSN as DataCite JSON after upload', async ({ page, doveCsv }) => {
-        // Step 1: Upload the DOVE CSV file
         await page.goto('/dashboard');
         const fileInput = page.getByTestId('unified-file-input');
         await fileInput.setInputFiles(doveCsv.file);
         await openIgsnListAfterDashboardUpload(page);
 
-        // Step 2: Verify the IGSN exists in the table
-        const igsnCell = page.getByRole('cell', { name: doveCsv.igsn, exact: true }).first();
-        await expect(igsnCell).toBeVisible({ timeout: 10000 });
-
-        // Step 3: Find the row and click the JSON export button
-        const row = page.locator('tr').filter({ has: igsnCell }).first();
-
-        // The export button has aria-label="Export as DataCite JSON"
+        const row = await findImportedSample(page, doveCsv);
         const exportButton = row.getByRole('button', { name: 'Export as DataCite JSON' });
         await expect(exportButton).toBeVisible();
 
-        // Step 4: Export through the UI and validate the HTTP response directly.
+        // Export through the UI and validate the HTTP response directly.
         // The page triggers the download via Axios + Blob URL, which is less stable
         // to observe via Playwright's browser download event in CI.
         const { exportResponse, jsonData } = await exportIgsnJsonThroughUi(page, exportButton);
@@ -414,11 +413,7 @@ test.describe('IGSN Workflow', () => {
         await fileInput.setInputFiles(doveCsv.file);
         await openIgsnListAfterDashboardUpload(page);
 
-        // Find the IGSN row
-        const igsnCell = page.getByRole('cell', { name: doveCsv.igsn, exact: true }).first();
-        await expect(igsnCell).toBeVisible({ timeout: 10000 });
-
-        const row = page.locator('tr').filter({ has: igsnCell }).first();
+        const row = await findImportedSample(page, doveCsv);
         const exportButton = row.getByRole('button', { name: 'Export as DataCite JSON' });
 
         const { jsonData } = await exportIgsnJsonThroughUi(page, exportButton);
