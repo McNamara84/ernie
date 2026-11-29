@@ -89,16 +89,18 @@ const DIVE_CSV_DATA = {
 
 type CsvFixture = {
     igsn: string;
+    suffix: string;
     file: { name: string; mimeType: string; buffer: Buffer };
 };
 
-function isolatedCsv(original: { filename: string; igsn: string }): CsvFixture {
-    const igsn = original.igsn + randomUUID().replaceAll('-', '').toUpperCase();
+function isolatedCsv(original: { filename: string; igsn: string }, suffix: string): CsvFixture {
+    const igsn = original.igsn + suffix;
     // Keep every CSV field and its embedded descriptions/relations intact;
     // replace only this sample's identifier, including its occurrence in title.
     const contents = readFileSync(resolveDatasetExample(original.filename), 'utf8');
     return {
         igsn,
+        suffix,
         file: {
             name: original.filename,
             mimeType: 'text/csv',
@@ -107,10 +109,14 @@ function isolatedCsv(original: { filename: string; igsn: string }): CsvFixture {
     };
 }
 
-async function prepareRegistrationSample(page: Page, sample: CsvFixture): Promise<Locator> {
+async function prepareRegistrationSample(page: Page, sample: CsvFixture, expectedSamples = 1): Promise<Locator> {
     await page.goto('/dashboard');
     await page.getByTestId('unified-file-input').setInputFiles(sample.file);
     await openIgsnListAfterDashboardUpload(page);
+    // Both samples from a batch share this suffix, even when other workers import at the same time.
+    await page.getByRole('searchbox', { name: 'Search IGSNs by IGSN or title' }).fill(sample.suffix);
+    await expect(page).toHaveURL((url) => url.searchParams.get('search') === sample.suffix);
+    await expect(page.getByRole('button', { name: 'Setup Landing Page' })).toHaveCount(expectedSamples);
     const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: sample.igsn, exact: true }) });
     await row.getByRole('button', { name: 'Setup Landing Page' }).click();
     const dialog = page.getByRole('dialog');
@@ -121,15 +127,17 @@ async function prepareRegistrationSample(page: Page, sample: CsvFixture): Promis
     return row;
 }
 
-const test = base.extend<{ doveCsv: CsvFixture; diveCsv: CsvFixture }>({
+const test = base.extend<{ sampleSuffix: string; doveCsv: CsvFixture; diveCsv: CsvFixture }>({
     // Playwright requires an object pattern for dependency-free fixtures.
     // eslint-disable-next-line no-empty-pattern
-    doveCsv: async ({}, provide) => {
-        await provide(isolatedCsv(DOVE_CSV_DATA));
+    sampleSuffix: async ({}, provide) => {
+        await provide(randomUUID().replaceAll('-', '').toUpperCase());
     },
-    // eslint-disable-next-line no-empty-pattern
-    diveCsv: async ({}, provide) => {
-        await provide(isolatedCsv(DIVE_CSV_DATA));
+    doveCsv: async ({ sampleSuffix }, provide) => {
+        await provide(isolatedCsv(DOVE_CSV_DATA, sampleSuffix));
+    },
+    diveCsv: async ({ sampleSuffix }, provide) => {
+        await provide(isolatedCsv(DIVE_CSV_DATA, sampleSuffix));
     },
 });
 
@@ -240,7 +248,7 @@ test.describe('IGSN Workflow', () => {
         test.setTimeout(150_000);
         expect((await (await page.request.get('/api/datacite/prefixes')).json()).test_mode).toBe(true);
         const first = await prepareRegistrationSample(page, doveCsv);
-        const second = await prepareRegistrationSample(page, diveCsv);
+        const second = await prepareRegistrationSample(page, diveCsv, 2);
         await first.getByRole('checkbox').check();
         await second.getByRole('checkbox').check();
         const started = page.waitForResponse(
