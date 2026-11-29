@@ -40,6 +40,7 @@ beforeEach(function (): void {
         'fuji.metric_version' => 'metrics_v0.8',
         'fuji.use_datacite' => true,
         'fuji.use_github' => false,
+        'fuji.use_headless' => true,
         'fuji.assessment.queue_connection' => 'assessment',
         'fuji.assessment.queue' => 'assessments',
         'fuji.assessment.concurrency' => 2,
@@ -120,6 +121,7 @@ test('a resource run persists a complete scope snapshot and skips missing dois',
     $run = app(AssessmentRunService::class)->startOrResume(AssessmentScope::RESOURCE, User::factory()->admin()->create());
 
     expect($run->scope)->toBe(AssessmentScope::RESOURCE)
+        ->and($run->use_headless)->toBeTrue()
         ->and($run->status)->toBe(AssessmentRunStatus::PREPARING)
         ->and($run->total)->toBe(0)
         ->and($run->items()->exists())->toBeFalse()
@@ -471,11 +473,11 @@ test('the dispatcher pauses a run when its snapshotted F-UJI configuration chang
     Queue::assertPushed(AssessResourceRunItemJob::class, 1);
 });
 
-test('the dispatcher pauses a run when a snapshotted throughput setting changed', function (
+test('the dispatcher pauses a run when a snapshotted assessment setting changed', function (
     string $configurationKey,
     string $runAttribute,
-    int $snapshottedValue,
-    int $configuredValue,
+    bool|int $snapshottedValue,
+    bool|int $configuredValue,
 ): void {
     $user = User::factory()->admin()->create();
     $run = AssessmentRun::factory()->create([
@@ -502,6 +504,7 @@ test('the dispatcher pauses a run when a snapshotted throughput setting changed'
 })->with([
     'lower concurrency' => ['fuji.assessment.concurrency', 'concurrency', 2, 1],
     'lower request rate' => ['fuji.assessment.requests_per_minute', 'requests_per_minute', 1000, 100],
+    'enable headless rendering' => ['fuji.use_headless', 'use_headless', false, true],
 ]);
 
 test('cancelling a paused run releases its scope and terminalizes open items', function (): void {
@@ -540,10 +543,12 @@ test('cancelling a paused run releases its scope and terminalizes open items', f
 test('an item job stores a successful assessment atomically', function (): void {
     $resource = Resource::factory()->withDoi('10.5880/assessment.success')->create();
     [$run, $item] = queuedAssessmentItem($resource);
+    config(['fuji.use_headless' => false]);
     Http::fake(['https://fuji.test/*' => Http::response(successfulFujiAssessment())]);
 
     handleAssessmentItem(new AssessResourceRunItemJob($item->id));
 
+    Http::assertSent(fn ($request): bool => $request['use_headless'] === true);
     $assessment = ResourceAssessment::query()->where('resource_id', $resource->id)->firstOrFail();
     expect($item->fresh()->status)->toBe(AssessmentRunItemStatus::ASSESSED)
         ->and($item->fresh()->attempts)->toBe(1)
@@ -607,7 +612,7 @@ test('a full run supersedes an earlier failed refresh within the same stored sec
     $failedAt = $refresh->updated_at;
     [, $item] = queuedAssessmentItem($resource);
     $fuji = $this->mock(FujiAssessmentService::class);
-    $fuji->shouldReceive('assessIdentifier')->once()->with((string) $resource->doi)->andReturn([
+    $fuji->shouldReceive('assessIdentifier')->once()->with((string) $resource->doi, true)->andReturn([
         'score' => 82.0,
         'payload' => ['software_version' => '4.0.1'],
         'resolvedUrl' => $resource->landingPage->public_url,

@@ -11,6 +11,7 @@ return [
     'connect_timeout' => env('FUJI_CONNECT_TIMEOUT', 10),
     'use_datacite' => env('FUJI_USE_DATACITE', true),
     'use_github' => env('FUJI_USE_GITHUB', false),
+    'use_headless' => env('FUJI_USE_HEADLESS', true),
     'test_debug' => env('FUJI_TEST_DEBUG', false),
     'metric_version' => env('FUJI_METRIC_VERSION'),
     'assessment' => [

@@ -1,6 +1,6 @@
 services:
   app:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:eefebd2e926347edeff36625c6dfb50b77401ed9db4cdb6b32952c5d205b68ea}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:c2015bc52011f3f4579f53a86b505a1534b67c1a6820de03e962a181ce6040cb}"
     pull_policy: always
     container_name: dockerized-laravel-app
     restart: unless-stopped
@@ -146,6 +146,7 @@ services:
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}
       - FUJI_USE_GITHUB=${FUJI_USE_GITHUB:-false}
+      - FUJI_USE_HEADLESS=${FUJI_USE_HEADLESS:-true}
       - FUJI_TEST_DEBUG=${FUJI_TEST_DEBUG:-false}
       - FUJI_METRIC_VERSION=${FUJI_METRIC_VERSION:-metrics_v0.8}
       - FUJI_ASSESSMENT_QUEUE_CONNECTION=${FUJI_ASSESSMENT_QUEUE_CONNECTION:-assessment}
@@ -179,7 +180,7 @@ services:
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
 
   webserver:
-    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:04d313b43fc70682483f1c81663456d6c432c8819944292a31afbfe55ec96dfd}"
+    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:c840408694042ac6d13700618dd4387ed50a95c65e013cd2105846299744c845}"
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
@@ -239,7 +240,7 @@ services:
       start_period: 5s
 
   fuji:
-    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:c024f57304659dc21c176ab00aaf0215f97b078d5671ae8c0fbc10e8b94fe382}"
+    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:bf633dd1ec8122d6285af6003a02bf9affcb9b4182208ed26f877c0e3ea3bbf3}"
     container_name: ernie-fuji-stage
     restart: unless-stopped
     logging:
@@ -262,7 +263,7 @@ services:
       start_period: 60s
 
   queue: &ernie-queue
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:eefebd2e926347edeff36625c6dfb50b77401ed9db4cdb6b32952c5d205b68ea}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:c2015bc52011f3f4579f53a86b505a1534b67c1a6820de03e962a181ce6040cb}"
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
@@ -353,6 +354,7 @@ services:
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}
       - FUJI_USE_GITHUB=${FUJI_USE_GITHUB:-false}
+      - FUJI_USE_HEADLESS=${FUJI_USE_HEADLESS:-true}
       - FUJI_TEST_DEBUG=${FUJI_TEST_DEBUG:-false}
       - FUJI_METRIC_VERSION=${FUJI_METRIC_VERSION:-metrics_v0.8}
       - FUJI_ASSESSMENT_CONCURRENCY=${FUJI_ASSESSMENT_CONCURRENCY:-1}
@@ -409,7 +411,7 @@ services:
     command: php artisan queue:work elmo --queue=elmo-cache-refresh --sleep=1 --tries=3 --timeout=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
 
   assessment-queue:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:eefebd2e926347edeff36625c6dfb50b77401ed9db4cdb6b32952c5d205b68ea}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:c2015bc52011f3f4579f53a86b505a1534b67c1a6820de03e962a181ce6040cb}"
     pull_policy: always
     restart: unless-stopped
     deploy:
@@ -491,6 +493,7 @@ services:
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}
       - FUJI_USE_GITHUB=${FUJI_USE_GITHUB:-false}
+      - FUJI_USE_HEADLESS=${FUJI_USE_HEADLESS:-true}
       - FUJI_TEST_DEBUG=${FUJI_TEST_DEBUG:-false}
       - FUJI_METRIC_VERSION=${FUJI_METRIC_VERSION:-metrics_v0.8}
       - FUJI_ASSESSMENT_QUEUE_CONNECTION=${FUJI_ASSESSMENT_QUEUE_CONNECTION:-assessment}
@@ -507,7 +510,7 @@ services:
       - FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=${FUJI_ASSESSMENT_QUEUE_RETRY_AFTER:-390}
 
   scheduler:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:eefebd2e926347edeff36625c6dfb50b77401ed9db4cdb6b32952c5d205b68ea}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:c2015bc52011f3f4579f53a86b505a1534b67c1a6820de03e962a181ce6040cb}"
     pull_policy: always
     container_name: dockerized-laravel-scheduler
     restart: unless-stopped
