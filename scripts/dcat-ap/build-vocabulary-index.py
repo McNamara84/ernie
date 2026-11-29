@@ -42,16 +42,19 @@ for filename, source in SOURCES.items():
                 if filename == 'eu-language.rdf' and '#ISO_639' in datatype and value:
                     index['languages'][value] = uri
         index['concepts'][filename] = sorted(set(concepts))
-    archive.write_bytes(gzip.compress(raw, mtime=0))
     if raw_path.exists():
+        archive.write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
         raw_path.unlink()
     manifest['files']['vocabularies/' + archive.name] = {'source': source, 'sha256': hashlib.sha256(archive.read_bytes()).hexdigest(), 'uncompressedSha256': hashlib.sha256(raw).hexdigest()}
+    if filename == 'iana-media-types.xml':
+        manifest['files']['vocabularies/' + archive.name]['registryUpdated'] = document.findtext('iana:updated', namespaces=NS)
 index['fileTypes'] = {mime: sorted(set(uris)) for mime, uris in index['fileTypes'].items()}
 index_path = VOCAB / 'index.json'
-index_path.write_text(json.dumps(index, ensure_ascii=False, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+# Preserve the byte format of the checksummed JSON snapshots on every platform.
+index_path.write_text(json.dumps(index, ensure_ascii=False, sort_keys=True, indent=2) + '\n', encoding='utf-8', newline='\r\n')
 manifest['files']['vocabularies/index.json'] = {'source': 'Derived by scripts/dcat-ap/build-vocabulary-index.py', 'sha256': hashlib.sha256(index_path.read_bytes()).hexdigest()}
 for path in sorted(ROOT.rglob('*.ttl')):
     relative = path.relative_to(ROOT).as_posix()
     manifest['files'][relative] = {'source': 'https://raw.githubusercontent.com/SEMICeu/DCAT-AP/' + manifest['upstreamCommit'] + '/releases/3.0.1/' + relative, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
-(ROOT / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+(ROOT / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8', newline='\r\n')
 print('Indexed', len(index['mediaTypes']), 'IANA types and', len(index['languages']), 'language codes.')

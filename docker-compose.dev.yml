@@ -253,7 +253,7 @@ services:
 
   # MySQL Database
   db:
-    image: &mysql-server mysql:9.7.4@sha256:df90258da46f6e7ff8574ff84f17618aba0765cac749928299c69fd4e7cb8ad8
+    image: &mysql-server mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
     container_name: ernie-db-dev
     restart: unless-stopped
     environment:
@@ -301,7 +301,7 @@ services:
 
   # Redis for caching and sessions
   redis:
-    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     container_name: ernie-redis-dev
     restart: unless-stopped
     networks:
@@ -319,19 +319,10 @@ services:
     profiles:
       - assessment
       - parity
-    entrypoint:
-      - "/bin/sh"
-      - "-c"
-      - |
-        set -e
-        mkdir -p "${TIKA_LOG_PATH:-/tmp/tika}"
-        export TIKA_LOG_PATH="${TIKA_LOG_PATH:-/tmp/tika}"
-        python3 -c 'import json,os; open("/usr/src/app/fuji_server/config/users.py","w").write("fuji_users = "+json.dumps({os.environ["FUJI_USERNAME"]:os.environ["FUJI_PASSWORD"]})+"\n")'
-        exec python3 -m fuji_server -c /usr/src/app/fuji_server/config/server.ini
     environment:
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
       - FUJI_PASSWORD=${FUJI_PASSWORD:-change-me}
-      - TIKA_LOG_PATH=/tmp/tika
+      - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}
     networks:
       - ernie-dev-network
     healthcheck:

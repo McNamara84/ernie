@@ -36,30 +36,17 @@ storage and generated test reports from its polling watcher. This reduces
 bind-mount work and avoids reloads triggered by test output. For complete browser
 runs, use the documented `ERNIE_PLAYWRIGHT_ASSETS=build` mode below.
 
-The npm overrides keep indirect dependencies safe while upstream packages still
-request older versions. Solid.js uses Seroval and Seroval Plugins 1.6.8 or newer
-to fix [GHSA-p6vx-979v-rg4c](https://github.com/advisories/GHSA-p6vx-979v-rg4c)
-and [GHSA-jp82-f5mq-hwhp](https://github.com/advisories/GHSA-jp82-f5mq-hwhp).
-Swagger UI's Remarkable dependency uses Argparse 2.0.1, which removes the vulnerable
-sprintf-js dependency ([GHSA-hp3w-g68c-fv3c](https://github.com/advisories/GHSA-hp3w-g68c-fv3c))
-and preserves Remarkable's CLI API. Argparse 3 removes that compatibility API.
-The Swagger and query devtools runtime tests verify these overrides; recheck and
-remove them when the upstream dependency ranges include safe versions.
+Two npm overrides remain. Swagger Client uses the locally patched Deepmerge
+package. Remarkable uses Argparse 2.0.1, which preserves its CLI API and removes
+the vulnerable sprintf-js dependency. Swagger also uses the workspace adapter
+for the native AbortController. [Argparse advisory](https://github.com/advisories/GHSA-hp3w-g68c-fv3c)
 
-Concurrently still pins Shell Quote 1.9.0. A scoped override requires Shell Quote
-1.11.0 or newer to fix
-[GHSA-pqg4-j6r4-53mv](https://github.com/advisories/GHSA-pqg4-j6r4-53mv).
-The tooling tests verify that concurrently's resolved dependency rejects the
-reported comment/line-terminator injection and preserves ordinary arguments.
-Remove this override when concurrently depends on a corrected release.
-
-The locked dependency tree includes Follow Redirects 1.16.2 and Joi 18.3.1 or
-newer for credential handling and email-validation fixes. ApiDOM still requests
-Minimatch 10, so an override scoped to `@swagger-api/apidom-reference` requires
-Minimatch 11.0.1 or newer to bound glob-pattern preprocessing. Remove this
-override when ApiDOM's dependency range includes the fix. Tooling regression
-tests exercise cross-realm sensitive headers, long email whitespace, bounded
-pattern expansion and Swagger's actual file allowlist. The advisories are
+The lockfile resolves Seroval through the Query Devtools' Solid.js dependency,
+Shell Quote through Concurrently, and Minimatch through ApiDOM and ESLint.
+Runtime and tooling tests exercise the consumers' actual dependencies, including
+query data round trips, shell argument quoting, cross-realm sensitive headers,
+long email whitespace, bounded pattern expansion and Swagger's file allowlist.
+See
 [GHSA-mrwp-f3q8-3g9p](https://github.com/advisories/GHSA-mrwp-f3q8-3g9p),
 [GHSA-4528-x5fx-h6hg](https://github.com/advisories/GHSA-4528-x5fx-h6hg) and
 [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249).
@@ -560,7 +547,7 @@ The export test submits the real form without mocking the response.
 
 ### Linux WebKit rendering regression
 
-`playwright` and `@playwright/test` are pinned to **1.65.1**. The previous
+`playwright` and `@playwright/test` both accept **^1.65.1**. The previous
 1.63.0 compatibility pin avoided Playwright 1.64.0 and 1.64.1. Their bundled
 WebKit r2370 can stop producing animation frames on
 two-CPU Linux runners when a page uses `backdrop-filter`. This makes ordinary
@@ -584,7 +571,8 @@ Set it on the **browser server**, rather than the Playwright client, when
 reproducing CI with a remote Linux browser (for Docker, add
 `--env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1` to `docker run`).
 
-Keep both exact package pins aligned. Before a future browser upgrade or
+Keep the resolved test runner, Playwright and Playwright Core versions aligned
+in `package-lock.json`. Before a future browser upgrade or
 restoring two WebKit workers, repeat
 `workflows/counter-usage.spec.ts` with `--repeat-each=3` and the matching Linux
 browser server constrained to two CPUs, then verify the complete CI shards.
@@ -737,13 +725,18 @@ videos adds runtime cost. CI keeps its existing recording settings. Use
 
 For browser-runtime failures or missing host libraries, a Linux Playwright server
 can run the browsers while the test runner stays on the host with the pinned Node version.
-The server must match the installed Playwright version, currently 1.65.1.
+The server must match the Playwright version installed by `npm ci`. When that
+version changes, inspect the corresponding MCR tag with
+`docker buildx imagetools inspect` and update the digest used below.
 This PowerShell example uses the existing package installation read-only and forwards loopback requests,
 including `ernie.localhost`, to the host:
 
 ```powershell
 $playwrightModules = Join-Path $PWD 'node_modules'
-docker run --rm --init -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" mcr.microsoft.com/playwright:v1.65.1-resolute@sha256:dcf385f7a31aa1cbb0a7a0c97a539142bf70480b661f89f26a774ec1fe2edd1d node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
+$playwrightVersion = node -p "require('./package-lock.json').packages['node_modules/playwright'].version"
+$playwrightDigest = 'sha256:dcf385f7a31aa1cbb0a7a0c97a539142bf70480b661f89f26a774ec1fe2edd1d'
+$playwrightImage = "mcr.microsoft.com/playwright:v${playwrightVersion}-resolute@${playwrightDigest}"
+docker run --rm --init -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" $playwrightImage node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
 $env:PW_TEST_CONNECT_WS_ENDPOINT = 'ws://127.0.0.1:39333/'
 $env:PW_TEST_CONNECT_EXPOSE_NETWORK = '<loopback>'
 $env:ERNIE_PLAYWRIGHT_ASSETS = 'build'

@@ -5,8 +5,9 @@
   "files": {
     "vocabularies/iana-media-types.xml.gz": {
       "source": "https://www.iana.org/assignments/media-types/media-types.xml",
-      "sha256": "c284bc0ea22c659c60665c61f7eb84788badfabd222ed3d4722e95cd2a18279e",
-      "uncompressedSha256": "a952f50788f552c654c39ca0fbc287b1dfaf0bb251ca068780ba804c2bfa09d9"
+      "sha256": "a137c99df163e345b5e765adb935cccb45a164fa2c7a6d7b46234f9c62cf1378",
+      "uncompressedSha256": "fd830b4bf7586db2bf8791385c827d5f3b002c705b5beba9c17d0ff6d9ce27d5",
+      "registryUpdated": "2026-11-18"
     },
     "vocabularies/eu-file-types.rdf.gz": {
       "source": "https://op.europa.eu/o/opportal-service/euvoc-download-handler?cellarURI=http://publications.europa.eu/resource/distribution/file-type/20260923-0/rdf/skos_core/filetypes-skos.rdf&fileName=filetypes-skos.rdf",
@@ -35,7 +36,7 @@
     },
     "vocabularies/index.json": {
       "source": "Derived by scripts/dcat-ap/build-vocabulary-index.py",
-      "sha256": "716cb5b20f2c35ab342a166589ff899b51d0654d112423fd321a2beae1c42633"
+      "sha256": "a4680fee2610741a19685917cb130c48430bfec0b9f13f3229543d9591ef691f"
     },
     "html/shacl/mdr-vocabularies.shape.ttl": {
       "source": "https://raw.githubusercontent.com/SEMICeu/DCAT-AP/4470b8ea907b7eb9ec55ab22befd1ecd2210ff32/releases/3.0.1/html/shacl/mdr-vocabularies.shape.ttl",
