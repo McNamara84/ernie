@@ -555,25 +555,27 @@ dropdown clicks and focus restoration time out, including the statistics filter
 scenario in WebKit shard 3. The corrected WebKit is included in the 1.65
 release line; see [Playwright #43426](https://github.com/microsoft/playwright/issues/43426).
 
-The CI workflow also limits WebKit to **one worker per shard**, retaining all
-three shards and two workers for Chromium/Firefox. On a two-CPU Linux browser
-server, 1.64.1 failed all six repeated statistics filter scenarios; 1.63.0 with
-two workers still failed one of 21 usage statistics scenarios. With one worker,
-all 21 passed without retries and the longest desktop filter action decreased
-from the 15-second timeout to 7.3 seconds.
+Each browser runs three CI shards with two workers per shard. With Playwright
+1.65.1 on a two-CPU Linux browser server, all 30 repeated usage-statistics
+scenarios passed with both one and two WebKit workers. Two workers completed
+the batch in 124 seconds, compared with 137 seconds for one. Individual filter
+tests took up to 18.7 seconds with two workers and 11.0 seconds with one.
 
 The GPU-less Linux runners also set `WEBKIT_SKIA_ENABLE_CPU_RENDERING=1`
 for direct Skia CPU rasterization. This avoids the software OpenGL path for
 WebKit's page rendering; Chromium and Firefox ignore the WebKit-specific setting.
-In three repeated curation benchmark runs on the same two-CPU Linux browser
-server, the slowest measured sort fell from 898 ms to 577 ms with this setting.
+In three repeated curation benchmark runs with Playwright 1.65.1 on the same
+two-CPU Linux browser server, the slowest measured sort fell from 772 ms to
+352 ms with this setting.
+With Playwright 1.65.1 and one worker, the same 30 usage-statistics scenarios
+took 137 seconds with CPU rasterization and 349 seconds with the default renderer.
+All 30 passed in both configurations.
 Set it on the **browser server**, rather than the Playwright client, when
 reproducing CI with a remote Linux browser (for Docker, add
 `--env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1` to `docker run`).
 
 Keep the resolved test runner, Playwright and Playwright Core versions aligned
-in `package-lock.json`. Before a future browser upgrade or
-restoring two WebKit workers, repeat
+in `package-lock.json`. Before a future browser upgrade, repeat
 `workflows/counter-usage.spec.ts` with `--repeat-each=3` and the matching Linux
 browser server constrained to two CPUs, then verify the complete CI shards.
 Preserve the real backdrop styling, actionability checks and existing
@@ -587,7 +589,12 @@ complete DCAT label-and-download group in Firefox. Chromium and WebKit retain
 the whole metadata-panel scan. Every browser separately verifies the DataCite
 logo's accessible name, visibility, successful loading and positive intrinsic
 width. Both viewport widths and both color schemes remain covered, using the
-default Axe rule set for each scan target.
+default Axe rule set for each scan target. With Playwright 1.65.1, restoring the
+full panel crashed the Linux Firefox renderer in dark mode on all three CI
+attempts. On the local two-CPU Linux browser server, four of the 25 repeated
+scenarios crashed on the full-panel scan, twice in each color scheme. All 25
+passed with the DCAT group as the Firefox scan target, including video and tracing.
+[Firefox shard on the dependency update](https://github.com/McNamara84/ernie/actions/runs/46228224794/job/141237960647)
 
 Keep this scope difference explicit: the Firefox audit does not cover the other
 metadata-download groups. Do not broaden it again without verifying the pinned
