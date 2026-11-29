@@ -832,7 +832,8 @@ describe('Docs page', () => {
     it('documents the editor settings accordion and save behavior', () => {
         render(<Docs userRole="group_leader" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
 
-        expect(screen.getByRole('heading', { name: 'Page Layout and Saving' })).toBeInTheDocument();
+        const settings = screen.getByRole('heading', { name: 'Page Layout and Saving' }).closest('section');
+        expect(settings).toHaveTextContent('reduced motion enabled on your device, settings sections open and close immediately');
         expect(screen.getByText(/All sections start collapsed/i)).toBeInTheDocument();
         expect(screen.getByText(/All sections start collapsed/i)).toHaveTextContent('on each new visit or full page reload');
         expect(screen.getByText(/Multiple sections can stay open independently/i)).toBeInTheDocument();
@@ -874,6 +875,8 @@ describe('Docs page', () => {
         expect(screen.getByRole('heading', { name: 'Bulk Actions for up to 1000 IGSNs', level: 4 })).toBeInTheDocument();
         expect(screen.getByText(/starts a persistent background run/i)).toBeInTheDocument();
         expect(screen.getByText(/close the dialog, navigate away, or close the browser without stopping the run/i)).toBeInTheDocument();
+        expect(screen.getByText(/Closing the finished preview marks successful samples/i)).toBeInTheDocument();
+        expect(screen.getByText(/Draft landing pages stay private/i)).toBeInTheDocument();
     });
 
     it('shows landing pages documentation for beginner training', async () => {
@@ -1265,10 +1268,23 @@ describe('Docs page', () => {
         expect(screen.queryByText('Custom Landing Page Templates')).not.toBeInTheDocument();
     });
 
+    it('explains how screen readers describe editor fields to beginners', async () => {
+        const { user } = renderDocsPage('beginner');
+        await openDatasetsTab(user);
+
+        const workflow = screen.getByRole('heading', { name: 'Curation Workflow', level: 2 }).closest('section');
+        expect(workflow).toHaveTextContent('screen reader can read the field label, any help text, and any visible validation messages');
+    });
+
     it('shows related item manager documentation for beginners', async () => {
         const { user } = renderDocsPage('beginner');
 
         await openDatasetsTab(user);
+
+        const manager = screen.getByRole('heading', { name: 'Related Item Manager', level: 2 }).closest('section');
+        expect(manager).toHaveTextContent('select one resource, open Actions, and choose Manage Related Items');
+        expect(manager).toHaveTextContent('Tab to move forward and Shift+Tab to move back');
+        expect(manager).toHaveTextContent('dialog title and Close button stay in view');
 
         expect(screen.getByText(/Related Items \(DataCite 4\.7/i)).toBeInTheDocument();
         expect(screen.getByText(/You can open this workflow anywhere ERNIE lets you edit a resource\./i)).toBeInTheDocument();
@@ -1571,6 +1587,8 @@ describe('Docs page', () => {
 
         expect(screen.getByRole('heading', { name: 'Text Search and Free Keyword Suggestions', level: 4 })).toBeInTheDocument();
         expect(screen.getByText(/Choose a suggestion to add it as an exact keyword chip/i)).toBeInTheDocument();
+        const menuHelp = screen.getByText(/the suggestions menu closes when no keywords match or you have already selected every match/i);
+        expect(menuHelp).toHaveTextContent('press Enter to search for the text you typed, even when the menu is closed');
         expect(
             screen.getByText(/normal text search also finds Authors, Contributors, and Contact Persons by person or institution name/i),
         ).toBeInTheDocument();

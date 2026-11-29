@@ -591,6 +591,7 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             all cards. Open sections remain open after saving and partial updates. Each section heading shows the summaries relevant
                             to its controls, such as item totals and ERNIE or ELMO activation counts where available.
                         </p>
+                        <p>With reduced motion enabled on your device, settings sections open and close immediately.</p>
                         <p>
                             Changes to the editor tables and activation controls use the sticky <strong>Save changes</strong> action. Adding or
                             deleting <strong>Landing Page Domains</strong> and <strong>Datacenters</strong> is saved immediately instead. Checks for
@@ -1768,6 +1769,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <WorkflowSteps>
                             <WorkflowSteps.Step number={1} title="Review Metadata">
                                 <p>Check all pre-populated fields from the file upload for accuracy.</p>
+                                <p>
+                                    Use <kbd>Tab</kbd> to focus a text field or dropdown. Your screen reader can read the field label, any help text,
+                                    and any visible validation messages. Check for feedback after you leave a text field or change a selection.
+                                </p>
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={2} title="Validate Authors">
                                 <p>Verify author information, add ORCID iDs, and confirm ROR affiliations.</p>
@@ -2710,14 +2715,20 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Where to find it</h4>
                         <ul className="list-inside list-disc space-y-1">
                             <li>
-                                <strong>Resources list:</strong> click the quote icon <code>&quot;</code> in the Actions column of any row to open the
-                                Related Item Manager modal for that resource.
+                                In the <strong>Resources</strong> list, select one resource, open <strong>Actions</strong>, and choose{' '}
+                                <strong>Manage Related Items</strong>.
                             </li>
                             <li>
-                                <strong>Curation form:</strong> expand the <em>Related Items</em> accordion to add, edit, or delete related items
-                                while editing a resource.
+                                For a saved resource in the Data Editor, expand <strong>Related Items</strong> and choose{' '}
+                                <strong>Manage Related Items</strong>.
                             </li>
                         </ul>
+                        <p>
+                            Press <kbd>Enter</kbd> or <kbd>Space</kbd> on a section heading such as <strong>Numbering</strong> to open or close it.
+                            Use <kbd>Tab</kbd> to move forward and <kbd>Shift+Tab</kbd> to move back through the fields and buttons, including{' '}
+                            <strong>Cancel</strong> and <strong>Save</strong>. The form scrolls to the focused control while the dialog title and{' '}
+                            <strong>Close</strong> button stay in view.
+                        </p>
 
                         <h4>Adding a Related Item</h4>
                         <WorkflowSteps>
@@ -2978,9 +2989,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Text Search and Free Keyword Suggestions</h4>
                         <p>
                             The single <strong>Search</strong> field accepts arbitrary text and suggests free keywords used by published records after
-                            you enter at least two characters. Choose a suggestion to add it as an exact keyword chip, or submit the typed value with
-                            Enter or the magnifying-glass button to run a normal full-text search. Text and multiple exact keyword chips can be
-                            combined, and each chip can be removed independently.
+                            you enter at least two characters. Choose a suggestion to add it as an exact keyword chip. You can combine text with
+                            multiple keyword chips and remove each chip independently.
+                        </p>
+                        <p>
+                            The suggestions menu closes when no keywords match or you have already selected every match. Press Escape to close the
+                            menu, even while keywords are loading or after a lookup error. Your search text stays in the field. With no suggestion
+                            highlighted, press Enter to search for the text you typed, even when the menu is closed. The magnifying-glass button also
+                            runs a full-text search.
                         </p>
                         <p>
                             In both the DOI Data Portal and the IGSN Portal, normal text search also finds Authors, Contributors, and Contact Persons
@@ -4340,7 +4356,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </li>
                             <li>Export individual IGSNs as DataCite JSON</li>
                             <li>Setup landing pages for IGSNs</li>
-                            <li>Register or update IGSNs at DataCite; Beginner users are forced to the test API</li>
+                            <li>Register or update IGSNs at DataCite. Test mode and Beginner accounts open a local JSON preview.</li>
                         </ul>
 
                         <h4>Pagination</h4>
@@ -4387,11 +4403,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </p>
                         )}
                         <p>
-                            <strong>Register Selected</strong> starts a persistent background run for new registrations and metadata updates. The
-                            progress dialog distinguishes registered, updated, failed, cancelled, and remaining items and identifies whether the run
-                            uses DataCite Test or Production. You can close the dialog, navigate away, or close the browser without stopping the run;
-                            use <strong>View registration progress</strong> when you return. Individual errors do not stop later IGSNs, and failed
-                            items can be retried after their cause is resolved. Total duration depends on the shared DataCite rate limit.
+                            <strong>Register Selected</strong> starts a persistent background run for the selected samples. You can close the dialog,
+                            navigate away, or close the browser without stopping the run. In test mode, choose a sample to inspect or copy its
+                            DataCite JSON. Closing the finished preview marks successful samples as <strong>Registered</strong> for the testing team.
+                            Draft landing pages stay private. In production, a sample with only a simulated registration can be registered at
+                            DataCite. Use <strong>View registration progress</strong> to reopen a batch or review individual errors.
                         </p>
                     </>
                 ),
