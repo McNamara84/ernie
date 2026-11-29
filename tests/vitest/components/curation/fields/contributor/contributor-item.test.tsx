@@ -3,7 +3,7 @@
  */
 
 import userEvent from '@testing-library/user-event';
-import { cleanup, render, screen, waitFor } from '@tests/vitest/utils/render';
+import { cleanup, render, screen, waitFor, waitForElementToBeRemoved } from '@tests/vitest/utils/render';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ContributorItem, { buildContributorRoleOptions } from '@/components/curation/fields/contributor/contributor-item';
@@ -178,7 +178,7 @@ describe('ContributorItem Component', () => {
             roles: [{ value: 'Data Collector' }],
             rolesInput: 'Data Collector',
         };
-        const { rerender } = render(
+        const { container, rerender } = render(
             <ContributorItem
                 contributor={legacyInstitution}
                 {...mockProps}
@@ -204,6 +204,7 @@ describe('ContributorItem Component', () => {
 
         input.tagify?.addTags([{ value: 'Data Collector' }]);
         expect(getTagifyValues(input)).not.toContain('Data Collector');
+        await waitForElementToBeRemoved(() => container.querySelector('.tagify--notAllowed'), { timeout: 3000 });
     });
 
     it('trims and deduplicates regular and entry-specific role options', () => {

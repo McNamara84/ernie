@@ -277,13 +277,9 @@ class LandingPageController extends Controller
                     ->lockForUpdate()
                     ->findOrFail($resource->id);
 
-                // Check if landing page already exists - INSIDE transaction
-                // Use lockForUpdate to prevent race conditions with concurrent requests
-                $existingLandingPage = LandingPage::where('resource_id', $resource->id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($existingLandingPage !== null) {
+                // The parent row serializes creates for this resource. Locking a missing
+                // child row would also lock the MySQL index gap for unrelated drafts.
+                if ($lockedResource->landingPage()->exists()) {
                     // Throw exception to signal "already exists" condition.
                     // This maintains proper transaction semantics: if an exception occurs,
                     // the transaction is rolled back. Using exceptions instead of null return

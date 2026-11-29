@@ -4,13 +4,74 @@ import importlib
 import importlib.util
 import os
 import ssl
+import subprocess
+import sys
 import tempfile
+import time
+from contextlib import closing
+from http.client import HTTPConnection
+from pathlib import Path
 
 import certifi
 import extruct
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 from uritools import urisplit, uriunsplit
+
+
+def users_file_contents() -> bytes | None:
+    path = Path("/usr/src/app/fuji_server/config/users.py")
+    return path.read_bytes() if path.exists() else None
+
+
+def request_fuji(method: str, path: str) -> tuple[int, bytes]:
+    with closing(HTTPConnection("127.0.0.1", 1071, timeout=2)) as connection:
+        connection.request(method, path)
+        response = connection.getresponse()
+        return response.status, response.read()
+
+
+original_users = users_file_contents()
+start_command = [sys.executable, "/usr/local/bin/start-fuji.py"]
+for username, password in (("", ""), ("test-user", ""), ("test-user", "test-password")):
+    env = {**os.environ, "FUJI_ENABLED": "false", "FUJI_USERNAME": username, "FUJI_PASSWORD": password}
+    server = subprocess.Popen(start_command, env=env)
+    try:
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                health = request_fuji("GET", "/fuji/api/v1/ui/")
+                break
+            except ConnectionRefusedError:
+                if server.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("Disabled F-UJI failed to start its health check")
+                time.sleep(0.1)
+        if health != (200, b"F-UJI disabled"):
+            raise RuntimeError("Disabled F-UJI must serve the container health check")
+        if request_fuji("POST", "/fuji/api/v1/evaluate")[0] != 404 or request_fuji("GET", "/")[0] != 404:
+            raise RuntimeError("Disabled F-UJI must serve only its health check")
+        if users_file_contents() != original_users:
+            raise RuntimeError("Disabled F-UJI must leave users.py untouched")
+    finally:
+        server.terminate()
+        server.wait(timeout=5)
+
+for name in ("FUJI_USERNAME", "FUJI_PASSWORD"):
+    for invalid in (None, "", " \t"):
+        env = {**os.environ, "FUJI_ENABLED": "true", "FUJI_USERNAME": "test-user", "FUJI_PASSWORD": "test-password"}
+        if invalid is None:
+            del env[name]
+        else:
+            env[name] = invalid
+        result = subprocess.run(
+            start_command,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode != 1 or name not in result.stderr or users_file_contents() != original_users:
+            raise RuntimeError(f"F-UJI must reject a missing or blank {name} before writing users.py")
 
 # GHSA-6q48-6c7w-9gw2: the compromised CA must no longer be trusted by F-UJI.
 certificate_store = ssl.create_default_context(cafile=certifi.where())
@@ -64,4 +125,5 @@ with tempfile.TemporaryDirectory(prefix="fuji-runtime-") as log_directory:
             if page.title() != "F-UJI runtime check":
                 raise RuntimeError("Chromium could not render the runtime check page")
 
-print("F-UJI metadata extraction, dependencies and Chromium work without pip or ensurepip.")
+print("Disabled F-UJI serves its health check. Enabled F-UJI rejects blank credentials.")
+print("Metadata extraction, dependencies and Chromium work without pip or ensurepip.")

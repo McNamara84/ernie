@@ -735,7 +735,7 @@ describe('PortalMap', () => {
             pagination: { currentPage: 1, lastPage: 1, perPage: 50 },
         };
 
-        render(<PortalMap filters={filters} maxZoom={18} basemap={basemap} hideHeader />);
+        const { rerender } = render(<PortalMap filters={filters} maxZoom={18} basemap={basemap} hideHeader />);
         await waitFor(() =>
             expect(usePortalMapDataMock).toHaveBeenCalledWith(filters, expect.objectContaining({ zoom: 4 }), false, '/doi-search', 18),
         );
@@ -757,9 +757,24 @@ describe('PortalMap', () => {
         fireEvent.click(screen.getByRole('button', { name: 'page 2' }));
         expect(usePortalMapClusterMembersMock).toHaveBeenLastCalledWith(filters, expect.anything(), cluster.id, 2, '/doi-search');
 
+        // The debounced list response can arrive after the user opens the cluster.
+        const synchronized = { ...filters, bounds: { north: 53, south: 51, east: 14, west: 12 } };
+        rerender(<PortalMap filters={synchronized} maxZoom={18} basemap={basemap} hideHeader />);
+        act(() => mapEvents.get('moveend')?.());
+        expect(usePortalMapClusterMembersMock).toHaveBeenLastCalledWith(synchronized, expect.anything(), cluster.id, 2, '/doi-search');
+
         fireEvent.click(screen.getByRole('button', { name: 'close' }));
         expect(screen.queryByTestId('cluster-members-panel')).not.toBeInTheDocument();
-        expect(usePortalMapClusterMembersMock).toHaveBeenLastCalledWith(filters, null, null, 1, '/doi-search');
+        expect(usePortalMapClusterMembersMock).toHaveBeenLastCalledWith(synchronized, null, null, 1, '/doi-search');
+
+        fireEvent.click(screen.getByTestId('cluster-layer'));
+        mockMap.getZoom.mockReturnValueOnce(5);
+        act(() => mapEvents.get('moveend')?.());
+        expect(screen.queryByTestId('cluster-members-panel')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('cluster-layer'));
+        rerender(<PortalMap filters={{ ...synchronized, query: 'ocean' }} maxZoom={18} basemap={basemap} hideHeader />);
+        expect(screen.queryByTestId('cluster-members-panel')).not.toBeInTheDocument();
     });
 
     it('reports the total location count returned with an extent request', () => {
