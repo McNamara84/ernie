@@ -149,7 +149,7 @@ services:
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_BASE_URL=${FUJI_BASE_URL:-http://fuji:1071}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
-      - FUJI_PASSWORD=${FUJI_PASSWORD}
+      - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - FUJI_TIMEOUT=${FUJI_TIMEOUT:-300}
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}
@@ -313,8 +313,9 @@ services:
         max-size: "10m"
         max-file: "3"
     environment:
+      - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
-      - FUJI_PASSWORD=${FUJI_PASSWORD}
+      - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}
     networks:
       - dockerized-laravel-network
@@ -419,7 +420,7 @@ services:
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_BASE_URL=${FUJI_BASE_URL:-http://fuji:1071}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
-      - FUJI_PASSWORD=${FUJI_PASSWORD}
+      - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - FUJI_TIMEOUT=${FUJI_TIMEOUT:-300}
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}
@@ -557,7 +558,7 @@ services:
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_BASE_URL=${FUJI_BASE_URL:-http://fuji:1071}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
-      - FUJI_PASSWORD=${FUJI_PASSWORD}
+      - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - FUJI_TIMEOUT=${FUJI_TIMEOUT:-300}
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}

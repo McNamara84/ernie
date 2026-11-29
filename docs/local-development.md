@@ -1043,7 +1043,7 @@ That is expected unless the matching profile was started:
 - `npm run docker:dev:assessment`
 - `npm run docker:dev:parity`
 
-For F-UJI specifically, the app still treats the integration as disabled until `FUJI_ENABLED=true` is set in `.env.docker` and the stack is restarted.
+With either profile and the default `FUJI_ENABLED=false`, F-UJI serves only its health check at `GET /fuji/api/v1/ui/`. To run assessments, set `FUJI_ENABLED=true` in `.env.docker`, configure a non-blank username and password, and rerun the profile command so Compose picks up the changes.
 
 ### The first startup is slow
 

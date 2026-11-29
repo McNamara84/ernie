@@ -320,6 +320,7 @@ services:
       - assessment
       - parity
     environment:
+      - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
       - FUJI_PASSWORD=${FUJI_PASSWORD:-change-me}
       - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}

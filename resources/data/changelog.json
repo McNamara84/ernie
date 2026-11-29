@@ -130,8 +130,8 @@
         ],
         "fixes": [
             {
-                "title": "F-UJI Startup Credential Check",
-                "description": "The F-UJI assessment service stops at startup if its username or password is missing or blank.",
+                "title": "F-UJI Startup and Health Checks",
+                "description": "With FAIR assessments disabled, the F-UJI container answers health checks even when credentials are missing. Enabling assessments requires a non-blank username and password.",
                 "references": [{ "type": "pull_request", "number": 1595, "url": "https://github.com/McNamara84/ernie/pull/1595" }]
             },
             {
