@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import axios from 'axios';
-import { AlertCircle, Calendar, CheckCircle, ChevronsDown, ChevronsUp, Circle, CloudUpload, Eye, Save } from 'lucide-react';
+import { AlertCircle, Calendar, CheckCircle, ChevronsDown, ChevronsUp, Circle, CloudUpload, Eye, Plus, Save } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -4490,13 +4490,24 @@ export default function DataCiteForm({
                                             onEndTimezoneChange={(val) => handleDateChange(index, 'endTimezone', val)}
                                             onTypeChange={(val) => handleDateChange(index, 'dateType', val)}
                                             onDateModeChange={(val) => handleDateChange(index, 'dateMode', val)}
-                                            onAdd={addDate}
                                             onRemove={() => removeDate(index)}
-                                            isFirst={index === 0}
-                                            canAdd={canAddDate(dates) && selectableDateTypeOptions.length > 0}
+                                            rowNumber={index + 1}
                                         />
                                     );
                                 })
+                            )}
+                            {dates.length > 0 && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="w-full"
+                                    onClick={addDate}
+                                    disabled={!canAddDate(dates) || selectableDateTypeOptions.length === 0}
+                                >
+                                    <Plus className="mr-2 h-4 w-4" />
+                                    Add Date
+                                </Button>
                             )}
                         </div>
                     </AccordionContent>

@@ -9,7 +9,6 @@ describe('DateField', () => {
     const mockOnEndDateChange = vi.fn();
     const mockOnTypeChange = vi.fn();
     const mockOnDateModeChange = vi.fn();
-    const mockOnAdd = vi.fn();
     const mockOnRemove = vi.fn();
     const mockOnStartTimeChange = vi.fn();
     const mockOnEndTimeChange = vi.fn();
@@ -36,9 +35,8 @@ describe('DateField', () => {
         onEndDateChange: mockOnEndDateChange,
         onTypeChange: mockOnTypeChange,
         onDateModeChange: mockOnDateModeChange,
-        onAdd: mockOnAdd,
         onRemove: mockOnRemove,
-        isFirst: true,
+        rowNumber: 1,
         startTime: null as string | null,
         endTime: null as string | null,
         startTimezone: null as string | null,
@@ -80,7 +78,7 @@ describe('DateField', () => {
         expect(screen.getByRole('button', { name: 'Choose date' })).toBeInTheDocument();
     });
 
-    it('locks a saved Submitted entry while keeping the first-row Add action available', async () => {
+    it('locks the fields and remove action of a saved Submitted entry in the first row', async () => {
         const user = userEvent.setup();
         render(<DateField {...defaultProps} dateType="submitted" startDate="2020-01-15" startTime="09:30" startTimezone="+01:00" readOnly />);
 
@@ -94,13 +92,15 @@ describe('DateField', () => {
 
         await user.type(screen.getByRole('textbox', { name: 'Date' }), '2024-01-15');
         expect(mockOnStartDateChange).not.toHaveBeenCalled();
-        await user.click(screen.getByRole('button', { name: 'Add date' }));
-        expect(mockOnAdd).toHaveBeenCalledOnce();
+        const remove = screen.getByRole('button', { name: 'Remove date' });
+        expect(remove).toBeDisabled();
+        await user.click(remove);
+        expect(mockOnRemove).not.toHaveBeenCalled();
     });
 
     it('prevents removing a saved Submitted entry after the first row', async () => {
         const user = userEvent.setup();
-        render(<DateField {...defaultProps} dateType="submitted" startDate="2020" isFirst={false} readOnly />);
+        render(<DateField {...defaultProps} dateType="submitted" startDate="2020" rowNumber={2} readOnly />);
 
         const remove = screen.getByRole('button', { name: 'Remove date' });
         expect(remove).toBeDisabled();
@@ -136,12 +136,13 @@ describe('DateField', () => {
         expect(screen.queryByText('End Date')).not.toBeInTheDocument();
     });
 
-    it('calls onDateModeChange when period mode is selected', async () => {
+    it('keeps the current date mode until a different mode is selected', async () => {
         const user = userEvent.setup();
         render(<DateField {...defaultProps} dateType="valid" dateMode="single" />);
 
+        await user.click(screen.getByText('Single date'));
+        expect(mockOnDateModeChange).not.toHaveBeenCalled();
         await user.click(screen.getByText('Period'));
-
         expect(mockOnDateModeChange).toHaveBeenCalledWith('range');
     });
 
@@ -173,19 +174,19 @@ describe('DateField', () => {
         expect(requiredIndicator).not.toBeInTheDocument();
     });
 
-    it('hides labels when isFirst is false', () => {
-        render(<DateField {...defaultProps} isFirst={false} />);
+    it('hides repeated labels after the first row', () => {
+        render(<DateField {...defaultProps} rowNumber={2} />);
 
         expect(screen.queryByText('Date')).not.toBeInTheDocument();
     });
 
     it('names date inputs in additional rows without repeating visual labels', () => {
-        const { rerender } = render(<DateField {...defaultProps} id="second-date" isFirst={false} />);
+        const { rerender } = render(<DateField {...defaultProps} id="second-date" rowNumber={2} />);
 
         expect(screen.queryByText('Date')).not.toBeInTheDocument();
         expect(screen.getByRole('textbox', { name: 'Date' })).toBeInTheDocument();
 
-        rerender(<DateField {...defaultProps} id="second-date" dateType="collected" dateMode="range" isFirst={false} />);
+        rerender(<DateField {...defaultProps} id="second-date" dateType="collected" dateMode="range" rowNumber={2} />);
 
         expect(screen.queryByText('Start Date')).not.toBeInTheDocument();
         expect(screen.queryByText('End Date')).not.toBeInTheDocument();
@@ -193,40 +194,12 @@ describe('DateField', () => {
         expect(screen.getByRole('textbox', { name: 'End Date' })).toBeInTheDocument();
     });
 
-    it('renders add button when isFirst is true', () => {
-        render(<DateField {...defaultProps} isFirst={true} />);
-
-        expect(screen.getByRole('button', { name: /add date/i })).toBeInTheDocument();
-    });
-
-    it('renders remove button when isFirst is false', () => {
-        render(<DateField {...defaultProps} isFirst={false} />);
-
-        expect(screen.getByRole('button', { name: /remove date/i })).toBeInTheDocument();
-    });
-
-    it('calls onAdd when add button is clicked', async () => {
+    it.each([1, 2])('removes an editable date in row %i', async (rowNumber) => {
         const user = userEvent.setup();
-        render(<DateField {...defaultProps} isFirst={true} />);
-
-        await user.click(screen.getByRole('button', { name: /add date/i }));
-
-        expect(mockOnAdd).toHaveBeenCalled();
-    });
-
-    it('calls onRemove when remove button is clicked', async () => {
-        const user = userEvent.setup();
-        render(<DateField {...defaultProps} isFirst={false} />);
-
-        await user.click(screen.getByRole('button', { name: /remove date/i }));
-
-        expect(mockOnRemove).toHaveBeenCalled();
-    });
-
-    it('disables add button when canAdd is false', () => {
-        render(<DateField {...defaultProps} isFirst={true} canAdd={false} />);
-
-        expect(screen.getByRole('button', { name: /add date/i })).toBeDisabled();
+        const onRemove = vi.fn();
+        render(<DateField {...defaultProps} rowNumber={rowNumber} onRemove={onRemove} />);
+        await user.click(screen.getByRole('button', { name: 'Remove date' }));
+        expect(onRemove).toHaveBeenCalledOnce();
     });
 
     it('calls onTypeChange when date type is changed', async () => {

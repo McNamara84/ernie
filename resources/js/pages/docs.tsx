@@ -2477,9 +2477,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             days to affect the order.
                         </p>
                         <p>
-                            When you click <strong>Add Date</strong>, the new row selects the most frequently used type available in the dropdown. You
-                            can choose a different type before saving. Existing and imported date type selections are preserved when the order
-                            changes.
+                            Use <strong>Add Date</strong> below the list to add a row. The new row selects the most frequently used type available in
+                            the dropdown. You can choose a different type before saving. Existing and imported date type selections are preserved when
+                            the order changes. Use the minus button (<strong>Remove date</strong>) to remove any editable row, including the first or
+                            only row.
                         </p>
                         <p>
                             <strong>Submitted</strong> records the original submission date, including dates provided by ELMO or DataCite XML imports.
