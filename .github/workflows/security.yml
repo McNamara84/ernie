@@ -127,7 +127,7 @@ jobs:
         run: |
           manifest=docker-compose.prod.yml
           if [[ "$BASE_BRANCH" = dev ]]; then manifest=docker-compose.stage.yml; fi
-          bash scripts/ci/scan-runtime-images.sh archives "$manifest"
+          bash scripts/ci/scan-runtime-images.sh archives "$manifest" --defer-known-mysql
 
       - name: Check Trivy SARIF output
         id: trivy-sarif

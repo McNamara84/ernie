@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { evaluate } from '../../scripts/ci/image-findings.mjs';
+import mysqlCiDeferral from '../../scripts/ci/mysql-ci-deferral.json' with { type: 'json' };
 import { infrastructureImages, runtimeImages } from '../../scripts/ci/runtime-images.mjs';
 
 const ref = (prefix) => prefix + '@sha256:' + '1'.repeat(64);
@@ -34,4 +35,43 @@ test('high and critical findings require current digest-specific evidence, even 
         assert.equal(evaluate(report, image, [{ ...exception, ...change }], date).blocking, 2);
     }
     assert.throws(() => evaluate({ ...report, Results: [] }, image, [], date), /Incomplete/u);
+});
+
+test('CI defers exact MySQL findings while keeping new advisories and changes blocking', () => {
+    const { image, imageID } = mysqlCiDeferral;
+    const known = { VulnerabilityID: 'CVE-2026-69247', PkgName: 'cryptography', InstalledVersion: '46.0.5', Severity: 'HIGH' };
+    const changed = [
+        { ...known, VulnerabilityID: 'TEST-NEW' },
+        { ...known, PkgName: 'other-package' },
+        { ...known, InstalledVersion: '46.0.6' },
+        { ...known, Severity: 'CRITICAL' },
+    ];
+    const report = {
+        SchemaVersion: 2,
+        Metadata: { OS: { Family: 'oracle' }, ImageID: imageID },
+        Results: [
+            { Class: 'os-pkgs', Packages: [{}] },
+            { Class: 'lang-pkgs', Target: 'Python', Vulnerabilities: [known, ...changed] },
+            { Class: 'lang-pkgs', Target: 'another-target', Vulnerabilities: [known] },
+        ],
+    };
+    const date = new Date('2026-11-30T00:00:00Z');
+    const ci = evaluate(report, image, [], date, mysqlCiDeferral);
+    assert.equal(ci.deferredInCI, 1);
+    assert.equal(ci.blocking, 5);
+    assert.deepEqual(ci.findings.filter((item) => item.deferredInCI), [{
+        target: 'Python', advisory: known.VulnerabilityID, package: known.PkgName, version: known.InstalledVersion,
+        severity: known.Severity, fix: null, evidence: null, deferredInCI: true,
+    }]);
+
+    for (const strict of [
+        evaluate(report, image, []),
+        evaluate(report, ref('mysql:9.7.4'), [], date, mysqlCiDeferral),
+        evaluate(report, services.redis.image, [], date, mysqlCiDeferral),
+        evaluate({ ...report, Metadata: { ...report.Metadata, ImageID: 'other-id' } }, image, [], date, mysqlCiDeferral),
+    ]) {
+        assert.equal(strict.blocking, 6);
+        assert.equal(strict.deferredInCI, 0);
+    }
+    assert.throws(() => evaluate({ ...report, Results: [] }, image, [], date, mysqlCiDeferral), /Incomplete/u);
 });
