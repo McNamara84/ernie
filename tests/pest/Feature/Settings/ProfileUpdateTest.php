@@ -145,6 +145,12 @@ test('correct password must be provided to delete account', function () {
     expect($user->fresh())->not->toBeNull();
 });
 
+dataset('live email change mailers with a discard path', [
+    'production failover' => ['production', 'failover'],
+    'staging log' => ['staging', 'log'],
+    'production array' => ['production', 'array'],
+]);
+
 test('a failed live email confirmation clears the pending request and can be retried', function (string $environment, string $defaultMailer) {
     $user = User::factory()->create();
     $originalEmail = $user->email;
@@ -169,20 +175,34 @@ test('a failed live email confirmation clears the pending request and can be ret
     expect($outbox->messages())->toHaveCount(1)
         ->and($outbox->messages()->first()->getEnvelope()->getRecipients()[0]->getAddress())->toBe($changes['email'])
         ->and($user->refresh()->pending_email)->toBe($changes['email']);
-})->with([
-    'production failover' => ['production', 'failover'],
-    'staging log' => ['staging', 'log'],
-    'production array' => ['production', 'array'],
-]);
+})->with('live email change mailers with a discard path');
 
-test('email confirmations respect the configured provider in production and the preview mailer locally', function (string $environment, string $mailer) {
+test('queued email change alerts surface live transport failures and can be retried', function (string $environment, string $defaultMailer) {
+    $this->app->detectEnvironment(fn () => $environment);
+    config(['mail.default' => $defaultMailer, 'mail.mailers.log.channel' => 'null']);
+    $recipient = Notification::route('mail', 'previous@example.com');
+    $unavailable = Mockery::mock(TransportInterface::class);
+    $unavailable->shouldReceive('send')->once()->andThrow(new TransportException('Test transport unavailable.'));
+    Mail::extend('smtp', fn () => $unavailable);
+
+    expect(fn () => $recipient->notify(new EmailAddressChanged))->toThrow(TransportException::class, 'Test transport unavailable.');
+
+    $outbox = new ArrayTransport;
+    Mail::mailer('smtp')->setSymfonyTransport($outbox);
+    $recipient->notify(new EmailAddressChanged);
+    expect($outbox->messages())->toHaveCount(1)
+        ->and($outbox->messages()->first()->getEnvelope()->getRecipients()[0]->getAddress())->toBe('previous@example.com');
+})->with('live email change mailers with a discard path');
+
+test('email change notifications respect the configured provider in production and the preview mailer locally', function (string $environment, string $mailer) {
     $this->app->detectEnvironment(fn () => $environment);
     config(['mail.default' => $mailer]);
     $outbox = new ArrayTransport;
     Mail::extend($mailer, fn () => $outbox);
 
     Notification::route('mail', 'new@example.com')->notify(new ConfirmEmailChange('https://example.org/confirm'));
-    expect($outbox->messages())->toHaveCount(1);
+    Notification::route('mail', 'previous@example.com')->notify(new EmailAddressChanged);
+    expect($outbox->messages())->toHaveCount(2);
 })->with([
     'production provider' => ['production', 'postmark'],
     'local preview' => ['local', 'log'],

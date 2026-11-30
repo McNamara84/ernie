@@ -1,11 +1,18 @@
 [
     {
-        "version": "1.3.0dev",
+        "version": "1.2.1",
         "date": "2026-11-30",
         "improvements": [
             {
                 "title": "Confirm Sign-In Email Changes",
                 "description": "Changing your sign-in email now requires your current password and confirmation from the new mailbox within one hour. Your current address works until you confirm. ERNIE then signs you out of all sessions and notifies your previous address.",
+                "references": [{ "type": "pull_request", "number": 1597, "url": "https://github.com/McNamara84/ernie/pull/1597" }]
+            }
+        ],
+        "fixes": [
+            {
+                "title": "Delivery of Email Change Alerts",
+                "description": "Security alerts to your previous address use the same delivery safeguards as confirmation emails. If the mail server is unavailable, the delivery job reports the failure so it can be retried.",
                 "references": [{ "type": "pull_request", "number": 1597, "url": "https://github.com/McNamara84/ernie/pull/1597" }]
             }
         ]
