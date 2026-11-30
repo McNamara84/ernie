@@ -84,6 +84,9 @@ jobs:
             type=gha,scope=security-nginx
           cache-to: type=gha,mode=max,scope=security-nginx
 
+      - name: Verify the Nginx and FastCGI trust boundary
+        run: bash scripts/ci/check-runtime-edge.sh "ernie-app-security-scan:$GITHUB_SHA" "ernie-nginx-security-scan:$GITHUB_SHA"
+
       - name: Build F-UJI image with Chromium
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -118,35 +121,19 @@ jobs:
       - name: Prepare Trivy cache
         run: mkdir -p .trivy-cache
 
-      - name: Run Trivy vulnerability scanner
+      - name: Scan and gate all runtime images
         env:
-          TRIVY_DISABLE_VEX_NOTICE: 'true'
+          BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
         run: |
-          set -euo pipefail
-          mkdir -p trivy-results
-
-          for target in app nginx fuji; do
-            docker run --rm \
-              -e TRIVY_DISABLE_VEX_NOTICE \
-              -v "${{ github.workspace }}:/work" \
-              -w /work \
-              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image \
-              --input "/work/ernie-${target}-security-scan.tar" \
-              --cache-dir /work/.trivy-cache \
-              --scanners vuln \
-              --format sarif \
-              --output "/work/trivy-results/${target}.sarif" \
-              --ignore-unfixed \
-              --pkg-types os,library \
-              --severity CRITICAL,HIGH \
-              --skip-version-check
-          done
+          manifest=docker-compose.prod.yml
+          if [[ "$BASE_BRANCH" = dev ]]; then manifest=docker-compose.stage.yml; fi
+          bash scripts/ci/scan-runtime-images.sh archives "$manifest"
 
       - name: Check Trivy SARIF output
         id: trivy-sarif
         if: always()
         run: |
-          for target in app nginx fuji; do
+          for target in app nginx fuji db redis; do
             if [ -s "trivy-results/${target}.sarif" ]; then
               echo "${target}_non_empty=true" >> "$GITHUB_OUTPUT"
             else
@@ -175,40 +162,30 @@ jobs:
           sarif_file: trivy-results/fuji.sarif
           category: trivy-fuji-image
 
-      - name: Upload Trivy SARIF artifact
-        if: ${{ always() && (steps.trivy-sarif.outputs.app_non_empty == 'true' || steps.trivy-sarif.outputs.nginx_non_empty == 'true' || steps.trivy-sarif.outputs.fuji_non_empty == 'true') }}
+      - name: Upload db Trivy scan results
+        if: ${{ always() && steps.trivy-sarif.outputs.db_non_empty == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-results/db.sarif
+          category: trivy-db-image
+
+      - name: Upload redis Trivy scan results
+        if: ${{ always() && steps.trivy-sarif.outputs.redis_non_empty == 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: trivy-results/redis.sarif
+          category: trivy-redis-image
+
+      - name: Upload runtime scan evidence
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: trivy-results
-          path: trivy-results
-          if-no-files-found: ignore
-
-      - name: Fail on high or critical image vulnerabilities
-        if: ${{ always() && hashFiles('ernie-app-security-scan.tar') != '' && hashFiles('ernie-nginx-security-scan.tar') != '' && hashFiles('ernie-fuji-security-scan.tar') != '' }}
-        env:
-          TRIVY_DISABLE_VEX_NOTICE: 'true'
-        run: |
-          set -uo pipefail
-          scan_status=0
-
-          for target in app nginx fuji; do
-            docker run --rm \
-              -e TRIVY_DISABLE_VEX_NOTICE \
-              -v "${{ github.workspace }}:/work" \
-              -w /work \
-              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image \
-              --input "/work/ernie-${target}-security-scan.tar" \
-              --cache-dir /work/.trivy-cache \
-              --scanners vuln \
-              --format table \
-              --exit-code 1 \
-              --ignore-unfixed \
-              --pkg-types os,library \
-              --severity CRITICAL,HIGH \
-              --skip-version-check || scan_status=1
-          done
-
-          exit "$scan_status"
+          name: runtime-image-policy
+          path: |
+            trivy-results/*.sarif
+            trivy-results/*.json
+            trivy-results/images.txt
+          if-no-files-found: error
 
       - name: Restore Trivy cache ownership
         if: always()

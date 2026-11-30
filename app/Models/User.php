@@ -16,8 +16,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
+ * @property int $session_revision
+ * @property string|null $pending_email
+ * @property string|null $email_change_hash
+ * @property Carbon|null $email_change_expires_at
  * @property int $id
  * @property string $name
  * @property string $email
@@ -38,11 +43,13 @@ use Illuminate\Support\Carbon;
  * @property Carbon $updated_at
  */
 #[Fillable(['name', 'email', 'password', 'password_set_at', 'font_size_preference', 'curation_accordion_open_items', 'curation_accordion_revision', 'assistance_collapsed_assistant_ids', 'role', 'is_active'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'session_revision', 'pending_email', 'email_change_hash', 'email_change_expires_at'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    protected $attributes = ['session_revision' => 0];
 
     /**
      * Get the attributes that should be cast.
@@ -52,6 +59,8 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
+            'session_revision' => 'integer',
+            'email_change_expires_at' => 'datetime',
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'password_set_at' => 'datetime',
@@ -63,6 +72,28 @@ class User extends Authenticatable
             'deactivated_at' => 'datetime',
             'last_seen_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Apply a security change and revoke every credential from the previous revision.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    public function revokeSessions(array $changes): int
+    {
+        return $this->getConnection()->transaction(function () use ($changes): int {
+            $account = self::query()->lockForUpdate()->findOrFail($this->id);
+            $account->forceFill([
+                ...$changes,
+                'session_revision' => $account->session_revision + 1,
+                'remember_token' => Str::random(60),
+                'pending_email' => null,
+                'email_change_hash' => null,
+                'email_change_expires_at' => null,
+            ])->save();
+
+            return $account->session_revision;
+        });
     }
 
     /**

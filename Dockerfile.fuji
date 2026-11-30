@@ -19,6 +19,8 @@ COPY docker/fuji/requirements.txt /tmp/fuji-runtime-updates.txt
 RUN python3 -m pip install --no-cache-dir --upgrade --requirement /tmp/fuji-runtime-updates.txt \
     && python3 -m pip check \
     && python3 -m playwright install --with-deps chromium \
+    # F-UJI launches Chromium headless. Keep its client libraries, omit the X server.
+    && apt-get purge -y xvfb xserver-common \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m pip uninstall --yes pip \

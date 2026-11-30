@@ -8,7 +8,9 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\LogUserActivity;
 use App\Http\Middleware\RecordCounterUsage;
 use App\Http\Middleware\TrackLastSeenMiddleware;
+use App\Http\Middleware\ValidateAccountSession;
 use Illuminate\Auth\Middleware\Authorize;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernelContract;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -26,7 +28,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->trustProxies(at: '*');
+        $middleware->trustHosts(at: static fn (): array => [
+            '^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST), '/').'$',
+        ], subdomains: false);
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
         $middleware->trimStrings(except: ['body_markdown']);
 
@@ -43,12 +47,14 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->web(prepend: [RecordCounterUsage::class], append: [
+            ValidateAccountSession::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             TrackLastSeenMiddleware::class,
             LogUserActivity::class,
         ]);
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: ValidateAccountSession::class);
         $middleware->appendToPriorityList(after: Authorize::class, append: LogUserActivity::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {

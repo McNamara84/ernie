@@ -153,9 +153,11 @@ FROM app-base AS app
 
 COPY --from=app-build /var/www/html /var/www/html
 
-# linux-libc-dev supplies headers for extension compilation, but is not needed
-# by PHP-FPM at runtime. Remove it (and dependent build tools) from this stage.
-RUN apt-get purge -y linux-libc-dev \
+# Extension headers and the SSH client are used only during the build.
+# Keep the linked runtime libraries and the two database dump clients.
+RUN apt-get purge -y linux-libc-dev openssh-client libxml2-dev libxslt1-dev libpng-dev libzip-dev libonig-dev libsodium-dev libicu-dev \
+    && php -r 'foreach (["dom","xsl","xml","intl","gd","zip","sodium","pdo_mysql","redis"] as $ext) { if (!extension_loaded($ext)) exit(1); }' \
+    && mysqldump --version && mysql-legacy-mysqldump --version \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -173,6 +175,7 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
 
 WORKDIR /var/www/html
 
+COPY --chmod=755 docker/nginx/19-ernie-edge.sh /docker-entrypoint.d/19-ernie-edge.sh
 COPY docker/nginx/conf.d/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=app /var/www/html/public /var/www/html/public
 COPY --from=app /var/www/html/storage /var/www/html/storage

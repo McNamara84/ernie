@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { evaluate } from '../../scripts/ci/image-findings.mjs';
+import { infrastructureImages, runtimeImages } from '../../scripts/ci/runtime-images.mjs';
+
+const ref = (prefix) => prefix + '@sha256:' + '1'.repeat(64);
+const services = {
+    db: { image: ref('mysql:9.7.4') }, redis: { image: ref('redis:8-alpine') },
+    app: { image: '${ERNIE_PROD_APP_IMAGE:-' + ref('ghcr.io/example/ernie-app') + '}' },
+    webserver: { image: ref('ghcr.io/example/ernie-nginx') }, fuji: { image: ref('ghcr.io/example/ernie-fuji') },
+};
+test('resolves five immutable digests including old artifact records and checks worker consistency', () => {
+    assert.equal(Object.keys(runtimeImages(services, {}, 'example')).length, 5);
+    assert.deepEqual(infrastructureImages(services), { db: services.db.image, redis: services.redis.image });
+    assert.throws(() => infrastructureImages({}), /MySQL/u);
+    assert.throws(() => runtimeImages({ ...services, redis: {} }, {}, 'example'), /Redis/u);
+    assert.throws(() => runtimeImages({ ...services, queue: { image: 'different' } }, {}, 'example'), /queue/u);
+});
+
+test('high and critical findings require current digest-specific evidence, even without a fix', () => {
+    const target = 'package-set';
+    const image = services.db.image;
+    const issue = { VulnerabilityID: 'TEST-1', PkgName: 'sample', InstalledVersion: '1', Severity: 'HIGH' };
+    const report = { SchemaVersion: 2, Metadata: { OS: { Family: 'oracle' }, ImageID: 'sample-id' }, Results: [
+        { Class: 'os-pkgs', Target: target, Packages: [{}], Vulnerabilities: [issue, { ...issue, VulnerabilityID: 'TEST-2', Severity: 'CRITICAL', FixedVersion: '2' }] },
+    ] };
+    const date = new Date('2026-11-30T00:00:00Z');
+    const exception = { image, target, advisory: 'TEST-1', package: 'sample', version: '1', conditions: 'The affected component is absent.',
+        owner: 'maintainer', source: 'https://example.org/evidence', reviewBy: '2026-12-01' };
+    assert.equal(evaluate(report, image, [], date).blocking, 2);
+    assert.equal(evaluate(report, image, [exception], date).blocking, 1);
+    for (const change of [{ image: 'other' }, { reviewBy: '2026-11-29' }, { owner: '' }, { version: '2' }]) {
+        assert.equal(evaluate(report, image, [{ ...exception, ...change }], date).blocking, 2);
+    }
+    assert.throws(() => evaluate({ ...report, Results: [] }, image, [], date), /Incomplete/u);
+});

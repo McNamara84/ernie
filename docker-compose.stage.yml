@@ -184,8 +184,9 @@ services:
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
-    ports:
-      - "${APP_PORT:-8080}:80"
+    environment:
+      - APP_URL=https://ernie.rz-vm182.gfz.de
+      - ERNIE_TRAEFIK_PEER=${ERNIE_TRAEFIK_PEER:-traefik}
     volumes:
       - storage-data:/var/www/html/storage:ro
     networks:
@@ -198,6 +199,7 @@ services:
       # Router for the application (subdomain-based, no prefix needed)
       - "traefik.http.routers.ernie-router.rule=Host(`ernie.rz-vm182.gfz.de`)"
       - "traefik.http.routers.ernie-router.entrypoints=https"
+      - "traefik.http.routers.ernie-router.observability.accesslogs=false"
       - "traefik.http.routers.ernie-router.service=ernie-service"
       # Service
       - "traefik.http.services.ernie-service.loadbalancer.server.port=80"

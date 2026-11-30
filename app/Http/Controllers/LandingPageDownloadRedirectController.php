@@ -18,17 +18,17 @@ class LandingPageDownloadRedirectController extends Controller
 {
     public function __construct(
         private readonly BotClassifierService $botClassifier,
+        private readonly LandingPageDownloadAvailabilityService $availability,
         private readonly LandingPageAnalyticsService $analyticsService,
     ) {}
 
     public function primary(Request $request, LandingPage $landingPage): RedirectResponse
     {
-        abort_if($landingPage->is_tombstone, HttpResponse::HTTP_GONE, 'This resource is no longer available.');
-        abort_if(! $landingPage->isPublished() || app(LandingPageDownloadAvailabilityService::class)->isEmbargoed($landingPage) || app(LandingPageDownloadAvailabilityService::class)->requiresActivation($landingPage), HttpResponse::HTTP_NOT_FOUND, 'Download not found');
+        $this->authorizeDownload($landingPage);
 
         $targetUrl = $landingPage->ftp_url;
 
-        abort_if(! is_string($targetUrl) || ! app(LandingPageDownloadAvailabilityService::class)->isUsableUrl($targetUrl), HttpResponse::HTTP_NOT_FOUND, 'Download not found');
+        abort_if(! is_string($targetUrl) || ! $this->availability->isUsableUrl($targetUrl), HttpResponse::HTTP_NOT_FOUND, 'Download not found');
 
         $this->recordDownloadClick($request, $landingPage);
 
@@ -37,13 +37,12 @@ class LandingPageDownloadRedirectController extends Controller
 
     public function file(Request $request, LandingPage $landingPage, LandingPageFile $landingPageFile): RedirectResponse
     {
-        abort_if($landingPage->is_tombstone, HttpResponse::HTTP_GONE, 'This resource is no longer available.');
-        abort_if(! $landingPage->isPublished() || app(LandingPageDownloadAvailabilityService::class)->isEmbargoed($landingPage) || app(LandingPageDownloadAvailabilityService::class)->requiresActivation($landingPage), HttpResponse::HTTP_NOT_FOUND, 'Download not found');
+        $this->authorizeDownload($landingPage);
         abort_if($landingPageFile->landing_page_id !== $landingPage->id, HttpResponse::HTTP_NOT_FOUND, 'Download not found');
 
         $targetUrl = $landingPageFile->url;
 
-        abort_if(! app(LandingPageDownloadAvailabilityService::class)->isUsableUrl($targetUrl), HttpResponse::HTTP_NOT_FOUND, 'Download not found');
+        abort_if(! $this->availability->isUsableUrl($targetUrl), HttpResponse::HTTP_NOT_FOUND, 'Download not found');
 
         $this->recordDownloadClick($request, $landingPage);
 
@@ -52,13 +51,19 @@ class LandingPageDownloadRedirectController extends Controller
 
     public function link(Request $request, LandingPage $landingPage, LandingPageLink $landingPageLink): RedirectResponse
     {
-        abort_if($landingPage->is_tombstone, HttpResponse::HTTP_GONE, 'This resource is no longer available.');
-        abort_if(! $landingPage->isPublished() || app(LandingPageDownloadAvailabilityService::class)->requiresActivation($landingPage), HttpResponse::HTTP_NOT_FOUND);
+        $this->authorizeDownload($landingPage);
         abort_if($landingPageLink->landing_page_id !== $landingPage->id || $landingPageLink->kind !== LandingPageLink::KIND_DOWNLOAD, HttpResponse::HTTP_NOT_FOUND);
-        abort_unless(app(LandingPageDownloadAvailabilityService::class)->isUsableUrl($landingPageLink->url), HttpResponse::HTTP_NOT_FOUND);
+        abort_unless($this->availability->isUsableUrl($landingPageLink->url), HttpResponse::HTTP_NOT_FOUND);
         $this->recordDownloadClick($request, $landingPage);
 
         return redirect()->away($landingPageLink->url, HttpResponse::HTTP_FOUND);
+    }
+
+    private function authorizeDownload(LandingPage $landingPage): void
+    {
+        abort_if($landingPage->is_tombstone, HttpResponse::HTTP_GONE, 'This resource is no longer available.');
+        abort_unless($landingPage->isPublished() && ! $this->availability->isEmbargoed($landingPage)
+            && ! $this->availability->requiresActivation($landingPage), HttpResponse::HTTP_NOT_FOUND, 'Download not found');
     }
 
     private function recordDownloadClick(Request $request, LandingPage $landingPage): void

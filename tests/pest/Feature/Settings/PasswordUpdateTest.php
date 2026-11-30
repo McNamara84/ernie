@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ValidateAccountSession;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -32,6 +33,7 @@ test('password can be updated', function () {
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('password.edit'));
 
+    $response->assertSessionHas(ValidateAccountSession::REVISION, 1);
     expect(Hash::check('new-password', $user->refresh()->password))->toBeTrue();
 });
 

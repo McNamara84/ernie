@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Auth\AccountPasswordBrokerManager;
 use App\Enums\UserRole;
 use App\Jobs\CreateDatabaseDumpJob;
 use App\Jobs\DiscoverRelationsJob;
@@ -100,6 +101,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -111,6 +113,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->extend('auth.password', fn () => new AccountPasswordBrokerManager($this->app));
+
         // Share the synchronization deadline across registry and Handle requests.
         $this->app->scoped(B2instClient::class);
         // Bind DataCiteServiceInterface to the real implementation
@@ -140,6 +144,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        if ($this->app->environment('production', 'staging')) {
+            $origin = (string) config('app.url');
+            URL::useOrigin($origin);
+            URL::forceScheme((string) parse_url($origin, PHP_URL_SCHEME));
+        }
+
         $this->configureIso19115XmlCatalog();
 
         foreach ([Publisher::class, ResourceType::class, Language::class, Right::class,
@@ -284,6 +294,16 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Each preview page can resolve up to 16 related DOIs.
+        RateLimiter::for('profile-email-change', function (Request $request): Limit|Unlimited {
+            $account = $request->user();
+            $email = $request->input('email');
+            if ($account !== null && is_string($email) && mb_strtolower(trim($email)) === $account->email) {
+                return Limit::none();
+            }
+
+            return Limit::perMinute(6)->by((string) ($account?->id ?? $request->ip()));
+        });
+
         RateLimiter::for('citation-label-preview', fn (Request $request): Limit => Limit::perMinute(6)
             ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
