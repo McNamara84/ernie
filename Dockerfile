@@ -153,9 +153,10 @@ FROM app-base AS app
 
 COPY --from=app-build /var/www/html /var/www/html
 
-# Extension headers and the SSH client are used only during the build.
+# Extension headers, Git and the signature tooling are only needed during the build.
 # Keep the linked runtime libraries and the two database dump clients.
-RUN apt-get purge -y linux-libc-dev openssh-client libxml2-dev libxslt1-dev libpng-dev libzip-dev libonig-dev libsodium-dev libicu-dev \
+RUN apt-get purge -y linux-libc-dev libxml2-dev libxslt1-dev libpng-dev libzip-dev libonig-dev libsodium-dev libicu-dev \
+        git git-man openssh-client dirmngr gnupg gnupg-l10n gnupg-utils gpg gpg-agent gpg-wks-client gpgconf gpgsm \
     && php -r 'foreach (["dom","xsl","xml","intl","gd","zip","sodium","pdo_mysql","redis"] as $ext) { if (!extension_loaded($ext)) exit(1); }' \
     && mysqldump --version && mysql-legacy-mysqldump --version \
     && apt-get clean \

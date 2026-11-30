@@ -186,10 +186,3 @@ jobs:
             trivy-results/*.json
             trivy-results/images.txt
           if-no-files-found: error
-
-      - name: Restore Trivy cache ownership
-        if: always()
-        run: |
-          if [ -d .trivy-cache ]; then
-            sudo chown -R "$(id -u):$(id -g)" .trivy-cache
-          fi

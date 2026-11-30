@@ -9,18 +9,18 @@ use App\Models\User;
 use App\Notifications\EmailAddressChanged;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
-use Illuminate\View\View;
 
 final class EmailChangeController extends Controller
 {
-    public function show(User $user, string $token): View
+    public function show(User $user, string $token): Response
     {
         $this->pendingAddress($user, $token);
 
-        return view('auth.confirm-email-change', ['user' => $user, 'token' => $token]);
+        return response()->view('auth.confirm-email-change', ['user' => $user, 'token' => $token])->header('Cache-Control', 'private, no-store');
     }
 
     public function store(User $user, string $token): RedirectResponse
@@ -46,10 +46,12 @@ final class EmailChangeController extends Controller
 
     private function pendingAddress(User $user, string $token): string
     {
-        abort_unless($user->is_active && $user->pending_email !== null && $user->email_change_hash !== null
-            && $user->email_change_expires_at?->isFuture() && hash_equals($user->email_change_hash, hash('sha256', $token)),
-            410, 'This email change has expired or has already been used.');
+        $email = $user->pending_email;
+        if (! $user->is_active || $email === null || $user->email_change_hash === null
+            || ! $user->email_change_expires_at?->isFuture() || ! hash_equals($user->email_change_hash, hash('sha256', $token))) {
+            abort(response()->view('auth.confirm-email-change', ['expired' => true], 410)->header('Cache-Control', 'private, no-store'));
+        }
 
-        return $user->pending_email;
+        return $email;
     }
 }

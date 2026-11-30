@@ -52,7 +52,7 @@ class ProfileController extends Controller
             $account->name = $request->validated('name');
             $email = $request->validated('email');
             $notification = null;
-            if ($email !== $account->email) {
+            if ($email !== mb_strtolower($account->email)) {
                 if (! $account->is_active || ! Hash::check((string) $request->validated('current_password'), (string) $account->password)) {
                     throw ValidationException::withMessages(['current_password' => __('auth.password')]);
                 }

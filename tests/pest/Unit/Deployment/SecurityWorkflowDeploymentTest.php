@@ -26,7 +26,6 @@ it('scans every deployed runtime image while retaining the dated build caches', 
     $nginxSarifUploadStep = $steps->get('Upload Nginx Trivy scan results');
     $fujiSarifUploadStep = $steps->get('Upload F-UJI Trivy scan results');
     $sarifArtifactStep = $steps->get('Upload runtime scan evidence');
-    $cacheOwnershipStep = $steps->get('Restore Trivy cache ownership');
 
     expect($refreshStep)
         ->toBeArray()
@@ -118,13 +117,7 @@ it('scans every deployed runtime image while retaining the dated build caches', 
         ->and($steps->get('Upload db Trivy scan results')['with']['sarif_file'])->toBe('trivy-results/db.sarif')
         ->and($steps->get('Upload redis Trivy scan results')['with']['sarif_file'])->toBe('trivy-results/redis.sarif')
         ->and($sarifArtifactStep['if'])->toBe('always()')
-        ->and($sarifArtifactStep['with']['path'])->toContain('trivy-results/*.json')
-        ->and($cacheOwnershipStep)
-        ->toBeArray()
-        ->and($cacheOwnershipStep['if'] ?? null)->toBe('always()')
-        ->and($cacheOwnershipStep['run'] ?? null)
-        ->toBeString()
-        ->toContain('sudo chown -R "$(id -u):$(id -g)" .trivy-cache');
+        ->and($sarifArtifactStep['with']['path'])->toContain('trivy-results/*.json');
 
     $dockerfile = file_get_contents(base_path('Dockerfile'));
 

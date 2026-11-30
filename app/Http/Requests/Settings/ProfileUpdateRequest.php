@@ -28,7 +28,7 @@ class ProfileUpdateRequest extends FormRequest
         $user = $this->user();
 
         return [
-            'current_password' => $this->input('email') !== $user?->email
+            'current_password' => $this->input('email') !== mb_strtolower((string) $user?->email)
                 ? ['required', 'string', 'current_password:web']
                 : ['exclude'],
             'name' => ['required', 'string', 'max:255'],

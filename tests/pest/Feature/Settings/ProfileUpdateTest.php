@@ -74,7 +74,7 @@ test('superseded and expired email confirmations cannot change the active addres
     $old = $user->email;
     $first = requestAccountEmailChange($this, $user, 'first@example.com');
     $last = requestAccountEmailChange($this, $user, 'second@example.com');
-    $this->post($first)->assertGone();
+    $this->post($first)->assertGone()->assertSee('request a new link');
     $this->travel(61)->minutes();
     $this->post($last)->assertGone();
     expect($user->fresh()->email)->toBe($old);
@@ -90,7 +90,7 @@ test('a competing registration preserves the old sign-in address', function () {
 });
 
 test('email verification status is unchanged when the email address is unchanged', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['email' => 'Legacy.Address@example.org']);
 
     $response = $this
         ->actingAs($user)

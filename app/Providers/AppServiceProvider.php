@@ -297,11 +297,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('profile-email-change', function (Request $request): Limit|Unlimited {
             $account = $request->user();
             $email = $request->input('email');
-            if ($account !== null && is_string($email) && mb_strtolower(trim($email)) === $account->email) {
+            if ($account !== null && is_string($email) && mb_strtolower(trim($email)) === mb_strtolower($account->email)) {
                 return Limit::none();
             }
 
-            return Limit::perMinute(6)->by((string) ($account?->id ?? $request->ip()));
+            return Limit::perMinute(6)->by((string) ($account->id ?? $request->ip()));
         });
 
         RateLimiter::for('citation-label-preview', fn (Request $request): Limit => Limit::perMinute(6)

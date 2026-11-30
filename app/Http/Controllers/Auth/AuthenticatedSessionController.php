@@ -36,7 +36,7 @@ class AuthenticatedSessionController extends Controller
         $request->authenticate();
 
         $request->session()->regenerate();
-        $request->session()->put(ValidateAccountSession::REVISION, $request->user()?->session_revision ?? 0);
+        $request->session()->put(ValidateAccountSession::REVISION, $request->user()->session_revision ?? 0);
         $request->session()->put('guided_tours.autostart_after_login', true);
 
         return redirect()->intended(route('dashboard', absolute: false));
