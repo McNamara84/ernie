@@ -247,6 +247,7 @@ jobs:
         with:
           context: .
           file: Dockerfile.fuji
+          target: fuji
           push: true
           tags: ${{ needs.validate.outputs.fuji_image }}:sha-${{ needs.validate.outputs.sha }}
           labels: |

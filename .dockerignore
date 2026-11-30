@@ -63,7 +63,10 @@
 /public/build
 /public/storage
 
+# Runtime smoke tests run from the CI checkout.
+/scripts/ci/check-app-runtime.sh
+/scripts/ci/check-fuji-parser.sh
+
 # Development files
-/docker/runtime-candidates
 docker-compose.yml
 Dockerfile

@@ -49,6 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Docker Buildx
+        id: builder
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Resolve system package refresh date
@@ -87,11 +88,15 @@ jobs:
       - name: Verify the Nginx and FastCGI trust boundary
         run: bash scripts/ci/check-runtime-edge.sh "ernie-app-security-scan:$GITHUB_SHA" "ernie-nginx-security-scan:$GITHUB_SHA"
 
+      - name: Verify the Laravel worker and both database dump clients
+        run: bash scripts/ci/check-app-runtime.sh "ernie-app-security-scan:$GITHUB_SHA"
+
       - name: Build F-UJI image with Chromium
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.fuji
+          target: fuji
           load: true
           tags: ernie-fuji-security-scan:${{ github.sha }}
           build-args: |
@@ -101,11 +106,16 @@ jobs:
 
       - name: Check F-UJI runtime and Chromium
         run: |
-          docker run --rm -i --entrypoint python3 \
+          docker run --rm -i --network none --entrypoint python3 \
             ernie-fuji-security-scan:${{ github.sha }} < scripts/check-fuji-runtime.py
+          bash scripts/ci/check-fuji-parser.sh "ernie-fuji-security-scan:$GITHUB_SHA"
 
       - name: Export runtime images
+        env:
+          BUILDER: ${{ steps.builder.outputs.name }}
         run: |
+          # The images are loaded and the build caches have already been exported.
+          docker buildx prune --builder "$BUILDER" --all --force
           docker save -o ernie-app-security-scan.tar ernie-app-security-scan:${{ github.sha }}
           docker save -o ernie-nginx-security-scan.tar ernie-nginx-security-scan:${{ github.sha }}
           docker save -o ernie-fuji-security-scan.tar ernie-fuji-security-scan:${{ github.sha }}
@@ -122,12 +132,22 @@ jobs:
         run: mkdir -p .trivy-cache
 
       - name: Scan and gate all runtime images
+        id: runtime-scan
         env:
           BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
         run: |
           manifest=docker-compose.prod.yml
           if [[ "$BASE_BRANCH" = dev ]]; then manifest=docker-compose.stage.yml; fi
           bash scripts/ci/scan-runtime-images.sh archives "$manifest" --defer-known-mysql
+
+      - name: Verify application and document-parser scan coverage
+        if: ${{ !cancelled() && steps.runtime-scan.outcome != 'skipped' }}
+        run: |
+          jq -e '.Metadata.OS.Family == "wolfi" and any(.Results[];
+            .Type == "composer-vendor" and any(.Packages[]; .Name == "laravel/framework"))' trivy-results/app.json
+          jq -e '.Metadata.OS.Family == "ubuntu" and any(.Results[];
+            .Type == "python-pkg" and any(.Packages[]; .Name == "playwright")) and any(.Results[];
+            .Type == "jar" and any(.Packages[]; .Name == "org.apache.tika:tika-server-standard"))' trivy-results/fuji.json
 
       - name: Check Trivy SARIF output
         id: trivy-sarif

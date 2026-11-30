@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image=${1:?Specify the candidate F-UJI image}
-docker run --rm -i --network none --entrypoint python3 "$image" < scripts/check-fuji-runtime.py
+image=${1:?Specify the F-UJI runtime image}
 
 # Exercise the real upstream service as well as the disabled-mode health handler.
 service=$(docker run -d --network none -e FUJI_ENABLED=true -e FUJI_USERNAME=fixture -e FUJI_PASSWORD=fixture "$image")

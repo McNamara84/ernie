@@ -162,6 +162,7 @@ it('publishes a digest-pinned Stage deployment with a compare-and-swap branch up
         ->and($fujiBuild['id'] ?? null)->toBe('fuji-build')
         ->and($fujiBuild['with']['context'] ?? null)->toBe('.')
         ->and($fujiBuild['with']['file'] ?? null)->toBe('Dockerfile.fuji')
+        ->and($fujiBuild['with']['target'] ?? null)->toBe('fuji')
         ->and($fujiBuild['with']['push'] ?? null)->toBeTrue()
         ->and($fujiBuild['with']['tags'] ?? null)->toBe('${{ needs.validate.outputs.fuji_image }}:sha-${{ needs.validate.outputs.sha }}')
         ->and($fujiBuild['with']['build-args'] ?? null)

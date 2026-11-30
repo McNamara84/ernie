@@ -39,17 +39,20 @@ scan() {
     fi
     node scripts/ci/image-findings.mjs "$out/$kind.json" "$ref" "$out/$kind-policy.json" "$cache/db/metadata.json" "${policy_options[@]}"
 }
-status=0
+failed_images=()
 if [[ "$mode" = archives ]]; then
     for kind in app nginx fuji; do
         ref=$(docker image inspect --format '{{.Id}}' "ernie-$kind-security-scan:${GITHUB_SHA:?}") || exit 1
         printf '%s %s\n' "$kind" "$ref" >> "$out/images.txt"
-        scan "$kind" "$ref" "ernie-$kind-security-scan.tar" || status=1
+        scan "$kind" "$ref" "ernie-$kind-security-scan.tar" || failed_images+=("$kind")
     done
 fi
 while read -r kind ref; do
     if [[ "$mode" = archives && "$kind" != db && "$kind" != redis ]]; then continue; fi
-    scan "$kind" "$ref" '' || status=1
+    scan "$kind" "$ref" '' || failed_images+=("$kind")
     rm -f "$out/input/$kind.tar"
 done < "$out/images.txt"
-exit "$status"
+if (( ${#failed_images[@]} )); then
+    printf 'Runtime image scan failed for: %s\n' "${failed_images[*]}" >&2
+    exit 1
+fi

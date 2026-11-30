@@ -464,8 +464,9 @@ points to a validated commit with matching images and version.
 Confirm that all three GHCR packages (`ernie-app`, `ernie-nginx`, and
 `ernie-fuji`) still contain the digests referenced by the matching
 `artifacts/main` record. Check repository access to each package and inspect the
-vulnerability report for each image, including F-UJI. Promotion deliberately
-stops if any image is missing or has a fixable HIGH/CRITICAL finding.
+vulnerability reports for those images and the pinned MySQL and Redis digests.
+Promotion stops if an image is missing or has an unexcepted HIGH or CRITICAL
+finding, including a finding awaiting a fix. The MySQL deferral applies only to CI.
 
 If F-UJI fails the scan, update the affected dependencies through the normal
 pull-request, candidate validation, and stable release process. Re-running the

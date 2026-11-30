@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exercise the release entrypoint and both dump clients against a disposable development-version server.
 set -euo pipefail
-image=${1:?Specify the candidate app image}
+image=${1:?Specify the application runtime image}
 scratch=$(mktemp -d)
 network=$(docker network create --internal "ernie-dump-$(basename "$scratch")")
 db=
@@ -55,4 +55,4 @@ for client in mysqldump mysql-legacy-mysqldump; do
     "${sql[@]}" < "$scratch/dump.sql"
     [[ "$("${sql[@]}" -e 'SELECT value FROM records WHERE id=1')" == candidate-dump ]]
 done
-echo 'Laravel worker, PDO, CA trust and both dump/restore paths passed.'
+echo 'Laravel worker, PDO, legacy CA installation and both dump/restore paths passed.'
