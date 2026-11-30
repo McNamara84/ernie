@@ -184,7 +184,7 @@ class UserController extends Controller
         /** @var User $authUser */
         $authUser = $request->user();
 
-        $user->update([
+        $user->revokeSessions([
             'is_active' => false,
             'deactivated_at' => now(),
             'deactivated_by' => $authUser->id,
@@ -198,7 +198,7 @@ class UserController extends Controller
      */
     public function reactivate(ReactivateUserRequest $request, User $user): RedirectResponse
     {
-        $user->update([
+        $user->revokeSessions([
             'is_active' => true,
             'deactivated_at' => null,
             'deactivated_by' => null,

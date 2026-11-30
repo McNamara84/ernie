@@ -53,7 +53,8 @@ it('authorizes all curator roles while excluding inactive users and guests', fun
     $user = User::factory()->create(['role' => $role]);
     $this->actingAs($user)->postJson($this->url.'/notes', ['body' => 'Allowed'])->assertOk();
     $user->update(['is_active' => false]);
-    $this->getJson($this->url)->assertForbidden();
+    $this->getJson($this->url)->assertUnauthorized();
+    $this->assertGuest();
     auth()->logout();
     $this->getJson($this->url)->assertUnauthorized();
 })->with(['curator', 'group_leader', 'admin']);

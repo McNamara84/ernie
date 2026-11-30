@@ -73,7 +73,8 @@ it('rejects inactive submitters', function (): void {
 
     $this->actingAs($user)
         ->postJson('/feedback', validUserFeedbackPayload())
-        ->assertForbidden();
+        ->assertUnauthorized();
+    $this->assertGuest();
 });
 
 it('queues one sanitized fan-out job containing every active admin', function (UserRole $role): void {

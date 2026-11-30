@@ -8,11 +8,12 @@ const artifact = { schema: 1, repository: 'Example/ernie', branch: 'main', sha: 
     nginx: `ghcr.io/example/ernie-nginx@sha256:${'2'.repeat(64)}`,
     fuji: `ghcr.io/example/ernie-fuji@sha256:${'3'.repeat(64)}`,
 } };
+const infrastructure = { db: 'mysql:9.7.2@sha256:' + '5'.repeat(64), redis: 'redis:8-alpine@sha256:' + '6'.repeat(64) };
 function template() {
     return {
         name: 'production', networks: { traefik: { external: true } }, volumes: { 'storage-data': { name: 'live-storage' } },
         services: Object.fromEntries(['app', 'queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler', 'webserver', 'db', 'redis', 'fuji'].map((name) => [name, {
-            container_name: `production-${name}`, image: name === 'db' ? 'mysql:9.7.2@sha256:abc' : 'unused',
+            container_name: `production-${name}`, image: infrastructure[name] ?? 'unused',
             networks: { traefik: {} }, ports: [{ published: '80' }], labels: { 'traefik.enable': 'true' },
             environment: { APP_URL: 'https://production.example', DATACITE_ENDPOINT: 'https://api.datacite.org', FUJI_PASSWORD: '${FUJI_PASSWORD}', KEEP_DEFAULT: '${SOME_SETTING:-default}', },
             volumes: [{ type: 'volume', source: 'storage-data', target: '/var/www/html/storage' }, { type: 'bind', source: '/proc/stat', target: '/host/proc/stat' }],
@@ -87,14 +88,20 @@ test('verification rejects another project, missing or unhealthy services, and s
             Labels: { 'com.docker.compose.service': name, 'com.docker.compose.project': compose.name } },
         State: { Running: true, Health: { Status: 'healthy' } },
     }));
-    const result = inspectCandidateContainers(containers, artifact);
+    const result = inspectCandidateContainers(containers, artifact, template().services);
     assert.equal(result.appUrl, 'http://localhost:8181');
     assert.equal(result.services.length, 11);
-    assert.throws(() => inspectCandidateContainers(containers.slice(1), artifact), /required release service/u);
-    assert.throws(() => inspectCandidateContainers(containers.filter((c) => c.Config.Labels['com.docker.compose.service'] !== 'curation-queue'), artifact), /required release service/u);
+    assert.deepEqual(result.images, { ...artifact.images, ...infrastructure });
+    for (const kind of ['db', 'redis']) {
+        const swapped = structuredClone(containers);
+        swapped.find((item) => item.Config.Labels['com.docker.compose.service'] === kind).Config.Image = 'substituted';
+        assert.throws(() => inspectCandidateContainers(swapped, artifact, template().services), /different image/u);
+    }
+    assert.throws(() => inspectCandidateContainers(containers.slice(1), artifact, template().services), /required release service/u);
+    assert.throws(() => inspectCandidateContainers(containers.filter((c) => c.Config.Labels['com.docker.compose.service'] !== 'curation-queue'), artifact, template().services), /required release service/u);
     const change = (modify) => { const copy = structuredClone(containers); modify(copy[0]); return copy; };
-    assert.throws(() => inspectCandidateContainers(change((c) => { c.Config.Image = 'ghcr.io/example/ernie-app:latest'; }), artifact), /different image/u);
-    assert.throws(() => inspectCandidateContainers(change((c) => { c.Config.Labels['com.docker.compose.project'] = 'production'; }), artifact), /Unexpected/u);
-    assert.throws(() => inspectCandidateContainers(change((c) => { c.State.Health.Status = 'unhealthy'; }), artifact), /not healthy/u);
-    assert.throws(() => inspectCandidateContainers(change((c) => { c.State.Running = false; }), artifact), /not healthy/u);
+    assert.throws(() => inspectCandidateContainers(change((c) => { c.Config.Image = 'ghcr.io/example/ernie-app:latest'; }), artifact, template().services), /different image/u);
+    assert.throws(() => inspectCandidateContainers(change((c) => { c.Config.Labels['com.docker.compose.project'] = 'production'; }), artifact, template().services), /Unexpected/u);
+    assert.throws(() => inspectCandidateContainers(change((c) => { c.State.Health.Status = 'unhealthy'; }), artifact, template().services), /not healthy/u);
+    assert.throws(() => inspectCandidateContainers(change((c) => { c.State.Running = false; }), artifact, template().services), /not healthy/u);
 });

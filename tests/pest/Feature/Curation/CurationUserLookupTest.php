@@ -38,8 +38,9 @@ it('allows active curation writers to find eligible colleagues by name and email
 it('denies inactive users the colleague lookup in every mode', function (UserRole $role): void {
     $this->actingAs(User::factory()->create(['role' => $role, 'is_active' => false]));
     foreach (['', '?mentions=0', '?mentions=1'] as $query) {
-        $this->getJson('/curation/users'.$query)->assertForbidden();
+        $this->getJson('/curation/users'.$query)->assertUnauthorized();
     }
+    $this->assertGuest();
 })->with(UserRole::cases());
 
 it('requires authentication for the colleague lookup', function (): void {

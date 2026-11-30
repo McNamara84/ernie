@@ -152,7 +152,6 @@ it('publishes a digest-pinned Stage deployment with a compare-and-swap branch up
 
     $publishSteps = collect($workflow['jobs']['publish']['steps'] ?? [])->keyBy('name');
     $fujiBuild = $publishSteps->get('Build and push F-UJI image with Chromium');
-    $prepareTrivyCache = $publishSteps->get('Prepare Trivy cache');
     $publishedDigestScan = $publishSteps->get('Scan exact published image digests');
     $createDeployment = $publishSteps->get('Create digest-pinned Stage deployment commit');
     $advanceDeployment = $publishSteps->get('Advance the digest-pinned Stage deployment branch');
@@ -163,6 +162,7 @@ it('publishes a digest-pinned Stage deployment with a compare-and-swap branch up
         ->and($fujiBuild['id'] ?? null)->toBe('fuji-build')
         ->and($fujiBuild['with']['context'] ?? null)->toBe('.')
         ->and($fujiBuild['with']['file'] ?? null)->toBe('Dockerfile.fuji')
+        ->and($fujiBuild['with']['target'] ?? null)->toBe('fuji')
         ->and($fujiBuild['with']['push'] ?? null)->toBeTrue()
         ->and($fujiBuild['with']['tags'] ?? null)->toBe('${{ needs.validate.outputs.fuji_image }}:sha-${{ needs.validate.outputs.sha }}')
         ->and($fujiBuild['with']['build-args'] ?? null)
@@ -173,10 +173,6 @@ it('publishes a digest-pinned Stage deployment with a compare-and-swap branch up
 
     expect($workflowContents)
         ->not->toContain('uses: actions/cache@')
-        ->and($prepareTrivyCache)
-        ->toBeArray()
-        ->and($prepareTrivyCache['run'] ?? null)
-        ->toBe('mkdir -p "${{ runner.temp }}/trivy-cache"')
         ->and($publishedDigestScan)
         ->toBeArray()
         ->and($publishedDigestScan['env']['APP_IMAGE_REF'] ?? null)
@@ -185,19 +181,9 @@ it('publishes a digest-pinned Stage deployment with a compare-and-swap branch up
         ->toBe('${{ needs.validate.outputs.nginx_image }}@${{ steps.existing.outputs.nginx_digest || steps.nginx-build.outputs.digest }}')
         ->and($publishedDigestScan['env']['FUJI_IMAGE_REF'] ?? null)
         ->toBe('${{ needs.validate.outputs.fuji_image }}@${{ steps.existing.outputs.fuji_digest || steps.fuji-build.outputs.digest }}')
-        ->and($publishedDigestScan['env']['TRIVY_PASSWORD'] ?? null)
-        ->toBe('${{ secrets.GITHUB_TOKEN }}')
-        ->and($publishedDigestScan['run'] ?? null)
-        ->toBeString()
-        ->toContain('for image_ref in "$APP_IMAGE_REF" "$NGINX_IMAGE_REF" "$FUJI_IMAGE_REF"; do')
-        ->toContain('@sha256:[0-9a-f]{64}$')
-        ->toContain('aquasec/trivy:0.76.2@sha256:')
-        ->toContain('-v "${{ runner.temp }}/trivy-cache:/root/.cache/trivy"')
-        ->toContain('--cache-dir /root/.cache/trivy')
-        ->toContain('--exit-code 1')
-        ->toContain('--severity CRITICAL,HIGH')
-        ->toContain('"$image_ref" || scan_status=1')
-        ->toContain('exit "$scan_status"')
+        ->and($publishedDigestScan['run'])
+        ->toContain('git show "${SOURCE_SHA}:$manifest"')
+        ->toContain('bash scripts/ci/scan-runtime-images.sh digests')
         ->and($createDeployment)
         ->toBeArray()
         ->and($createDeployment['id'] ?? null)->toBe('deployment')

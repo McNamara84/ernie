@@ -33,18 +33,18 @@ test('client identity preserves configured headers and forwards the same identit
     assert.equal(Object.keys(original).length, 2);
 });
 
-test('temporary Nginx routing preserves every development directive and ordinary forwarded addresses', () => {
+test('temporary Nginx routing preserves every development directive and ordinary client addresses', () => {
     const original = readFileSync(new URL('../../docker/nginx/conf.d/dev.conf', import.meta.url), 'utf8');
     const configuration = createPlaywrightNginxConfig(original);
     const mapEnd = configuration.indexOf('}\n');
     assert.ok(mapEnd > 0);
-    assert.ok(configuration.slice(0, mapEnd).includes('default $http_x_forwarded_for;'));
+    assert.ok(configuration.slice(0, mapEnd).includes('default $remote_addr;'));
     assert.ok(configuration.slice(0, mapEnd).includes('~^1:(?<ernie_playwright_ip>2001:db8:ee00:'));
     assert.equal(
-        configuration.slice(mapEnd + 2).replace('\n        fastcgi_param HTTP_X_FORWARDED_FOR $ernie_playwright_forwarded_for;', ''),
+        configuration.slice(mapEnd + 2).replace('\n        fastcgi_param REMOTE_ADDR $ernie_playwright_remote_addr;', ''),
         original,
     );
-    assert.equal(configuration.match(/fastcgi_param HTTP_X_FORWARDED_FOR/gu).length, 1);
+    assert.equal(configuration.match(/fastcgi_param REMOTE_ADDR/gu).length, 1);
 });
 
 test('unexpected or already modified Nginx inputs fail before the test configuration is written', () => {
@@ -52,7 +52,7 @@ test('unexpected or already modified Nginx inputs fail before the test configura
         '',
         'include fastcgi_params;',
         '        include fastcgi_params;\n        include fastcgi_params;',
-        'ernie_playwright_forwarded_for\n        include fastcgi_params;',
+        'ernie_playwright_remote_addr\n        include fastcgi_params;',
     ]) {
         assert.throws(() => createPlaywrightNginxConfig(source), /Unexpected development Nginx/u);
     }
@@ -64,7 +64,7 @@ test('native PHP routing uses the Linux copy while static assets retain the deve
     assert.ok(configuration.includes('root /var/www/html/public;'));
     assert.ok(configuration.includes('SCRIPT_FILENAME /var/www/pest-workspace/public$fastcgi_script_name;'));
     assert.ok(configuration.includes('add_header X-ERNIE-Backend-Time $upstream_header_time always;'));
-    assert.ok(configuration.includes('HTTP_X_FORWARDED_FOR $ernie_playwright_forwarded_for;'));
+    assert.ok(configuration.includes('REMOTE_ADDR $ernie_playwright_remote_addr;'));
     assert.throws(
         () => createPlaywrightNginxConfig(source.replace('SCRIPT_FILENAME', 'OTHER'), { nativeBackend: true }),
         /Unexpected development PHP routing/u,
