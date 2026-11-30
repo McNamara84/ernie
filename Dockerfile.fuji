@@ -1,7 +1,9 @@
 ARG TIKA_VERSION=3.4.0
 ARG SYSTEM_PACKAGES_REFRESH=2026-11-30
 
-FROM ghcr.io/pangaea-data-publisher/fuji:4.0.1@sha256:2108f2e2f52fed4cc0f58f22d47644c5d015c5c66f3886e2440e216c533e6a9a AS fuji-input
+FROM ghcr.io/pangaea-data-publisher/fuji:4.0.1@sha256:2108f2e2f52fed4cc0f58f22d47644c5d015c5c66f3886e2440e216c533e6a9a AS fuji-upstream
+
+FROM fuji-upstream AS fuji-input
 ARG SYSTEM_PACKAGES_REFRESH
 COPY docker/fuji/requirements.txt /tmp/fuji-runtime-updates.txt
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
@@ -13,8 +15,15 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
 FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS ubuntu
 
 ARG SYSTEM_PACKAGES_REFRESH
+# Bootstrap HTTPS from the pinned upstream image until Ubuntu installs its own CA bundle.
+COPY --from=fuji-upstream /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
-    && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && printf 'https://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\n' > /etc/apt/ubuntu-mirrors.list \
+    && sed -Ei 's@^URIs: https?://(archive|security)\.ubuntu\.com/ubuntu/?$@URIs: mirror+file:/etc/apt/ubuntu-mirrors.list@' /etc/apt/sources.list.d/ubuntu.sources \
+    && printf '%s\n' 'APT::Update::Error-Mode "any";' 'Acquire::Retries "2";' 'Acquire::https::Timeout "20";' \
+        'Acquire::https::CaInfo "/etc/ssl/certs/ca-certificates.crt";' > /etc/apt/apt.conf.d/80-ernie-download \
+    && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
 # F-UJI 4.0.1 requires CPython 3.13. Ubuntu 26.04 ships 3.14.
