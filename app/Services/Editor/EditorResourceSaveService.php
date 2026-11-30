@@ -92,6 +92,11 @@ final readonly class EditorResourceSaveService
             );
 
             if ($intent === EditorDraftSaveIntent::SAVE_DRAFT) {
+                $page = $resource->landingPage;
+                if ($page?->manual_review) {
+                    $page->manual_review = false;
+                    $page->save();
+                }
                 $resource->workflow_status_override = ResourceWorkflowStatus::DRAFT;
                 $resource->force_review_status = false;
                 $resource->save();

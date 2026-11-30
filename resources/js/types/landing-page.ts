@@ -1,3 +1,5 @@
+import type { ResourcePublicStatus } from '@/types/resources';
+
 /**
  * Right column section identifiers for landing page templates.
  */
@@ -343,12 +345,15 @@ export interface LandingPageLink {
     position: number;
 }
 
-/**
- * Landing Page Configuration Type
- *
- * Represents the database model for landing_pages table
- */
+export interface LandingPageReviewStatus {
+    manual: boolean;
+    public_status: ResourcePublicStatus;
+    disabled_reason: string | null;
+}
+
+/** Landing page configuration returned by authenticated setup. */
 export interface LandingPageConfig {
+    review_status?: LandingPageReviewStatus;
     is_tombstone?: boolean;
     tombstone_reason?: 'data_lost' | 'retracted' | 'legal_restriction' | 'other' | null;
     tombstone_statement?: string | null;

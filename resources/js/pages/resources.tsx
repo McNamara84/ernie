@@ -2678,6 +2678,7 @@ function ResourcesPage({
                     resource={selectedResourceForLandingPage}
                     onClose={handleCloseLandingPageModal}
                     onSuccess={handleLandingPageSuccess}
+                    onReviewStatusChanged={() => router.reload({ only: ['resources', 'pagination'] })}
                 />
             )}
 

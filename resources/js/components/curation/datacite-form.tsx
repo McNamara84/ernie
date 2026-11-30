@@ -4668,6 +4668,7 @@ export default function DataCiteForm({
                     isOpen={isLandingPageSetupOpen}
                     onClose={handleCloseLandingPageSetup}
                     onSuccess={handleLandingPageSetupSuccess}
+                    onReviewStatusChanged={setCurrentPublicStatus}
                     onDirtyChange={setHasLandingPageDraft}
                     openPreviewOnSuccess={landingPageSetupPurpose === 'preview'}
                 />

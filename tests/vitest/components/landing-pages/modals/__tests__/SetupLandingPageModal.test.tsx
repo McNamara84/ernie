@@ -9,7 +9,7 @@ import type { Mock } from 'vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SetupLandingPageModal from '@/components/landing-pages/modals/SetupLandingPageModal';
-import type { LandingPageConfig, LandingPageDownloadUrlSuggestions } from '@/types/landing-page';
+import type { LandingPageConfig, LandingPageDownloadUrlSuggestions, LandingPageReviewStatus } from '@/types/landing-page';
 
 const render = settleRender(rawRender);
 
@@ -1497,6 +1497,103 @@ describe('SetupLandingPageModal', () => {
             expect(writeTextSpy).toHaveBeenCalledWith(expect.stringMatching(/preview=[a-f0-9]{64}/));
 
             writeTextSpy.mockRestore();
+        });
+    });
+
+    describe('Manual review', () => {
+        const available: LandingPageReviewStatus = { manual: false, public_status: 'curation', disabled_reason: null };
+        const inReview: LandingPageReviewStatus = { manual: true, public_status: 'review', disabled_reason: null };
+        const draft = { ...mockExistingConfig, status: 'draft' as const, review_status: available };
+
+        it('saves from the keyboard without submitting other edits or advancing the editor workflow', async () => {
+            const user = userEvent.setup();
+            const onSuccess = vi.fn();
+            const onReviewStatusChanged = vi.fn();
+            mockModalGetRequests({ landingPage: draft });
+            const pending = Promise.withResolvers<{ data: { review_status: LandingPageReviewStatus } }>();
+            mockedAxiosPut.mockReturnValueOnce(pending.promise);
+            await render(
+                <SetupLandingPageModal context="editor-registration" resource={mockResource} isOpen onClose={mockOnClose}
+                    onSuccess={onSuccess} onReviewStatusChanged={onReviewStatusChanged} />,
+            );
+            const download = await screen.findByLabelText('Download URL');
+            await user.clear(download);
+            await user.type(download, 'https://example.org/unsaved');
+            await user.click(screen.getByTitle('Copy preview URL'));
+            expect(mockedAxiosPut).not.toHaveBeenCalled();
+
+            const toggle = screen.getByRole('switch', { name: 'Resource in review' });
+            toggle.focus();
+            await user.keyboard(' ');
+            expect(toggle).toBeDisabled();
+            expect(mockedAxiosPut).toHaveBeenCalledExactlyOnceWith('/resources/123/landing-page/review-status', { landing_page_id: 1, enabled: true });
+            await act(async () => pending.resolve({ data: { review_status: inReview } }));
+            expect(toggle).toBeChecked();
+            expect(download).toHaveValue('https://example.org/unsaved');
+            expect(onReviewStatusChanged).toHaveBeenCalledExactlyOnceWith('review');
+
+            mockedAxiosPut.mockResolvedValueOnce({ data: { review_status: available } });
+            await user.click(toggle);
+            expect(mockedAxiosPut).toHaveBeenLastCalledWith('/resources/123/landing-page/review-status', { landing_page_id: 1, enabled: false });
+            expect(toggle).not.toBeChecked();
+            expect(onSuccess).not.toHaveBeenCalled();
+            expect(mockOnClose).not.toHaveBeenCalled();
+            expect(mockedAxiosPost).not.toHaveBeenCalled();
+            expect(mockedAxiosDelete).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            { status: { ...available, public_status: 'draft' as const, disabled_reason: 'Complete and save the required fields.' }, checked: false },
+            { status: { ...available, public_status: 'review' as const, disabled_reason: 'Already in Review.' }, checked: true },
+        ])('displays the server reason for a read-only $status.public_status status', async ({ status, checked }) => {
+            mockModalGetRequests({ landingPage: { ...draft, review_status: status } });
+            await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+            const toggle = await screen.findByRole('switch', { name: 'Resource in review' });
+            expect(toggle).toBeDisabled();
+            expect(toggle).toHaveAttribute('aria-checked', String(checked));
+            expect(toggle).toHaveAccessibleDescription(status.disabled_reason);
+        });
+
+        it('permits removing a suspended manual choice', async () => {
+            mockModalGetRequests({ landingPage: { ...draft, review_status: { ...inReview, public_status: 'draft' } } });
+            await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+            const toggle = await screen.findByRole('switch', { name: 'Resource in review' });
+            expect(toggle).toBeChecked();
+            expect(toggle).toBeEnabled();
+            expect(toggle).toHaveAccessibleDescription(/review resumes/i);
+        });
+
+        it('keeps the copy action available when the server omits the review control', async () => {
+            mockModalGetRequests({ landingPage: { ...draft, review_status: undefined } });
+            await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+            expect(await screen.findByTitle('Copy preview URL')).toBeEnabled();
+            expect(screen.queryByRole('switch', { name: 'Resource in review' })).not.toBeInTheDocument();
+        });
+
+        it('recovers the confirmed status after a lost response without overwriting the form', async () => {
+            const user = userEvent.setup();
+            mockModalGetRequests({ landingPage: draft });
+            await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+            const input = await screen.findByLabelText('Download URL');
+            await user.clear(input);
+            mockedAxiosPut.mockRejectedValueOnce(new Error('Connection reset'));
+            mockModalGetRequests({ landingPage: { ...draft, review_status: inReview } });
+            await user.click(screen.getByRole('switch', { name: 'Resource in review' }));
+            expect(mockedToastError).toHaveBeenCalledWith('Failed to update the review status.');
+            expect(screen.getByRole('switch', { name: 'Resource in review' })).toBeChecked();
+            expect(input).toHaveValue('');
+        });
+
+        it.each(['deleted', 'replaced'])('removes an obsolete link after the preview is %s', async (change) => {
+            const user = userEvent.setup();
+            mockModalGetRequests({ landingPage: draft });
+            await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+            const toggle = await screen.findByRole('switch', { name: 'Resource in review' });
+            mockedAxiosPut.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { message: 'Reopen setup.' } } });
+            mockModalGetRequests({ landingPage: change === 'deleted' ? null : { ...draft, id: 2 } });
+            await user.click(toggle);
+            expect(mockedToastError).toHaveBeenCalledWith('Reopen setup.');
+            expect(screen.queryByTitle('Copy preview URL')).not.toBeInTheDocument();
         });
     });
 
