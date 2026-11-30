@@ -64,5 +64,6 @@
 /public/storage
 
 # Development files
+/docker/runtime-candidates
 docker-compose.yml
 Dockerfile
