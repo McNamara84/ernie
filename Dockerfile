@@ -202,6 +202,7 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
 
 WORKDIR /var/www/html
 
+COPY --chmod=755 docker/nginx/18-ernie-error-log.sh /docker-entrypoint.d/18-ernie-error-log.sh
 COPY --chmod=755 docker/nginx/19-ernie-edge.sh /docker-entrypoint.d/19-ernie-edge.sh
 COPY docker/nginx/conf.d/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=app /var/www/html/public /var/www/html/public

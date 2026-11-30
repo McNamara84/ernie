@@ -335,7 +335,18 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
 
                         <h4>Profile Settings</h4>
                         <p>
-                            Update your name and email address under <code>/settings/profile</code>.
+                            You can update your name under <code>/settings/profile</code>. To change your sign-in address, enter the new email address
+                            and your current password, then select <strong>Save</strong>. Your profile shows the new address as pending. Keep using
+                            your current address to sign in until you confirm the change.
+                        </p>
+                        <p>
+                            Open the email sent to the new address and select <strong>Confirm email change</strong> on the page it links to. This
+                            signs you out of all sessions. Sign in again with the new address and your existing password. ERNIE also sends a notice to
+                            your previous address.
+                        </p>
+                        <p>
+                            The confirmation link expires after one hour and can be used once. If the link expires or the email does not arrive,
+                            submit the new address and your current password again in your profile. Each new request replaces the previous link.
                         </p>
 
                         <h4>Password</h4>
