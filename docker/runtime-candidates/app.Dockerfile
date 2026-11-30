@@ -10,8 +10,9 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
         php-8.5-gd php-8.5-iconv php-8.5-intl php-8.5-mbstring php-8.5-mysqlnd php-8.5-openssl \
         php-8.5-pcntl php-8.5-pdo php-8.5-pdo_mysql php-8.5-pdo_sqlite php-8.5-phar php-8.5-posix \
         php-8.5-redis php-8.5-simplexml php-8.5-sockets php-8.5-sodium php-8.5-xml php-8.5-xmlreader \
-        php-8.5-xmlwriter php-8.5-xsl php-8.5-zip \
-    && addgroup -S -g 33 www-data && adduser -S -D -H -u 33 -G www-data www-data \
+        php-8.5-xmlwriter php-8.5-xsl php-8.5-zip
+RUN addgroup -S -g 33 www-data && adduser -S -D -H -u 33 -G www-data www-data \
+    && mkdir -p /usr/local/bin \
     && if ! command -v mysql >/dev/null; then ln -s /usr/bin/mariadb /usr/local/bin/mysql; fi \
     && if ! command -v mysqldump >/dev/null; then ln -s /usr/bin/mariadb-dump /usr/local/bin/mysqldump; fi
 

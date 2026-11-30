@@ -23,3 +23,17 @@ while True:
         time.sleep(1)
 print("Enabled F-UJI serves its API documentation.")
 PY
+
+docker exec -i "$service" python3 - <<'PY'
+import os
+from urllib.request import urlopen
+from tika import parser
+
+result = parser.from_buffer(b"ERNIE offline document parser")
+if result.get("status") != 200 or "ERNIE offline document parser" not in (result.get("content") or ""):
+    raise RuntimeError("F-UJI's document parser failed to extract text offline")
+with urlopen("http://127.0.0.1:9998/version", timeout=5) as response:
+    if response.read().decode().strip() != "Apache Tika " + os.environ["TIKA_VERSION"]:
+        raise RuntimeError("The running Tika server does not match the pinned release")
+print("The bundled Java server parsed a document without network access.")
+PY

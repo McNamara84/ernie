@@ -1,3 +1,4 @@
+ARG TIKA_VERSION=3.4.0
 FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS ubuntu
 
 ARG SYSTEM_PACKAGES_REFRESH
@@ -19,6 +20,18 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && make -j"$(nproc)" && make install \
     && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/test \
     && ldconfig && python3 --version
+
+# F-UJI calls tika.parser.from_buffer. Its Python client otherwise fetches a Java server on first use.
+FROM python-build AS tika
+ARG TIKA_VERSION
+ARG TIKA_SHA512=1ec5ae58fcd3116e6955c8c9dad992e137c686e5deade4e63bd52e04b8fc660e037dcc9915b028e17079029881852d07427aae983697abb47d310a29158d6638
+WORKDIR /opt/tika
+RUN jar="tika-server-standard-${TIKA_VERSION}.jar" \
+    && curl -fsSL --retry 5 "https://repo.maven.apache.org/maven2/org/apache/tika/tika-server-standard/${TIKA_VERSION}/$jar" -o "$jar" \
+    && echo "${TIKA_SHA512}  $jar" | sha512sum -c - \
+    && ln -s "$jar" tika-server.jar \
+    # The Python client also expects a local MD5 file containing exactly the hex digits.
+    && md5sum "$jar" | cut -d' ' -f1 | tr -d '\n' > tika-server.jar.md5
 
 FROM fuji-input AS wheel-scripts
 RUN mkdir /wheel-bin && python3 - <<'PY'
@@ -54,6 +67,9 @@ RUN ldconfig && python3 -m playwright install --with-deps chromium \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 COPY --from=wheel-scripts /wheel-bin/ /usr/local/bin/
 RUN playwright --version && uvicorn --version
+COPY --from=tika /opt/tika /opt/tika
+ARG TIKA_VERSION
+ENV TIKA_VERSION=${TIKA_VERSION} TIKA_PATH=/opt/tika TIKA_SERVER_JAR=file:///opt/tika/tika-server-standard-${TIKA_VERSION}.jar
 EXPOSE 1071
 ENTRYPOINT ["python3"]
 CMD ["/usr/local/bin/start-fuji.py"]
