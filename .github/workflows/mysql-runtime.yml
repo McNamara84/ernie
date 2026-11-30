@@ -1,0 +1,101 @@
+name: Build reviewed MySQL runtime
+
+on:
+  push:
+    branches: [dev, main]
+    paths: ['docker/mysql/server/**', '.github/workflows/mysql-runtime.yml']
+  pull_request:
+    paths: ['docker/mysql/server/**', 'scripts/ci/image-findings.mjs', '.github/workflows/mysql-runtime.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request' || github.repository == 'McNamara84/ernie' && contains(fromJSON('["refs/heads/dev","refs/heads/main"]'), github.ref)
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and exercise the native server
+        run: |
+          docker buildx build --provenance=false --load --tag ernie-mysql:verify docker/mysql/server
+          bash docker/mysql/server/verify.sh ernie-mysql:verify
+          docker save -o mysql.tar ernie-mysql:verify
+      - name: Scan before publication
+        run: |
+          mkdir -p db-scan
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/db-scan:/scan" -v "$PWD/mysql.tar:/mysql.tar:ro" \
+            aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image \
+            --cache-dir /scan/cache --input /mysql.tar --scanners vuln --list-all-pkgs --format json --output /scan/raw.json
+          node scripts/ci/image-findings.mjs db-scan/raw.json "$(docker inspect -f '{{.Id}}' ernie-mysql:verify)" db-scan/policy.json db-scan/cache/db/metadata.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mysql-scan-${{ matrix.arch }}
+          path: db-scan/*.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: mysql-image-${{ matrix.arch }}
+          path: mysql.tar
+          retention-days: 1
+  platform:
+    needs: build
+    if: github.event_name != 'pull_request' && github.repository == 'McNamara84/ernie' && contains(fromJSON('["refs/heads/dev","refs/heads/main"]'), github.ref)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: mysql-image-${{ matrix.arch }}
+      - run: docker load -i mysql.tar
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the tested platform by digest
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          ref="ghcr.io/mcnamara84/ernie-mysql:sha-$GITHUB_SHA-$ARCH"
+          docker tag ernie-mysql:verify "$ref"
+          docker push "$ref"
+          docker image inspect -f '{{index .RepoDigests 0}}' "$ref" > "$ARCH.txt"
+          grep -Eq '^ghcr\.io/mcnamara84/ernie-mysql@sha256:[a-f0-9]{64}$' "$ARCH.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mysql-digest-${{ matrix.arch }}
+          path: ${{ matrix.arch }}.txt
+  publish:
+    needs: platform
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: mysql-digest-*
+          merge-multiple: true
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish both verified architectures
+        run: |
+          image=ghcr.io/mcnamara84/ernie-mysql:9.7.4-r1
+          docker buildx imagetools create --tag "$image" "$(cat amd64.txt)" "$(cat arm64.txt)"
+          docker buildx imagetools inspect "$image" >> "$GITHUB_STEP_SUMMARY"
