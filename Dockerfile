@@ -151,16 +151,18 @@ RUN APP_ENV=production \
 
 FROM app-base AS app
 
-COPY --from=app-build /var/www/html /var/www/html
-
-# Extension headers, Git and the signature tooling are only needed during the build.
-# Keep the linked runtime libraries and the two database dump clients.
-RUN apt-get purge -y linux-libc-dev libxml2-dev libxslt1-dev libpng-dev libzip-dev libonig-dev libsodium-dev libicu-dev \
+# Debian cannot infer the runtime dependencies of extensions installed by docker-php-ext-install.
+# Keep their shared libraries. Docker sets up the mounts before the entrypoint runs.
+RUN apt-mark manual libcurl4t64 libicu76 libpng16-16t64 libxslt1.1 libzip5 \
+    && apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false \
+        $PHPIZE_DEPS curl mount linux-libc-dev libxml2-dev libxslt1-dev libpng-dev libzip-dev libonig-dev libsodium-dev libicu-dev \
         git git-man openssh-client dirmngr gnupg gnupg-l10n gnupg-utils gpg gpg-agent gpg-wks-client gpgconf gpgsm \
-    && php -r 'foreach (["dom","xsl","xml","intl","gd","zip","sodium","pdo_mysql","redis"] as $ext) { if (!extension_loaded($ext)) exit(1); }' \
-    && mysqldump --version && mysql-legacy-mysqldump --version \
+    && php -d memory_limit=2G -r 'foreach (["curl","dom","fileinfo","xsl","xml","intl","gd","zip","sodium","pdo_mysql","pdo_sqlite","redis"] as $ext) { if (!extension_loaded($ext)) throw new RuntimeException("Missing PHP extension: ".$ext); }' \
+    && setpriv --version && mysqldump --version && mysql-legacy-mysqldump --version \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=app-build /var/www/html /var/www/html
 
 EXPOSE 9000
 

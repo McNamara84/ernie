@@ -19,8 +19,12 @@ COPY docker/fuji/requirements.txt /tmp/fuji-runtime-updates.txt
 RUN python3 -m pip install --no-cache-dir --upgrade --requirement /tmp/fuji-runtime-updates.txt \
     && python3 -m pip check \
     && python3 -m playwright install --with-deps chromium \
-    # F-UJI launches Chromium headless. Keep its client libraries, omit the X server.
-    && apt-get purge -y xvfb xserver-common \
+    # Fontconfig can use the original fonts and metrics without the X11 font utilities.
+    && install -d /usr/local/share/fonts/xfonts-scalable /usr/local/share/doc/xfonts-scalable \
+    && install -m 644 /usr/share/fonts/X11/Type1/*.pfb /usr/share/fonts/X11/Type1/*.afm /usr/local/share/fonts/xfonts-scalable/ \
+    && install -m 644 /usr/share/doc/xfonts-scalable/copyright /usr/local/share/doc/xfonts-scalable/ \
+    && apt-get purge -y mount xvfb xserver-common xfonts-scalable xfonts-utils libfontenc1 \
+    && fc-cache /usr/local/share/fonts/xfonts-scalable \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m pip uninstall --yes pip \
