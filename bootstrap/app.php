@@ -16,6 +16,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withSingletons([
@@ -28,6 +29,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // The direct Playwright server receives per-test client addresses over loopback.
+        if (PHP_SAPI === 'cli-server' && getenv('APP_ENV') === 'testing') {
+            $middleware->trustProxies(at: ['127.0.0.1', '::1'], headers: Request::HEADER_X_FORWARDED_FOR);
+        }
+
         $middleware->trustHosts(at: static fn (): array => [
             '^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST), '/').'$',
         ], subdomains: false);
