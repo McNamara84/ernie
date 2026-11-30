@@ -266,6 +266,20 @@ change.
 
 ## Troubleshooting
 
+### Docker reports an existing endpoint on the old Stage network
+
+Once the updated manifest reaches `deploy/stage`, select **Pull and redeploy**
+on the existing `ernie-test` stack in Portainer. Compose creates the bridge
+`ernie-test_backend` for communication between services. The stack name lets
+Compose reuse `ernie-test_dockerized-laravel-data` for MySQL and
+`ernie-test_storage-data` for application files. The webserver also joins the
+external `traefik` network.
+
+In Portainer, check that `dockerized-laravel-db` and `dockerized-laravel-app`
+become healthy, then open a known Stage record. The old bridge
+`ernie-test_dockerized-laravel-network` can be cleaned up separately once the
+Docker administrator has checked its remaining endpoints.
+
 ### The GHCR push fails with permission denied
 
 Check the workflow write permissions and organization package policy. The
