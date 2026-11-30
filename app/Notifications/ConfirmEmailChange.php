@@ -19,8 +19,15 @@ final class ConfirmEmailChange extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)->subject('Confirm your ERNIE email address')
+        $message = (new MailMessage)->subject('Confirm your ERNIE email address')
             ->line('Review your requested email change within one hour.')
             ->action('Review email change', $this->url);
+
+        // The configured failover ends in the log mailer, which discards live mail.
+        if (app()->environment('production', 'staging') && in_array(config('mail.default'), ['failover', 'log', 'array'], true)) {
+            $message->mailer('smtp');
+        }
+
+        return $message;
     }
 }

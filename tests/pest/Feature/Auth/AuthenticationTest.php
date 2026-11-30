@@ -71,7 +71,7 @@ test('users are rate limited', function () {
 });
 
 test('legacy active sessions acquire revision zero and revoked credentials stay invalid after reactivation', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['password_set_at' => null]);
     $guard = Auth::guard('web');
     $key = $guard->getName();
     $remember = $user->getRememberToken();
@@ -81,7 +81,8 @@ test('legacy active sessions acquire revision zero and revoked credentials stay 
     Auth::forgetGuards();
     $this->get(route('profile.edit'))->assertRedirect(route('login'));
     $user->revokeSessions(['is_active' => true]);
-    expect($user->fresh()->getRememberToken())->not->toBe($remember);
+    expect($user->refresh()->getRememberToken())->not->toBe($remember)
+        ->and($user->password_set_at)->toBeNull();
     Auth::forgetGuards();
     $this->withSession([$key => $user->id, ValidateAccountSession::REVISION => 0])->get(route('profile.edit'))
         ->assertRedirect(route('login'));

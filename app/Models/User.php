@@ -90,7 +90,11 @@ class User extends Authenticatable
                 'pending_email' => null,
                 'email_change_hash' => null,
                 'email_change_expires_at' => null,
-            ])->save();
+            ]);
+            if ($account->isDirty(['password', 'email'])) {
+                $account->password_set_at ??= now();
+            }
+            $account->save();
 
             return $account->session_revision;
         });
