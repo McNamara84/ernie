@@ -6,6 +6,7 @@ use App\Http\Controllers\Settings\AppearanceController;
 use App\Http\Controllers\Settings\AssistanceAccordionController;
 use App\Http\Controllers\Settings\CurationAccordionController;
 use App\Http\Controllers\Settings\EditorSettingsController;
+use App\Http\Controllers\Settings\EmailChangeController;
 use App\Http\Controllers\Settings\FontSizeController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -30,7 +31,7 @@ Route::middleware('auth')->group(function () {
 
     // Personal settings (all authenticated users)
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::patch('settings/profile', [ProfileController::class, 'update'])->middleware('throttle:profile-email-change')->name('profile.update');
     Route::delete('settings/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('settings/password', [PasswordController::class, 'edit'])->name('password.edit');
@@ -45,3 +46,9 @@ Route::middleware('auth')->group(function () {
 
     Route::get('settings/appearance', AppearanceController::class)->name('appearance');
 });
+
+Route::middleware('throttle:10,1')->prefix('settings/confirm-email/{user}/{token}')
+    ->where(['user' => '[0-9]+', 'token' => '[a-zA-Z0-9]{64}'])->group(function () {
+        Route::get('/', [EmailChangeController::class, 'show'])->name('profile.email.confirm');
+        Route::post('/', [EmailChangeController::class, 'store'])->name('profile.email.apply');
+    });

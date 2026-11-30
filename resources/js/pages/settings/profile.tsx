@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/delete-user';
@@ -26,7 +26,15 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: boolean; status?: string }) {
+export default function Profile({
+    mustVerifyEmail,
+    status,
+    pendingEmail,
+}: {
+    mustVerifyEmail: boolean;
+    status?: string;
+    pendingEmail?: string | null;
+}) {
     const { auth } = usePage<SharedData>().props;
     const [processing, setProcessing] = useState(false);
     const [recentlySuccessful, setRecentlySuccessful] = useState(false);
@@ -40,11 +48,15 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
         },
     });
 
+    const email = useWatch({ control: form.control, name: 'email' });
+    const changingEmail = email?.trim().toLowerCase() !== auth.user.email.toLowerCase();
+
     const onSubmit = (data: UpdateProfileInput) => {
         setProcessing(true);
-        router.patch(ProfileController.update.url(), data, {
+        router.patch(ProfileController.update.url(), changingEmail ? data : { name: data.name, email: data.email }, {
             preserveScroll: true,
             onSuccess: () => {
+                form.reset({ name: data.name, email: auth.user.email });
                 feedback.saved('Profile');
                 setRecentlySuccessful(true);
                 setTimeout(() => setRecentlySuccessful(false), 2000);
@@ -101,6 +113,33 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                                     </FormItem>
                                 )}
                             />
+
+                            {changingEmail && (
+                                <FormField
+                                    control={form.control}
+                                    name="current_password"
+                                    render={({ field }) => (
+                                        <FormItem className="grid gap-2">
+                                            <FormLabel>Current password</FormLabel>
+                                            <FormControl>
+                                                <Input
+                                                    {...field}
+                                                    value={field.value ?? ''}
+                                                    type="password"
+                                                    autoComplete="current-password"
+                                                    required
+                                                />
+                                            </FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            )}
+                            {pendingEmail && (
+                                <p role="status" className="text-sm text-muted-foreground">
+                                    Confirm the link sent to {pendingEmail} to change your sign-in address. Until then, use {auth.user.email}.
+                                </p>
+                            )}
 
                             {mustVerifyEmail && auth.user.email_verified_at === null && (
                                 <div>

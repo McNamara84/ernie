@@ -464,8 +464,9 @@ points to a validated commit with matching images and version.
 Confirm that all three GHCR packages (`ernie-app`, `ernie-nginx`, and
 `ernie-fuji`) still contain the digests referenced by the matching
 `artifacts/main` record. Check repository access to each package and inspect the
-vulnerability report for each image, including F-UJI. Promotion deliberately
-stops if any image is missing or has a fixable HIGH/CRITICAL finding.
+vulnerability reports for those images and the pinned MySQL and Redis digests.
+Promotion stops if an image is missing or has an unexcepted HIGH or CRITICAL
+finding, including a finding awaiting a fix. The MySQL deferral applies only to CI.
 
 If F-UJI fails the scan, update the affected dependencies through the normal
 pull-request, candidate validation, and stable release process. Re-running the
@@ -534,3 +535,19 @@ configuration variables, retry policy, upstream dependencies and recovery steps.
 The legacy import endpoints, enrichment/backfill commands, and `imports` worker queue have been removed. Before deploying, stop new import starts and finish or explicitly resolve pending, delayed and failed import/sync jobs with the previous application version. Inspect each job's actual queue; never clear unrelated work. Deploy application and workers together and verify the regular DataCite and `database-dumps` queues.
 
 Legacy database exports under `/database` remain available for final backups. Preserve SUMARIOPMD, MetaWorks and IGSN database credentials, TLS configuration and the bundled `mysql-legacy-mysqldump` client. Remove these export dependencies in a separate change after backups are complete. Existing stored metadata, images and external content links remain intact.
+
+## Edge settings for v1.2.0
+
+Stage and Production route ERNIE traffic through the canonical HTTPS Traefik router. Before updating Portainer, move any health probes, monitoring and maintenance jobs using the host's port 8080 to the canonical `/health` endpoint. Check the configured origin, the redirect routers and previously issued signed links on Stage. The isolated release candidate still publishes to loopback.
+
+Set `ERNIE_TRAEFIK_PEER` in each Portainer stack to the single, reserved IP address of its Traefik container on the external edge network. Verify the assignment against the running proxy before rollout. Nginx requires this value at startup. Update it and recreate the webserver if the reserved address changes. Keep Traefik's entrypoint forwarded-header trust limited to the actual upstream load balancers. FastCGI supplies the original client IP and the canonical host and scheme to PHP. [Nginx real IP module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
+
+Traefik v3's router settings disable raw ERNIE access logs. Verify the deployed Traefik version and all additional proxies, APM and log shippers. Drop request targets, query strings, referring URLs, mail bodies and cookie headers before storage, including on errors. [Traefik HTTP routers](https://doc.traefik.io/traefik/reference/routing-configuration/http/routing/router/)
+
+Nginx access logs on stdout report the method (unlisted methods appear as `OTHER`), route category, status and duration. Both virtual hosts send HTTP errors at severity `error` and above to a Unix syslog socket inside the web container. The receiver writes only the severity and a fixed cause to stderr. For example, a 502 accompanied by `nginx error upstream_connect_failed` means Nginx could not connect to PHP-FPM. Other recognized causes include upstream timeouts and oversized upstream headers. Unclassified errors appear as `runtime_error`. The Nginx master also writes its startup and process diagnostics to stderr. [Nginx syslog configuration](https://nginx.org/en/docs/syslog.html)
+
+PHP-FPM access logs emit method and status. The PHP-FPM master log retains errors and alerts. Slow-request and timeout warnings contain raw targets, so use the Nginx status, duration and error cause to diagnose these requests. Use SMTP for account mail. For Stage acceptance, use synthetic markers in invitation, reset and review links and check newly written logs at each collector. Already issued links retain their original validity.
+
+The runtime scan reports include the raw result, exact image identifier, database update time and per-package policy decision. All five images must pass for stage publication and production promotion. An exception in `scripts/ci/image-exceptions.json` applies only to its exact image ID or digest, scan target, advisory, package and installed version. It needs a source, conditions establishing non-applicability, an owner and a valid `reviewBy` date. For a deploy-branch rescan, compare Portainer's effective image overrides to the same five digests.
+
+The Security Checks workflow on pull requests and pushes temporarily defers the MySQL findings listed in `scripts/ci/mysql-ci-deferral.json` while waiting for an updated official MySQL 9.7 image. Each entry matches the pinned digest, Linux image ID, scan target, advisory, package, installed version and severity. The findings remain visible in SARIF and are marked `deferredInCI` in `db-policy.json`. New HIGH or CRITICAL findings still block CI. A replacement digest gets the full check automatically. Stage publication, production promotion and scheduled scans of deployed images apply the full policy to MySQL.

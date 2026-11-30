@@ -118,6 +118,12 @@ with tempfile.TemporaryDirectory(prefix="fuji-runtime-") as log_directory:
     for module in ("fuji_server.controllers.fair_object_controller", "setuptools", "tika.parser"):
         importlib.import_module(module)
 
+    subprocess.run(["java", "-version"], check=True)
+    for family in ("Bitstream Charter", "Courier 10 Pitch"):
+        match = subprocess.check_output(["fc-match", "--format=%{family}", family], text=True)
+        if match != family:
+            raise RuntimeError(f"Fontconfig resolved {family} to {match}")
+
     with sync_playwright() as playwright:
         with playwright.chromium.launch() as browser:
             page = browser.new_page()

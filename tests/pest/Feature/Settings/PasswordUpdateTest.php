@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ValidateAccountSession;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -16,8 +17,9 @@ test('password update page is displayed', function () {
     $response->assertStatus(200);
 });
 
-test('password can be updated', function () {
-    $user = User::factory()->create();
+test('password can be updated', function (?string $passwordSetAt) {
+    $this->freezeSecond();
+    $user = User::factory()->create(['password_set_at' => $passwordSetAt]);
 
     $response = $this
         ->actingAs($user)
@@ -32,8 +34,13 @@ test('password can be updated', function () {
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('password.edit'));
 
-    expect(Hash::check('new-password', $user->refresh()->password))->toBeTrue();
-});
+    $response->assertSessionHas(ValidateAccountSession::REVISION, 1);
+    expect(Hash::check('new-password', $user->refresh()->password))->toBeTrue()
+        ->and($user->password_set_at?->toDateTimeString())->toBe($passwordSetAt ?? now()->toDateTimeString());
+})->with([
+    'first password change after invitation' => [null],
+    'previously activated account' => ['2025-01-12 09:00:00'],
+]);
 
 test('correct password must be provided to update password', function () {
     $user = User::factory()->create();

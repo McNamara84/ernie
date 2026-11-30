@@ -177,8 +177,12 @@ erDiagram
         varchar name
         varchar email UK
         timestamp email_verified_at
+        varchar pending_email "255, nullable"
+        varchar email_change_hash "64, nullable"
+        timestamp email_change_expires_at "nullable"
         varchar password
         timestamp password_set_at
+        bigint session_revision "unsigned, default: 0"
         varchar remember_token
         varchar font_size_preference "default: regular"
         json curation_accordion_open_items "nullable"
@@ -238,6 +242,7 @@ erDiagram
         varchar email PK
         varchar token
         timestamp created_at
+        timestamp expires_at "nullable"
     }
 
     sessions {

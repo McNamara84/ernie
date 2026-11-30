@@ -326,7 +326,7 @@ The relevant settings are documented in `.env.docker.example`. Keep these relati
 
 The default HTTP timeout is 300 seconds. A cURL 28 response timeout that consumes this full window becomes a service error after one attempt instead of blocking the worker for three identical attempts. Short DNS/connect failures and retryable HTTP responses remain bounded by `FUJI_ASSESSMENT_MAX_ATTEMPTS`. The run UI reports service errors separately and can retry only those items after a run completes.
 
-The local assessment profile builds `Dockerfile.fuji` from the pinned F-UJI 4.0.1 base image. That build installs Chromium because the upstream image starts Playwright but does not include its browser executable. The first build therefore downloads browser packages. Stage and Production receive the same derived image through the digest-pinned image publication workflow.
+The local assessment profile and the release workflow build the Ubuntu 26.04 runtime in `Dockerfile.fuji`. It runs the pinned F-UJI 4.0.1 application with CPython 3.13, OpenJDK 21 and the Chromium revision required by Playwright. Stage and Production use the published image digest.
 
 Assessment requests send `use_headless: true` by default. F-UJI can then render reachable landing pages that appear to rely on JavaScript. For an HTTP-only comparison, set `FUJI_USE_HEADLESS=false` in the stack environment and recreate the app and queue workers. Each run records its rendering mode. After an upgrade or configuration change, an active run with a different mode pauses at dispatch. Resuming a resource run adopts the current settings for the remaining items.
 
@@ -335,16 +335,13 @@ Tika log directory from `TIKA_LOG_PATH` (default `/tmp/tika`). When rolling back
 to an image built before this startup change, restore its matching Compose file
 so it supplies the credentials.
 
-The derived image refreshes Debian packages, applies six Python updates
-in `docker/fuji/requirements.txt`, and checks Python dependency consistency
-before removing the build-only `pip` installer and `ensurepip` bootstrap archive.
-This removes the old libraries bundled inside pip; updating F-UJI's installed
-`setuptools` alone would not replace those copies. Runtime dependencies, including
-the `setuptools` package used by Tika, remain installed. Change dependencies through
-the Dockerfile and rebuild the image. CI checks that F-UJI dependencies import,
-the certificate bundle excludes the compromised emSign ECC Root CA - G3, and
-Chromium launches without the installers, then scans the complete image alongside
-the application and Nginx images before Stage publication.
+The build applies `docker/fuji/requirements.txt` to the upstream Python packages
+and verifies them with `pip check`. The runtime includes their distribution
+metadata and console scripts. When updating CPython or the Apache Tika server,
+update the version and upstream checksum together in `Dockerfile.fuji`. The
+Java server is bundled so F-UJI can parse documents offline on its first request.
+CI checks both F-UJI modes, CA trust, metadata extraction, Chromium and an
+offline parse. The scan includes the Java libraries inside the server JAR.
 
 F-UJI 4.0.1 restricts Pandas, Levenshtein, Tika, Uvicorn, and python-dateutil to
 specific release lines. Their newer incompatible releases require an upstream
@@ -611,8 +608,8 @@ database server.
 
 Docker entrypoints run their Artisan commands, queue workers and scheduler as
 `www-data`. Root is retained only for container setup and the PHP-FPM master;
-FPM pool workers also use `www-data`. The shared runtime helper uses Debian's
-`setpriv`, whose availability is checked when both PHP images are built.
+FPM pool workers also use `www-data`. The shared runtime helper uses `setpriv`
+in the Debian development image and the Wolfi release image.
 
 When dependencies are missing, Composer also runs as `www-data`, including its
 plugins and the `post-autoload-dump` package discovery. Setup makes only the

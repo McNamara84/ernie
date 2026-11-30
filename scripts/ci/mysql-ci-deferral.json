@@ -1,0 +1,91 @@
+{
+  "image": "mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1",
+  "imageID": "sha256:6613b421d1ece146cd7888f8d47ecc59fd9224426667e8f72aef73f39eefd726",
+  "reason": "Waiting for an official MySQL 9.7 image with the package fixes.",
+  "source": "https://github.com/McNamara84/ernie/actions/runs/46376932486/job/141706530057",
+  "packages": [
+    {
+      "target": "Python",
+      "package": "certifi",
+      "version": "2026.2.25",
+      "severity": "CRITICAL",
+      "advisories": [
+        "GHSA-6q48-6c7w-9gw2"
+      ]
+    },
+    {
+      "target": "Python",
+      "package": "cryptography",
+      "version": "46.0.5",
+      "severity": "HIGH",
+      "advisories": [
+        "CVE-2026-69247",
+        "CVE-2026-69249",
+        "GHSA-537c-gmf6-5ccf"
+      ]
+    },
+    {
+      "target": "Python",
+      "package": "pyOpenSSL",
+      "version": "25.3.0",
+      "severity": "HIGH",
+      "advisories": [
+        "CVE-2026-27459"
+      ]
+    },
+    {
+      "target": "Python",
+      "package": "urllib3",
+      "version": "2.6.3",
+      "severity": "HIGH",
+      "advisories": [
+        "CVE-2026-44431",
+        "CVE-2026-44432",
+        "CVE-2026-97687",
+        "CVE-2026-97689"
+      ]
+    },
+    {
+      "target": "usr/local/bin/gosu",
+      "package": "stdlib",
+      "version": "v1.24.6",
+      "severity": "CRITICAL",
+      "advisories": [
+        "CVE-2025-68121"
+      ]
+    },
+    {
+      "target": "usr/local/bin/gosu",
+      "package": "stdlib",
+      "version": "v1.24.6",
+      "severity": "HIGH",
+      "advisories": [
+        "CVE-2025-61726",
+        "CVE-2025-61729",
+        "CVE-2026-111943",
+        "CVE-2026-25679",
+        "CVE-2026-27145",
+        "CVE-2026-32280",
+        "CVE-2026-32281",
+        "CVE-2026-32283",
+        "CVE-2026-33811",
+        "CVE-2026-33814",
+        "CVE-2026-33818",
+        "CVE-2026-39820",
+        "CVE-2026-39821",
+        "CVE-2026-39822",
+        "CVE-2026-39836",
+        "CVE-2026-42499",
+        "CVE-2026-42504",
+        "CVE-2026-56853",
+        "CVE-2026-56858",
+        "CVE-2026-56859",
+        "CVE-2026-56860",
+        "CVE-2026-56862",
+        "CVE-2026-78667",
+        "CVE-2026-78669",
+        "CVE-2026-97031"
+      ]
+    }
+  ]
+}

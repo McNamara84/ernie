@@ -25,15 +25,18 @@ above for initial key creation and preserving the key across deployments.
 1. Features are reviewed and merged into `dev`. Stable-line fixes enter `main`
    and are synchronized automatically into `dev` through a reviewed PR.
 2. The Security, Pest, MySQL, Vitest, lint/PHPStan, and Playwright workflows validate
-   the merged commit. The security gate builds and scans all three deployable
-   runtime images (`app`, `nginx`, and F-UJI with Chromium) for fixable HIGH and
-   CRITICAL vulnerabilities. F-UJI also gets a dependency and browser smoke check.
+   the merged commit. The security gate builds the Wolfi PHP app, Nginx and
+   Ubuntu F-UJI images and scans them alongside the pinned MySQL and Redis images.
+   HIGH and CRITICAL findings block validation, including those awaiting a fix.
+   CI defers only the recorded findings for the exact MySQL image. Runtime checks
+   cover database dumps and restores, the proxy boundary, Chromium and offline
+   document parsing with Tika.
 3. `Publish Validated Images` verifies that all six workflows succeeded for the
    exact current `dev` commit, then builds and pushes the images under
    traceable `sha-<full-commit-sha>` tags.
-4. The publication job scans the exact pushed application, Nginx, and F-UJI digest
-   references. A HIGH or CRITICAL vulnerability in any published image
-   stops the workflow before it can change `deploy/stage`.
+4. The publication job scans the exact digests for all five images with the
+   strict deployment policy. A blocking finding stops the workflow before it
+   can change `deploy/stage`.
 5. The workflow records the three digests in `artifacts/dev/<source-sha>.json`
    (file `<source-sha>.json` on branch `artifacts/dev`) and creates a deployment
    commit derived from that source commit.
