@@ -1,13 +1,13 @@
 services:
   app:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:c2015bc52011f3f4579f53a86b505a1534b67c1a6820de03e962a181ce6040cb}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:31318f75397dcc81b2ef2418d1ee1e629e305f55679a2140451a79844b07266e}"
     pull_policy: always
     container_name: dockerized-laravel-app
     restart: unless-stopped
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - dockerized-laravel-network
+      - backend
     depends_on:
       db:
         condition: service_healthy
@@ -180,7 +180,7 @@ services:
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
 
   webserver:
-    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:c840408694042ac6d13700618dd4387ed50a95c65e013cd2105846299744c845}"
+    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:056c4390d97093e69d307c428c6c8230e6af4e7efb901cff5f4f8b280989caac}"
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
@@ -189,7 +189,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage:ro
     networks:
-      - dockerized-laravel-network
+      - backend
       - traefik
     depends_on:
       - app
@@ -218,7 +218,7 @@ services:
     volumes:
       - dockerized-laravel-data:/var/lib/mysql
     networks:
-      - dockerized-laravel-network
+      - backend
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
       interval: 10s
@@ -231,7 +231,7 @@ services:
     container_name: dockerized-laravel-redis
     restart: unless-stopped
     networks:
-      - dockerized-laravel-network
+      - backend
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -240,7 +240,7 @@ services:
       start_period: 5s
 
   fuji:
-    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:bf633dd1ec8122d6285af6003a02bf9affcb9b4182208ed26f877c0e3ea3bbf3}"
+    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:8973d3ec356e4afa3b96cde5d735cf2e9fd1f95dda6c1883205c3a7e08c46dd1}"
     container_name: ernie-fuji-stage
     restart: unless-stopped
     logging:
@@ -254,7 +254,7 @@ services:
       - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}
     networks:
-      - dockerized-laravel-network
+      - backend
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1071/fuji/api/v1/ui/')"]
       interval: 30s
@@ -263,7 +263,7 @@ services:
       start_period: 60s
 
   queue: &ernie-queue
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:c2015bc52011f3f4579f53a86b505a1534b67c1a6820de03e962a181ce6040cb}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:31318f75397dcc81b2ef2418d1ee1e629e305f55679a2140451a79844b07266e}"
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
@@ -271,7 +271,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - dockerized-laravel-network
+      - backend
     depends_on:
       app:
         condition: service_healthy
@@ -411,7 +411,7 @@ services:
     command: php artisan queue:work elmo --queue=elmo-cache-refresh --sleep=1 --tries=3 --timeout=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
 
   assessment-queue:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:c2015bc52011f3f4579f53a86b505a1534b67c1a6820de03e962a181ce6040cb}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:31318f75397dcc81b2ef2418d1ee1e629e305f55679a2140451a79844b07266e}"
     pull_policy: always
     restart: unless-stopped
     deploy:
@@ -420,7 +420,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - dockerized-laravel-network
+      - backend
     depends_on:
       app:
         condition: service_healthy
@@ -510,7 +510,7 @@ services:
       - FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=${FUJI_ASSESSMENT_QUEUE_RETRY_AFTER:-390}
 
   scheduler:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:c2015bc52011f3f4579f53a86b505a1534b67c1a6820de03e962a181ce6040cb}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:31318f75397dcc81b2ef2418d1ee1e629e305f55679a2140451a79844b07266e}"
     pull_policy: always
     container_name: dockerized-laravel-scheduler
     restart: unless-stopped
@@ -536,7 +536,7 @@ services:
         bind:
           create_host_path: false
     networks:
-      - dockerized-laravel-network
+      - backend
     depends_on:
       app:
         condition: service_healthy
@@ -617,7 +617,7 @@ services:
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
 
 networks:
-  dockerized-laravel-network:
+  backend:
     driver: bridge
   traefik:
     external: true
