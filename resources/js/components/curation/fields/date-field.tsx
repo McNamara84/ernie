@@ -1,4 +1,4 @@
-import { Minus, Plus } from 'lucide-react';
+import { Minus } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -45,10 +45,8 @@ interface DateFieldProps {
     onEndTimezoneChange: (value: string) => void;
     onTypeChange: (value: string) => void;
     onDateModeChange: (value: DateMode) => void;
-    onAdd: () => void;
     onRemove: () => void;
-    isFirst: boolean;
-    canAdd?: boolean;
+    rowNumber: number;
     readOnly?: boolean;
     className?: string;
 }
@@ -75,13 +73,12 @@ export function DateField({
     onEndTimezoneChange,
     onTypeChange,
     onDateModeChange,
-    onAdd,
     onRemove,
-    isFirst,
-    canAdd = true,
+    rowNumber,
     readOnly = false,
     className,
 }: DateFieldProps) {
+    const isFirst = rowNumber === 1;
     const supportsDateRange = isDateRangeCapable(dateType);
     const isDateRange = supportsDateRange && dateMode === 'range';
 
@@ -100,8 +97,7 @@ export function DateField({
     };
 
     return (
-        <div className={cn('space-y-3', className)}>
-            {/* Main row: Date(s) + DateType + Date mode + Add/Remove button */}
+        <div role="group" aria-label={`Date entry ${rowNumber}`} className={cn('space-y-3', className)}>
             <div className={cn('grid gap-4', modeGridClass)}>
                 <fieldset disabled={readOnly} className="contents">
                     <div className="space-y-2">
@@ -172,15 +168,9 @@ export function DateField({
                     )}
                 </fieldset>
                 <div className="flex items-end">
-                    {isFirst ? (
-                        <Button type="button" variant="outline" size="icon" aria-label="Add date" onClick={onAdd} disabled={!canAdd}>
-                            <Plus className="h-4 w-4" />
-                        </Button>
-                    ) : (
-                        <Button type="button" variant="outline" size="icon" aria-label="Remove date" onClick={onRemove} disabled={readOnly}>
-                            <Minus className="h-4 w-4" />
-                        </Button>
-                    )}
+                    <Button type="button" variant="outline" size="icon" aria-label="Remove date" onClick={onRemove} disabled={readOnly}>
+                        <Minus className="h-4 w-4" />
+                    </Button>
                 </div>
             </div>
 
