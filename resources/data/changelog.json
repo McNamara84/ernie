@@ -14,6 +14,10 @@
                 "title": "Delivery of Email Change Alerts",
                 "description": "Security alerts to your previous address use the same delivery safeguards as confirmation emails. If the mail server is unavailable, the delivery job reports the failure so it can be retried.",
                 "references": [{ "type": "pull_request", "number": 1597, "url": "https://github.com/McNamara84/ernie/pull/1597" }]
+            },
+            {
+                "title": "Remove the First Date in the Data Editor",
+                "description": "You can now remove any editable date, including the first or only entry. Use Add Date below the list to add another. Saved Submitted dates stay protected."
             }
         ]
     },
