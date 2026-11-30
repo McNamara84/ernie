@@ -51,6 +51,14 @@ it('stores resumable snapshot preparation progress', function (): void {
         ]))->toBeTrue();
 });
 
+it('preserves HTTP-only mode for runs created without a headless setting', function (): void {
+    $run = AssessmentRun::factory()->make();
+    unset($run->use_headless);
+    $run->save();
+
+    expect($run->refresh()->use_headless)->toBeFalse();
+});
+
 it('persists microsecond precision for assessment result ordering', function (): void {
     expect(Schema::hasColumn('resource_assessments', 'assessment_started_at'))->toBeTrue();
 

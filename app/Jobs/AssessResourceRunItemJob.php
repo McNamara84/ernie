@@ -93,7 +93,7 @@ final class AssessResourceRunItemJob implements ShouldQueue
             ->value('generation');
 
         try {
-            $result = $fuji->assessIdentifier($identifier);
+            $result = $fuji->assessIdentifier($identifier, $run->use_headless);
         } catch (FujiAssessmentException $exception) {
             if ($exception->httpStatus === 429) {
                 $limiter->imposeCooldown($exception->retryAfterSeconds ?? 60);

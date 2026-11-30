@@ -1,6 +1,6 @@
-FROM mysql:8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902 AS legacy-mysql-dump-client
+FROM mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00 AS legacy-mysql-dump-client
 
-FROM php:8.5.13-fpm-trixie@sha256:52ba6f178d0a08f348578b03595661b7ff13defafacf4c823d045f2ecba8db8f AS app-base
+FROM php:8.5.13-fpm-trixie@sha256:d553ecd923f2c205b416b0823015d9dc1553ac6f45cc9eda534eccb5fa7fd1d9 AS app-base
 
 WORKDIR /var/www/html
 
@@ -55,7 +55,7 @@ RUN set -eux; \
     docker-php-ext-install redis; \
     rm -rf /tmp/phpredis.tar.gz /usr/src/php/ext/redis
 
-COPY --from=composer:2.11.2@sha256:0c8e663f14c94d07b3c45b175c51f5a14718508f21fe4dd7e54f09488dd0ed71 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 /usr/bin/composer /usr/bin/composer
 
 COPY docker-entrypoint.sh docker/laravel-runtime.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
@@ -117,6 +117,7 @@ RUN composer install --no-interaction --no-plugins --no-scripts \
 # Copy package files and install node dependencies (cached unless package.json changes)
 COPY package.json package-lock.json .npmrc ./
 COPY packages/deepmerge ./packages/deepmerge
+COPY packages/native-abort-controller ./packages/native-abort-controller
 RUN npm ci
 
 # NOW copy the rest of the application (this changes frequently)
@@ -145,7 +146,7 @@ RUN APP_ENV=production \
     NODE_ENV=production \
     npm run build \
     && rm -f public/hot \
-    && rm -rf node_modules packages/deepmerge /root/.npm /root/.cache \
+    && rm -rf node_modules packages/deepmerge packages/native-abort-controller /root/.npm /root/.cache \
     && rm -f package.json package-lock.json .npmrc
 
 FROM app-base AS app
@@ -163,7 +164,7 @@ EXPOSE 9000
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["php-fpm"]
 
-FROM nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa AS nginx
+FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS nginx
 
 ARG SYSTEM_PACKAGES_REFRESH=manual
 

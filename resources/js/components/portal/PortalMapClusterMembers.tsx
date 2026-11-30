@@ -1,8 +1,7 @@
-import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
-import 'leaflet.markercluster';
 
 import L from 'leaflet';
+import { MarkerClusterGroup } from 'leaflet.markercluster';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useMap } from 'react-leaflet';
@@ -22,12 +21,13 @@ export function ClusterMembersLayer({ members, total }: { members: PortalMapReso
     useEffect(() => {
         if (members.length === 0 || members.length !== total || total > PORTAL_MAP_SPIDERFY_LIMIT) return;
 
-        const group = L.markerClusterGroup({
+        // The plugin extends FeatureGroup on Leaflet 1.x too, but its declarations use the 2.x generics.
+        const group = new MarkerClusterGroup({
             maxClusterRadius: 40,
             showCoverageOnHover: false,
             spiderfyOnMaxZoom: true,
             zoomToBoundsOnClick: false,
-        });
+        }) as MarkerClusterGroup & L.FeatureGroup;
         const referenceLongitude = map.getCenter().lng;
         const markers = members.map((feature) => {
             const typeSlug = feature.resource.resourceType?.slug ?? null;
@@ -48,8 +48,8 @@ export function ClusterMembersLayer({ members, total }: { members: PortalMapReso
 
         map.addLayer(group);
         const openTimer = window.setTimeout(() => {
-            const visibleParent = group.getVisibleParent(markers[0]) as (L.Marker & { spiderfy?: () => void }) | null;
-            if (visibleParent?.spiderfy) {
+            const visibleParent = group.getVisibleParent(markers[0]);
+            if (visibleParent && 'spiderfy' in visibleParent) {
                 visibleParent.spiderfy();
             } else if (markers.length === 1) {
                 markers[0].openPopup();

@@ -7,7 +7,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - dockerized-laravel-network
+      - backend
     depends_on:
       db:
         condition: service_healthy
@@ -21,6 +21,8 @@ services:
       start_period: 10s
     environment:
       - APP_KEY=${APP_KEY:?Set APP_KEY to the shared deployment key}
+      - COUNTER_SESSION_SECRET=${COUNTER_SESSION_SECRET:-}
+      - CURATION_WAITING_OVERDUE_DAYS=${CURATION_WAITING_OVERDUE_DAYS:-14}
       - APP_URL=https://ernie.rz-vm182.gfz.de
       - APP_ENV=production
       - APP_DEBUG=false
@@ -75,9 +77,26 @@ services:
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=database
       - DB_QUEUE_RETRY_AFTER=${DB_QUEUE_RETRY_AFTER:-7260}
+      - FUNDING_AWARD_URI_ENABLED=${FUNDING_AWARD_URI_ENABLED:-false}
+      - CROSSREF_MAILTO=${CROSSREF_MAILTO:-}
       - ASSISTANCE_QUEUE=${ASSISTANCE_QUEUE:-assistance}
       - ASSISTANCE_JOB_TIMEOUT=${ASSISTANCE_JOB_TIMEOUT:-3600}
       - ASSISTANCE_QUEUE_RETRY_AFTER=${ASSISTANCE_QUEUE_RETRY_AFTER:-3660}
+      - B2INST_HOST=${B2INST_HOST:-https://b2inst.pid.gwdg.de}
+      - B2INST_PAGE_SIZE=${B2INST_PAGE_SIZE:-100}
+      - B2INST_CONNECT_TIMEOUT=${B2INST_CONNECT_TIMEOUT:-10}
+      - B2INST_TIMEOUT=${B2INST_TIMEOUT:-30}
+      - B2INST_MAX_DURATION=${B2INST_MAX_DURATION:-900}
+      - B2INST_MAX_PAGES=${B2INST_MAX_PAGES:-1000}
+      - B2INST_MAX_RECORDS=${B2INST_MAX_RECORDS:-100000}
+      - B2INST_RESOLVER_CACHE_TTL=${B2INST_RESOLVER_CACHE_TTL:-900}
+      - PIDINST_MAX_DURATION=${PIDINST_MAX_DURATION:-${B2INST_MAX_DURATION:-900}}
+      - PIDINST_DATACITE_HOST=${PIDINST_DATACITE_HOST:-https://api.datacite.org}
+      - PIDINST_DATACITE_PAGE_SIZE=${PIDINST_DATACITE_PAGE_SIZE:-1000}
+      - PIDINST_DATACITE_CONNECT_TIMEOUT=${PIDINST_DATACITE_CONNECT_TIMEOUT:-10}
+      - PIDINST_DATACITE_TIMEOUT=${PIDINST_DATACITE_TIMEOUT:-30}
+      - PIDINST_DATACITE_MAX_PAGES=${PIDINST_DATACITE_MAX_PAGES:-1000}
+      - PIDINST_DATACITE_MAX_RECORDS=${PIDINST_DATACITE_MAX_RECORDS:-100000}
       - ELMO_CACHE_REFRESH_ENABLED=${ELMO_CACHE_REFRESH_ENABLED:-false}
       - ELMO_MSL_CACHE_REFRESH_READY=${ELMO_MSL_CACHE_REFRESH_READY:-false}
       - ELMO_BASE_URL=${ELMO_BASE_URL:-https://env.rz-vm182.gfz.de/elmo}
@@ -89,6 +108,12 @@ services:
       - ELMO_CACHE_REFRESH_JOB_TIMEOUT=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
       - ELMO_CACHE_REFRESH_RETRY_AFTER=${ELMO_CACHE_REFRESH_RETRY_AFTER:-390}
       - DATACITE_LINKED_DATA_CONTEXT_URL=${DATACITE_LINKED_DATA_CONTEXT_URL:-}
+      - DCATAP_ENABLED=${DCATAP_ENABLED:-false}
+      - EPOS_DCAT_AP_ENABLED=${EPOS_DCAT_AP_ENABLED:-false}
+      - DCATAP_CATALOG_URI=${DCATAP_CATALOG_URI:-https://dataservices.gfz.de/}
+      - DCATAP_CATALOG_TITLE=${DCATAP_CATALOG_TITLE:-GFZ Data Services}
+      - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
+      - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - BOT_PROTECTION_ENABLED=${BOT_PROTECTION_ENABLED:-true}
       - BOT_PROTECTION_AI_USER_AGENTS=${BOT_PROTECTION_AI_USER_AGENTS:-Amazonbot,anthropic-ai,Applebot-Extended,Bytespider,CCBot,ChatGPT-User,ClaudeBot,Claude-User,cohere-ai,Diffbot,FacebookBot,Google-Extended,GPTBot,ImagesiftBot,Meta-ExternalAgent,omgili,PerplexityBot,YouBot}
       - BOT_PROTECTION_ADDITIONAL_CRAWLER_USER_AGENTS=${BOT_PROTECTION_ADDITIONAL_CRAWLER_USER_AGENTS:-}
@@ -116,11 +141,12 @@ services:
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_BASE_URL=${FUJI_BASE_URL:-http://fuji:1071}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
-      - FUJI_PASSWORD=${FUJI_PASSWORD}
+      - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - FUJI_TIMEOUT=${FUJI_TIMEOUT:-300}
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}
       - FUJI_USE_GITHUB=${FUJI_USE_GITHUB:-false}
+      - FUJI_USE_HEADLESS=${FUJI_USE_HEADLESS:-true}
       - FUJI_TEST_DEBUG=${FUJI_TEST_DEBUG:-false}
       - FUJI_METRIC_VERSION=${FUJI_METRIC_VERSION:-metrics_v0.8}
       - FUJI_ASSESSMENT_QUEUE_CONNECTION=${FUJI_ASSESSMENT_QUEUE_CONNECTION:-assessment}
@@ -135,25 +161,12 @@ services:
       - DB_SUMARIOPMD_NAME=${DB_SUMARIOPMD_NAME:-sumario-pmd}
       - DB_SUMARIOPMD_USER=${DB_SUMARIOPMD_USER:-root}
       - DB_SUMARIOPMD_PASSWORD=${DB_SUMARIOPMD_PASSWORD:-}
-      - SOLR_HOST=${SOLR_HOST:-}
-      - SOLR_PORT=${SOLR_PORT:-443}
-      - SOLR_USER=${SOLR_USER:-}
-      - SOLR_PASSWORD=${SOLR_PASSWORD:-}
       - DB_IGSN_HOST=${DB_IGSN_HOST:-127.0.0.1}
       - DB_IGSN_PORT=${DB_IGSN_PORT:-3306}
       - DB_IGSN_NAME=${DB_IGSN_NAME:-igsn-metadata}
       - DB_IGSN_USER=${DB_IGSN_USER:-root}
       - DB_IGSN_PASSWORD=${DB_IGSN_PASSWORD:-}
       - DB_IGSN_SSL_CA=${DB_IGSN_SSL_CA:-/etc/ssl/certs/ca-certificates.crt}
-      - IGSN_LEGACY_DB_ENABLED=${IGSN_LEGACY_DB_ENABLED:-false}
-      - GFZ_IGSN_PORTAL_PROXY_URL=${GFZ_IGSN_PORTAL_PROXY_URL:-https://dataservices.gfz-potsdam.de/igsn/portal/proxy/proxy.php}
-      - GFZ_IGSN_PORTAL_CONNECT_TIMEOUT=${GFZ_IGSN_PORTAL_CONNECT_TIMEOUT:-5}
-      - GFZ_IGSN_PORTAL_TIMEOUT=${GFZ_IGSN_PORTAL_TIMEOUT:-30}
-      - GFZ_IGSN_PORTAL_RETRY_TIMES=${GFZ_IGSN_PORTAL_RETRY_TIMES:-3}
-      - GFZ_IGSN_PORTAL_RETRY_SLEEP_MS=${GFZ_IGSN_PORTAL_RETRY_SLEEP_MS:-500}
-      - GFZ_IGSN_PORTAL_RETRY_JITTER_MS=${GFZ_IGSN_PORTAL_RETRY_JITTER_MS:-100}
-      - GFZ_IGSN_PORTAL_PAGE_SIZE=${GFZ_IGSN_PORTAL_PAGE_SIZE:-500}
-      - GFZ_IGSN_PORTAL_CACHE_TTL=${GFZ_IGSN_PORTAL_CACHE_TTL:-600}
       # Mail configuration
       - MAIL_MAILER=${MAIL_MAILER:-smtp}
       - MAIL_HOST=${MAIL_HOST}
@@ -176,7 +189,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage:ro
     networks:
-      - dockerized-laravel-network
+      - backend
       - traefik
     depends_on:
       - app
@@ -191,7 +204,7 @@ services:
       - "traefik.docker.network=traefik"
 
   db:
-    image: mysql:9.7.4@sha256:df90258da46f6e7ff8574ff84f17618aba0765cac749928299c69fd4e7cb8ad8
+    image: mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
     container_name: dockerized-laravel-db
     restart: unless-stopped
     environment:
@@ -205,7 +218,7 @@ services:
     volumes:
       - dockerized-laravel-data:/var/lib/mysql
     networks:
-      - dockerized-laravel-network
+      - backend
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
       interval: 10s
@@ -214,11 +227,11 @@ services:
       start_period: 30s
 
   redis:
-    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     container_name: dockerized-laravel-redis
     restart: unless-stopped
     networks:
-      - dockerized-laravel-network
+      - backend
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -230,26 +243,18 @@ services:
     image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji:deployment-template}"
     container_name: ernie-fuji-stage
     restart: unless-stopped
-    entrypoint:
-      - "/bin/sh"
-      - "-c"
-      - |
-        set -e
-        mkdir -p "${TIKA_LOG_PATH:-/tmp/tika}"
-        export TIKA_LOG_PATH="${TIKA_LOG_PATH:-/tmp/tika}"
-        python3 -c 'import json,os; open("/usr/src/app/fuji_server/config/users.py","w").write("fuji_users = "+json.dumps({os.environ["FUJI_USERNAME"]:os.environ["FUJI_PASSWORD"]})+"\n")'
-        exec python3 -m fuji_server -c /usr/src/app/fuji_server/config/server.ini
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
     environment:
+      - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
-      - FUJI_PASSWORD=${FUJI_PASSWORD}
-      - TIKA_LOG_PATH=/tmp/tika
+      - FUJI_PASSWORD=${FUJI_PASSWORD:-}
+      - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}
     networks:
-      - dockerized-laravel-network
+      - backend
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1071/fuji/api/v1/ui/')"]
       interval: 30s
@@ -262,11 +267,11 @@ services:
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
-    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,default,imports --verbose --tries=3 --timeout=7200
+    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default --verbose --tries=3 --timeout=7200
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - dockerized-laravel-network
+      - backend
     depends_on:
       app:
         condition: service_healthy
@@ -276,6 +281,8 @@ services:
         condition: service_healthy
     environment:
       - APP_KEY=${APP_KEY:?Set APP_KEY to the shared deployment key}
+      - COUNTER_SESSION_SECRET=${COUNTER_SESSION_SECRET:-}
+      - CURATION_WAITING_OVERDUE_DAYS=${CURATION_WAITING_OVERDUE_DAYS:-14}
       - APP_URL=https://ernie.rz-vm182.gfz.de
       - APP_ENV=production
       - APP_DEBUG=false
@@ -302,9 +309,26 @@ services:
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=database
       - DB_QUEUE_RETRY_AFTER=${DB_QUEUE_RETRY_AFTER:-7260}
+      - FUNDING_AWARD_URI_ENABLED=${FUNDING_AWARD_URI_ENABLED:-false}
+      - CROSSREF_MAILTO=${CROSSREF_MAILTO:-}
       - ASSISTANCE_QUEUE=${ASSISTANCE_QUEUE:-assistance}
       - ASSISTANCE_JOB_TIMEOUT=${ASSISTANCE_JOB_TIMEOUT:-3600}
       - ASSISTANCE_QUEUE_RETRY_AFTER=${ASSISTANCE_QUEUE_RETRY_AFTER:-3660}
+      - B2INST_HOST=${B2INST_HOST:-https://b2inst.pid.gwdg.de}
+      - B2INST_PAGE_SIZE=${B2INST_PAGE_SIZE:-100}
+      - B2INST_CONNECT_TIMEOUT=${B2INST_CONNECT_TIMEOUT:-10}
+      - B2INST_TIMEOUT=${B2INST_TIMEOUT:-30}
+      - B2INST_MAX_DURATION=${B2INST_MAX_DURATION:-900}
+      - B2INST_MAX_PAGES=${B2INST_MAX_PAGES:-1000}
+      - B2INST_MAX_RECORDS=${B2INST_MAX_RECORDS:-100000}
+      - B2INST_RESOLVER_CACHE_TTL=${B2INST_RESOLVER_CACHE_TTL:-900}
+      - PIDINST_MAX_DURATION=${PIDINST_MAX_DURATION:-${B2INST_MAX_DURATION:-900}}
+      - PIDINST_DATACITE_HOST=${PIDINST_DATACITE_HOST:-https://api.datacite.org}
+      - PIDINST_DATACITE_PAGE_SIZE=${PIDINST_DATACITE_PAGE_SIZE:-1000}
+      - PIDINST_DATACITE_CONNECT_TIMEOUT=${PIDINST_DATACITE_CONNECT_TIMEOUT:-10}
+      - PIDINST_DATACITE_TIMEOUT=${PIDINST_DATACITE_TIMEOUT:-30}
+      - PIDINST_DATACITE_MAX_PAGES=${PIDINST_DATACITE_MAX_PAGES:-1000}
+      - PIDINST_DATACITE_MAX_RECORDS=${PIDINST_DATACITE_MAX_RECORDS:-100000}
       - ELMO_CACHE_REFRESH_ENABLED=${ELMO_CACHE_REFRESH_ENABLED:-false}
       - ELMO_MSL_CACHE_REFRESH_READY=${ELMO_MSL_CACHE_REFRESH_READY:-false}
       - ELMO_BASE_URL=${ELMO_BASE_URL:-https://env.rz-vm182.gfz.de/elmo}
@@ -316,14 +340,21 @@ services:
       - ELMO_CACHE_REFRESH_JOB_TIMEOUT=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
       - ELMO_CACHE_REFRESH_RETRY_AFTER=${ELMO_CACHE_REFRESH_RETRY_AFTER:-390}
       - DATACITE_LINKED_DATA_CONTEXT_URL=${DATACITE_LINKED_DATA_CONTEXT_URL:-}
+      - DCATAP_ENABLED=${DCATAP_ENABLED:-false}
+      - EPOS_DCAT_AP_ENABLED=${EPOS_DCAT_AP_ENABLED:-false}
+      - DCATAP_CATALOG_URI=${DCATAP_CATALOG_URI:-https://dataservices.gfz.de/}
+      - DCATAP_CATALOG_TITLE=${DCATAP_CATALOG_TITLE:-GFZ Data Services}
+      - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
+      - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_BASE_URL=${FUJI_BASE_URL:-http://fuji:1071}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
-      - FUJI_PASSWORD=${FUJI_PASSWORD}
+      - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - FUJI_TIMEOUT=${FUJI_TIMEOUT:-300}
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}
       - FUJI_USE_GITHUB=${FUJI_USE_GITHUB:-false}
+      - FUJI_USE_HEADLESS=${FUJI_USE_HEADLESS:-true}
       - FUJI_TEST_DEBUG=${FUJI_TEST_DEBUG:-false}
       - FUJI_METRIC_VERSION=${FUJI_METRIC_VERSION:-metrics_v0.8}
       - FUJI_ASSESSMENT_CONCURRENCY=${FUJI_ASSESSMENT_CONCURRENCY:-1}
@@ -339,25 +370,12 @@ services:
       - DB_METAWORKS_NAME=${DB_METAWORKS_NAME:-metaworks}
       - DB_METAWORKS_USER=${DB_METAWORKS_USER:-root}
       - DB_METAWORKS_PASSWORD=${DB_METAWORKS_PASSWORD:-}
-      - SOLR_HOST=${SOLR_HOST:-}
-      - SOLR_PORT=${SOLR_PORT:-443}
-      - SOLR_USER=${SOLR_USER:-}
-      - SOLR_PASSWORD=${SOLR_PASSWORD:-}
       - DB_IGSN_HOST=${DB_IGSN_HOST:-127.0.0.1}
       - DB_IGSN_PORT=${DB_IGSN_PORT:-3306}
       - DB_IGSN_NAME=${DB_IGSN_NAME:-igsn-metadata}
       - DB_IGSN_USER=${DB_IGSN_USER:-root}
       - DB_IGSN_PASSWORD=${DB_IGSN_PASSWORD:-}
       - DB_IGSN_SSL_CA=${DB_IGSN_SSL_CA:-/etc/ssl/certs/ca-certificates.crt}
-      - IGSN_LEGACY_DB_ENABLED=${IGSN_LEGACY_DB_ENABLED:-false}
-      - GFZ_IGSN_PORTAL_PROXY_URL=${GFZ_IGSN_PORTAL_PROXY_URL:-https://dataservices.gfz-potsdam.de/igsn/portal/proxy/proxy.php}
-      - GFZ_IGSN_PORTAL_CONNECT_TIMEOUT=${GFZ_IGSN_PORTAL_CONNECT_TIMEOUT:-5}
-      - GFZ_IGSN_PORTAL_TIMEOUT=${GFZ_IGSN_PORTAL_TIMEOUT:-30}
-      - GFZ_IGSN_PORTAL_RETRY_TIMES=${GFZ_IGSN_PORTAL_RETRY_TIMES:-3}
-      - GFZ_IGSN_PORTAL_RETRY_SLEEP_MS=${GFZ_IGSN_PORTAL_RETRY_SLEEP_MS:-500}
-      - GFZ_IGSN_PORTAL_RETRY_JITTER_MS=${GFZ_IGSN_PORTAL_RETRY_JITTER_MS:-100}
-      - GFZ_IGSN_PORTAL_PAGE_SIZE=${GFZ_IGSN_PORTAL_PAGE_SIZE:-500}
-      - GFZ_IGSN_PORTAL_CACHE_TTL=${GFZ_IGSN_PORTAL_CACHE_TTL:-600}
       # Mail configuration (needed for queued mail jobs)
       - MAIL_MAILER=${MAIL_MAILER:-smtp}
       - MAIL_HOST=${MAIL_HOST}
@@ -369,6 +387,13 @@ services:
       - MAIL_FROM_NAME=${MAIL_FROM_NAME:-ERNIE}
       - LANDING_PAGE_CONTACT_CC_EMAIL=${LANDING_PAGE_CONTACT_CC_EMAIL:-}
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
+
+  # Curation mail stays on the application DB for atomic queue/audit writes.
+  curation-queue:
+    <<: *ernie-queue
+    container_name: dockerized-laravel-curation-queue-stage
+    stop_grace_period: 75s
+    command: php artisan queue:work curation --queue=curation --sleep=1 --tries=3 --timeout=60
 
   # Discovery scans have a separate consumer and reservation window.
   assistance-queue:
@@ -395,7 +420,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - dockerized-laravel-network
+      - backend
     depends_on:
       app:
         condition: service_healthy
@@ -407,6 +432,8 @@ services:
         condition: service_healthy
     environment:
       - APP_KEY=${APP_KEY:?Set APP_KEY to the shared deployment key}
+      - COUNTER_SESSION_SECRET=${COUNTER_SESSION_SECRET:-}
+      - CURATION_WAITING_OVERDUE_DAYS=${CURATION_WAITING_OVERDUE_DAYS:-14}
       - APP_URL=https://ernie.rz-vm182.gfz.de
       - APP_ENV=production
       - APP_DEBUG=false
@@ -421,9 +448,26 @@ services:
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=database
       - DB_QUEUE_RETRY_AFTER=${DB_QUEUE_RETRY_AFTER:-7260}
+      - FUNDING_AWARD_URI_ENABLED=${FUNDING_AWARD_URI_ENABLED:-false}
+      - CROSSREF_MAILTO=${CROSSREF_MAILTO:-}
       - ASSISTANCE_QUEUE=${ASSISTANCE_QUEUE:-assistance}
       - ASSISTANCE_JOB_TIMEOUT=${ASSISTANCE_JOB_TIMEOUT:-3600}
       - ASSISTANCE_QUEUE_RETRY_AFTER=${ASSISTANCE_QUEUE_RETRY_AFTER:-3660}
+      - B2INST_HOST=${B2INST_HOST:-https://b2inst.pid.gwdg.de}
+      - B2INST_PAGE_SIZE=${B2INST_PAGE_SIZE:-100}
+      - B2INST_CONNECT_TIMEOUT=${B2INST_CONNECT_TIMEOUT:-10}
+      - B2INST_TIMEOUT=${B2INST_TIMEOUT:-30}
+      - B2INST_MAX_DURATION=${B2INST_MAX_DURATION:-900}
+      - B2INST_MAX_PAGES=${B2INST_MAX_PAGES:-1000}
+      - B2INST_MAX_RECORDS=${B2INST_MAX_RECORDS:-100000}
+      - B2INST_RESOLVER_CACHE_TTL=${B2INST_RESOLVER_CACHE_TTL:-900}
+      - PIDINST_MAX_DURATION=${PIDINST_MAX_DURATION:-${B2INST_MAX_DURATION:-900}}
+      - PIDINST_DATACITE_HOST=${PIDINST_DATACITE_HOST:-https://api.datacite.org}
+      - PIDINST_DATACITE_PAGE_SIZE=${PIDINST_DATACITE_PAGE_SIZE:-1000}
+      - PIDINST_DATACITE_CONNECT_TIMEOUT=${PIDINST_DATACITE_CONNECT_TIMEOUT:-10}
+      - PIDINST_DATACITE_TIMEOUT=${PIDINST_DATACITE_TIMEOUT:-30}
+      - PIDINST_DATACITE_MAX_PAGES=${PIDINST_DATACITE_MAX_PAGES:-1000}
+      - PIDINST_DATACITE_MAX_RECORDS=${PIDINST_DATACITE_MAX_RECORDS:-100000}
       - ELMO_CACHE_REFRESH_ENABLED=${ELMO_CACHE_REFRESH_ENABLED:-false}
       - ELMO_MSL_CACHE_REFRESH_READY=${ELMO_MSL_CACHE_REFRESH_READY:-false}
       - ELMO_BASE_URL=${ELMO_BASE_URL:-https://env.rz-vm182.gfz.de/elmo}
@@ -435,14 +479,21 @@ services:
       - ELMO_CACHE_REFRESH_JOB_TIMEOUT=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
       - ELMO_CACHE_REFRESH_RETRY_AFTER=${ELMO_CACHE_REFRESH_RETRY_AFTER:-390}
       - DATACITE_LINKED_DATA_CONTEXT_URL=${DATACITE_LINKED_DATA_CONTEXT_URL:-}
+      - DCATAP_ENABLED=${DCATAP_ENABLED:-false}
+      - EPOS_DCAT_AP_ENABLED=${EPOS_DCAT_AP_ENABLED:-false}
+      - DCATAP_CATALOG_URI=${DCATAP_CATALOG_URI:-https://dataservices.gfz.de/}
+      - DCATAP_CATALOG_TITLE=${DCATAP_CATALOG_TITLE:-GFZ Data Services}
+      - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
+      - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_BASE_URL=${FUJI_BASE_URL:-http://fuji:1071}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
-      - FUJI_PASSWORD=${FUJI_PASSWORD}
+      - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - FUJI_TIMEOUT=${FUJI_TIMEOUT:-300}
       - FUJI_CONNECT_TIMEOUT=${FUJI_CONNECT_TIMEOUT:-10}
       - FUJI_USE_DATACITE=${FUJI_USE_DATACITE:-true}
       - FUJI_USE_GITHUB=${FUJI_USE_GITHUB:-false}
+      - FUJI_USE_HEADLESS=${FUJI_USE_HEADLESS:-true}
       - FUJI_TEST_DEBUG=${FUJI_TEST_DEBUG:-false}
       - FUJI_METRIC_VERSION=${FUJI_METRIC_VERSION:-metrics_v0.8}
       - FUJI_ASSESSMENT_QUEUE_CONNECTION=${FUJI_ASSESSMENT_QUEUE_CONNECTION:-assessment}
@@ -485,7 +536,7 @@ services:
         bind:
           create_host_path: false
     networks:
-      - dockerized-laravel-network
+      - backend
     depends_on:
       app:
         condition: service_healthy
@@ -495,6 +546,8 @@ services:
         condition: service_healthy
     environment:
       - APP_KEY=${APP_KEY:?Set APP_KEY to the shared deployment key}
+      - COUNTER_SESSION_SECRET=${COUNTER_SESSION_SECRET:-}
+      - CURATION_WAITING_OVERDUE_DAYS=${CURATION_WAITING_OVERDUE_DAYS:-14}
       - APP_URL=https://ernie.rz-vm182.gfz.de
       - APP_ENV=production
       - APP_DEBUG=false
@@ -525,9 +578,26 @@ services:
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=database
       - DB_QUEUE_RETRY_AFTER=${DB_QUEUE_RETRY_AFTER:-7260}
+      - FUNDING_AWARD_URI_ENABLED=${FUNDING_AWARD_URI_ENABLED:-false}
+      - CROSSREF_MAILTO=${CROSSREF_MAILTO:-}
       - ASSISTANCE_QUEUE=${ASSISTANCE_QUEUE:-assistance}
       - ASSISTANCE_JOB_TIMEOUT=${ASSISTANCE_JOB_TIMEOUT:-3600}
       - ASSISTANCE_QUEUE_RETRY_AFTER=${ASSISTANCE_QUEUE_RETRY_AFTER:-3660}
+      - B2INST_HOST=${B2INST_HOST:-https://b2inst.pid.gwdg.de}
+      - B2INST_PAGE_SIZE=${B2INST_PAGE_SIZE:-100}
+      - B2INST_CONNECT_TIMEOUT=${B2INST_CONNECT_TIMEOUT:-10}
+      - B2INST_TIMEOUT=${B2INST_TIMEOUT:-30}
+      - B2INST_MAX_DURATION=${B2INST_MAX_DURATION:-900}
+      - B2INST_MAX_PAGES=${B2INST_MAX_PAGES:-1000}
+      - B2INST_MAX_RECORDS=${B2INST_MAX_RECORDS:-100000}
+      - B2INST_RESOLVER_CACHE_TTL=${B2INST_RESOLVER_CACHE_TTL:-900}
+      - PIDINST_MAX_DURATION=${PIDINST_MAX_DURATION:-${B2INST_MAX_DURATION:-900}}
+      - PIDINST_DATACITE_HOST=${PIDINST_DATACITE_HOST:-https://api.datacite.org}
+      - PIDINST_DATACITE_PAGE_SIZE=${PIDINST_DATACITE_PAGE_SIZE:-1000}
+      - PIDINST_DATACITE_CONNECT_TIMEOUT=${PIDINST_DATACITE_CONNECT_TIMEOUT:-10}
+      - PIDINST_DATACITE_TIMEOUT=${PIDINST_DATACITE_TIMEOUT:-30}
+      - PIDINST_DATACITE_MAX_PAGES=${PIDINST_DATACITE_MAX_PAGES:-1000}
+      - PIDINST_DATACITE_MAX_RECORDS=${PIDINST_DATACITE_MAX_RECORDS:-100000}
       - ELMO_CACHE_REFRESH_ENABLED=${ELMO_CACHE_REFRESH_ENABLED:-false}
       - ELMO_MSL_CACHE_REFRESH_READY=${ELMO_MSL_CACHE_REFRESH_READY:-false}
       - ELMO_BASE_URL=${ELMO_BASE_URL:-https://env.rz-vm182.gfz.de/elmo}
@@ -539,9 +609,15 @@ services:
       - ELMO_CACHE_REFRESH_JOB_TIMEOUT=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
       - ELMO_CACHE_REFRESH_RETRY_AFTER=${ELMO_CACHE_REFRESH_RETRY_AFTER:-390}
       - DATACITE_LINKED_DATA_CONTEXT_URL=${DATACITE_LINKED_DATA_CONTEXT_URL:-}
+      - DCATAP_ENABLED=${DCATAP_ENABLED:-false}
+      - EPOS_DCAT_AP_ENABLED=${EPOS_DCAT_AP_ENABLED:-false}
+      - DCATAP_CATALOG_URI=${DCATAP_CATALOG_URI:-https://dataservices.gfz.de/}
+      - DCATAP_CATALOG_TITLE=${DCATAP_CATALOG_TITLE:-GFZ Data Services}
+      - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
+      - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
 
 networks:
-  dockerized-laravel-network:
+  backend:
     driver: bridge
   traefik:
     external: true

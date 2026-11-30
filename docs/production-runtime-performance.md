@@ -29,7 +29,7 @@ docker compose -f docker-compose.stage.yml up -d
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-Compose profiles remain a local-development concern in `docker-compose.dev.yml`; do not depend on `COMPOSE_PROFILES` to make runtime services appear in a Portainer deployment. Setting `FUJI_ENABLED=false` disables new assessments in the application but does not remove the runtime containers from the Stage or Production stack.
+Compose profiles apply only to local development. With the default `FUJI_ENABLED=false`, Stage and Production keep both services running. The application disables new assessments, and F-UJI serves only `GET /fuji/api/v1/ui/` for the container health check. Credentials can be left empty in this mode. With `FUJI_ENABLED=true`, F-UJI checks that the username and password are both non-blank before starting the evaluator.
 
 The workers process one resource per job and share a Redis-backed limiter. The conservative defaults are concurrency `1`, at most `80` request starts per rolling minute, and at least `750` ms between starts. `FUJI_TIMEOUT=300` accommodates slow evaluations, `FUJI_ASSESSMENT_ITEM_TIMEOUT=330` remains above that HTTP timeout, and `FUJI_ASSESSMENT_LEASE_SECONDS=390` plus `FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=390` remain above the item timeout. Validate F-UJI latency, 429 responses, errors, CPU, and memory on Stage before increasing concurrency. On a host that exposes only one logical CPU, keep `FUJI_ASSESSMENT_CONCURRENCY=1` in the Portainer stack environment so the persisted run configuration and deployed worker count remain consistent.
 
