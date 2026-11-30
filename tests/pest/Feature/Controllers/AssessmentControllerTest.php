@@ -23,6 +23,7 @@ use App\Models\ResourceAssessmentRefresh;
 use App\Models\ResourceType;
 use App\Models\Title;
 use App\Models\User;
+use App\Services\Assessment\AssessmentRunService;
 use App\Services\Assessment\FujiAssessmentService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
@@ -1249,7 +1250,7 @@ describe('checkResources', function () {
         Queue::assertPushed(PrepareAssessmentRunSnapshotJob::class, 1);
     });
 
-    it('allows group leaders to start every assessment scope', function (string $endpoint): void {
+    it('allows group leaders to start resource assessments with either dashboard action', function (string $endpoint): void {
         Queue::fake();
         $physicalObjectType = ResourceType::factory()->create([
             'name' => 'Physical Object',
@@ -1268,8 +1269,7 @@ describe('checkResources', function () {
         Queue::assertPushed(PrepareAssessmentRunSnapshotJob::class);
     })->with([
         'resources' => '/assessment/check-resources',
-        'IGSNs' => '/assessment/check-igsns',
-        'all scopes' => '/assessment/check-all',
+        'check all' => '/assessment/check-all',
     ]);
 
     it('forbids curators from starting every assessment scope', function (string $endpoint): void {
@@ -1335,45 +1335,42 @@ describe('checkResources', function () {
 });
 
 describe('checkIgsns', function () {
-    it('starts the igsn assessment job and returns a job id', function () {
+    it('rejects manual IGSN checks until a sample metric is available', function (string $role) {
         Queue::fake();
-        $physicalObjectType = ResourceType::factory()->create([
-            'name' => 'Physical Object',
-            'slug' => 'physical-object',
-        ]);
-        Resource::factory()->withDoi('10.60510/CONTROLLER.IGSN.START')->create([
-            'resource_type_id' => $physicalObjectType->id,
-        ]);
-        $user = User::factory()->create(['role' => 'admin']);
 
-        $response = $this->actingAs($user)
+        $this->actingAs(User::factory()->create(['role' => $role]))
             ->post('/assessment/check-igsns')
-            ->assertOk();
+            ->assertConflict()
+            ->assertJsonPath('error', 'IGSN assessments are disabled until an IGSN-specific FAIR metric is available.');
 
-        expect($response->json('jobId'))->toBeUuid();
-        expect($response->json('scope'))->toBe('igsn');
-        Queue::assertPushed(PrepareAssessmentRunSnapshotJob::class, 1);
-    });
-
-    it('returns 503 when F-UJI is configured but unhealthy', function () {
-        $this->mock(FujiAssessmentService::class, function (MockInterface $mock): void {
-            $mock->shouldReceive('healthStatus')
-                ->once()
-                ->andReturn([
-                    'healthy' => false,
-                    'message' => 'F-UJI is currently unavailable. Please try again shortly.',
-                ]);
-        });
-        $user = User::factory()->create(['role' => 'admin']);
-
-        $this->actingAs($user)
-            ->post('/assessment/check-igsns')
-            ->assertStatus(503)
-            ->assertJson(['error' => 'F-UJI is currently unavailable. Please try again shortly.']);
-    });
+        expect(AssessmentRun::query()->exists())->toBeFalse();
+        Http::assertNothingSent();
+        Queue::assertNothingPushed();
+    })->with(['admin', 'group_leader']);
 });
 
 describe('run controls', function () {
+    it('keeps existing IGSN runs readable and rejects actions that would enqueue more checks', function (string $action, AssessmentRunStatus $status): void {
+        Queue::fake();
+        $run = AssessmentRun::factory()->create([
+            'scope' => AssessmentScope::IGSN,
+            'active_scope' => $status->isActive() ? AssessmentScope::IGSN : null,
+            'status' => $status,
+        ]);
+        $url = "/assessment/check/igsn/{$run->id}";
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->get("{$url}/status")->assertOk()->assertJsonPath('status', $status->value);
+        $this->post("{$url}/{$action}")->assertConflict();
+
+        expect($run->fresh()->status)->toBe($status);
+        Http::assertNothingSent();
+        Queue::assertNothingPushed();
+    })->with([
+        'resume' => ['resume', AssessmentRunStatus::PAUSED],
+        'retry service errors' => ['retry-service-failures', AssessmentRunStatus::COMPLETED],
+    ]);
+
     it('resumes a paused run with the current configuration snapshot', function () {
         Queue::fake();
         $user = User::factory()->admin()->create();
@@ -1567,14 +1564,14 @@ describe('status', function () {
 });
 
 describe('checkAll', function () {
-    it('starts both assessment scopes', function () {
+    it('queues a resource run whose snapshot excludes Physical Objects', function () {
         Queue::fake();
         $physicalObjectType = ResourceType::factory()->create([
             'name' => 'Physical Object',
             'slug' => 'physical-object',
         ]);
-        Resource::factory()->withDoi('10.5880/controller.all.resource')->create();
-        Resource::factory()->withDoi('10.60510/CONTROLLER.ALL.IGSN')->create([
+        $resource = Resource::factory()->withDoi('10.5880/controller.all.resource')->create();
+        Resource::factory()->withDoi('10.5880/controller.all.sample')->create([
             'resource_type_id' => $physicalObjectType->id,
         ]);
         $user = User::factory()->create(['role' => 'admin']);
@@ -1583,8 +1580,12 @@ describe('checkAll', function () {
             ->post('/assessment/check-all')
             ->assertOk();
 
-        expect($response->json())->toHaveKeys(['resourceJobId', 'igsnJobId']);
-        Queue::assertPushed(PrepareAssessmentRunSnapshotJob::class, 2);
+        $run = AssessmentRun::query()->sole();
+        $response->assertExactJson(['resourceJobId' => $run->id]);
+        expect($run->scope)->toBe(AssessmentScope::RESOURCE);
+        Queue::assertPushed(PrepareAssessmentRunSnapshotJob::class, 1);
+        app(AssessmentRunService::class)->prepareNextSnapshotChunk($run->id);
+        expect($run->items()->pluck('resource_id')->all())->toBe([$resource->id]);
     });
 
     it('returns 503 when F-UJI is not configured', function () {
@@ -1614,7 +1615,7 @@ describe('checkAll', function () {
             ->assertJson(['error' => 'F-UJI is currently unavailable. Please try again shortly.']);
     });
 
-    it('returns the existing run ids when both assessment scopes are already active', function () {
+    it('reuses the active resource run and leaves a paused IGSN run alone', function () {
         Queue::fake();
         $user = User::factory()->create(['role' => 'admin']);
         $resourceRun = AssessmentRun::factory()->create([
@@ -1624,46 +1625,18 @@ describe('checkAll', function () {
         ]);
         $igsnRun = AssessmentRun::factory()->create([
             'scope' => AssessmentScope::IGSN,
-            'status' => AssessmentRunStatus::RUNNING,
+            'status' => AssessmentRunStatus::PAUSED,
             'active_scope' => AssessmentScope::IGSN,
         ]);
 
         $this->actingAs($user)
             ->post('/assessment/check-all')
             ->assertOk()
-            ->assertJson([
-                'resourceJobId' => $resourceRun->id,
-                'igsnJobId' => $igsnRun->id,
-            ]);
+            ->assertExactJson(['resourceJobId' => $resourceRun->id]);
 
-        expect(AssessmentRun::query()->count())->toBe(2);
-        Queue::assertPushed(DispatchAssessmentRunItemsJob::class, 2);
-    });
-
-    it('reuses one active scope and creates the other scope', function () {
-        Queue::fake();
-        $user = User::factory()->create(['role' => 'admin']);
-        $physicalObjectType = ResourceType::factory()->create([
-            'name' => 'Physical Object',
-            'slug' => 'physical-object',
-        ]);
-        Resource::factory()->withDoi('10.60510/CONTROLLER.ALL.RESUME')->create([
-            'resource_type_id' => $physicalObjectType->id,
-        ]);
-        $resourceRun = AssessmentRun::factory()->create([
-            'scope' => AssessmentScope::RESOURCE,
-            'status' => AssessmentRunStatus::RUNNING,
-            'active_scope' => AssessmentScope::RESOURCE,
-        ]);
-
-        $response = $this->actingAs($user)
-            ->post('/assessment/check-all')
-            ->assertOk();
-
-        expect($response->json('resourceJobId'))->toBe($resourceRun->id)
-            ->and($response->json('igsnJobId'))->toBeUuid()
+        expect($igsnRun->fresh()->status)->toBe(AssessmentRunStatus::PAUSED)
             ->and(AssessmentRun::query()->count())->toBe(2);
         Queue::assertPushed(DispatchAssessmentRunItemsJob::class, 1);
-        Queue::assertPushed(PrepareAssessmentRunSnapshotJob::class, 1);
+        Queue::assertNotPushed(PrepareAssessmentRunSnapshotJob::class);
     });
 });

@@ -60,11 +60,17 @@ async function clickPath(page: Page, path: Locator) {
             position = await path.evaluate((element) => {
                 const svgPath = element as SVGPathElement;
                 const length = svgPath.getTotalLength();
+                const offsets = [-1, 0, 1];
                 for (let distance = length * 0.1; distance < length * 0.9; distance += 2) {
                     const point = svgPath.getPointAtLength(distance);
                     const screenPoint = new DOMPoint(point.x, point.y).matrixTransform(svgPath.getScreenCTM()!);
-                    if (document.elementFromPoint(screenPoint.x, screenPoint.y) === svgPath) {
-                        return { x: screenPoint.x, y: screenPoint.y };
+                    // At a half-pixel, rounding up can miss the middle of a thin Firefox stroke.
+                    for (const x of [Math.floor(screenPoint.x), Math.ceil(screenPoint.x)]) {
+                        for (const y of [Math.floor(screenPoint.y), Math.ceil(screenPoint.y)]) {
+                            if (offsets.every((dx) => offsets.every((dy) => document.elementFromPoint(x + dx, y + dy) === svgPath))) {
+                                return { x, y };
+                            }
+                        }
                     }
                 }
                 return null;
@@ -273,6 +279,35 @@ for (const preview of [false, true]) {
         await expect(map.locator('.leaflet-tooltip')).toHaveCount(0);
     });
 }
+
+test('preview map keeps coverage visible after its container changes size without a window resize', async ({ page }) => {
+    await openLocationPage(page, describedLocations, true);
+    const map = page.locator('.leaflet-container');
+    const marker = map.locator('.leaflet-marker-icon');
+
+    for (const width of [320, 640]) {
+        await page.getByTestId('map-container').evaluate((element, size) => {
+            element.style.width = `${size}px`;
+        }, width);
+        await expect
+            .poll(() =>
+                marker.evaluate((element) => {
+                    const bounds = element.closest('.leaflet-container')!.getBoundingClientRect();
+                    const markerBounds = element.getBoundingClientRect();
+                    return (
+                        markerBounds.left >= bounds.left &&
+                        markerBounds.right <= bounds.right &&
+                        markerBounds.top >= bounds.top &&
+                        markerBounds.bottom <= bounds.bottom
+                    );
+                }),
+            )
+            .toBe(true);
+        await marker.click();
+        await expect(map.locator('.leaflet-popup-content')).toHaveText('Point coverage');
+        await map.getByRole('button', { name: 'Close popup' }).click();
+    }
+});
 
 for (const colorScheme of ['light', 'dark'] as const) {
     test(`map descriptions remain readable and scrollable on a narrow ${colorScheme} page`, async ({ page, browserName }) => {

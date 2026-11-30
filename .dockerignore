@@ -46,9 +46,14 @@
 
 # Testing (this is the main optimization - no tests in production)
 /tests
+/.vitest
 /coverage
+/clover.xml
 /playwright-report
+/playwright-report-stage
+/playwright-report-stage-local
 /test-results
+/database/*.sqlite*
 /storage/framework/testing
 /storage/framework/.config
 /.release-candidate

@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $metric_version
  * @property bool $use_datacite
  * @property bool $use_github
+ * @property bool $use_headless
  * @property int $concurrency
  * @property int $requests_per_minute
  * @property int $snapshot_max_resource_id
@@ -66,6 +67,7 @@ class AssessmentRun extends Model
         'metric_version',
         'use_datacite',
         'use_github',
+        'use_headless',
         'concurrency',
         'requests_per_minute',
         'snapshot_max_resource_id',
@@ -95,6 +97,7 @@ class AssessmentRun extends Model
             'active_scope' => AssessmentScope::class,
             'use_datacite' => 'boolean',
             'use_github' => 'boolean',
+            'use_headless' => 'boolean',
             'concurrency' => 'integer',
             'requests_per_minute' => 'integer',
             'snapshot_max_resource_id' => 'integer',

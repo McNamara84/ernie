@@ -5,8 +5,8 @@
 # Usage: docker-compose -f docker-compose.dev.yml up --build
 # =============================================================================
 
-ARG PHP_IMAGE=php:8.5.13-fpm-trixie@sha256:52ba6f178d0a08f348578b03595661b7ff13defafacf4c823d045f2ecba8db8f
-FROM mysql:8.4.13@sha256:a81d043930e51745522bd5c430961cf8286f0a23f0a9a2a6e0108f7ea71b0902 AS legacy-mysql-dump-client
+ARG PHP_IMAGE=php:8.5.13-fpm-trixie@sha256:d553ecd923f2c205b416b0823015d9dc1553ac6f45cc9eda534eccb5fa7fd1d9
+FROM mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00 AS legacy-mysql-dump-client
 
 # -----------------------------------------------------------------------------
 # Stage: PHP-FPM Application (Development)
@@ -17,7 +17,7 @@ WORKDIR /var/www/html
 
 ARG PHP_REDIS_VERSION=6.3.0
 ARG PHP_REDIS_SHA256=cb8f81df1a275599e4f8ddcfec7e1f65ed1953e6f5673649149fd680ebff4cad
-ARG SYSTEM_PACKAGES_REFRESH=2026-11-19
+ARG SYSTEM_PACKAGES_REFRESH=2026-11-29
 ARG XDEBUG_VERSION=3.5.3
 ARG INSTALL_XDEBUG=1
 ARG XDEBUG_SHA256=f073de91bea046106abf4d6071c963ea71e58571df6ce58948ceca89d121cb2d
@@ -209,7 +209,7 @@ RUN echo "xdebug.mode=off" >> /usr/local/etc/php/conf.d/docker-php-ext-xdebug.in
     && echo "xdebug.client_port=9003" >> /usr/local/etc/php/conf.d/docker-php-ext-xdebug.ini
 
 # Install Composer
-COPY --from=composer:2.11.2@sha256:0c8e663f14c94d07b3c45b175c51f5a14718508f21fe4dd7e54f09488dd0ed71 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 /usr/bin/composer /usr/bin/composer
 
 # Create symlink for php in /bin so it's available in all shells
 RUN ln -s /usr/local/bin/php /bin/php
@@ -238,9 +238,9 @@ CMD ["php-fpm"]
 # -----------------------------------------------------------------------------
 # Stage: Nginx Webserver (Development)
 # -----------------------------------------------------------------------------
-FROM nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa AS nginx
+FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS nginx
 
-ARG SYSTEM_PACKAGES_REFRESH=2026-11-15
+ARG SYSTEM_PACKAGES_REFRESH=2026-11-29
 
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && apk upgrade --no-cache
