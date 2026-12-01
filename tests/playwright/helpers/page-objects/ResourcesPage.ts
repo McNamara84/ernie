@@ -55,7 +55,7 @@ export class ResourcesPage {
    */
   async createResource() {
     await this.createButton.click();
-    await this.page.waitForURL(/\/curation/);
+    await this.page.waitForURL((url) => url.pathname === '/editor');
   }
 
   /**
@@ -74,7 +74,7 @@ export class ResourcesPage {
     const row = this.getResourceRow(index);
     const editButton = row.getByRole('button', { name: /Edit/i });
     await editButton.click();
-    await this.page.waitForURL(/\/curation/);
+    await this.page.waitForURL((url) => url.pathname === '/editor');
   }
 
   /**

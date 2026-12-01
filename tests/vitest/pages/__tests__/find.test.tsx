@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import Find from '@/pages/find';
 
 vi.mock('@inertiajs/react', () => ({
+    usePage: () => ({ props: { publicHomeEnabled: true } }),
     Head: ({ children, title }: { children?: ReactNode; title: string }) => (
         <>
             <title>{title}</title>

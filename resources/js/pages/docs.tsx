@@ -406,10 +406,10 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             calendar days by default. A deadline becomes overdue the following day while the resource is unpublished.
                         </p>
                         <p>
-                            The Curation overview has In progress, Review, Embargo and Published tabs. My Resources includes both lead and member
-                            assignments. Use Unassigned for drafts without a lead. Combine filters and sort orders, expand a row for open items, the
-                            latest note and locations, or export all matching rows as CSV. My curation on the dashboard links to open assignments
-                            across all tabs.
+                            Choose Tracking in the sidebar. The overview has In progress, Review, Embargo and Published tabs. My Resources includes
+                            both lead and member assignments. Use Unassigned for drafts without a lead. Combine filters and sort orders, expand a row
+                            for open items, the latest note and locations, or export all matching rows as CSV. My curation on the dashboard links to
+                            open assignments across all tabs.
                         </p>
                         <p>
                             Saved new drafts start automatically; eligible creators become lead. Beginner drafts and unpublished imports start

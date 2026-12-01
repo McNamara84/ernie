@@ -57,6 +57,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name', 'ERNIE'),
+            'publicHomeEnabled' => config()->boolean('public_pages.home_enabled'),
             'quote' => ['message' => trim((string) $message), 'author' => trim((string) $author)],
             'auth' => [
                 'user' => $request->user() ? [

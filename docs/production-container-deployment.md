@@ -119,16 +119,21 @@ the running worker. Verify that the next UTC day's log is writable by
 
 ERNIE handles the public `/`, `/find`, `/data-centres`, and
 `/data-centres/description` routes on `dataservices.gfz.de`. Each page has its own
-environment switch applied when the app container is deployed:
+environment switch applied when the app container is deployed.
 
-| Portainer stack variable | ERNIE route |
-| --- | --- |
-| `PUBLIC_HOME_ENABLED` | `/` |
-| `PUBLIC_FIND_ENABLED` | `/find` |
-| `PUBLIC_DATA_CENTRES_ENABLED` | `/data-centres` |
-| `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` | `/data-centres/description` |
+| Portainer stack variable | ERNIE route | Production default |
+| --- | --- | --- |
+| `PUBLIC_HOME_ENABLED` | `/` | `false` |
+| `PUBLIC_FIND_ENABLED` | `/find` | `true` |
+| `PUBLIC_DATA_CENTRES_ENABLED` | `/data-centres` | `true` |
+| `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` | `/data-centres/description` | `true` |
 
-All four switches default to `true` in every environment. `true` serves the local ERNIE page; `false` returns a local HTTP 404 for direct and Inertia requests. There is no fallback to the old portal. Existing explicit `false` overrides remain effective: review them before deploying the legacy-import retirement so the intended public navigation stays available.
+With `PUBLIC_HOME_ENABLED=false`, GET and HEAD requests to `/` return HTTP 302
+with `Location: https://gfz-data-services.gfz.de/`, including requests with query
+parameters. The public **Home** menu item links directly to the same address.
+With `true`, both open the local ERNIE homepage. An explicit `true` in Portainer
+takes precedence over the production default. Each of the other three switches
+serves its local page when enabled and returns HTTP 404 when disabled.
 
 Configure overrides in the Portainer stack environment and redeploy the stack. Restarting an existing container does not apply changed stack variables. The entrypoint rebuilds configuration and route caches. Other public pages and the two search portals remain independently available.
 
@@ -143,14 +148,11 @@ legacy segments such as `/web/` continue to redirect temporarily to
 `dataservices.gfz-potsdam.de`. `/elmo` and `/elmo-msl` remain owned by their
 separate stacks.
 
-When releasing the homepage, deploy both the application and the updated
-`webserver` service definition so Traefik receives the new labels. Updating only
-the application image leaves the old root redirect active. Verify `/` returns
-the expected response for `PUBLIC_HOME_ENABLED`: HTTP 200 with local topic
-images when `true`, or a local HTTP 404 when `false`. Also verify
-that `/find` and each data-centre route follow their individual switches,
-`/doi-search` and `/igsn-search` remain available, and legacy URLs still redirect
-correctly.
+After deployment, check the first GET to `/` for the expected 302 and exact
+destination, or HTTP 200 with local topic images when the ERNIE homepage is
+enabled. Open **Home** from `/doi-search` in the desktop and mobile menus.
+Check the individual Find and data-centre routes, both search portals and the
+legacy redirects.
 
 Verify the search redirects with GET requests, including both base paths,
 trailing slashes, nested paths and query parameters. For example:

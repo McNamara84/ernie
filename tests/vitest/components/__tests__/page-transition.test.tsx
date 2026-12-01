@@ -102,7 +102,7 @@ describe('PageTransition', () => {
     });
 
     it('keeps the existing table mounted when its query changes with a stable transition key', () => {
-        mockPage.url = '/curation?sort=activity';
+        mockPage.url = '/tracking?sort=activity';
         vi.mocked(useReducedMotion).mockReturnValue(false);
         const view = render(
             <PageTransition transitionKey="curation">
@@ -112,7 +112,7 @@ describe('PageTransition', () => {
         const input = screen.getByRole('textbox', { name: 'Filter' });
         fireEvent.change(input, { target: { value: 'Keep this state' } });
 
-        mockPage.url = '/curation?sort=created';
+        mockPage.url = '/tracking?sort=created';
         view.rerender(
             <PageTransition transitionKey="curation">
                 <input aria-label="Filter" defaultValue="" />

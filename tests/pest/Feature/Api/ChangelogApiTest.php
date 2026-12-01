@@ -81,6 +81,13 @@ it('returns changelog data grouped by release', function () {
         ]);
 });
 
+it('lists the Tracking route move as a fix in version 1.2.1', function () {
+    $release = collect(getJson('/api/changelog')->assertOk()->json())->firstWhere('version', '1.2.1');
+    $fix = collect($release['fixes'] ?? [])->firstWhere('title', 'Rename Curation to Tracking');
+
+    expect($fix['description'] ?? null)->toBeString()->toContain('/tracking');
+});
+
 it('returns the related GitHub references for every version 1.0.9 changelog entry', function () {
     $payload = getJson('/api/changelog')
         ->assertOk()
