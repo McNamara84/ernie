@@ -88,8 +88,9 @@ class ResourceController extends Controller
             'filters' => $criteria['filters'],
             'contactSelection' => app(ContactPersonFilterService::class)->describe($criteria['filters']['contact'] ?? null),
             'canCreateResource' => $request->user()?->can('create', Resource::class) ?? false,
-            'canUpdateDataCiteLandingPageUrls' => $canUpdateDataCiteLandingPageUrls,
-            'dataCiteUrlUpdateRun' => $urlUpdateRun === null ? null : $this->dataCiteUrlUpdateRunPresenter->run($urlUpdateRun),
+            // Replace cached migration permissions and run data on partial reloads.
+            'canUpdateDataCiteLandingPageUrls' => Inertia::always($canUpdateDataCiteLandingPageUrls),
+            'dataCiteUrlUpdateRun' => Inertia::always($urlUpdateRun === null ? null : $this->dataCiteUrlUpdateRunPresenter->run($urlUpdateRun)),
         ]);
     }
 
