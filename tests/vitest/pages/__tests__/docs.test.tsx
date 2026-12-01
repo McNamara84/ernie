@@ -829,8 +829,8 @@ describe('Docs page', () => {
         expect(screen.getByText('Editor Configuration')).toBeInTheDocument();
     });
 
-    it('documents the editor settings accordion and save behavior', () => {
-        render(<Docs userRole="group_leader" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
+    it.each(['group_leader', 'admin'] as const)('documents the editor settings accordion and save behavior for %s', (role) => {
+        renderDocsPage(role);
 
         const settings = screen.getByRole('heading', { name: 'Page Layout and Saving' }).closest('section');
         expect(settings).toHaveTextContent('reduced motion enabled on your device, settings sections open and close immediately');
@@ -843,7 +843,10 @@ describe('Docs page', () => {
         expect(screen.getByText(/editor tables and activation controls use the sticky/i)).toHaveTextContent('Save changes');
         expect(screen.getByText(/Adding or deleting/i)).toHaveTextContent('Landing Page Domains');
         expect(screen.getByText(/Adding or deleting/i)).toHaveTextContent('Datacenters');
-        expect(screen.getByText(/background downloads also start immediately/i)).toBeInTheDocument();
+        expect(settings).toHaveTextContent('Update Now starts a background download immediately');
+        expect(settings).toHaveTextContent('A completed download or a saved version change updates only the affected row');
+        expect(settings).toHaveTextContent('You keep your open sections, scroll position, and unsaved activation settings');
+        expect(settings).toHaveTextContent('Use Save changes to apply those settings');
     });
 
     it('hides editor settings for curator', () => {

@@ -605,9 +605,14 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <p>With reduced motion enabled on your device, settings sections open and close immediately.</p>
                         <p>
                             Changes to the editor tables and activation controls use the sticky <strong>Save changes</strong> action. Adding or
-                            deleting <strong>Landing Page Domains</strong> and <strong>Datacenters</strong> is saved immediately instead. Checks for
-                            thesaurus or PID updates and the corresponding background downloads also start immediately and do not wait for the global
-                            save action.
+                            deleting <strong>Landing Page Domains</strong> and <strong>Datacenters</strong> is saved immediately instead.
+                        </p>
+                        <p>
+                            In <strong>Thesauri</strong> and <strong>Persistent Identifiers</strong>, <strong>Check for Updates</strong> shows the
+                            result in the row you checked. <strong>Update Now</strong> starts a background download immediately. To change a thesaurus
+                            version, choose <strong>Change Version</strong>, enter the version, and select <strong>Save</strong>. A completed download
+                            or a saved version change updates only the affected row. You keep your open sections, scroll position, and unsaved
+                            activation settings. Use <strong>Save changes</strong> to apply those settings.
                         </p>
 
                         <h4>Configurable Options</h4>
