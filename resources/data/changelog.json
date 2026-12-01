@@ -11,6 +11,10 @@
         ],
         "fixes": [
             {
+                "title": "Set Review Status When Sharing a Link Manually",
+                "description": "Curators, Group Leaders and Admins can set a complete resource to Review beside its saved preview link in Set up landing page, even before a DOI is assigned. The switch saves immediately without sending an email."
+            },
+            {
                 "title": "Delivery of Email Change Alerts",
                 "description": "Security alerts to your previous address use the same delivery safeguards as confirmation emails. If the mail server is unavailable, the delivery job reports the failure so it can be retried.",
                 "references": [{ "type": "pull_request", "number": 1597, "url": "https://github.com/McNamara84/ernie/pull/1597" }]

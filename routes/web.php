@@ -61,6 +61,7 @@ use App\Http\Controllers\ResourceExportController;
 use App\Http\Controllers\ResourceFilterController;
 use App\Http\Controllers\ResourceInventoryController;
 use App\Http\Controllers\ResourceReviewLinkController;
+use App\Http\Controllers\ResourceReviewStatusController;
 use App\Http\Controllers\ResourceTombstoneController;
 use App\Http\Controllers\SchemaCatalogController;
 use App\Http\Controllers\Settings\PidSettingsController;
@@ -658,6 +659,9 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
 
     Route::put('resources/{resource}/landing-page', [LandingPageController::class, 'update'])
         ->name('landing-page.update');
+
+    Route::put('resources/{resource}/landing-page/review-status', ResourceReviewStatusController::class)
+        ->name('landing-page.review-status');
 
     Route::delete('resources/{resource}/landing-page', [LandingPageController::class, 'destroy'])
         ->name('landing-page.destroy');

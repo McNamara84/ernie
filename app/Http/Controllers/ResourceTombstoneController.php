@@ -74,7 +74,7 @@ class ResourceTombstoneController extends Controller
         $page->refresh()->load(['externalDomain', 'files', 'links', 'landingPageTemplate']);
 
         return response()->json([
-            'landing_page' => LandingPageController::serializeLandingPagePayload($resource, $page),
+            'landing_page' => LandingPageController::serializeSetupPayload($resource, $page),
             'publicstatus' => $resource->publicStatus(),
             'tombstone' => $this->service->state($resource, $user),
         ]);
