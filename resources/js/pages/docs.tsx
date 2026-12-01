@@ -2201,7 +2201,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Managing Description Types and Language Versions</h4>
                         <p>
                             Descriptions are grouped by Description Type. Each group can contain several language versions, including imported
-                            duplicate or unspecified-language entries.
+                            duplicate or unspecified-language entries. On landing pages, all versions appear in order under their description heading
+                            without a language badge.
                         </p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>
