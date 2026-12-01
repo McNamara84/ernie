@@ -1,4 +1,3 @@
-import { Badge } from '@/components/ui/badge';
 import type { LandingPageDescription } from '@/types/landing-page';
 
 import { splitHttpsLinks } from '../lib/https-links';
@@ -8,15 +7,6 @@ interface DescriptionSectionProps {
     descriptions: LandingPageDescription[];
     sectionKey: DescriptionSectionKey;
 }
-
-const languageLabel = (code: string): string => {
-    const normalized = code.trim().toLowerCase().replaceAll('_', '-');
-
-    if (normalized === 'de') return 'German (de)';
-    if (normalized === 'en') return 'English (en)';
-
-    return normalized;
-};
 
 function PlainDescriptionText({ value }: { value: string }) {
     return splitHttpsLinks(value).map((segment, index) =>
@@ -52,12 +42,7 @@ export function DescriptionSection({ descriptions, sectionKey }: DescriptionSect
                     const language = description.language?.trim().toLowerCase().replaceAll('_', '-') || undefined;
 
                     return (
-                        <article key={description.id} lang={language} className="mt-0 space-y-2" data-description-language={language}>
-                            {language && (
-                                <Badge variant="outline" className="not-prose">
-                                    {languageLabel(language)}
-                                </Badge>
-                            )}
+                        <article key={description.id} lang={language} className="mt-0" data-description-language={language}>
                             {description.landing_page_html ? (
                                 <div
                                     className="mt-0 [&_a]:break-words [&_a]:underline [&_ol]:pl-5 [&_ol]:marker:font-medium [&_p:first-child]:mt-0 [&_p:last-child]:mb-0 [&_ul]:pl-5 [&_ul]:marker:font-medium"

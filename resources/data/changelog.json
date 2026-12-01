@@ -11,6 +11,11 @@
         ],
         "fixes": [
             {
+                "title": "Remove Language Badges from Landing Page Descriptions",
+                "description": "Resource and IGSN landing pages and their previews show each translation under its description heading. Screen readers can use the recorded language for pronunciation.",
+                "references": [{ "type": "issue", "number": 1604, "url": "https://github.com/McNamara84/ernie/issues/1604" }]
+            },
+            {
                 "title": "Set Review Status When Sharing a Link Manually",
                 "description": "Curators, Group Leaders and Admins can set a complete resource to Review beside its saved preview link in Set up landing page, even before a DOI is assigned. The switch saves immediately without sending an email."
             },
