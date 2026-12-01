@@ -1,7 +1,7 @@
 [
     {
         "version": "1.2.1",
-        "date": "2026-11-30",
+        "date": "2026-12-01",
         "improvements": [
             {
                 "title": "Confirm Sign-In Email Changes",
@@ -10,6 +10,11 @@
             }
         ],
         "fixes": [
+            {
+                "title": "Distinct Headers for Resource and IGSN Landing Pages",
+                "description": "Default resource landing pages now show the updated GFZ Data Services header. Default IGSN landing pages display both the IGSN and GFZ Data Services logos in their header.",
+                "references": [{ "type": "pull_request", "number": 1616, "url": "https://github.com/McNamara84/ernie/pull/1616" }]
+            },
             {
                 "title": "Restrict Bulk DataCite Landing-Page URL Updates to Admins",
                 "description": "Only Admins can use the bulk update action on Resources and IGSNs. After an Admin loses that role, the next list refresh removes the button and any displayed run details."
