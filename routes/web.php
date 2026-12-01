@@ -369,7 +369,7 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     Route::get('contact-persons', ContactPersonController::class)
         ->middleware('can:access-contact-persons')->name('contact-persons.index');
 
-    Route::get('curation', [CurationOverviewController::class, 'index'])->name('curation.index');
+    Route::get('tracking', [CurationOverviewController::class, 'index'])->name('curation.index');
     Route::get('curation/export', [CurationOverviewController::class, 'export'])->name('curation.export');
     Route::get('curation/users', [CurationOverviewController::class, 'users'])->name('curation.users');
     Route::get('resources/{resource}/curation', [ResourceCurationController::class, 'show'])->name('curation.resource.show');

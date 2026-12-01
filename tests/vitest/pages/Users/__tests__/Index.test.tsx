@@ -165,6 +165,13 @@ describe('Users/Index', () => {
         expect(screen.getByText('Deactivated User')).toBeInTheDocument();
     });
 
+    it('links open lead assignments to Tracking for the selected curator', () => {
+        const curator = { ...defaultUsers[1], open_curation_leads: 3 };
+        render(<Index {...defaultProps} users={[curator]} />);
+
+        expect(screen.getByRole('link', { name: '3 open curations' })).toHaveAttribute('href', `/tracking?tab=all&open=1&curator=${curator.id}`);
+    });
+
     it('shows user emails', () => {
         render(<Index {...defaultProps} />);
 

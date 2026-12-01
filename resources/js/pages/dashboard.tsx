@@ -443,13 +443,13 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
                             <CardDescription>Resources assigned to you across all statuses.</CardDescription>
                         </CardHeader>
                         <CardContent className="flex flex-wrap gap-6">
-                            <Link className="underline" href="/curation?tab=all&mine=1&open=1">
+                            <Link className="underline" href="/tracking?tab=all&mine=1&open=1">
                                 {curationCounts.open} open
                             </Link>
-                            <Link className="underline" href="/curation?tab=all&mine=1&open=1&waiting_overdue=1">
+                            <Link className="underline" href="/tracking?tab=all&mine=1&open=1&waiting_overdue=1">
                                 {curationCounts.waiting} waiting too long
                             </Link>
-                            <Link className="underline" href="/curation?tab=all&mine=1&open=1&help=1">
+                            <Link className="underline" href="/tracking?tab=all&mine=1&open=1&help=1">
                                 {curationCounts.help} need help
                             </Link>
                         </CardContent>

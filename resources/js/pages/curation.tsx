@@ -89,7 +89,7 @@ export default function CurationOverview({ resources, filters: serverFilters, co
             currentFilters.current = serverFilters;
             setFilters(serverFilters);
         };
-        router.get('/curation', Object.fromEntries(Object.entries(next).filter(([, value]) => value !== '' && value !== null && value !== false)), {
+        router.get('/tracking', Object.fromEntries(Object.entries(next).filter(([, value]) => value !== '' && value !== null && value !== false)), {
             preserveScroll: true,
             preserveState: true,
             onError: restore,
@@ -110,19 +110,19 @@ export default function CurationOverview({ resources, filters: serverFilters, co
     ];
     const cell = 'px-3 py-3 align-top text-sm';
     return (
-        <AppLayout breadcrumbs={[{ title: 'Curation', href: '/curation' }]} transitionKey="curation">
-            <Head title="Curation" />
+        <AppLayout breadcrumbs={[{ title: 'Tracking', href: '/tracking' }]} transitionKey="curation">
+            <Head title="Tracking" />
             <div className="space-y-5 p-4 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl font-semibold">Curation</h1>
+                        <h1 className="text-2xl font-semibold">Tracking</h1>
                         <p className="text-muted-foreground">Track responsibility, progress and the next steps for your resources.</p>
                     </div>
                     <Button asChild variant="outline">
                         <a href={`/curation/export?${query}`}>Export CSV</a>
                     </Button>
                 </div>
-                <div className="flex flex-wrap gap-4 rounded-lg border p-4" aria-label="Curation filters">
+                <div className="flex flex-wrap gap-4 rounded-lg border p-4" aria-label="Tracking filters">
                     {[
                         ['mine', 'My Resources'],
                         ['waiting', 'Waiting for reply'],
