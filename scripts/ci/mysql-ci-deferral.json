@@ -5,6 +5,24 @@
   "source": "https://github.com/McNamara84/ernie/actions/runs/46376932486/job/141706530057",
   "packages": [
     {
+      "target": "/input.tar (oracle 9.9)",
+      "package": "sqlite-libs",
+      "version": "3.34.1-11.el9_8",
+      "severity": "HIGH",
+      "source": "https://github.com/McNamara84/ernie/actions/runs/46674632147/job/142754596102",
+      "advisories": [
+        "CVE-2026-119371",
+        "CVE-2026-119372",
+        "CVE-2026-119373",
+        "CVE-2026-119375",
+        "CVE-2026-119376",
+        "CVE-2026-119378",
+        "CVE-2026-119379",
+        "CVE-2026-119586",
+        "CVE-2026-119591"
+      ]
+    },
+    {
       "target": "Python",
       "package": "certifi",
       "version": "2026.2.25",
