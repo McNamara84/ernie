@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execPath } from 'node:process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { evaluate } from '../../scripts/ci/image-findings.mjs';
 import mysqlCiDeferral from '../../scripts/ci/mysql-ci-deferral.json' with { type: 'json' };
+import mysqlReleaseDeferral from '../../scripts/ci/mysql-v1.2.1-deferral.json' with { type: 'json' };
 import { infrastructureImages, runtimeImages } from '../../scripts/ci/runtime-images.mjs';
 
 const ref = (prefix) => prefix + '@sha256:' + '1'.repeat(64);
@@ -35,6 +42,52 @@ test('high and critical findings require current digest-specific evidence, even 
         assert.equal(evaluate(report, image, [{ ...exception, ...change }], date).blocking, 2);
     }
     assert.throws(() => evaluate({ ...report, Results: [] }, image, [], date), /Incomplete/u);
+});
+
+test('the v1.2.1 release option accepts only its recorded MySQL findings', (t) => {
+    const directory = mkdtempSync(join(tmpdir(), 'ernie-mysql-release-policy-'));
+    const script = fileURLToPath(new URL('../../scripts/ci/image-findings.mjs', import.meta.url));
+    const raw = join(directory, 'db.json');
+    const output = join(directory, 'db-policy.json');
+    const database = join(directory, 'metadata.json');
+    t.after(() => {
+        for (const file of [raw, output, database]) rmSync(file, { force: true });
+        rmdirSync(directory);
+    });
+    writeFileSync(database, JSON.stringify({ UpdatedAt: new Date().toISOString() }));
+
+    const { image, imageID, packages } = mysqlReleaseDeferral;
+    const report = {
+        SchemaVersion: 2,
+        Metadata: { OS: { Family: 'oracle' }, ImageID: imageID },
+        Results: packages.map((entry) => ({
+            Class: 'os-pkgs',
+            Packages: [{}],
+            Target: entry.target,
+            Vulnerabilities: entry.advisories.map((advisory) => ({
+                VulnerabilityID: advisory, PkgName: entry.package, InstalledVersion: entry.version, Severity: entry.severity,
+            })),
+        })),
+    };
+
+    function scan(option, expectedStatus, reference = image) {
+        writeFileSync(raw, JSON.stringify(report));
+        const command = spawnSync(execPath, [script, raw, reference, output, database, option], { encoding: 'utf8' });
+        assert.equal(command.status, expectedStatus, command.stderr);
+        return JSON.parse(readFileSync(output, 'utf8'));
+    }
+
+    const accepted = scan('--defer-mysql-v1.2.1', 0);
+    assert.equal(accepted.releaseDeferral, 'v1.2.1');
+    assert.equal(accepted.deferredInCI, 44);
+    assert.equal(scan('--defer-mysql-v1.2.2', 1).deferredInCI, 0);
+    assert.equal(scan('--defer-mysql-v1.2.1', 1, ref('mysql:9.7.4')).deferredInCI, 0);
+
+    const [existing] = report.Results[0].Vulnerabilities;
+    report.Results[0].Vulnerabilities.push({ ...existing, VulnerabilityID: 'TEST-NEW' });
+    const changed = scan('--defer-mysql-v1.2.1', 1);
+    assert.equal(changed.deferredInCI, 44);
+    assert.equal(changed.blocking, 1);
 });
 
 test('CI defers exact MySQL findings while keeping new advisories and changes blocking', () => {
