@@ -162,6 +162,29 @@ describe('triggerUpdate for ROR', function () {
 });
 
 describe('updateStatus', function () {
+    test('completes older cached job results with published registry metadata', function (string $type) {
+        $setting = new PidSetting(['type' => $type]);
+        Storage::put($setting->getFilePath(), json_encode(['total' => 2, 'data' => [[], []], 'lastUpdated' => '2026-11-29T10:00:00Z']));
+        $jobId = (string) Str::uuid();
+        $cached = ['status' => 'completed', 'pidType' => $type, 'progress' => 'Done', 'completedAt' => '2026-12-01T10:00:00Z'];
+        Cache::put(UpdatePidJob::getCacheKey($jobId), $cached);
+
+        actingAs(createAdmin())->getJson("/pid-settings/update-status/{$jobId}")
+            ->assertOk()->assertJson($cached + ['exists' => true, 'itemCount' => 2, 'lastUpdated' => '2026-11-29T10:00:00Z'])
+            ->assertJsonMissingPath('serverCount')->assertJsonMissingPath('sourceCounts');
+    })->with(['pid4inst', 'ror', 'raid']);
+
+    test('returns the result captured by the PIDINST job including exclusions and a nullable content timestamp', function () {
+        $jobId = (string) Str::uuid();
+        $result = [
+            'status' => 'completed', 'pidType' => 'pid4inst', 'progress' => 'Done',
+            'exists' => true, 'itemCount' => 7, 'lastUpdated' => null, 'excludedCount' => 1,
+            'exclusions' => [['id' => 'sensor', 'reasonCode' => 'invalid_record']], 'refreshPending' => true,
+        ];
+        Cache::put(UpdatePidJob::getCacheKey($jobId), $result);
+        actingAs(createAdmin())->getJson("/pid-settings/update-status/{$jobId}")->assertOk()->assertExactJson($result);
+    });
+
     test('returns job status from cache', function () {
         $jobId = Str::uuid()->toString();
         $cacheKey = UpdatePidJob::getCacheKey($jobId);
@@ -179,7 +202,7 @@ describe('updateStatus', function () {
             ->assertJson([
                 'status' => 'running',
                 'pidType' => 'ror',
-            ]);
+            ])->assertJsonMissingPath('itemCount');
     });
 
     test('returns 400 for invalid job ID format', function () {

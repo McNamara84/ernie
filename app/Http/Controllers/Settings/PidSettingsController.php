@@ -11,6 +11,7 @@ use App\Services\Pid4instStatusService;
 use App\Services\RaidStatusService;
 use App\Services\RorStatusService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -150,13 +151,22 @@ class PidSettingsController extends Controller
 
         $cacheKey = UpdatePidJob::getCacheKey($jobId);
 
-        /** @var array{status: string, pidType: string, progress: string, startedAt?: string, completedAt?: string, failedAt?: string, error?: string}|null $status */
+        /** @var array{status: string, pidType: string, progress: string, exists?: bool}|null $status */
         $status = Cache::get($cacheKey);
 
         if ($status === null) {
             return response()->json([
                 'error' => 'Job not found or expired',
             ], 404);
+        }
+
+        if ($status['status'] === 'completed' && ! isset($status['exists'])) {
+            $type = $status['pidType'];
+            $service = $this->resolveStatusService($type);
+            if ($service !== null) {
+                $local = $service->getLocalStatus(new PidSetting(['type' => $type]));
+                $status += Arr::only($local, ['exists', 'itemCount', 'lastUpdated', 'excludedCount', 'exclusions', 'refreshPending']);
+            }
         }
 
         return response()->json($status);

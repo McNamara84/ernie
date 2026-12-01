@@ -49,7 +49,7 @@ class B2instClient
         if ($parts === false || $configured === false) {
             return false;
         }
-        $aliases = ['b2inst.pid.gwdg.de', 'b2inst.gwdg.de'];
+        $aliases = ['b2inst.pid.gwdg.de', 'b2inst.gwdg.de', 'b2inst.eudat.eu'];
         $host = strtolower($parts['host'] ?? '');
         $configuredHost = strtolower($configured['host'] ?? '');
 

@@ -68,6 +68,7 @@ describe('PID4INST diagnostics', () => {
                         status: 'completed',
                         pidType: 'pid4inst',
                         progress: 'Update completed successfully',
+                        exists: true,
                         itemCount: 3914,
                         lastUpdated: '2026-11-05T10:00:00Z',
                         excludedCount: 1,
@@ -81,6 +82,9 @@ describe('PID4INST diagnostics', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Update Now' }));
         await screen.findByText(/last registry update excluded 1 instrument\./);
         expect(screen.getByText(`${(3914).toLocaleString()} instruments`)).toBeInTheDocument();
+        rerender(<PidSettingsCard {...props} pidSettings={[{ ...setting, isActive: false }]} />);
+        expect(screen.getByText(/last registry update excluded 1 instrument\./)).toBeInTheDocument();
+        expect(screen.getByText(`${(3914).toLocaleString()} instruments`)).toBeInTheDocument();
         rerender(
             <PidSettingsCard
                 {...props}
@@ -89,6 +93,9 @@ describe('PID4INST diagnostics', () => {
         );
         expect(screen.getByText(/last registry update excluded 1 instrument\./)).toBeInTheDocument();
         expect(screen.queryByText(`${(3915).toLocaleString()} instruments`)).not.toBeInTheDocument();
+        rerender(<PidSettingsCard {...props} pidSettings={[{ ...setting, itemCount: 4, excludedCount: 0 }]} />);
+        expect(screen.getByText('4 instruments')).toBeInTheDocument();
+        expect(screen.queryByText(/last registry update excluded/)).not.toBeInTheDocument();
     });
 
     it('keeps the previous published warning and count after a failed retry', async () => {
@@ -119,7 +126,9 @@ describe('PID4INST diagnostics', () => {
                         status: 'completed',
                         pidType: 'pid4inst',
                         progress: 'Update completed successfully',
+                        exists: true,
                         itemCount: 3,
+                        lastUpdated: null,
                         excludedCount: 0,
                         exclusions: [],
                     }),
