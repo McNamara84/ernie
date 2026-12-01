@@ -1,26 +1,18 @@
-import { router, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Calendar, CheckCircle2, Database, RefreshCw, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { useVocabularyUpdate } from '@/hooks/use-vocabulary-update';
+import { getXsrfTokenFromCookie } from '@/lib/csrf-token';
 import { queryKeys } from '@/lib/query-keys';
 import { getSelectAllState } from '@/lib/select-all';
 import { type SharedData } from '@/types';
-
-/**
- * Extract CSRF token from cookies for fetch requests.
- */
-function getCsrfToken(): string {
-    return decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] || '');
-}
-
-/** Delay before reloading page after successful PID update (in ms) */
-const UPDATE_SUCCESS_RELOAD_DELAY_MS = 1500;
 
 interface PidUpdateDiagnostics {
     excludedCount?: number;
@@ -48,42 +40,13 @@ interface UpdateCheckResult {
     sources?: Record<string, { syncedCount: number | null; remoteCount: number }>;
 }
 
-interface PidLocalStatusOverride {
-    exists: boolean;
-    itemCount: number;
-    lastUpdated: string | null;
-}
-
-export function getCompletedPidLocalStatus(
-    pidSetting: Pick<PidSettingData, 'itemCount'>,
-    updateInfo: Pick<UpdateCheckResult, 'remoteCount'> | null,
-    completedAt?: string,
-): PidLocalStatusOverride {
-    return {
-        exists: true,
-        itemCount: updateInfo?.remoteCount ?? pidSetting.itemCount,
-        lastUpdated: completedAt ?? new Date().toISOString(),
-    };
-}
-
-interface JobStatus extends PidUpdateDiagnostics {
-    status: 'running' | 'completed' | 'failed';
-    pidType: string;
-    progress: string;
-    startedAt?: string;
-    completedAt?: string;
-    failedAt?: string;
-    error?: string;
-    itemCount?: number;
-    lastUpdated?: string | null;
-}
+type PublishedPidStatus = Pick<PidSettingData, 'exists' | 'itemCount' | 'lastUpdated'> & PidUpdateDiagnostics;
 
 interface PidSettingRowProps {
     pidSetting: PidSettingData;
     onActiveChange: (type: string, isActive: boolean) => void;
     onElmoActiveChange: (type: string, isElmoActive: boolean) => void;
     onElmoMslActiveChange?: (type: string, isElmoMslActive: boolean) => void;
-    onUpdateComplete?: () => void;
 }
 
 export function getTypeLabels(type: string): { countLabel: string; sourceName: string } {
@@ -98,36 +61,30 @@ export function getTypeLabels(type: string): { countLabel: string; sourceName: s
     return { countLabel: 'instruments', sourceName: 'B2INST + DataCite' };
 }
 
-function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoMslActiveChange, onUpdateComplete }: PidSettingRowProps) {
+function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoMslActiveChange }: PidSettingRowProps) {
+    const queryClient = useQueryClient();
     const [checkStatus, setCheckStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
     const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
     const [checkError, setCheckError] = useState<string | null>(null);
-    const [updateJobId, setUpdateJobId] = useState<string | null>(null);
-    const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
-    const [localStatusOverride, setLocalStatusOverride] = useState<PidLocalStatusOverride | null>(null);
-    const [completedDiagnostics, setCompletedDiagnostics] = useState<PidUpdateDiagnostics | null>(null);
-    const diagnostics = completedDiagnostics ?? pidSetting;
-    const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const [published, setPublished] = useState<PublishedPidStatus | null>(null);
+    const localStatus = published ?? pidSetting;
+    const { jobStatus, isUpdating, triggerUpdate } = useVocabularyUpdate<PublishedPidStatus>('/pid-settings', pidSetting.type, (result) => {
+        setPublished(result);
+        setCheckStatus('idle');
+        setUpdateInfo(null);
+        if (pidSetting.type === 'pid4inst') {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.pid4inst.instruments() });
+        } else if (pidSetting.type === 'ror') {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.ror.all() });
+        }
+    });
 
     const { auth } = usePage<SharedData>().props;
     const canManageThesauri = auth.user?.role === 'admin' || auth.user?.role === 'group_leader';
 
     useEffect(() => {
-        setLocalStatusOverride(null);
-    }, [pidSetting.exists, pidSetting.itemCount, pidSetting.lastUpdated, pidSetting.type]);
-
-    useEffect(() => {
-        setCompletedDiagnostics(null);
-    }, [pidSetting]);
-
-    // Cleanup polling on unmount
-    useEffect(() => {
-        return () => {
-            if (pollingRef.current) {
-                clearInterval(pollingRef.current);
-            }
-        };
-    }, []);
+        setPublished(null);
+    }, [pidSetting.exists, pidSetting.itemCount, pidSetting.lastUpdated, pidSetting.excludedCount, pidSetting.exclusions, pidSetting.refreshPending]);
 
     const checkForUpdates = useCallback(async () => {
         setCheckStatus('loading');
@@ -139,7 +96,7 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-XSRF-TOKEN': getCsrfToken(),
+                    'X-XSRF-TOKEN': getXsrfTokenFromCookie() ?? '',
                 },
                 credentials: 'include',
             });
@@ -158,105 +115,6 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
         }
     }, [pidSetting.type]);
 
-    const pollJobStatus = useCallback(
-        async (jobId: string) => {
-            try {
-                const response = await fetch(`/pid-settings/update-status/${jobId}`, {
-                    credentials: 'include',
-                });
-
-                if (!response.ok) {
-                    // Stop polling on permanent errors (job not found, forbidden, bad request)
-                    if ([400, 403, 404].includes(response.status)) {
-                        setJobStatus({ status: 'failed', pidType: pidSetting.type, progress: '', error: `HTTP ${response.status}` });
-                        if (pollingRef.current) {
-                            clearInterval(pollingRef.current);
-                            pollingRef.current = null;
-                        }
-                        setUpdateJobId(null);
-                        return;
-                    }
-                    throw new Error(`HTTP ${response.status}`);
-                }
-
-                const status: JobStatus = await response.json();
-                setJobStatus(status);
-
-                if (status.status === 'completed' || status.status === 'failed') {
-                    if (pollingRef.current) {
-                        clearInterval(pollingRef.current);
-                        pollingRef.current = null;
-                    }
-                    setUpdateJobId(null);
-
-                    if (status.status === 'completed') {
-                        setLocalStatusOverride(
-                            pidSetting.type === 'pid4inst'
-                                ? {
-                                      exists: true,
-                                      itemCount: status.itemCount ?? pidSetting.itemCount,
-                                      lastUpdated: status.lastUpdated ?? pidSetting.lastUpdated,
-                                  }
-                                : getCompletedPidLocalStatus(pidSetting, updateInfo, status.completedAt),
-                        );
-                        setCompletedDiagnostics({
-                            excludedCount: status.excludedCount ?? 0,
-                            exclusions: status.exclusions ?? [],
-                            refreshPending: status.refreshPending ?? false,
-                        });
-                        setCheckStatus('idle');
-                        setUpdateInfo(null);
-                        onUpdateComplete?.();
-                    }
-                }
-            } catch {
-                // Transient network errors: continue polling
-            }
-        },
-        [onUpdateComplete, pidSetting, updateInfo],
-    );
-
-    const triggerUpdate = useCallback(async () => {
-        try {
-            const response = await fetch(`/pid-settings/${pidSetting.type}/update`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-XSRF-TOKEN': getCsrfToken(),
-                },
-                credentials: 'include',
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || `HTTP ${response.status}`);
-            }
-
-            const data = await response.json();
-            setUpdateJobId(data.jobId);
-            setJobStatus({
-                status: 'running',
-                pidType: pidSetting.type,
-                progress: 'Starting update...',
-            });
-
-            // Start polling
-            pollingRef.current = setInterval(() => {
-                pollJobStatus(data.jobId);
-            }, 2000);
-
-            // Initial poll
-            pollJobStatus(data.jobId);
-        } catch (error) {
-            setJobStatus({
-                status: 'failed',
-                pidType: pidSetting.type,
-                progress: 'Update failed',
-                error: error instanceof Error ? error.message : 'Unknown error',
-            });
-        }
-    }, [pidSetting.type, pollJobStatus]);
-
     const formatDate = (dateString: string | null) => {
         if (!dateString) return 'Never';
         try {
@@ -272,13 +130,7 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
         }
     };
 
-    const isUpdating = updateJobId !== null && jobStatus?.status === 'running';
     const { countLabel, sourceName } = getTypeLabels(pidSetting.type);
-    const localStatus = localStatusOverride ?? {
-        exists: pidSetting.exists,
-        itemCount: pidSetting.itemCount,
-        lastUpdated: pidSetting.lastUpdated,
-    };
 
     return (
         <div className="rounded-lg border p-4" data-testid={`pid-setting-row-${pidSetting.type}`}>
@@ -347,7 +199,13 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
             {canManageThesauri && (
                 <>
                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={checkForUpdates} disabled={checkStatus === 'loading' || isUpdating}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={checkForUpdates}
+                            disabled={checkStatus === 'loading' || isUpdating}
+                        >
                             {checkStatus === 'loading' ? (
                                 <>
                                     <Spinner size="xs" className="mr-1" />
@@ -362,7 +220,7 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                         </Button>
 
                         {(pidSetting.type === 'pid4inst' || updateInfo?.updateAvailable) && !isUpdating && (
-                            <Button size="sm" onClick={triggerUpdate}>
+                            <Button type="button" size="sm" onClick={triggerUpdate} disabled={checkStatus === 'loading'}>
                                 <RefreshCw className="mr-1 h-3.5 w-3.5" />
                                 Update Now
                             </Button>
@@ -432,20 +290,20 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                         </p>
                     )}
 
-                    {pidSetting.type === 'pid4inst' && (diagnostics.excludedCount ?? 0) > 0 && (
+                    {pidSetting.type === 'pid4inst' && (localStatus.excludedCount ?? 0) > 0 && (
                         <div
                             role="status"
                             className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-950/50 dark:text-amber-400"
                         >
                             <p>
-                                The last registry update excluded {diagnostics.excludedCount} instrument{diagnostics.excludedCount === 1 ? '' : 's'}.{' '}
+                                The last registry update excluded {localStatus.excludedCount} instrument{localStatus.excludedCount === 1 ? '' : 's'}.{' '}
                                 Existing dataset links were preserved.
                             </p>
-                            {(diagnostics.exclusions?.length ?? 0) > 0 && (
+                            {(localStatus.exclusions?.length ?? 0) > 0 && (
                                 <details className="mt-2">
                                     <summary className="cursor-pointer">Excluded instruments</summary>
                                     <ul className="mt-2 list-inside list-disc">
-                                        {diagnostics.exclusions?.map((entry) => (
+                                        {localStatus.exclusions?.map((entry) => (
                                             <li key={entry.id}>
                                                 {entry.source === 'datacite' ? 'DataCite' : entry.source === 'b2inst' ? 'B2INST' : ''} {entry.id}:{' '}
                                                 {entry.reasonCode === 'unregistered_handle'
@@ -454,14 +312,14 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
                                             </li>
                                         ))}
                                     </ul>
-                                    {(diagnostics.excludedCount ?? 0) > (diagnostics.exclusions?.length ?? 0) && (
-                                        <p>Showing the first {diagnostics.exclusions?.length} excluded instruments.</p>
+                                    {(localStatus.excludedCount ?? 0) > (localStatus.exclusions?.length ?? 0) && (
+                                        <p>Showing the first {localStatus.exclusions?.length} excluded instruments.</p>
                                     )}
                                 </details>
                             )}
                         </div>
                     )}
-                    {pidSetting.type === 'pid4inst' && diagnostics.refreshPending && (
+                    {pidSetting.type === 'pid4inst' && localStatus.refreshPending && (
                         <p role="status" className="mt-3 rounded-md bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
                             The registry was updated, but refreshing the connected editors is still pending. Contact an administrator to retry the
                             refresh.
@@ -521,15 +379,6 @@ export function PidSettingsCard({
     onElmoMslActiveChange,
     onBulkActiveChange,
 }: PidSettingsCardProps) {
-    const queryClient = useQueryClient();
-    // Reload page data after update to get fresh data from backend
-    const handleUpdateComplete = useCallback(() => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.pid4inst.instruments() });
-        setTimeout(() => {
-            router.reload({ only: ['pidSettings'] });
-        }, UPDATE_SUCCESS_RELOAD_DELAY_MS);
-    }, [queryClient]);
-
     return (
         <div className="space-y-4" data-testid="pid-settings-card">
             {pidSettings.length > 0 && (
@@ -567,7 +416,6 @@ export function PidSettingsCard({
                     onActiveChange={onActiveChange}
                     onElmoActiveChange={onElmoActiveChange}
                     onElmoMslActiveChange={onElmoMslActiveChange}
-                    onUpdateComplete={handleUpdateComplete}
                 />
             ))}
         </div>

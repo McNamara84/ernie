@@ -36,6 +36,18 @@ function mslStatusSetting(): ThesaurusSetting
     ]);
 }
 
+it('shows the published laboratory version and source hash in settings', function (): void {
+    $vocabulary = Mockery::mock(MslLaboratoryVocabularyService::class);
+    $vocabulary->shouldReceive('getLocalPayload')->once()->andReturn(mslStatusPayload('1.2', 'published-sha', 117));
+    $setting = mslStatusSetting();
+    $setting->version = '1.1';
+
+    expect((new ThesaurusStatusService($vocabulary))->getSettingsStatus($setting))->toBe([
+        'exists' => true, 'conceptCount' => 117, 'lastUpdated' => '2026-07-21T12:00:00+00:00',
+        'version' => '1.2', 'sourceSha' => 'published-sha',
+    ]);
+});
+
 it('marks a missing local vocabulary as update available', function (): void {
     $vocabulary = Mockery::mock(MslLaboratoryVocabularyService::class);
     $vocabulary->shouldReceive('getLocalPayload')->once()->andReturnNull();
