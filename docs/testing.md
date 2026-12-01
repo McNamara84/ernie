@@ -659,10 +659,10 @@ application concern documented in the refactoring plan.
 The contact and preview specs give each test a separate client identity in
 `2001:db8:ee00::/48`. The normal per-IP contact limits stay enabled, including
 within a test; messages from previous or concurrent tests do not consume that
-test's allowance. CI's direct Laravel server receives the forwarded test IP.
+test's allowance. CI's loopback PHP test server accepts the client IP from its local Playwright runner.
 For the local Traefik path, the wrapper derives a temporary Nginx configuration
-from the unchanged development configuration. It forwards only marked client
-identities in the reserved range and preserves ordinary forwarded addresses.
+from the development configuration. It passes marked client identities in the reserved
+range as the FastCGI remote address. Ordinary requests use the client address resolved by Nginx.
 It restores both app and webserver configurations and removes its generated
 routing file after successful restoration. An existing routing file prevents a
 second wrapper from changing services; if restoration fails, the mounted file

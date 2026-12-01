@@ -18,6 +18,7 @@ use App\Services\LandingPageDownloadAvailabilityService;
 use App\Services\LandingPageDownloadUrlSuggestionService;
 use App\Services\LandingPageLinkSyncService;
 use App\Services\LandingPageTemplateResolverService;
+use App\Services\Resources\ResourceReviewStatusService;
 use App\Services\UserActivityService;
 use App\Support\Traits\ChecksCacheTagging;
 use Illuminate\Database\QueryException;
@@ -26,6 +27,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -450,7 +452,7 @@ class LandingPageController extends Controller
 
         return response()->json([
             'message' => 'Landing page created successfully',
-            'landing_page' => self::serializeLandingPagePayload($resource, $landingPage),
+            'landing_page' => self::serializeSetupPayload($resource, $landingPage),
         ], 201);
     }
 
@@ -704,7 +706,7 @@ class LandingPageController extends Controller
 
         return response()->json([
             'message' => 'Landing page updated successfully',
-            'landing_page' => self::serializeLandingPagePayload($lockedResource, $freshLandingPage),
+            'landing_page' => self::serializeSetupPayload($lockedResource, $freshLandingPage),
         ]);
     }
 
@@ -761,8 +763,19 @@ class LandingPageController extends Controller
         $landingPage->load(['externalDomain', 'files', 'links', 'landingPageTemplate']);
 
         return response()->json([
-            'landing_page' => self::serializeLandingPagePayload($resource, $landingPage),
+            'landing_page' => self::serializeSetupPayload($resource, $landingPage),
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    public static function serializeSetupPayload(Resource $resource, LandingPage $page): array
+    {
+        $payload = self::serializeLandingPagePayload($resource, $page);
+        if ($page->hasDraftPreview() && Gate::allows('send-review-links')) {
+            $payload['review_status'] = app(ResourceReviewStatusService::class)->state($resource, $page);
+        }
+
+        return $payload;
     }
 
     /**

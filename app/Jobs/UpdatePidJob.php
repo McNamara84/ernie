@@ -116,6 +116,7 @@ class UpdatePidJob implements ShouldQueue
                 if ($this->pidType === PidSetting::TYPE_PID4INST) {
                     $snapshot = app(PidinstSnapshotStore::class)->read();
                     $result = [
+                        'exists' => $snapshot !== null,
                         'itemCount' => $snapshot['total'] ?? 0,
                         'lastUpdated' => $snapshot['lastUpdated'] ?? null,
                         ...Pid4instUpdateDiagnosticsService::fromSnapshot($snapshot ?? []),

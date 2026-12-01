@@ -137,8 +137,8 @@ it('promotes immutable main artifacts after automated checks without environment
             ->toBe('${{ needs.validate.outputs.'.$kind.'_image }}@${{ steps.artifacts.outputs.'.$kind.'_digest }}');
     }
 
-    expect($scan['run'])->toContain('--severity CRITICAL,HIGH')
-        ->toContain('--exit-code 1')
+    expect($scan['run'])->toContain('git show "${SOURCE_SHA}:$manifest"')
+        ->toContain('bash scripts/ci/scan-runtime-images.sh digests')
         ->and($steps->get('Verify promoted image manifests exist')['run'])
         ->toContain('docker buildx imagetools inspect "$APP_REF"')
         ->toContain('docker buildx imagetools inspect "$NGINX_REF"')

@@ -1,7 +1,7 @@
-import { router, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Calendar, CheckCircle2, Database, Pencil, RefreshCw, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,20 +9,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { useVocabularyUpdate } from '@/hooks/use-vocabulary-update';
+import { getXsrfTokenFromCookie } from '@/lib/csrf-token';
 import { queryKeys } from '@/lib/query-keys';
 import { getSelectAllState } from '@/lib/select-all';
 import { type SharedData } from '@/types';
-
-/**
- * Extract CSRF token from cookies for fetch requests.
- * Centralizes CSRF token extraction to avoid duplication.
- */
-function getCsrfToken(): string {
-    return decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)?.[1] || '');
-}
-
-/** Delay before reloading page after successful thesaurus update (in ms) */
-const UPDATE_SUCCESS_RELOAD_DELAY_MS = 1500;
 
 export interface ThesaurusData {
     type: string;
@@ -50,31 +41,34 @@ interface UpdateCheckResult {
     remoteSha?: string | null;
 }
 
-interface JobStatus {
-    status: 'running' | 'completed' | 'failed';
-    thesaurusType: string;
-    progress: string;
-    startedAt?: string;
-    completedAt?: string;
-    failedAt?: string;
-    error?: string;
-}
+type PublishedThesaurusStatus = Pick<ThesaurusData, 'exists' | 'conceptCount' | 'lastUpdated' | 'version' | 'sourceSha'>;
 
 interface ThesaurusRowProps {
     thesaurus: ThesaurusData;
     onActiveChange: (type: string, isActive: boolean) => void;
     onElmoActiveChange: (type: string, isElmoActive: boolean) => void;
     onElmoMslActiveChange?: (type: string, isElmoMslActive: boolean) => void;
-    onUpdateComplete?: (type: string) => void;
 }
 
-function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMslActiveChange, onUpdateComplete }: ThesaurusRowProps) {
+function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMslActiveChange }: ThesaurusRowProps) {
+    const queryClient = useQueryClient();
     const [checkStatus, setCheckStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
     const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
     const [checkError, setCheckError] = useState<string | null>(null);
-    const [updateJobId, setUpdateJobId] = useState<string | null>(null);
-    const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
-    const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const [published, setPublished] = useState<PublishedThesaurusStatus | null>(null);
+    const localStatus = published ?? thesaurus;
+    const { jobStatus, isUpdating, triggerUpdate, clearResult } = useVocabularyUpdate<PublishedThesaurusStatus>(
+        '/thesauri',
+        thesaurus.type,
+        (result) => {
+            setPublished(result);
+            setCheckStatus('idle');
+            setUpdateInfo(null);
+            if (thesaurus.type === 'msl_laboratories') {
+                void queryClient.invalidateQueries({ queryKey: queryKeys.msl.laboratories() });
+            }
+        },
+    );
 
     const [isEditingVersion, setIsEditingVersion] = useState(false);
     const [versionInput, setVersionInput] = useState(thesaurus.version ?? '');
@@ -87,14 +81,9 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
     const itemLabel = isMslLaboratories ? 'laboratories' : 'concepts';
     const supportsManualVersioning = thesaurus.supportsVersioning && !isMslLaboratories;
 
-    // Cleanup polling on unmount
     useEffect(() => {
-        return () => {
-            if (pollingRef.current) {
-                clearInterval(pollingRef.current);
-            }
-        };
-    }, []);
+        setPublished(null);
+    }, [thesaurus.exists, thesaurus.conceptCount, thesaurus.lastUpdated, thesaurus.version, thesaurus.sourceSha]);
 
     const checkForUpdates = useCallback(async () => {
         setCheckStatus('loading');
@@ -106,7 +95,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-XSRF-TOKEN': getCsrfToken(),
+                    'X-XSRF-TOKEN': getXsrfTokenFromCookie() ?? '',
                 },
                 credentials: 'include',
             });
@@ -124,92 +113,6 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
             setCheckStatus('error');
         }
     }, [thesaurus.type]);
-
-    const pollJobStatus = useCallback(
-        async (jobId: string) => {
-            try {
-                const response = await fetch(`/thesauri/update-status/${jobId}`, {
-                    credentials: 'include',
-                });
-
-                if (!response.ok) {
-                    // Stop polling on permanent errors (job not found, forbidden, bad request)
-                    if ([400, 403, 404].includes(response.status)) {
-                        setJobStatus({ status: 'failed', thesaurusType: thesaurus.type, progress: '', error: `HTTP ${response.status}` });
-                        if (pollingRef.current) {
-                            clearInterval(pollingRef.current);
-                            pollingRef.current = null;
-                        }
-                        setUpdateJobId(null);
-                        return;
-                    }
-                    throw new Error(`HTTP ${response.status}`);
-                }
-
-                const status: JobStatus = await response.json();
-                setJobStatus(status);
-
-                if (status.status === 'completed' || status.status === 'failed') {
-                    if (pollingRef.current) {
-                        clearInterval(pollingRef.current);
-                        pollingRef.current = null;
-                    }
-                    setUpdateJobId(null);
-
-                    if (status.status === 'completed') {
-                        // Reset check status so user can check again
-                        setCheckStatus('idle');
-                        setUpdateInfo(null);
-                        onUpdateComplete?.(thesaurus.type);
-                    }
-                }
-            } catch {
-                // Transient network errors: continue polling
-            }
-        },
-        [onUpdateComplete, thesaurus.type],
-    );
-
-    const triggerUpdate = useCallback(async () => {
-        try {
-            const response = await fetch(`/thesauri/${thesaurus.type}/update`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-XSRF-TOKEN': getCsrfToken(),
-                },
-                credentials: 'include',
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || `HTTP ${response.status}`);
-            }
-
-            const data = await response.json();
-            setUpdateJobId(data.jobId);
-            setJobStatus({
-                status: 'running',
-                thesaurusType: thesaurus.type,
-                progress: 'Starting update...',
-            });
-
-            // Start polling
-            pollingRef.current = setInterval(() => {
-                pollJobStatus(data.jobId);
-            }, 2000);
-
-            // Initial poll
-            pollJobStatus(data.jobId);
-        } catch (error) {
-            setJobStatus({
-                status: 'failed',
-                thesaurusType: thesaurus.type,
-                progress: 'Update failed',
-                error: error instanceof Error ? error.message : 'Unknown error',
-            });
-        }
-    }, [thesaurus.type, pollJobStatus]);
 
     const saveVersion = async () => {
         const trimmed = versionInput.trim();
@@ -231,7 +134,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                     'Content-Type': 'application/json',
                     Accept: 'application/json',
                     'X-Requested-With': 'XMLHttpRequest',
-                    'X-XSRF-TOKEN': getCsrfToken(),
+                    'X-XSRF-TOKEN': getXsrfTokenFromCookie() ?? '',
                 },
                 credentials: 'include',
                 body: JSON.stringify({ version: trimmed }),
@@ -253,9 +156,12 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                 throw new Error(errorMessage);
             }
 
+            const result: PublishedThesaurusStatus = await response.json();
+            setPublished(result);
             setIsEditingVersion(false);
-            // Reload to reflect updated version & cleared vocabulary state
-            router.reload({ only: ['thesauri'] });
+            setCheckStatus('idle');
+            setUpdateInfo(null);
+            clearResult();
         } catch (error) {
             setVersionError(error instanceof Error ? error.message : 'Failed to save version');
         } finally {
@@ -278,8 +184,6 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
         }
     };
 
-    const isUpdating = updateJobId !== null && jobStatus?.status === 'running';
-
     return (
         <div className="rounded-lg border p-4" data-testid={`thesaurus-row-${thesaurus.type}`}>
             {/* Header with name and toggles */}
@@ -287,21 +191,21 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                 <div className="flex-1">
                     <h3 className="font-medium">{thesaurus.displayName}</h3>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                        {thesaurus.exists ? (
+                        {localStatus.exists ? (
                             <>
                                 <span className="flex items-center gap-1">
                                     <Database className="h-3.5 w-3.5" />
-                                    {thesaurus.conceptCount.toLocaleString()} {itemLabel}
+                                    {localStatus.conceptCount.toLocaleString()} {itemLabel}
                                 </span>
                                 <span className="text-muted-foreground/50">•</span>
                                 <span className="flex items-center gap-1">
                                     <Calendar className="h-3.5 w-3.5" />
-                                    {formatDate(thesaurus.lastUpdated)}
+                                    {formatDate(localStatus.lastUpdated)}
                                 </span>
-                                {thesaurus.sourceSha && (
+                                {localStatus.sourceSha && (
                                     <>
                                         <span className="text-muted-foreground/50">•</span>
-                                        <span title={thesaurus.sourceSha}>SHA-256 {thesaurus.sourceSha.slice(0, 12)}…</span>
+                                        <span title={localStatus.sourceSha}>SHA-256 {localStatus.sourceSha.slice(0, 12)}…</span>
                                     </>
                                 )}
                             </>
@@ -311,11 +215,11 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                                 Not yet downloaded
                             </Badge>
                         )}
-                        {thesaurus.version && (
+                        {localStatus.version && (
                             <>
-                                {thesaurus.exists && <span className="text-muted-foreground/50">•</span>}
+                                {localStatus.exists && <span className="text-muted-foreground/50">•</span>}
                                 <Badge variant="outline" className="text-xs">
-                                    v{thesaurus.version}
+                                    v{localStatus.version}
                                 </Badge>
                             </>
                         )}
@@ -364,7 +268,13 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
             {canManageThesauri && (
                 <>
                     <div className="mt-4 flex flex-wrap items-center gap-2">
-                        <Button variant="outline" size="sm" onClick={checkForUpdates} disabled={checkStatus === 'loading' || isUpdating}>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={checkForUpdates}
+                            disabled={checkStatus === 'loading' || isUpdating || isEditingVersion}
+                        >
                             {checkStatus === 'loading' ? (
                                 <>
                                     <Spinner size="xs" className="mr-1" />
@@ -379,7 +289,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                         </Button>
 
                         {updateInfo?.updateAvailable && !isUpdating && (
-                            <Button size="sm" onClick={triggerUpdate}>
+                            <Button type="button" size="sm" onClick={triggerUpdate} disabled={isEditingVersion}>
                                 <RefreshCw className="mr-1 h-3.5 w-3.5" />
                                 Update Now
                             </Button>
@@ -387,14 +297,15 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
 
                         {supportsManualVersioning && !isEditingVersion && (
                             <Button
+                                type="button"
                                 variant="outline"
                                 size="sm"
                                 onClick={() => {
-                                    setVersionInput(thesaurus.version ?? '');
+                                    setVersionInput(localStatus.version ?? '');
                                     setVersionError(null);
                                     setIsEditingVersion(true);
                                 }}
-                                disabled={isUpdating}
+                                disabled={isUpdating || checkStatus === 'loading'}
                             >
                                 <Pencil className="mr-1 h-3.5 w-3.5" />
                                 Change Version
@@ -417,15 +328,24 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                                         className="h-8 w-32"
                                         disabled={isSavingVersion}
                                         onKeyDown={(e) => {
-                                            if (e.key === 'Enter') saveVersion();
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                void saveVersion();
+                                            }
                                             if (e.key === 'Escape') setIsEditingVersion(false);
                                         }}
                                     />
-                                    <Button size="sm" onClick={saveVersion} disabled={isSavingVersion}>
+                                    <Button type="button" size="sm" onClick={saveVersion} disabled={isSavingVersion}>
                                         {isSavingVersion ? <Spinner size="xs" className="mr-1" /> : null}
                                         Save
                                     </Button>
-                                    <Button variant="outline" size="sm" onClick={() => setIsEditingVersion(false)} disabled={isSavingVersion}>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => setIsEditingVersion(false)}
+                                        disabled={isSavingVersion}
+                                    >
                                         Cancel
                                     </Button>
                                 </div>
@@ -538,27 +458,10 @@ export function ThesaurusCard({
     onBulkElmoActiveChange,
     onBulkElmoMslActiveChange,
 }: ThesaurusCardProps) {
-    const queryClient = useQueryClient();
     // Select-all state for ERNIE / ELMO columns
     const ernieState = getSelectAllState(thesauri.map((t) => t.isActive));
     const elmoMslState = getSelectAllState(thesauri.map((t) => t.isElmoMslActive ?? false));
     const elmoState = getSelectAllState(thesauri.map((t) => t.isElmoActive));
-
-    // Reload page data after update to get fresh data from backend
-    // Using Inertia's router.reload() for smoother UX (preserves scroll position)
-    const handleUpdateComplete = useCallback(
-        (type: string) => {
-            if (type === 'msl_laboratories') {
-                void queryClient.invalidateQueries({ queryKey: queryKeys.msl.laboratories() });
-            }
-
-            // Small delay to show the success message before reload
-            setTimeout(() => {
-                router.reload({ only: ['thesauri'] });
-            }, UPDATE_SUCCESS_RELOAD_DELAY_MS);
-        },
-        [queryClient],
-    );
 
     return (
         <div className="space-y-4" data-testid="thesaurus-card">
@@ -632,7 +535,6 @@ export function ThesaurusCard({
                     onActiveChange={onActiveChange}
                     onElmoActiveChange={onElmoActiveChange}
                     onElmoMslActiveChange={onElmoMslActiveChange}
-                    onUpdateComplete={handleUpdateComplete}
                 />
             ))}
         </div>

@@ -114,6 +114,18 @@ class ThesaurusStatusService
         ];
     }
 
+    /** @return array{exists: bool, conceptCount: int, lastUpdated: ?string, version: ?string, sourceSha: ?string} */
+    public function getSettingsStatus(ThesaurusSetting $thesaurus): array
+    {
+        $local = $this->getLocalStatus($thesaurus);
+
+        return [
+            ...$local,
+            'version' => $local['version'] ?? $thesaurus->version,
+            'sourceSha' => $local['sourceSha'] ?? null,
+        ];
+    }
+
     /**
      * Get the concept count from the remote API.
      *

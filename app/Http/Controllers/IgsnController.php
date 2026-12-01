@@ -160,8 +160,9 @@ class IgsnController extends Controller
             'totalCount' => null,
             'canDelete' => $canDelete,
             'canRegister' => $canRegister,
-            'canUpdateDataCiteLandingPageUrls' => $canUpdateDataCiteLandingPageUrls,
-            'dataCiteUrlUpdateRun' => $urlUpdateRun === null ? null : $this->dataCiteUrlUpdateRunPresenter->run($urlUpdateRun),
+            // Replace cached migration permissions and run data on partial reloads.
+            'canUpdateDataCiteLandingPageUrls' => Inertia::always($canUpdateDataCiteLandingPageUrls),
+            'dataCiteUrlUpdateRun' => Inertia::always($urlUpdateRun === null ? null : $this->dataCiteUrlUpdateRunPresenter->run($urlUpdateRun)),
             'igsnRegistrationRun' => $registrationRun === null ? null : $this->igsnRegistrationRunPresenter->run($registrationRun),
             'filters' => array_filter([
                 'contact' => $criteria['contact'],

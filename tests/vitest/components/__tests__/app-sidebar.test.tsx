@@ -267,8 +267,8 @@ describe('AppSidebar', () => {
         expect(sectionCalls[0][0].label).toBeUndefined();
         expect(sectionCalls[0][0].items.map((item: NavItem) => item.title)).toEqual(['Dashboard']);
         expect(sectionCalls[1][0].label).toBe('Data Curation');
-        expect(sectionCalls[1][0].items.map((item: NavItem) => item.title)).toEqual(['Curation', 'Data Editor', 'Resources List', 'Data Portal']);
-        expect(sectionCalls[1][0].items[0].href).toBe('/curation');
+        expect(sectionCalls[1][0].items.map((item: NavItem) => item.title)).toEqual(['Tracking', 'Data Editor', 'Resources List', 'Data Portal']);
+        expect(sectionCalls[1][0].items[0].href).toBe('/tracking');
         expect(sectionCalls[1][0].items[3].href).toBe('/doi-search');
         expect(sectionCalls[1][0].items[3].openInNewTab).toBe(true);
         expect(sectionCalls[2][0].label).toBe('IGSN Curation');
@@ -501,7 +501,7 @@ describe('AppSidebar', () => {
         const dataCurationSection = NavSectionMock.mock.calls.find((call) => call[0].label === 'Data Curation');
 
         expect(dataCurationSection?.[0].items.map((item: NavItem) => item.title)).toEqual([
-            'Curation',
+            'Tracking',
             'Data Editor',
             'Resources List',
             'Data Portal',

@@ -20,14 +20,12 @@ it('scans every deployed runtime image while retaining the dated build caches', 
     $fujiRuntimeStep = $steps->get('Check F-UJI runtime and Chromium');
     $exportStep = $steps->get('Export runtime images');
     $trivyCacheStep = $steps->get('Cache Trivy databases');
-    $trivyScanStep = $steps->get('Run Trivy vulnerability scanner');
+    $trivyScanStep = $steps->get('Scan and gate all runtime images');
     $sarifCheckStep = $steps->get('Check Trivy SARIF output');
     $applicationSarifUploadStep = $steps->get('Upload application Trivy scan results');
     $nginxSarifUploadStep = $steps->get('Upload Nginx Trivy scan results');
     $fujiSarifUploadStep = $steps->get('Upload F-UJI Trivy scan results');
-    $sarifArtifactStep = $steps->get('Upload Trivy SARIF artifact');
-    $vulnerabilityGateStep = $steps->get('Fail on high or critical image vulnerabilities');
-    $cacheOwnershipStep = $steps->get('Restore Trivy cache ownership');
+    $sarifArtifactStep = $steps->get('Upload runtime scan evidence');
 
     expect($refreshStep)
         ->toBeArray()
@@ -59,6 +57,7 @@ it('scans every deployed runtime image while retaining the dated build caches', 
         ->toContain('type=gha,scope=security-nginx')
         ->and($fujiBuildStep)->toBeArray()
         ->and($fujiBuildStep['with']['file'] ?? null)->toBe('Dockerfile.fuji')
+        ->and($fujiBuildStep['with']['target'] ?? null)->toBe('fuji')
         ->and($fujiBuildStep['with']['load'] ?? null)->toBeTrue()
         ->and($fujiBuildStep['with']['tags'] ?? null)->toBe('ernie-fuji-security-scan:${{ github.sha }}')
         ->and($fujiBuildStep['with']['build-args'] ?? null)
@@ -66,6 +65,9 @@ it('scans every deployed runtime image while retaining the dated build caches', 
         ->and($fujiBuildStep['with']['cache-from'] ?? null)->toContain('type=gha,scope=security-fuji')
         ->and($fujiBuildStep['with']['cache-to'] ?? null)->toContain('scope=security-fuji')
         ->and($fujiRuntimeStep['run'] ?? null)->toContain('scripts/check-fuji-runtime.py')
+        ->toContain('scripts/ci/check-fuji-parser.sh')
+        ->and($steps->get('Verify the Laravel worker and both database dump clients')['run'] ?? null)
+        ->toContain('scripts/ci/check-app-runtime.sh')
         ->and($exportStep)
         ->toBeArray()
         ->and($exportStep['run'] ?? null)
@@ -81,16 +83,16 @@ it('scans every deployed runtime image while retaining the dated build caches', 
         ->toBeArray()
         ->and($trivyScanStep['run'] ?? null)
         ->toBeString()
-        ->toContain('for target in app nginx fuji; do')
-        ->toContain('--input "/work/ernie-${target}-security-scan.tar"')
-        ->toContain('--output "/work/trivy-results/${target}.sarif"')
+        ->toContain('bash scripts/ci/scan-runtime-images.sh archives "$manifest"')
+        ->toContain('docker-compose.prod.yml')
+        ->toContain('docker-compose.stage.yml')
         ->and($sarifCheckStep)
         ->toBeArray()
         ->and($sarifCheckStep['id'] ?? null)->toBe('trivy-sarif')
         ->and($sarifCheckStep['if'] ?? null)->toBe('always()')
         ->and($sarifCheckStep['run'] ?? null)
         ->toBeString()
-        ->toContain('for target in app nginx fuji; do')
+        ->toContain('for target in app nginx fuji db redis; do')
         ->toContain('[ -s "trivy-results/${target}.sarif" ]')
         ->toContain('echo "${target}_non_empty=true"')
         ->toContain('$GITHUB_OUTPUT')
@@ -116,30 +118,10 @@ it('scans every deployed runtime image while retaining the dated build caches', 
         ->and($fujiSarifUploadStep['with']['category'] ?? null)->toBe('trivy-fuji-image')
         ->and($sarifArtifactStep)
         ->toBeArray()
-        ->and($sarifArtifactStep['if'] ?? null)
-        ->toContain("steps.trivy-sarif.outputs.app_non_empty == 'true'")
-        ->toContain("steps.trivy-sarif.outputs.nginx_non_empty == 'true'")
-        ->toContain("steps.trivy-sarif.outputs.fuji_non_empty == 'true'")
-        ->and($sarifArtifactStep['with']['path'] ?? null)->toBe('trivy-results')
-        ->and($vulnerabilityGateStep)
-        ->toBeArray()
-        ->and($vulnerabilityGateStep['if'] ?? null)
-        ->toContain('always()')
-        ->toContain("hashFiles('ernie-app-security-scan.tar') != ''")
-        ->toContain("hashFiles('ernie-nginx-security-scan.tar') != ''")
-        ->toContain("hashFiles('ernie-fuji-security-scan.tar') != ''")
-        ->and($vulnerabilityGateStep['run'] ?? null)
-        ->toBeString()
-        ->toContain('for target in app nginx fuji; do')
-        ->toContain('--input "/work/ernie-${target}-security-scan.tar"')
-        ->toContain('--exit-code 1')
-        ->toContain('exit "$scan_status"')
-        ->and($cacheOwnershipStep)
-        ->toBeArray()
-        ->and($cacheOwnershipStep['if'] ?? null)->toBe('always()')
-        ->and($cacheOwnershipStep['run'] ?? null)
-        ->toBeString()
-        ->toContain('sudo chown -R "$(id -u):$(id -g)" .trivy-cache');
+        ->and($steps->get('Upload db Trivy scan results')['with']['sarif_file'])->toBe('trivy-results/db.sarif')
+        ->and($steps->get('Upload redis Trivy scan results')['with']['sarif_file'])->toBe('trivy-results/redis.sarif')
+        ->and($sarifArtifactStep['if'])->toBe('always()')
+        ->and($sarifArtifactStep['with']['path'])->toContain('trivy-results/*.json');
 
     $dockerfile = file_get_contents(base_path('Dockerfile'));
 

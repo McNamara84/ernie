@@ -340,13 +340,16 @@ describe('IgsnsPage', () => {
         });
 
         it('shows and opens the URL migration only when the admin capability prop is true', async () => {
-            const { rerender } = render(<IgsnsPage {...defaultProps} canUpdateDataCiteLandingPageUrls />);
+            const { rerender } = render(<IgsnsPage {...defaultProps} />);
+            expect(screen.queryByTestId('igsns-datacite-url-update')).not.toBeInTheDocument();
 
+            rerender(<IgsnsPage {...defaultProps} canUpdateDataCiteLandingPageUrls />);
             await userEvent.click(screen.getByTestId('igsns-datacite-url-update'));
             expect(screen.getByTestId('datacite-url-update-modal-mock')).toHaveTextContent('igsns');
 
             rerender(<IgsnsPage {...defaultProps} canUpdateDataCiteLandingPageUrls={false} />);
             expect(screen.queryByTestId('igsns-datacite-url-update')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('datacite-url-update-modal-mock')).not.toBeInTheDocument();
         });
 
         it('shows pagination info', () => {

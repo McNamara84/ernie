@@ -23,18 +23,18 @@ export function playwrightClientHeaders(headers, ip) {
 
 export function createPlaywrightNginxConfig(source, { nativeBackend = false } = {}) {
     const anchor = '        include fastcgi_params;';
-    if (source.split(anchor).length !== 2 || source.includes('ernie_playwright_forwarded_for')) {
+    if (source.split(anchor).length !== 2 || source.includes('ernie_playwright_remote_addr')) {
         throw new Error('Unexpected development Nginx configuration; refusing test routing changes.');
     }
     const map = [
         '# Only the temporary browser backend accepts reserved per-test identities.',
-        'map "$http_x_ernie_playwright_test:$http_x_ernie_playwright_client_ip" $ernie_playwright_forwarded_for {',
-        '    default $http_x_forwarded_for;',
+        'map "$http_x_ernie_playwright_test:$http_x_ernie_playwright_client_ip" $ernie_playwright_remote_addr {',
+        '    default $remote_addr;',
         '    "~^1:(?<ernie_playwright_ip>2001:db8:ee00:(?:[0-9a-f]{4}:){4}[0-9a-f]{4})$" $ernie_playwright_ip;',
         '}',
         '',
     ].join('\n');
-    let configuration = map + source.replace(anchor, `${anchor}\n        fastcgi_param HTTP_X_FORWARDED_FOR $ernie_playwright_forwarded_for;`);
+    let configuration = map + source.replace(anchor, `${anchor}\n        fastcgi_param REMOTE_ADDR $ernie_playwright_remote_addr;`);
     if (nativeBackend) {
         const script = 'fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;';
         if (source.split(script).length !== 2) throw new Error('Unexpected development PHP routing; refusing native backend changes.');

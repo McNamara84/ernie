@@ -228,7 +228,7 @@ describe('DefaultGfzIgsnTemplate', () => {
             expect(screen.getByText('Repository permission required.')).toBeInTheDocument();
         });
 
-        it('renders the GFZ Data Services logo', () => {
+        it('renders the IGSN and GFZ Data Services logo', () => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: mockResource,
@@ -239,9 +239,9 @@ describe('DefaultGfzIgsnTemplate', () => {
 
             render(<DefaultGfzIgsnTemplate />);
 
-            const logo = screen.getByAltText('GFZ Data Services');
+            const logo = screen.getByAltText('IGSN and GFZ Data Services');
             expect(logo).toBeInTheDocument();
-            expect(logo).toHaveAttribute('src', '/images/GFZ-Header_2026-9x1.webp');
+            expect(logo).toHaveAttribute('src', '/images/gfz-igsn-header-2026.webp');
             expect(logo).toHaveClass('h-full', 'w-full', 'object-contain', 'dark:grayscale', 'dark:invert', 'dark:mix-blend-screen');
             expect(logo).not.toHaveClass('h-24');
         });
@@ -405,15 +405,15 @@ describe('DefaultGfzIgsnTemplate', () => {
     });
 
     describe('Simplified Content (No Files section)', () => {
-        it('renders Abstract section when descriptions are provided', () => {
+        it.each([false, true])('shows the enabled Abstract section without a language label (isPreview=%s)', (isPreview) => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: {
                         ...mockResource,
-                        descriptions: [{ id: 1, value: 'Sample abstract text', description_type: 'Abstract' }],
+                        descriptions: [{ id: 1, value: 'Beschreibung der Probe', description_type: 'Abstract', language: 'de' }],
                     },
                     landingPage: mockLandingPage,
-                    isPreview: false,
+                    isPreview,
                     sectionOrder: allIgsnSectionsVisible,
                 },
             } as unknown as ReturnType<typeof usePage>);
@@ -421,7 +421,9 @@ describe('DefaultGfzIgsnTemplate', () => {
             render(<DefaultGfzIgsnTemplate />);
 
             // A custom template can restore Abstract from the hidden zone.
-            expect(screen.getByText('Sample abstract text')).toBeInTheDocument();
+            const article = within(screen.getByRole('region', { name: 'Abstract' })).getByRole('article');
+            expect(article.textContent).toBe('Beschreibung der Probe');
+            expect(article).toHaveAttribute('lang', 'de');
         });
 
         it('does not render Files section', () => {

@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Enums\AccessLevel;
 use App\Http\Controllers\LandingPageDownloadRedirectController;
 use App\Models\LandingPage;
 use App\Models\LandingPageDailyStatistic;
+use App\Models\LandingPageLink;
 use App\Models\Resource;
 
 covers(LandingPageDownloadRedirectController::class);
@@ -122,4 +124,33 @@ describe('file download redirect', function () {
         expect(dailyDownloadCount($landingPage))->toBeNull();
         expect(dailyDownloadCount($otherLandingPage))->toBeNull();
     });
+});
+
+test('all download routes enforce embargo and tombstone before redirecting or counting', function () {
+    $this->resource->update(['access_level' => AccessLevel::EMBARGOED]);
+    $page = LandingPage::factory()->published()->create([
+        'resource_id' => $this->resource->id, 'ftp_url' => 'https://example.org/data',
+        'downloads_unavailable' => false,
+    ]);
+    $file = $page->files()->create(['url' => 'https://example.org/file', 'position' => 0]);
+    $link = $page->links()->create(['kind' => LandingPageLink::KIND_DOWNLOAD, 'url' => 'https://example.org/link', 'label' => 'Link', 'position' => 0]);
+    $routes = [
+        route('landing-page.download.primary', [$page]),
+        route('landing-page.download.file', [$page, $file]),
+        route('landing-page.download.link', [$page, $link]),
+    ];
+    foreach ($routes as $url) {
+        $this->get($url.'?preview='.$page->preview_token)->assertNotFound()->assertHeaderMissing('Location');
+    }
+    expect(dailyDownloadCount($page))->toBeNull();
+    $this->resource->update(['access_level' => AccessLevel::OPEN]);
+    foreach ($routes as $url) {
+        $this->get($url)->assertStatus(302);
+    }
+    expect(dailyDownloadCount($page))->toBe(3);
+    $page->forceFill(['is_tombstone' => true])->save();
+    foreach ($routes as $url) {
+        $this->get($url)->assertGone()->assertHeaderMissing('Location');
+    }
+    expect(dailyDownloadCount($page))->toBe(3);
 });

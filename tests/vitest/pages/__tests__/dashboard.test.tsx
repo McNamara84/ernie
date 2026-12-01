@@ -98,6 +98,17 @@ const removeCsrfMeta = () => {
 };
 
 describe('Dashboard', () => {
+    it('links all three assignment counts to their Tracking filters', async () => {
+        const props = usePageMock().props;
+        usePageMock.mockReturnValue({ props: { ...props, curationCounts: { open: 4, waiting: 2, help: 1 } } });
+
+        await render(<Dashboard />);
+
+        expect(screen.getByRole('link', { name: '4 open' })).toHaveAttribute('href', '/tracking?tab=all&mine=1&open=1');
+        expect(screen.getByRole('link', { name: '2 waiting too long' })).toHaveAttribute('href', '/tracking?tab=all&mine=1&open=1&waiting_overdue=1');
+        expect(screen.getByRole('link', { name: '1 need help' })).toHaveAttribute('href', '/tracking?tab=all&mine=1&open=1&help=1');
+    });
+
     it.each([null, undefined, { period: '2026-Q4', isDue: false, completedAt: '2026-10-19T10:00:00Z' }])(
         'does not show an unavailable or completed review reminder (%j)',
         async (thesaurusReviewReminder) => {

@@ -15,6 +15,7 @@ use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourceListingProjectorService;
 use App\Support\Curation\CurationChecklist;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -45,6 +46,18 @@ function completeCurationManually(Resource $resource): void
     app(ResourceListingProjectorService::class)->refreshMany([$resource->id]);
 }
 
+it('serves the overview at /tracking after moving it from /curation', function (): void {
+    expect(route('curation.index', absolute: false))->toBe('/tracking');
+    $this->get('/tracking')->assertOk()->assertInertia(fn (Assert $page) => $page->component('curation'));
+    $this->get('/curation')->assertNotFound();
+});
+
+it('requires sign-in to open Tracking', function (): void {
+    Auth::logout();
+
+    $this->get('/tracking')->assertRedirect(route('login'));
+});
+
 it('counts lead and member assignments once and keeps dashboard destinations consistent', function (): void {
     $mine = overviewDraft($this->actor, 'Lead resource');
     $colleague = User::factory()->curator()->create();
@@ -57,10 +70,10 @@ it('counts lead and member assignments once and keeps dashboard destinations con
     app(ResourceListingProjectionRefreshService::class)->flushPending();
     $widget = app(CurationOverviewService::class)->widget($this->actor);
     expect($widget)->toBe(['open' => 2, 'waiting' => 1, 'help' => 1]);
-    $this->get('/curation?tab=all&mine=1&open=1')->assertInertia(fn (Assert $page) => $page->component('curation')->where('resources.total', 2)->has('resources.data', 2));
-    $this->get('/curation?tab=all&mine=1&open=1&waiting_overdue=1')->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $member->id));
-    $this->get('/curation?tab=all&mine=1&open=1&help=1')->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.title', 'Member resource'));
-    $this->get('/curation?tab=progress&mine=1')->assertInertia(fn (Assert $page) => $page->where('resources.data.0.id', $mine->id));
+    $this->get('/tracking?tab=all&mine=1&open=1')->assertInertia(fn (Assert $page) => $page->component('curation')->where('resources.total', 2)->has('resources.data', 2));
+    $this->get('/tracking?tab=all&mine=1&open=1&waiting_overdue=1')->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $member->id));
+    $this->get('/tracking?tab=all&mine=1&open=1&help=1')->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.title', 'Member resource'));
+    $this->get('/tracking?tab=progress&mine=1')->assertInertia(fn (Assert $page) => $page->where('resources.data.0.id', $mine->id));
 });
 
 it('serializes activity with its timezone for clients in different timezones', function (): void {
@@ -69,7 +82,7 @@ it('serializes activity with its timezone for clients in different timezones', f
     app(ResourceListingProjectionRefreshService::class)->flushPending();
     app(ResourceListingProjectorService::class)->refreshMany([$resource->id]);
 
-    $this->get('/curation?mine=1')->assertInertia(fn (Assert $page) => $page
+    $this->get('/tracking?mine=1')->assertInertia(fn (Assert $page) => $page
         ->where('resources.data.0.last_activity_at', '2026-07-15T12:00:00.000000Z'));
     $overview = app(CurationOverviewService::class);
     $row = $overview->row($overview->rows(['mine' => true], $this->actor)->firstOrFail());
@@ -92,7 +105,7 @@ it('uses the configured waiting threshold consistently in panels filters and das
     app(ResourceListingProjectorService::class)->refreshMany($resources->pluck('id')->all());
     $overview = app(CurationOverviewService::class);
     expect($overview->widget($this->actor)['waiting'])->toBe(1);
-    $this->get('/curation?mine=1&waiting_overdue=1')->assertInertia(fn (Assert $page) => $page
+    $this->get('/tracking?mine=1&waiting_overdue=1')->assertInertia(fn (Assert $page) => $page
         ->where('resources.total', 1)->where('resources.data.0.title', 'Waiting 3')->where('resources.data.0.overdue', true));
     foreach ($resources as $index => $resource) {
         $this->getJson('/resources/'.$resource->id.'/curation')->assertOk()->assertJsonPath('summary.waiting_overdue', $index === 1);
@@ -149,7 +162,7 @@ it('includes the entire waiting start day at the calendar cutoff in every curati
         foreach (['waiting_overdue', 'overdue'] as $filter) {
             expect($overview->query(['tab' => 'all', $filter => true], $this->actor)->orderBy('resources.id')->pluck('resources.id')->all())
                 ->toBe($expectedIds);
-            $this->get('/curation?tab=all&mine=1&'.$filter.'=1')->assertOk()->assertInertia(fn (Assert $page) => $page
+            $this->get('/tracking?tab=all&mine=1&'.$filter.'=1')->assertOk()->assertInertia(fn (Assert $page) => $page
                 ->where('resources.total', count($expectedIds)));
         }
         $this->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -180,8 +193,8 @@ it('limits completed published work to ninety days but retains older unfinished 
     LandingPage::factory()->published()->create(['resource_id' => $open->id, 'published_at' => now()->subYear()]);
     $dead = overviewDraft($this->actor, 'Tombstone');
     LandingPage::factory()->published()->create(['resource_id' => $dead->id, 'is_tombstone' => true]);
-    $this->get('/curation?tab=published')->assertInertia(fn (Assert $page) => $page->where('resources.total', 3));
-    $this->get('/curation?tab=all&open=1')->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $open->id));
+    $this->get('/tracking?tab=published')->assertInertia(fn (Assert $page) => $page->where('resources.total', 3));
+    $this->get('/tracking?tab=all&open=1')->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $open->id));
 });
 
 it('combines unassigned, datacenter and working-state filters and validates sort values', function (): void {
@@ -192,9 +205,9 @@ it('combines unassigned, datacenter and working-state filters and validates sort
     $resource->curators()->detach();
     app(ResourceListingProjectorService::class)->refreshMany([$resource->id]);
     overviewDraft($this->actor);
-    $this->get('/curation?unassigned=1&waiting=1&help=1&overdue=1&datacenter='.$center->id)->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $resource->id));
-    $this->getJson('/curation?sort=DROP%20TABLE')->assertUnprocessable();
-    $this->getJson('/curation?tab=secret')->assertUnprocessable();
+    $this->get('/tracking?unassigned=1&waiting=1&help=1&overdue=1&datacenter='.$center->id)->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $resource->id));
+    $this->getJson('/tracking?sort=DROP%20TABLE')->assertUnprocessable();
+    $this->getJson('/tracking?tab=secret')->assertUnprocessable();
 });
 
 it('sorts deadlines stably with null dates last in both directions', function (string $direction): void {
@@ -203,7 +216,7 @@ it('sorts deadlines stably with null dates last in both directions', function (s
     $two = overviewDraft($this->actor);
     ResourceCurationState::whereIn('resource_id', [$one->id, $two->id])->update(['deadline' => '2027-01-01']);
     app(ResourceListingProjectorService::class)->refreshMany([$none->id, $one->id, $two->id]);
-    $this->get('/curation?sort=deadline&direction='.$direction)->assertInertia(fn (Assert $page) => $page->where('resources.data.0.id', $one->id)->where('resources.data.1.id', $two->id)->where('resources.data.2.id', $none->id));
+    $this->get('/tracking?sort=deadline&direction='.$direction)->assertInertia(fn (Assert $page) => $page->where('resources.data.0.id', $one->id)->where('resources.data.1.id', $two->id)->where('resources.data.2.id', $none->id));
 })->with(['asc', 'desc']);
 
 it('paginates fifty rows and exports every filtered row with formula protection', function (): void {
@@ -211,7 +224,16 @@ it('paginates fifty rows and exports every filtered row with formula protection'
         overviewDraft($this->actor, $i === 0 ? '=HYPERLINK("https://example.org")' : 'Dataset '.$i);
     }
     $other = overviewDraft(User::factory()->curator()->create(), 'Excluded resource');
-    $this->get('/curation?mine=1&sort=created&direction=asc')->assertInertia(fn (Assert $page) => $page->where('resources.total', 52)->has('resources.data', 50)->where('resources.last_page', 2));
+    $secondPage = '/tracking?mine=1&sort=created&direction=asc&page=2';
+    $this->get('/tracking?mine=1&sort=created&direction=asc')->assertInertia(fn (Assert $page) => $page
+        ->where('resources.total', 52)
+        ->has('resources.data', 50)
+        ->where('resources.last_page', 2)
+        ->where('resources.next_page_url', url($secondPage)));
+    $this->get($secondPage)->assertInertia(fn (Assert $page) => $page
+        ->where('resources.current_page', 2)
+        ->where('resources.total', 52)
+        ->has('resources.data', 2));
     $csv = $this->get('/curation/export?mine=1&page=2&sort=created&direction=asc')->assertOk()->streamedContent();
     expect($csv)->toStartWith("\xEF\xBB\xBF")->toContain("'=HYPERLINK")->not->toContain('Excluded resource');
     expect(count(explode("\n", trim($csv))))->toBe(53);

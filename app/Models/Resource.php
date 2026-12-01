@@ -692,8 +692,8 @@ class Resource extends Model
      * Status precedence:
      * 1. An active tombstone is dead, regardless of completeness or workflow overrides.
      *    Other DOIs with a published landing page are published or under data embargo.
-     * 2. Explicit legacy workflow overrides select review or draft
-     *    (force_review_status remains a compatibility alias for review).
+     * 2. Explicit legacy review overrides select review. A manual review on a
+     *    complete draft preview can take precedence over an explicit draft.
      * 3. A resource missing any mandatory field is draft.
      * 4. A complete resource with a DOI and an unpublished landing page is review.
      * 5. Every other complete resource is in curation.
@@ -712,7 +712,8 @@ class Resource extends Model
             return 'review';
         }
 
-        if ($this->workflow_status_override === ResourceWorkflowStatus::DRAFT) {
+        $manualReview = $this->landingPage?->manual_review && $this->landingPage->hasDraftPreview();
+        if ($this->workflow_status_override === ResourceWorkflowStatus::DRAFT && ! $manualReview) {
             return 'draft';
         }
 
@@ -720,7 +721,7 @@ class Resource extends Model
             return 'draft';
         }
 
-        if ($this->doi && $this->landingPage) {
+        if ($manualReview || ($this->doi && $this->landingPage)) {
             return 'review';
         }
 

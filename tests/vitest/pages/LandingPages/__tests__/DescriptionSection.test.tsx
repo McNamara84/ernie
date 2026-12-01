@@ -7,10 +7,23 @@ import { describe, expect, it } from 'vitest';
 import { DescriptionSection } from '@/pages/LandingPages/components/DescriptionSection';
 
 describe('DescriptionSection', () => {
-    it('renders abstract text', () => {
-        const descriptions = [{ id: 1, value: 'This is the abstract text.', description_type: 'Abstract' }];
-        render(<DescriptionSection descriptions={descriptions} sectionKey="abstract" />);
-        expect(screen.getByTestId('abstract-text')).toHaveTextContent('This is the abstract text.');
+    it.each([
+        ['Abstract', 'abstract'],
+        ['Methods', 'methods'],
+        ['TechnicalInfo', 'technical_info'],
+        ['SeriesInformation', 'series_information'],
+        ['TableOfContents', 'table_of_contents'],
+        ['Other', 'other'],
+    ] as const)('renders %s with its language in the markup and no language badge', (descriptionType, sectionKey) => {
+        const description = { id: 1, value: 'Descrição do recurso.', description_type: descriptionType, language: ' pt_BR ' };
+
+        render(<DescriptionSection descriptions={[description]} sectionKey={sectionKey} />);
+
+        const article = screen.getByRole('article');
+        expect(article.textContent).toBe(description.value);
+        expect(article).toHaveAttribute('lang', 'pt-br');
+        expect(article).toHaveAttribute('data-description-language', 'pt-br');
+        expect(screen.getByRole('region').querySelector('[data-slot="badge"]')).toBeNull();
     });
 
     it('renders normalized comparison symbols as text', () => {
@@ -92,7 +105,7 @@ describe('DescriptionSection', () => {
         expect(paragraphs[1]).toHaveTextContent('Second technical block.');
     });
 
-    it('labels each explicit language and sets the HTML lang attribute', () => {
+    it('renders translations in data order with each language on its article', () => {
         const descriptions = [
             { id: 1, value: 'Deutscher Abstract.', description_type: 'Abstract', language: 'de' },
             { id: 2, value: 'English abstract.', description_type: 'Abstract', language: 'en' },
@@ -100,19 +113,21 @@ describe('DescriptionSection', () => {
 
         render(<DescriptionSection descriptions={descriptions} sectionKey="abstract" />);
 
-        expect(screen.getByText('German (de)')).toBeInTheDocument();
-        expect(screen.getByText('English (en)')).toBeInTheDocument();
-        expect(screen.getByTestId('abstract-text').closest('article')).toHaveAttribute('lang', 'de');
-        expect(screen.getByTestId('abstract-text-2').closest('article')).toHaveAttribute('lang', 'en');
+        const articles = screen.getAllByRole('article');
+        expect(articles.map((article) => article.textContent)).toEqual(descriptions.map((description) => description.value));
+        expect(articles[0]).toHaveAttribute('lang', 'de');
+        expect(articles[1]).toHaveAttribute('lang', 'en');
     });
 
-    it('does not claim a language when none is stored', () => {
-        const descriptions = [{ id: 1, value: 'Unspecified abstract.', description_type: 'Abstract', language: null }];
+    it.each([null, undefined, '', '  '])('omits language markup for an unspecified language (%j)', (language) => {
+        const descriptions = [{ id: 1, value: 'Unspecified abstract.', description_type: 'Abstract', language }];
 
         render(<DescriptionSection descriptions={descriptions} sectionKey="abstract" />);
 
-        expect(screen.getByTestId('abstract-text').closest('article')).not.toHaveAttribute('lang');
-        expect(screen.queryByText(/\((de|en)\)/)).not.toBeInTheDocument();
+        const article = screen.getByRole('article');
+        expect(article.textContent).toBe('Unspecified abstract.');
+        expect(article).not.toHaveAttribute('lang');
+        expect(article).not.toHaveAttribute('data-description-language');
     });
 
     it('matches abstract case-insensitively', () => {
@@ -128,6 +143,7 @@ describe('DescriptionSection', () => {
                 value: 'Plain text fallback',
                 landing_page_html: '<p>Formatted <strong>abstract</strong> with <a href="https://example.org">link</a>.</p>',
                 description_type: 'Abstract',
+                language: 'en',
             },
         ];
 
@@ -137,7 +153,7 @@ describe('DescriptionSection', () => {
         expect(block.querySelector('strong')).toHaveTextContent('abstract');
         expect(block.querySelector('a')).toHaveAttribute('href', 'https://example.org');
         expect(block.querySelectorAll('a')).toHaveLength(1);
-        expect(block).toHaveTextContent('Formatted abstract with link.');
+        expect(screen.getByRole('article').textContent).toBe('Formatted abstract with link.');
         expect(block).not.toHaveTextContent('Plain text fallback');
     });
 });

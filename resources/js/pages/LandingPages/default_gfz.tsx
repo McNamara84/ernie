@@ -276,6 +276,7 @@ export default function DefaultGfzTemplate() {
                 isPreview={isPreview}
                 isDark={isDark}
                 mainAriaLabel="Dataset details"
+                defaultLogo={{ src: '/images/gfz-resource-header-2026.webp', alt: 'GFZ Data Services' }}
                 customLogoUrl={customLogoUrl}
                 hero={
                     <ResourceHero

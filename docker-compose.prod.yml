@@ -29,8 +29,8 @@ services:
       - OAI_IDENTIFIER_PREFIX=${OAI_IDENTIFIER_PREFIX:-oai:ernie.rz-vm499.gfz.de}
       - APP_ENV=production
       - APP_DEBUG=false
-      # Public pages are released independently; false returns a local HTTP 404.
-      - PUBLIC_HOME_ENABLED=${PUBLIC_HOME_ENABLED:-true}
+      # Use the GFZ website for / and the public Home link by default.
+      - PUBLIC_HOME_ENABLED=${PUBLIC_HOME_ENABLED:-false}
       - PUBLIC_FIND_ENABLED=${PUBLIC_FIND_ENABLED:-true}
       - PUBLIC_DATA_CENTRES_ENABLED=${PUBLIC_DATA_CENTRES_ENABLED:-true}
       - PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED=${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}
@@ -197,8 +197,9 @@ services:
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
-    ports:
-      - "${APP_PORT:-8080}:80"
+    environment:
+      - APP_URL=${APP_URL:-https://dataservices.gfz.de}
+      - ERNIE_TRAEFIK_PEER=${ERNIE_TRAEFIK_PEER:-}
     volumes:
       - storage-data:/var/www/html/storage:ro
     networks:
@@ -213,12 +214,14 @@ services:
       # routers below.
       - "traefik.http.routers.ernie-router.rule=Host(`dataservices.gfz.de`) && !PathRegexp(`^/(elmo|elmo-msl)(/|$$)`)"
       - "traefik.http.routers.ernie-router.entrypoints=https"
+      - "traefik.http.routers.ernie-router.observability.accesslogs=false"
       - "traefik.http.routers.ernie-router.service=ernie-service"
       # Retired search URLs, including all subpaths, lead to the corresponding
       # ERNIE search start page. Consume the entire URL to discard old queries.
       # Match the Host router's case, trailing-dot and port normalization.
       - "traefik.http.routers.ernie-doi-search-redirect-router.rule=Host(`dataservices.gfz.de`) && PathRegexp(`^/portal(/|$$)`)"
       - "traefik.http.routers.ernie-doi-search-redirect-router.entrypoints=https"
+      - "traefik.http.routers.ernie-doi-search-redirect-router.observability.accesslogs=false"
       - "traefik.http.routers.ernie-doi-search-redirect-router.service=ernie-service"
       - "traefik.http.routers.ernie-doi-search-redirect-router.middlewares=ernie-doi-search-redirect"
       - "traefik.http.routers.ernie-doi-search-redirect-router.priority=400"
@@ -227,18 +230,20 @@ services:
       - "traefik.http.middlewares.ernie-doi-search-redirect.redirectregex.permanent=true"
       - "traefik.http.routers.ernie-igsn-search-redirect-router.rule=Host(`dataservices.gfz.de`) && PathRegexp(`^/igsn-new(/|$$)`)"
       - "traefik.http.routers.ernie-igsn-search-redirect-router.entrypoints=https"
+      - "traefik.http.routers.ernie-igsn-search-redirect-router.observability.accesslogs=false"
       - "traefik.http.routers.ernie-igsn-search-redirect-router.service=ernie-service"
       - "traefik.http.routers.ernie-igsn-search-redirect-router.middlewares=ernie-igsn-search-redirect"
       - "traefik.http.routers.ernie-igsn-search-redirect-router.priority=400"
       - "traefik.http.middlewares.ernie-igsn-search-redirect.redirectregex.regex=^https://(?i:dataservices[.]gfz[.]de)[.]?(:[0-9]+)?/igsn-new([/?].*)?$$"
       - "traefik.http.middlewares.ernie-igsn-search-redirect.redirectregex.replacement=https://dataservices.gfz.de/igsn-search"
       - "traefik.http.middlewares.ernie-igsn-search-redirect.redirectregex.permanent=true"
-      # ERNIE decides whether / is available via PUBLIC_HOME_ENABLED.
+      # ERNIE uses PUBLIC_HOME_ENABLED to serve or redirect /.
       # Redirect only confirmed first path segments to the retired
       # TYPO3 host. The (/|$) boundary is essential: /igsn must not capture
       # /igsns, and /thesaurus must not capture /thesauri.
       - "traefik.http.routers.dataservices-legacy-router.rule=Host(`dataservices.gfz.de`) && PathRegexp(`^/(4dmb|arbodat|b2find|bfo|caos|contact|dekorp|dekorp-tryout|digis|dome|enmap|extern|generalinclude|geoxlabs|gipp|grace|gracefo|gravis|icdp|icgem|igets|igsn|igsnstats|igsntest|intermagnet|isg|lib|mesi|msl|msl-old|msl-tryout|muell|panmetaworks|panmetaworks-tryout|pik|reassign|restricted|riesgos|SDDB|tereno|tereno-new|thesaurus|web|wsm)(/|$$)`)"
       - "traefik.http.routers.dataservices-legacy-router.entrypoints=https"
+      - "traefik.http.routers.dataservices-legacy-router.observability.accesslogs=false"
       - "traefik.http.routers.dataservices-legacy-router.service=ernie-service"
       - "traefik.http.routers.dataservices-legacy-router.middlewares=dataservices-legacy-redirect"
       - "traefik.http.routers.dataservices-legacy-router.priority=300"
@@ -248,6 +253,7 @@ services:
       # Preserve paths and queries in bookmarks for the former ERNIE portal.
       - "traefik.http.routers.ernie-old-portal-router.rule=Host(`ernie.rz-vm499.gfz.de`) && PathRegexp(`^/portal(/|$$)`)"
       - "traefik.http.routers.ernie-old-portal-router.entrypoints=https"
+      - "traefik.http.routers.ernie-old-portal-router.observability.accesslogs=false"
       - "traefik.http.routers.ernie-old-portal-router.service=ernie-service"
       - "traefik.http.routers.ernie-old-portal-router.middlewares=ernie-old-portal-redirect"
       - "traefik.http.routers.ernie-old-portal-router.priority=300"
@@ -258,6 +264,7 @@ services:
       # query while moving to the canonical Data Services host.
       - "traefik.http.routers.ernie-old-router.rule=Host(`ernie.rz-vm499.gfz.de`)"
       - "traefik.http.routers.ernie-old-router.entrypoints=https"
+      - "traefik.http.routers.ernie-old-router.observability.accesslogs=false"
       - "traefik.http.routers.ernie-old-router.service=ernie-service"
       - "traefik.http.routers.ernie-old-router.middlewares=ernie-old-redirect"
       - "traefik.http.routers.ernie-old-router.priority=200"

@@ -7,7 +7,6 @@ use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
 
 dataset('public page flags', [
-    'homepage' => ['/', 'home_enabled'],
     'find overview' => ['/find', 'find_enabled'],
     'data centres' => ['/data-centres', 'data_centres_enabled'],
     'data centre descriptions' => ['/data-centres/description', 'data_centre_description_enabled'],
@@ -34,7 +33,10 @@ it('serves or disables each public page independently', function (bool $home, bo
         $response = $this->get($path);
 
         if ($enabled) {
-            $response->assertOk()->assertInertia(fn (Assert $page) => $page->component($component));
+            $response->assertOk()->assertInertia(fn (Assert $page) => $page
+                ->component($component)->where('publicHomeEnabled', $home));
+        } elseif ($path === '/') {
+            $response->assertFound()->assertHeader('Location', 'https://gfz-data-services.gfz.de/');
         } else {
             $response->assertNotFound()->assertHeaderMissing('Location');
         }
@@ -44,6 +46,29 @@ it('serves or disables each public page independently', function (bool $home, bo
     ->with(['centres enabled' => true, 'centres disabled' => false])
     ->with(['descriptions enabled' => true, 'descriptions disabled' => false])
     ->with(['guest' => false, 'signed in' => true]);
+
+it('redirects the disabled homepage to the exact GFZ root even with query parameters', function (string $method): void {
+    config(['public_pages.home_enabled' => false]);
+
+    $this->call($method, '/?utm_source=portal&preview=true')
+        ->assertFound()
+        ->assertHeader('Location', 'https://gfz-data-services.gfz.de/')
+        ->assertHeaderMissing('X-Inertia-Location');
+})->with(['GET', 'HEAD']);
+
+it('uses an external Inertia location when navigating to the disabled homepage', function (bool $authenticated): void {
+    config(['public_pages.home_enabled' => false]);
+    if ($authenticated) {
+        $this->actingAs(User::factory()->unverified()->create());
+    }
+
+    $this->get('/doi-search')->assertOk()->assertInertia(fn (Assert $page) => $page->where('publicHomeEnabled', false));
+
+    $this->get('/?utm_source=portal', ['X-Inertia' => 'true', 'X-Inertia-Version' => Inertia::getVersion()])
+        ->assertConflict()
+        ->assertHeader('X-Inertia-Location', 'https://gfz-data-services.gfz.de/')
+        ->assertHeaderMissing('Location');
+})->with(['guest' => false, 'signed in' => true]);
 
 it('returns a local not-found response for Inertia navigation to disabled pages', function (string $path, string $flag): void {
     config(['public_pages.'.$flag => false]);

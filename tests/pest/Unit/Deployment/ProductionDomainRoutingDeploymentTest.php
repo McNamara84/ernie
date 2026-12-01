@@ -279,3 +279,20 @@ it('maps former ERNIE portal bookmarks to the DOI portal before applying the can
     expect(preg_replace('~'.$canonicalRedirectRegex.'~', $canonicalRedirectReplacement, 'https://ernie.rz-vm499.gfz.de/10.5880/example/slug'))
         ->toBe('https://dataservices.gfz.de/10.5880/example/slug');
 });
+
+it('exposes stage and production HTTP only through their canonical Traefik routers', function (string $environment, string $origin): void {
+    $services = Yaml::parseFile(base_path("docker-compose.{$environment}.yml"))['services'];
+    $web = $services['webserver'];
+    expect($web)->not->toHaveKey('ports')
+        ->and($web['networks'])->toContain('traefik')
+        ->and($web['environment'])->toContain('APP_URL='.$origin)
+        ->and($web['environment'])->toContain('ERNIE_TRAEFIK_PEER=${ERNIE_TRAEFIK_PEER:-}');
+    foreach ($web['labels'] as $label) {
+        if (preg_match('/^(traefik\.http\.routers\.[^.]+)\.rule=/', $label, $router)) {
+            expect($web['labels'])->toContain($router[1].'.observability.accesslogs=false');
+        }
+    }
+})->with([
+    ['stage', 'https://ernie.rz-vm182.gfz.de'],
+    ['prod', '${APP_URL:-https://dataservices.gfz.de}'],
+]);

@@ -3,7 +3,9 @@
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 
 uses(RefreshDatabase::class);
 
@@ -73,4 +75,20 @@ test('password cannot be reset with invalid token', function () {
     ]);
 
     $response->assertSessionHasErrors('email');
+});
+
+test('new reset tokens last one hour while existing tokens retain their original expiry and cleanup window', function () {
+    $old = User::factory()->create();
+    $new = User::factory()->create();
+    $oldToken = Password::createToken($old);
+    DB::table('password_reset_tokens')->where('email', $old->email)->update(['expires_at' => null]);
+    $newToken = Password::createToken($new);
+    expect(DB::table('password_reset_tokens')->where('email', $new->email)->value('expires_at'))->not->toBeNull();
+    $this->travel(61)->minutes();
+    Password::getRepository()->deleteExpired();
+    expect(Password::tokenExists($old, $oldToken))->toBeTrue()
+        ->and(Password::tokenExists($new, $newToken))->toBeFalse();
+    $this->travel(72)->hours();
+    Password::getRepository()->deleteExpired();
+    $this->assertDatabaseMissing('password_reset_tokens', ['email' => $old->email]);
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\ApiDocController;
 use Illuminate\Foundation\Vite;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
@@ -72,6 +73,8 @@ describe('HTML response', function () {
                 ->assertSee('/build/assets/swagger-ci-test.js', false)
                 ->assertSee('window.__spec__', false);
         } finally {
+            // The production request installs a process-wide Symfony host list.
+            Request::setTrustedHosts([]);
             File::deleteDirectory($publicPath);
         }
     })->with(['local', 'testing', 'production']);

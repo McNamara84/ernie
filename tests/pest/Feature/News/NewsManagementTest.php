@@ -52,12 +52,19 @@ it('allows both authorized roles to create edit preview activate plan cancel arc
 it('protects every management endpoint against unauthorized roles and inactive accounts', function (UserRole $role, bool $active): void {
     $user = User::factory()->create(['role' => $role, 'is_active' => $active]);
     $id = News::firstOrFail()->id;
-    $this->actingAs($user)->get('/manage-news')->assertForbidden();
-    foreach (['', '/preview', ...array_map(fn (string $action): string => "/{$id}/{$action}", ['activate', 'schedule', 'cancel-schedule', 'archive', 'restore'])] as $path) {
-        $this->postJson('/manage-news'.$path, [])->assertForbidden();
+    $response = $this->actingAs($user)->get('/manage-news');
+    if ($active) {
+        $response->assertForbidden();
+    } else {
+        $response->assertRedirect(route('login'));
+        $this->assertGuest();
     }
-    $this->patchJson("/manage-news/{$id}", [])->assertForbidden();
-    $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.user.can_manage_news', false));
+    $expectedStatus = $active ? 403 : 401;
+    foreach (['', '/preview', ...array_map(fn (string $action): string => "/{$id}/{$action}", ['activate', 'schedule', 'cancel-schedule', 'archive', 'restore'])] as $path) {
+        $this->postJson('/manage-news'.$path, [])->assertStatus($expectedStatus);
+    }
+    $this->patchJson("/manage-news/{$id}", [])->assertStatus($expectedStatus);
+    $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $active ? $page->where('auth.user.can_manage_news', false) : $page->where('auth.user', null));
 })->with([
     'curator' => [UserRole::CURATOR, true], 'beginner' => [UserRole::BEGINNER, true],
     'inactive admin' => [UserRole::ADMIN, false], 'inactive leader' => [UserRole::GROUP_LEADER, false],

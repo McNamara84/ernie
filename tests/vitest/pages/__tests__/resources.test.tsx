@@ -1270,13 +1270,16 @@ describe('ResourcesPage', () => {
             },
             sort: { key: 'id' as const, direction: 'asc' as const },
         };
-        const { rerender } = await render(<ResourcesPage {...listProps} canUpdateDataCiteLandingPageUrls />);
+        const { rerender } = await render(<ResourcesPage {...listProps} />);
+        expect(screen.queryByTestId('resources-datacite-url-update')).not.toBeInTheDocument();
 
+        rerender(<ResourcesPage {...listProps} canUpdateDataCiteLandingPageUrls />);
         await userEvent.click(screen.getByTestId('resources-datacite-url-update'));
         expect(screen.getByTestId('datacite-url-update-modal-mock')).toHaveTextContent('resources');
 
         rerender(<ResourcesPage {...listProps} canUpdateDataCiteLandingPageUrls={false} />);
         expect(screen.queryByTestId('resources-datacite-url-update')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('datacite-url-update-modal-mock')).not.toBeInTheDocument();
     });
 
     it('renders a table with the streamlined dataset overview', async () => {

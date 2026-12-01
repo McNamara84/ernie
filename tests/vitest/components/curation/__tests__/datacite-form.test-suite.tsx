@@ -6258,6 +6258,23 @@ describe('DataCiteForm', () => {
     });
 
     describe('Dates Form Group', () => {
+        const savedResource: Partial<DataCiteFormProps> = {
+            initialResourceId: '42',
+            initialYear: '2019',
+            initialResourceType: '1',
+            initialAccessLevel: 'open',
+            initialTitles: [{ title: 'Historical and projected dataset dates', titleType: 'main-title' }],
+            initialLicenses: ['MIT'],
+            initialAuthors: [{ type: 'person', firstName: 'Jane', lastName: 'Doe', isContact: true, email: 'jane@example.org' }],
+            initialDescriptions: [
+                { type: 'Abstract', description: 'A complete abstract describing historical observations and projected model results.' },
+            ],
+            availableDatacenters,
+            initialDatacenterId: 1,
+        };
+
+        const dateRow = (rowNumber: number) => within(screen.getByRole('group', { name: `Date entry ${rowNumber}` }));
+
         it.each(['draft', 'validate'] as const)(
             'saves the reported historical and projected date rows through %s',
             { timeout: 60000 },
@@ -6270,21 +6287,7 @@ describe('DataCiteForm', () => {
                     { dateType: 'collected', dateMode: 'range', startDate: '1661', endDate: '1860' },
                     { dateType: 'created', dateMode: 'single', startDate: '2017', endDate: '' },
                 ];
-                await renderDataCiteForm({
-                    initialResourceId: '42',
-                    initialYear: '2019',
-                    initialResourceType: '1',
-                    initialAccessLevel: 'open',
-                    initialTitles: [{ title: 'Historical and projected dataset dates', titleType: 'main-title' }],
-                    initialLicenses: ['MIT'],
-                    initialAuthors: [{ type: 'person', firstName: 'Jane', lastName: 'Doe', isContact: true, email: 'jane@example.org' }],
-                    initialDescriptions: [
-                        { type: 'Abstract', description: 'A complete abstract describing historical observations and projected model results.' },
-                    ],
-                    availableDatacenters,
-                    initialDatacenterId: 1,
-                    initialDates: dates,
-                });
+                await renderDataCiteForm({ ...savedResource, initialDates: dates });
                 await ensureDatesOpen(user);
                 await user.click(mode === 'draft' ? screen.getByTestId('save-draft-button') : screen.getByRole('button', { name: /^validate$/i }));
                 const endpoint = mode === 'draft' ? '/editor/resources/draft' : '/editor/resources';
@@ -6333,7 +6336,10 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             await renderDataCiteForm({
                 initialResourceId: '42',
-                initialDates: [{ dateType: 'SUBMITTED', startDate: '2020-01-15T09:30:00+01:00', endDate: '' }],
+                initialDates: [
+                    { dateType: 'Created', startDate: '2019', endDate: '' },
+                    { dateType: 'SUBMITTED', startDate: '2020-01-15T09:30:00+01:00', endDate: '' },
+                ],
                 dateTypes: [
                     ...(isActive ? [{ id: 1, name: 'Submitted', slug: 'Submitted', description: '' }] : []),
                     { id: 2, name: 'Collected', slug: 'Collected', description: '' },
@@ -6342,7 +6348,11 @@ describe('DataCiteForm', () => {
             });
             await ensureDatesOpen(user);
 
+            expect(dateRow(2).getByRole('button', { name: 'Remove date' })).toBeDisabled();
+            await user.click(dateRow(1).getByRole('button', { name: 'Remove date' }));
+            expect(dateRow(1).getByRole('button', { name: 'Remove date' })).toBeDisabled();
             expect(screen.getByRole('textbox', { name: 'Date' })).toBeDisabled();
+            expect(screen.getByRole('textbox', { name: 'Date' })).toHaveValue('2020-01-15');
             expect(screen.getByRole('combobox', { name: 'Date Type' })).toBeDisabled();
             expect(screen.getByRole('combobox', { name: 'Date Type' })).toHaveTextContent('Submitted');
             expect(screen.getByLabelText('Time (optional)')).toHaveValue('09:30:00');
@@ -6384,6 +6394,9 @@ describe('DataCiteForm', () => {
             });
             await ensureDatesOpen(user);
             await user.click(screen.getByRole('button', { name: /^add date$/i }));
+            await user.click(dateRow(2).getByRole('button', { name: 'Remove date' }));
+            expect(screen.getAllByRole('combobox', { name: 'Date Type' })).toHaveLength(1);
+            await user.click(screen.getByRole('button', { name: /^add date$/i }));
             const submittedInput = screen.getAllByRole('textbox', { name: 'Date' })[1];
             const submittedType = screen.getAllByRole('combobox', { name: 'Date Type' })[1];
             expect(submittedType).toHaveTextContent('Submitted');
@@ -6394,7 +6407,8 @@ describe('DataCiteForm', () => {
 
             await waitFor(() => expect(submittedInput).toBeDisabled());
             expect(submittedType).toBeDisabled();
-            expect(screen.getByRole('button', { name: 'Remove date' })).toBeDisabled();
+            expect(dateRow(2).getByRole('button', { name: 'Remove date' })).toBeDisabled();
+            expect(dateRow(1).getByRole('button', { name: 'Remove date' })).toBeEnabled();
             expect(mockedAxios.post.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1].dates).toContainEqual(
                 expect.objectContaining({ dateType: 'submitted', startDate: '2020-02-15' }),
             );
@@ -6418,16 +6432,18 @@ describe('DataCiteForm', () => {
             await waitFor(() => expect(screen.getByTestId('save-draft-button')).toBeEnabled());
             expect(mockedAxios.post).toHaveBeenCalledOnce();
             expect(dateInput).toBeEnabled();
+            expect(dateRow(1).getByRole('button', { name: 'Remove date' })).toBeEnabled();
 
             mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 201 });
             await user.click(screen.getByTestId('save-draft-button'));
             await waitFor(() => expect(dateInput).toBeDisabled());
             expect(dateInput).toHaveValue('2020-01-15');
+            expect(dateRow(1).getByRole('button', { name: 'Remove date' })).toBeDisabled();
 
             expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to save draft', expect.objectContaining({ message: 'Save failed' }));
         });
 
-        it('restores and locks the saved Submitted value if it was edited while a save was in flight', async () => {
+        it.each(['edited', 'removed'])('restores and locks the saved Submitted value if it was %s while a save was in flight', async (change) => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const response = createDeferred<{ data: { resource: { id: number } }; status: number }>();
             const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
@@ -6440,13 +6456,20 @@ describe('DataCiteForm', () => {
             const dateInput = screen.getByRole('textbox', { name: 'Date' });
             await user.click(screen.getByTestId('save-draft-button'));
             await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledOnce());
-            await user.clear(dateInput);
-            await user.type(dateInput, '2021-01-15');
-            expect(dateInput).toHaveValue('2021-01-15');
+            if (change === 'removed') {
+                await user.click(dateRow(1).getByRole('button', { name: 'Remove date' }));
+                expect(screen.getByRole('status', { name: 'No dates added' })).toBeInTheDocument();
+            } else {
+                await user.clear(dateInput);
+                await user.type(dateInput, '2021-01-15');
+                expect(dateInput).toHaveValue('2021-01-15');
+            }
             await act(async () => response.resolve({ data: { resource: { id: 42 } }, status: 201 }));
 
-            await waitFor(() => expect(dateInput).toBeDisabled());
-            expect(dateInput).toHaveValue('2020-01-15');
+            const savedInput = dateRow(1).getByRole('textbox', { name: 'Date' });
+            expect(savedInput).toBeDisabled();
+            expect(savedInput).toHaveValue('2020-01-15');
+            expect(dateRow(1).getByRole('button', { name: 'Remove date' })).toBeDisabled();
         });
 
         it('locks the first Submitted value after autosave succeeds', async () => {
@@ -6471,6 +6494,7 @@ describe('DataCiteForm', () => {
                 vi.useRealTimers();
                 await ensureDatesOpen(userEvent.setup({ pointerEventsCheck: 0 }));
                 expect(screen.getByRole('textbox', { name: 'Date' })).toBeDisabled();
+                expect(dateRow(1).getByRole('button', { name: 'Remove date' })).toBeDisabled();
             } finally {
                 view.unmount();
                 vi.useRealTimers();
@@ -6752,37 +6776,76 @@ describe('DataCiteForm', () => {
             ]);
         });
 
-        it('supports removing date fields', async () => {
-            await render(
-                <DataCiteForm
-                    resourceTypes={resourceTypes}
-                    titleTypes={titleTypes}
-                    dateTypes={dateTypes}
-                    licenses={licenses}
-                    languages={languages}
-                    contributorPersonRoles={contributorPersonRoles}
-                    contributorInstitutionRoles={contributorInstitutionRoles}
-                    authorRoles={authorRoles}
-                    descriptionTypes={descriptionTypes}
-                    googleMapsApiKey="test-api-key"
-                    initialDates={[
-                        { dateType: 'available', startDate: '2024-01-15', endDate: '' },
-                        { dateType: 'submitted', startDate: '2024-02-01', endDate: '' },
-                    ]}
-                />,
-            );
+        it.each([
+            ['Save Draft', '/editor/resources/draft'],
+            ['Validate', '/editor/resources'],
+        ])('saves the remaining period after removing the first date with %s', async (action, endpoint) => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
+            const period = {
+                dateType: 'collected',
+                dateMode: 'range',
+                startDate: '2015-06-01T08:30:00+02:00',
+                endDate: '2017-08-12T13:45:00Z',
+                dateInformation: 'Second survey',
+            } as const;
+            await renderDataCiteForm({
+                ...savedResource,
+                initialDates: [{ dateType: 'collected', startDate: '2001', endDate: '' }, period],
+            });
+            await ensureDatesOpen(user);
+            expect(dateRow(2).queryByText('Start Date', { selector: 'label' })).not.toBeInTheDocument();
+            await user.click(dateRow(1).getByRole('button', { name: 'Remove date' }));
 
-            // Should have 2 date text inputs from initialDates
-            let datePickerComboboxes = getEditorDateInputs();
-            expect(datePickerComboboxes).toHaveLength(2);
+            expect(screen.getAllByRole('group', { name: /^Date entry / })).toHaveLength(1);
+            const remaining = dateRow(1);
+            const start = remaining.getByRole('textbox', { name: 'Start Date' });
+            expect(remaining.getByText('Start Date', { selector: 'label' })).toHaveAttribute('for', start.id);
+            expect(start).toHaveValue('2015-06-01');
+            expect(remaining.getByRole('textbox', { name: 'End Date' })).toHaveValue('2017-08-12');
+            expect(remaining.getByRole('combobox', { name: 'Date Type' })).toHaveTextContent('Collected');
+            fireEvent.change(remaining.getByLabelText('Start Time (optional)'), { target: { value: '09:15:30' } });
+            fireEvent.change(remaining.getByLabelText('End Time (optional)'), { target: { value: '14:10:45' } });
+            await user.click(screen.getByRole('button', { name: action }));
+            const updatedPeriod = { ...period, startDate: '2015-06-01T09:15:30+02:00', endDate: '2017-08-12T14:10:45Z' };
+            await waitFor(() =>
+                expect(axios.post).toHaveBeenCalledWith(endpoint, expect.objectContaining({ dates: [updatedPeriod] }), expect.anything()),
+            );
+        });
 
-            // Remove button should be on the second date entry (first shows "Add")
-            const removeButton = screen.getByRole('button', { name: 'Remove date' });
-            await user.click(removeButton);
+        it('requires a replacement Available date to validate an embargo after removing its only date', async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            await renderDataCiteForm({
+                ...savedResource,
+                initialAccessLevel: 'embargoed',
+                initialDates: [{ dateType: 'Available', startDate: '2099-01-01', endDate: '' }],
+            });
+            await ensureDatesOpen(user);
+            await user.click(dateRow(1).getByRole('button', { name: 'Remove date' }));
+            await user.click(screen.getByRole('button', { name: 'Validate' }));
+            expect(screen.getAllByText('Embargoed access requires exactly one day-precision Available date.').length).toBeGreaterThan(0);
+            expect(axios.post).not.toHaveBeenCalledWith('/editor/resources', expect.anything(), expect.anything());
+            await user.click(screen.getByRole('button', { name: 'Save Draft' }));
+            await waitFor(() =>
+                expect(axios.post).toHaveBeenCalledWith(
+                    '/editor/resources/draft',
+                    expect.objectContaining({ accessLevel: 'embargoed', dates: [] }),
+                    expect.anything(),
+                ),
+            );
+        });
 
-            datePickerComboboxes = getEditorDateInputs();
-            expect(datePickerComboboxes).toHaveLength(1);
+        it('can discard an incomplete period while adding another date is disabled', async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            await renderDataCiteForm({
+                initialDates: [{ dateType: 'Collected', dateMode: 'range', startDate: '2015', endDate: '' }],
+            });
+            await ensureDatesOpen(user);
+            expect(screen.getByRole('button', { name: 'Add Date' })).toBeDisabled();
+            await user.click(dateRow(1).getByRole('button', { name: 'Remove date' }));
+            const emptyState = screen.getByRole('status', { name: 'No dates added' });
+            await user.click(within(emptyState).getByRole('button', { name: 'Add Date' }));
+            expect(dateRow(1).getByRole('textbox', { name: 'Date' })).toHaveValue('');
+            expect(screen.getByRole('button', { name: 'Add Date' })).toBeDisabled();
         });
 
         it('allows a date type to be used more than once', async () => {
@@ -6803,7 +6866,7 @@ describe('DataCiteForm', () => {
             );
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            const addButton = screen.getByRole('button', { name: 'Add date' });
+            const addButton = screen.getByRole('button', { name: 'Add Date' });
             await user.click(addButton);
 
             const dateTypeTriggers = screen.getAllByRole('combobox').filter((el) => el.getAttribute('id')?.includes('dateType'));

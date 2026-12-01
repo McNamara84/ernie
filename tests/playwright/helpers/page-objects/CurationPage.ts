@@ -6,7 +6,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 export type AuthorType = 'Person' | 'Institution';
 
 /**
- * Page Object Model for the Curation page
+ * Page Object Model for the Data Editor
  * 
  * Handles all interactions with the curation form including
  * authors, titles, descriptions, dates, and controlled vocabularies.
@@ -42,26 +42,26 @@ export class CurationPage {
   }
 
   /**
-   * Navigate to the curation page
+   * Navigate to the Data Editor
    */
   async goto() {
-    await this.page.goto('/curation');
+    await this.page.goto('/editor');
   }
 
   /**
-   * Navigate to curation with query parameters
+   * Navigate to the Data Editor with query parameters
    * @param params - URL query parameters
    */
   async gotoWithParams(params: Record<string, string>) {
     const queryString = new URLSearchParams(params).toString();
-    await this.page.goto(`/curation?${queryString}`);
+    await this.page.goto(`/editor?${queryString}`);
   }
 
   /**
-   * Verify that we're on the curation page
+   * Verify that the Data Editor is ready
    */
   async verifyOnCurationPage() {
-    await expect(this.page).toHaveURL(/\/curation/);
+    await expect(this.page).toHaveURL((url) => url.pathname === '/editor');
     // Wait for Inertia.js/React hydration to complete
     await this.page.waitForLoadState('networkidle');
     // Wait for save button as primary indicator (always present)
