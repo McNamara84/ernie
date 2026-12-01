@@ -11,6 +11,10 @@
         ],
         "fixes": [
             {
+                "title": "Restrict Bulk DataCite Landing-Page URL Updates to Admins",
+                "description": "Only Admins can use the bulk update action on Resources and IGSNs. After an Admin loses that role, the next list refresh removes the button and any displayed run details."
+            },
+            {
                 "title": "Rename Curation to Tracking",
                 "description": "The resource overview is now available under Tracking in the main menu at /tracking. Links from the dashboard and user management retain their filters."
             },

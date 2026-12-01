@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
+import { loginAsTestUser } from '../helpers/test-helpers';
 
 const listCases = [
     {
         path: '/resources',
+        heading: 'Resources',
         scope: 'resources',
         scopeLabel: 'Resources',
         buttonTestId: 'resources-datacite-url-update',
@@ -12,6 +13,7 @@ const listCases = [
     },
     {
         path: '/igsns',
+        heading: 'Physical Samples (IGSNs)',
         scope: 'igsns',
         scopeLabel: 'IGSNs',
         buttonTestId: 'igsns-datacite-url-update',
@@ -19,17 +21,17 @@ const listCases = [
     },
 ] as const;
 
-test.describe('DataCite landing-page URL update preview', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.goto('/login', { waitUntil: 'domcontentloaded', timeout: 60_000 });
-        await page.getByLabel('Email address').fill(TEST_USER_EMAIL);
-        await page.getByLabel('Password').fill(TEST_USER_PASSWORD);
-        await page.getByRole('button', { name: 'Log in' }).click();
-        await page.waitForURL(/\/dashboard/, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-    });
+const nonAdminUsers = [
+    { role: 'Group Leader', email: 'groupleader@example.com' },
+    { role: 'Curator', email: 'curator@example.com' },
+    { role: 'Beginner', email: 'beginner@example.com' },
+] as const;
 
+test.describe('DataCite landing-page URL update access', () => {
     for (const listCase of listCases) {
         test(`admin can review the before/after comparison on ${listCase.path}`, async ({ page }) => {
+            await loginAsTestUser(page);
+
             const beforeUrl = `https://previous-ernie.example/${listCase.identifier}/landing`;
             const targetUrl = `https://new-ernie.example/${listCase.identifier}/landing`;
 
@@ -75,6 +77,19 @@ test.describe('DataCite landing-page URL update preview', () => {
             await expect(page.getByText(targetUrl, { exact: true })).toBeVisible();
             await expect(page.getByText(/External landing pages are always excluded/)).toBeVisible();
             await expect(page.getByTestId('datacite-url-update-confirm')).toBeEnabled();
+        });
+    }
+
+    for (const { role, email } of nonAdminUsers) {
+        test(`${role} can open both lists without the bulk URL update action`, async ({ page }) => {
+            await loginAsTestUser(page, email);
+
+            for (const listCase of listCases) {
+                await page.goto(listCase.path, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+                await expect(page.getByRole('heading', { name: listCase.heading, exact: true })).toBeVisible();
+                await expect(page.getByTestId(listCase.buttonTestId)).toHaveCount(0);
+                await expect(page.getByTestId('datacite-url-update-modal')).toHaveCount(0);
+            }
         });
     }
 });
