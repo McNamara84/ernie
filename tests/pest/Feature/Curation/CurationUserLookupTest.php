@@ -55,7 +55,7 @@ it('preserves beginner access to the overview export checklist and history', fun
     app(CurationService::class)->start($resource, $beginner);
     $this->actingAs($beginner);
 
-    $this->get('/curation')->assertOk()->assertInertia(fn (Assert $page) => $page->component('curation')->where('resources.total', 1));
+    $this->get('/tracking')->assertOk()->assertInertia(fn (Assert $page) => $page->component('curation')->where('resources.total', 1));
     $this->get('/curation/export')->assertOk();
     $this->getJson('/resources/'.$resource->id.'/curation')->assertOk()->assertJsonPath('can_write', false)->assertJsonCount(13, 'items');
     $this->getJson('/resources/'.$resource->id.'/curation/events')->assertOk();

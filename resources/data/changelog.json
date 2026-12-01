@@ -11,6 +11,10 @@
         ],
         "fixes": [
             {
+                "title": "Rename Curation to Tracking",
+                "description": "The resource overview is now available under Tracking in the main menu at /tracking. Links from the dashboard and user management retain their filters."
+            },
+            {
                 "title": "Restore the Public Home Link and Homepage Redirect",
                 "description": "Visiting dataservices.gfz.de or selecting Home in the public menu now opens the GFZ Data Services website by default in production. Sites that enable the ERNIE homepage use it for both entry points."
             },
