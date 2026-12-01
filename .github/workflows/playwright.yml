@@ -140,8 +140,22 @@ jobs:
         EOF
         # GCMD vocabulary tests are skipped in CI (run locally with real data)
         # See: docs/PLAYWRIGHT_GCMD_FIXTURES.md
+    - name: Install Playwright system dependencies
+      env:
+        PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
+      run: |
+        for attempt in 1 2 3; do
+          if npx playwright install-deps "$PLAYWRIGHT_BROWSER"; then
+            exit 0
+          fi
+          if [[ "$attempt" != 3 ]]; then
+            echo "::warning::Playwright system dependency installation failed (attempt $attempt/3). Retrying in 10 seconds."
+            sleep 10
+          fi
+        done
+        exit 1
     - name: Install Playwright Browsers
-      run: npx playwright install --with-deps ${{ matrix.browser }}
+      run: npx playwright install ${{ matrix.browser }}
     - name: Review funding award URIs in Pest Browser
       if: matrix.browser == 'chromium' && matrix.shard == 1
       run: php -d memory_limit=2G ./vendor/bin/pest tests/pest/Browser/FundingAwardUriAssistanceTest.php --no-coverage
