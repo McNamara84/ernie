@@ -38,16 +38,21 @@ export function evaluate(report, image, exceptions, now = new Date(), mysqlCiDef
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-    const [raw, image, output, dbPath, ciOption] = process.argv.slice(2);
+    const [raw, image, output, dbPath, policyOption] = process.argv.slice(2);
     const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
     const db = json(dbPath);
     const age = Date.now() - Date.parse(db.UpdatedAt);
     if (!Number.isFinite(age) || age < -3600000 || age > 48 * 3600000) throw new Error('Vulnerability database missing or stale.');
-    const mysqlCiDeferral = ciOption === '--defer-known-mysql' ? json(new URL('./mysql-ci-deferral.json', import.meta.url)) : null;
-    const result = evaluate(json(raw), image, json(new URL('./image-exceptions.json', import.meta.url)), new Date(), mysqlCiDeferral);
-    writeFileSync(output, JSON.stringify({ ...result, database: db }, null, 2));
+    const releaseTag = policyOption === '--defer-mysql-v1.2.1' ? 'v1.2.1' : null;
+    const deferralFile = releaseTag ? './mysql-v1.2.1-deferral.json' : './mysql-ci-deferral.json';
+    const mysqlDeferral = releaseTag || policyOption === '--defer-known-mysql' ? json(new URL(deferralFile, import.meta.url)) : null;
+    const result = evaluate(json(raw), image, json(new URL('./image-exceptions.json', import.meta.url)), new Date(), mysqlDeferral);
+    const assessment = { ...result, database: db };
+    if (releaseTag && result.deferredInCI) assessment.releaseDeferral = releaseTag;
+    writeFileSync(output, JSON.stringify(assessment, null, 2));
     if (result.deferredInCI) {
-        console.log(`CI deferred ${result.deferredInCI} known findings in ${image}. ${mysqlCiDeferral.reason}`);
+        const scope = releaseTag ? `Release ${releaseTag}` : 'CI';
+        console.log(`${scope} deferred ${result.deferredInCI} known findings in ${image}. ${mysqlDeferral.reason}`);
     }
     for (const item of result.findings.filter(isBlocking)) console.error([image, item.advisory, item.package, item.version, item.severity, item.fix || 'no fix'].join(' '));
     if (result.blocking) process.exitCode = 1;
