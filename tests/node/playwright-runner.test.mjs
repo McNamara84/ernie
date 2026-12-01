@@ -8,12 +8,16 @@ import test from 'node:test';
 
 import { runPlaywrightDevstack as runDevstack } from '../../scripts/run-playwright-devstack.mjs';
 
-function runPlaywrightDevstack(args, options) {
-    if (options.rootDirectory) return runDevstack(args, options);
+function runPlaywrightDevstack(args, { execute: onExecute, backendOutput = 'true\n', ...options }) {
+    const execute = (command, args, spawnOptions) => {
+        onExecute(command, args, spawnOptions);
+        if (spawnOptions?.stdio?.[1] === 'pipe') return backendOutput;
+    };
+    if (options.rootDirectory) return runDevstack(args, { ...options, execute });
     const temporaryRoot = resolve(tmpdir());
     const directory = mkdtempSync(join(temporaryRoot, 'ernie-browser-routing-'));
     try {
-        return runDevstack(args, { ...options, rootDirectory: directory });
+        return runDevstack(args, { ...options, execute, rootDirectory: directory });
     } finally {
         assert.ok(resolve(directory).startsWith(`${temporaryRoot}${sep}`));
         rmSync(directory, { recursive: true });
@@ -31,11 +35,43 @@ test('browser validation verifies synchronous log mail and fake DataCite before 
     assert.ok(calls[4][1].includes('memory_limit=2G'));
     assert.ok(calls[4][1].at(-1).includes('FakeDataCiteRegistrationService'));
     assert.ok(calls[4][1].at(-1).includes('DataPublicationTeamRecipientService'));
+    assert.ok(calls[4][1].at(-1).includes('public_pages.home_enabled'));
     assert.ok(calls[5][1].includes('scripts/wait-for-playwright-backend.mjs'));
     assert.ok(calls[6][1].includes('--project=chromium'));
     assert.ok(!calls[7][1].includes('docker-compose.playwright-test.yml'));
     assert.deepEqual(calls[7][1].slice(-5), ['up', '-d', '--wait', 'app', 'webserver']);
     assert.deepEqual(calls[8][1].slice(-3), ['nginx', '-s', 'reload']);
+});
+
+test('Playwright receives the effective backend Home switch when it is absent from the host', (t) => {
+    const host = { ...process.env, PLAYWRIGHT_BASE_URL: 'https://ernie.example.test' };
+    delete host.PUBLIC_HOME_ENABLED;
+    t.mock.property(process, 'env', host);
+
+    for (const value of ['false', 'true']) {
+        const calls = [];
+        runPlaywrightDevstack(['--project=chromium'], {
+            backendOutput: value + '\n',
+            execute: (command, args, options) => calls.push({ command, args, options }),
+        });
+        const browser = calls.find(({ args }) => args.includes('--project=chromium'));
+        assert.equal(browser.options?.env?.PUBLIC_HOME_ENABLED, value);
+        assert.equal(browser.options.env.PLAYWRIGHT_BASE_URL, host.PLAYWRIGHT_BASE_URL);
+        assert.equal(process.env.PUBLIC_HOME_ENABLED, undefined);
+    }
+});
+
+test('an unreadable backend Home switch stops the browser run and restores the stack', () => {
+    const calls = [];
+    assert.throws(
+        () => runPlaywrightDevstack([], {
+            backendOutput: '',
+            execute: (_command, args) => calls.push(args),
+        }),
+        /PUBLIC_HOME_ENABLED/u,
+    );
+    assert.ok(calls.every((args) => !args.includes('test')));
+    assert.deepEqual(calls.at(-2).slice(-5), ['up', '-d', '--wait', 'app', 'webserver']);
 });
 
 test('failed browser execution and failed setup both restore the development backend', () => {
@@ -203,7 +239,7 @@ test('an existing routing file is preserved and prevents concurrent backend chan
     mkdirSync(join(directory, 'storage/framework/testing'), { recursive: true });
     writeFileSync(routingPath, 'existing owner');
     try {
-        assert.throws(() => runDevstack([], { rootDirectory: directory, execute: (...call) => calls.push(call) }), /already exists/u);
+        assert.throws(() => runPlaywrightDevstack([], { rootDirectory: directory, execute: (...call) => calls.push(call) }), /already exists/u);
         assert.equal(readFileSync(routingPath, 'utf8'), 'existing owner');
         assert.equal(calls.length, 2);
         assert.ok(calls.every(([, args]) => !args.includes('up')));
@@ -219,7 +255,7 @@ test('failed service restoration keeps its mounted routing file available for re
     try {
         assert.throws(
             () =>
-                runDevstack([], {
+                runPlaywrightDevstack([], {
                     rootDirectory: directory,
                     execute(command, args) {
                         if (command === 'docker' && args.includes('up') && !args.includes('docker-compose.playwright-test.yml'))
