@@ -134,7 +134,7 @@ describe('ThesaurusSettingsController', function () {
         $this->actingAs($admin)
             ->getJson("/thesauri/update-status/{$jobId}")
             ->assertOk()
-            ->assertJsonFragment(['status' => 'running']);
+            ->assertJsonFragment(['status' => 'running'])->assertJsonMissingPath('conceptCount');
     });
 
     test('polling returns 404 for unknown job', function () {
@@ -145,6 +145,27 @@ describe('ThesaurusSettingsController', function () {
             ->getJson("/thesauri/update-status/{$unknownJobId}")
             ->assertNotFound();
     });
+
+    test('returns the published thesaurus metadata when a cached job completes', function () {
+        Storage::fake();
+        $setting = ThesaurusSetting::where('type', 'platforms')->firstOrFail();
+        Storage::put($setting->getFilePath(), json_encode(['data' => [['id' => 'a'], ['id' => 'b']], 'lastUpdated' => '2026-11-29']));
+        $jobId = (string) Str::uuid();
+        Cache::put("thesaurus_update:{$jobId}", ['status' => 'completed', 'thesaurusType' => 'platforms', 'progress' => 'Done']);
+        $this->actingAs(User::factory()->admin()->create())->getJson("/thesauri/update-status/{$jobId}")
+            ->assertOk()->assertJson(['exists' => true, 'conceptCount' => 2, 'lastUpdated' => '2026-11-29', 'version' => null, 'sourceSha' => null]);
+    });
+
+    test('returns the local vocabulary state after saving a thesaurus version', function (string $version, bool $retained) {
+        Storage::fake();
+        $setting = ThesaurusSetting::updateOrCreate(['type' => ThesaurusSetting::TYPE_ANALYTICAL_METHODS], ['display_name' => 'Analytical Methods', 'version' => '1-4']);
+        Storage::put($setting->getFilePath(), json_encode(['data' => [['id' => 'a']], 'lastUpdated' => '2026-11-29']));
+        $this->actingAs(User::factory()->admin()->create())->patchJson('/thesauri/analytical_methods/version', ['version' => $version])
+            ->assertOk()->assertJson([
+                'version' => $version, 'exists' => $retained, 'conceptCount' => $retained ? 1 : 0,
+                'lastUpdated' => $retained ? '2026-11-29' : null, 'sourceSha' => null,
+            ]);
+    })->with([['1-4', true], ['1-5', false]]);
 
     test('updateVersion rejects unauthorised users via route middleware (Issue: PR #679 review)', function () {
         // Regression guard: the /thesauri/{type}/version endpoint is gated by

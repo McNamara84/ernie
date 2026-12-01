@@ -354,6 +354,11 @@ describe('ThesaurusCard', () => {
                         status: 'completed',
                         thesaurusType: 'msl_laboratories',
                         progress: 'MSL laboratories updated',
+                        exists: true,
+                        conceptCount: 117,
+                        version: '1.2',
+                        sourceSha: 'new-source-sha',
+                        lastUpdated: null,
                     }),
                 );
 
@@ -371,6 +376,10 @@ describe('ThesaurusCard', () => {
             await waitFor(() => {
                 expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.msl.laboratories() });
             });
+            expect(screen.getByText('117 laboratories')).toBeInTheDocument();
+            expect(screen.getByText('v1.2')).toBeInTheDocument();
+            expect(screen.getByTitle('new-source-sha')).toBeInTheDocument();
+            expect(screen.getByText('Never')).toBeInTheDocument();
         });
 
         it('should show loading state when checking for updates', async () => {
@@ -624,6 +633,41 @@ describe('ThesaurusCard', () => {
             expect(screen.getByPlaceholderText('e.g. 1-4')).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /^save$/i })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument();
+        });
+
+        it.each(['Enter', 'Save'])('updates the displayed version with %s and leaves the settings draft alone', async (action) => {
+            const user = userEvent.setup();
+            const onSubmit = vi.fn();
+            global.fetch = vi.fn().mockResolvedValue({
+                ok: true,
+                json: async () => ({ version: '1-5', exists: false, conceptCount: 0, lastUpdated: null, sourceSha: null }),
+            });
+            render(
+                <form
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        onSubmit();
+                    }}
+                >
+                    <ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />
+                </form>,
+            );
+            await user.click(screen.getByRole('button', { name: 'Change Version' }));
+            const input = screen.getByRole('textbox');
+            await user.clear(input);
+            await user.type(input, '1-5');
+            if (action === 'Enter') await user.keyboard('{Enter}');
+            else await user.click(screen.getByRole('button', { name: 'Save' }));
+
+            expect(await screen.findByText('v1-5')).toBeInTheDocument();
+            expect(screen.getByText('Not yet downloaded')).toBeInTheDocument();
+            await user.click(screen.getByRole('button', { name: 'Change Version' }));
+            expect(screen.getByRole('textbox')).toHaveValue('1-5');
+            await user.click(screen.getByRole('button', { name: 'Cancel' }));
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+            expect(global.fetch).toHaveBeenCalledWith('/thesauri/analytical_methods/version', expect.objectContaining({ method: 'PATCH' }));
+            expect(onSubmit).not.toHaveBeenCalled();
+            expect(mockRouterReload).not.toHaveBeenCalled();
         });
 
         it('should hide version editor when Cancel is clicked', async () => {

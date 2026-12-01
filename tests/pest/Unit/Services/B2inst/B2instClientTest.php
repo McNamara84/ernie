@@ -33,6 +33,35 @@ it('accepts only the production alias group', function (): void {
     expect($client->records()['total'])->toBe(2);
 });
 
+it('follows the production EUDAT next link and rechecks the configured first page', function (): void {
+    config(['b2inst.host' => 'https://b2inst.pid.gwdg.de', 'b2inst.page_size' => 100]);
+    $initial = 'https://b2inst.pid.gwdg.de/api/records?page=1&size=100&sort=newest&allversions=false';
+    $next = 'https://b2inst.eudat.eu/api/records?allversions=False&page=2&size=100&sort=newest';
+    $hits = array_map(fn (int $id): array => ['id' => "record-{$id}"], range(1, 100));
+    Http::fake([
+        $initial => Http::response(Fixture::page($hits, 101, $next)),
+        $next => Http::response(Fixture::page([['id' => 'record-101']], 101)),
+    ]);
+
+    $result = app(B2instClient::class)->records();
+
+    expect(array_column($result['records'], 'id'))->toHaveCount(101)->toContain('record-101')
+        ->and(Http::recorded()->map(fn (array $pair): string => $pair[0]->url())->all())->toBe([$initial, $next, $initial]);
+});
+
+it('keeps EUDAT pagination within the production registry', function (string $host, string $nextHost): void {
+    config(['b2inst.host' => 'https://'.$host]);
+    $next = 'https://'.$nextHost.'/api/records?allversions=False&page=2&size=1&sort=newest';
+    Http::fakeSequence()->push(Fixture::page([Fixture::record()], 2, $next));
+    expect(fn () => app(B2instClient::class)->records())->toThrow(RuntimeException::class, 'Unsafe or scope-changing');
+    Http::assertSentCount(1);
+})->with([
+    ['b2inst-test.gwdg.de', 'b2inst.eudat.eu'],
+    ['b2inst.example.test', 'b2inst.eudat.eu'],
+    ['b2inst.eudat.eu', 'b2inst-test.gwdg.de'],
+    ['b2inst.pid.gwdg.de', 'another.eudat.eu'],
+]);
+
 it('rejects unsafe or changed pagination scope before another request', function (string $next): void {
     Http::fakeSequence()->push(Fixture::page([Fixture::record()], 2, $next));
     expect(fn () => app(B2instClient::class)->records())->toThrow(RuntimeException::class);

@@ -25,6 +25,7 @@ test.describe('Combined PIDINST refresh', () => {
                                   status: outcome,
                                   pidType: 'pid4inst',
                                   progress: 'Update completed successfully',
+                                  exists: true,
                                   itemCount: 11,
                                   lastUpdated: '2026-11-17T10:00:00Z',
                               }

@@ -8,7 +8,7 @@ return [
     |
     | The base URL for the b2inst (EUDAT) instrument registry API.
     | Only publicly available instruments are fetched (no authentication required).
-    | Production: https://b2inst.pid.gwdg.de (alias: b2inst.gwdg.de)
+    | Production: https://b2inst.pid.gwdg.de (aliases: b2inst.gwdg.de, b2inst.eudat.eu)
     | Test: https://b2inst-test.gwdg.de
     |
     */

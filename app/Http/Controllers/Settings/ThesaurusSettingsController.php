@@ -37,21 +37,13 @@ class ThesaurusSettingsController extends Controller
     public function index(): JsonResponse
     {
         $thesauri = ThesaurusSetting::all()->map(function (ThesaurusSetting $thesaurus) {
-            $localStatus = $this->statusService->getLocalStatus($thesaurus);
-
             return [
                 'type' => $thesaurus->type,
                 'displayName' => $thesaurus->display_name,
                 'isActive' => $thesaurus->is_active,
                 'isElmoActive' => $thesaurus->is_elmo_active,
                 'isElmoMslActive' => $thesaurus->is_elmo_msl_active,
-                'version' => $thesaurus->type === ThesaurusSetting::TYPE_MSL_LABORATORIES
-                    ? ($localStatus['version'] ?? $thesaurus->version)
-                    : $thesaurus->version,
-                'exists' => $localStatus['exists'],
-                'conceptCount' => $localStatus['conceptCount'],
-                'lastUpdated' => $localStatus['lastUpdated'],
-                'sourceSha' => $localStatus['sourceSha'] ?? null,
+                ...$this->statusService->getSettingsStatus($thesaurus),
             ];
         });
 
@@ -189,6 +181,11 @@ class ThesaurusSettingsController extends Controller
             ], 404);
         }
 
+        if ($status['status'] === 'completed') {
+            $thesaurus = ThesaurusSetting::where('type', $status['thesaurusType'])->firstOrFail();
+            $status += $this->statusService->getSettingsStatus($thesaurus);
+        }
+
         return response()->json($status);
     }
 
@@ -231,7 +228,7 @@ class ThesaurusSettingsController extends Controller
 
         return response()->json([
             'type' => $type,
-            'version' => $thesaurus->version,
+            ...$this->statusService->getSettingsStatus($thesaurus),
             'message' => 'Version updated successfully. Please trigger a vocabulary update to fetch the new version.',
         ]);
     }

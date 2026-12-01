@@ -49,6 +49,67 @@ test.describe('Editor Settings accordion', () => {
         await expect(page.getByRole('heading', { name: 'Editor Settings', exact: true })).toBeVisible();
     });
 
+    for (const vocabulary of [
+        {
+            section: 'persistent-identifiers',
+            row: 'pid-setting-row-ror',
+            base: 'pid-settings',
+            type: 'ror',
+            countField: 'itemCount',
+            label: 'organizations',
+        },
+        { section: 'thesauri', row: 'thesaurus-row-platforms', base: 'thesauri', type: 'platforms', countField: 'conceptCount', label: 'concepts' },
+    ]) {
+        test(`updates ${vocabulary.type} in place and keeps the settings draft`, async ({ page }) => {
+            const { section, row, base, type, countField, label } = vocabulary;
+            const requests: string[] = [];
+            page.on('request', (request) => {
+                const path = new URL(request.url()).pathname;
+                if (path === '/settings' || path.startsWith(`/${base}/`) || request.isNavigationRequest()) {
+                    requests.push(`${request.method()} ${path}`);
+                }
+            });
+            await page.route(`**/${base}/${type}/check`, (route) =>
+                route.fulfill({ json: { updateAvailable: true, localCount: 9, remoteCount: 15 } }),
+            );
+            await page.route(`**/${base}/${type}/update`, (route) => route.fulfill({ json: { jobId: 'vocabulary-job' } }));
+            await page.route(`**/${base}/update-status/vocabulary-job`, (route) =>
+                route.fulfill({ json: { status: 'completed', progress: 'Update completed', exists: true, [countField]: 12, lastUpdated: null } }),
+            );
+            // Observe an explicit form submission without changing the shared dev database.
+            await page.route(
+                (url) => url.pathname === '/settings',
+                (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 204 }) : route.continue()),
+            );
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await trigger(page, section).click();
+            const entry = page.getByTestId(row);
+            const toggle = entry.getByRole('checkbox').first();
+            const original = await toggle.isChecked();
+            await toggle.click();
+            const save = page.getByRole('button', { name: 'Save changes' });
+            await expect(save).toBeEnabled();
+
+            await entry.getByRole('button', { name: 'Check for Updates' }).click();
+            const update = entry.getByRole('button', { name: 'Update Now' });
+            await update.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+            const before = await page.evaluate(() => window.scrollY);
+            await page.clock.install();
+            await update.click();
+            await expect(entry.getByText(`12 ${label}`, { exact: true })).toBeVisible();
+            await page.clock.fastForward(2000);
+
+            expect(requests).toEqual([`POST /${base}/${type}/check`, `POST /${base}/${type}/update`, `GET /${base}/update-status/vocabulary-job`]);
+            expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(1);
+            await expect(trigger(page, section)).toHaveAttribute('aria-expanded', 'true');
+            await expect(toggle).toBeChecked({ checked: !original });
+            await expect(save).toBeEnabled();
+            const submitted = page.waitForRequest((request) => new URL(request.url()).pathname === '/settings' && request.method() === 'POST');
+            await save.click();
+            await submitted;
+        });
+    }
+
     test('animates a panel to its content height and respects reduced motion', async ({ page }) => {
         const button = trigger(page, 'resource-types');
         const panel = card(page, 'resource-types').locator('[data-slot="accordion-content"]');
