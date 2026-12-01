@@ -164,14 +164,13 @@ exact validated manifests.
 Save and redeploy the stack, then re-enable automatic polling if changing the
 Git reference did not already enable it.
 
-The public homepage, Find overview and both data-centre pages are enabled by
-default on Stage.
-Set `PUBLIC_HOME_ENABLED`, `PUBLIC_FIND_ENABLED`, `PUBLIC_DATA_CENTRES_ENABLED`, or
-`PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` individually to `false` in the Portainer
-stack environment to disable that page with a local HTTP 404, then redeploy.
-Production also defaults all four to `true`; existing explicit overrides must be reviewed. See [public page routing and feature
-switches](production-container-deployment.md#public-page-routing-and-feature-switches)
-for the route mapping and release procedure.
+Stage enables the ERNIE homepage, Find overview and both data-centre pages by
+default. To preview the production homepage behavior, set `PUBLIC_HOME_ENABLED=false`
+in the Portainer stack environment and redeploy. Direct visits to `/` then return
+HTTP 302 to `https://gfz-data-services.gfz.de/`, and **Home** in the public menu
+opens that site directly. Set the switch to `true` and redeploy to preview the
+ERNIE homepage again. The three Find and data-centre switches each return HTTP
+404 for their own page when disabled. [Public page routing and feature switches](production-container-deployment.md#public-page-routing-and-feature-switches)
 
 The portal basemap uses the keyless OpenFreeMap public instance by default. No account, API key, or additional Stage variable is required. To use a compatible self-hosted instance instead, configure its style URL in the Stage stack environment:
 

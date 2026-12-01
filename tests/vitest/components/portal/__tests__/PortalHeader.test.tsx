@@ -3,9 +3,12 @@ import '@testing-library/jest-dom/vitest';
 import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, within } from '@tests/vitest/utils/render';
 import React from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const pageProps = vi.hoisted(() => ({ publicHomeEnabled: true }));
 
 vi.mock('@inertiajs/react', () => ({
+    usePage: () => ({ props: pageProps }),
     Link: ({ href, children, ...props }: { href: string; children?: React.ReactNode } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
         <a href={href} data-testid="inertia-link" {...props}>
             {children}
@@ -29,6 +32,10 @@ vi.mock('@/components/ui/button', () => ({
 import { PortalHeader } from '@/components/portal/PortalHeader';
 
 describe('PortalHeader', () => {
+    beforeEach(() => {
+        pageProps.publicHomeEnabled = true;
+    });
+
     it.each([
         ['home', 'Home'],
         ['find', 'Overview'],
@@ -206,11 +213,13 @@ describe('PortalHeader', () => {
             expect(homeLink).not.toHaveAttribute('aria-current');
         });
 
-        it('links to the GFZ Data Services website in both menus', async () => {
+        it('links directly to the GFZ website in both menus when the local homepage is disabled', async () => {
+            pageProps.publicHomeEnabled = false;
             const user = userEvent.setup();
             render(<PortalHeader />);
             await user.click(screen.getByRole('button', { name: 'Open menu' }));
             for (const [label, path] of [
+                ['Home', '/'],
                 ['Publish Data', '/publish-data/publication-instructions'],
                 ['Samples (IGSN)', '/samples/introduction'],
                 ['Support', '/about-us'],
@@ -222,6 +231,8 @@ describe('PortalHeader', () => {
                 for (const link of links) {
                     expect(link).toHaveAttribute('href', `https://gfz-data-services.gfz.de${path}`);
                     expect(link).not.toHaveAttribute('data-testid', 'inertia-link');
+                    expect(link).not.toHaveAttribute('target');
+                    expect(link).not.toHaveAttribute('aria-current');
                 }
             }
         });

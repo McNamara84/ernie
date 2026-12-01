@@ -13,6 +13,7 @@ import catalogue from '../../../../resources/data/data-centres.json';
 
 const navigation = vi.hoisted(() => ({ callback: undefined as (() => void) | undefined, unsubscribe: vi.fn() }));
 vi.mock('@inertiajs/react', () => ({
+    usePage: () => ({ props: { publicHomeEnabled: true } }),
     Head: ({ children, title }: { children?: ReactNode; title: string }) => (
         <>
             <title>{title}</title>

@@ -1,8 +1,31 @@
 import { expect, test } from '@playwright/test';
 
 import { openHomepage } from '../helpers/homepage';
+import { navigateWithTlsRetry } from '../helpers/navigation';
 
 test.describe('GFZ Data Services homepage', () => {
+    for (const width of [390, 1440]) {
+        test(`opens the configured Home destination from DOI search at ${width}px`, async ({ page }) => {
+            const externalUrl = 'https://gfz-data-services.gfz.de/';
+            const localHome = process.env.PUBLIC_HOME_ENABLED !== 'false';
+            const root = await page.request.get('/?utm_source=portal', { maxRedirects: 0 });
+            expect(root.status()).toBe(localHome ? 200 : 302);
+            if (!localHome) expect(root.headers().location).toBe(externalUrl);
+
+            await page.setViewportSize({ width, height: 900 });
+            await navigateWithTlsRetry(page, '/doi-search', { waitUntil: 'domcontentloaded' });
+            const menu = page.getByRole('navigation', { name: 'Portal navigation' });
+            if (width < 768) await menu.getByRole('button', { name: 'Open menu' }).click();
+            const home = menu.getByRole('link', { name: 'Home', exact: true });
+            const destination = localHome ? '/' : externalUrl;
+            await expect(home).toHaveAttribute('href', destination);
+            await page.route(externalUrl, (route) => route.fulfill({ contentType: 'text/html', body: '<title>GFZ Data Services</title>' }));
+            await home.click();
+            await expect(page).toHaveURL(destination);
+            if (localHome) await expect(page.getByRole('heading', { name: 'Welcome to GFZ Data Services' })).toBeVisible();
+        });
+    }
+
     for (const width of [320, 390, 639, 640, 663, 664, 768, 1013, 1014, 1440, 1920]) {
         test(`keeps all 25 topics and public content usable at ${width}px`, async ({ page }, testInfo) => {
             await page.setViewportSize({ width, height: 900 });
