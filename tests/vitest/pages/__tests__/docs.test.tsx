@@ -1153,6 +1153,7 @@ describe('Docs page', () => {
         await openDatasetsTab(user);
 
         expect(screen.getByText('Send Review Links (Curator and above)')).toBeInTheDocument();
+        expect(screen.getByText('Resource in review')).toBeInTheDocument();
         expect(
             screen.getByText((_, element) => {
                 const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';

@@ -4004,6 +4004,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <>
                                 <h4>Send Review Links (Curator and above)</h4>
                                 <p>
+                                    To share a link yourself, open <strong>Set up landing page</strong> and switch on{' '}
+                                    <strong>Resource in review</strong> beside the saved preview URL. Complete and save the required metadata first. A
+                                    DOI is optional. The switch saves the status immediately without sending email. Copy the link and send it when
+                                    ready. Turning the switch off restores the status determined by the resource’s current workflow rules.
+                                </p>
+                                <p>
                                     Open the <strong>Actions</strong> menu and choose <strong>Send review link</strong> to invite contributors to
                                     review resources before publication. This is the normal invitation workflow and does not tell recipients that a
                                     previous link has changed. The action is available only when every selected resource has the{' '}

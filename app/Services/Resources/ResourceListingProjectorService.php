@@ -119,11 +119,10 @@ final class ResourceListingProjectorService
     /** @return Builder<Resource> */
     private function query(): Builder
     {
-        // Earlier projection backfills run before the tombstone migration. Check
-        // each query because migrations can add the column within this process.
-        $tombstoneColumn = Schema::hasColumn('landing_pages', 'is_tombstone')
-            ? 'is_tombstone'
-            : DB::raw('0 as is_tombstone');
+        // Earlier projection backfills can run before these columns exist.
+        $pageColumns = Schema::getColumnListing('landing_pages');
+        $tombstoneColumn = in_array('is_tombstone', $pageColumns, true) ? 'is_tombstone' : DB::raw('0 as is_tombstone');
+        $reviewColumn = in_array('manual_review', $pageColumns, true) ? 'manual_review' : DB::raw('0 as manual_review');
 
         return Resource::query()->with([
             ...(app(CurationService::class)->available() ? ['curationState', 'checklistItems', 'curators', 'registrationEvidence', 'reviewDispatches', 'igsnMetadata', 'contributors.contributorTypes'] : []),
@@ -131,7 +130,7 @@ final class ResourceListingProjectorService
             'createdBy:id,name',
             'updatedBy:id,name',
             'landingPage' => fn ($query) => $query
-                ->select(['id', 'resource_id', 'is_published', 'published_at', $tombstoneColumn]),
+                ->select(['id', 'resource_id', 'is_published', 'published_at', 'preview_token', $tombstoneColumn, $reviewColumn]),
             'titles' => fn ($query) => $query
                 ->select(['id', 'resource_id', 'value', 'title_type_id'])
                 ->with('titleType:id,slug')

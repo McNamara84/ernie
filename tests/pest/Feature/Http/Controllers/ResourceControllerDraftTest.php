@@ -425,6 +425,22 @@ describe('Draft save (Issue #548)', function () {
         EditorDraftSaveIntent::LANDING_PAGE_PREVIEW,
     ]);
 
+    it('clears manual review only when explicitly saving as draft', function (EditorDraftSaveIntent $intent) {
+        $resource = Resource::factory()->create(['doi' => null, 'created_by_user_id' => $this->user->id]);
+        $page = LandingPage::factory()->for($resource)->draft()->create(['manual_review' => true]);
+
+        $response = $this->actingAs($this->user)->postJson('/editor/resources/draft', [
+            'intent' => $intent->value,
+            'resourceId' => $resource->id,
+            'titles' => [['title' => 'Review metadata', 'titleType' => 'main-title']],
+        ])->assertOk();
+
+        expect($page->fresh()->manual_review)->toBe($intent !== EditorDraftSaveIntent::SAVE_DRAFT);
+        if ($intent === EditorDraftSaveIntent::SAVE_DRAFT) {
+            $response->assertJsonPath('resource.publicStatus', 'draft');
+        }
+    })->with(EditorDraftSaveIntent::cases());
+
     it('rejects an explicit draft transition for a published resource', function () {
         $resource = Resource::factory()->create(['created_by_user_id' => $this->user->id]);
         LandingPage::factory()->for($resource)->published()->withDoi((string) $resource->doi)->create();

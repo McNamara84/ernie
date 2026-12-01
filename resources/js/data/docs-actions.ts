@@ -135,7 +135,8 @@ export const DOCS_ACTIONS: DocsAction[] = [
         onClick: 'Opens landing-page setup and checks DOI registration with DataCite before offering tombstone activation.',
         afterConfirmation:
             'Saving normal setup stores landing-page settings in ERNIE. Curators and higher roles can expand Tombstone page at the bottom to activate a tombstone for a verified registered DOI, or confirm restoration. Active tombstones open expanded.',
-        localEffect: 'Updates the landing-page configuration for the selected resource.',
+        localEffect:
+            'Saves the landing-page configuration for the selected resource. Curator, Group Leader and Admin can switch Resource in review beside a saved preview link when all required metadata is complete. The status saves immediately without sending email. A DOI is optional.',
         externalEffect:
             'Opening setup may read the existing DOI from DataCite to verify registration. Normal setup does not register a DOI. Tombstone activation automatically sets the existing DataCite DOI to Registered and updates its URL; restoration returns its previous state and URL.',
         publicEffect:

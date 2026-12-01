@@ -932,6 +932,7 @@ erDiagram
         bigint external_domain_id FK "nullable"
         varchar external_path "2048, nullable"
         boolean is_published
+        boolean manual_review "default false"
         varchar preview_token UK
         timestamp published_at
         boolean is_tombstone "default false, indexed"
