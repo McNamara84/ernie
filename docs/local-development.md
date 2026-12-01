@@ -1071,7 +1071,7 @@ Restarting the scheduler also performs this refresh before `schedule:work` start
 
 ## Public Page Feature Switches
 
-Each of the four new public pages can be enabled independently in `.env.docker`:
+Each of the four public pages has an independent switch in `.env.docker`.
 
 | Environment variable | Route |
 | --- | --- |
@@ -1080,12 +1080,13 @@ Each of the four new public pages can be enabled independently in `.env.docker`:
 | `PUBLIC_DATA_CENTRES_ENABLED` | `/data-centres` |
 | `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` | `/data-centres/description` |
 
-All environments default to `true`. Use the literal `true` to serve the ERNIE
-page or `false` to return a local HTTP 404. Disabled pages no longer redirect
-to the old portal. Run `npm run docker:dev:backend:d` after
-changing `.env.docker` to recreate the app container with the new values. The
-switches apply equally to direct visits and Inertia navigation, including
-signed-in users. They do not disable the search portals or other public pages.
+Local development and Stage default all four switches to `true`. Set
+`PUBLIC_HOME_ENABLED=false` to preview the production default. Direct visits to
+`/` then return HTTP 302 to `https://gfz-data-services.gfz.de/`, and **Home** in
+the public menu links directly there. With `true`, both open the ERNIE homepage.
+The Find and data-centre switches return HTTP 404 for their own page when disabled.
+Run `npm run docker:dev:backend:d` after changing `.env.docker` to recreate the app
+container. The switches apply to guests and signed-in users.
 
 For route configuration and Portainer instructions, see [public page routing
 and feature switches](production-container-deployment.md#public-page-routing-and-feature-switches).

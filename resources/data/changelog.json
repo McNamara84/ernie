@@ -11,6 +11,10 @@
         ],
         "fixes": [
             {
+                "title": "Restore the Public Home Link and Homepage Redirect",
+                "description": "Visiting dataservices.gfz.de or selecting Home in the public menu now opens the GFZ Data Services website by default in production. Sites that enable the ERNIE homepage use it for both entry points."
+            },
+            {
                 "title": "Restore PIDINST Registry Updates",
                 "description": "PIDINST updates now follow B2INST pagination links on its EUDAT production host so the instrument list can be refreshed from B2INST and DataCite."
             },

@@ -20,15 +20,17 @@ const verifyBrowserBackend = [
     '    || !(app(App\\Services\\DataCiteRegistrationService::class) instanceof App\\Services\\FakeDataCiteRegistrationService)) {',
     '    fwrite(STDERR, "Browser backend requires synchronous log mail, a team recipient, fake DataCite, a local legacy-cache fallback, a native view cache, and disabled Inertia DevTools.\\n"); exit(1);',
     '}',
+    "echo config()->boolean('public_pages.home_enabled') ? 'true' : 'false';",
 ].join('\n');
 
-function run(command, args) {
-    const result = spawnSync(command, args, { stdio: 'inherit' });
+function run(command, args, options) {
+    const result = spawnSync(command, args, { stdio: 'inherit', ...options });
     if (result.error || result.signal || result.status !== 0) {
         const error = result.error ?? new Error(`${command} exited with ${result.signal ?? result.status ?? 1}.`);
         error.exitCode = result.status ?? 1;
         throw error;
     }
+    return result.stdout;
 }
 
 // Nginx resolves the FPM upstream at configuration load. Recreating the app
@@ -62,10 +64,9 @@ export function runPlaywrightDevstack(
         rootDirectory = process.cwd(),
     } = {},
 ) {
-    const test = () =>
-        execute(process.execPath, ['./node_modules/@playwright/test/cli.js', 'test', '--config=playwright.devstack.config.ts', ...args]);
+    const testArgs = ['./node_modules/@playwright/test/cli.js', 'test', '--config=playwright.devstack.config.ts', ...args];
     if (args.includes('--list') || args.includes('--help')) {
-        timings.measure('Discovery', test);
+        timings.measure('Discovery', () => execute(process.execPath, testArgs));
         return;
     }
     if (!['vite', 'build'].includes(assets)) {
@@ -93,8 +94,9 @@ export function runPlaywrightDevstack(
             execute('docker', [...compose, '-f', 'docker-compose.playwright-test.yml', 'up', '-d', '--wait', 'app', 'webserver']),
         );
         timings.measure('Refresh browser routing', () => reloadWebserver(execute));
-        timings.measure('Verify browser backend', () =>
-            execute('docker', [
+        // Compose applies .env.docker to the app, while Playwright runs on the host.
+        const publicHomeEnabled = timings.measure('Verify browser backend', () => {
+            const value = execute('docker', [
                 ...compose,
                 'exec',
                 '-T',
@@ -105,8 +107,12 @@ export function runPlaywrightDevstack(
                 'memory_limit=2G',
                 '-r',
                 verifyBrowserBackend,
-            ]),
-        );
+            ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+            if (value !== 'true' && value !== 'false') {
+                throw new Error('Expected true or false for PUBLIC_HOME_ENABLED from the browser backend.');
+            }
+            return value;
+        });
         if (assets === 'build') {
             if (backend !== 'native') {
                 timings.measure('Browser asset workspace', () =>
@@ -129,7 +135,9 @@ export function runPlaywrightDevstack(
         timings.measure('Browser HTTP readiness', () =>
             execute(process.execPath, ['scripts/wait-for-playwright-backend.mjs', process.env.PLAYWRIGHT_BASE_URL ?? 'https://ernie.localhost:3333']),
         );
-        timings.measure('Playwright', test);
+        timings.measure('Playwright', () => execute(process.execPath, testArgs, {
+            env: { ...process.env, PUBLIC_HOME_ENABLED: publicHomeEnabled },
+        }));
     } finally {
         try {
             if (originalHot !== undefined) writeFileSync(hotPath, originalHot);

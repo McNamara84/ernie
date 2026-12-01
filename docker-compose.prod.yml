@@ -29,8 +29,8 @@ services:
       - OAI_IDENTIFIER_PREFIX=${OAI_IDENTIFIER_PREFIX:-oai:ernie.rz-vm499.gfz.de}
       - APP_ENV=production
       - APP_DEBUG=false
-      # Public pages are released independently; false returns a local HTTP 404.
-      - PUBLIC_HOME_ENABLED=${PUBLIC_HOME_ENABLED:-true}
+      # Use the GFZ website for / and the public Home link by default.
+      - PUBLIC_HOME_ENABLED=${PUBLIC_HOME_ENABLED:-false}
       - PUBLIC_FIND_ENABLED=${PUBLIC_FIND_ENABLED:-true}
       - PUBLIC_DATA_CENTRES_ENABLED=${PUBLIC_DATA_CENTRES_ENABLED:-true}
       - PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED=${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}
@@ -237,7 +237,7 @@ services:
       - "traefik.http.middlewares.ernie-igsn-search-redirect.redirectregex.regex=^https://(?i:dataservices[.]gfz[.]de)[.]?(:[0-9]+)?/igsn-new([/?].*)?$$"
       - "traefik.http.middlewares.ernie-igsn-search-redirect.redirectregex.replacement=https://dataservices.gfz.de/igsn-search"
       - "traefik.http.middlewares.ernie-igsn-search-redirect.redirectregex.permanent=true"
-      # ERNIE decides whether / is available via PUBLIC_HOME_ENABLED.
+      # ERNIE uses PUBLIC_HOME_ENABLED to serve or redirect /.
       # Redirect only confirmed first path segments to the retired
       # TYPO3 host. The (/|$) boundary is essential: /igsn must not capture
       # /igsns, and /thesaurus must not capture /thesauri.

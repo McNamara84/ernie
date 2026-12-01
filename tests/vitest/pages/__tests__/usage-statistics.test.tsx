@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import UsageStatistics from '@/pages/usage-statistics';
 
-const usePage = vi.hoisted(() => vi.fn());
+const usePage = vi.hoisted(() => vi.fn().mockReturnValue({ props: { publicHomeEnabled: true } }));
 vi.mock('@inertiajs/react', async () => {
     const { createInertiaMock } = await import('@tests/vitest/test-helpers/inertia-mocks');
     return createInertiaMock({ usePageFn: usePage });
@@ -29,7 +29,7 @@ describe('counting method navigation', () => {
         ['a guest', null],
         ['a signed-in reader', { id: 1 }],
     ])('offers both portals and public site navigation to %s on direct entry', (_reader, user) => {
-        usePage.mockReturnValue({ props: { auth: { user } } });
+        usePage.mockReturnValue({ props: { auth: { user }, publicHomeEnabled: true } });
         render(<UsageStatistics usageStatus={{ startedAt: null }} privacyUrl={privacyUrl} returnTarget={null} />);
 
         const navigation = within(screen.getByRole('navigation', { name: 'Usage navigation' }));

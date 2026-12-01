@@ -13,12 +13,15 @@ use App\Services\Usage\CounterReadService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 final class StaticPageController extends Controller
 {
-    public function home(HomepageNewsService $news): Response
+    public function home(HomepageNewsService $news): Response|SymfonyResponse
     {
-        abort_unless(config('public_pages.home_enabled'), 404);
+        if (! config()->boolean('public_pages.home_enabled')) {
+            return Inertia::location('https://'.config()->string('services.gfz_data_services.host').'/');
+        }
 
         return Inertia::render('home', [
             'news' => $news->publicData(),

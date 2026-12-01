@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { ChevronDown, Home, Menu, X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 
@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { gfzDataServicesUrls } from '@/data/gfz-data-services';
 import { cn } from '@/lib/utils';
 import { legalNotice } from '@/routes';
+import type { SharedData } from '@/types';
 import type { PortalKind } from '@/types/portal';
 
 export type PublicContentPage = 'home' | 'find' | 'data-centres' | 'data-centres-description' | 'schemas' | 'usage-statistics';
@@ -21,7 +22,6 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-    { label: 'Home', href: '/', external: false, icon: <Home className="h-4 w-4" /> },
     { label: 'Publish Data', href: gfzDataServicesUrls.publicationInstructions, external: true },
     { label: 'Samples (IGSN)', href: gfzDataServicesUrls.igsnService, external: true },
     { label: 'Support', href: gfzDataServicesUrls.aboutUs, external: true },
@@ -94,6 +94,7 @@ function MobileNavLink({ item, onClick }: { item: NavItem; onClick: () => void }
 }
 
 export function PortalHeader({ portalKind = 'doi' }: { portalKind?: PortalKind | PublicContentPage }) {
+    const { publicHomeEnabled } = usePage<SharedData>().props;
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [menuContainer, setMenuContainer] = useState<HTMLElement | null>(null);
     const mobileMenuId = useId();
@@ -101,7 +102,13 @@ export function PortalHeader({ portalKind = 'doi' }: { portalKind?: PortalKind |
     const isHome = portalKind === 'home';
     const isContentPage = portalKind !== 'doi' && portalKind !== 'igsn';
     const Wordmark = isContentPage && !isHome ? 'p' : 'h1';
-    const homeItem = { ...NAV_ITEMS[0], active: isHome };
+    const homeItem: NavItem = {
+        label: 'Home',
+        href: publicHomeEnabled ? '/' : `${gfzDataServicesUrls.home}/`,
+        external: !publicHomeEnabled,
+        active: publicHomeEnabled && isHome,
+        icon: <Home className="h-4 w-4" />,
+    };
     const findItems = FIND_ITEMS.map((item) => ({
         ...item,
         active: portalKind === item.kind || (item.kind === 'data-centres' && portalKind === 'data-centres-description'),
@@ -180,7 +187,7 @@ export function PortalHeader({ portalKind = 'doi' }: { portalKind?: PortalKind |
                                 </DropdownMenuContent>
                             </DropdownMenu>
                         </li>
-                        {NAV_ITEMS.slice(1).map((item) => (
+                        {NAV_ITEMS.map((item) => (
                             <li key={item.label}>
                                 <NavLink item={item} />
                             </li>
@@ -225,7 +232,7 @@ export function PortalHeader({ portalKind = 'doi' }: { portalKind?: PortalKind |
                                     ))}
                                 </ul>
                             </li>
-                            {NAV_ITEMS.slice(1).map((item) => (
+                            {NAV_ITEMS.map((item) => (
                                 <li key={item.label}>
                                     <MobileNavLink item={item} onClick={() => setMobileMenuOpen(false)} />
                                 </li>

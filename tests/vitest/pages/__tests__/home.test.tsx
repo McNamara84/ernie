@@ -10,6 +10,7 @@ import Home from '@/pages/home';
 
 const router = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('@inertiajs/react', () => ({
+    usePage: () => ({ props: { publicHomeEnabled: true } }),
     router,
     Head: ({ children }: { children?: ReactNode }) => <>{children}</>,
     Link: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />,
