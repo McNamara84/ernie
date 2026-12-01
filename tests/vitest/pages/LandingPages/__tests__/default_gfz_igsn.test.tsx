@@ -405,15 +405,15 @@ describe('DefaultGfzIgsnTemplate', () => {
     });
 
     describe('Simplified Content (No Files section)', () => {
-        it('renders Abstract section when descriptions are provided', () => {
+        it.each([false, true])('shows the enabled Abstract section without a language label (isPreview=%s)', (isPreview) => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: {
                         ...mockResource,
-                        descriptions: [{ id: 1, value: 'Sample abstract text', description_type: 'Abstract' }],
+                        descriptions: [{ id: 1, value: 'Beschreibung der Probe', description_type: 'Abstract', language: 'de' }],
                     },
                     landingPage: mockLandingPage,
-                    isPreview: false,
+                    isPreview,
                     sectionOrder: allIgsnSectionsVisible,
                 },
             } as unknown as ReturnType<typeof usePage>);
@@ -421,7 +421,9 @@ describe('DefaultGfzIgsnTemplate', () => {
             render(<DefaultGfzIgsnTemplate />);
 
             // A custom template can restore Abstract from the hidden zone.
-            expect(screen.getByText('Sample abstract text')).toBeInTheDocument();
+            const article = within(screen.getByRole('region', { name: 'Abstract' })).getByRole('article');
+            expect(article.textContent).toBe('Beschreibung der Probe');
+            expect(article).toHaveAttribute('lang', 'de');
         });
 
         it('does not render Files section', () => {
