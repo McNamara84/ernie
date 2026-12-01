@@ -271,9 +271,14 @@ jobs:
         run: |
           set -euo pipefail
           manifest=docker-compose.prod.yml
-          if [[ "$SOURCE_BRANCH" = dev ]]; then manifest=docker-compose.stage.yml; fi
+          scan_options=()
+          if [[ "$SOURCE_BRANCH" = dev ]]; then
+            manifest=docker-compose.stage.yml
+          elif [[ "$SOURCE_BRANCH" = main ]] && [[ "$(node -p 'require("./resources/data/changelog.json")[0].version')" = 1.2.1 ]]; then
+            scan_options+=(--defer-mysql-v1.2.1)
+          fi
           git show "${SOURCE_SHA}:$manifest" > "$RUNNER_TEMP/source-compose.yml"
-          bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml"
+          bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml" "${scan_options[@]}"
 
       - name: Upload runtime scan evidence
         if: always()

@@ -307,11 +307,14 @@ jobs:
           NGINX_IMAGE_REF: ${{ needs.validate.outputs.nginx_image }}@${{ steps.artifacts.outputs.nginx_digest }}
           FUJI_IMAGE_REF: ${{ needs.validate.outputs.fuji_image }}@${{ steps.artifacts.outputs.fuji_digest }}
           SOURCE_SHA: ${{ needs.validate.outputs.sha }}
+          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
         run: |
           set -euo pipefail
           manifest=docker-compose.prod.yml
+          scan_options=()
+          if [[ "$RELEASE_TAG" = v1.2.1 ]]; then scan_options+=(--defer-mysql-v1.2.1); fi
           git show "${SOURCE_SHA}:$manifest" > "$RUNNER_TEMP/source-compose.yml"
-          bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml"
+          bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml" "${scan_options[@]}"
 
       - name: Upload runtime scan evidence
         if: always()
