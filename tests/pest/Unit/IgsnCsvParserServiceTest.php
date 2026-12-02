@@ -56,6 +56,31 @@ describe('CSV Header Parsing', function () {
         expect($result['errors'])->toHaveCount(1)
             ->and($result['errors'][0]['message'])->toContain('name');
     });
+
+    it('uses the sample name as title when an older CSV omits the title column', function () {
+        $result = $this->parser->parse("\xEF\xBB\xBF\"IGSN\"| Name |material\r\nOLD.TEST|Water sample|Liquid>aqueous\r\n");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['headers'])->toBe(['igsn', 'name', 'material'])
+            ->and($result['rows'][0]['title'])->toBe('Water sample')
+            ->and($result['rows'][0]['_row_number'])->toBe(2);
+    });
+
+    it('uses an explicit title and rejects a blank cell in the title column', function () {
+        $csv = "igsn|TITLE|name\nEXPLICIT.TEST|Full title|Sample name\nBLANK.TEST||Another name";
+        $result = $this->parser->parse($csv);
+
+        expect($result['rows'])->toHaveCount(1)
+            ->and($result['rows'][0]['title'])->toBe('Full title')
+            ->and($result['errors'])->toBe([['row' => 3, 'message' => 'Missing required field: title']]);
+    });
+
+    it('reports the missing identifier column on the header row', function () {
+        $result = $this->parser->parse("name|material\nSample name|Soil");
+
+        expect($result['rows'])->toBeEmpty()
+            ->and($result['errors'])->toBe([['row' => 1, 'message' => 'Missing required columns: igsn']]);
+    });
 });
 
 describe('CSV Data Parsing', function () {
@@ -114,6 +139,32 @@ CSV;
 });
 
 describe('IGSN Controlled Vocabularies', function () {
+    it('normalizes known ODM2 material identifiers', function (string $uri, string $material) {
+        $result = $this->parser->parse("igsn|name|material\nODM2.TEST|Sample|{$uri}");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['material'])->toBe($material);
+    })->with([
+        ['http://vocabulary.odm2.org/medium/soil/', 'Soil'],
+        ['https://vocabulary.odm2.org/medium/soil/', 'Soil'],
+        ['http://vocabulary.odm2.org/medium/vegetation/', 'Biology'],
+        ['https://vocabulary.odm2.org/medium/vegetation/', 'Biology'],
+    ]);
+
+    it('reports an unknown ODM2 material on the affected row', function () {
+        $uri = 'http://vocabulary.odm2.org/medium/unmapped/';
+        $result = $this->parser->parse("igsn|name|material\nODM2.TEST|Sample|{$uri}");
+
+        expect($result['errors'])->toBe([['row' => 2, 'message' => "Unsupported IGSN material: {$uri}"]]);
+    });
+
+    it('keeps the approved project labels available before the WFO sync', function () {
+        $result = $this->parser->parse("igsn|name|material|classification\nBIOLOGY.TEST|Sample|Biology|leaf; BETULA I; Betula II; berry; N/A");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['classification'])->toBe(['leaf', 'Betula I', 'Betula II', 'Berry']);
+    });
+
     it('canonicalizes material aliases and material-specific classifications', function () {
         $csv = <<<'CSV'
 igsn|title|name|material|classification

@@ -58,7 +58,7 @@ it('loads all versioned material-specific classification values', function (): v
 
     expect($vocabulary->values(IgsnClassificationType::ROCK))->toHaveCount(100)
         ->and($vocabulary->values(IgsnClassificationType::MINERAL))->toHaveCount(4172)
-        ->and($vocabulary->values(IgsnClassificationType::BIOLOGY))->toHaveCount(39)
+        ->and($vocabulary->values(IgsnClassificationType::BIOLOGY))->toHaveCount(42)
         ->and($vocabulary->contains(IgsnClassificationType::ROCK, 'Igneous>Volcanic'))->toBeTrue()
         ->and($vocabulary->contains(IgsnClassificationType::ROCK, 'Igneous>Felsic'))->toBeTrue()
         ->and($vocabulary->contains(IgsnClassificationType::ROCK, 'rock:bedrock igneous'))->toBeTrue()
@@ -171,6 +171,9 @@ it('keeps the versioned classification catalogs structurally valid', function ()
             if (in_array($entry['value'], $legacyBiologyWithoutExactBto, true)) {
                 expect($entry['value_uri'])->toBeNull()
                     ->and($entry['legacy'] ?? null)->toBeTrue();
+            } elseif (in_array($entry['value'], ['Betula I', 'Betula II', 'Berry'], true)) {
+                expect($entry['value_uri'])->toBeNull()
+                    ->and($entry['project_label'] ?? null)->toBeTrue();
             } else {
                 expect($entry['value_uri'])->toStartWith('http://purl.obolibrary.org/obo/BTO_');
             }

@@ -31,6 +31,7 @@ use App\Services\Entities\AffiliationService;
 use App\Services\Entities\PersonService;
 use App\Services\GeoLocations\GeoLocationWriterService;
 use App\Services\Igsn\IgsnVocabularyNormalizerService;
+use App\Services\Igsn\WfoTaxonLookupService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -76,10 +77,11 @@ class IgsnStorageService
         return DB::transaction(function () use ($parsedRows, $filename, $userId, $operationId, $activities, $actor): array {
             $created = 0;
             $errors = [];
+            $taxa = new WfoTaxonLookupService;
 
             foreach ($parsedRows as $row) {
                 try {
-                    $resource = DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId));
+                    $resource = DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId, $taxa));
                     $activities->record($actor, 'igsn.imported', 'imported from CSV', $activities->subject($resource), operationId: $operationId);
                     $created++;
                 } catch (\Exception $e) {
@@ -112,9 +114,9 @@ class IgsnStorageService
      * @param  string  $filename  Original CSV filename
      * @param  int|null  $userId  User ID
      */
-    private function createIgsnResource(array $data, string $filename, ?int $userId): Resource
+    private function createIgsnResource(array $data, string $filename, ?int $userId, WfoTaxonLookupService $taxa): Resource
     {
-        $data = $this->vocabularyNormalizer->normalizeImportData($data);
+        $data = $this->vocabularyNormalizer->normalizeImportData($data, $taxa);
 
         // Create the base Resource
         $resource = Resource::create([
@@ -662,21 +664,18 @@ class IgsnStorageService
      */
     private function createIgsnRelations(Resource $resource, array $data): void
     {
-        // Classifications
-        $classifications = $data['classification'] ?? [];
         $classificationType = $this->vocabularyNormalizer->classificationType(
             is_string($data['material'] ?? null) ? $data['material'] : null,
         );
-        if (is_array($classifications)) {
-            foreach ($classifications as $index => $value) {
-                if (! empty($value)) {
-                    IgsnClassification::create([
-                        'resource_id' => $resource->id,
-                        'value' => $value,
-                        'classification_type' => $classificationType,
-                        'position' => $index,
-                    ]);
-                }
+        foreach ($data['_normalized_classifications'] as $index => $entry) {
+            if (! empty($entry['value'])) {
+                IgsnClassification::create([
+                    'resource_id' => $resource->id,
+                    'value' => $entry['value'],
+                    'classification_type' => $classificationType,
+                    'position' => $index,
+                    'taxon_reference' => $entry['taxon_reference'],
+                ]);
             }
         }
 

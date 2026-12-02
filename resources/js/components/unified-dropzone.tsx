@@ -40,6 +40,7 @@ type CsvUploadResult = {
     created?: number;
     filename?: string;
     errors?: LegacyUploadError[] | UploadError[];
+    warnings?: { row: number; field: string; message: string }[];
     error?: UploadError;
     message?: string;
 };
@@ -424,6 +425,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
     // Render success state
     if (uploadState === 'success' && successResult) {
         const normalizedErrors = successResult.uploadKind === 'csv' ? normalizeErrors(successResult.errors) : [];
+        const warnings = successResult.uploadKind === 'csv' ? (successResult.warnings ?? []) : [];
 
         return (
             <div data-testid="dropzone-success-state" className="flex w-full flex-col items-center gap-4">
@@ -449,6 +451,22 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
                         )}
                     </AlertDescription>
                 </Alert>
+
+                {warnings.length > 0 && (
+                    <Alert data-testid="igsn-taxon-warnings" className="max-w-2xl text-left">
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertTitle>Plant names to review</AlertTitle>
+                        <AlertDescription>
+                            <ul className="max-h-60 space-y-1 overflow-y-auto">
+                                {warnings.map(({ row, message }) => (
+                                    <li key={`${row}-${message}`}>
+                                        <strong>Row {row}:</strong> {message}
+                                    </li>
+                                ))}
+                            </ul>
+                        </AlertDescription>
+                    </Alert>
+                )}
 
                 {normalizedErrors.length > 0 && (
                     <Alert variant="destructive">

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Services\Igsn\IgsnDescriptionNormalizerService;
 use App\Services\Igsn\IgsnVocabularyNormalizerService;
+use App\Services\Igsn\WfoTaxonLookupService;
 use App\Support\FunderIdentifierTypeDetector;
 use Illuminate\Support\Str;
 
@@ -109,6 +110,7 @@ class IgsnCsvParserService
         $rows = [];
         $warnings = [];
         $errors = [];
+        $taxa = new WfoTaxonLookupService;
 
         // Parse data rows (skip header)
         for ($i = 1; $i < count($lines); $i++) {
@@ -118,7 +120,7 @@ class IgsnCsvParserService
             }
 
             $rowNumber = $i + 1; // 1-indexed for user display
-            $rowResult = $this->parseRow($line, $headers, $rowNumber);
+            $rowResult = $this->parseRow($line, $headers, $rowNumber, $taxa);
 
             if (count($rowResult['errors']) > 0) {
                 $errors = array_merge($errors, $rowResult['errors']);
@@ -144,7 +146,7 @@ class IgsnCsvParserService
      * @param  list<string>  $headers
      * @return array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>}
      */
-    private function parseRow(string $line, array $headers, int $rowNumber): array
+    private function parseRow(string $line, array $headers, int $rowNumber, WfoTaxonLookupService $taxa): array
     {
         // PHP 8.4+ requires escape parameter to avoid deprecation
         $values = str_getcsv($line, self::DELIMITER, '"', '');
@@ -167,6 +169,8 @@ class IgsnCsvParserService
                 $data[$header] = $data[$header] ?? $value;
             }
         }
+
+        $data['title'] ??= $data['name'] ?? '';
 
         // Validate required fields
         foreach (self::REQUIRED_FIELDS as $field) {
@@ -197,13 +201,23 @@ class IgsnCsvParserService
         $parsedData = $this->parseMultiValueFields($data);
 
         try {
-            $parsedData = $this->vocabularyNormalizer->normalizeImportData($parsedData);
+            $parsedData = $this->vocabularyNormalizer->normalizeImportData($parsedData, $taxa);
         } catch (\InvalidArgumentException $exception) {
             return [
                 'data' => [],
                 'warnings' => $warnings,
                 'errors' => [['row' => $rowNumber, 'message' => $exception->getMessage()]],
             ];
+        }
+
+        foreach ($parsedData['_normalized_classifications'] as $entry) {
+            if (($entry['taxon_reference']['status'] ?? null) === 'ambiguous') {
+                $warnings[] = [
+                    'row' => $rowNumber,
+                    'field' => 'classification',
+                    'message' => "Plant name '{$entry['value']}' matches multiple WFO taxa. Review the taxon identification.",
+                ];
+            }
         }
 
         // Parse structured data
@@ -560,12 +574,18 @@ class IgsnCsvParserService
      */
     private function parseHeaders(string $headerLine): array
     {
+        if (str_starts_with($headerLine, "\xEF\xBB\xBF")) {
+            $headerLine = substr($headerLine, 3);
+        }
+
         // PHP 8.4+ requires escape parameter to avoid deprecation
         $headers = str_getcsv($headerLine, self::DELIMITER, '"', '');
 
         $result = [];
-        foreach ($headers as $h) {
-            $result[] = is_string($h) ? trim($h) : '';
+        foreach ($headers as $value) {
+            $header = trim($value ?? '');
+            $normalized = strtolower($header);
+            $result[] = in_array($normalized, self::REQUIRED_FIELDS, true) ? $normalized : $header;
         }
 
         return $result;
@@ -579,16 +599,7 @@ class IgsnCsvParserService
      */
     private function getMissingRequiredHeaders(array $headers): array
     {
-        $normalizedHeaders = array_map('strtolower', $headers);
-
-        $missing = [];
-        foreach (self::REQUIRED_FIELDS as $field) {
-            if (! in_array(strtolower($field), $normalizedHeaders, true)) {
-                $missing[] = $field;
-            }
-        }
-
-        return $missing;
+        return array_values(array_diff(['igsn', 'name'], $headers));
     }
 
     /**
