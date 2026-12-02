@@ -279,11 +279,38 @@ describe('UnifiedDropzone', () => {
 
             expect(screen.getByText('IGSN import complete')).toBeInTheDocument();
             expect(screen.getByTestId('dropzone-success-alert').textContent).toMatch(/test\.csv imported 3 IGSN resource/i);
+            expect(screen.queryByTestId('igsn-taxon-warnings')).not.toBeInTheDocument();
             expect(screen.getByRole('button', { name: /view igsns/i })).toBeInTheDocument();
             expect(mockVisit).not.toHaveBeenCalled();
 
             await userEvent.click(screen.getByRole('button', { name: /view igsns/i }));
             expect(mockVisit).toHaveBeenCalledWith('/igsns');
+        });
+
+        it('shows plant names to review alongside the successful import count', async () => {
+            const message = 'Plant name matches multiple WFO taxa.';
+            vi.stubGlobal(
+                'fetch',
+                vi.fn().mockResolvedValue(
+                    new Response(
+                        JSON.stringify({
+                            success: true,
+                            created: 3,
+                            filename: 'plants.csv',
+                            warnings: [{ row: 4, field: 'classification', message }],
+                        }),
+                        { status: 200 },
+                    ),
+                ),
+            );
+
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('plants.csv', 'text/csv'));
+
+            expect(await screen.findByTestId('igsn-taxon-warnings')).toHaveTextContent(`Row 4: ${message}`);
+            expect(screen.getByTestId('dropzone-success-alert')).toHaveTextContent('imported 3 IGSN resource(s)');
+            await userEvent.click(screen.getByRole('button', { name: /upload another/i }));
+            expect(screen.queryByTestId('igsn-taxon-warnings')).not.toBeInTheDocument();
         });
 
         it('shows error state when CSV upload fails', async () => {

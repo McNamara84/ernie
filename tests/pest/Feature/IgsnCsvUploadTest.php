@@ -7,6 +7,7 @@ use App\Models\IgsnClassification;
 use App\Models\IgsnGeologicalAge;
 use App\Models\IgsnGeologicalUnit;
 use App\Models\IgsnMetadata;
+use App\Models\LandingPage;
 use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceDate;
@@ -14,6 +15,8 @@ use App\Models\TitleType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\WfoPlantListFixture;
 
 uses(RefreshDatabase::class);
 
@@ -47,6 +50,111 @@ function getDiveChildrenCsvPath(): string
 }
 
 describe('IGSN CSV Upload Controller', function () {
+    it('imports a biological child from a legacy CSV and prepares its registration preview', function () {
+        config(['datacite.test_mode' => true, 'datacite.test.username' => null, 'datacite.test.password' => null]);
+        WfoPlantListFixture::fakeRelease();
+        $this->artisan('igsn:sync-plant-list')->assertSuccessful();
+
+        $csv = "\xEF\xBB\xBF".<<<'CSV'
+igsn|name|parent_igsn|material|classification|collector
+TEST.1629.CHILD|Synthetic child|TEST.1629.PARENT|Biology|Picea glauca; LEAF; Picea sp.|Fixture, Jo
+CSV;
+        $file = UploadedFile::fake()->createWithContent('plant-sample.csv', $csv);
+        $this->actingAs($this->user)->post('/dashboard/upload-igsn-csv', ['file' => $file])
+            ->assertOk()->assertJson(['success' => true, 'created' => 1, 'errors' => [], 'warnings' => []]);
+
+        $resource = Resource::where('doi', 'TEST.1629.CHILD')->sole();
+        expect($resource->titles()->sole()->value)->toBe('Synthetic child')
+            ->and($resource->igsnMetadata->material)->toBe('Biology')
+            ->and($resource->relatedIdentifiers()->sole()->identifier)->toBe('TEST.1629.PARENT')
+            ->and($resource->relatedIdentifiers()->sole()->relationType->slug)->toBe('IsPartOf')
+            ->and($resource->igsnClassifications()->orderBy('position')->pluck('value')->all())
+            ->toBe(['Picea glauca', 'leaf', 'Picea sp.']);
+
+        $classifications = $resource->igsnClassifications()->orderBy('position')->get();
+        expect($classifications[0]->classification_type->value)->toBe('biology')
+            ->and($classifications[0]->taxon_reference)->toMatchArray([
+                'version' => '2026-06',
+                'record_id' => 1629001,
+                'submitted_name' => 'Picea glauca',
+                'name_id' => 'wfo-9000000001',
+                'taxon_id' => 'wfo-9000000101',
+                'status' => 'matched',
+            ])->and($classifications[1]->taxon_reference)->toBeNull()
+            ->and($classifications[2]->taxon_reference['rank'])->toBe('genus');
+
+        LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => false]);
+        $run = $this->postJson("/igsns/{$resource->id}/register")
+            ->assertOk()->assertJsonPath('mode', 'simulation')->json('run.id');
+        $items = "/igsns/batch-register/{$run}/items";
+        $item = $this->getJson($items)->assertOk()->json('items.0.id');
+        $this->getJson("{$items}/{$item}/preview")
+            ->assertOk()
+            ->assertJsonPath('payload.data.attributes.doi', config('datacite.production.igsn_prefix').'/test.1629.child')
+            ->assertJsonPath('payload.data.attributes.titles.0.title', 'Synthetic child')
+            ->assertJsonPath('payload.data.attributes.types.resourceTypeGeneral', 'PhysicalObject');
+        $this->postJson("/igsns/batch-register/{$run}/confirm-preview")->assertOk();
+        expect($resource->fresh()->igsnMetadata->simulated_registered_at)->not->toBeNull();
+        Http::assertSentCount(2);
+    });
+
+    it('imports ambiguous plant names with a row warning and retains the original alias spelling', function () {
+        WfoPlantListFixture::fakeRelease();
+        $this->artisan('igsn:sync-plant-list')->assertSuccessful();
+        $csv = <<<'CSV'
+igsn|title|name|material|classification
+TEST.1629.ALIAS|Approved title|Synthetic sample|Biology|Rubus spectablis; Rubus spectabilis; Betula I
+CSV;
+        $file = UploadedFile::fake()->createWithContent('review.csv', $csv);
+        $this->actingAs($this->user)->post('/dashboard/upload-igsn-csv', ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonCount(1, 'warnings')
+            ->assertJsonPath('warnings.0.row', 2)
+            ->assertJsonPath('warnings.0.field', 'classification')
+            ->assertJsonPath('errors', []);
+
+        $sample = Resource::where('doi', 'TEST.1629.ALIAS')->sole();
+        $classifications = $sample->igsnClassifications()->orderBy('position')->get();
+        expect($sample->titles()->sole()->value)->toBe('Approved title')
+            ->and($classifications->pluck('value')->all())->toBe(['Rubus spectabilis', 'Betula I'])
+            ->and($classifications[0]->taxon_reference)->toMatchArray([
+                'status' => 'ambiguous',
+                'submitted_name' => 'Rubus spectablis',
+                'taxon_id' => null,
+            ])->and($classifications[0]->taxon_reference['candidates'])->toHaveCount(2);
+        Http::assertSentCount(2);
+    });
+
+    it('rejects the entire CSV if a biological classification is unknown', function () {
+        WfoPlantListFixture::fakeRelease();
+        $this->artisan('igsn:sync-plant-list')->assertSuccessful();
+        $csv = <<<'CSV'
+igsn|name|material|classification
+TEST.VALID|Valid plant|Biology|Picea fixtureana
+TEST.INVALID|Unknown plant|Biology|Picea glaucaa
+CSV;
+        $file = UploadedFile::fake()->createWithContent('invalid.csv', $csv);
+        $this->actingAs($this->user)->post('/dashboard/upload-igsn-csv', ['file' => $file])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.0.row', 3)
+            ->assertJsonPath('errors.0.message', 'Unsupported IGSN biology classification: Picea glaucaa');
+        expect(IgsnMetadata::count())->toBe(0);
+    });
+
+    it('reports an unavailable WFO index without disrupting approved biological material terms', function () {
+        Http::preventStrayRequests()->fake();
+        $taxonFile = UploadedFile::fake()->createWithContent('plant.csv', "igsn|name|material|classification\nTEST.TAXON|Plant|Biology|Picea glauca");
+        $this->actingAs($this->user)->post('/dashboard/upload-igsn-csv', ['file' => $taxonFile])
+            ->assertServiceUnavailable()
+            ->assertJsonPath('error.code', 'taxon_reference_unavailable');
+        expect(IgsnMetadata::count())->toBe(0);
+
+        $materialFile = UploadedFile::fake()->createWithContent('leaf.csv', "igsn|name|material|classification\nTEST.LEAF|Leaf sample|Biology|leaf");
+        $this->post('/dashboard/upload-igsn-csv', ['file' => $materialFile])->assertOk()->assertJsonPath('created', 1);
+        Http::assertNothingSent();
+    });
+
     it('can upload DOVE CSV file via endpoint', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent(

@@ -2,7 +2,6 @@
 set -euo pipefail
 mode=${1:?Specify archives or digests}
 manifest=${2:?Specify the exact source or deployment manifest}
-ci_option=${3:-}
 out=trivy-results
 cache="$(pwd)/.trivy-cache"
 mkdir -p "$out" "$cache" "$out/input"
@@ -20,7 +19,6 @@ trivy=(docker run --rm --user "$(id -u):$(id -g)" -e TRIVY_DISABLE_VEX_NOTICE=tr
     -v "$cache:/cache" -v "$(pwd)/$out:/reports" -w /reports "$scanner")
 scan() {
     local kind=$1 ref=$2 archive=$3 input
-    local -a policy_options=()
     if [[ -z "$archive" ]]; then
         docker pull --platform linux/amd64 "$ref" || return 1
         archive="$out/input/$kind.tar"
@@ -33,11 +31,8 @@ scan() {
         --format json --output "/reports/$kind.json" --skip-version-check || return 1
     if [[ "$mode" = archives ]]; then
         "${trivy[@]}" convert --format sarif --severity CRITICAL,HIGH --output "/reports/$kind.sarif" "/reports/$kind.json" || return 1
-        if [[ "$kind" = db && "$ci_option" = --defer-known-mysql ]]; then
-            policy_options+=("$ci_option")
-        fi
     fi
-    node scripts/ci/image-findings.mjs "$out/$kind.json" "$ref" "$out/$kind-policy.json" "$cache/db/metadata.json" "${policy_options[@]}"
+    node scripts/ci/image-findings.mjs "$out/$kind.json" "$ref" "$out/$kind-policy.json" "$cache/db/metadata.json"
 }
 failed_images=()
 if [[ "$mode" = archives ]]; then

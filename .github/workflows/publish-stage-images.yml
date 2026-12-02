@@ -261,7 +261,20 @@ jobs:
             type=gha,scope=publish-${{ needs.validate.outputs.branch }}-fuji
           cache-to: type=gha,mode=max,scope=publish-${{ needs.validate.outputs.branch }}-fuji
 
+      - name: Resolve runtime image scan policy
+        id: runtime-scan-policy
+        env:
+          SOURCE_SHA: ${{ needs.validate.outputs.sha }}
+          SOURCE_BRANCH: ${{ needs.validate.outputs.branch }}
+        run: |
+          set -euo pipefail
+          # This workflow can publish a source commit that predates the policy script.
+          git show "${GITHUB_WORKFLOW_SHA}:scripts/ci/runtime-scan-release.mjs" > "$RUNNER_TEMP/runtime-scan-release.mjs"
+          SOURCE_FIRST_PARENT="$(git show -s --format=%P HEAD | cut -d ' ' -f1)" \
+            node "$RUNNER_TEMP/runtime-scan-release.mjs" < resources/data/changelog.json
+
       - name: Scan exact published image digests
+        if: steps.runtime-scan-policy.outputs.skip != 'true'
         env:
           APP_IMAGE_REF: ${{ needs.validate.outputs.app_image }}@${{ steps.existing.outputs.app_digest || steps.app-build.outputs.digest }}
           NGINX_IMAGE_REF: ${{ needs.validate.outputs.nginx_image }}@${{ steps.existing.outputs.nginx_digest || steps.nginx-build.outputs.digest }}

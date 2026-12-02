@@ -239,6 +239,7 @@ export default function DefaultGfzIgsnTemplate() {
                 isPreview={isPreview}
                 isDark={isDark}
                 mainAriaLabel="Sample details"
+                defaultLogo={{ src: '/images/gfz-igsn-header-2026.webp', alt: 'IGSN and GFZ Data Services' }}
                 customLogoUrl={customLogoUrl}
                 hero={
                     <ResourceHero

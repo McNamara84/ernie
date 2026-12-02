@@ -291,7 +291,7 @@ describe('DefaultGfzTemplate', () => {
 
         const logo = screen.getByAltText('GFZ Data Services');
         expect(logo).toBeInTheDocument();
-        expect(logo).toHaveAttribute('src', '/images/GFZ-Header_2026-9x1.webp');
+        expect(logo).toHaveAttribute('src', '/images/gfz-resource-header-2026.webp');
         expect(logo).toHaveClass('h-full', 'w-full', 'object-contain', 'dark:grayscale', 'dark:invert', 'dark:mix-blend-screen');
         expect(logo).not.toHaveClass('h-24');
     });

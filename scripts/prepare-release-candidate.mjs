@@ -35,6 +35,12 @@ export function releaseCompose(template, artifact) {
         service.networks = { release: null };
         service.volumes = (service.volumes ?? []).filter((volume) => volume.type === 'volume');
         if (service.volumes.some((volume) => !Object.hasOwn(compose.volumes, volume.source))) throw new Error('Unexpected release volume.');
+        if (Array.isArray(service.environment)) {
+            service.environment = Object.fromEntries(service.environment.map((entry) => {
+                const separator = entry.indexOf('=');
+                return separator < 0 ? [entry, null] : [entry.slice(0, separator), entry.slice(separator + 1)];
+            }));
+        }
         service.pull_policy = 'always';
         if (appServices.includes(name)) {
             service.image = artifact.images.app;

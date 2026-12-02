@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\SyncWfoPlantList;
 use App\Enums\AssessmentRunStatus;
 use App\Enums\UserRole;
 use App\Jobs\DiscoverRelationsJob;
@@ -8,6 +9,7 @@ use App\Models\User;
 use App\Services\Assessment\AssessmentRunService;
 use App\Services\Assessment\ResourceAssessmentRefreshService;
 use App\Services\Curation\CurationNotificationService;
+use App\Services\Igsn\WfoPlantListService;
 use App\Services\ResourceTombstoneSyncService;
 use App\Services\Usage\CounterTrackingStateService;
 use App\Services\VocabularyCacheService;
@@ -49,6 +51,12 @@ Schedule::call(fn () => app(ResourceTombstoneSyncService::class)->recover())
     ->everyMinute()->name('recover-resource-tombstones')->withoutOverlapping(2);
 
 Schedule::command('embargo:notify-due')->everyMinute()->withoutOverlapping();
+
+Schedule::command(SyncWfoPlantList::class)
+    ->everyFifteenMinutes()
+    ->when(fn (): bool => now('UTC')->format('H:i') === '03:15' || app(WfoPlantListService::class)->activeRelease() === null)
+    ->runInBackground()
+    ->withoutOverlapping(120);
 
 // Extend vocabulary cache TTLs every 12 hours without re-fetching data
 Schedule::call(function () {

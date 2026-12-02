@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execPath } from 'node:process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { evaluate } from '../../scripts/ci/image-findings.mjs';
-import mysqlCiDeferral from '../../scripts/ci/mysql-ci-deferral.json' with { type: 'json' };
 import { infrastructureImages, runtimeImages } from '../../scripts/ci/runtime-images.mjs';
 
 const ref = (prefix) => prefix + '@sha256:' + '1'.repeat(64);
@@ -37,41 +42,35 @@ test('high and critical findings require current digest-specific evidence, even 
     assert.throws(() => evaluate({ ...report, Results: [] }, image, [], date), /Incomplete/u);
 });
 
-test('CI defers exact MySQL findings while keeping new advisories and changes blocking', () => {
-    const { image, imageID } = mysqlCiDeferral;
-    const known = { VulnerabilityID: 'CVE-2026-69247', PkgName: 'cryptography', InstalledVersion: '46.0.5', Severity: 'HIGH' };
-    const changed = [
-        { ...known, VulnerabilityID: 'TEST-NEW' },
-        { ...known, PkgName: 'other-package' },
-        { ...known, InstalledVersion: '46.0.6' },
-        { ...known, Severity: 'CRITICAL' },
+test('the runtime image gate writes MySQL findings and exits unsuccessfully', (t) => {
+    const directory = mkdtempSync(join(tmpdir(), 'ernie-image-policy-'));
+    const script = fileURLToPath(new URL('../../scripts/ci/image-findings.mjs', import.meta.url));
+    const raw = join(directory, 'db.json');
+    const output = join(directory, 'db-policy.json');
+    const database = join(directory, 'metadata.json');
+    t.after(() => {
+        for (const file of [raw, output, database]) rmSync(file, { force: true });
+        rmdirSync(directory);
+    });
+    writeFileSync(database, JSON.stringify({ UpdatedAt: new Date().toISOString() }));
+
+    const image = services.db.image;
+    const findings = [
+        { VulnerabilityID: 'TEST-1', PkgName: 'component', InstalledVersion: '1', Severity: 'HIGH', FixedVersion: '2' },
+        { VulnerabilityID: 'TEST-2', PkgName: 'other-component', InstalledVersion: '1', Severity: 'CRITICAL' },
     ];
     const report = {
         SchemaVersion: 2,
-        Metadata: { OS: { Family: 'oracle' }, ImageID: imageID },
-        Results: [
-            { Class: 'os-pkgs', Packages: [{}] },
-            { Class: 'lang-pkgs', Target: 'Python', Vulnerabilities: [known, ...changed] },
-            { Class: 'lang-pkgs', Target: 'another-target', Vulnerabilities: [known] },
-        ],
+        Metadata: { OS: { Family: 'oracle' }, ImageID: 'sample-id' },
+        Results: [{ Class: 'os-pkgs', Packages: [{}], Target: 'package-set', Vulnerabilities: findings }],
     };
-    const date = new Date('2026-11-30T00:00:00Z');
-    const ci = evaluate(report, image, [], date, mysqlCiDeferral);
-    assert.equal(ci.deferredInCI, 1);
-    assert.equal(ci.blocking, 5);
-    assert.deepEqual(ci.findings.filter((item) => item.deferredInCI), [{
-        target: 'Python', advisory: known.VulnerabilityID, package: known.PkgName, version: known.InstalledVersion,
-        severity: known.Severity, fix: null, evidence: null, deferredInCI: true,
-    }]);
 
-    for (const strict of [
-        evaluate(report, image, []),
-        evaluate(report, ref('mysql:9.7.4'), [], date, mysqlCiDeferral),
-        evaluate(report, services.redis.image, [], date, mysqlCiDeferral),
-        evaluate({ ...report, Metadata: { ...report.Metadata, ImageID: 'other-id' } }, image, [], date, mysqlCiDeferral),
-    ]) {
-        assert.equal(strict.blocking, 6);
-        assert.equal(strict.deferredInCI, 0);
-    }
-    assert.throws(() => evaluate({ ...report, Results: [] }, image, [], date, mysqlCiDeferral), /Incomplete/u);
+    writeFileSync(raw, JSON.stringify(report));
+    const command = spawnSync(execPath, [script, raw, image, output, database], { encoding: 'utf8' });
+    assert.equal(command.status, 1, command.stderr);
+    assert.match(command.stderr, /TEST-1.*HIGH 2/u);
+    assert.match(command.stderr, /TEST-2.*CRITICAL no fix/u);
+    const assessment = JSON.parse(readFileSync(output, 'utf8'));
+    assert.equal(assessment.blocking, 2);
+    assert.deepEqual(assessment.findings.map((item) => item.advisory), ['TEST-1', 'TEST-2']);
 });

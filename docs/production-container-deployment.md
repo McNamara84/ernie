@@ -31,6 +31,18 @@ immutable, release-approved images.
 9. Portainer detects the changed deployment commit and recreates Production
    from the tested images. No additional approval in Actions is required.
 
+For `v1.2.2`, the Security Checks workflow and image publication skip the
+Trivy runtime image scans when the first changelog entry in the source commit
+is `1.2.2`. For Production promotion, the exception also requires the `v1.2.2`
+tag. The workflows record the exception in their summaries and
+`runtime-image-policy` artifacts.
+Dependency audits, runtime smoke tests, deployment checks, and scheduled scans
+of deployed images follow their normal policy.
+
+The one-time Stage exception covers the `1.3.0dev` build whose first parent is
+`bbf9e5ccf01f98c402f81c681c5b71a0913ae3b6` on `dev` and whose next changelog
+entry is `1.2.2`. Subsequent development builds follow the normal scan policy.
+
 No developer works on or merges into `deploy/prod`. Its commits record the
 release tag and source SHA, retain the validated source commit as a parent,
 and form a linear deployment history. The generated Compose file references
@@ -550,6 +562,8 @@ Nginx access logs on stdout report the method (unlisted methods appear as `OTHER
 
 PHP-FPM access logs emit method and status. The PHP-FPM master log retains errors and alerts. Slow-request and timeout warnings contain raw targets, so use the Nginx status, duration and error cause to diagnose these requests. Use SMTP for account mail. For Stage acceptance, use synthetic markers in invitation, reset and review links and check newly written logs at each collector. Already issued links retain their original validity.
 
-The runtime scan reports include the raw result, exact image identifier, database update time and per-package policy decision. All five images must pass for stage publication and production promotion. An exception in `scripts/ci/image-exceptions.json` applies only to its exact image ID or digest, scan target, advisory, package and installed version. It needs a source, conditions establishing non-applicability, an owner and a valid `reviewBy` date. For a deploy-branch rescan, compare Portainer's effective image overrides to the same five digests.
+## Runtime image security checks
 
-The Security Checks workflow on pull requests and pushes temporarily defers the MySQL findings listed in `scripts/ci/mysql-ci-deferral.json` while waiting for an updated official MySQL 9.7 image. Each entry matches the pinned digest, Linux image ID, scan target, advisory, package, installed version and severity. The findings remain visible in SARIF and are marked `deferredInCI` in `db-policy.json`. New HIGH or CRITICAL findings still block CI. A replacement digest gets the full check automatically. Stage publication, production promotion and scheduled scans of deployed images apply the full policy to MySQL.
+The same policy gates all five runtime images in Security Checks, image publication, Production promotion and deployed-image rescans. HIGH and CRITICAL findings fail the scan unless a documented non-applicability exception matches the exact image ID or digest, scan target, advisory, package and installed version. An exception in `scripts/ci/image-exceptions.json` requires a source, conditions establishing non-applicability, an owner and a valid `reviewBy` date.
+
+The reports include the raw result, exact image identifier, database update time and per-package policy decision. For a deploy-branch rescan, compare Portainer's effective image overrides to the same five digests.

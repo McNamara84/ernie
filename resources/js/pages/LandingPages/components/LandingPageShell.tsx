@@ -10,6 +10,7 @@ interface LandingPageShellProps {
     isPreview: boolean;
     isDark: boolean;
     mainAriaLabel: string;
+    defaultLogo: { src: string; alt: string };
     customLogoUrl?: string | null;
     hero: ReactNode;
     notice?: ReactNode;
@@ -21,6 +22,7 @@ export function LandingPageShell({
     isPreview,
     isDark,
     mainAriaLabel,
+    defaultLogo,
     customLogoUrl,
     hero,
     notice,
@@ -71,7 +73,7 @@ export function LandingPageShell({
                             {customLogoUrl ? (
                                 <img src={customLogoUrl} alt="GFZ Data Services" className={headerLogoClassName} />
                             ) : (
-                                <img src="/images/GFZ-Header_2026-9x1.webp" alt="GFZ Data Services" className={defaultHeaderLogoClassName} />
+                                <img src={defaultLogo.src} alt={defaultLogo.alt} className={defaultHeaderLogoClassName} />
                             )}
                         </div>
                     </header>

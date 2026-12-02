@@ -4279,18 +4279,23 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>
                                 <code>name</code> – Sample name
                             </li>
-                            <li>
-                                <code>title</code> – Full title for the record
-                            </li>
                         </ul>
 
                         <h4>Optional Columns</h4>
                         <ul className="list-inside list-disc space-y-1">
                             <li>
+                                <code>title</code> – Full title for the record. If the column is absent, ERNIE uses the sample name as the title.
+                            </li>
+                            <li>
                                 <code>sample_type</code> – Type (e.g., Borehole, Core)
                             </li>
                             <li>
                                 <code>material</code> – Material type (e.g., Sediment, Rock)
+                            </li>
+                            <li>
+                                <code>classification</code> – Material classification. For <code>Biology</code>, ERNIE also accepts published plant
+                                names, synonyms and genus identifications such as <code>Alnus sp.</code> from the World Flora Online Plant List. When
+                                a name matches several taxa, the Import Hub flags the row for review.
                             </li>
                             <li>
                                 <code>collection_start_date</code> / <code>collection_end_date</code>

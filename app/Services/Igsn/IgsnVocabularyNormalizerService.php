@@ -6,7 +6,9 @@ namespace App\Services\Igsn;
 
 use App\Enums\Igsn\IgsnClassificationType;
 use App\Enums\Igsn\IgsnMaterial;
+use InvalidArgumentException;
 
+/** @phpstan-import-type TaxonReference from WfoTaxonLookupService */
 class IgsnVocabularyNormalizerService
 {
     public function __construct(
@@ -21,7 +23,7 @@ class IgsnVocabularyNormalizerService
 
         $material = IgsnMaterial::fromImportValue($value);
         if ($material === null) {
-            throw new \InvalidArgumentException('Unsupported IGSN material: '.trim($value));
+            throw new InvalidArgumentException('Unsupported IGSN material: '.trim($value));
         }
 
         return $material->value;
@@ -45,7 +47,7 @@ class IgsnVocabularyNormalizerService
                 throw new \LogicException('Rejected IGSN classification without a controlled material type.');
             }
 
-            throw new \InvalidArgumentException(
+            throw new InvalidArgumentException(
                 sprintf('Unsupported IGSN %s classification: %s', $type->value, $normalized['rejected'][0]),
             );
         }
@@ -78,7 +80,7 @@ class IgsnVocabularyNormalizerService
                 $canonical = $type === null
                     ? $trimmed
                     : $this->classifications->normalize($type, $trimmed);
-            } catch (\InvalidArgumentException) {
+            } catch (InvalidArgumentException) {
                 $rejected[] = $trimmed;
 
                 continue;
@@ -102,16 +104,54 @@ class IgsnVocabularyNormalizerService
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function normalizeImportData(array $data): array
+    public function normalizeImportData(array $data, ?WfoTaxonLookupService $taxa = null): array
     {
+        // The parser already normalized these rows against its pinned release.
+        // CSV cells are strings and cannot supply this structured field.
+        if (is_array($data['_normalized_classifications'] ?? null)) {
+            return $data;
+        }
+
         $material = $this->normalizeMaterial(is_string($data['material'] ?? null) ? $data['material'] : null);
         $classifications = is_array($data['classification'] ?? null)
             ? array_values(array_filter($data['classification'], 'is_string'))
             : [];
 
+        $normalized = $material === IgsnMaterial::BIOLOGY->value
+            ? $this->normalizeBiologyImport($classifications, $taxa ?? new WfoTaxonLookupService)
+            : array_map(
+                static fn (string $value): array => ['value' => $value, 'taxon_reference' => null],
+                $this->normalizeClassifications($material, $classifications),
+            );
+
         $data['material'] = $material;
-        $data['classification'] = $this->normalizeClassifications($material, $classifications);
+        $data['classification'] = array_column($normalized, 'value');
+        $data['_normalized_classifications'] = $normalized;
 
         return $data;
+    }
+
+    /**
+     * @param  list<string>  $classifications
+     * @return list<array{value: string, taxon_reference: TaxonReference|null}>
+     */
+    private function normalizeBiologyImport(array $classifications, WfoTaxonLookupService $taxa): array
+    {
+        $normalized = [];
+        foreach ($classifications as $classification) {
+            try {
+                $value = $this->classifications->normalize(IgsnClassificationType::BIOLOGY, $classification);
+                if ($value === null) {
+                    continue;
+                }
+                $entry = ['value' => $value, 'taxon_reference' => null];
+            } catch (InvalidArgumentException $exception) {
+                $entry = $taxa->resolve($classification) ?? throw $exception;
+            }
+
+            $normalized[WfoPlantListService::nameKey($entry['value'])] ??= $entry;
+        }
+
+        return array_values($normalized);
     }
 }
