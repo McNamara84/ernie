@@ -547,7 +547,7 @@ The export test submits the real form without mocking the response.
 
 ### Linux WebKit rendering regression
 
-`playwright` and `@playwright/test` both accept **^1.65.1**. The previous
+`playwright` and `@playwright/test` both accept **^1.65.2**. The previous
 1.63.0 compatibility pin avoided Playwright 1.64.0 and 1.64.1. Their bundled
 WebKit r2370 can stop producing animation frames on
 two-CPU Linux runners when a page uses `backdrop-filter`. This makes ordinary
@@ -741,7 +741,7 @@ including `ernie.localhost`, to the host:
 ```powershell
 $playwrightModules = Join-Path $PWD 'node_modules'
 $playwrightVersion = node -p "require('./package-lock.json').packages['node_modules/playwright'].version"
-$playwrightDigest = 'sha256:dcf385f7a31aa1cbb0a7a0c97a539142bf70480b661f89f26a774ec1fe2edd1d'
+$playwrightDigest = 'sha256:c424a656aef80684464f8cf7d7b44317454ebe9899aeb231fc887767fcb28fab'
 $playwrightImage = "mcr.microsoft.com/playwright:v${playwrightVersion}-resolute@${playwrightDigest}"
 docker run --rm --init -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" $playwrightImage node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
 $env:PW_TEST_CONNECT_WS_ENDPOINT = 'ws://127.0.0.1:39333/'
