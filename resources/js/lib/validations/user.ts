@@ -94,6 +94,7 @@ export type UpdatePasswordInput = z.infer<typeof updatePasswordSchema>;
  * Validation schema for updating profile (settings page)
  */
 export const updateProfileSchema = z.object({
+    current_password: z.string().optional(),
     name: z
         .string()
         .min(2, 'Name must be at least 2 characters')

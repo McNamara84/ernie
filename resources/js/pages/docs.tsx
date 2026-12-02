@@ -335,7 +335,18 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
 
                         <h4>Profile Settings</h4>
                         <p>
-                            Update your name and email address under <code>/settings/profile</code>.
+                            You can update your name under <code>/settings/profile</code>. To change your sign-in address, enter the new email address
+                            and your current password, then select <strong>Save</strong>. Your profile shows the new address as pending. Keep using
+                            your current address to sign in until you confirm the change.
+                        </p>
+                        <p>
+                            Open the email sent to the new address and select <strong>Confirm email change</strong> on the page it links to. This
+                            signs you out of all sessions. Sign in again with the new address and your existing password. ERNIE also sends a notice to
+                            your previous address.
+                        </p>
+                        <p>
+                            The confirmation link expires after one hour and can be used once. If the link expires or the email does not arrive,
+                            submit the new address and your current password again in your profile. Each new request replaces the previous link.
                         </p>
 
                         <h4>Password</h4>
@@ -395,10 +406,10 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             calendar days by default. A deadline becomes overdue the following day while the resource is unpublished.
                         </p>
                         <p>
-                            The Curation overview has In progress, Review, Embargo and Published tabs. My Resources includes both lead and member
-                            assignments. Use Unassigned for drafts without a lead. Combine filters and sort orders, expand a row for open items, the
-                            latest note and locations, or export all matching rows as CSV. My curation on the dashboard links to open assignments
-                            across all tabs.
+                            Choose Tracking in the sidebar. The overview has In progress, Review, Embargo and Published tabs. My Resources includes
+                            both lead and member assignments. Use Unassigned for drafts without a lead. Combine filters and sort orders, expand a row
+                            for open items, the latest note and locations, or export all matching rows as CSV. My curation on the dashboard links to
+                            open assignments across all tabs.
                         </p>
                         <p>
                             Saved new drafts start automatically; eligible creators become lead. Beginner drafts and unpublished imports start
@@ -594,9 +605,14 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <p>With reduced motion enabled on your device, settings sections open and close immediately.</p>
                         <p>
                             Changes to the editor tables and activation controls use the sticky <strong>Save changes</strong> action. Adding or
-                            deleting <strong>Landing Page Domains</strong> and <strong>Datacenters</strong> is saved immediately instead. Checks for
-                            thesaurus or PID updates and the corresponding background downloads also start immediately and do not wait for the global
-                            save action.
+                            deleting <strong>Landing Page Domains</strong> and <strong>Datacenters</strong> is saved immediately instead.
+                        </p>
+                        <p>
+                            In <strong>Thesauri</strong> and <strong>Persistent Identifiers</strong>, <strong>Check for Updates</strong> shows the
+                            result in the row you checked. <strong>Update Now</strong> starts a background download immediately. To change a thesaurus
+                            version, choose <strong>Change Version</strong>, enter the version, and select <strong>Save</strong>. A completed download
+                            or a saved version change updates only the affected row. You keep your open sections, scroll position, and unsaved
+                            activation settings. Use <strong>Save changes</strong> to apply those settings.
                         </p>
 
                         <h4>Configurable Options</h4>
@@ -2190,7 +2206,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Managing Description Types and Language Versions</h4>
                         <p>
                             Descriptions are grouped by Description Type. Each group can contain several language versions, including imported
-                            duplicate or unspecified-language entries.
+                            duplicate or unspecified-language entries. On landing pages, all versions appear in order under their description heading
+                            without a language badge.
                         </p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>
@@ -2466,9 +2483,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             days to affect the order.
                         </p>
                         <p>
-                            When you click <strong>Add Date</strong>, the new row selects the most frequently used type available in the dropdown. You
-                            can choose a different type before saving. Existing and imported date type selections are preserved when the order
-                            changes.
+                            Use <strong>Add Date</strong> below the list to add a row. The new row selects the most frequently used type available in
+                            the dropdown. You can choose a different type before saving. Existing and imported date type selections are preserved when
+                            the order changes. Use the minus button (<strong>Remove date</strong>) to remove any editable row, including the first or
+                            only row.
                         </p>
                         <p>
                             <strong>Submitted</strong> records the original submission date, including dates provided by ELMO or DataCite XML imports.
@@ -3991,6 +4009,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         {permissions.sendReviewLinks && (
                             <>
                                 <h4>Send Review Links (Curator and above)</h4>
+                                <p>
+                                    To share a link yourself, open <strong>Set up landing page</strong> and switch on{' '}
+                                    <strong>Resource in review</strong> beside the saved preview URL. Complete and save the required metadata first. A
+                                    DOI is optional. The switch saves the status immediately without sending email. Copy the link and send it when
+                                    ready. Turning the switch off restores the status determined by the resource’s current workflow rules.
+                                </p>
                                 <p>
                                     Open the <strong>Actions</strong> menu and choose <strong>Send review link</strong> to invite contributors to
                                     review resources before publication. This is the normal invitation workflow and does not tell recipients that a

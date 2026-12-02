@@ -72,7 +72,7 @@ return [
 
         'log' => [
             'transport' => 'log',
-            'channel' => env('MAIL_LOG_CHANNEL'),
+            'channel' => in_array(env('APP_ENV'), ['production', 'staging'], true) ? 'null' : env('MAIL_LOG_CHANNEL'),
         ],
 
         'array' => [

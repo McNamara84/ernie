@@ -38,7 +38,7 @@
         
         // Build URL
         const params = new URLSearchParams(query);
-        const url = `/curation?${params.toString()}`;
+        const url = `/editor?${params.toString()}`;
         console.log('URL:', url);
         
         document.body.innerHTML += '<pre>' + JSON.stringify(query, null, 2) + '</pre>';

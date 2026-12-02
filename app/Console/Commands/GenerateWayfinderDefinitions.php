@@ -8,6 +8,8 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Routing\UrlGenerator;
+use ReflectionProperty;
 
 use function Illuminate\Filesystem\join_paths;
 
@@ -17,18 +19,26 @@ class GenerateWayfinderDefinitions extends Command
 {
     public function __construct(
         private readonly Filesystem $files,
+        private readonly UrlGenerator $urls,
     ) {
         parent::__construct();
     }
 
     public function handle(): int
     {
-        $exitCode = $this->call('wayfinder:generate', [
-            '--path' => $this->option('path'),
-            '--skip-actions' => (bool) $this->option('skip-actions'),
-            '--skip-routes' => (bool) $this->option('skip-routes'),
-            '--with-form' => (bool) $this->option('with-form'),
-        ]);
+        // Wayfinder uses the forced root as the host for routes without an explicit domain.
+        $origin = (new ReflectionProperty(UrlGenerator::class, 'forcedRoot'))->getValue($this->urls);
+        $this->urls->useOrigin(null);
+        try {
+            $exitCode = $this->call('wayfinder:generate', [
+                '--path' => $this->option('path'),
+                '--skip-actions' => (bool) $this->option('skip-actions'),
+                '--skip-routes' => (bool) $this->option('skip-routes'),
+                '--with-form' => (bool) $this->option('with-form'),
+            ]);
+        } finally {
+            $this->urls->useOrigin(is_string($origin) ? $origin : null);
+        }
 
         if ($exitCode !== self::SUCCESS) {
             return $exitCode;

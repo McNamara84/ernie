@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Enums\DataCiteUrlUpdateItemStatus;
 use App\Enums\DataCiteUrlUpdateRunStatus;
+use App\Enums\DataCiteUrlUpdateScope;
+use App\Enums\UserRole;
 use App\Jobs\ProcessDataCiteUrlUpdateRunJob;
 use App\Models\DataCiteUrlUpdateItem;
 use App\Models\DataCiteUrlUpdateRun;
@@ -103,55 +105,105 @@ function fakeUrlMigrationPreviewRequests(): void
     });
 }
 
-test('only admins can access the URL migration API', function (): void {
-    $curator = User::factory()->curator()->create();
-    $run = DataCiteUrlUpdateRun::factory()->create();
-
-    $this->getJson(route('datacite.url-updates.preview', ['scope' => 'resources']))
-        ->assertUnauthorized();
-
-    foreach (['beginner', 'curator', 'groupLeader'] as $roleState) {
-        $user = User::factory()->{$roleState}()->create();
-
-        $this->actingAs($user)
-            ->getJson(route('datacite.url-updates.preview', ['scope' => 'resources']))
-            ->assertForbidden();
+test('guests and non-admins are denied every URL migration API action', function (?UserRole $role, DataCiteUrlUpdateScope $scope): void {
+    if ($role !== null) {
+        $this->actingAs(User::factory()->create(['role' => $role]));
     }
 
-    $this->actingAs($curator);
-    $this->postJson(route('datacite.url-updates.store'), ['scope' => 'resources'])->assertForbidden();
-    $this->getJson(route('datacite.url-updates.show', $run))->assertForbidden();
-    $this->getJson(route('datacite.url-updates.items', $run))->assertForbidden();
-    $this->postJson(route('datacite.url-updates.cancel', $run))->assertForbidden();
-    $this->postJson(route('datacite.url-updates.resume', $run))->assertForbidden();
-    $this->postJson(route('datacite.url-updates.retry-failed', $run))->assertForbidden();
+    Http::fake();
+    $resource = match ($scope) {
+        DataCiteUrlUpdateScope::RESOURCES => createUrlMigrationResource('10.5880/restricted'),
+        DataCiteUrlUpdateScope::IGSNS => createUrlMigrationIgsn('10.60510/IGSN-RESTRICTED'),
+    };
+    $run = DataCiteUrlUpdateRun::factory()->create([
+        'scope' => $scope,
+        'status' => DataCiteUrlUpdateRunStatus::CANCELLED,
+        'initiated_by_user_id' => $this->admin->id,
+        'total' => 1,
+        'processed' => 1,
+        'failed' => 1,
+        'cancelled_at' => now(),
+        'completed_at' => null,
+    ])->refresh();
+    $item = DataCiteUrlUpdateItem::factory()->create([
+        'run_id' => $run->id,
+        'resource_id' => $resource->id,
+        'identifier' => $resource->doi,
+        'status' => DataCiteUrlUpdateItemStatus::FAILED,
+        'processed_at' => now(),
+    ])->refresh();
 
+    $expectedStatus = $role === null ? 401 : 403;
+    $this->getJson(route('datacite.url-updates.preview', ['scope' => $scope->value]))->assertStatus($expectedStatus);
+    $this->postJson(route('datacite.url-updates.store'), ['scope' => $scope->value])->assertStatus($expectedStatus);
+    $this->getJson(route('datacite.url-updates.show', $run))->assertStatus($expectedStatus);
+    $this->getJson(route('datacite.url-updates.items', $run))->assertStatus($expectedStatus);
+    $this->postJson(route('datacite.url-updates.resume', $run))->assertStatus($expectedStatus);
+    $this->postJson(route('datacite.url-updates.retry-failed', $run))->assertStatus($expectedStatus);
+
+    $activeRun = DataCiteUrlUpdateRun::factory()->active()->create([
+        'scope' => $scope,
+        'initiated_by_user_id' => $this->admin->id,
+    ])->refresh();
+    $this->postJson(route('datacite.url-updates.cancel', $activeRun))->assertStatus($expectedStatus);
+
+    $this->assertDatabaseCount(DataCiteUrlUpdateRun::class, 2);
+    $this->assertDatabaseCount(DataCiteUrlUpdateItem::class, 1);
+    expect($run->fresh()->getAttributes())->toBe($run->getAttributes())
+        ->and($item->fresh()->getAttributes())->toBe($item->getAttributes())
+        ->and($activeRun->fresh()->getAttributes())->toBe($activeRun->getAttributes());
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with([
+    'guest' => [null],
+    'group leader' => [UserRole::GROUP_LEADER],
+    'curator' => [UserRole::CURATOR],
+    'beginner' => [UserRole::BEGINNER],
+])->with(DataCiteUrlUpdateScope::cases());
+
+test('admins can access URL migration API validation', function (): void {
     $this->actingAs($this->admin)
         ->getJson(route('datacite.url-updates.preview', ['scope' => 'invalid']))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('scope');
 });
 
-test('list pages expose the URL migration action and run details only to admins', function (): void {
-    $run = DataCiteUrlUpdateRun::factory()->active()->create();
-    $curator = User::factory()->curator()->create();
+test('list pages withhold the URL migration action and run details from non-admins', function (UserRole $role): void {
+    DataCiteUrlUpdateRun::factory()->active()->create(['initiated_by_user_id' => $this->admin->id]);
+    $this->actingAs(User::factory()->create(['role' => $role]));
 
     foreach (['resources', 'igsns.index'] as $routeName) {
-        $this->actingAs($curator)
-            ->get(route($routeName))
+        $this->get(route($routeName))
             ->assertOk()
             ->assertInertia(fn (Assert $page): Assert => $page
                 ->where('canUpdateDataCiteLandingPageUrls', false)
                 ->where('dataCiteUrlUpdateRun', null));
-
-        $this->actingAs($this->admin)
-            ->get(route($routeName))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page): Assert => $page
-                ->where('canUpdateDataCiteLandingPageUrls', true)
-                ->where('dataCiteUrlUpdateRun.id', $run->id));
     }
-});
+})->with([UserRole::GROUP_LEADER, UserRole::CURATOR, UserRole::BEGINNER]);
+
+test('partial list reloads revoke URL migration access after an admin is demoted', function (string $routeName, string $itemsProp): void {
+    $run = DataCiteUrlUpdateRun::factory()->active()->create(['initiated_by_user_id' => $this->admin->id]);
+
+    $this->actingAs($this->admin)
+        ->get(route($routeName))
+        ->assertOk()
+        ->assertInertia(function (Assert $page) use ($itemsProp, $run): void {
+            $page->where('canUpdateDataCiteLandingPageUrls', true)
+                ->where('dataCiteUrlUpdateRun.id', $run->id);
+
+            $this->admin->update(['role' => UserRole::GROUP_LEADER]);
+
+            $page->reloadOnly($itemsProp, fn (Assert $reload): Assert => $reload
+                ->where('canUpdateDataCiteLandingPageUrls', false)
+                ->where('dataCiteUrlUpdateRun', null));
+        });
+
+    $this->postJson(route('datacite.url-updates.cancel', $run))->assertForbidden();
+    Queue::assertNotPushed(ProcessDataCiteUrlUpdateRunJob::class);
+})->with([
+    'Resources' => ['resources', 'resources'],
+    'IGSNs' => ['igsns.index', 'igsns'],
+]);
 
 test('resource preview shows at most ten eligible internal published landing pages', function (): void {
     foreach (range(1, 11) as $index) {
@@ -346,15 +398,18 @@ test('a non-persistent queue driver blocks resume and retry before changing pers
     'retry via custom null connection' => ['retry-failed', 'completed', 'null'],
 ]);
 
-test('confirmation snapshots eligible records and enforces one global active run', function (): void {
-    $eligible = createUrlMigrationResource('10.5880/start-me');
+test('confirmation snapshots eligible records and enforces one global active run', function (DataCiteUrlUpdateScope $scope): void {
+    $resource = createUrlMigrationResource('10.5880/start-me');
+    $igsn = createUrlMigrationIgsn('10.60510/IGSN-START');
+    $eligible = $scope === DataCiteUrlUpdateScope::RESOURCES ? $resource : $igsn;
+    $otherScope = $scope === DataCiteUrlUpdateScope::RESOURCES ? DataCiteUrlUpdateScope::IGSNS : DataCiteUrlUpdateScope::RESOURCES;
     createUrlMigrationResource('10.5880/skip-external', true, true);
     createUrlMigrationResource('10.5880/skip-review', false);
 
     $response = $this->actingAs($this->admin)
-        ->postJson(route('datacite.url-updates.store'), ['scope' => 'resources'])
+        ->postJson(route('datacite.url-updates.store'), ['scope' => $scope->value])
         ->assertAccepted()
-        ->assertJsonPath('run.scope', 'resources')
+        ->assertJsonPath('run.scope', $scope->value)
         ->assertJsonPath('run.status', 'queued')
         ->assertJsonPath('run.total', 1);
 
@@ -368,10 +423,10 @@ test('confirmation snapshots eligible records and enforces one global active run
         fn (ProcessDataCiteUrlUpdateRunJob $job): bool => $job->runId === $run->id && $job->afterCommit === true,
     );
 
-    $this->postJson(route('datacite.url-updates.store'), ['scope' => 'igsns'])
+    $this->postJson(route('datacite.url-updates.store'), ['scope' => $otherScope->value])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('run');
-});
+})->with(DataCiteUrlUpdateScope::cases());
 
 test('an empty confirmed selection completes without dispatching a job', function (): void {
     createUrlMigrationResource('10.5880/external-only', true, true);

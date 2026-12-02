@@ -63,7 +63,7 @@ describe('Issue 1292 compact responsive landing page header', function (): void 
                 $page->resize($width, $height);
                 $page->page()->waitForFunction(<<<'JS'
                     () => {
-                        const logo = document.querySelector('header img[alt="GFZ Data Services"]');
+                        const logo = document.querySelector('[data-testid="landing-page-header-media"] img');
 
                         return logo instanceof HTMLImageElement
                             && logo.complete
@@ -78,7 +78,7 @@ describe('Issue 1292 compact responsive landing page header', function (): void 
                         const header = document.querySelector('header[aria-label="GFZ Data Services"]');
                         const media = document.querySelector('[data-testid="landing-page-header-media"]');
                         const hero = document.querySelector('[data-testid="landing-page-resource-hero"]');
-                        const logo = header?.querySelector('img[alt="GFZ Data Services"]');
+                        const logo = media?.querySelector('img');
 
                         if (!(outer instanceof HTMLElement)
                             || !(header instanceof HTMLElement)
@@ -119,8 +119,8 @@ describe('Issue 1292 compact responsive landing page header', function (): void 
                 )->toBeLessThanOrEqual(1.0);
                 expect($layout['headerHeight'], "{$caseName} {$viewport} compact header")->toBeLessThan($layout['heroHeight']);
                 expect(abs($layout['mediaRatio'] - 9), "{$caseName} {$viewport} media ratio")->toBeLessThan(0.02);
-                expect($layout['naturalWidth'], "{$caseName} {$viewport} default logo width")->toBe(1800);
-                expect($layout['naturalHeight'], "{$caseName} {$viewport} default logo height")->toBe(200);
+                expect($layout['naturalWidth'], "{$caseName} {$viewport} default logo width")->toBe(2700);
+                expect($layout['naturalHeight'], "{$caseName} {$viewport} default logo height")->toBe(300);
                 expect($layout['objectFit'], "{$caseName} {$viewport} object fit")->toBe('contain');
             }
         }

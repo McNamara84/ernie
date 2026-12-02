@@ -215,13 +215,13 @@ Stop immediately if:
 
 - [ ] Record `PUBLIC_HOME_ENABLED`, `PUBLIC_FIND_ENABLED`,
       `PUBLIC_DATA_CENTRES_ENABLED`, and `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED`
-      for this deployment. Stage
-      defaults to `true`; Production defaults to `false`. Enable the relevant
+      for this deployment. Stage enables all four pages by default. Production
+      defaults only `PUBLIC_HOME_ENABLED` to `false`. Enable the relevant
       switch before testing an ERNIE page's content, and redeploy after changes.
 
 ### 2.3 Public Availability
 
-- [ ] `/` returns the GFZ Data Services homepage, including the welcome text,
+- [ ] With `PUBLIC_HOME_ENABLED=true`, `/` returns the ERNIE homepage, including the welcome text,
       ELMO news, Submit Metadata link, DOI search, 25 science-topic hexagons,
       and all three service/guide/external-link groups. Check desktop and mobile.
 
@@ -230,10 +230,12 @@ Stop immediately if:
       Scientific Drilling filters the SDDB datacenter. Keyboard focus reveals
       topic labels, and touch devices show them without requiring a first tap.
 
-- [ ] On Production, after deploying the updated Traefik labels, `/` follows
-      `PUBLIC_HOME_ENABLED`: `true` returns the ERNIE page with HTTP 200, and
-      `false` temporarily redirects to `https://dataservices.gfz-potsdam.de/`
-      with HTTP 302. `/web/` and ELMO still reach their existing applications.
+- [ ] With `PUBLIC_HOME_ENABLED=false`, GET and HEAD on `/` return HTTP 302
+      with exactly `Location: https://gfz-data-services.gfz.de/`, also for
+      `/?utm_source=portal`. The destination returns HTTP 200. From `/doi-search`,
+      **Home** opens that exact address in the same tab on desktop and mobile.
+      With `true`, the menu opens the local ERNIE homepage. Check `/web/` and ELMO
+      reach their respective applications.
 
 - [ ] On Production, GET requests for `/portal`, `/portal/` and all their
       subpaths return HTTP 301 with exactly

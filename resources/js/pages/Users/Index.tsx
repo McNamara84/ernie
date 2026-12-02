@@ -332,7 +332,7 @@ export default function Index({ users, available_roles, can_promote_to_group_lea
                                                         {Boolean(user.open_curation_leads) && (
                                                             <p className="mb-2 text-left text-xs text-amber-700 dark:text-amber-300">
                                                                 Leads{' '}
-                                                                <a className="underline" href={`/curation?tab=all&open=1&curator=${user.id}`}>
+                                                                <a className="underline" href={`/tracking?tab=all&open=1&curator=${user.id}`}>
                                                                     {user.open_curation_leads} open curations
                                                                 </a>
                                                                 . Arrange a handover before deactivation or changing to Beginner; assignments are

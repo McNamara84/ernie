@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -70,6 +70,7 @@ describe('PidSettingsCard update flow', () => {
                     status: 'completed',
                     pidType: 'pid4inst',
                     progress: 'Update completed successfully',
+                    exists: true,
                     itemCount: 11,
                     lastUpdated: '2026-10-29T09:00:00Z',
                     completedAt: '2026-10-29T09:05:00Z',
@@ -167,53 +168,47 @@ describe('PidSettingsCard update flow', () => {
         expect(invalidate).not.toHaveBeenCalled();
     });
 
-    it('shows downloaded RAiD projects immediately after the update job completes', async () => {
+    it.each([
+        ['raid', 'projects'],
+        ['ror', 'organizations'],
+    ])('shows the published %s data without submitting its parent form', async (type, label) => {
         const user = userEvent.setup();
-        const fetchMock = vi
+        const onSubmit = vi.fn();
+        const response = (data: unknown) => ({ ok: true, json: async () => data });
+        globalThis.fetch = vi
             .fn()
-            .mockResolvedValueOnce({
-                ok: true,
-                json: () =>
-                    Promise.resolve({
-                        localCount: 0,
-                        remoteCount: 570,
-                        updateAvailable: true,
-                        lastUpdated: null,
-                    }),
-            })
-            .mockResolvedValueOnce({
-                ok: true,
-                json: () =>
-                    Promise.resolve({
-                        jobId: '00000000-0000-4000-8000-000000000000',
-                        type: 'raid',
-                        displayName: 'RAiD (Research Activity Identifier)',
-                        message: 'Update job started',
-                    }),
-            })
-            .mockResolvedValueOnce({
-                ok: true,
-                json: () =>
-                    Promise.resolve({
-                        status: 'completed',
-                        pidType: 'raid',
-                        progress: 'Update completed successfully',
-                        completedAt: '2026-06-26T03:00:00Z',
-                    }),
-            });
-        globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-        render(<PidSettingsCard pidSettings={[raidSetting]} onActiveChange={vi.fn()} onElmoActiveChange={vi.fn()} />);
-
-        expect(screen.getByText('Not yet downloaded')).toBeInTheDocument();
+            .mockResolvedValueOnce(response({ localCount: 0, remoteCount: 570, updateAvailable: true }))
+            .mockResolvedValueOnce(response({ jobId: 'update-job' }))
+            .mockResolvedValueOnce(
+                response({
+                    status: 'completed',
+                    pidType: type,
+                    progress: 'Update completed successfully',
+                    exists: true,
+                    itemCount: 563,
+                    lastUpdated: null,
+                    completedAt: '2026-06-26T03:00:00Z',
+                }),
+            );
+        const { client } = render(
+            <form
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    onSubmit();
+                }}
+            >
+                <PidSettingsCard pidSettings={[{ ...raidSetting, type }]} onActiveChange={vi.fn()} onElmoActiveChange={vi.fn()} />
+            </form>,
+        );
+        const invalidate = vi.spyOn(client, 'invalidateQueries');
 
         await user.click(screen.getByRole('button', { name: /check for updates/i }));
-        await screen.findByRole('button', { name: /update now/i });
-
-        await user.click(screen.getByRole('button', { name: /update now/i }));
-
-        expect(await screen.findByText('Update completed successfully')).toBeInTheDocument();
-        await waitFor(() => expect(screen.queryByText('Not yet downloaded')).not.toBeInTheDocument());
-        expect(screen.getByText(/570 projects/)).toBeInTheDocument();
+        await user.click(await screen.findByRole('button', { name: /update now/i }));
+        expect(await screen.findByText(`563 ${label}`)).toBeInTheDocument();
+        expect(screen.getByText('Never')).toBeInTheDocument();
+        expect(globalThis.fetch).toHaveBeenCalledTimes(3);
+        expect(onSubmit).not.toHaveBeenCalled();
+        if (type === 'ror') expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: ['ror', 'affiliations'] });
+        else expect(invalidate).not.toHaveBeenCalled();
     });
 });

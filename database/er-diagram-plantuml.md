@@ -202,8 +202,12 @@ entity "users" as users {
     * name : VARCHAR
     * email : VARCHAR <<UK>>
     email_verified_at : TIMESTAMP
+    pending_email : VARCHAR(255) <<nullable>>
+    email_change_hash : VARCHAR(64) <<nullable>>
+    email_change_expires_at : TIMESTAMP <<nullable>>
     * password : VARCHAR
     password_set_at : TIMESTAMP
+    * session_revision : BIGINT UNSIGNED = 0
     remember_token : VARCHAR
     * font_size_preference : VARCHAR = 'regular'
     curation_accordion_open_items : JSON <<nullable>>
@@ -267,6 +271,7 @@ entity "password_reset_tokens" as password_reset_tokens {
     --
     * token : VARCHAR
     created_at : TIMESTAMP
+    expires_at : TIMESTAMP <<nullable>>
 }
 
 entity "sessions" as sessions {
@@ -1012,6 +1017,7 @@ entity "landing_pages" as landing_pages {
     external_domain_id : BIGINT <<FK>>
     external_path : VARCHAR(2048)
     * is_published : BOOLEAN = false
+    * manual_review : BOOLEAN = false
     preview_token : VARCHAR(64) <<UK>>
     published_at : TIMESTAMP
     * is_tombstone : BOOLEAN = false //indexed//

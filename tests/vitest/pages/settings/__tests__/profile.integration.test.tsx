@@ -71,6 +71,16 @@ describe('Profile settings integration', () => {
         expect(await screen.findByText('Saved')).toBeInTheDocument();
     });
 
+    it('asks for the current password on address changes and shows the pending address', async () => {
+        render(<Profile mustVerifyEmail={false} pendingEmail="pending@example.com" />);
+        expect(screen.getByText(/confirm the link sent to/i)).toHaveTextContent('pending@example.com');
+        expect(screen.queryByLabelText('Current password')).toBeNull();
+        const user = userEvent.setup();
+        await user.clear(screen.getByLabelText('Email address'));
+        await user.type(screen.getByLabelText('Email address'), 'new@example.com');
+        expect(screen.getByLabelText('Current password')).toBeRequired();
+    });
+
     it('shows server validation errors', async () => {
         routerMock.patch.mockImplementation((_url: string, _data: unknown, options?: { onError?: (errors: Record<string, string>) => void; onFinish?: () => void }) => {
             options?.onError?.({ name: 'Required' });

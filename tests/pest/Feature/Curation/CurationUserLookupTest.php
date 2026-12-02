@@ -38,8 +38,9 @@ it('allows active curation writers to find eligible colleagues by name and email
 it('denies inactive users the colleague lookup in every mode', function (UserRole $role): void {
     $this->actingAs(User::factory()->create(['role' => $role, 'is_active' => false]));
     foreach (['', '?mentions=0', '?mentions=1'] as $query) {
-        $this->getJson('/curation/users'.$query)->assertForbidden();
+        $this->getJson('/curation/users'.$query)->assertUnauthorized();
     }
+    $this->assertGuest();
 })->with(UserRole::cases());
 
 it('requires authentication for the colleague lookup', function (): void {
@@ -54,7 +55,7 @@ it('preserves beginner access to the overview export checklist and history', fun
     app(CurationService::class)->start($resource, $beginner);
     $this->actingAs($beginner);
 
-    $this->get('/curation')->assertOk()->assertInertia(fn (Assert $page) => $page->component('curation')->where('resources.total', 1));
+    $this->get('/tracking')->assertOk()->assertInertia(fn (Assert $page) => $page->component('curation')->where('resources.total', 1));
     $this->get('/curation/export')->assertOk();
     $this->getJson('/resources/'.$resource->id.'/curation')->assertOk()->assertJsonPath('can_write', false)->assertJsonCount(13, 'items');
     $this->getJson('/resources/'.$resource->id.'/curation/events')->assertOk();

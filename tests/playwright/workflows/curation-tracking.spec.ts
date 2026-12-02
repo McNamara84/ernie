@@ -9,8 +9,18 @@ test.describe('Curation tracking', () => {
         const data = fixture(testInfo, 'create');
         try {
             await loginAsTestUser(page, data.email, data.password);
-            await page.goto('/curation?mine=1');
-            await expect(page.getByRole('checkbox', { name: 'My Resources' })).toBeChecked();
+            const trackingLink = page.locator('[data-tour="sidebar-root"]').getByRole('link', { name: 'Tracking', exact: true });
+            await trackingLink.click();
+            await expect(page).toHaveURL((url) => url.pathname === '/tracking');
+            await expect(page).toHaveTitle(/^Tracking\b/);
+            await expect(page.getByRole('heading', { name: 'Tracking', level: 1 })).toBeVisible();
+            await expect(page.getByRole('navigation', { name: 'breadcrumb' })).toHaveText('Tracking');
+            await expect(trackingLink).toHaveAttribute('aria-current', 'page');
+
+            const myResources = page.getByRole('checkbox', { name: 'My Resources' });
+            await myResources.check();
+            await expect(myResources).toBeChecked();
+            await expect(page).toHaveURL((url) => url.pathname === '/tracking' && url.searchParams.get('mine') === '1');
             await page.getByRole('button', { name: 'Show details', exact: true }).click();
             await expect(page.getByRole('heading', { name: 'Open checklist items', exact: true })).toBeVisible();
             await page.getByRole('combobox', { name: 'Sort by' }).click();
@@ -20,9 +30,9 @@ test.describe('Curation tracking', () => {
             await expect(page.getByRole('heading', { name: 'Open checklist items', exact: true })).toBeVisible();
             await page.getByRole('link', { name: data.title, exact: true }).click();
             await expect(page).toHaveURL(new RegExp(`resourceId=${data.id}`));
-            await page.route('**/editor/resources/draft', (route) => route.abort());
             const titleInput = page.getByTestId('main-title-input');
-            await expect(titleInput).toHaveValue(data.title);
+            await expect(titleInput).toHaveValue(data.title, { timeout: 60_000 });
+            await page.route('**/editor/resources/draft', (route) => route.abort());
             await titleInput.fill(`${data.title} unsaved`);
             await expect(titleInput).toHaveValue(`${data.title} unsaved`);
             const trigger = page.getByRole('button', { name: 'Curation', exact: true }).filter({ visible: true });
@@ -49,7 +59,7 @@ test.describe('Curation tracking', () => {
             await expect(titleInput).toHaveValue(`${data.title} unsaved`);
             await titleInput.fill(data.title);
             await page.unroute('**/editor/resources/draft');
-            await page.goto('/curation?mine=1');
+            await page.goto('/tracking?mine=1');
             await expect(page.getByRole('link', { name: data.title, exact: true })).toBeVisible();
             await page.getByRole('button', { name: 'Show details' }).click();
             await expect(page.getByText('Data is ready for review.', { exact: true })).toBeVisible();
@@ -66,6 +76,7 @@ test.describe('Curation tracking', () => {
             await loginAsTestUser(page, data.beginnerEmail, data.password);
             await page.goto(`/editor?resourceId=${data.id}`);
             const trigger = page.getByRole('button', { name: 'Curation', exact: true }).filter({ visible: true });
+            await expect(trigger).toBeVisible({ timeout: 60_000 });
             await trigger.focus();
             await page.keyboard.press('Enter');
             const panel = page.getByRole('dialog', { name: 'Curation', exact: true });

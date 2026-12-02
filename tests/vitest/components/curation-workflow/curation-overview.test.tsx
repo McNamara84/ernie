@@ -47,15 +47,29 @@ const props = {
 
 it('preserves combined filters in navigation and CSV, including dashboard all-stage links', async () => {
     render(<CurationOverview {...props} />);
+    expect(screen.getByRole('heading', { name: 'Tracking', level: 1 })).toBeVisible();
     expect(screen.getByRole('checkbox', { name: 'My Resources' })).toBeChecked();
     expect(screen.getByRole('link', { name: 'Export CSV' })).toHaveAttribute('href', '/curation/export?tab=all&mine=1&open=1');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Needs help' }));
     expect(router.get).toHaveBeenCalledWith(
-        '/curation',
+        '/tracking',
         { tab: 'all', mine: 1, open: 1, help: 1, page: 1 },
         expect.objectContaining({ preserveScroll: true, preserveState: true }),
     );
     expect(screen.getByRole('link', { name: row.title })).toHaveAttribute('href', '/editor?resourceId=9');
+});
+
+it('paginates on Tracking with the current filters and sort order', async () => {
+    const filters = { ...props.filters, sort: 'deadline', direction: 'asc' };
+    const view = render(<CurationOverview {...props} filters={filters} />);
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { ...filters, page: 2 }, expect.any(Object));
+
+    view.rerender(<CurationOverview {...props} filters={{ ...filters, page: 2 }} resources={{ ...props.resources, current_page: 2 }} />);
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Previous' }));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { ...filters, page: 1 }, expect.any(Object));
 });
 
 it('provides all four stages and clears dashboard-only flags on stage selection', async () => {
@@ -64,7 +78,7 @@ it('provides all four stages and clears dashboard-only flags on stage selection'
         expect(screen.getByRole('button', { name: label })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Embargo (1)' }));
     expect(router.get).toHaveBeenCalledWith(
-        '/curation',
+        '/tracking',
         { tab: 'embargo', mine: 1, page: 1 },
         expect.objectContaining({ preserveScroll: true, preserveState: true }),
     );
@@ -76,7 +90,7 @@ it('combines quick filter selections before a server response and ignores cancel
     const firstVisit = vi.mocked(router.get).mock.calls[0][2];
     await userEvent.click(screen.getByRole('checkbox', { name: 'Waiting for reply' }));
     act(() => firstVisit?.onCancel?.());
-    expect(router.get).toHaveBeenLastCalledWith('/curation', { tab: 'progress', mine: 1, waiting: 1, page: 1 }, expect.any(Object));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { tab: 'progress', mine: 1, waiting: 1, page: 1 }, expect.any(Object));
     expect(screen.getByRole('checkbox', { name: 'My Resources' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Waiting for reply' })).toBeChecked();
     const exportUrl = new URL(screen.getByRole('link', { name: 'Export CSV' }).getAttribute('href')!, 'https://example.test');
@@ -85,7 +99,7 @@ it('combines quick filter selections before a server response and ignores cancel
     await userEvent.click(screen.getByRole('combobox', { name: 'Sort by' }));
     await userEvent.click(screen.getByRole('option', { name: 'Deadline' }));
     await userEvent.click(screen.getByRole('button', { name: 'Review (10)' }));
-    expect(router.get).toHaveBeenLastCalledWith('/curation', { tab: 'review', mine: 1, waiting: 1, sort: 'deadline', page: 1 }, expect.any(Object));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { tab: 'review', mine: 1, waiting: 1, sort: 'deadline', page: 1 }, expect.any(Object));
 });
 
 it('clears pending filters immediately and accepts server filters after navigation or browser history', async () => {
@@ -94,14 +108,14 @@ it('clears pending filters immediately and accepts server filters after navigati
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(screen.getByRole('checkbox', { name: 'My Resources' })).not.toBeChecked();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Needs help' }));
-    expect(router.get).toHaveBeenLastCalledWith('/curation', { help: 1, page: 1 }, expect.any(Object));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { help: 1, page: 1 }, expect.any(Object));
     const pendingVisit = vi.mocked(router.get).mock.calls.at(-1)?.[2];
     view.rerender(<CurationOverview {...props} filters={{ tab: 'published', curator: 3 }} />);
     act(() => pendingVisit?.onCancel?.());
     expect(screen.getByRole('checkbox', { name: 'Needs help' })).not.toBeChecked();
     expect(screen.getByRole('combobox', { name: 'Curator' })).toHaveTextContent('Team Member');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Overdue' }));
-    expect(router.get).toHaveBeenLastCalledWith('/curation', { tab: 'published', curator: 3, overdue: 1, page: 1 }, expect.any(Object));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { tab: 'published', curator: 3, overdue: 1, page: 1 }, expect.any(Object));
 });
 
 it('restores confirmed filters if the current navigation fails', async () => {
@@ -113,7 +127,7 @@ it('restores confirmed filters if the current navigation fails', async () => {
     });
     expect(screen.getByRole('checkbox', { name: 'Needs help' })).not.toBeChecked();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Waiting for reply' }));
-    expect(router.get).toHaveBeenLastCalledWith('/curation', { tab: 'all', mine: 1, open: 1, waiting: 1, page: 1 }, expect.any(Object));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { tab: 'all', mine: 1, open: 1, waiting: 1, page: 1 }, expect.any(Object));
 });
 
 it('selects and clears curator and data centre filters without sending sentinel values', async () => {
@@ -127,7 +141,7 @@ it('selects and clears curator and data centre filters without sending sentinel 
         await userEvent.click(screen.getByRole('option', { name: choice }));
     }
     expect(router.get).toHaveBeenLastCalledWith(
-        '/curation',
+        '/tracking',
         { tab: 'all', mine: 1, open: 1, curator: '3', datacenter: '1', direction: 'asc', page: 1 },
         expect.any(Object),
     );
@@ -138,7 +152,7 @@ it('selects and clears curator and data centre filters without sending sentinel 
         await userEvent.click(screen.getByRole('combobox', { name: label }));
         await userEvent.click(screen.getByRole('option', { name: choice }));
     }
-    expect(router.get).toHaveBeenLastCalledWith('/curation', { tab: 'all', mine: 1, open: 1, direction: 'asc', page: 1 }, expect.any(Object));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { tab: 'all', mine: 1, open: 1, direction: 'asc', page: 1 }, expect.any(Object));
     const exportUrl = new URL(screen.getByRole('link', { name: 'Export CSV' }).getAttribute('href')!, 'https://example.test');
     expect(exportUrl.searchParams.has('curator')).toBe(false);
     expect(exportUrl.searchParams.has('datacenter')).toBe(false);
@@ -154,7 +168,7 @@ it('supports keyboard selection and toggling with the shared controls', async ()
     await screen.findByRole('option', { name: 'Last activity' });
     await userEvent.keyboard('{End}{Enter}');
     expect(screen.getByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Progress');
-    expect(router.get).toHaveBeenLastCalledWith('/curation', { tab: 'all', open: 1, sort: 'progress', page: 1 }, expect.any(Object));
+    expect(router.get).toHaveBeenLastCalledWith('/tracking', { tab: 'all', open: 1, sort: 'progress', page: 1 }, expect.any(Object));
 });
 
 it('loads expanded details on demand and safely displays internal paths and notes', async () => {

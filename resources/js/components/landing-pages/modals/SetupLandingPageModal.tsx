@@ -38,6 +38,7 @@ import {
     type LandingPageDownloadUrlSuggestions,
     type LandingPageFile,
     type LandingPageLink,
+    type LandingPageReviewStatus,
     type LandingPageTemplateSummary,
 } from '@/types/landing-page';
 
@@ -55,6 +56,7 @@ interface SetupLandingPageModalProps {
     isOpen: boolean;
     onClose: () => void;
     onSuccess?: (landingPage?: LandingPageConfig | null, preopenedPreviewWindow?: Window | null) => void;
+    onReviewStatusChanged?: (status: LandingPageReviewStatus['public_status']) => void;
     existingConfig?: LandingPageConfig | null;
     openPreviewOnSuccess?: boolean;
     onDirtyChange?: (dirty: boolean) => void;
@@ -346,6 +348,7 @@ export default function SetupLandingPageModal({
     isOpen,
     onClose,
     onSuccess,
+    onReviewStatusChanged,
     existingConfig,
     openPreviewOnSuccess = false,
     onDirtyChange,
@@ -459,6 +462,7 @@ export default function SetupLandingPageModal({
     const [previewUrl, setPreviewUrl] = useState<string>(existingConfig?.preview_url ?? '');
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [isSavingReview, setIsSavingReview] = useState(false);
     const [tombstoneDirty, setTombstoneDirty] = useState(false);
     const [tombstoneBusy, setTombstoneBusy] = useState(false);
     const [currentConfig, setCurrentConfig] = useState<LandingPageConfig | null>(existingConfig ?? null);
@@ -691,6 +695,43 @@ export default function SetupLandingPageModal({
             setActiveDownloadUrlSuggestionIndex(null);
         }
     }, [hasUsableImportedFiles, supportsFtpUrl]);
+
+    const handleReviewStatusChange = async (enabled: boolean) => {
+        if (!currentConfig?.review_status || isSavingReview) return;
+
+        const pageId = currentConfig.id;
+        const url = `/resources/${resource.id}/landing-page`;
+        const applyReviewStatus = (status?: LandingPageReviewStatus) => {
+            setCurrentConfig((config) => (config?.id === pageId ? { ...config, review_status: status } : config));
+            if (status) onReviewStatusChanged?.(status.public_status);
+        };
+
+        setIsSavingReview(true);
+        try {
+            const { data } = await axios.put<{ review_status: LandingPageReviewStatus }>(`${url}/review-status`, {
+                landing_page_id: pageId,
+                enabled,
+            });
+            applyReviewStatus(data.review_status);
+        } catch (error) {
+            toast.error(getLandingPageRequestErrorMessage(error, 'Failed to update the review status.'));
+            // Reconcile an uncertain write or a changed preview without hydrating over other form edits.
+            try {
+                const { data } = await axios.get<{ landing_page: LandingPageConfig }>(url);
+                const page = data.landing_page;
+                if (page.id === pageId && page.status === 'draft' && !page.is_tombstone) {
+                    applyReviewStatus(page.review_status);
+                    setPreviewUrl(page.preview_url ?? '');
+                } else {
+                    setPreviewUrl('');
+                }
+            } catch (refreshError) {
+                if (isLandingPageNotFoundError(refreshError)) setPreviewUrl('');
+            }
+        } finally {
+            setIsSavingReview(false);
+        }
+    };
 
     const handleSave = async () => {
         if (!resource.id) {
@@ -1058,7 +1099,7 @@ export default function SetupLandingPageModal({
     const displayTitle = resource.title ?? `Resource #${resource.id}`;
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
+        <Dialog open={isOpen} onOpenChange={isSavingReview ? undefined : onClose}>
             <DialogContent data-testid="setup-lp-modal-content" className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
                 <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-4">
                     <DialogTitle className="flex items-center gap-2">
@@ -1569,8 +1610,8 @@ export default function SetupLandingPageModal({
                             {currentConfig && currentConfig.status === 'draft' && previewUrl && (
                                 <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950/30">
                                     <Label className="text-blue-900 dark:text-blue-100">Preview URL (Draft Mode)</Label>
-                                    <div className="flex gap-2">
-                                        <Input readOnly value={previewUrl} className="bg-white font-mono text-xs dark:bg-gray-950" />
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Input readOnly value={previewUrl} className="min-w-32 flex-1 bg-white font-mono text-xs dark:bg-gray-950" />
                                         <Button
                                             type="button"
                                             size="icon"
@@ -1580,7 +1621,31 @@ export default function SetupLandingPageModal({
                                         >
                                             <Copy className="size-4" />
                                         </Button>
+                                        {currentConfig.review_status && (
+                                            <div className="flex items-center gap-2">
+                                                <Switch
+                                                    id="resource-in-review"
+                                                    aria-describedby="resource-in-review-help"
+                                                    checked={
+                                                        currentConfig.review_status.manual || currentConfig.review_status.public_status === 'review'
+                                                    }
+                                                    disabled={isSavingReview || currentConfig.review_status.disabled_reason !== null}
+                                                    onCheckedChange={handleReviewStatusChange}
+                                                />
+                                                <Label htmlFor="resource-in-review">Resource in review</Label>
+                                            </div>
+                                        )}
                                     </div>
+                                    {currentConfig.review_status && (
+                                        <p id="resource-in-review-help" className="text-xs text-blue-700 dark:text-blue-300" aria-live="polite">
+                                            {isSavingReview
+                                                ? 'Saving review status…'
+                                                : (currentConfig.review_status.disabled_reason ??
+                                                  (currentConfig.review_status.manual && currentConfig.review_status.public_status === 'draft'
+                                                      ? 'Review resumes when the required fields are complete. You can turn it off here.'
+                                                      : 'Saves immediately without sending email.'))}
+                                        </p>
+                                    )}
                                     <p className="text-xs text-blue-700 dark:text-blue-300">
                                         Share this URL with authors for review (requires preview token)
                                     </p>
@@ -1632,7 +1697,13 @@ export default function SetupLandingPageModal({
                     {/* Only show Remove Preview for draft landing pages.
                         Published landing pages cannot be removed because DOIs are persistent. */}
                     {canDeleteLandingPages && currentConfig && currentConfig.status === 'draft' && (
-                        <Button type="button" variant="destructive" onClick={handleRemovePreview} disabled={isSaving} className="mr-auto">
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={handleRemovePreview}
+                            disabled={isSaving || isSavingReview}
+                            className="mr-auto"
+                        >
                             Remove Preview
                         </Button>
                     )}
@@ -1642,14 +1713,14 @@ export default function SetupLandingPageModal({
                         Preview
                     </Button>
 
-                    <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving || tombstoneBusy}>
+                    <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving || isSavingReview || tombstoneBusy}>
                         Cancel
                     </Button>
 
                     <Button
                         type="button"
                         onClick={handleSave}
-                        disabled={isSaving || isLoading || tombstoneBusy || currentConfig?.is_tombstone === true}
+                        disabled={isSaving || isSavingReview || isLoading || tombstoneBusy || currentConfig?.is_tombstone === true}
                     >
                         {isSaving
                             ? 'Saving...'

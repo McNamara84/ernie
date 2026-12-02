@@ -43,6 +43,27 @@ async function saveDraft(page: Page) {
 
 test.use({ viewport: { width: 1129, height: 946 }, locale: 'de-DE', timezoneId: 'Europe/Berlin' });
 
+test('removes the only date from a saved draft and can add a date after reopening', async ({ page }) => {
+    await prefillDates(page, [{ dateType: 'created', dateMode: 'single', startDate: '2017', endDate: '' }]);
+    const { id } = await saveDraft(page);
+    await page.goto('/editor?resourceId=' + id);
+    const section = await openDates(page);
+    await expect(section.getByRole('textbox', { name: 'Date', exact: true })).toHaveValue('2017');
+    await section.getByRole('button', { name: 'Remove date', exact: true }).click();
+    await expect(section.getByRole('status', { name: 'No dates added' })).toBeVisible();
+
+    const saved = await saveDraft(page);
+    expect(saved.id).toBe(id);
+    expect(saved.payload.dates).toEqual([]);
+    await page.reload();
+    const reopened = await openDates(page);
+    const empty = reopened.getByRole('status', { name: 'No dates added' });
+    await expect(empty).toBeVisible();
+    await empty.getByRole('button', { name: 'Add Date', exact: true }).click();
+    await expect(reopened.getByRole('textbox', { name: 'Date', exact: true })).toBeEditable();
+    await expect(reopened.getByRole('button', { name: 'Remove date', exact: true })).toBeEnabled();
+});
+
 test('saves and reopens the five reported date rows without validation errors or precision loss', async ({ page }, testInfo) => {
     const section = await prefillDates(page, reportedDates);
     const { payload, id } = await saveDraft(page);

@@ -1,5 +1,61 @@
 [
     {
+        "version": "1.2.1",
+        "date": "2026-12-02",
+        "improvements": [
+            {
+                "title": "Confirm Sign-In Email Changes",
+                "description": "Changing your sign-in email now requires your current password and confirmation from the new mailbox within one hour. Your current address works until you confirm. ERNIE then signs you out of all sessions and notifies your previous address.",
+                "references": [{ "type": "pull_request", "number": 1597, "url": "https://github.com/McNamara84/ernie/pull/1597" }]
+            }
+        ],
+        "fixes": [
+            {
+                "title": "Distinct Headers for Resource and IGSN Landing Pages",
+                "description": "Default resource landing pages now show the updated GFZ Data Services header. Default IGSN landing pages display both the IGSN and GFZ Data Services logos in their header.",
+                "references": [{ "type": "pull_request", "number": 1616, "url": "https://github.com/McNamara84/ernie/pull/1616" }]
+            },
+            {
+                "title": "Restrict Bulk DataCite Landing-Page URL Updates to Admins",
+                "description": "Only Admins can use the bulk update action on Resources and IGSNs. After an Admin loses that role, the next list refresh removes the button and any displayed run details."
+            },
+            {
+                "title": "Rename Curation to Tracking",
+                "description": "The resource overview is now available under Tracking in the main menu at /tracking. Links from the dashboard and user management retain their filters."
+            },
+            {
+                "title": "Restore the Public Home Link and Homepage Redirect",
+                "description": "Visiting dataservices.gfz.de or selecting Home in the public menu now opens the GFZ Data Services website by default in production. Sites that enable the ERNIE homepage use it for both entry points."
+            },
+            {
+                "title": "Restore PIDINST Registry Updates",
+                "description": "PIDINST updates now follow B2INST pagination links on its EUDAT production host so the instrument list can be refreshed from B2INST and DataCite."
+            },
+            {
+                "title": "Keep Editor Settings Open During Vocabulary Updates",
+                "description": "Registry and thesaurus updates show their results in the affected row. The open section, scroll position and unsaved settings are preserved while you check for updates, download a vocabulary or change a thesaurus version."
+            },
+            {
+                "title": "Remove Language Badges from Landing Page Descriptions",
+                "description": "Resource and IGSN landing pages and their previews show each translation under its description heading. Screen readers can use the recorded language for pronunciation.",
+                "references": [{ "type": "issue", "number": 1604, "url": "https://github.com/McNamara84/ernie/issues/1604" }]
+            },
+            {
+                "title": "Set Review Status When Sharing a Link Manually",
+                "description": "Curators, Group Leaders and Admins can set a complete resource to Review beside its saved preview link in Set up landing page, even before a DOI is assigned. The switch saves immediately without sending an email."
+            },
+            {
+                "title": "Delivery of Email Change Alerts",
+                "description": "Security alerts to your previous address use the same delivery safeguards as confirmation emails. If the mail server is unavailable, the delivery job reports the failure so it can be retried.",
+                "references": [{ "type": "pull_request", "number": 1597, "url": "https://github.com/McNamara84/ernie/pull/1597" }]
+            },
+            {
+                "title": "Remove the First Date in the Data Editor",
+                "description": "You can now remove any editable date, including the first or only entry. Use Add Date below the list to add another. Saved Submitted dates stay protected."
+            }
+        ]
+    },
+    {
         "version": "1.2.0",
         "date": "2026-11-30",
         "features": [

@@ -42,7 +42,7 @@ describe('DefaultGfzTemplate', () => {
             { id: 1, title: 'Test Dataset Title', title_type: 'MainTitle' },
             { id: 2, title: 'Test Subtitle', title_type: 'Subtitle' },
         ],
-        descriptions: [{ id: 1, value: 'Test abstract', description_type: 'Abstract' }],
+        descriptions: [{ id: 1, value: 'Test abstract', description_type: 'Abstract', language: 'en' }],
         creators: [],
         funding_references: [],
         subjects: [],
@@ -291,7 +291,7 @@ describe('DefaultGfzTemplate', () => {
 
         const logo = screen.getByAltText('GFZ Data Services');
         expect(logo).toBeInTheDocument();
-        expect(logo).toHaveAttribute('src', '/images/GFZ-Header_2026-9x1.webp');
+        expect(logo).toHaveAttribute('src', '/images/gfz-resource-header-2026.webp');
         expect(logo).toHaveClass('h-full', 'w-full', 'object-contain', 'dark:grayscale', 'dark:invert', 'dark:mix-blend-screen');
         expect(logo).not.toHaveClass('h-24');
     });
@@ -495,18 +495,20 @@ describe('DefaultGfzTemplate', () => {
         expect(screen.getByText('Files')).toBeInTheDocument();
     });
 
-    it('renders Abstract section', () => {
+    it.each([false, true])('shows the abstract without a language label (isPreview=%s)', (isPreview) => {
         mockUsePage.mockReturnValue({
             props: {
                 resource: mockResource,
                 landingPage: mockLandingPage,
-                isPreview: false,
+                isPreview,
             },
         } as unknown as ReturnType<typeof usePage>);
 
         render(<DefaultGfzTemplate />);
 
-        expect(screen.getByText('Abstract')).toBeInTheDocument();
+        const article = within(screen.getByRole('region', { name: 'Abstract' })).getByRole('article');
+        expect(article.textContent).toBe('Test abstract');
+        expect(article).toHaveAttribute('lang', 'en');
     });
 
     it('renders download link when ftp_url is provided', () => {

@@ -109,22 +109,14 @@ class EditorSettingsController extends Controller
 
         // Get thesaurus settings with local status information
         $thesauri = ThesaurusSetting::orderBy('id')->get()->map(function (ThesaurusSetting $thesaurus) {
-            $localStatus = $this->thesaurusStatusService->getLocalStatus($thesaurus);
-
             return [
                 'type' => $thesaurus->type,
                 'displayName' => $thesaurus->display_name,
                 'isActive' => $thesaurus->is_active,
                 'isElmoActive' => $thesaurus->is_elmo_active,
                 'isElmoMslActive' => $thesaurus->is_elmo_msl_active,
-                'version' => $thesaurus->type === ThesaurusSetting::TYPE_MSL_LABORATORIES
-                    ? ($localStatus['version'] ?? $thesaurus->version)
-                    : $thesaurus->version,
                 'supportsVersioning' => $thesaurus->supportsVersioning(),
-                'exists' => $localStatus['exists'],
-                'conceptCount' => $localStatus['conceptCount'],
-                'lastUpdated' => $localStatus['lastUpdated'],
-                'sourceSha' => $localStatus['sourceSha'] ?? null,
+                ...$this->thesaurusStatusService->getSettingsStatus($thesaurus),
             ];
         });
 

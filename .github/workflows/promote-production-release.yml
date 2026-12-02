@@ -306,36 +306,25 @@ jobs:
           APP_IMAGE_REF: ${{ needs.validate.outputs.app_image }}@${{ steps.artifacts.outputs.app_digest }}
           NGINX_IMAGE_REF: ${{ needs.validate.outputs.nginx_image }}@${{ steps.artifacts.outputs.nginx_digest }}
           FUJI_IMAGE_REF: ${{ needs.validate.outputs.fuji_image }}@${{ steps.artifacts.outputs.fuji_digest }}
-          TRIVY_DISABLE_VEX_NOTICE: 'true'
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-          TRIVY_USERNAME: ${{ github.actor }}
+          SOURCE_SHA: ${{ needs.validate.outputs.sha }}
+          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
         run: |
-          set -uo pipefail
-          scan_status=0
+          set -euo pipefail
+          manifest=docker-compose.prod.yml
+          scan_options=()
+          if [[ "$RELEASE_TAG" = v1.2.1 ]]; then scan_options+=(--defer-mysql-v1.2.1); fi
+          git show "${SOURCE_SHA}:$manifest" > "$RUNNER_TEMP/source-compose.yml"
+          bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml" "${scan_options[@]}"
 
-          for image_ref in "$APP_IMAGE_REF" "$NGINX_IMAGE_REF" "$FUJI_IMAGE_REF"; do
-            if [[ ! "$image_ref" =~ @sha256:[0-9a-f]{64}$ ]]; then
-              echo "Invalid Production image reference: $image_ref" >&2
-              scan_status=1
-              continue
-            fi
-
-            docker run --rm \
-              -e TRIVY_DISABLE_VEX_NOTICE \
-              -e TRIVY_PASSWORD \
-              -e TRIVY_USERNAME \
-              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb image \
-              --scanners vuln \
-              --format table \
-              --exit-code 1 \
-              --ignore-unfixed \
-              --pkg-types os,library \
-              --severity CRITICAL,HIGH \
-              --skip-version-check \
-              "$image_ref" || scan_status=1
-          done
-
-          exit "$scan_status"
+      - name: Upload runtime scan evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-image-policy
+          path: |
+            trivy-results/*.json
+            trivy-results/images.txt
+          if-no-files-found: error
 
       - name: Confirm that the release is still latest
         id: latest

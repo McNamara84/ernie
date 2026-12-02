@@ -18,7 +18,7 @@ test.describe('Curation rendering performance', () => {
         try {
             await loginAsTestUser(page, data.email, data.password);
             const coldStart = Date.now();
-            await page.goto('/curation?mine=1');
+            await page.goto('/tracking?mine=1');
             await expect(page.locator('tbody > tr')).toHaveCount(50);
             const coldMs = Date.now() - coldStart;
             const samples: (RenderTiming & { sort: string; phase: string; responseMs: number; serverMs?: number; automationMs: number })[] = [];
@@ -65,7 +65,7 @@ test.describe('Curation rendering performance', () => {
                         });
                     });
                     const response = page.waitForResponse(
-                        (result) => result.url().includes('/curation?') && result.request().headers()['x-inertia'] === 'true',
+                        (result) => result.url().includes('/tracking?') && result.request().headers()['x-inertia'] === 'true',
                     );
                     const start = Date.now();
                     await option.click();

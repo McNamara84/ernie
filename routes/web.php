@@ -61,6 +61,7 @@ use App\Http\Controllers\ResourceExportController;
 use App\Http\Controllers\ResourceFilterController;
 use App\Http\Controllers\ResourceInventoryController;
 use App\Http\Controllers\ResourceReviewLinkController;
+use App\Http\Controllers\ResourceReviewStatusController;
 use App\Http\Controllers\ResourceTombstoneController;
 use App\Http\Controllers\SchemaCatalogController;
 use App\Http\Controllers\Settings\PidSettingsController;
@@ -368,7 +369,7 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     Route::get('contact-persons', ContactPersonController::class)
         ->middleware('can:access-contact-persons')->name('contact-persons.index');
 
-    Route::get('curation', [CurationOverviewController::class, 'index'])->name('curation.index');
+    Route::get('tracking', [CurationOverviewController::class, 'index'])->name('curation.index');
     Route::get('curation/export', [CurationOverviewController::class, 'export'])->name('curation.export');
     Route::get('curation/users', [CurationOverviewController::class, 'users'])->name('curation.users');
     Route::get('resources/{resource}/curation', [ResourceCurationController::class, 'show'])->name('curation.resource.show');
@@ -658,6 +659,9 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
 
     Route::put('resources/{resource}/landing-page', [LandingPageController::class, 'update'])
         ->name('landing-page.update');
+
+    Route::put('resources/{resource}/landing-page/review-status', ResourceReviewStatusController::class)
+        ->name('landing-page.review-status');
 
     Route::delete('resources/{resource}/landing-page', [LandingPageController::class, 'destroy'])
         ->name('landing-page.destroy');

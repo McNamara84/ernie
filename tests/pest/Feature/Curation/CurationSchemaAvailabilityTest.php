@@ -157,7 +157,7 @@ it('gates workflow endpoints while preserving legacy review mail until the schem
         try {
             expect($service->available())->toBeFalse();
             expect(app(CurationOverviewService::class)->widget($actor))->toBe(['open' => 0, 'waiting' => 0, 'help' => 0]);
-            $this->get('/curation')->assertStatus(503);
+            $this->get('/tracking')->assertStatus(503);
             foreach (['/curation/export', $base, $base.'/events'] as $path) {
                 $this->getJson($path)->assertStatus(503)
                     ->assertJsonPath('message', 'Curation is temporarily unavailable. Please try again later.');
@@ -198,7 +198,7 @@ it('gates workflow endpoints while preserving legacy review mail until the schem
         expect($service->available())->toBeTrue();
         expect(ResourceReviewLinkDispatch::count())->toBe(0);
         $service->start($resource->fresh(), $actor);
-        $this->get('/curation?tab=all')->assertOk()->assertInertia(fn (Assert $page) => $page->where('resources.total', 1));
+        $this->get('/tracking?tab=all')->assertOk()->assertInertia(fn (Assert $page) => $page->where('resources.total', 1));
         $this->getJson($base)->assertOk()->assertJsonPath('started', true)->assertJsonPath('can_write', true);
         $this->getJson($base.'/events')->assertOk();
         $this->get('/curation/export')->assertOk()->assertDownload('curation.csv');
