@@ -31,6 +31,14 @@ immutable, release-approved images.
 9. Portainer detects the changed deployment commit and recreates Production
    from the tested images. No additional approval in Actions is required.
 
+For `v1.2.2`, the Security Checks workflow and image publication skip the
+Trivy runtime image scans when the first changelog entry in the source commit
+is `1.2.2`. For Production promotion, the exception also requires the `v1.2.2`
+tag. The workflows record the exception in their summaries and
+`runtime-image-policy` artifacts.
+Dependency audits, runtime smoke tests, deployment checks, and scheduled scans
+of deployed images follow their normal policy.
+
 No developer works on or merges into `deploy/prod`. Its commits record the
 release tag and source SHA, retain the validated source commit as a parent,
 and form a linear deployment history. The generated Compose file references

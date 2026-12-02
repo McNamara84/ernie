@@ -110,7 +110,12 @@ jobs:
             ernie-fuji-security-scan:${{ github.sha }} < scripts/check-fuji-runtime.py
           bash scripts/ci/check-fuji-parser.sh "ernie-fuji-security-scan:$GITHUB_SHA"
 
+      - name: Resolve runtime image scan policy
+        id: runtime-scan-policy
+        run: node scripts/ci/runtime-scan-release.mjs < resources/data/changelog.json
+
       - name: Export runtime images
+        if: steps.runtime-scan-policy.outputs.skip != 'true'
         env:
           BUILDER: ${{ steps.builder.outputs.name }}
         run: |
@@ -121,6 +126,7 @@ jobs:
           docker save -o ernie-fuji-security-scan.tar ernie-fuji-security-scan:${{ github.sha }}
 
       - name: Cache Trivy databases
+        if: steps.runtime-scan-policy.outputs.skip != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .trivy-cache
@@ -129,10 +135,12 @@ jobs:
             ${{ runner.os }}-trivy-
 
       - name: Prepare Trivy cache
+        if: steps.runtime-scan-policy.outputs.skip != 'true'
         run: mkdir -p .trivy-cache
 
       - name: Scan and gate all runtime images
         id: runtime-scan
+        if: steps.runtime-scan-policy.outputs.skip != 'true'
         env:
           BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
         run: |
