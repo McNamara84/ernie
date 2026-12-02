@@ -59,6 +59,7 @@ use App\Observers\DatacenterLandingPageTemplateAssignmentObserver;
 use App\Observers\DcatApMetadataObserver;
 use App\Observers\DcatApSharedMetadataObserver;
 use App\Observers\FormatObserver;
+use App\Observers\IgsnListingHierarchyObserver;
 use App\Observers\IgsnMetadataObserver;
 use App\Observers\LandingPageFileObserver;
 use App\Observers\LandingPageLinkObserver;
@@ -168,6 +169,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Register model observers
         Resource::observe(ResourceObserver::class);
+        Resource::observe(IgsnListingHierarchyObserver::class);
         Resource::observe(ResourceListingProjectionObserver::class);
         Title::observe(ResourceListingProjectionObserver::class);
         Title::observe(PortalResourceDependencyObserver::class);
@@ -186,6 +188,7 @@ class AppServiceProvider extends ServiceProvider
         ResourceRight::observe(ResourceListingProjectionObserver::class);
         ResourceRightPivot::observe(ResourceListingProjectionObserver::class);
         IgsnMetadata::observe(IgsnMetadataObserver::class);
+        IgsnMetadata::observe(IgsnListingHierarchyObserver::class);
         IgsnMetadata::observe(ResourceListingProjectionObserver::class);
         IgsnMetadata::observe(PortalResourceDependencyObserver::class);
         ResourceAssessment::observe(ResourceAssessmentObserver::class);
@@ -219,6 +222,7 @@ class AppServiceProvider extends ServiceProvider
         GeoLocation::observe(PortalResourceDependencyObserver::class);
         AlternateIdentifier::observe(PortalResourceDependencyObserver::class);
         RelatedIdentifier::observe(PortalResourceDependencyObserver::class);
+        RelatedIdentifier::observe(IgsnListingHierarchyObserver::class);
         IgsnClassification::observe(PortalResourceDependencyObserver::class);
         IgsnGeologicalAge::observe(PortalResourceDependencyObserver::class);
         IgsnGeologicalUnit::observe(PortalResourceDependencyObserver::class);

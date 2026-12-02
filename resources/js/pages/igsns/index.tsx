@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import axios, { isAxiosError } from 'axios';
 import { Braces, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CloudUpload, FileJson, Globe, RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CitationLabelReviewDialog } from '@/components/citations/citation-label-review-dialog';
@@ -9,6 +9,7 @@ import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import { BulkActionsToolbar } from '@/components/igsns/bulk-actions-toolbar';
 import { type IgsnFilterOptions, IgsnFilters, type IgsnFilterState } from '@/components/igsns/igsn-filters';
+import { IgsnBranchIndent, IgsnHierarchyCell } from '@/components/igsns/igsn-hierarchy-cell';
 import { type IgsnRegistrationRun, IgsnRegistrationRunModal } from '@/components/igsns/igsn-registration-run-modal';
 import { IgsnStatusBadge } from '@/components/igsns/status-badge';
 import SetupIgsnLandingPageModal from '@/components/landing-pages/modals/SetupIgsnLandingPageModal';
@@ -32,6 +33,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { type ValidationError, ValidationErrorModal } from '@/components/ui/validation-error-modal';
+import { type IgsnListRow as Igsn, type IgsnPageUnit, type IgsnSampleRow, useIgsnHierarchy } from '@/hooks/use-igsn-hierarchy';
 import AppLayout from '@/layouts/app-layout';
 import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
 import {
@@ -41,36 +43,20 @@ import {
     storedIgsnDatacenterFilterToState,
 } from '@/lib/igsns-datacenter-filter-storage';
 import { IGSNS_PAGE_SIZE_OPTIONS, isIgsnsPageSize, persistIgsnsPageSize, readStoredIgsnsPageSize } from '@/lib/igsns-page-size-storage';
+import { type IgsnsView, persistIgsnsView, readStoredIgsnsView } from '@/lib/igsns-view-storage';
+import { cn } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
 
 // ============================================================================
 // Types
 // ============================================================================
 
-interface Igsn {
-    id: number;
-    igsn: string | null;
-    title: string;
-    sample_type: string | null;
-    material: string | null;
-    collection_date: string | null;
-    latitude: number | null;
-    longitude: number | null;
-    upload_status: string;
-    registration_operation?: 'register' | 'update' | 'verify';
-    upload_error_message: string | null;
-    parent_resource_id: number | null;
-    collector: string | null;
-    has_landing_page: boolean;
-    created_at: string | null;
-    updated_at: string | null;
-}
-
 function isMetadataUpdate(igsn: Igsn): boolean {
     return igsn.registration_operation ? igsn.registration_operation === 'update' : igsn.upload_status === 'registered';
 }
 
 interface PaginationInfo {
+    unit?: IgsnPageUnit;
     current_page: number;
     last_page: number | null;
     per_page: number;
@@ -85,6 +71,7 @@ interface PaginationInfo {
 interface IgsnCountResponse {
     filter_fingerprint: string;
     filtered_total: number;
+    pagination_total?: number;
     inventory_total: number;
     last_page: number;
     count_status: 'ready';
@@ -93,6 +80,7 @@ interface IgsnCountResponse {
 interface IgsnsPageProps {
     contactSelection?: import('@/types/contact-persons').ContactSelection | null;
     igsns: Igsn[];
+    view?: IgsnsView;
     pagination: PaginationInfo;
     sort: SortState<SortKey>;
     canDelete: boolean;
@@ -126,6 +114,29 @@ const breadcrumbs: BreadcrumbItem[] = [
 type SortKey = 'id' | 'igsn' | 'title' | 'sample_type' | 'material' | 'collection_date' | 'upload_status' | 'created_at' | 'updated_at';
 
 const DEFAULT_SORT: SortState<SortKey> = { key: 'updated_at', direction: 'desc' };
+
+// Match the maximum accepted by the IGSN batch endpoints.
+const MAX_SELECTED_IGSNS = 1000;
+
+const PAGE_SIZE_LABEL: Record<IgsnPageUnit, string> = {
+    samples: 'Rows per page',
+    roots: 'Top-level samples per page',
+    matches: 'Matches per page',
+};
+
+function paginationSummary(pagination: PaginationInfo, unit: IgsnPageUnit, inventory: number | null, contextCount: number): string {
+    const { from, to, total, count_status } = pagination;
+    const singular = total === 1;
+    const noun =
+        unit === 'roots' ? (singular ? 'top-level sample' : 'top-level samples') : unit === 'matches' ? (singular ? 'match' : 'matches') : 'samples';
+    const wholePage = unit !== 'samples' && total !== null && from === 1 && to === total;
+    const range = wholePage ? String(total) : `Showing ${from ?? 0} to ${to ?? 0}${total === null ? '' : ` of ${total}`}`;
+    const countStatus = total === null ? (count_status === 'failed' ? ' (count unavailable)' : ' (counting total...)') : '';
+    const inventoryLabel = unit === 'roots' && inventory !== null ? ` · ${inventory} samples total` : '';
+    const contextLabel = contextCount > 0 ? ` · ${contextCount} parent ${contextCount === 1 ? 'sample' : 'samples'} shown for context` : '';
+
+    return `${range} ${noun}${countStatus}${inventoryLabel}${contextLabel}`;
+}
 
 const DEFAULT_DIRECTION_BY_KEY: Record<SortKey, SortDirection> = {
     id: 'asc',
@@ -169,7 +180,8 @@ const determineNextDirection = (currentState: SortState<SortKey>, targetKey: Sor
 
 function IgsnsPage({
     contactSelection,
-    igsns: initialIgsns,
+    igsns,
+    view = 'list',
     pagination: initialPagination,
     sort: initialSort,
     canDelete,
@@ -182,7 +194,6 @@ function IgsnsPage({
     filters: initialFilters,
     filterOptions: initialFilterOptions,
 }: IgsnsPageProps) {
-    const [igsns, setIgsns] = useState<Igsn[]>(initialIgsns);
     const [pagination, setPagination] = useState<PaginationInfo>(initialPagination);
     const [totalCount, setTotalCount] = useState<number | null>(initialTotalCount);
     const [sortState, setSortState] = useState<SortState<SortKey>>(initialSort || DEFAULT_SORT);
@@ -218,11 +229,23 @@ function IgsnsPage({
 
     // Selection state for bulk actions
     const [citationReviewIds, setCitationReviewIds] = useState<number[] | null>(null);
-    const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+    const [selection, setSelectedIds] = useState<Set<number>>(new Set());
+    const unit = initialPagination.unit ?? 'samples';
+    const { rows, toggleBranch, loadChildren } = useIgsnHierarchy(igsns, unit, sortState, isNavigating);
+    const { selectable, contextCount } = useMemo(() => {
+        const selectable = new Map<number, Igsn>();
+        let contextCount = 0;
+        for (const row of rows) {
+            if (row.type !== 'sample') continue;
+            if (row.sample.hierarchy?.context) contextCount++;
+            else selectable.set(row.sample.id, row.sample);
+        }
+        return { selectable, contextCount };
+    }, [rows]);
+    const selectedIds = useMemo(() => new Set([...selection].filter((id) => selectable.has(id))), [selection, selectable]);
 
     // Update state when props change (after navigation)
     useEffect(() => {
-        setIgsns(initialIgsns);
         setSortState(initialSort || DEFAULT_SORT);
         setSearchQuery(initialSearch || '');
         setActiveFilters({
@@ -236,7 +259,7 @@ function IgsnsPage({
         setFilterOptions(initialFilterOptions);
         // Clear selection when data changes (e.g., after pagination or sorting)
         setSelectedIds(new Set());
-    }, [initialIgsns, initialSort, initialSearch, initialFilters, initialFilterOptions]);
+    }, [igsns, initialSort, initialSearch, initialFilters, initialFilterOptions, view]);
 
     useEffect(() => {
         setPagination(initialPagination);
@@ -363,11 +386,23 @@ function IgsnsPage({
     }, []);
 
     const buildParams = useCallback(
-        (overrides: { sort?: SortState<SortKey>; search?: string; page?: number; perPage?: number; filters?: IgsnFilterState } = {}) => {
+        (
+            overrides: {
+                view?: IgsnsView;
+                sort?: SortState<SortKey>;
+                search?: string;
+                page?: number;
+                perPage?: number;
+                filters?: IgsnFilterState;
+            } = {},
+        ) => {
             const sort = overrides.sort ?? sortState;
             const currentFilters = overrides.filters ?? activeFilters;
             const search = overrides.search ?? currentFilters.search ?? searchQuery;
             const params = new URLSearchParams();
+            if (overrides.view || view === 'hierarchy' || new URLSearchParams(window.location.search).has('view')) {
+                params.set('view', overrides.view ?? view);
+            }
             if (currentFilters.contact) params.set('contact', currentFilters.contact);
             params.set('sort', sort.key);
             params.set('direction', sort.direction);
@@ -392,7 +427,7 @@ function IgsnsPage({
             params.set('per_page', String(overrides.perPage ?? pagination.per_page));
             return params;
         },
-        [sortState, searchQuery, activeFilters, pagination.per_page],
+        [sortState, searchQuery, activeFilters, pagination.per_page, view],
     );
 
     useEffect(() => {
@@ -404,6 +439,7 @@ function IgsnsPage({
         const expectedFingerprint = initialPagination.filter_fingerprint;
         const params = new URLSearchParams({ per_page: String(initialPagination.per_page) });
 
+        if (view === 'hierarchy') params.set('view', view);
         if (initialSearch) params.set('search', initialSearch);
         if (initialFilters.contact) params.set('contact', initialFilters.contact);
         if (initialFilters.prefix) params.set('prefix', initialFilters.prefix);
@@ -417,15 +453,15 @@ function IgsnsPage({
         void axios
             .get<IgsnCountResponse>('/igsns/count', { params, signal: controller.signal })
             .then(({ data }) => {
-                if (data.filter_fingerprint !== expectedFingerprint) {
+                if (controller.signal.aborted || data.filter_fingerprint !== expectedFingerprint) {
                     return;
                 }
 
                 setPagination((current) =>
-                    current.filter_fingerprint === data.filter_fingerprint
+                    current.filter_fingerprint === data.filter_fingerprint && current.per_page === initialPagination.per_page
                         ? {
                               ...current,
-                              total: data.filtered_total,
+                              total: data.pagination_total ?? data.filtered_total,
                               last_page: data.last_page,
                               count_status: 'ready',
                           }
@@ -450,6 +486,7 @@ function IgsnsPage({
         initialFilters.without_datacenter,
         initialPagination,
         initialSearch,
+        view,
     ]);
 
     useEffect(() => {
@@ -460,6 +497,8 @@ function IgsnsPage({
         attemptedPreferenceRestoreRef.current = true;
 
         const searchParams = new URLSearchParams(window.location.search);
+        const storedView = readStoredIgsnsView();
+        const shouldRestoreView = !searchParams.has('view') && storedView !== null && storedView !== view;
         const storedPageSize = readStoredIgsnsPageSize();
         const shouldRestorePageSize = !searchParams.has('per_page') && storedPageSize !== null && storedPageSize !== pagination.per_page;
         let restoredFilters: IgsnFilterState | null = null;
@@ -478,13 +517,14 @@ function IgsnsPage({
             }
         }
 
-        if (!shouldRestorePageSize && restoredFilters === null) {
+        if (!shouldRestoreView && !shouldRestorePageSize && restoredFilters === null) {
             return;
         }
 
         const params = buildParams({
             ...(restoredFilters === null ? {} : { filters: restoredFilters, search: '' }),
             ...(shouldRestorePageSize ? { perPage: storedPageSize } : {}),
+            ...(shouldRestoreView ? { view: storedView } : {}),
         });
         setIsNavigating(true);
         router.visit(`/igsns?${params.toString()}`, {
@@ -492,7 +532,17 @@ function IgsnsPage({
             replace: true,
             onFinish: () => setIsNavigating(false),
         });
-    }, [buildParams, filterOptions.datacenters, pagination.per_page]);
+    }, [buildParams, filterOptions.datacenters, pagination.per_page, view]);
+
+    const handleViewChange = (next: IgsnsView, search: string) => {
+        persistIgsnsView(next);
+        const params = buildParams({ view: next, search });
+        setIsNavigating(true);
+        router.visit(`/igsns?${params.toString()}`, {
+            preserveState: false,
+            onFinish: () => setIsNavigating(false),
+        });
+    };
 
     const handlePageChange = useCallback(
         (page: number) => {
@@ -565,29 +615,41 @@ function IgsnsPage({
     );
 
     // Selection handlers for bulk actions
+    const selectionLimitExceeded = selectable.size > MAX_SELECTED_IGSNS;
     const handleSelectAll = useCallback(
         (checked: boolean | 'indeterminate') => {
             // Only select all when explicitly checked (true), not for indeterminate state
-            if (checked === true) {
-                setSelectedIds(new Set(igsns.map((igsn) => igsn.id)));
+            if (checked === true && !selectionLimitExceeded) {
+                setSelectedIds(new Set(selectable.keys()));
             } else {
                 setSelectedIds(new Set());
             }
         },
-        [igsns],
+        [selectable, selectionLimitExceeded],
     );
 
-    const handleSelectOne = useCallback((id: number, checked: boolean) => {
-        setSelectedIds((prev) => {
-            const next = new Set(prev);
-            if (checked) {
-                next.add(id);
-            } else {
-                next.delete(id);
-            }
+    const handleSelectOne = (id: number, checked: boolean) => {
+        setSelectedIds((previous) => {
+            const next = new Set([...previous].filter((selected) => selectable.has(selected)));
+            if (checked && selectable.has(id) && next.size < MAX_SELECTED_IGSNS) next.add(id);
+            if (!checked) next.delete(id);
             return next;
         });
-    }, []);
+    };
+
+    const handleToggleBranch = (row: IgsnSampleRow) => {
+        if (row.open) {
+            const index = rows.indexOf(row);
+            const depth = row.continuation.length;
+            const next = new Set(selectedIds);
+            for (const descendant of rows.slice(index + 1)) {
+                if (descendant.continuation.length <= depth) break;
+                if (descendant.type === 'sample') next.delete(descendant.sample.id);
+            }
+            setSelectedIds(next);
+        }
+        toggleBranch(row);
+    };
 
     const handleBulkDeleteClick = useCallback(() => {
         if (selectedIds.size === 0) return;
@@ -650,7 +712,7 @@ function IgsnsPage({
         if (selectedIds.size === 0) return;
 
         // Check if any selected IGSNs lack a landing page
-        const withoutLandingPage = igsns.filter((i) => selectedIds.has(i.id) && !i.has_landing_page);
+        const withoutLandingPage = Array.from(selectedIds).filter((id) => !selectable.get(id)?.has_landing_page);
 
         if (withoutLandingPage.length > 0) {
             toast.error(`${withoutLandingPage.length} IGSN(s) have no landing page and cannot be registered.`);
@@ -673,7 +735,7 @@ function IgsnsPage({
         } finally {
             setIsBulkRegistering(false);
         }
-    }, [selectedIds, igsns]);
+    }, [selectedIds, selectable]);
 
     const handleRegistrationTerminal = useCallback(() => {
         router.reload({ only: ['igsns', 'pagination', 'igsnRegistrationRun', 'filterOptions'] });
@@ -683,7 +745,8 @@ function IgsnsPage({
         if (selectedIds.size === 0) return;
 
         setIsDeleting(true);
-        router.delete('/igsns/batch', {
+        const url = view === 'hierarchy' ? `/igsns/batch?${buildParams()}` : '/igsns/batch';
+        router.delete(url, {
             data: { ids: Array.from(selectedIds) },
             onSuccess: () => {
                 setDeleteDialogOpen(false);
@@ -711,11 +774,11 @@ function IgsnsPage({
                 toast.error(errorMessage);
             },
         });
-    }, [selectedIds]);
+    }, [selectedIds, view, buildParams]);
 
     // Computed values for selection state
-    const allSelected = igsns.length > 0 && selectedIds.size === igsns.length;
-    const someSelected = selectedIds.size > 0 && selectedIds.size < igsns.length;
+    const allSelected = selectable.size > 0 && selectedIds.size === selectable.size;
+    const someSelected = selectedIds.size > 0 && selectedIds.size < selectable.size;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -761,12 +824,23 @@ function IgsnsPage({
                                 contactSelection={contactSelection}
                                 filters={activeFilters}
                                 onFilterChange={handleFilterChange}
+                                view={view}
+                                onViewChange={handleViewChange}
                                 filterOptions={filterOptions}
-                                resultCount={pagination.total}
+                                resultCount={unit === 'roots' ? totalCount : pagination.total}
                                 totalCount={totalCount}
                                 countStatus={pagination.count_status}
                                 isLoading={isNavigating}
                             />
+
+                            {selectionLimitExceeded && (
+                                <Alert>
+                                    <AlertDescription>
+                                        Select up to {MAX_SELECTED_IGSNS.toLocaleString('en-US')} samples individually, or collapse branches to use
+                                        Select all.
+                                    </AlertDescription>
+                                </Alert>
+                            )}
 
                             {/* Bulk Actions Toolbar */}
                             <BulkActionsToolbar
@@ -791,6 +865,7 @@ function IgsnsPage({
                                                 <Checkbox
                                                     checked={allSelected}
                                                     indeterminate={someSelected}
+                                                    disabled={selectable.size === 0 || selectionLimitExceeded}
                                                     onCheckedChange={handleSelectAll}
                                                     aria-label="Select all"
                                                 />
@@ -801,7 +876,7 @@ function IgsnsPage({
                                                 sortKey="igsn"
                                                 sortState={sortState}
                                                 onSort={handleSortChange}
-                                                className="w-48"
+                                                className={unit === 'samples' ? 'w-48' : 'w-[17rem] min-w-60'}
                                             />
                                             <SortableTableHeader<SortKey>
                                                 label="Title"
@@ -842,136 +917,196 @@ function IgsnsPage({
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        {igsns.map((igsn) => (
-                                            <TableRow
-                                                key={igsn.id}
-                                                className={igsn.parent_resource_id ? 'bg-muted/30' : ''}
-                                                data-state={selectedIds.has(igsn.id) ? 'selected' : undefined}
-                                            >
-                                                <TableCell>
-                                                    <Checkbox
-                                                        checked={selectedIds.has(igsn.id)}
-                                                        onCheckedChange={(checked) => handleSelectOne(igsn.id, checked === true)}
-                                                        aria-label={`Select ${igsn.igsn || igsn.title}`}
-                                                    />
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex items-center gap-0.5">
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="size-8"
-                                                                    onClick={() => handleExportJson(igsn)}
-                                                                    disabled={exportingIgsns.has(igsn.id)}
-                                                                    aria-label="Export as DataCite JSON"
-                                                                >
-                                                                    <FileJson className="size-4" />
-                                                                </Button>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent>Export as DataCite JSON</TooltipContent>
-                                                        </Tooltip>
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="size-8"
-                                                                    onClick={() => handleExportJsonLd(igsn)}
-                                                                    disabled={exportingJsonLdIgsns.has(igsn.id)}
-                                                                    aria-label="Export as JSON-LD"
-                                                                >
-                                                                    <Braces className="size-4" />
-                                                                </Button>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent>Export as JSON-LD (Linked Data)</TooltipContent>
-                                                        </Tooltip>
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="size-8"
-                                                                    onClick={() => handleSetupLandingPage(igsn)}
-                                                                    aria-label="Setup Landing Page"
-                                                                >
-                                                                    <Globe className="size-4" />
-                                                                </Button>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent>Setup Landing Page</TooltipContent>
-                                                        </Tooltip>
-                                                        {canRegister && (
-                                                            <Tooltip>
-                                                                <TooltipTrigger asChild>
-                                                                    <span tabIndex={0} className="inline-flex">
+                                        {rows.map((row) => {
+                                            if (row.type === 'branch') {
+                                                const parentLabel = row.parent.igsn || row.parent.title;
+                                                return (
+                                                    <TableRow key={`branch-${row.parent.id}`} className="bg-muted/25">
+                                                        <TableCell colSpan={2} />
+                                                        <TableCell colSpan={6}>
+                                                            <div className="flex items-center gap-2 text-muted-foreground">
+                                                                <IgsnBranchIndent depth={row.continuation.length} />
+                                                                {row.state === 'loading' && (
+                                                                    <span role="status" className="inline-flex items-center gap-2">
+                                                                        <Spinner size="sm" /> Loading children…
+                                                                    </span>
+                                                                )}
+                                                                {row.state === 'empty' && <span role="status">No children available.</span>}
+                                                                {row.state === 'error' && <span role="status">Could not load children.</span>}
+                                                                {(row.state === 'more' || row.state === 'error') && (
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="outline"
+                                                                        size="sm"
+                                                                        disabled={isNavigating}
+                                                                        aria-label={`${row.state === 'error' ? 'Retry loading' : 'Load more'} children of ${parentLabel}`}
+                                                                        onClick={() => loadChildren(row.parent.id)}
+                                                                    >
+                                                                        {row.state === 'error' ? 'Retry' : 'Load more'}
+                                                                    </Button>
+                                                                )}
+                                                            </div>
+                                                        </TableCell>
+                                                    </TableRow>
+                                                );
+                                            }
+
+                                            const igsn = row.sample;
+                                            const context = igsn.hierarchy?.context;
+                                            return (
+                                                <TableRow
+                                                    key={igsn.id}
+                                                    className={cn(
+                                                        unit === 'samples' && igsn.parent_resource_id && 'bg-muted/30',
+                                                        unit === 'roots' &&
+                                                            row.continuation.length === 0 &&
+                                                            !!igsn.hierarchy?.child_count &&
+                                                            'bg-muted/60',
+                                                        unit === 'matches' && (context ? 'bg-muted/40' : 'bg-blue-50 dark:bg-blue-950/40'),
+                                                    )}
+                                                    data-state={selectedIds.has(igsn.id) ? 'selected' : undefined}
+                                                >
+                                                    <TableCell>
+                                                        {!context && (
+                                                            <Checkbox
+                                                                checked={selectedIds.has(igsn.id)}
+                                                                disabled={!selectedIds.has(igsn.id) && selectedIds.size >= MAX_SELECTED_IGSNS}
+                                                                onCheckedChange={(checked) => handleSelectOne(igsn.id, checked === true)}
+                                                                aria-label={`Select ${igsn.igsn || igsn.title}`}
+                                                            />
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        {!context && (
+                                                            <div className="flex items-center gap-0.5">
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
                                                                         <Button
                                                                             variant="ghost"
                                                                             size="icon"
                                                                             className="size-8"
-                                                                            onClick={() => handleRegister(igsn)}
-                                                                            disabled={!igsn.has_landing_page || registeringIgsns.has(igsn.id)}
-                                                                            aria-label={
-                                                                                isMetadataUpdate(igsn)
-                                                                                    ? 'Update Metadata at DataCite'
-                                                                                    : 'Register at DataCite'
-                                                                            }
+                                                                            onClick={() => handleExportJson(igsn)}
+                                                                            disabled={exportingIgsns.has(igsn.id)}
+                                                                            aria-label="Export as DataCite JSON"
                                                                         >
-                                                                            {registeringIgsns.has(igsn.id) ? (
-                                                                                <Spinner size="sm" />
-                                                                            ) : isMetadataUpdate(igsn) ? (
-                                                                                <RefreshCw className="size-4" />
-                                                                            ) : (
-                                                                                <CloudUpload className="size-4" />
-                                                                            )}
+                                                                            <FileJson className="size-4" />
                                                                         </Button>
-                                                                    </span>
-                                                                </TooltipTrigger>
-                                                                <TooltipContent>
-                                                                    {!igsn.has_landing_page
-                                                                        ? 'Set up a landing page first'
-                                                                        : isMetadataUpdate(igsn)
-                                                                          ? 'Update Metadata at DataCite'
-                                                                          : 'Register at DataCite'}
-                                                                </TooltipContent>
-                                                            </Tooltip>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="font-mono text-sm">
-                                                    {igsn.parent_resource_id && <span className="mr-2 text-muted-foreground">└</span>}
-                                                    {igsn.igsn || '-'}
-                                                </TableCell>
-                                                <TableCell className="max-w-[350px] break-words whitespace-normal">{igsn.title}</TableCell>
-                                                <TableCell>{igsn.sample_type || '-'}</TableCell>
-                                                <TableCell>{igsn.material || '-'}</TableCell>
-                                                <TableCell>
-                                                    {(() => {
-                                                        const { start, end } = formatDateRange(igsn.collection_date);
-                                                        return (
-                                                            <div className="text-sm">
-                                                                <div>{start}</div>
-                                                                {end && <div>{end}</div>}
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent>Export as DataCite JSON</TooltipContent>
+                                                                </Tooltip>
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            className="size-8"
+                                                                            onClick={() => handleExportJsonLd(igsn)}
+                                                                            disabled={exportingJsonLdIgsns.has(igsn.id)}
+                                                                            aria-label="Export as JSON-LD"
+                                                                        >
+                                                                            <Braces className="size-4" />
+                                                                        </Button>
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent>Export as JSON-LD (Linked Data)</TooltipContent>
+                                                                </Tooltip>
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            className="size-8"
+                                                                            onClick={() => handleSetupLandingPage(igsn)}
+                                                                            aria-label="Setup Landing Page"
+                                                                        >
+                                                                            <Globe className="size-4" />
+                                                                        </Button>
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent>Setup Landing Page</TooltipContent>
+                                                                </Tooltip>
+                                                                {canRegister && (
+                                                                    <Tooltip>
+                                                                        <TooltipTrigger asChild>
+                                                                            <span tabIndex={0} className="inline-flex">
+                                                                                <Button
+                                                                                    variant="ghost"
+                                                                                    size="icon"
+                                                                                    className="size-8"
+                                                                                    onClick={() => handleRegister(igsn)}
+                                                                                    disabled={!igsn.has_landing_page || registeringIgsns.has(igsn.id)}
+                                                                                    aria-label={
+                                                                                        isMetadataUpdate(igsn)
+                                                                                            ? 'Update Metadata at DataCite'
+                                                                                            : 'Register at DataCite'
+                                                                                    }
+                                                                                >
+                                                                                    {registeringIgsns.has(igsn.id) ? (
+                                                                                        <Spinner size="sm" />
+                                                                                    ) : isMetadataUpdate(igsn) ? (
+                                                                                        <RefreshCw className="size-4" />
+                                                                                    ) : (
+                                                                                        <CloudUpload className="size-4" />
+                                                                                    )}
+                                                                                </Button>
+                                                                            </span>
+                                                                        </TooltipTrigger>
+                                                                        <TooltipContent>
+                                                                            {!igsn.has_landing_page
+                                                                                ? 'Set up a landing page first'
+                                                                                : isMetadataUpdate(igsn)
+                                                                                  ? 'Update Metadata at DataCite'
+                                                                                  : 'Register at DataCite'}
+                                                                        </TooltipContent>
+                                                                    </Tooltip>
+                                                                )}
                                                             </div>
-                                                        );
-                                                    })()}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Tooltip>
-                                                        <TooltipTrigger asChild>
-                                                            <span>
-                                                                <IgsnStatusBadge status={igsn.upload_status} />
-                                                            </span>
-                                                        </TooltipTrigger>
-                                                        {igsn.upload_error_message && (
-                                                            <TooltipContent className="max-w-xs">
-                                                                <p className="text-destructive">{igsn.upload_error_message}</p>
-                                                            </TooltipContent>
                                                         )}
-                                                    </Tooltip>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
+                                                    </TableCell>
+                                                    <TableCell className={unit === 'samples' ? 'font-mono text-sm' : 'relative'}>
+                                                        {unit === 'samples' ? (
+                                                            <>
+                                                                {igsn.parent_resource_id && <span className="mr-2 text-muted-foreground">└</span>}
+                                                                {igsn.igsn || '-'}
+                                                            </>
+                                                        ) : (
+                                                            <IgsnHierarchyCell
+                                                                row={row}
+                                                                filtered={unit === 'matches'}
+                                                                disabled={isNavigating}
+                                                                onToggle={() => handleToggleBranch(row)}
+                                                            />
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="max-w-[350px] break-words whitespace-normal">{igsn.title}</TableCell>
+                                                    <TableCell>{igsn.sample_type || '-'}</TableCell>
+                                                    <TableCell>{igsn.material || '-'}</TableCell>
+                                                    <TableCell>
+                                                        {(() => {
+                                                            const { start, end } = formatDateRange(igsn.collection_date);
+                                                            return (
+                                                                <div className="text-sm">
+                                                                    <div>{start}</div>
+                                                                    {end && <div>{end}</div>}
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Tooltip>
+                                                            <TooltipTrigger asChild>
+                                                                <span>
+                                                                    <IgsnStatusBadge status={igsn.upload_status} />
+                                                                </span>
+                                                            </TooltipTrigger>
+                                                            {igsn.upload_error_message && (
+                                                                <TooltipContent className="max-w-xs">
+                                                                    <p className="text-destructive">{igsn.upload_error_message}</p>
+                                                                </TooltipContent>
+                                                            )}
+                                                        </Tooltip>
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
                                     </TableBody>
                                 </Table>
                             )}
@@ -979,19 +1114,12 @@ function IgsnsPage({
                             {/* Pagination */}
                             {(igsns.length > 0 || pagination.current_page > 1) && (
                                 <div className="flex flex-col gap-4 px-2 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-                                    <span className="flex-1">
-                                        Showing {pagination.from ?? 0} to {pagination.to ?? 0}{' '}
-                                        {pagination.total === null
-                                            ? pagination.count_status === 'failed'
-                                                ? 'samples (count unavailable)'
-                                                : 'samples (counting total...)'
-                                            : `of ${pagination.total} samples`}
-                                    </span>
+                                    <span className="flex-1">{paginationSummary(pagination, unit, totalCount, contextCount)}</span>
                                     <div className="flex flex-wrap items-center gap-4 sm:justify-end">
                                         <div className="flex items-center gap-2">
-                                            <span className="font-medium text-foreground">Rows per page</span>
+                                            <span className="font-medium text-foreground">{PAGE_SIZE_LABEL[unit]}</span>
                                             <Select value={String(pagination.per_page)} onValueChange={handlePageSizeChange} disabled={isNavigating}>
-                                                <SelectTrigger className="h-8 w-[80px]" aria-label="Rows per page">
+                                                <SelectTrigger className="h-8 w-[80px]" aria-label={PAGE_SIZE_LABEL[unit]}>
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent side="top">

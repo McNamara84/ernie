@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Resources;
+
+use App\Models\Resource;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
+
+final class IgsnListingHierarchyQueryService
+{
+    public const CHILDREN_PER_PAGE = 50;
+
+    /**
+     * @param  Builder<Resource>  $query
+     * @return Builder<Resource>
+     */
+    public function roots(Builder $query): Builder
+    {
+        return $query->whereNotExists($this->entries()->selectRaw('1')
+            ->whereColumn('resource_id', 'resources.id')->whereNotNull('parent_id'));
+    }
+
+    /**
+     * @param  Builder<Resource>  $query
+     * @return Builder<Resource>
+     */
+    public function children(Builder $query, int $parentId): Builder
+    {
+        return $query->whereIn('resources.id', $this->entries()->select('resource_id')->where('parent_id', $parentId));
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return array<int, array{parent_id: ?int, child_count: int, parent_unavailable: bool, context: bool}>
+     */
+    public function rowDetails(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $entries = $this->entries()->whereIntegerInRaw('resource_id', $ids)
+            ->get(['resource_id', 'parent_id', 'parent_unavailable'])->keyBy('resource_id');
+        $counts = $this->entries()->whereIntegerInRaw('parent_id', $ids)
+            ->select('parent_id')->selectRaw('COUNT(*) AS child_count')->groupBy('parent_id')
+            ->pluck('child_count', 'parent_id');
+        $details = [];
+
+        foreach ($ids as $id) {
+            $entry = $entries->get($id);
+            $details[$id] = [
+                'parent_id' => $entry?->parent_id === null ? null : (int) $entry->parent_id,
+                'child_count' => (int) $counts->get($id, 0),
+                'parent_unavailable' => (bool) ($entry->parent_unavailable ?? false),
+                'context' => false,
+            ];
+        }
+
+        return $details;
+    }
+
+    /**
+     * @param  list<int>  $matches
+     * @return array<int, array{parent_id: ?int, parent_unavailable: bool}>
+     */
+    public function ancestorPaths(array $matches): array
+    {
+        $frontier = $matches;
+        $paths = [];
+        while ($frontier !== []) {
+            $entries = $this->entries()->whereIntegerInRaw('resource_id', $frontier)
+                ->get(['resource_id', 'parent_id', 'parent_unavailable'])->keyBy('resource_id');
+            $next = [];
+            foreach ($frontier as $id) {
+                $entry = $entries->get($id);
+                $parent = $entry?->parent_id === null ? null : (int) $entry->parent_id;
+                $paths[$id] = [
+                    'parent_id' => $parent,
+                    'parent_unavailable' => (bool) ($entry->parent_unavailable ?? false),
+                ];
+                if ($parent !== null) {
+                    $next[$parent] = true;
+                }
+            }
+            $frontier = array_keys(array_diff_key($next, $paths));
+        }
+
+        return $paths;
+    }
+
+    /**
+     * Order each family and sibling branch by its first match on this page.
+     * A path stops at the first unavailable record.
+     *
+     * @param  list<int>  $matches
+     * @param  array<int, array{parent_id: ?int, parent_unavailable: bool}>  $paths
+     * @param  array<int, Resource>  $visible
+     * @return array<int, array{parent_id: ?int, child_count: int, parent_unavailable: bool, context: bool}>
+     */
+    public function orderedMatches(array $matches, array $paths, array $visible): array
+    {
+        $matchSet = array_fill_keys($matches, true);
+        $parents = [];
+        $children = [];
+        foreach ($matches as $id) {
+            $branch = [];
+            for ($cursor = $id; $cursor !== null && isset($visible[$cursor]) && ! array_key_exists($cursor, $parents); $cursor = $paths[$cursor]['parent_id']) {
+                if (isset($branch[$cursor])) {
+                    break;
+                }
+                $branch[$cursor] = true;
+            }
+            $parent = $cursor !== null && array_key_exists($cursor, $parents) ? $cursor : null;
+            foreach (array_reverse(array_keys($branch)) as $member) {
+                $parents[$member] = $parent;
+                $children[$parent ?? 0][] = $member;
+                $parent = $member;
+            }
+        }
+
+        $rows = [];
+        $stack = array_reverse($children[0] ?? []);
+        while ($stack !== []) {
+            $id = array_pop($stack);
+            $direct = $children[$id] ?? [];
+            $rows[$id] = [
+                'parent_id' => $parents[$id],
+                'child_count' => count($direct),
+                'parent_unavailable' => $paths[$id]['parent_unavailable'] || ($parents[$id] === null && $paths[$id]['parent_id'] !== null),
+                'context' => ! isset($matchSet[$id]),
+            ];
+            array_push($stack, ...array_reverse($direct));
+        }
+
+        return $rows;
+    }
+
+    private function entries(): QueryBuilder
+    {
+        return DB::table(IgsnListingHierarchyIndexService::TABLE)->where('indexed', true);
+    }
+}

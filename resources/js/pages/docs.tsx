@@ -4391,11 +4391,24 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>Register or update IGSNs at DataCite. Test mode and Beginner accounts open a local JSON preview.</li>
                         </ul>
 
+                        <h4>Browsing Sample Families</h4>
+                        <p>
+                            Switch to <strong>Hierarchy</strong> above the table to see top-level and standalone samples. A parent shows the number of
+                            its direct children. Open its branch to load children, and use <strong>Load more</strong> for larger branches. ERNIE
+                            remembers your chosen view in this browser.
+                        </p>
+                        <p>
+                            With search or filters active, the hierarchy shows matching samples and their available parent paths. Parents added for
+                            context may belong to another datacenter or prefix. They are labeled <strong>Context</strong>, and the result count and
+                            bulk selection include matching samples only.
+                        </p>
+
                         <h4>Pagination</h4>
                         <p>
-                            Use <strong>Rows per page</strong> to display 10, 100, or 1000 IGSNs at a time; new browsers default to 100. ERNIE stores
-                            this choice only in the current browser and restores it on later visits. Changing the page size returns to the first page
-                            while keeping the active search, filters, and sorting. Bulk selection applies to the rows on the currently loaded page.
+                            Choose 10, 100, or 1000 entries using <strong>Rows per page</strong> in List view,{' '}
+                            <strong>Top-level samples per page</strong> while browsing the hierarchy, or <strong>Matches per page</strong> while
+                            filtering it. New browsers default to 100. ERNIE stores this choice only in the current browser. Changing the page size
+                            returns to the first page and keeps the active search, filters, and sorting.
                         </p>
                         <p>
                             The pagination controls show the current page and total page count. Use the arrow buttons to go to the first, previous,
@@ -4421,7 +4434,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>You can select multiple IGSNs at once using the checkboxes:</p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Click the checkbox in each row to select individual IGSNs</li>
-                            <li>Use the checkbox in the table header to select all IGSNs on the current page</li>
+                            <li>Use the checkbox in the table header to select the visible, loaded samples on the current page</li>
+                            <li>Collapsing a branch clears the selection of its hidden descendants</li>
                             <li>When items are selected, a toolbar appears showing the selection count and available actions</li>
                             <li>The table header remains fixed while scrolling, so actions are always visible</li>
                         </ul>

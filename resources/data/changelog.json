@@ -2,6 +2,12 @@
     {
         "version": "1.3.0dev",
         "date": "2026-12-02",
+        "features": [
+            {
+                "title": "Browse IGSN Sample Families",
+                "description": "Switch to Hierarchy in the IGSN list to open parent branches and see their direct children. Search and filters show the parent path for each matching sample. Collapsing a branch clears the selection of its hidden samples."
+            }
+        ],
         "fixes": [
             {
                 "title": "Import IGSN CSVs with Plant Classifications",

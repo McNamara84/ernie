@@ -35,9 +35,12 @@ use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunPresenterService;
 use App\Services\JsonSchemaValidator;
 use App\Services\ListingCountService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
+use App\Services\Resources\IgsnListingHierarchyQueryService;
 use App\Services\Resources\IgsnListingQueryService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -61,6 +64,8 @@ class IgsnController extends Controller
         private readonly IgsnRegistrationRunPresenterService $igsnRegistrationRunPresenter,
         private readonly IgsnRegistrationExclusionService $igsnRegistrationExclusion,
         private readonly ResourceCreatorNameResolverService $creatorNameResolver,
+        private readonly IgsnListingHierarchyIndexService $hierarchyIndex,
+        private readonly IgsnListingHierarchyQueryService $hierarchyQuery,
     ) {}
 
     private const DEFAULT_SORT_KEY = 'updated_at';
@@ -102,26 +107,28 @@ class IgsnController extends Controller
         $withoutDatacenter = $criteria['without_datacenter'];
         $sortKey = $criteria['sort'];
         $sortDirection = $criteria['direction'];
+        $unit = $this->pageUnit($request, $criteria);
 
         $base = $this->baseQuery();
         $query = $this->buildQueryFrom($base);
 
-        $this->applyFilters($query, $prefix, $status, $datacenterId, $withoutDatacenter);
-        $this->applySearch($query, $search);
-        app(ContactPersonFilterService::class)->apply($query, $criteria['contact']);
+        if ($unit === 'roots') {
+            $this->hierarchyQuery->roots($query);
+        } else {
+            $this->applyListingFilters($query, $criteria);
+        }
         $this->applySorting($query, $sortKey, $sortDirection);
+        if ($request->isHierarchy()) {
+            $query->orderBy('resources.id');
+        }
 
         $paginated = $query->simplePaginate($perPage, ['*'], 'page', $page);
-        $filterFingerprint = $this->listingCountService->fingerprint($this->countCriteria($criteria));
-
-        // Resolve global vocabulary IDs once per request. Resolving these inside
-        // transformResource() would add two identical queries per list row.
-        $mainTitleTypeId = TitleType::query()->where('slug', 'MainTitle')->value('id');
-        $collectedDateTypeId = DateType::query()->where('slug', 'Collected')->value('id');
-
-        $igsns = $paginated->getCollection()->map(function (Resource $resource) use ($mainTitleTypeId, $collectedDateTypeId) {
-            return $this->transformResource($resource, $mainTitleTypeId, $collectedDateTypeId);
-        });
+        $resources = $paginated->getCollection();
+        $igsns = match ($unit) {
+            'roots' => $this->listingRows($resources, $this->hierarchyQuery->rowDetails($this->resourceIds($resources))),
+            'matches' => $this->matchingHierarchyRows($resources, $base),
+            default => $this->listingRows($resources),
+        };
 
         // Check if current user is admin (only admins can delete IGSNs)
         $user = $request->user();
@@ -140,7 +147,9 @@ class IgsnController extends Controller
 
         return Inertia::render('igsns/index', [
             'igsns' => $igsns,
+            'view' => $request->isHierarchy() ? 'hierarchy' : 'list',
             'pagination' => [
+                'unit' => $unit,
                 'current_page' => $paginated->currentPage(),
                 'last_page' => null,
                 'per_page' => $paginated->perPage(),
@@ -149,7 +158,7 @@ class IgsnController extends Controller
                 'to' => $paginated->lastItem(),
                 'has_more' => $paginated->hasMorePages(),
                 'count_status' => 'pending',
-                'filter_fingerprint' => $filterFingerprint,
+                'filter_fingerprint' => $this->countFingerprint($criteria, $unit),
             ],
             'sort' => [
                 'key' => $sortKey,
@@ -182,48 +191,54 @@ class IgsnController extends Controller
     {
         $criteria = $this->resolveListingCriteria($request);
         $countCriteria = $this->countCriteria($criteria);
-        $fingerprint = $this->listingCountService->fingerprint($countCriteria);
+        $unit = $this->pageUnit($request, $criteria);
 
         $filteredTotal = $this->listingCountService->remember(
             CacheKey::IGSN_LISTING_COUNT,
             ['scope' => 'filtered', ...$countCriteria],
             function () use ($criteria): int {
                 $query = $this->baseQuery();
-                $this->applyFilters(
-                    $query,
-                    $criteria['prefix'],
-                    $criteria['status'],
-                    $criteria['datacenter_id'],
-                    $criteria['without_datacenter'],
-                );
-                $this->applySearch($query, $criteria['search']);
-                app(ContactPersonFilterService::class)->apply($query, $criteria['contact']);
+                $this->applyListingFilters($query, $criteria);
 
                 return $query->count();
             },
         );
 
-        $hasFilters = $criteria['search'] !== ''
-            || $criteria['contact'] !== null
-            || $criteria['prefix'] !== ''
-            || $criteria['status'] !== ''
-            || $criteria['datacenter_id'] !== null
-            || $criteria['without_datacenter'];
-
-        $inventoryTotal = $hasFilters
+        $inventoryTotal = $this->hasListingFilters($criteria)
             ? $this->listingCountService->remember(
                 CacheKey::IGSN_LISTING_COUNT,
                 ['scope' => 'inventory'],
                 fn (): int => $this->baseQuery()->count(),
             )
             : $filteredTotal;
+        $pageTotal = $unit === 'roots' ? $this->hierarchyQuery->roots($this->baseQuery())->count() : $filteredTotal;
 
         return response()->json([
-            'filter_fingerprint' => $fingerprint,
+            'filter_fingerprint' => $this->countFingerprint($criteria, $unit),
             'filtered_total' => $filteredTotal,
             'inventory_total' => $inventoryTotal,
-            'last_page' => max(1, (int) ceil($filteredTotal / $criteria['per_page'])),
+            'pagination_total' => $pageTotal,
+            'last_page' => max(1, (int) ceil($pageTotal / $criteria['per_page'])),
             'count_status' => 'ready',
+        ]);
+    }
+
+    public function children(Request $request, Resource $resource): JsonResponse
+    {
+        $base = $this->baseQuery();
+        abort_unless((clone $base)->whereKey($resource->id)->exists(), 404);
+        $this->hierarchyIndex->refreshPending();
+        [$sortKey, $sortDirection] = $this->resolveSortState($request);
+        $page = max(1, min($request->integer('page', 1), intdiv(PHP_INT_MAX, IgsnListingHierarchyQueryService::CHILDREN_PER_PAGE)));
+        $query = $this->hierarchyQuery->children($this->buildQueryFrom($base), $resource->id);
+        $this->applySorting($query, $sortKey, $sortDirection);
+
+        $paginated = $query->orderBy('resources.id')->simplePaginate(IgsnListingHierarchyQueryService::CHILDREN_PER_PAGE, ['*'], 'page', $page);
+        $resources = $paginated->getCollection();
+
+        return response()->json([
+            'igsns' => $this->listingRows($resources, $this->hierarchyQuery->rowDetails($this->resourceIds($resources))),
+            'has_more' => $paginated->hasMorePages(),
         ]);
     }
 
@@ -678,6 +693,55 @@ class IgsnController extends Controller
     }
 
     /**
+     * @param  iterable<Resource>  $resources
+     * @param  array<int, array{parent_id: ?int, child_count: int, parent_unavailable: bool, context: bool}>  $details
+     * @return list<array<string, mixed>>
+     */
+    private function listingRows(iterable $resources, array $details = []): array
+    {
+        // Resolve vocabulary IDs once for the complete response, including context rows.
+        $mainTitleTypeId = TitleType::query()->where('slug', 'MainTitle')->value('id');
+        $collectedDateTypeId = DateType::query()->where('slug', 'Collected')->value('id');
+        $rows = [];
+        foreach ($resources as $resource) {
+            $row = $this->transformResource($resource, $mainTitleTypeId, $collectedDateTypeId);
+            if (isset($details[$resource->id])) {
+                $row['hierarchy'] = $details[$resource->id];
+            }
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  Collection<int, Resource>  $matches
+     * @param  Builder<Resource>  $base
+     * @return list<array<string, mixed>>
+     */
+    private function matchingHierarchyRows(Collection $matches, Builder $base): array
+    {
+        $matchIds = $this->resourceIds($matches);
+        $paths = $this->hierarchyQuery->ancestorPaths($matchIds);
+        $visible = $matches->keyBy('id')->all();
+        foreach (array_chunk(array_diff(array_keys($paths), $matchIds), 500) as $ids) {
+            $visible += $this->buildQueryFrom($base)->whereIntegerInRaw('resources.id', $ids)->get()->keyBy('id')->all();
+        }
+        $details = $this->hierarchyQuery->orderedMatches($matchIds, $paths, $visible);
+
+        return $this->listingRows(array_map(static fn (int $id): Resource => $visible[$id], array_keys($details)), $details);
+    }
+
+    /**
+     * @param  Collection<int, Resource>  $resources
+     * @return list<int>
+     */
+    private function resourceIds(Collection $resources): array
+    {
+        return array_values(array_map(static fn (int|string $id): int => (int) $id, $resources->modelKeys()));
+    }
+
+    /**
      * Transform a Resource into the IGSN list format.
      *
      * @return array<string, mixed>
@@ -822,6 +886,9 @@ class IgsnController extends Controller
     private function resolveListingCriteria(IndexIgsnsRequest $request): array
     {
         app(ResourceListingProjectionRefreshService::class)->flushPending();
+        if ($request->isHierarchy()) {
+            $this->hierarchyIndex->refreshPending();
+        }
         $search = trim((string) $request->query('search', ''));
 
         if (mb_strlen($search) < self::MIN_SEARCH_LENGTH) {
@@ -865,6 +932,47 @@ class IgsnController extends Controller
             'datacenter_id' => $criteria['datacenter_id'],
             'without_datacenter' => $criteria['without_datacenter'],
         ];
+    }
+
+    /** @param array<string, mixed> $criteria */
+    private function hasListingFilters(array $criteria): bool
+    {
+        return $criteria['search'] !== ''
+            || $criteria['contact'] !== null
+            || $criteria['prefix'] !== ''
+            || $criteria['status'] !== ''
+            || $criteria['datacenter_id'] !== null
+            || $criteria['without_datacenter'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $criteria
+     * @return 'samples'|'roots'|'matches'
+     */
+    private function pageUnit(IndexIgsnsRequest $request, array $criteria): string
+    {
+        if (! $request->isHierarchy()) {
+            return 'samples';
+        }
+
+        return $this->hasListingFilters($criteria) ? 'matches' : 'roots';
+    }
+
+    /** @param array<string, mixed> $criteria */
+    private function countFingerprint(array $criteria, string $unit): string
+    {
+        return $this->listingCountService->fingerprint([...$this->countCriteria($criteria), 'unit' => $unit]);
+    }
+
+    /**
+     * @param  Builder<Resource>  $query
+     * @param  array{prefix: string, status: string, datacenter_id: ?int, without_datacenter: bool, search: string, contact: ?string}  $criteria
+     */
+    private function applyListingFilters(Builder $query, array $criteria): void
+    {
+        $this->applyFilters($query, $criteria['prefix'], $criteria['status'], $criteria['datacenter_id'], $criteria['without_datacenter']);
+        $this->applySearch($query, $criteria['search']);
+        app(ContactPersonFilterService::class)->apply($query, $criteria['contact']);
     }
 
     /**
