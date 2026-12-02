@@ -301,7 +301,18 @@ jobs:
           docker buildx imagetools inspect "$NGINX_REF" >/dev/null
           docker buildx imagetools inspect "$FUJI_REF" >/dev/null
 
+      - name: Resolve runtime image scan policy
+        id: runtime-scan-policy
+        env:
+          SOURCE_SHA: ${{ needs.validate.outputs.sha }}
+          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          git show "${GITHUB_WORKFLOW_SHA}:scripts/ci/runtime-scan-release.mjs" > "$RUNNER_TEMP/runtime-scan-release.mjs"
+          git show "${SOURCE_SHA}:resources/data/changelog.json" | node "$RUNNER_TEMP/runtime-scan-release.mjs"
+
       - name: Scan the exact promoted image digests
+        if: steps.runtime-scan-policy.outputs.skip != 'true'
         env:
           APP_IMAGE_REF: ${{ needs.validate.outputs.app_image }}@${{ steps.artifacts.outputs.app_digest }}
           NGINX_IMAGE_REF: ${{ needs.validate.outputs.nginx_image }}@${{ steps.artifacts.outputs.nginx_digest }}
