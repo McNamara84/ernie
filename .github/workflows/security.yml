@@ -138,7 +138,7 @@ jobs:
         run: |
           manifest=docker-compose.prod.yml
           if [[ "$BASE_BRANCH" = dev ]]; then manifest=docker-compose.stage.yml; fi
-          bash scripts/ci/scan-runtime-images.sh archives "$manifest" --defer-known-mysql
+          bash scripts/ci/scan-runtime-images.sh archives "$manifest"
 
       - name: Verify application and document-parser scan coverage
         if: ${{ !cancelled() && steps.runtime-scan.outcome != 'skipped' }}

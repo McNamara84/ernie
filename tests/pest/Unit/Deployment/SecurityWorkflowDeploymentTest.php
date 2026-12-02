@@ -83,7 +83,7 @@ it('scans every deployed runtime image while retaining the dated build caches', 
         ->toBeArray()
         ->and($trivyScanStep['run'] ?? null)
         ->toBeString()
-        ->toContain('bash scripts/ci/scan-runtime-images.sh archives "$manifest"')
+        ->toContain('bash scripts/ci/scan-runtime-images.sh archives "$manifest"'."\n")
         ->toContain('docker-compose.prod.yml')
         ->toContain('docker-compose.stage.yml')
         ->and($sarifCheckStep)
