@@ -1,1 +1,46 @@
-[]
+[
+    {
+        "image": "redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+        "target": "/input.tar (alpine 3.23.8)",
+        "advisory": "CVE-2026-107494",
+        "package": "libcrypto3",
+        "version": "3.5.9-r0",
+        "source": "https://openssl-library.org/news/secadv/20261124.txt",
+        "conditions": "This advisory requires QUIC. The stock Redis server in the ERNIE Compose services listens on TCP 6379 with tls-port set to 0.",
+        "owner": "@McNamara84",
+        "reviewBy": "2026-12-03"
+    },
+    {
+        "image": "redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+        "target": "/input.tar (alpine 3.23.8)",
+        "advisory": "CVE-2026-107494",
+        "package": "libssl3",
+        "version": "3.5.9-r0",
+        "source": "https://openssl-library.org/news/secadv/20261124.txt",
+        "conditions": "This advisory requires QUIC. The stock Redis server in the ERNIE Compose services listens on TCP 6379 with tls-port set to 0.",
+        "owner": "@McNamara84",
+        "reviewBy": "2026-12-03"
+    },
+    {
+        "image": "redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+        "target": "/input.tar (alpine 3.23.8)",
+        "advisory": "CVE-2026-124709",
+        "package": "libcrypto3",
+        "version": "3.5.9-r0",
+        "source": "https://openssl-library.org/news/secadv/20261117.txt",
+        "conditions": "This advisory requires QUIC. The stock Redis server in the ERNIE Compose services listens on TCP 6379 with tls-port set to 0.",
+        "owner": "@McNamara84",
+        "reviewBy": "2026-12-03"
+    },
+    {
+        "image": "redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+        "target": "/input.tar (alpine 3.23.8)",
+        "advisory": "CVE-2026-124709",
+        "package": "libssl3",
+        "version": "3.5.9-r0",
+        "source": "https://openssl-library.org/news/secadv/20261117.txt",
+        "conditions": "This advisory requires QUIC. The stock Redis server in the ERNIE Compose services listens on TCP 6379 with tls-port set to 0.",
+        "owner": "@McNamara84",
+        "reviewBy": "2026-12-03"
+    }
+]
