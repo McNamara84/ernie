@@ -47,6 +47,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
 
       - name: Setup Docker Buildx
         id: builder
@@ -112,7 +114,11 @@ jobs:
 
       - name: Resolve runtime image scan policy
         id: runtime-scan-policy
-        run: node scripts/ci/runtime-scan-release.mjs < resources/data/changelog.json
+        env:
+          SOURCE_BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          SOURCE_FIRST_PARENT="$(git show -s --format=%P HEAD | cut -d ' ' -f1)" \
+            node scripts/ci/runtime-scan-release.mjs < resources/data/changelog.json
 
       - name: Export runtime images
         if: steps.runtime-scan-policy.outputs.skip != 'true'
