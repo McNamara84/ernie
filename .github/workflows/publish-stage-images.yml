@@ -265,11 +265,13 @@ jobs:
         id: runtime-scan-policy
         env:
           SOURCE_SHA: ${{ needs.validate.outputs.sha }}
+          SOURCE_BRANCH: ${{ needs.validate.outputs.branch }}
         run: |
           set -euo pipefail
           # This workflow can publish a source commit that predates the policy script.
           git show "${GITHUB_WORKFLOW_SHA}:scripts/ci/runtime-scan-release.mjs" > "$RUNNER_TEMP/runtime-scan-release.mjs"
-          node "$RUNNER_TEMP/runtime-scan-release.mjs" < resources/data/changelog.json
+          SOURCE_FIRST_PARENT="$(git show -s --format=%P HEAD | cut -d ' ' -f1)" \
+            node "$RUNNER_TEMP/runtime-scan-release.mjs" < resources/data/changelog.json
 
       - name: Scan exact published image digests
         if: steps.runtime-scan-policy.outputs.skip != 'true'
