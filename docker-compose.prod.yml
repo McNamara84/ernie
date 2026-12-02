@@ -1,6 +1,6 @@
 services:
   app:
-    image: "${ERNIE_PROD_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:952a31a219da5f6922f4184cacb333e18c39da8eb41935ce567d35ff851e3925}"
+    image: "${ERNIE_PROD_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:2036673934620e068b036af3dd1bc8068ac6748833bfebd51641fc15395bb521}"
     pull_policy: always
     container_name: dockerized-laravel-app
     restart: unless-stopped
@@ -193,7 +193,7 @@ services:
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
 
   webserver:
-    image: "${ERNIE_PROD_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:c25da72ea6c26c356d1f0448ae91101d2fcb607a60a86424dd44c0ab460708ca}"
+    image: "${ERNIE_PROD_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:0463301e12aaf33718ae64c7a491890d74f6f009a8de7b00ac9cc97d9a8d7fcb}"
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
@@ -312,7 +312,7 @@ services:
       start_period: 5s
 
   fuji:
-    image: "${ERNIE_PROD_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:306e44cf74c83b77443907af25e8be858dcd9f89dfe2d5421275e1dfece55361}"
+    image: "${ERNIE_PROD_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:072758520e323215ebeff5b1bfd93dc541f6c3ef8173b14e579a8468b6a0fe22}"
     container_name: ernie-fuji-prod
     restart: unless-stopped
     logging:
@@ -335,7 +335,7 @@ services:
       start_period: 60s
 
   queue: &ernie-queue
-    image: "${ERNIE_PROD_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:952a31a219da5f6922f4184cacb333e18c39da8eb41935ce567d35ff851e3925}"
+    image: "${ERNIE_PROD_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:2036673934620e068b036af3dd1bc8068ac6748833bfebd51641fc15395bb521}"
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
@@ -490,7 +490,7 @@ services:
     command: php artisan queue:work elmo --queue=elmo-cache-refresh --sleep=1 --tries=3 --timeout=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
 
   assessment-queue:
-    image: "${ERNIE_PROD_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:952a31a219da5f6922f4184cacb333e18c39da8eb41935ce567d35ff851e3925}"
+    image: "${ERNIE_PROD_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:2036673934620e068b036af3dd1bc8068ac6748833bfebd51641fc15395bb521}"
     pull_policy: always
     restart: unless-stopped
     deploy:
@@ -589,7 +589,7 @@ services:
       - FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=${FUJI_ASSESSMENT_QUEUE_RETRY_AFTER:-390}
 
   scheduler:
-    image: "${ERNIE_PROD_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:952a31a219da5f6922f4184cacb333e18c39da8eb41935ce567d35ff851e3925}"
+    image: "${ERNIE_PROD_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:2036673934620e068b036af3dd1bc8068ac6748833bfebd51641fc15395bb521}"
     pull_policy: always
     container_name: dockerized-laravel-scheduler
     restart: unless-stopped

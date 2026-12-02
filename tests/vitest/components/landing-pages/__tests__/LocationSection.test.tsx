@@ -21,7 +21,9 @@ vi.mock('react-leaflet', () => ({
             {children}
         </div>
     )),
-    TileLayer: vi.fn(({ noWrap, url }) => <div data-testid="tile-layer" data-no-wrap={String(noWrap)} data-url={url} />),
+    TileLayer: vi.fn(({ noWrap, referrerPolicy, url }) => (
+        <div data-testid="tile-layer" data-no-wrap={String(noWrap)} data-referrer-policy={referrerPolicy} data-url={url} />
+    )),
     Marker: vi.fn(({ position, children }) => (
         <div data-testid="marker" data-position={JSON.stringify(position)}>
             {children}
@@ -880,10 +882,11 @@ describe('LocationSection', () => {
             expect(screen.getByTestId('tile-layer')).toBeInTheDocument();
         });
 
-        it('should use OpenStreetMap tiles by default (light mode)', () => {
+        it('should use the official OpenStreetMap tile URL and send only the origin in light mode', () => {
             render(<LocationSection geoLocations={sampleGeoLocations} />);
             const tile = screen.getByTestId('tile-layer');
-            expect(tile.dataset.url).toContain('openstreetmap.org');
+            expect(tile.dataset.url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
+            expect(tile.dataset.referrerPolicy).toBe('strict-origin');
         });
 
         it('should use CartoDB dark tiles when isDark is true', () => {
@@ -891,6 +894,7 @@ describe('LocationSection', () => {
             const tile = screen.getByTestId('tile-layer');
             expect(tile.dataset.url).toContain('basemaps.cartocdn.com');
             expect(tile.dataset.url).toContain('dark_all');
+            expect(tile).not.toHaveAttribute('data-referrer-policy');
         });
 
         it('should use OpenStreetMap tiles when isDark is false', () => {
