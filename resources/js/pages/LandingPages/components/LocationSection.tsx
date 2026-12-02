@@ -322,8 +322,13 @@ function GlobalCoverageNotice() {
     );
 }
 
-function LocationMap({ locations, tileUrl, attribution }: { locations: GeoLocation[]; tileUrl: string; attribution: string }) {
+function LocationMap({ locations, isDark }: { locations: GeoLocation[]; isDark: boolean }) {
     const bounds = useMemo(() => calculateBounds(locations), [locations]);
+    const tileUrl = isDark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    const osmAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+    const tileAttribution = isDark ? `${osmAttribution} &copy; <a href="https://carto.com/attributions">CARTO</a>` : osmAttribution;
+    // OpenStreetMap requires a Referer even when the page suppresses referrers.
+    const tileReferrerPolicy = isDark ? undefined : 'strict-origin';
 
     return (
         <MapContainer
@@ -336,7 +341,7 @@ function LocationMap({ locations, tileUrl, attribution }: { locations: GeoLocati
             style={{ height: '100%', width: '100%' }}
             worldCopyJump={false}
         >
-            <TileLayer attribution={attribution} noWrap={true} url={tileUrl} />
+            <TileLayer key={tileUrl} attribution={tileAttribution} noWrap={true} referrerPolicy={tileReferrerPolicy} url={tileUrl} />
             <FitBoundsControl bounds={bounds} />
             <FullscreenControl />
             {locations.map((geo) => (
@@ -419,13 +424,6 @@ export function LocationSection({
         return null;
     }
 
-    // Tile layer URL based on dark mode
-    // Light: OpenStreetMap (free, no API key). Dark: CartoDB dark_all (free, no API key required).
-    const tileUrl = isDark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-    const tileAttribution = isDark
-        ? '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-        : '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-
     // Show loading placeholder during SSR — always visible (no fade-in gating)
     if (!isMounted && content !== 'details' && hasMappableLocations) {
         return (
@@ -474,7 +472,7 @@ export function LocationSection({
                             </p>
                         }
                     >
-                        <LocationMap locations={mappableLocations} tileUrl={tileUrl} attribution={tileAttribution} />
+                        <LocationMap locations={mappableLocations} isDark={isDark} />
                     </ErrorBoundary>
                 </div>
             )}
