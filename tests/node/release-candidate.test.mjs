@@ -50,6 +50,18 @@ test('candidate uses original images with independent containers, networks, volu
     assert.equal(compose.services.db.environment.MYSQL_PASSWORD, compose.services.app.environment.DB_PASSWORD);
 });
 
+test('candidate preparation retains the migration flag from Compose environment lists', () => {
+    const source = template();
+    source.services.app.environment = ['ERNIE_RUN_MIGRATIONS=1', 'APP_ENV=production', 'KEEP_DEFAULT=${SOME_SETTING:-a=b}'];
+    source.services.fuji.environment = ['FUJI_USERNAME=production', 'FUJI_PASSWORD=${FUJI_PASSWORD}'];
+    const compose = releaseCompose(source, artifact);
+    assert.equal(compose.services.app.environment.ERNIE_RUN_MIGRATIONS, '1');
+    assert.equal(compose.services.app.environment.APP_ENV, 'production');
+    assert.equal(compose.services.app.environment.KEEP_DEFAULT, '${RELEASE_SOME_SETTING:-a=b}');
+    assert.equal(compose.services.fuji.environment.FUJI_USERNAME, 'ernie');
+    assert.equal(compose.services.fuji.environment.FUJI_PASSWORD, '${RELEASE_FUJI_PASSWORD:?Set RELEASE_FUJI_PASSWORD}'); // ggignore: Literal Compose variable reference in the test fixture.
+});
+
 test('candidate preparation rejects unknown services, old MySQL and unsafe output paths', () => {
     const unknown = template(); unknown.services.unreviewed = {};
     assert.throws(() => releaseCompose(unknown, artifact), /services changed/u);
