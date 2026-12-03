@@ -90,6 +90,7 @@ use App\Services\InteractiveApiRequestContextService;
 use App\Services\PortalCacheInvalidationService;
 use App\Services\PortalCacheVersionService;
 use App\Services\PortalKeywordCacheInvalidationService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\ResourceFilterOptionsCacheInvalidationService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourceListingProjectorService;
@@ -131,6 +132,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(DashboardMetricsCacheInvalidationService::class);
         $this->app->singleton(ResourceFilterOptionsCacheInvalidationService::class);
         $this->app->scoped(InteractiveApiRequestContextService::class);
+        $this->app->scoped(IgsnListingHierarchyIndexService::class);
         $this->app->singleton(ResourceListingProjectorService::class);
         $this->app->singleton(DcatApVocabularyMapper::class);
         $this->app->singleton(DcatApRecordService::class);

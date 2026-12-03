@@ -19,18 +19,20 @@ final class IgsnListingHierarchyIndexService
 
     private const BATCH_SIZE = 500;
 
+    private ?bool $tableAvailable = null;
+
     public function __construct(private readonly IgsnListingQueryService $listing) {}
 
     public function markDirty(int ...$resourceIds): void
     {
-        if ($resourceIds !== [] && Schema::hasTable(self::TABLE)) {
+        if ($resourceIds !== [] && $this->tableIsAvailable()) {
             $this->markRows($resourceIds);
         }
     }
 
     public function markResourceDeleted(int $resourceId): void
     {
-        if (! Schema::hasTable(self::TABLE)) {
+        if (! $this->tableIsAvailable()) {
             return;
         }
 
@@ -42,9 +44,14 @@ final class IgsnListingHierarchyIndexService
 
     public function clear(): void
     {
-        if (Schema::hasTable(self::TABLE)) {
+        if ($this->tableIsAvailable()) {
             $this->rows()->delete();
         }
+    }
+
+    public function resetTableAvailability(): void
+    {
+        $this->tableAvailable = null;
     }
 
     public function rebuild(): void
@@ -328,6 +335,11 @@ final class IgsnListingHierarchyIndexService
             }
             $this->rows()->upsert($rows, ['resource_id'], ['candidate_parent_id', 'parent_id', 'parent_unavailable']);
         }
+    }
+
+    private function tableIsAvailable(): bool
+    {
+        return $this->tableAvailable ??= Schema::hasTable(self::TABLE);
     }
 
     private function rows(): Builder

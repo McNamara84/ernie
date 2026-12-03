@@ -32,11 +32,14 @@ return new class extends Migration
             });
         }
 
-        app(IgsnListingHierarchyIndexService::class)->rebuild();
+        $index = app(IgsnListingHierarchyIndexService::class);
+        $index->resetTableAvailability();
+        $index->rebuild();
     }
 
     public function down(): void
     {
         Schema::dropIfExists('igsn_listing_hierarchy');
+        app(IgsnListingHierarchyIndexService::class)->resetTableAvailability();
     }
 };

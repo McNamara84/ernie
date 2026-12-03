@@ -296,6 +296,38 @@ it('rebuilds older topology idempotently and rolls back pending markers with sou
     $this->getJson("/igsns/{$root->id}/children")->assertJsonPath('igsns.0.id', $child->id);
 });
 
+it('checks hierarchy table availability once for a multi-sample CSV import', function (): void {
+    IdentifierType::query()->create(['name' => 'IGSN', 'slug' => 'IGSN']);
+    IdentifierType::query()->create(['name' => 'DOI', 'slug' => 'DOI']);
+    RelationType::query()->create(['name' => 'IsPartOf', 'slug' => 'IsPartOf']);
+    RelationType::query()->create(['name' => 'IsRelatedTo', 'slug' => 'IsRelatedTo']);
+
+    $schemaChecks = 0;
+    DB::listen(static function (QueryExecuted $query) use (&$schemaChecks): void {
+        if (str_starts_with($query->sql, 'select exists') && str_contains($query->sql, "'".IgsnListingHierarchyIndexService::TABLE."'")) {
+            $schemaChecks++;
+        }
+    });
+
+    $file = UploadedFile::fake()->createWithContent('hierarchy.csv', <<<'CSV'
+igsn|name|title|parent_igsn|material|collector|relatedIdentifier|relatedIdentifierType|relationtype
+CHECKS.PARENT|CORE-1|Core section||Rock|Fixture, Jo|||
+CHECKS.CHILD|AS-1|Archive split|CHECKS.PARENT|Rock|Fixture, Jo|10.5880/fixture|DOI|IsRelatedTo
+CSV);
+    $this->actingAs($this->user)->post('/dashboard/upload-igsn-csv', ['file' => $file])
+        ->assertOk()->assertJsonPath('created', 2);
+
+    $child = Resource::where('doi', 'CHECKS.CHILD')->sole();
+    $parent = Resource::where('doi', 'CHECKS.PARENT')->sole();
+    expect($child->relatedIdentifiers()->count())->toBe(2)
+        ->and($schemaChecks)->toBe(1);
+    $this->getJson("/igsns/{$parent->id}/children")->assertOk()->assertJsonPath('igsns.0.id', $child->id);
+
+    app()->forgetScopedInstances();
+    app(IgsnListingHierarchyIndexService::class)->markDirty($child->id);
+    expect($schemaChecks)->toBe(2);
+});
+
 it('batches hierarchy metadata queries as the page size grows', function (): void {
     foreach (range(1, 12) as $index) {
         $root = hierarchySample($this->type, "10.60510/ROOT-{$index}");
