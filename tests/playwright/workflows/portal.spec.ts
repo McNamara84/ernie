@@ -607,7 +607,9 @@ test.describe('IGSN Portal Page', () => {
         await searchInput(page).fill('sample');
         await page.getByRole('button', { name: 'Search', exact: true }).click();
 
-        await expect(page).toHaveURL(/\/igsn-search\?q=sample/);
+        await expect(page).toHaveURL(
+            (url) => url.pathname === '/igsn-search' && url.searchParams.get('q') === 'sample' && url.searchParams.get('per_page') === '20',
+        );
     });
 });
 
