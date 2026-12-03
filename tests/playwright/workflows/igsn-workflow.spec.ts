@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
+import { LoginPage } from '../helpers/page-objects/LoginPage';
 
 /**
  * IGSN Workflow Tests
@@ -16,7 +17,7 @@ import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
  * 3. Verify data is correctly stored in database
  * 4. Export IGSN as DataCite JSON and verify download succeeds
  *
- * Each test imports the complete CSV fixtures with its own unique IGSNs.
+ * Each test uses CSV fixtures with its own unique IGSNs.
  * Parallel deletion/export and repeated runs must not share mutable resources.
  * The duplicate scenario deliberately uploads its own payload twice.
  */
@@ -92,6 +93,16 @@ type CsvFixture = {
     suffix: string;
     file: { name: string; mimeType: string; buffer: Buffer };
 };
+
+const csvUploadPath = '/dashboard/upload-igsn-csv';
+
+async function uploadCsvThroughUi(page: Page, file: CsvFixture['file']) {
+    const [response] = await Promise.all([
+        page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === csvUploadPath),
+        page.getByTestId('unified-file-input').setInputFiles(file),
+    ]);
+    return response;
+}
 
 function isolatedCsv(original: { filename: string; igsn: string }, suffix: string): CsvFixture {
     const igsn = original.igsn + suffix;
@@ -212,31 +223,125 @@ test.describe('IGSN Workflow', () => {
         await expect(page.getByText(DIVE_CSV_DATA.collectionStartDate).first()).toBeVisible();
     });
 
-    test('can upload both CSV files and see all data', async ({ page, doveCsv, diveCsv }) => {
-        // Upload first file (DOVE)
-        await page.goto('/dashboard');
-        let fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
+    test('can upload two Parent CSVs in the same Import Hub session', async ({ page, doveCsv, diveCsv }) => {
+        const first = await uploadCsvThroughUi(page, doveCsv.file);
+        expect(first.status()).toBe(200);
+        expect(await first.json()).toMatchObject({ success: true, filename: doveCsv.file.name });
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(doveCsv.file.name);
+        await page.getByRole('button', { name: 'Upload another file' }).click();
 
+        const second = await uploadCsvThroughUi(page, diveCsv.file);
+        expect(second.status()).toBe(200);
+        expect(await second.json()).toMatchObject({ success: true, filename: diveCsv.file.name });
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(diveCsv.file.name);
         await openIgsnListAfterDashboardUpload(page);
 
-        // Go back to dashboard and upload second file (DIVE)
-        await page.goto('/dashboard');
-        fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(diveCsv.file);
+        const doveRow = await findImportedSample(page, doveCsv, 2);
+        const diveRow = await findImportedSample(page, diveCsv, 2);
+        await expect(doveRow.getByRole('cell', { name: DOVE_CSV_DATA.material, exact: true })).toBeVisible();
+        await expect(diveRow.getByRole('cell', { name: DIVE_CSV_DATA.material, exact: true })).toBeVisible();
+    });
 
+    test('uses the sample name as the title when an older Parent CSV omits the title column', async ({ page, doveCsv }) => {
+        const response = await uploadCsvThroughUi(page, {
+            name: 'legacy-parent.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from(`igsn|name|sample_type\n${doveCsv.igsn}|${DOVE_CSV_DATA.name}|${DOVE_CSV_DATA.sampleType}\n`),
+        });
+        expect(response.status()).toBe(200);
+        expect(await response.json()).toMatchObject({ success: true, created: 1 });
         await openIgsnListAfterDashboardUpload(page);
 
-        // Navigate to IGSNs page
-        await page.goto('/igsns');
+        const row = await findImportedSample(page, doveCsv);
+        await expect(row.getByRole('cell', { name: DOVE_CSV_DATA.name, exact: true })).toBeVisible();
+    });
 
-        // Verify both IGSNs are displayed (use exact match)
-        await expect(page.getByRole('cell', { name: doveCsv.igsn, exact: true }).first()).toBeVisible({ timeout: 10000 });
-        await expect(page.getByRole('cell', { name: diveCsv.igsn, exact: true }).first()).toBeVisible();
+    test('can resume a Parent CSV upload after signing back in', async ({ context, page, doveCsv }) => {
+        const logoutTab = await context.newPage();
+        await logoutTab.goto('/dashboard');
+        await logoutTab.getByRole('button', { name: /Test User/ }).click();
+        const [logoutResponse] = await Promise.all([
+            logoutTab.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/logout'),
+            logoutTab.getByRole('menuitem', { name: 'Log out' }).click(),
+        ]);
+        expect([302, 303]).toContain(logoutResponse.status());
+        await logoutResponse.finished();
+        await logoutTab.close();
 
-        // Verify both materials are displayed
-        await expect(page.getByRole('cell', { name: 'Sediment' }).first()).toBeVisible();
-        await expect(page.getByRole('cell', { name: 'Rock' }).first()).toBeVisible();
+        const response = await uploadCsvThroughUi(page, doveCsv.file);
+        expect(response.status()).toBe(401);
+        expect(response.headers()['content-type']).toContain('application/json');
+        await expect(page.getByTestId('dropzone-error-alert')).toContainText('Your session has expired.');
+
+        await page.getByRole('link', { name: 'Log in again' }).click();
+        const loginPage = new LoginPage(page);
+        await loginPage.verifyOnLoginPage();
+        await loginPage.loginAndWaitForDashboard(TEST_USER_EMAIL, TEST_USER_PASSWORD);
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(200);
+        await openIgsnListAfterDashboardUpload(page);
+        await findImportedSample(page, doveCsv);
+    });
+
+    test('can reload and select a Parent CSV again after HTTP 419', async ({ page, doveCsv }) => {
+        await page.route(`**${csvUploadPath}`, (route) => route.fulfill({ status: 419, contentType: 'text/html', body: '<h1>Page expired</h1>' }), {
+            times: 1,
+        });
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(419);
+        await expect(page.getByTestId('dropzone-error-alert')).toContainText('Reload the page to refresh your session');
+        const [dashboard] = await Promise.all([
+            page.waitForResponse((response) => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/dashboard'),
+            page.getByRole('button', { name: 'Reload page' }).click(),
+        ]);
+        expect(dashboard.status()).toBe(200);
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(200);
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(doveCsv.file.name);
+    });
+
+    test('shows an unconfirmed import for an HTML gateway error and allows a manual retry', async ({ page, doveCsv }) => {
+        await page.route(`**${csvUploadPath}`, (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }), {
+            times: 1,
+        });
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(502);
+        const alert = page.getByTestId('dropzone-error-alert');
+        await expect(alert).toContainText('Import status unknown');
+        await expect(alert).toContainText(`${doveCsv.file.name}: Check the IGSN list before trying again.`);
+        await expect(page.getByRole('button', { name: 'View IGSNs' })).toBeVisible();
+
+        await page.getByRole('button', { name: 'Try Again' }).click();
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(200);
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(doveCsv.file.name);
+    });
+
+    test('can find a saved Parent CSV import after an unexpected HTTP 500', async ({ page, doveCsv }) => {
+        const message = 'An error occurred during import: The upload audit log could not be written.';
+        await page.evaluate(
+            ({ uploadPath, message }) => {
+                const originalFetch = window.fetch;
+                window.fetch = async (...args) => {
+                    const response = await originalFetch.apply(window, args);
+                    if (!response.ok || new URL(response.url, window.location.origin).pathname !== uploadPath) return response;
+
+                    window.fetch = originalFetch;
+                    return Response.json({ success: false, message, error: { category: 'server', code: 'unexpected_error', message } }, { status: 500 });
+                };
+            },
+            { uploadPath: csvUploadPath, message },
+        );
+
+        const response = await uploadCsvThroughUi(page, doveCsv.file);
+        expect(response.status()).toBe(200);
+        expect(await response.json()).toMatchObject({ success: true, created: 1 });
+        const alert = page.getByTestId('dropzone-error-alert');
+        await expect(alert).toContainText('Import status unknown');
+        await expect(alert).toContainText(message);
+        await expect(alert).toContainText('Check the IGSN list before trying again.');
+
+        await page.getByRole('button', { name: 'View IGSNs' }).click();
+        await findImportedSample(page, doveCsv);
     });
 
     test('previews a CSV sample with a draft page and persists the simulated badge', async ({ page, doveCsv }) => {
@@ -299,18 +404,9 @@ test.describe('IGSN Workflow', () => {
     });
 
     test('rejects duplicate IGSN upload with clear error message', async ({ page, doveCsv }) => {
-        // First, ensure the IGSN exists by uploading
-        await page.goto('/dashboard');
-        let fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
-
-        await openIgsnListAfterDashboardUpload(page);
-
-        // The first import must succeed; the same per-test payload must now fail.
-        // This MUST fail because IGSNs must be globally unique
-        await page.goto('/dashboard');
-        fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(200);
+        await page.getByRole('button', { name: 'Upload another file' }).click();
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(422);
 
         // Wait for error state - duplicate IGSNs are now validated before storage
         await expect(page.getByTestId('dropzone-error-state')).toBeVisible({ timeout: 15000 });
