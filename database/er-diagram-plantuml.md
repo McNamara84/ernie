@@ -1475,6 +1475,22 @@ entity "igsn_metadata" as igsn_metadata {
     updated_at : TIMESTAMP
 }
 
+entity "igsn_listing_hierarchy" as igsn_listing_hierarchy {
+    * **resource_id** : BIGINT <<PK>> <<unsigned>>
+    --
+    identifier_key : VARCHAR(255) <<nullable>> <<INDEX>>
+    declared_parent_key : VARCHAR(255) <<nullable>> <<INDEX>>
+    declared_parent_id : BIGINT <<unsigned>> <<nullable>> <<INDEX>>
+    candidate_parent_id : BIGINT <<unsigned>> <<nullable>> //before cycle handling//
+    parent_id : BIGINT <<unsigned>> <<nullable>> //displayed parent//
+    * has_parent_declaration : BOOLEAN = false
+    * parent_unavailable : BOOLEAN = false
+    * indexed : BOOLEAN = false
+    * dirty : BOOLEAN = true
+}
+' igsn_listing_hierarchy igsn_hierarchy_children_idx: index(parent_id, indexed, resource_id)
+' igsn_listing_hierarchy igsn_hierarchy_dirty_idx: index(dirty, resource_id)
+
 entity "igsn_operators" as igsn_operators {
     * **id** : BIGINT <<PK>>
     --
@@ -2075,6 +2091,11 @@ landing_page_template_relation_type_exclusions }o--|| relation_types
 ' IGSN relationships
 igsn_metadata ||--|| resources
 igsn_metadata }o--o| resources : "parent"
+' The dotted index links are logical. Pending rows can outlive deleted resources until reconciliation.
+resources |o..o| igsn_listing_hierarchy : "indexed sample (resource_id)"
+resources |o..o{ igsn_listing_hierarchy : "explicit parent (declared_parent_id)"
+resources |o..o{ igsn_listing_hierarchy : "candidate parent (candidate_parent_id)"
+resources |o..o{ igsn_listing_hierarchy : "displayed parent (parent_id)"
 igsn_classifications }o--|| resources
 igsn_geological_ages }o--|| resources
 igsn_geological_units }o--|| resources

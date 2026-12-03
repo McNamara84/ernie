@@ -175,6 +175,54 @@ test.describe('IGSN Workflow', () => {
         await page.waitForURL(/\/dashboard/, { timeout: 15000 });
     });
 
+    test('browses and searches a three-level IGSN hierarchy imported from CSV', async ({ page, sampleSuffix }) => {
+        const root = `ROOT-${sampleSuffix}`;
+        const section = `SECTION-${sampleSuffix}`;
+        const leaf = `ARCHIVE-${sampleSuffix}`;
+        const csv = [
+            'igsn|name|title|parent_igsn|material|collector',
+            `${leaf}|AS-1|Archive split|${section}|Rock|Fixture, Jo`,
+            `${section}|CORE-1|Core section|${root}|Rock|Fixture, Jo`,
+            `${root}|BORE-1|Borehole core||Rock|Fixture, Jo`,
+        ].join('\n');
+        await page.getByTestId('unified-file-input').setInputFiles({
+            name: 'sample-family.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from(csv),
+        });
+        await openIgsnListAfterDashboardUpload(page);
+
+        const browse = '/igsns?sort=id&direction=desc&per_page=10';
+        await page.goto(browse);
+        await expect(page.getByRole('radio', { name: 'List' })).toBeChecked();
+        await page.getByRole('radio', { name: 'Hierarchy' }).click();
+        await expect(page).toHaveURL((url) => url.searchParams.get('view') === 'hierarchy');
+        await expect(page.getByText('Top-level samples per page')).toBeVisible();
+
+        const expandRoot = page.getByRole('button', { name: `Expand children of ${root}` });
+        await expect(page.getByText(section, { exact: true })).toHaveCount(0);
+        await expandRoot.press('Enter');
+        await page.getByRole('button', { name: `Expand children of ${section}` }).click();
+        const selectLeaf = page.getByRole('checkbox', { name: `Select ${leaf}` });
+        await selectLeaf.check();
+        await expect(selectLeaf).toBeChecked();
+        await page.getByRole('button', { name: `Collapse children of ${root}` }).click();
+        await expect(selectLeaf).toHaveCount(0);
+        await expandRoot.click();
+        await expect(selectLeaf).not.toBeChecked();
+
+        await page.getByRole('searchbox', { name: 'Search IGSNs by IGSN or title' }).fill(leaf);
+        await expect(page).toHaveURL((url) => url.searchParams.get('search') === leaf && url.searchParams.get('view') === 'hierarchy');
+        await expect(page.getByText('1 match · 2 parent samples shown for context')).toBeVisible();
+        await expect(page.getByText('Context', { exact: true })).toHaveCount(2);
+        await expect(page.getByRole('checkbox', { name: `Select ${root}` })).toHaveCount(0);
+        await expect(selectLeaf).toBeVisible();
+
+        await page.goto(browse);
+        await expect(page.getByRole('radio', { name: 'Hierarchy' })).toBeChecked();
+        await expect(page.getByRole('button', { name: `Expand children of ${root}` })).toBeVisible();
+    });
+
     test('can upload DOVE CSV file and see data in /igsns table', async ({ page, doveCsv }) => {
         // Navigate to dashboard
         await page.goto('/dashboard');

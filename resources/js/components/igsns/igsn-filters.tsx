@@ -1,10 +1,12 @@
-import { Search, X } from 'lucide-react';
+import { List, ListTree, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { IgsnsView } from '@/lib/igsns-view-storage';
 import { type ContactSelection, contactSelectionLabel } from '@/types/contact-persons';
 
 /**
@@ -54,6 +56,8 @@ interface IgsnFiltersProps {
     countStatus: 'pending' | 'ready' | 'failed';
     /** Disables the controls during loading */
     isLoading?: boolean;
+    view?: IgsnsView;
+    onViewChange?: (view: IgsnsView, search: string) => void;
 }
 
 // ============================================================================
@@ -69,6 +73,8 @@ export function IgsnFilters({
     countStatus,
     isLoading = false,
     contactSelection,
+    view,
+    onViewChange,
 }: IgsnFiltersProps) {
     // Local state for search input (for immediate UI feedback)
     const [searchInput, setSearchInput] = useState(filters.search || '');
@@ -395,6 +401,32 @@ export function IgsnFilters({
                     >
                         Clear All
                     </Button>
+                )}
+
+                {view && onViewChange && (
+                    <ToggleGroup
+                        type="single"
+                        aria-label="IGSN view"
+                        value={view}
+                        disabled={isLoading}
+                        spacing={1}
+                        className="rounded-md border bg-muted p-0.5 sm:ml-auto"
+                        onValueChange={(next) => {
+                            if ((next !== 'list' && next !== 'hierarchy') || next === view) return;
+                            clearTimeout(searchTimeoutRef.current);
+                            const search = searchInput.trim();
+                            onViewChange(next, search.length >= MIN_SEARCH_LENGTH ? search : '');
+                        }}
+                    >
+                        <ToggleGroupItem value="list" className="h-7 px-2.5 data-[state=on]:bg-background data-[state=on]:shadow-xs">
+                            <List aria-hidden="true" />
+                            List
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="hierarchy" className="h-7 px-2.5 data-[state=on]:bg-background data-[state=on]:shadow-xs">
+                            <ListTree aria-hidden="true" />
+                            Hierarchy
+                        </ToggleGroupItem>
+                    </ToggleGroup>
                 )}
             </div>
 

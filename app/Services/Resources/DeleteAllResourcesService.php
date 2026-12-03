@@ -29,6 +29,7 @@ final class DeleteAllResourcesService
         private readonly PortalCacheInvalidationService $portalCacheInvalidationService,
         private readonly AssessmentAverageSummaryVersionService $assessmentSummaryVersionService,
         private readonly IcgemSetService $icgemSet,
+        private readonly IgsnListingHierarchyIndexService $igsnHierarchyIndex,
     ) {}
 
     public function deleteAll(): int
@@ -43,6 +44,7 @@ final class DeleteAllResourcesService
 
             $hadAssessments = ResourceAssessment::query()->exists();
             $deletedResources = Resource::withoutEvents(fn (): int => Resource::query()->delete());
+            $this->igsnHierarchyIndex->clear();
 
             $this->deleteOrphanedAffiliations();
             $this->deleteOrphanedPeopleAndPublishers();

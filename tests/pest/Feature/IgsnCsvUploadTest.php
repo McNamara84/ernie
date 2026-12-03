@@ -16,6 +16,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\WfoPlantListFixture;
 
 uses(RefreshDatabase::class);
@@ -50,6 +51,33 @@ function getDiveChildrenCsvPath(): string
 }
 
 describe('IGSN CSV Upload Controller', function () {
+    it('resolves an imported parent for the internal hierarchy when it arrives after its child', function (): void {
+        $this->withoutVite();
+        config(['datacite.production.igsn_prefix' => '10.60510']);
+        $childFile = UploadedFile::fake()->createWithContent('child.csv', <<<'CSV'
+igsn|name|title|parent_igsn|material|collector
+HIERARCHY.CHILD|AS-1|Archive split|https://doi.org/10.60510/HIERARCHY.PARENT|Rock|Fixture, Jo
+CSV);
+        $this->actingAs($this->user)->post('/dashboard/upload-igsn-csv', ['file' => $childFile])
+            ->assertOk()->assertJsonPath('created', 1);
+        $child = Resource::where('doi', 'HIERARCHY.CHILD')->sole();
+        $this->get('/igsns?view=hierarchy')->assertInertia(fn (Assert $page) => $page->has('igsns', 1)
+            ->where('igsns.0.id', $child->id)->where('igsns.0.hierarchy.parent_unavailable', true));
+
+        $parentFile = UploadedFile::fake()->createWithContent('parent.csv', <<<'CSV'
+igsn|name|title|parent_igsn|material|collector
+HIERARCHY.PARENT|CORE-1|Core section||Rock|Fixture, Jo
+CSV);
+        $this->post('/dashboard/upload-igsn-csv', ['file' => $parentFile])->assertOk()->assertJsonPath('created', 1);
+        $parent = Resource::where('doi', 'HIERARCHY.PARENT')->sole();
+        $this->get('/igsns?view=hierarchy')->assertInertia(fn (Assert $page) => $page->has('igsns', 1)
+            ->where('igsns.0.id', $parent->id)->where('igsns.0.hierarchy.child_count', 1));
+        $this->getJson("/igsns/{$parent->id}/children")->assertOk()
+            ->assertJsonPath('igsns.0.id', $child->id)->assertJsonPath('igsns.0.hierarchy.parent_id', $parent->id);
+        expect($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull()
+            ->and($child->relatedIdentifiers()->sole()->identifier)->toBe('https://doi.org/10.60510/HIERARCHY.PARENT');
+    });
+
     it('imports a biological child from a legacy CSV and prepares its registration preview', function () {
         config(['datacite.test_mode' => true, 'datacite.test.username' => null, 'datacite.test.password' => null]);
         WfoPlantListFixture::fakeRelease();

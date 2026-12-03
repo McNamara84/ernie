@@ -27,6 +27,7 @@ final class IndexIgsnsRequest extends FormRequest
     {
         return [
             'contact' => ['nullable', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+            'view' => ['nullable', 'string', Rule::in(['list', 'hierarchy'])],
             'per_page' => ['nullable', 'integer', Rule::in([...self::PER_PAGE_OPTIONS, ...self::LEGACY_PER_PAGE_OPTIONS])],
             'datacenter_id' => [
                 'nullable',
@@ -45,6 +46,11 @@ final class IndexIgsnsRequest extends FormRequest
         return in_array($perPage, self::PER_PAGE_OPTIONS, true)
             ? $perPage
             : self::DEFAULT_PER_PAGE;
+    }
+
+    public function isHierarchy(): bool
+    {
+        return $this->validated('view') === 'hierarchy';
     }
 
     public function datacenterId(): ?int
