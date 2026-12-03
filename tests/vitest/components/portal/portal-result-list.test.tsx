@@ -34,7 +34,7 @@ function createMockPagination(overrides: Partial<PortalPagination> = {}): Portal
     return {
         current_page: 1,
         last_page: 1,
-        per_page: 12,
+        per_page: 20,
         from: 1,
         to: 10,
         total: 10,
@@ -51,9 +51,38 @@ describe('PortalResultList', () => {
         resources: [createMockResource(1), createMockResource(2), createMockResource(3)],
         pagination: createMockPagination({ from: 1, to: 3, total: 3 }),
         onPageChange: vi.fn(),
+        onPageSizeChange: vi.fn(),
         isLoading: false,
     };
 
+    describe('Page Size', () => {
+        it('offers the supported sizes even for a single page and reports the selected numeric size', async () => {
+            const user = userEvent.setup();
+            const onPageSizeChange = vi.fn();
+            render(<PortalResultList {...defaultProps} onPageSizeChange={onPageSizeChange} />);
+
+            const select = screen.getByRole('combobox', { name: 'Results per page' });
+            expect(select).toHaveTextContent('20');
+            await user.click(select);
+            expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['20', '50', '100']);
+            await user.click(screen.getByRole('option', { name: '100' }));
+            expect(onPageSizeChange).toHaveBeenCalledExactlyOnceWith(100);
+        });
+
+        it('shows the server-selected size even when no results match', () => {
+            render(<PortalResultList {...defaultProps} resources={[]} pagination={createMockPagination({ per_page: 50, total: 0 })} />);
+
+            const select = screen.getByRole('combobox', { name: 'Results per page' });
+            expect(select).toHaveTextContent('50');
+            expect(select).toBeEnabled();
+        });
+
+        it('disables size changes while the page is navigating', () => {
+            render(<PortalResultList {...defaultProps} isLoading />);
+
+            expect(screen.getByRole('combobox', { name: 'Results per page' })).toBeDisabled();
+        });
+    });
 
     describe('Results Display', () => {
         it('renders all resource cards', () => {
@@ -97,6 +126,7 @@ describe('PortalResultList', () => {
 
             expect(screen.getByText(/counting total/i)).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
+            expect(screen.getByRole('combobox', { name: 'Results per page' })).toBeEnabled();
         });
 
         it('keeps results visible and retries when the total count failed', async () => {
@@ -343,6 +373,7 @@ describe('PortalResultList', () => {
             expect(resultList).toHaveClass('min-h-0');
             expect(resultsHeader).toHaveClass('shrink-0');
             expect(scrollArea).toHaveClass('min-h-0', 'flex-1');
+            expect(scrollArea?.querySelector('[data-slot="scroll-area-viewport"]')).toHaveAttribute('scroll-region');
             expect(pagination).toHaveClass('shrink-0');
         });
     });

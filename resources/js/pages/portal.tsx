@@ -17,7 +17,7 @@ import PortalLayout from '@/layouts/portal-layout';
 import { buildPortalFilterUrl } from '@/lib/portal-filter-url';
 import { isPortalWorld, PORTAL_WORLD_BOUNDS, portalBoundsKey } from '@/lib/portal-map-bounds';
 import { cn } from '@/lib/utils';
-import type { GeoBounds, PortalPageProps, TemporalFilterValue } from '@/types/portal';
+import { type GeoBounds, PORTAL_DEFAULT_PAGE_SIZE, type PortalPageProps, type TemporalFilterValue } from '@/types/portal';
 
 const STORAGE_KEY_COLLAPSED = 'portal-map-collapsed';
 const STORAGE_KEY_LAYOUT = 'portal-panel-layout';
@@ -52,6 +52,8 @@ export default function Portal({
     const [searchDraft, setSearchDraft] = useState(filters.query ?? '');
     const { pagination: resolvedPagination, retryCount } = usePortalPagination(portal.basePath, pagination);
     const { isNavigating: isRefreshing } = useNavigationStatus('results');
+    const hasPageSizeParam = new URL(url, 'http://localhost').searchParams.has('per_page');
+    const perPageParam = hasPageSizeParam || pagination.per_page !== PORTAL_DEFAULT_PAGE_SIZE ? pagination.per_page : null;
 
     useEffect(() => setSearchDraft(filters.query ?? ''), [filters.query]);
     useEffect(() => {
@@ -102,7 +104,7 @@ export default function Portal({
         clearFilters,
         clearTopic,
         hasActiveFilters,
-    } = usePortalFilters({ filters, currentPage: pagination.current_page, basePath: portal.basePath });
+    } = usePortalFilters({ filters, currentPage: pagination.current_page, basePath: portal.basePath, perPage: perPageParam });
     const hasLegacyKeywordFilters =
         filters.keywords.length > 0 && (filters.freeKeywords?.length ?? 0) === 0 && (filters.thesaurusKeywords?.length ?? 0) === 0;
     const selectedKeywordValues = useMemo(
@@ -212,9 +214,33 @@ export default function Portal({
     }, [cancelViewportUpdate, clearFilters, filters.bounds, geoFilterEnabled]);
 
     const handlePageChange = useCallback(
-        (page: number) => router.get(buildPortalFilterUrl(filters, portal.basePath), { page }, { preserveState: true, preserveScroll: false }),
-        [filters, portal.basePath],
+        (page: number) =>
+            router.get(
+                buildPortalFilterUrl(filters, portal.basePath),
+                { page, per_page: pagination.per_page },
+                { preserveState: true, preserveScroll: false },
+            ),
+        [filters, pagination.per_page, portal.basePath],
     );
+
+    const handlePageSizeChange = (perPage: number) => {
+        router.get(
+            buildPortalFilterUrl(filters, portal.basePath),
+            { per_page: perPage },
+            {
+                preserveState: true,
+                preserveScroll: false,
+                onSuccess: () => {
+                    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+                    try {
+                        document.cookie = `portal_page_size=${perPage}; Path=${portal.basePath}; Max-Age=${365 * 24 * 60 * 60}; SameSite=Lax${secure}`;
+                    } catch {
+                        // The URL carries the selected size when cookie storage is unavailable.
+                    }
+                },
+            },
+        );
+    };
 
     const sharedFilterProps = {
         basePath: portal.basePath,
@@ -256,6 +282,7 @@ export default function Portal({
             resources={resources}
             pagination={resolvedPagination}
             onPageChange={handlePageChange}
+            onPageSizeChange={handlePageSizeChange}
             isLoading={isRefreshing}
             hasActiveFilters={hasActiveFilters}
             onClearFilters={handleClearAllFilters}

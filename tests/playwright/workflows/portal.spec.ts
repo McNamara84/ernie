@@ -10,6 +10,7 @@ import type { PortalBasePath, PortalPageProps, PortalResource } from '../../../r
  */
 
 const searchInput = (page: Page) => page.getByRole('combobox', { name: 'Search' });
+const pageSizeSelect = (page: Page) => page.getByRole('combobox', { name: 'Results per page' });
 
 async function openPortal(page: Page, path = '/doi-search') {
     const navigate = () => page.goto(path, { waitUntil: 'domcontentloaded' as const, timeout: 60_000 });
@@ -346,10 +347,9 @@ test.describe('Portal Page', () => {
 test.describe('Numbered result pages', () => {
     const query = 'pagination-fixture';
 
-    async function provideResults(page: Page, path: PortalBasePath) {
+    async function provideResults(page: Page, path: PortalBasePath, total = 45) {
         const isIgsn = path === '/igsn-search';
-        let perPage: number;
-        const resources: PortalResource[] = Array.from({ length: 45 }, (_, i) => ({
+        const resources: PortalResource[] = Array.from({ length: total }, (_, i) => ({
             id: i + 1,
             title: `Result ${i + 1}`,
             creators: [],
@@ -368,7 +368,7 @@ test.describe('Numbered result pages', () => {
                 const response = await route.fetch();
                 const payload: { props: PortalPageProps } = await response.json();
                 const { pagination } = payload.props;
-                perPage = pagination.per_page;
+                const perPage = pagination.per_page;
                 const offset = (pagination.current_page - 1) * perPage;
                 payload.props.resources = resources.slice(offset, offset + perPage);
                 pagination.from = offset + 1;
@@ -381,6 +381,7 @@ test.describe('Numbered result pages', () => {
             (url) => url.pathname === `${path}/count` && url.searchParams.get('q') === query,
             async (route) => {
                 const response = await route.fetch();
+                const perPage = Number(new URL(route.request().url()).searchParams.get('per_page'));
                 await route.fulfill({
                     response,
                     json: { ...(await response.json()), total: resources.length, last_page: Math.max(1, Math.ceil(resources.length / perPage)) },
@@ -391,6 +392,45 @@ test.describe('Numbered result pages', () => {
     }
 
     for (const path of ['/doi-search', '/igsn-search'] as const) {
+        test(`changes results per page and returns to the first result on ${path}`, async ({ page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await openPortal(page, path);
+            await provideResults(page, path, 121);
+            await searchInput(page).fill(query);
+            await page.getByRole('button', { name: 'Search', exact: true }).click();
+
+            const results = page.getByTestId('portal-results-list');
+            const select = pageSizeSelect(page);
+            await expect(results.getByText('Showing 1-20 of 121 results')).toBeVisible();
+            await expect(select).toHaveText('20');
+            await results.getByRole('button', { name: 'Next', exact: true }).click();
+            await expect(results.getByText('Showing 21-40 of 121 results')).toBeVisible();
+
+            const viewport = results.locator('[data-slot="scroll-area-viewport"]');
+            await viewport.evaluate((element) => element.scrollTo(0, 300));
+            await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+            await select.click();
+            await page.getByRole('option', { name: '100', exact: true }).click();
+            await expect(page).toHaveURL((url) => url.searchParams.get('q') === query && url.searchParams.get('per_page') === '100' && !url.searchParams.has('page'));
+            await expect(results.getByText('Showing 1-100 of 121 results')).toBeVisible();
+            await expect(results.getByTestId('portal-result-title')).toHaveCount(100);
+            await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(0);
+            await expect(select).toHaveText('100');
+
+            await page.goBack();
+            await expect(results.getByText('Showing 21-40 of 121 results')).toBeVisible();
+            await expect(select).toHaveText('20');
+            await page.goForward();
+            await expect(results.getByText('Showing 1-100 of 121 results')).toBeVisible();
+            await expect(select).toHaveText('100');
+
+            await openFilterSection(page, 'Location');
+            await page.getByRole('switch', { name: 'Filter by map area' }).click();
+            await expect(page).toHaveURL((url) => url.searchParams.get('map_filter') === '0' && url.searchParams.get('per_page') === '100');
+            await expect(results.getByText('Showing 1-100 of 121 results')).toBeVisible();
+        });
+
         test(`keeps numbered pages and the result count visible when browsing ${path}`, async ({ page }) => {
             await page.setViewportSize({ width: 1440, height: 900 });
             await openPortal(page, path);
@@ -450,6 +490,45 @@ test.describe('Numbered result pages', () => {
             await expect(thirdPage).toHaveCount(0);
         });
     }
+});
+
+test('remembers results per page independently in both portals on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await openPortal(page);
+    const select = pageSizeSelect(page);
+    await expect(select).toHaveText('20');
+    await expect(select).toBeInViewport();
+
+    await select.press('ArrowDown');
+    await expect(page.getByRole('option', { name: '20', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: '50', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(select).toHaveText('50');
+
+    await openPortal(page, '/igsn-search');
+    await expect(select).toHaveText('20');
+    await select.click();
+    await page.getByRole('option', { name: '100', exact: true }).click();
+    await expect(select).toHaveText('100');
+    await expect(select).toBeInViewport();
+
+    const secure = new URL(page.url()).protocol === 'https:';
+    await expect.poll(async () => (await page.context().cookies()).filter((cookie) => cookie.name === 'portal_page_size')).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({ path: '/doi-search', value: '50', sameSite: 'Lax', secure }),
+            expect.objectContaining({ path: '/igsn-search', value: '100', sameSite: 'Lax', secure }),
+        ]),
+    );
+
+    await openPortal(page, '/doi-search?per_page=20');
+    await expect(select).toHaveText('20');
+    await openPortal(page);
+    await expect(select).toHaveText('50');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(select).toHaveText('50');
+    await openPortal(page, '/igsn-search');
+    await expect(select).toHaveText('100');
 });
 
 test.describe('IGSN Portal Page', () => {
