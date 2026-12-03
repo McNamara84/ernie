@@ -9,21 +9,13 @@ import { Spinner } from '@/components/ui/spinner';
 import { UploadErrorModal } from '@/components/upload-error-modal';
 import { buildCsrfHeaders } from '@/lib/csrf-token';
 import { feedback } from '@/lib/feedback';
+import { login } from '@/routes';
 import { uploadIgsnCsv as uploadIgsnCsvRoute } from '@/routes/dashboard';
 import { index as igsnIndexRoute } from '@/routes/igsns';
-import { getUploadErrors, hasMultipleErrors, type UploadError, type UploadErrorResponse } from '@/types/upload';
+import { type CsvUploadSuccessResponse, getUploadErrors, type UploadError, type UploadErrorResponse } from '@/types/upload';
 
 type FileType = 'xml' | 'json' | 'csv' | 'unknown';
 type UploadState = 'idle' | 'uploading' | 'success' | 'error';
-
-/**
- * Legacy error format for backward compatibility.
- */
-type LegacyUploadError = {
-    row: number;
-    igsn: string;
-    message: string;
-};
 
 export type DataCiteUploadResult = {
     success: true;
@@ -35,23 +27,20 @@ export type DataCiteUploadResult = {
     message?: string;
 };
 
-type CsvUploadResult = {
-    success: boolean;
-    created?: number;
-    filename?: string;
-    errors?: LegacyUploadError[] | UploadError[];
-    warnings?: { row: number; field: string; message: string }[];
-    error?: UploadError;
-    message?: string;
+type CsvUploadWarning = { row: number; message: string };
+
+type CsvUploadFailure = Omit<UploadErrorResponse, 'filename'> & {
+    action?: 'login' | 'reload' | 'view-igsns';
 };
 
-type CsvUploadSuccessResult = CsvUploadResult & {
-    success: true;
+type CsvUploadSuccessResult = CsvUploadSuccessResponse & {
     uploadKind: 'csv';
     filename: string;
-    created: number;
+    errors: UploadError[];
+    warnings: CsvUploadWarning[];
 };
 
+type CsvUploadResult = CsvUploadFailure | CsvUploadSuccessResult;
 type UploadSuccessResult = DataCiteUploadResult | CsvUploadSuccessResult;
 
 type UnifiedDropzoneProps = {
@@ -59,27 +48,84 @@ type UnifiedDropzoneProps = {
     onJsonUpload: (files: File[]) => Promise<DataCiteUploadResult | undefined>;
 };
 
-/**
- * Convert legacy error format to structured UploadError.
- */
-function normalizeErrors(errors?: LegacyUploadError[] | UploadError[]): UploadError[] {
-    if (!errors || errors.length === 0) return [];
+const unconfirmedCsvUpload: CsvUploadFailure = {
+    success: false,
+    message: 'Check the IGSN list before trying again.',
+    action: 'view-igsns',
+};
 
-    return errors.map((err) => {
-        // Check if already in new format
-        if ('category' in err && 'code' in err) {
-            return err as UploadError;
-        }
-        // Convert legacy format
-        const legacy = err as LegacyUploadError;
+const refreshCsvSession: CsvUploadFailure = {
+    success: false,
+    message: 'Reload the page to refresh your session, then select your CSV file again.',
+    action: 'reload',
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeCsvError(value: unknown): UploadError | undefined {
+    if (!isRecord(value) || typeof value.message !== 'string') return undefined;
+
+    const { category, code, message, row } = value;
+    const identifier = value.identifier ?? value.igsn;
+    return {
+        category: category === 'validation' || category === 'server' ? category : 'data',
+        code: typeof code === 'string' ? code : 'csv_error',
+        message,
+        row: typeof row === 'number' ? row : null,
+        identifier: typeof identifier === 'string' ? identifier : null,
+    };
+}
+
+function isLoginRedirect(response: Response): boolean {
+    if (!response.redirected) return false;
+
+    const destination = new URL(response.url);
+    return destination.origin === window.location.origin && destination.pathname === login.url();
+}
+
+async function readCsvUploadResult(response: Response, filename: string): Promise<CsvUploadResult> {
+    if (response.status === 401 || isLoginRedirect(response)) {
+        return { success: false, message: 'Your session has expired. Log in again, then select your CSV file.', action: 'login' };
+    }
+    if (response.status === 419) return refreshCsvSession;
+
+    const mediaType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+    if (mediaType !== 'application/json' && !mediaType?.endsWith('+json')) return unconfirmedCsvUpload;
+
+    const data: unknown = await response.json();
+    if (!isRecord(data)) return unconfirmedCsvUpload;
+
+    const errors = Array.isArray(data.errors) ? data.errors.map(normalizeCsvError).filter((error) => error !== undefined) : [];
+
+    if (data.success === true) {
+        const { created } = data;
+        if (!response.ok || typeof created !== 'number' || !Number.isSafeInteger(created) || created < 1) return unconfirmedCsvUpload;
+
+        const warnings = Array.isArray(data.warnings)
+            ? data.warnings.filter(
+                  (warning): warning is CsvUploadWarning =>
+                      isRecord(warning) && typeof warning.row === 'number' && typeof warning.message === 'string',
+              )
+            : [];
         return {
-            category: 'data' as const,
-            code: 'csv_error',
-            message: legacy.message,
-            row: legacy.row,
-            identifier: legacy.igsn,
+            success: true,
+            uploadKind: 'csv',
+            created,
+            filename: typeof data.filename === 'string' ? data.filename : filename,
+            errors,
+            warnings,
         };
-    });
+    }
+
+    if (data.success !== false && (response.ok || response.status >= 500)) return unconfirmedCsvUpload;
+
+    const error = normalizeCsvError(data.error);
+    const message = typeof data.message === 'string' ? data.message.trim() : '';
+    if (!message && !error && errors.length === 0) return unconfirmedCsvUpload;
+
+    return { success: false, message: message || error?.message || 'Upload failed.', error, errors };
 }
 
 function requireDataCiteEditorTarget(result: DataCiteUploadResult | undefined, filename: string): DataCiteUploadResult {
@@ -95,7 +141,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
     const [isDragging, setIsDragging] = useState(false);
     const [uploadState, setUploadState] = useState<UploadState>('idle');
     const [uploadProgress, setUploadProgress] = useState(0);
-    const [csvResult, setCsvResult] = useState<CsvUploadResult | null>(null);
+    const [csvError, setCsvError] = useState<CsvUploadFailure | null>(null);
     const [successResult, setSuccessResult] = useState<UploadSuccessResult | null>(null);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -108,7 +154,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
     const resetState = useCallback(() => {
         setUploadState('idle');
         setUploadProgress(0);
-        setCsvResult(null);
+        setCsvError(null);
         setSuccessResult(null);
         setSelectedFile(null);
         setError(null);
@@ -123,26 +169,25 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
     /**
      * Handle upload errors - show toast for simple errors, modal for complex ones.
      */
-    const handleUploadError = useCallback((result: CsvUploadResult, filename: string) => {
-        // Build error response compatible with our types
-        const errorResponse: UploadErrorResponse = {
-            success: false,
-            message: result.message || 'Upload failed',
-            filename,
-            error: result.error,
-            errors: result.errors as UploadError[] | undefined,
-        };
+    const handleCsvUploadError = useCallback((result: CsvUploadFailure, filename: string) => {
+        setCsvError(result);
+        setUploadState('error');
 
-        const errors = getUploadErrors(errorResponse);
+        if (result.action === 'view-igsns') {
+            feedback.errorDetail('Import status unknown', { description: result.message });
+            return;
+        }
+
+        const errors = getUploadErrors({ ...result, filename });
 
         if (errors.length === 0) {
             // No structured errors, just show toast
-            feedback.uploadFailed(filename, result.message || 'An error occurred during upload.');
-        } else if (hasMultipleErrors(errorResponse, 3)) {
+            feedback.uploadFailed(filename, result.message);
+        } else if (errors.length > 3) {
             // Many errors - show modal
-            setModalErrors(normalizeErrors(result.errors));
+            setModalErrors(errors);
             setModalFilename(filename);
-            setModalMessage(result.message || 'Multiple errors occurred during upload.');
+            setModalMessage(result.message);
             setShowErrorModal(true);
         } else {
             // Few errors - show toast with details
@@ -174,6 +219,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
             setUploadProgress(10);
             setSelectedFile(file);
             setLastUploadType('csv');
+            setCsvError(null);
             setSuccessResult(null);
             setError(null);
 
@@ -182,69 +228,42 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
             // Accept either the unencrypted meta token (X-CSRF-TOKEN) or the
             // encrypted cookie token (X-XSRF-TOKEN); Laravel decrypts the latter.
             if (!csrfHeaders['X-CSRF-TOKEN'] && !csrfHeaders['X-XSRF-TOKEN']) {
-                setUploadState('error');
-                const errorResult: CsvUploadResult = {
-                    success: false,
-                    message: 'CSRF token not found. Please reload the page (Ctrl+F5) and try again.',
-                };
-                setCsvResult(errorResult);
-                handleUploadError(errorResult, file.name);
+                handleCsvUploadError(refreshCsvSession, file.name);
                 return;
             }
 
             const formData = new FormData();
             formData.append('file', file);
 
+            let result: CsvUploadResult;
             try {
                 setUploadProgress(30);
 
                 const response = await fetch(uploadIgsnCsvRoute.url(), {
                     method: 'POST',
                     body: formData,
-                    headers: csrfHeaders,
+                    headers: { ...csrfHeaders, Accept: 'application/json' },
                     credentials: 'same-origin',
                 });
 
                 setUploadProgress(80);
 
-                if (response.status === 419) {
-                    window.location.reload();
-                    throw new Error('Session expired. Reloading page...');
-                }
-
-                const data: CsvUploadResult = await response.json();
-                setUploadProgress(100);
-
-                if (data.success) {
-                    const created = data.created ?? 0;
-                    const success: CsvUploadSuccessResult = {
-                        ...data,
-                        success: true,
-                        uploadKind: 'csv',
-                        filename: data.filename ?? file.name,
-                        created,
-                    };
-
-                    setUploadState('success');
-                    setCsvResult(data);
-                    setSuccessResult(success);
-                    feedback.uploadSucceeded(file.name, `${created} IGSN(s) imported successfully.`);
-                } else {
-                    setUploadState('error');
-                    setCsvResult(data);
-                    handleUploadError(data, file.name);
-                }
-            } catch (err) {
-                setUploadState('error');
-                const errorResult: CsvUploadResult = {
-                    success: false,
-                    message: err instanceof Error ? err.message : 'Upload failed',
-                };
-                setCsvResult(errorResult);
-                handleUploadError(errorResult, file.name);
+                result = await readCsvUploadResult(response, file.name);
+            } catch {
+                result = unconfirmedCsvUpload;
             }
+
+            if (!result.success) {
+                handleCsvUploadError(result, file.name);
+                return;
+            }
+
+            setUploadProgress(100);
+            setUploadState('success');
+            setSuccessResult(result);
+            feedback.uploadSucceeded(file.name, `${result.created} IGSN(s) imported successfully.`);
         },
-        [handleUploadError],
+        [handleCsvUploadError],
     );
 
     const uploadXml = useCallback(
@@ -254,7 +273,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
             setSelectedFile(file);
             setLastUploadType('xml');
             setError(null);
-            setCsvResult(null);
+            setCsvError(null);
             setSuccessResult(null);
 
             try {
@@ -281,7 +300,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
             setSelectedFile(file);
             setLastUploadType('json');
             setError(null);
-            setCsvResult(null);
+            setCsvError(null);
             setSuccessResult(null);
 
             try {
@@ -362,24 +381,25 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
     );
     // Render error state
     if (uploadState === 'error') {
+        const action = csvError?.action;
         return (
             <>
                 <div data-testid="dropzone-error-state" className="flex w-full flex-col items-center gap-4">
                     <Alert variant="destructive" data-testid="dropzone-error-alert" className="max-w-2xl text-left">
                         <AlertCircle className="h-4 w-4" />
-                        <AlertTitle>We couldn&apos;t import this file</AlertTitle>
+                        <AlertTitle>{action === 'view-igsns' ? 'Import status unknown' : "We couldn't import this file"}</AlertTitle>
                         <AlertDescription>
                             {selectedFile && <span className="font-medium">{selectedFile.name}: </span>}
-                            {error || csvResult?.message || 'An error occurred during upload.'}
+                            {error || csvError?.message || 'An error occurred during upload.'}
                         </AlertDescription>
                     </Alert>
 
                     {/* Show CSV-specific errors */}
-                    {lastUploadType === 'csv' && !showErrorModal && csvResult?.errors && csvResult.errors.length > 0 && (
+                    {!showErrorModal && csvError?.errors && csvError.errors.length > 0 && (
                         <div className="max-h-60 w-full overflow-y-auto rounded-md border p-4">
                             <h4 className="mb-2 font-medium text-destructive">Row Errors:</h4>
                             <ul className="space-y-1 text-sm">
-                                {normalizeErrors(csvResult.errors).map((err, index) => (
+                                {csvError.errors.map((err, index) => (
                                     <li key={index} className="flex items-start gap-2">
                                         <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                                         <span>
@@ -393,9 +413,20 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
                         </div>
                     )}
 
-                    <Button onClick={resetState} variant="outline">
-                        Try Again
-                    </Button>
+                    <div className="flex flex-wrap justify-center gap-2">
+                        {action === 'login' && (
+                            <Button asChild>
+                                <a href={login.url()}>Log in again</a>
+                            </Button>
+                        )}
+                        {action === 'reload' && <Button onClick={() => window.location.reload()}>Reload page</Button>}
+                        {action === 'view-igsns' && <Button onClick={() => router.visit(igsnIndexRoute.url())}>View IGSNs</Button>}
+                        {(!action || action === 'view-igsns') && (
+                            <Button onClick={resetState} variant="outline">
+                                Try Again
+                            </Button>
+                        )}
+                    </div>
                 </div>
                 {errorModal}
             </>
@@ -424,8 +455,8 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
 
     // Render success state
     if (uploadState === 'success' && successResult) {
-        const normalizedErrors = successResult.uploadKind === 'csv' ? normalizeErrors(successResult.errors) : [];
-        const warnings = successResult.uploadKind === 'csv' ? (successResult.warnings ?? []) : [];
+        const rowErrors = successResult.uploadKind === 'csv' ? successResult.errors : [];
+        const warnings = successResult.uploadKind === 'csv' ? successResult.warnings : [];
 
         return (
             <div data-testid="dropzone-success-state" className="flex w-full flex-col items-center gap-4">
@@ -468,18 +499,18 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
                     </Alert>
                 )}
 
-                {normalizedErrors.length > 0 && (
+                {rowErrors.length > 0 && (
                     <Alert variant="destructive">
                         <AlertCircle className="h-4 w-4" />
                         <AlertTitle>Some Rows Failed</AlertTitle>
-                        <AlertDescription>{normalizedErrors.length} row(s) could not be processed.</AlertDescription>
+                        <AlertDescription>{rowErrors.length} row(s) could not be processed.</AlertDescription>
                     </Alert>
                 )}
 
-                {normalizedErrors.length > 0 && (
+                {rowErrors.length > 0 && (
                     <div className="max-h-60 w-full overflow-y-auto rounded-md border p-4">
                         <ul className="space-y-1 text-sm">
-                            {normalizedErrors.map((err, index) => (
+                            {rowErrors.map((err, index) => (
                                 <li key={index} className="flex items-start gap-2">
                                     <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                                     <span>
