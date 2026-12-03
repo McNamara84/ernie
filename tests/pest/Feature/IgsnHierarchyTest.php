@@ -15,6 +15,7 @@ use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\IgsnListingHierarchyQueryService;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -160,6 +161,55 @@ it('keeps explicit parents authoritative and recognizes equivalent local declara
         ->assertRedirect('/igsns?view=hierarchy&prefix=10.70000');
     $this->getJson("/igsns/{$other->id}/children")->assertOk()->assertJsonPath('igsns.0.id', $child->id);
     expect($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull();
+});
+
+it('clears deleted hierarchy entries so reimported samples can be linked', function (): void {
+    config(['datacite.test_mode' => true]);
+    $oldParent = hierarchySample($this->type, 'REIMPORT.PARENT');
+    $oldChild = hierarchySample($this->type, 'REIMPORT.CHILD');
+    declareHierarchyParent($oldChild, 'REIMPORT.PARENT');
+    $this->actingAs($this->user)->getJson("/igsns/{$oldParent->id}/children")->assertOk()
+        ->assertJsonPath('igsns.0.id', $oldChild->id);
+
+    $this->delete(route('resources.destroy-all'), ['confirmation' => 'delete'])->assertRedirect(route('logs.index'));
+    $this->assertDatabaseEmpty(IgsnListingHierarchyIndexService::TABLE);
+
+    $childFile = UploadedFile::fake()->createWithContent('child.csv', <<<'CSV'
+igsn|name|title|parent_igsn|material|collector
+REIMPORT.CHILD|AS-1|Archive split|REIMPORT.PARENT|Rock|Fixture, Jo
+CSV);
+    $this->post('/dashboard/upload-igsn-csv', ['file' => $childFile])->assertOk()->assertJsonPath('created', 1);
+    $child = Resource::where('doi', 'REIMPORT.CHILD')->sole();
+    $this->get('/igsns?view=hierarchy')->assertInertia(fn (Assert $page) => $page->has('igsns', 1)
+        ->where('igsns.0.id', $child->id)->where('igsns.0.hierarchy.parent_unavailable', true));
+
+    $parentFile = UploadedFile::fake()->createWithContent('parent.csv', <<<'CSV'
+igsn|name|title|parent_igsn|material|collector
+REIMPORT.PARENT|CORE-1|Core section||Rock|Fixture, Jo
+CSV);
+    $this->post('/dashboard/upload-igsn-csv', ['file' => $parentFile])->assertOk()->assertJsonPath('created', 1);
+    $parent = Resource::where('doi', 'REIMPORT.PARENT')->sole();
+    $this->getJson("/igsns/{$parent->id}/children")->assertOk()->assertJsonCount(1, 'igsns')
+        ->assertJsonPath('igsns.0.id', $child->id)->assertJsonPath('igsns.0.hierarchy.parent_id', $parent->id);
+});
+
+it('resolves a fallback when a deleted explicit parent had no hierarchy entry', function (): void {
+    $explicit = Resource::factory()->create();
+    $fallback = hierarchySample($this->type, '10.60510/FALLBACK-PARENT');
+    $child = hierarchySample($this->type, '10.60510/FALLBACK-CHILD', $explicit);
+    declareHierarchyParent($child, 'FALLBACK-PARENT');
+
+    $this->actingAs($this->user)->get('/igsns?view=hierarchy&sort=id&direction=asc')->assertInertia(
+        fn (Assert $page) => $page->has('igsns', 2)->where('igsns.1.id', $child->id)
+            ->where('igsns.1.hierarchy.parent_unavailable', true),
+    );
+    $this->assertDatabaseMissing(IgsnListingHierarchyIndexService::TABLE, ['resource_id' => $explicit->id]);
+
+    $this->delete(route('resources.destroy', $explicit))->assertRedirect(route('resources'));
+    expect($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull();
+
+    $this->getJson("/igsns/{$fallback->id}/children")->assertOk()->assertJsonCount(1, 'igsns')
+        ->assertJsonPath('igsns.0.id', $child->id)->assertJsonPath('igsns.0.hierarchy.parent_id', $fallback->id);
 });
 
 it('rejects ambiguous declarations and aliases, then re-resolves affected samples after a change', function (): void {

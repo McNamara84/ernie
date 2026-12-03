@@ -28,9 +28,23 @@ final class IgsnListingHierarchyIndexService
         }
     }
 
-    public function wasIndexed(int $resourceId): bool
+    public function markResourceDeleted(int $resourceId): void
     {
-        return Schema::hasTable(self::TABLE) && $this->rows()->where('resource_id', $resourceId)->exists();
+        if (! Schema::hasTable(self::TABLE)) {
+            return;
+        }
+
+        // A resource outside the IGSN inventory can still be an explicit parent.
+        if ($this->rows()->where('resource_id', $resourceId)->orWhere('declared_parent_id', $resourceId)->exists()) {
+            $this->markRows([$resourceId]);
+        }
+    }
+
+    public function clear(): void
+    {
+        if (Schema::hasTable(self::TABLE)) {
+            $this->rows()->delete();
+        }
     }
 
     public function rebuild(): void

@@ -52,9 +52,7 @@ final class IgsnListingHierarchyObserver
     public function deleted(IgsnMetadata|RelatedIdentifier|Resource $record): void
     {
         if ($record instanceof Resource) {
-            if ($this->index->wasIndexed($record->id)) {
-                $this->index->markDirty($record->id);
-            }
+            $this->index->markResourceDeleted($record->id);
         } elseif ($record instanceof IgsnMetadata) {
             $this->index->markDirty($record->resource_id);
         } else {
