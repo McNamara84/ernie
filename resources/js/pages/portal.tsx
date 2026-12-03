@@ -17,7 +17,7 @@ import PortalLayout from '@/layouts/portal-layout';
 import { buildPortalFilterUrl } from '@/lib/portal-filter-url';
 import { isPortalWorld, PORTAL_WORLD_BOUNDS, portalBoundsKey } from '@/lib/portal-map-bounds';
 import { cn } from '@/lib/utils';
-import { type GeoBounds, PORTAL_DEFAULT_PAGE_SIZE, type PortalPageProps, type TemporalFilterValue } from '@/types/portal';
+import type { GeoBounds, PortalPageProps, TemporalFilterValue } from '@/types/portal';
 
 const STORAGE_KEY_COLLAPSED = 'portal-map-collapsed';
 const STORAGE_KEY_LAYOUT = 'portal-panel-layout';
@@ -52,8 +52,6 @@ export default function Portal({
     const [searchDraft, setSearchDraft] = useState(filters.query ?? '');
     const { pagination: resolvedPagination, retryCount } = usePortalPagination(portal.basePath, pagination);
     const { isNavigating: isRefreshing } = useNavigationStatus('results');
-    const hasPageSizeParam = new URL(url, 'http://localhost').searchParams.has('per_page');
-    const perPageParam = hasPageSizeParam || pagination.per_page !== PORTAL_DEFAULT_PAGE_SIZE ? pagination.per_page : null;
 
     useEffect(() => setSearchDraft(filters.query ?? ''), [filters.query]);
     useEffect(() => {
@@ -104,7 +102,7 @@ export default function Portal({
         clearFilters,
         clearTopic,
         hasActiveFilters,
-    } = usePortalFilters({ filters, currentPage: pagination.current_page, basePath: portal.basePath, perPage: perPageParam });
+    } = usePortalFilters({ filters, currentPage: pagination.current_page, basePath: portal.basePath, perPage: pagination.per_page });
     const hasLegacyKeywordFilters =
         filters.keywords.length > 0 && (filters.freeKeywords?.length ?? 0) === 0 && (filters.thesaurusKeywords?.length ?? 0) === 0;
     const selectedKeywordValues = useMemo(
