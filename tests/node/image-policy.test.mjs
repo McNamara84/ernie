@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { evaluate } from '../../scripts/ci/image-findings.mjs';
-import { infrastructureImages, runtimeImages } from '../../scripts/ci/runtime-images.mjs';
+import { infrastructureImages, pinInfrastructureImages, runtimeImages } from '../../scripts/ci/runtime-images.mjs';
 
 const ref = (prefix) => prefix + '@sha256:' + '1'.repeat(64);
 const services = {
@@ -22,6 +22,25 @@ test('resolves five immutable digests including old artifact records and checks 
     assert.throws(() => infrastructureImages({}), /MySQL/u);
     assert.throws(() => runtimeImages({ ...services, redis: {} }, {}, 'example'), /Redis/u);
     assert.throws(() => runtimeImages({ ...services, queue: { image: 'different' } }, {}, 'example'), /queue/u);
+});
+
+test('scans and deploys the same patched infrastructure digests', () => {
+    const overrides = { db: ref('ghcr.io/example/ernie-db'), redis: ref('ghcr.io/example/ernie-redis') };
+    const templates = {
+        db: { image: 'ghcr.io/example/ernie-db:deployment-template' },
+        redis: { image: 'ghcr.io/example/ernie-redis:deployment-template' },
+    };
+    const source = { ...services, ...templates };
+    const manifest = `services:\n  db:\n    image: ${templates.db.image}\n    volumes: [mysql-data:/var/lib/mysql]\n  redis:\n    image: ${templates.redis.image}\n`;
+    assert.deepEqual(runtimeImages(source, overrides, 'example'), { ...runtimeImages(services, {}, 'example'), ...overrides });
+    assert.equal(pinInfrastructureImages(manifest, overrides, 'example'), manifest.replace(templates.db.image, overrides.db).replace(templates.redis.image, overrides.redis));
+    assert.deepEqual(infrastructureImages({ db: { image: overrides.db }, redis: { image: overrides.redis } }, {}, 'example'), overrides);
+    for (const invalid of [{}, { ...overrides, redis: ref('ghcr.io/another/ernie-redis') }]) {
+        assert.throws(() => runtimeImages(source, invalid, 'example'), /pinned/u);
+        assert.throws(() => pinInfrastructureImages(manifest, invalid, 'example'), /validated digest/u);
+    }
+    assert.throws(() => runtimeImages(services, overrides, 'example'), /pinned/u);
+    assert.throws(() => pinInfrastructureImages(manifest + templates.db.image, overrides, 'example'), /deployment template/u);
 });
 
 test('high and critical findings require current digest-specific evidence, even without a fix', () => {

@@ -35,6 +35,8 @@ jobs:
       current: ${{ steps.source.outputs.current }}
       nginx_image: ${{ steps.source.outputs.nginx_image }}
       fuji_image: ${{ steps.source.outputs.fuji_image }}
+      db_image: ${{ steps.source.outputs.db_image }}
+      redis_image: ${{ steps.source.outputs.redis_image }}
       sha: ${{ steps.source.outputs.sha }}
 
     steps:
@@ -71,6 +73,8 @@ jobs:
             echo "app_image=ghcr.io/${OWNER}/ernie-app"
             echo "nginx_image=ghcr.io/${OWNER}/ernie-nginx"
             echo "fuji_image=ghcr.io/${OWNER}/ernie-fuji"
+            echo "db_image=ghcr.io/${OWNER}/ernie-db"
+            echo "redis_image=ghcr.io/${OWNER}/ernie-redis"
           } >> "$GITHUB_OUTPUT"
 
       - name: Require successful deployment checks
@@ -261,8 +265,65 @@ jobs:
             type=gha,scope=publish-${{ needs.validate.outputs.branch }}-fuji
           cache-to: type=gha,mode=max,scope=publish-${{ needs.validate.outputs.branch }}-fuji
 
+      - name: Build and push patched MySQL image
+        id: db-build
+        if: steps.existing.outputs.exists != 'true' && hashFiles('docker/infrastructure/Dockerfile') != ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/infrastructure
+          target: db
+          push: true
+          tags: ${{ needs.validate.outputs.db_image }}:sha-${{ needs.validate.outputs.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            SYSTEM_PACKAGES_REFRESH=${{ steps.system-packages-refresh.outputs.date }}
+          cache-from: |
+            type=gha,scope=security-db
+            type=gha,scope=publish-${{ needs.validate.outputs.branch }}-db
+          cache-to: type=gha,mode=max,scope=publish-${{ needs.validate.outputs.branch }}-db
+
+      - name: Build and push patched Redis image
+        id: redis-build
+        if: steps.existing.outputs.exists != 'true' && hashFiles('docker/infrastructure/Dockerfile') != ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/infrastructure
+          target: redis
+          push: true
+          tags: ${{ needs.validate.outputs.redis_image }}:sha-${{ needs.validate.outputs.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            SYSTEM_PACKAGES_REFRESH=${{ steps.system-packages-refresh.outputs.date }}
+          cache-from: |
+            type=gha,scope=security-redis
+            type=gha,scope=publish-${{ needs.validate.outputs.branch }}-redis
+          cache-to: type=gha,mode=max,scope=publish-${{ needs.validate.outputs.branch }}-redis
+
+      - name: Resolve published infrastructure references
+        id: infrastructure
+        if: hashFiles('docker/infrastructure/Dockerfile') != ''
+        env:
+          DB_REF: ${{ steps.existing.outputs.db_ref || format('{0}@{1}', needs.validate.outputs.db_image, steps.db-build.outputs.digest) }}
+          REDIS_REF: ${{ steps.existing.outputs.redis_ref || format('{0}@{1}', needs.validate.outputs.redis_image, steps.redis-build.outputs.digest) }}
+        run: |
+          set -euo pipefail
+          # Pin the runtime manifest so per-build provenance does not recreate a database container.
+          platform_ref() {
+            local ref=$1 digest
+            digest=$(docker buildx imagetools inspect --raw "$ref" | jq -er --arg digest "${ref##*@}" '
+              if has("manifests") then
+                [.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest]
+                | if length == 1 then .[0] else error("Expected one linux/amd64 runtime manifest") end
+              else $digest end')
+            printf '%s@%s' "${ref%@*}" "$digest"
+          }
+          db_ref=$(platform_ref "$DB_REF")
+          redis_ref=$(platform_ref "$REDIS_REF")
+          printf 'db_ref=%s\nredis_ref=%s\n' "$db_ref" "$redis_ref" >> "$GITHUB_OUTPUT"
+
       - name: Resolve runtime image scan policy
         id: runtime-scan-policy
+        if: hashFiles('docker/infrastructure/Dockerfile') == ''
         env:
           SOURCE_SHA: ${{ needs.validate.outputs.sha }}
           SOURCE_BRANCH: ${{ needs.validate.outputs.branch }}
@@ -279,6 +340,8 @@ jobs:
           APP_IMAGE_REF: ${{ needs.validate.outputs.app_image }}@${{ steps.existing.outputs.app_digest || steps.app-build.outputs.digest }}
           NGINX_IMAGE_REF: ${{ needs.validate.outputs.nginx_image }}@${{ steps.existing.outputs.nginx_digest || steps.nginx-build.outputs.digest }}
           FUJI_IMAGE_REF: ${{ needs.validate.outputs.fuji_image }}@${{ steps.existing.outputs.fuji_digest || steps.fuji-build.outputs.digest }}
+          DB_IMAGE_REF: ${{ steps.infrastructure.outputs.db_ref }}
+          REDIS_IMAGE_REF: ${{ steps.infrastructure.outputs.redis_ref }}
           SOURCE_SHA: ${{ needs.validate.outputs.sha }}
           SOURCE_BRANCH: ${{ needs.validate.outputs.branch }}
         run: |
@@ -287,6 +350,13 @@ jobs:
           if [[ "$SOURCE_BRANCH" = dev ]]; then manifest=docker-compose.stage.yml; fi
           git show "${SOURCE_SHA}:$manifest" > "$RUNNER_TEMP/source-compose.yml"
           bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml"
+
+      - name: Check published MySQL and Redis images
+        if: steps.infrastructure.outcome == 'success'
+        env:
+          DB_REF: ${{ steps.infrastructure.outputs.db_ref }}
+          REDIS_REF: ${{ steps.infrastructure.outputs.redis_ref }}
+        run: bash scripts/ci/check-infrastructure-runtime.sh "$DB_REF" "$REDIS_REF"
 
       - name: Upload runtime scan evidence
         if: always()
@@ -307,16 +377,20 @@ jobs:
           APP_REF: ${{ needs.validate.outputs.app_image }}@${{ steps.existing.outputs.app_digest || steps.app-build.outputs.digest }}
           NGINX_REF: ${{ needs.validate.outputs.nginx_image }}@${{ steps.existing.outputs.nginx_digest || steps.nginx-build.outputs.digest }}
           FUJI_REF: ${{ needs.validate.outputs.fuji_image }}@${{ steps.existing.outputs.fuji_digest || steps.fuji-build.outputs.digest }}
+          DB_REF: ${{ steps.infrastructure.outputs.db_ref }}
+          REDIS_REF: ${{ steps.infrastructure.outputs.redis_ref }}
         with:
           script: |
             const { readFileSync } = await import('node:fs');
             const { publishArtifact } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/ci/deployment-artifacts.mjs`);
+            const infrastructure = process.env.DB_REF || process.env.REDIS_REF;
             const record = {
-              schema: 1, repository: `${context.repo.owner}/${context.repo.repo}`,
+              schema: infrastructure ? 2 : 1, repository: `${context.repo.owner}/${context.repo.repo}`,
               branch: process.env.SOURCE_BRANCH, sha: process.env.SOURCE_SHA,
               version: JSON.parse(readFileSync('resources/data/changelog.json', 'utf8'))[0].version,
               images: { app: process.env.APP_REF, nginx: process.env.NGINX_REF, fuji: process.env.FUJI_REF },
             };
+            if (infrastructure) Object.assign(record.images, { db: process.env.DB_REF, redis: process.env.REDIS_REF });
             const commit = await publishArtifact(github, context.repo, record);
             core.setOutput('commit', commit);
             await core.summary.addHeading('Validated image artifacts')
@@ -350,6 +424,8 @@ jobs:
           NGINX_IMAGE: ${{ needs.validate.outputs.nginx_image }}
           FUJI_DIGEST: ${{ steps.existing.outputs.fuji_digest || steps.fuji-build.outputs.digest }}
           FUJI_IMAGE: ${{ needs.validate.outputs.fuji_image }}
+          DB_IMAGE_REF: ${{ steps.infrastructure.outputs.db_ref }}
+          REDIS_IMAGE_REF: ${{ steps.infrastructure.outputs.redis_ref }}
           SOURCE_SHA: ${{ needs.validate.outputs.sha }}
         run: |
           set -euo pipefail
@@ -388,6 +464,10 @@ jobs:
           if grep -Fq "$APP_TEMPLATE" docker-compose.stage.yml || grep -Fq "$NGINX_TEMPLATE" docker-compose.stage.yml || grep -Fq "$FUJI_TEMPLATE" docker-compose.stage.yml; then
             echo "Stage image templates remain after digest pinning." >&2
             exit 1
+          fi
+
+          if [[ -f docker/infrastructure/Dockerfile ]]; then
+            node scripts/ci/runtime-images.mjs pin-infrastructure docker-compose.stage.yml
           fi
 
           # Validate the template without a deployment secret; do not persist this value.
