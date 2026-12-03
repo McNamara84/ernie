@@ -5,6 +5,10 @@ import { fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IgsnRegistrationRun } from '@/components/igsns/igsn-registration-run-modal';
+import type { IgsnListRow, IgsnPageUnit } from '@/hooks/use-igsn-hierarchy';
+import { IGSNS_DATACENTER_FILTER_STORAGE_KEY } from '@/lib/igsns-datacenter-filter-storage';
+import { IGSNS_PAGE_SIZE_STORAGE_KEY } from '@/lib/igsns-page-size-storage';
+import { IGSNS_VIEW_STORAGE_KEY, type IgsnsView } from '@/lib/igsns-view-storage';
 
 // Mock Inertia
 const { mockRouterDelete, mockRouterVisit, mockRouterReload } = vi.hoisted(() => ({
@@ -86,12 +90,16 @@ vi.mock('@/components/igsns/igsn-filters', () => ({
         resultCount,
         totalCount,
         countStatus,
+        view,
+        onViewChange,
     }: {
         filters: Record<string, string | number | boolean | undefined>;
         onFilterChange: (v: Record<string, string | number | boolean | undefined>) => void;
         resultCount: number | null;
         totalCount: number | null;
         countStatus: 'pending' | 'ready' | 'failed';
+        view: IgsnsView;
+        onViewChange: (view: IgsnsView, search: string) => void;
     }) => (
         <div data-testid="igsn-filters">
             <input
@@ -131,6 +139,9 @@ vi.mock('@/components/igsns/igsn-filters', () => ({
                 {resultCount} / {totalCount}
             </span>
             <span data-testid="count-status">{countStatus}</span>
+            <button type="button" onClick={() => onViewChange(view === 'list' ? 'hierarchy' : 'list', String(filters.search ?? ''))}>
+                {view === 'list' ? 'Hierarchy view' : 'List view'}
+            </button>
         </div>
     ),
 }));
@@ -164,25 +175,7 @@ vi.mock('@/components/ui/select', () => ({
 
 import IgsnsPage from '@/pages/igsns/index';
 
-function createIgsn(
-    overrides: Partial<{
-        id: number;
-        igsn: string | null;
-        title: string;
-        sample_type: string | null;
-        material: string | null;
-        collection_date: string | null;
-        latitude: number | null;
-        longitude: number | null;
-        upload_status: string;
-        upload_error_message: string | null;
-        parent_resource_id: number | null;
-        collector: string | null;
-        has_landing_page: boolean;
-        created_at: string | null;
-        updated_at: string | null;
-    }> = {},
-) {
+function createIgsn(overrides: Partial<IgsnListRow> = {}): IgsnListRow {
     return {
         id: 1,
         igsn: 'IGSN001',
@@ -205,6 +198,7 @@ function createIgsn(
 
 function createPagination(
     overrides: Partial<{
+        unit: IgsnPageUnit;
         current_page: number;
         last_page: number | null;
         per_page: number;
@@ -271,6 +265,15 @@ const defaultProps = {
     filterOptions: { prefixes: [], statuses: [], datacenters: [] },
 };
 
+function hierarchyRow(id: number, label: string, parent: number | null, children = 0, context = false): IgsnListRow {
+    return createIgsn({
+        id,
+        igsn: label,
+        title: `Sample ${label}`,
+        hierarchy: { parent_id: parent, child_count: children, context, parent_unavailable: false },
+    });
+}
+
 describe('IgsnsPage', () => {
     beforeEach(() => {
         mockAxiosGet.mockResolvedValue({ data: { prefixes: [], statuses: [] } });
@@ -280,6 +283,180 @@ describe('IgsnsPage', () => {
             configurable: true,
             writable: true,
             value: { href: '', pathname: '/test', search: '' },
+        });
+    });
+
+    describe('hierarchy view', () => {
+        const root = hierarchyRow(10, 'BOREHOLE', null, 2);
+        const section = hierarchyRow(11, 'SECTION', 10, 1);
+        const leaf = hierarchyRow(12, 'ARCHIVE', 11);
+        const sibling = hierarchyRow(13, 'SIBLING', 10);
+        const browsing = {
+            ...defaultProps,
+            view: 'hierarchy' as const,
+            igsns: [root],
+            pagination: createPagination({ unit: 'roots', from: 1, to: 1, total: 1 }),
+            totalCount: 4,
+        };
+
+        it('persists a view change and starts the new view on page one with the same filters and sort', () => {
+            render(
+                <IgsnsPage
+                    {...defaultProps}
+                    search="Core"
+                    filters={{ prefix: '10.60510', status: '', datacenter_id: 7 }}
+                    pagination={createPagination({ current_page: 2, per_page: 10 })}
+                />,
+            );
+            fireEvent.click(screen.getByRole('button', { name: 'Hierarchy view' }));
+            const calledUrl = String(mockRouterVisit.mock.lastCall?.[0]);
+            const query = new URL(calledUrl, 'https://ernie.example').searchParams;
+            expect(query.get('view')).toBe('hierarchy');
+            expect(query.get('search')).toBe('Core');
+            expect(query.get('prefix')).toBe('10.60510');
+            expect(query.get('datacenter_id')).toBe('7');
+            expect(query.get('sort')).toBe('updated_at');
+            expect(query.get('per_page')).toBe('10');
+            expect(query.has('page')).toBe(false);
+            expect(localStorage.getItem(IGSNS_VIEW_STORAGE_KEY)).toBe('hierarchy');
+        });
+
+        it('restores the view preference together with page size and datacenter', () => {
+            Object.assign(window.location, { pathname: '/igsns', search: '' });
+            localStorage.setItem(IGSNS_VIEW_STORAGE_KEY, 'hierarchy');
+            localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '10');
+            localStorage.setItem(IGSNS_DATACENTER_FILTER_STORAGE_KEY, JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
+            render(<IgsnsPage {...defaultProps} filterOptions={{ ...defaultProps.filterOptions, datacenters: [{ id: 7, name: 'Example' }] }} />);
+
+            const query = new URL(String(mockRouterVisit.mock.lastCall?.[0]), 'https://ernie.example').searchParams;
+            expect(query.get('view')).toBe('hierarchy');
+            expect(query.get('per_page')).toBe('10');
+            expect(query.get('datacenter_id')).toBe('7');
+            expect(mockRouterVisit).toHaveBeenCalledTimes(1);
+        });
+
+        it('preserves an explicit list link over the stored hierarchy preference', () => {
+            Object.assign(window.location, { pathname: '/igsns', search: '?view=list' });
+            localStorage.setItem(IGSNS_VIEW_STORAGE_KEY, 'hierarchy');
+            render(<IgsnsPage {...defaultProps} view="list" />);
+            expect(mockRouterVisit).not.toHaveBeenCalled();
+            fireEvent.change(screen.getByTestId('search-field'), { target: { value: 'sample' } });
+            expect(mockRouterVisit.mock.lastCall?.[0]).toContain('view=list');
+            expect(localStorage.getItem(IGSNS_VIEW_STORAGE_KEY)).toBe('hierarchy');
+        });
+
+        it('loads one branch at a time and removes selected descendants on collapse', async () => {
+            mockAxiosGet
+                .mockResolvedValueOnce({ data: { igsns: [section, sibling], has_more: false } })
+                .mockResolvedValueOnce({ data: { igsns: [leaf], has_more: false } });
+            render(<IgsnsPage {...browsing} />);
+            const expand = screen.getByRole('button', { name: 'Expand children of BOREHOLE' });
+            expect(expand).toHaveAttribute('aria-expanded', 'false');
+            expect(screen.getByText('2 children')).toBeVisible();
+            expect(screen.queryByText('SECTION')).not.toBeInTheDocument();
+
+            fireEvent.click(expand);
+            expect(mockAxiosGet).toHaveBeenCalledWith(
+                '/igsns/10/children',
+                expect.objectContaining({ params: { sort: 'updated_at', direction: 'desc', page: 1 } }),
+            );
+            const sectionButton = await screen.findByRole('button', { name: 'Expand children of SECTION' });
+            fireEvent.click(sectionButton);
+            expect(await screen.findByText('ARCHIVE')).toBeVisible();
+            fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+            expect(within(screen.getByTestId('bulk-toolbar')).getByText('4 selected')).toBeVisible();
+            fireEvent.click(screen.getByRole('button', { name: 'Collapse children of BOREHOLE' }));
+            expect(screen.queryByText('ARCHIVE')).not.toBeInTheDocument();
+            expect(within(screen.getByTestId('bulk-toolbar')).getByText('1 selected')).toBeVisible();
+
+            fireEvent.click(screen.getByRole('button', { name: 'Expand children of BOREHOLE' }));
+            expect(screen.getByText('ARCHIVE')).toBeVisible();
+            expect(screen.getByRole('checkbox', { name: 'Select ARCHIVE' })).not.toBeChecked();
+            expect(screen.getByRole('checkbox', { name: 'Select BOREHOLE' })).toBeChecked();
+            expect(mockAxiosGet).toHaveBeenCalledTimes(2);
+        });
+
+        it('retries the same failed child page and loads more without duplicating a row', async () => {
+            mockAxiosGet
+                .mockRejectedValueOnce(new Error('Network failed'))
+                .mockResolvedValueOnce({ data: { igsns: [section], has_more: true } })
+                .mockResolvedValueOnce({ data: { igsns: [section, sibling], has_more: false } });
+            render(<IgsnsPage {...browsing} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Expand children of BOREHOLE' }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Retry loading children of BOREHOLE' }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Load more children of BOREHOLE' }));
+            expect(await screen.findByText('SIBLING')).toBeVisible();
+            expect(screen.getAllByText('SECTION')).toHaveLength(1);
+            expect(mockAxiosGet.mock.calls.map((call) => call[1].params.page)).toEqual([1, 1, 2]);
+            expect(screen.queryByRole('button', { name: 'Load more children of BOREHOLE' })).not.toBeInTheDocument();
+        });
+
+        it('shows only matching rows as actionable and counts ancestors as context', () => {
+            render(
+                <IgsnsPage
+                    {...browsing}
+                    search="Archive"
+                    igsns={[hierarchyRow(10, 'BOREHOLE', null, 1, true), hierarchyRow(11, 'SECTION', 10, 1, true), leaf]}
+                    pagination={createPagination({ unit: 'matches', from: 1, to: 1, total: 1 })}
+                />,
+            );
+            expect(screen.getAllByText('Context')).toHaveLength(2);
+            expect(screen.getByText('Child of SECTION')).toBeInTheDocument();
+            expect(screen.getByText('1 match · 2 parent samples shown for context')).toBeVisible();
+            expect(screen.queryByRole('button', { name: /children of/ })).not.toBeInTheDocument();
+            expect(screen.getAllByRole('button', { name: 'Export as DataCite JSON' })).toHaveLength(1);
+            expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+            fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+            expect(screen.getByRole('checkbox', { name: 'Select ARCHIVE' })).toBeChecked();
+            expect(within(screen.getByTestId('bulk-toolbar')).getByText('1 selected')).toBeVisible();
+            expect(mockAxiosGet).not.toHaveBeenCalled();
+        });
+
+        it('checks the landing page of a selected child before bulk registration', async () => {
+            mockAxiosGet.mockResolvedValueOnce({ data: { igsns: [section], has_more: false } });
+            render(<IgsnsPage {...browsing} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Expand children of BOREHOLE' }));
+            fireEvent.click(await screen.findByRole('checkbox', { name: 'Select SECTION' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Register Selected' }));
+            expect(mockToast.error).toHaveBeenCalledWith('1 IGSN(s) have no landing page and cannot be registered.');
+            expect(mockAxiosPost).not.toHaveBeenCalled();
+        });
+
+        it('aborts old branch requests when the view changes', async () => {
+            const oldRequest = Promise.withResolvers<{ data: { igsns: IgsnListRow[]; has_more: boolean } }>();
+            mockAxiosGet.mockReturnValueOnce(oldRequest.promise);
+            const { rerender } = render(<IgsnsPage {...browsing} />);
+            fireEvent.click(screen.getByRole('button', { name: 'Expand children of BOREHOLE' }));
+            expect(screen.getByText('Loading children…')).toBeVisible();
+            const signal = mockAxiosGet.mock.lastCall?.[1].signal as AbortSignal;
+            rerender(<IgsnsPage {...defaultProps} />);
+            expect(signal.aborted).toBe(true);
+
+            oldRequest.resolve({ data: { igsns: [section], has_more: false } });
+            await oldRequest.promise;
+            expect(screen.queryByText('SECTION')).not.toBeInTheDocument();
+        });
+
+        it('uses the count of top-level samples for pagination and the full inventory for filter counts', async () => {
+            mockAxiosGet.mockResolvedValueOnce({
+                data: { filter_fingerprint: 'root-count', filtered_total: 4, pagination_total: 1, inventory_total: 4, last_page: 1 },
+            });
+            render(
+                <IgsnsPage
+                    {...browsing}
+                    totalCount={null}
+                    pagination={createPagination({
+                        unit: 'roots',
+                        to: 1,
+                        total: null,
+                        count_status: 'pending',
+                        filter_fingerprint: 'root-count',
+                    })}
+                />,
+            );
+            expect(await screen.findByText('1 top-level sample · 4 samples total')).toBeVisible();
+            expect(screen.getByTestId('search-counts')).toHaveTextContent('4 / 4');
+            expect(String(mockAxiosGet.mock.lastCall?.[1].params)).toContain('view=hierarchy');
         });
     });
 

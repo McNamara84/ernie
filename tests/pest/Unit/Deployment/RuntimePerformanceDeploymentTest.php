@@ -25,9 +25,15 @@ it('does not declare action closures in application route files', function (): v
 it('keeps MySQL 9.7 and explicit resource tuning in stage and production', function (string $filename): void {
     $compose = runtimeDeploymentCompose($filename);
     $database = $compose['services']['db'];
+    $development = runtimeDeploymentCompose('docker-compose.dev.yml');
+    $base = $development['services']['db']['image'];
+    $infrastructure = file_get_contents(base_path('docker/infrastructure/Dockerfile'));
     $environment = implode("\n", $compose['services']['app']['environment']);
 
-    expect($database['image'])->toStartWith('mysql:9.7.')
+    expect($base)->toMatch('/^mysql:9\.7\.\d+@sha256:[a-f0-9]{64}$/')
+        ->and($infrastructure)->toBeString()->toContain("FROM {$base} AS db")
+        ->and($database['image'])->toBe('ghcr.io/mcnamara84/ernie-db:deployment-template')
+        ->and($database['volumes'])->toContain('dockerized-laravel-data:/var/lib/mysql')
         ->and($database['command'])->toContain(
             '--innodb-buffer-pool-size=${MYSQL_INNODB_BUFFER_POOL_SIZE:-'.($filename === 'docker-compose.stage.yml' ? '1G' : '3G').'}',
         )

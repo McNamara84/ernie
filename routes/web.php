@@ -717,6 +717,9 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->name('igsns.filter-options');
     Route::get('igsns/count', [IgsnController::class, 'count'])
         ->name('igsns.count');
+    Route::get('igsns/{resource}/children', [IgsnController::class, 'children'])
+        ->whereNumber('resource')
+        ->name('igsns.children');
     // Batch operations must be defined before routes with {resource} parameter
     Route::delete('igsns/batch', [BatchIgsnController::class, 'destroy'])
         ->name('igsns.batch.destroy');

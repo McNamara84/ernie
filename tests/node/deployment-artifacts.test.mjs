@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import test from 'node:test';
 
-import { publishArtifact, readArtifact, validateArtifact } from '../../scripts/ci/deployment-artifacts.mjs';
+import { artifactOutputs, publishArtifact, readArtifact, validateArtifact } from '../../scripts/ci/deployment-artifacts.mjs';
 
 const repo = { owner: 'Example', repo: 'ernie' };
 const sha = 'a'.repeat(40);
@@ -62,6 +62,27 @@ test('artifact validation rejects wrong provenance, mutable images and release v
         const record = artifact(); record.images.app = image;
         assert.throws(() => validateArtifact(record), /digest reference/u);
     }
+});
+
+test('new artifact records pin both infrastructure images and still read historical records', async () => {
+    const { github } = api();
+    const legacy = artifact();
+    const modern = { ...artifact(), schema: 2, sha: 'b'.repeat(40) };
+    modern.images.db = `ghcr.io/example/ernie-db@sha256:${'4'.repeat(64)}`;
+    modern.images.redis = `ghcr.io/example/ernie-redis@sha256:${'5'.repeat(64)}`;
+    const missing = structuredClone(modern);
+    delete missing.images.redis;
+    assert.throws(() => validateArtifact(missing), /Invalid redis digest/u);
+    assert.throws(() => validateArtifact({ ...modern, schema: 1 }), /schema 2/u);
+    await publishArtifact(github, repo, legacy);
+    await publishArtifact(github, repo, modern);
+    const outputs = new Map();
+    const core = { setOutput: (name, value) => outputs.set(name, value) };
+    artifactOutputs(core, await readArtifact(github, repo, 'main', legacy.sha));
+    assert.equal(outputs.has('db_ref'), false);
+    artifactOutputs(core, await readArtifact(github, repo, 'main', modern.sha));
+    assert.equal(outputs.get('db_ref'), modern.images.db);
+    assert.equal(outputs.get('redis_ref'), modern.images.redis);
 });
 
 test('artifact publication preserves earlier commits and reuses the first image set on retry', async () => {

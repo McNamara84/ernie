@@ -1365,6 +1365,21 @@ erDiagram
         timestamp updated_at
     }
 
+    igsn_listing_hierarchy {
+        bigint resource_id PK "unsigned"
+        varchar identifier_key "255, nullable, indexed"
+        varchar declared_parent_key "255, nullable, indexed"
+        bigint declared_parent_id "unsigned, nullable, indexed"
+        bigint candidate_parent_id "unsigned, nullable, before cycle handling"
+        bigint parent_id "unsigned, nullable, displayed parent"
+        boolean has_parent_declaration "default false"
+        boolean parent_unavailable "default false"
+        boolean indexed "default false"
+        boolean dirty "default true"
+    }
+    %% igsn_listing_hierarchy igsn_hierarchy_children_idx: index(parent_id, indexed, resource_id)
+    %% igsn_listing_hierarchy igsn_hierarchy_dirty_idx: index(dirty, resource_id)
+
     igsn_operators {
         bigint id PK
         bigint resource_id FK
@@ -1937,6 +1952,11 @@ erDiagram
     %% IGSN relationships
     igsn_metadata ||--|| resources : "extends"
     igsn_metadata }o--o| resources : "parent (hierarchy)"
+    %% The dotted index links are logical. Pending rows can outlive deleted resources until reconciliation.
+    resources |o..o| igsn_listing_hierarchy : "indexed sample (resource_id)"
+    resources |o..o{ igsn_listing_hierarchy : "explicit parent (declared_parent_id)"
+    resources |o..o{ igsn_listing_hierarchy : "candidate parent (candidate_parent_id)"
+    resources |o..o{ igsn_listing_hierarchy : "displayed parent (parent_id)"
     igsn_classifications }o--|| resources : "for sample"
     igsn_geological_ages }o--|| resources : "for sample"
     igsn_geological_units }o--|| resources : "for sample"

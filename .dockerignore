@@ -66,6 +66,7 @@
 # Runtime smoke tests run from the CI checkout.
 /scripts/ci/check-app-runtime.sh
 /scripts/ci/check-fuji-parser.sh
+/scripts/ci/check-infrastructure-runtime.sh
 
 # Development files
 docker-compose.yml

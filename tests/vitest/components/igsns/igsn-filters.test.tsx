@@ -77,6 +77,23 @@ describe('IgsnFilters Component', () => {
         expect(screen.getByLabelText('Filter by upload status')).toBeInTheDocument();
     });
 
+    it('passes pending search text to the view switch and cancels the old debounce', () => {
+        vi.useFakeTimers();
+        try {
+            const onViewChange = vi.fn();
+            render(<IgsnFilters {...defaultProps} view="list" onViewChange={onViewChange} />);
+            expect(screen.getByRole('radio', { name: 'List' })).toBeChecked();
+            fireEvent.change(screen.getByRole('searchbox'), { target: { value: '  Core section  ' } });
+            fireEvent.click(screen.getByRole('radio', { name: 'Hierarchy' }));
+            expect(onViewChange).toHaveBeenCalledExactlyOnceWith('hierarchy', 'Core section');
+
+            act(() => vi.advanceTimersByTime(1100));
+            expect(mockOnFilterChange).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('shows filter options in prefix dropdown', () => {
         render(<IgsnFilters {...defaultProps} />);
 

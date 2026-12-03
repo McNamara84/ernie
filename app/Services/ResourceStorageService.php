@@ -35,6 +35,7 @@ use App\Services\GeoLocations\GeoLocationIdentityService;
 use App\Services\GeoLocations\GeoLocationWriterService;
 use App\Services\GeoLocations\GeoLocationWriteSessionService;
 use App\Services\OaiPmh\OaiPmhDatestampService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Rights\CustomRightCatalogService;
 use App\Services\Rights\ResourceRightsStorageService;
 use App\Services\SizeFormat\ResourceContentMetadataService;
@@ -2010,7 +2011,9 @@ class ResourceStorageService
                 $deleteQuery->whereNotIn('id', $retainedRelatedIdentifierIds);
             }
 
-            $deleteQuery->delete();
+            if ($deleteQuery->delete() > 0 && $resource->igsnMetadata()->exists()) {
+                app(IgsnListingHierarchyIndexService::class)->markDirty($resource->id);
+            }
         }
     }
 
