@@ -32,14 +32,20 @@ describe('portal filter URL builders', () => {
         const world = { north: 90, south: -90, east: 180, west: -180 };
         const selected = { ...filters, mapFilterEnabled: false };
         const viewport = { ...world, width: 800, height: 600, zoom: 2 };
-        const list = new URL(buildPortalFilterUrl(selected, path, 2), 'https://ernie.test');
-        expect(list.searchParams.get('page')).toBe('2');
-        for (const endpoint of [list.href, buildPortalCountUrl(list.search, path), buildPortalMapUrl(selected, viewport, false, path, 18),
-            buildPortalMapClusterMembersUrl(selected, viewport, 'cluster', 1, path)]) {
-            const { searchParams } = new URL(endpoint, 'https://ernie.test');
+        const list = new URL(buildPortalFilterUrl(selected, path, 2, 50), 'https://ernie.test');
+        const count = new URL(buildPortalCountUrl(list.search, path, 50), 'https://ernie.test');
+        const map = new URL(buildPortalMapUrl(selected, viewport, false, path, 18), 'https://ernie.test');
+        const cluster = new URL(buildPortalMapClusterMembersUrl(selected, viewport, 'cluster', 1, path), 'https://ernie.test');
+
+        for (const { searchParams } of [list, count, map, cluster]) {
             expect(searchParams.get('map_filter')).toBe('0');
             expect(searchParams.has('north')).toBe(false);
         }
+        expect(list.searchParams.get('page')).toBe('2');
+        expect(list.searchParams.get('per_page')).toBe('50');
+        expect(count.searchParams.get('per_page')).toBe('50');
+        expect(map.searchParams.has('per_page')).toBe(false);
+        expect(cluster.searchParams.has('per_page')).toBe(false);
         expect(buildPortalFilterUrl({ ...filters, bounds: world }, path)).toBe(buildPortalFilterUrl({ ...filters, bounds: null }, path));
     });
     it.each(['FID GEO', 'GFZ German Research Centre for Geosciences', 'A+B & <rocks> / 地球', 'Centre?query=#1'])('starts a clean DOI search for the exact datacenter %s', (name) => {
@@ -55,14 +61,14 @@ describe('portal filter URL builders', () => {
             buildPortalFilterUrl(selected, '/doi-search', 3),
             buildPortalMapUrl(selected, viewport, true, '/doi-search', 18),
             buildPortalMapClusterMembersUrl(selected, viewport, 'z18:1:1', 2, '/doi-search'),
-            buildPortalCountUrl('?topic=scientific-drilling&page=3'),
+            buildPortalCountUrl('?topic=scientific-drilling&page=3', '/doi-search', 20),
         ]) {
             expect(new URL(href, 'https://ernie.test').searchParams.get('topic')).toBe('scientific-drilling');
         }
         expect(mergePortalFilters(selected, { query: 'cores' }).topic).toEqual(selected.topic);
         expect(buildPortalFilterUrl(mergePortalFilters(selected, { topic: null }))).not.toContain('topic=');
         expect(buildPortalFilterUrl(selected, '/igsn-search')).not.toContain('topic=');
-        expect(buildPortalCountUrl('?topic=scientific-drilling&topic[]=other', '/igsn-search')).not.toContain('topic');
+        expect(buildPortalCountUrl('?topic=scientific-drilling&topic[]=other', '/igsn-search', 20)).not.toContain('topic');
     });
 
     it('serializes all list filters without empty defaults', () => {
@@ -138,20 +144,25 @@ describe('portal filter URL builders', () => {
         expect(() => buildPortalResourcePreviewUrl(Number.MAX_SAFE_INTEGER + 1, '/doi-search')).toThrow(RangeError);
     });
 
-    it('preserves exact direct-URL filters for counts while dropping pagination', () => {
-        const url = new URL(buildPortalCountUrl('?q=%20climate%20&north=53.123456789&type%5B%5D=dataset&page=4'), 'https://ernie.test');
+    it('preserves exact direct-URL filters for counts and uses the resolved size without the page number', () => {
+        const url = new URL(
+            buildPortalCountUrl('?q=%20climate%20&north=53.123456789&type%5B%5D=dataset&page=4&per_page=20&per_page[]=50', '/doi-search', 100),
+            'https://ernie.test',
+        );
 
         expect(url.pathname).toBe('/doi-search/count');
         expect(url.searchParams.get('q')).toBe(' climate ');
         expect(url.searchParams.get('north')).toBe('53.123456789');
         expect(url.searchParams.getAll('type[]')).toEqual(['dataset']);
         expect(url.searchParams.has('page')).toBe(false);
+        expect(url.searchParams.getAll('per_page')).toEqual(['100']);
+        expect(Array.from(url.searchParams).at(-1)).toEqual(['per_page', '100']);
     });
 
     it('uses the IGSN route family without serializing a resource type filter', () => {
         const listUrl = new URL(buildPortalFilterUrl(filters, '/igsn-search'), 'https://ernie.test');
         const countUrl = new URL(
-            buildPortalCountUrl('?q=sample&type%5B%5D=dataset&thesaurus_keywords%5B%5D=legacy&sample_types%5B%5D=Core&page=2', '/igsn-search'),
+            buildPortalCountUrl('?q=sample&type%5B%5D=dataset&thesaurus_keywords%5B%5D=legacy&sample_types%5B%5D=Core&page=2', '/igsn-search', 50),
             'https://ernie.test',
         );
         const mapUrl = new URL(

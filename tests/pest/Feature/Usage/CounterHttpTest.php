@@ -184,9 +184,10 @@ it('keeps tombstone investigations and historical requests but blocks new reques
     expect(app(CounterReadService::class)->landingPage($this->page)['downloads'])->toBe(1);
 });
 
-it('counts direct successful searches and submits but not filters, suggestions or legacy POSTs', function (string $portal) {
+it('counts direct successful searches and submits but not list controls, suggestions or legacy POSTs', function (string $portal) {
     $this->get('/'.$portal.'-search?q=Basalt')->assertOk();
     $this->withHeaders(['X-Inertia' => 'true', 'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()) ?? ''])->get('/'.$portal.'-search?q=Basalt&type[]=dataset')->assertOk();
+    $this->get('/'.$portal.'-search?q=Basalt&per_page=100')->assertOk();
     $this->withHeader('X-Ernie-Search-Intent', 'submit')->get('/'.$portal.'-search?q=Granite')->assertOk();
     $this->flushHeaders();
     $this->get('/'.$portal.'-search?q=')->assertOk();

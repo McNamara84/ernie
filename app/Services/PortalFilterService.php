@@ -16,6 +16,10 @@ use Illuminate\Http\Request;
  */
 final class PortalFilterService
 {
+    public const PAGE_SIZE_COOKIE = 'portal_page_size';
+
+    private const PAGE_SIZES = ['20', '50', '100'];
+
     private const WORLD_BOUNDS = ['north' => 90.0, 'south' => -90.0, 'east' => 180.0, 'west' => -180.0];
 
     /**
@@ -100,8 +104,19 @@ final class PortalFilterService
             'bounds' => $this->mapFilterEnabled($request) ? $this->parseBounds($request) : null,
             'temporal' => $this->parseTemporal($request, $temporalRange),
             'page' => max(1, (int) $request->query('page', 1)),
-            'per_page' => 20,
+            'per_page' => self::perPage($request),
         ];
+    }
+
+    public static function perPage(Request $request): int
+    {
+        foreach ([$request->query('per_page'), $request->cookie(self::PAGE_SIZE_COOKIE)] as $size) {
+            if (in_array($size, self::PAGE_SIZES, true)) {
+                return (int) $size;
+            }
+        }
+
+        return PortalSearchService::DEFAULT_PER_PAGE;
     }
 
     /**

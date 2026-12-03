@@ -8,6 +8,7 @@ interface UsePortalFiltersOptions {
     filters: PortalFilters;
     currentPage: number;
     basePath?: PortalBasePath;
+    perPage?: number | null;
 }
 
 interface UsePortalFiltersReturn {
@@ -40,15 +41,20 @@ interface UsePortalFiltersReturn {
  * All filter changes are persisted to the URL for bookmarking/sharing
  * and trigger an Inertia page reload to fetch filtered results.
  */
-export function usePortalFilters({ filters, currentPage, basePath = '/doi-search' }: UsePortalFiltersOptions): UsePortalFiltersReturn {
+export function usePortalFilters({
+    filters,
+    currentPage,
+    basePath = '/doi-search',
+    perPage = null,
+}: UsePortalFiltersOptions): UsePortalFiltersReturn {
     const updateFilters = useCallback(
         (newFilters: Partial<PortalFilters>, resetPage = true, preserveScroll = true, searchSubmit = false) => {
             const resolvedFilters = mergePortalFilters(filters, newFilters);
-            const url = buildPortalFilterUrl(resolvedFilters, basePath, !resetPage && currentPage > 1 ? currentPage : null);
+            const url = buildPortalFilterUrl(resolvedFilters, basePath, !resetPage && currentPage > 1 ? currentPage : null, perPage);
 
             router.get(url, {}, { preserveState: true, preserveScroll, ...(searchSubmit ? { headers: { 'X-Ernie-Search-Intent': 'submit' } } : {}) });
         },
-        [basePath, filters, currentPage],
+        [basePath, filters, currentPage, perPage],
     );
 
     const setSearch = useCallback(
@@ -148,8 +154,8 @@ export function usePortalFilters({ filters, currentPage, basePath = '/doi-search
     );
 
     const clearFilters = useCallback(() => {
-        router.get(basePath, {}, { preserveState: true, preserveScroll: true });
-    }, [basePath]);
+        router.get(basePath, perPage === null ? {} : { per_page: perPage }, { preserveState: true, preserveScroll: true });
+    }, [basePath, perPage]);
 
     const clearTopic = useCallback(() => {
         // Inertia updates the URL before React commits new props. Read that URL
@@ -157,9 +163,12 @@ export function usePortalFilters({ filters, currentPage, basePath = '/doi-search
         const params = new URLSearchParams(window.location.search);
         params.delete('topic');
         params.delete('page');
+        if (perPage !== null && !params.has('per_page')) {
+            params.set('per_page', String(perPage));
+        }
         const query = params.toString();
         router.get(`${basePath}${query ? `?${query}` : ''}`, {}, { preserveState: true, preserveScroll: true });
-    }, [basePath]);
+    }, [basePath, perPage]);
 
     const hasActiveFilters = useMemo(() => {
         return (
