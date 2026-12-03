@@ -119,10 +119,21 @@ async function readCsvUploadResult(response: Response, filename: string): Promis
         };
     }
 
-    if (data.success !== false && (response.ok || response.status >= 500)) return unconfirmedCsvUpload;
-
     const error = normalizeCsvError(data.error);
     const message = typeof data.message === 'string' ? data.message.trim() : '';
+
+    // The controller can report this error after the storage transaction commits.
+    if (response.status === 500 && error?.code === 'unexpected_error') {
+        const diagnostic = error.message.trim() || message;
+        return {
+            ...unconfirmedCsvUpload,
+            message: diagnostic ? `${diagnostic} ${unconfirmedCsvUpload.message}` : unconfirmedCsvUpload.message,
+            error,
+            errors,
+        };
+    }
+
+    if (data.success !== false && (response.ok || response.status >= 500)) return unconfirmedCsvUpload;
     if (!message && !error && errors.length === 0) return unconfirmedCsvUpload;
 
     return { success: false, message: message || error?.message || 'Upload failed.', error, errors };

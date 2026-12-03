@@ -336,6 +336,40 @@ describe('UnifiedDropzone', () => {
             expect(fetchSpy).toHaveBeenCalledTimes(1);
         });
 
+        it('offers to check the IGSN list after an unexpected import error and shows the diagnostic', async () => {
+            const message = 'An error occurred during import: The upload audit log could not be written.';
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+                Response.json({ success: false, message, error: { category: 'server', code: 'unexpected_error', message } }, { status: 500 }),
+            );
+
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+
+            const alert = await screen.findByTestId('dropzone-error-alert');
+            expect(alert).toHaveTextContent('Import status unknown');
+            expect(alert).toHaveTextContent(`samples.csv: ${message}`);
+            expect(alert).toHaveTextContent('Check the IGSN list before trying again.');
+            await userEvent.click(screen.getByRole('button', { name: 'View IGSNs' }));
+            expect(mockVisit).toHaveBeenCalledWith('/igsns');
+            expect(fetchSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it('shows an unavailable taxon reference as a confirmed import failure', async () => {
+            const message = 'The World Flora Online reference is unavailable. Please try again later.';
+            vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+                Response.json({ success: false, message, error: { category: 'server', code: 'taxon_reference_unavailable', message } }, { status: 503 }),
+            );
+
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('plants.csv', 'text/csv'));
+
+            const alert = await screen.findByTestId('dropzone-error-alert');
+            expect(alert).toHaveTextContent("We couldn't import this file");
+            expect(alert).toHaveTextContent(message);
+            expect(screen.getByRole('button', { name: 'Try Again' })).toBeVisible();
+            expect(screen.queryByRole('button', { name: 'View IGSNs' })).not.toBeInTheDocument();
+        });
+
         it('shows success state after successful CSV upload without navigating automatically', async () => {
             vi.spyOn(globalThis, 'fetch').mockResolvedValue(
                 new Response(JSON.stringify({ success: true, created: 3, filename: 'test.csv' }), {

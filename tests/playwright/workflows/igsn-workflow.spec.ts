@@ -316,6 +316,34 @@ test.describe('IGSN Workflow', () => {
         await expect(page.getByTestId('dropzone-success-alert')).toContainText(doveCsv.file.name);
     });
 
+    test('can find a saved Parent CSV import after an unexpected HTTP 500', async ({ page, doveCsv }) => {
+        const message = 'An error occurred during import: The upload audit log could not be written.';
+        await page.evaluate(
+            ({ uploadPath, message }) => {
+                const originalFetch = window.fetch;
+                window.fetch = async (...args) => {
+                    const response = await originalFetch.apply(window, args);
+                    if (!response.ok || new URL(response.url, window.location.origin).pathname !== uploadPath) return response;
+
+                    window.fetch = originalFetch;
+                    return Response.json({ success: false, message, error: { category: 'server', code: 'unexpected_error', message } }, { status: 500 });
+                };
+            },
+            { uploadPath: csvUploadPath, message },
+        );
+
+        const response = await uploadCsvThroughUi(page, doveCsv.file);
+        expect(response.status()).toBe(200);
+        expect(await response.json()).toMatchObject({ success: true, created: 1 });
+        const alert = page.getByTestId('dropzone-error-alert');
+        await expect(alert).toContainText('Import status unknown');
+        await expect(alert).toContainText(message);
+        await expect(alert).toContainText('Check the IGSN list before trying again.');
+
+        await page.getByRole('button', { name: 'View IGSNs' }).click();
+        await findImportedSample(page, doveCsv);
+    });
+
     test('previews a CSV sample with a draft page and persists the simulated badge', async ({ page, doveCsv }) => {
         expect((await (await page.request.get('/api/datacite/prefixes')).json()).test_mode).toBe(true);
         const row = await prepareRegistrationSample(page, doveCsv);
