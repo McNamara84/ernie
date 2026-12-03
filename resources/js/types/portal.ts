@@ -7,8 +7,7 @@ import type { PartySearchMatch } from '@/types/party-search';
 export type PortalKind = 'doi' | 'igsn';
 export type PortalBasePath = '/doi-search' | '/igsn-search';
 
-export const PORTAL_DEFAULT_PAGE_SIZE = 20;
-export const PORTAL_PAGE_SIZES = [PORTAL_DEFAULT_PAGE_SIZE, 50, 100] as const;
+export const PORTAL_PAGE_SIZES = [20, 50, 100] as const;
 
 export interface PortalContext {
     kind: PortalKind;

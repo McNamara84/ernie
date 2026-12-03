@@ -492,6 +492,47 @@ test.describe('Numbered result pages', () => {
     }
 });
 
+test('keeps the restored page size when searching and filtering after Back', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPortal(page, '/doi-search?q=core');
+
+    const select = pageSizeSelect(page);
+    await expect(select).toHaveText('20');
+    await select.click();
+    await page.getByRole('option', { name: '100', exact: true }).click();
+    await expect(select).toHaveText('100');
+    await expect
+        .poll(async () => (await page.context().cookies(page.url())).find((cookie) => cookie.name === 'portal_page_size')?.value)
+        .toBe('100');
+
+    async function restoreInitialView() {
+        await page.goBack();
+        await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'core' && !url.searchParams.has('per_page'));
+        await expect(select).toHaveText('20');
+    }
+
+    await restoreInitialView();
+    await searchInput(page).fill('granite');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'granite');
+    await expect(select).toHaveText('20');
+    await expect(page).toHaveURL((url) => url.searchParams.get('per_page') === '20');
+
+    await restoreInitialView();
+    await openFilterSection(page, 'Location');
+    await page.getByRole('switch', { name: 'Filter by map area' }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('map_filter') === '0' && url.searchParams.get('per_page') === '20');
+    await expect(select).toHaveText('20');
+
+    await restoreInitialView();
+    await page.getByRole('button', { name: 'Clear all filters' }).click();
+    await expect(page).toHaveURL((url) => url.pathname === '/doi-search' && url.search === '?per_page=20');
+    await expect(select).toHaveText('20');
+
+    await openPortal(page);
+    await expect(select).toHaveText('100');
+});
+
 test('remembers results per page independently in both portals on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 });
     await openPortal(page);
@@ -595,12 +636,12 @@ for (const portal of [
         await page.reload({ waitUntil: 'domcontentloaded' });
         await expect(north).toHaveValue('53.0000');
         await page.getByRole('button', { name: 'Clear', exact: true }).click();
-        await expect(page).toHaveURL((url) => url.search === '?map_filter=0');
+        await expect(page).toHaveURL((url) => url.search === '?map_filter=0&per_page=20');
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openFilterSection(page, 'Location');
         await expect(toggle).not.toBeChecked();
         await page.getByRole('button', { name: 'Clear all filters' }).click();
-        await expect(page).toHaveURL((url) => url.pathname === portal.path && url.search === '');
+        await expect(page).toHaveURL((url) => url.pathname === portal.path && url.search === '?per_page=20');
         await openFilterSection(page, 'Location');
         await expect(toggle).toBeChecked();
         await expect(north).toHaveValue('90.0000');
