@@ -58,7 +58,7 @@ interface DefaultGfzIgsnTemplatePageProps {
     typeVisibility?: LandingPageTypeVisibility;
     citationStyles?: LandingPageCitationStyle[];
     metadataLinks?: LandingPageMetadataLink[];
-    igsnCoreMissingFields?: string[];
+    igsnCoreMissingFields?: string[] | null;
     /** Inertia PageProps requires index signature for dynamic SSR props */
     [key: string]: unknown;
 }
@@ -124,7 +124,7 @@ export default function DefaultGfzIgsnTemplate() {
                 isPreview={isPreview}
                 supportsIso19115={supportsIso19115}
                 supportsIgsnCore
-                igsnCoreMissingFields={igsnCoreMissingFields}
+                igsnCoreMissingFields={igsnCoreMissingFields ?? undefined}
                 jsonLdExportUrl={jsonLdExportUrl}
                 metadataLinks={metadataLinks}
                 sectionOrder={[key]}

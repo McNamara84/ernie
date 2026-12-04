@@ -137,20 +137,21 @@ describe('DefaultGfzIgsnTemplate', () => {
             expect(within(screen.getByTestId('landing-page-resource-hero')).getByText('Published')).toBeInTheDocument();
         });
 
-        it('renders the main layout structure', () => {
+        it.each([undefined, null])('renders the main layout with Core diagnostics set to %s', (igsnCoreMissingFields) => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: mockResource,
                     landingPage: mockLandingPage,
                     isPreview: false,
+                    igsnCoreMissingFields,
                     sectionOrder: allIgsnSectionsVisible,
                 },
             } as unknown as ReturnType<typeof usePage>);
 
             render(<DefaultGfzIgsnTemplate />);
 
-            // Check for main title
             expect(screen.getByText('Rock Sample Core XYZ')).toBeInTheDocument();
+            expect(screen.getByTitle('Download as DataCite XML')).toHaveRole('link');
             expect(document.head.querySelector('meta[name="robots"]')).not.toBeInTheDocument();
         });
 
