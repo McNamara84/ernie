@@ -2482,6 +2482,180 @@ describe('DataCiteForm', () => {
         expect(screen.queryByRole('button', { name: /Remove contributor/ })).not.toBeInTheDocument();
     });
 
+    describe('Make Author (Issue #1541)', () => {
+        const orcid = '0000-0002-1825-0097';
+        const ada = { type: 'person' as const, firstName: 'Ada', lastName: 'Lovelace', orcid, orcidVerified: true };
+        const title = { title: 'Promotion test dataset', titleType: 'main-title' };
+
+        it.each(['No', 'Close', 'Escape'] as const)('leaves both lists alone on %s and restores focus', async (dismissal) => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            await renderDataCiteForm({
+                initialResourceId: '42',
+                initialTitles: [title],
+                initialAuthors: [{ type: 'person', firstName: 'Jane', lastName: 'Doe' }],
+                initialContributors: [{ ...ada, roles: ['Data Collector'] }],
+            });
+            await ensureContributorsOpen(user);
+            await ensureAuthorsOpen(user);
+
+            const button = screen.getByRole('button', { name: 'Make Author' });
+            await user.click(button);
+            const dialog = screen.getByRole('dialog', { name: 'Make Author' });
+            expect(dialog).toHaveTextContent('Do you want to make Ada Lovelace an author?');
+            expect(within(dialog).getByRole('listitem')).toHaveTextContent('Data Collector');
+
+            if (dismissal === 'Escape') {
+                await user.keyboard('{Escape}');
+            } else {
+                await user.click(within(dialog).getByRole('button', { name: dismissal }));
+            }
+
+            await waitFor(() => expect(button).toHaveFocus());
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+            expect(within(screen.getByRole('region', { name: 'Author 1' })).getByRole('textbox', { name: /Last name/i })).toHaveValue('Doe');
+            expect(screen.queryByRole('heading', { name: 'Author 2' })).not.toBeInTheDocument();
+            expect(within(screen.getByRole('region', { name: 'Contributor 1' })).getByRole('textbox', { name: /Last name/i })).toHaveValue(
+                'Lovelace',
+            );
+            expect(axios.post).not.toHaveBeenCalled();
+        });
+
+        it('adds a separate contact author with the same ORCID and submits both lists on Save Draft', async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            await renderDataCiteForm({
+                initialResourceId: '42',
+                initialTitles: [title],
+                initialAuthors: [{ ...ada, resourceCreatorId: 7 }],
+                initialContributors: [
+                    { type: 'institution', institutionName: 'Retained institute', roles: ['Hosting Institution'] },
+                    {
+                        ...ada,
+                        roles: ['ContactPerson', 'DataCollector', 'Legacy Reviewer'],
+                        email: 'ada@example.org',
+                        website: 'https://example.org/ada',
+                        affiliations: [{ value: 'Analytical Lab', rorId: 'https://ror.org/04z8jg394' }],
+                    },
+                ],
+            });
+            await ensureContributorsOpen(user);
+            const selected = screen.getByRole('region', { name: 'Contributor 2' });
+            await user.click(within(selected).getByRole('button', { name: 'Make Author' }));
+
+            const dialog = screen.getByRole('dialog', { name: 'Make Author' });
+            expect(
+                within(dialog)
+                    .getAllByRole('listitem')
+                    .map((item) => item.textContent),
+            ).toEqual(['Data Collector', 'Legacy Reviewer']);
+            expect(dialog).toHaveTextContent('The Contact Person role, email address and website will be carried over');
+            await user.click(within(dialog).getByRole('button', { name: 'Yes' }));
+
+            const authorHeading = await screen.findByRole('heading', { name: 'Author 2' });
+            await waitFor(() => expect(authorHeading).toHaveFocus());
+            const existing = screen.getByRole('region', { name: 'Author 1' });
+            const promoted = screen.getByRole('region', { name: 'Author 2' });
+            expect(within(existing).getByRole('checkbox', { name: /Contact Person/i })).not.toBeChecked();
+            expect(within(promoted).getByRole('checkbox', { name: /Contact Person/i })).toBeChecked();
+            expect(within(promoted).getByRole('textbox', { name: 'Email address' })).toHaveValue('ada@example.org');
+            expect(within(promoted).getByRole('textbox', { name: 'Website' })).toHaveValue('https://example.org/ada');
+            expect(within(screen.getByRole('region', { name: 'Contributor 1' })).getByRole('textbox', { name: /Institution name/i })).toHaveValue(
+                'Retained institute',
+            );
+            expect(screen.queryByRole('heading', { name: 'Contributor 2' })).not.toBeInTheDocument();
+            expect(axios.post).not.toHaveBeenCalled();
+
+            await user.click(screen.getByTestId('save-draft-button'));
+            await waitFor(() =>
+                expect(axios.post).toHaveBeenCalledWith(
+                    '/editor/resources/draft',
+                    expect.objectContaining({
+                        authors: [
+                            expect.objectContaining({ position: 0, orcid, resourceCreatorId: 7, isContact: false }),
+                            expect.objectContaining({
+                                position: 1,
+                                keepSeparateInEditor: true,
+                                orcid,
+                                isContact: true,
+                                email: 'ada@example.org',
+                                website: 'https://example.org/ada',
+                                affiliations: [{ value: 'Analytical Lab', rorId: 'https://ror.org/04z8jg394' }],
+                            }),
+                        ],
+                        contributors: [expect.objectContaining({ position: 0, roles: ['Hosting Institution'] })],
+                    }),
+                    expect.any(Object),
+                ),
+            );
+        });
+
+        it.each([undefined, 'https://ror.org/04z8jg394'])(
+            'autosaves an institution with own identifier %s separately from its affiliation',
+            async (identifier) => {
+                vi.useFakeTimers();
+                const affiliation = { value: 'Other Institute', rorId: 'https://ror.org/04wxnsj81' };
+                const view = await renderDataCiteForm({
+                    initialResourceId: '42',
+                    initialTitles: [title],
+                    initialContributors: [
+                        {
+                            type: 'institution',
+                            institutionName: 'Analytical Society',
+                            identifier,
+                            identifierType: 'ROR',
+                            affiliations: [affiliation],
+                        },
+                    ],
+                });
+                try {
+                    const trigger = getAccordionTrigger(/Contributors/i);
+                    if (trigger.getAttribute('aria-expanded') === 'false') fireEvent.click(trigger);
+                    fireEvent.click(screen.getByRole('button', { name: 'Make Author' }));
+                    const dialog = screen.getByRole('dialog', { name: 'Make Author' });
+                    expect(dialog).toHaveTextContent('Analytical Society');
+                    expect(within(dialog).queryByRole('list')).not.toBeInTheDocument();
+                    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
+
+                    expect(screen.getByRole('heading', { name: 'Author 1' })).toBeInTheDocument();
+                    expect(screen.getByTestId('contributors-empty-state')).toBeInTheDocument();
+                    expect(axios.post).not.toHaveBeenCalled();
+                    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+                    expect(axios.post).toHaveBeenCalledWith(
+                        '/editor/resources/draft',
+                        expect.objectContaining({
+                            authors: [
+                                expect.objectContaining({
+                                    type: 'institution',
+                                    institutionName: 'Analytical Society',
+                                    ...(identifier ? { identifier, identifierType: 'ROR' } : {}),
+                                    rorId: null,
+                                    affiliations: [affiliation],
+                                    keepSeparateInEditor: true,
+                                }),
+                            ],
+                            contributors: [],
+                            intent: 'autosave',
+                        }),
+                        expect.any(Object),
+                    );
+                } finally {
+                    view.unmount();
+                    vi.useRealTimers();
+                }
+            },
+        );
+
+        it('requires an author name before moving an incomplete card', async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            await renderDataCiteForm({ initialContributors: [{ type: 'person', firstName: 'Ada', roles: ['Other'] }] });
+            await ensureContributorsOpen(user);
+            const button = screen.getByRole('button', { name: 'Make Author' });
+            expect(button).toBeDisabled();
+            expect(button).toHaveAccessibleDescription('Enter a last name to make this contributor an author.');
+            await user.type(within(screen.getByRole('region', { name: 'Contributor 1' })).getByRole('textbox', { name: /Last name/i }), 'Lovelace');
+            expect(button).toBeEnabled();
+        });
+    });
+
     it('save button is always enabled regardless of required fields (Issue #538)', { timeout: 60000 }, async () => {
         await render(
             <DataCiteForm

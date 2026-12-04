@@ -23,6 +23,23 @@ use App\Models\Institution;
  */
 class InstitutionService
 {
+    /** @return array{identifier?: string, identifierType?: string} */
+    public static function importedIdentifier(mixed $value, mixed $scheme): array
+    {
+        $identifier = is_string($value) ? trim($value) : '';
+        $identifierType = is_string($scheme) ? trim($scheme) : '';
+
+        if ($identifier === '' || $identifierType === '' || strcasecmp($identifierType, 'labid') === 0
+            || mb_strlen($identifier) > 255 || mb_strlen($identifierType) > 50) {
+            return [];
+        }
+
+        return [
+            'identifier' => $identifier,
+            'identifierType' => strcasecmp($identifierType, 'ror') === 0 ? 'ROR' : $identifierType,
+        ];
+    }
+
     /**
      * Find an existing institution or create a new one from the provided data.
      *

@@ -40,6 +40,7 @@ use App\Services\Rights\CustomRightCatalogService;
 use App\Services\Rights\ResourceRightsStorageService;
 use App\Services\SizeFormat\ResourceContentMetadataService;
 use App\Services\Subjects\SubjectEquivalenceService;
+use App\Support\BooleanNormalizer;
 use App\Support\OrcidNormalizer;
 use App\Support\PersonIdentityMatcher;
 use App\Support\SubjectBreadcrumbPath;
@@ -321,12 +322,29 @@ class ResourceStorageService
         }
         unset($contributor);
 
+        $separateAuthorIdentities = [];
+        foreach ($authors as $author) {
+            if (! is_array($author) || ($author['type'] ?? 'person') !== 'person' || ! BooleanNormalizer::isTrue($author['keepSeparateInEditor'] ?? false)) {
+                continue;
+            }
+            foreach ($this->personDataIdentityKeys($author) as $key) {
+                $separateAuthorIdentities[$key] = true;
+            }
+        }
+
         foreach ($authors as $authorIndex => $author) {
             if (! is_array($author) || ($author['type'] ?? 'person') !== 'person' || ! (bool) ($author['isContact'] ?? false)) {
                 continue;
             }
 
-            $matchingContributorIndex = $this->matchingPersonContributorIndex($contributors, $author);
+            $authorKeys = $this->personDataIdentityKeys($author);
+            // Separate author rows can represent one person with different contact details.
+            $matchContactDetails = array_any($authorKeys, fn (string $key): bool => isset($separateAuthorIdentities[$key]));
+            $matchingContributorIndex = $this->matchingPersonContributorIndex(
+                $contributors,
+                $authorKeys,
+                $matchContactDetails ? $this->validatedContactInfo($author) : null,
+            );
 
             if ($matchingContributorIndex !== null) {
                 /** @var array<string, mixed> $contributor */
@@ -351,12 +369,11 @@ class ResourceStorageService
 
     /**
      * @param  array<int, mixed>  $contributors
-     * @param  array<string, mixed>  $author
+     * @param  list<string>  $authorKeys
+     * @param  array{email: string|null, website: string|null}|null  $contactDetails
      */
-    private function matchingPersonContributorIndex(array $contributors, array $author): ?int
+    private function matchingPersonContributorIndex(array $contributors, array $authorKeys, ?array $contactDetails): ?int
     {
-        $authorKeys = $this->personDataIdentityKeys($author);
-
         if ($authorKeys === []) {
             return null;
         }
@@ -366,9 +383,16 @@ class ResourceStorageService
                 continue;
             }
 
-            if (array_intersect($authorKeys, $this->personDataIdentityKeys($contributor)) !== []) {
-                return $index;
+            if (array_intersect($authorKeys, $this->personDataIdentityKeys($contributor)) === []) {
+                continue;
             }
+
+            if ($contactDetails !== null && (isset($contributor['_contactAuthorIndex'])
+                || ! $this->hasContactPersonRole($contributor) || $this->validatedContactInfo($contributor) !== $contactDetails)) {
+                continue;
+            }
+
+            return $index;
         }
 
         return null;
@@ -748,6 +772,7 @@ class ResourceStorageService
             'creatorable_id' => $person->id,
             'creatorable_type' => Person::class,
             'position' => $position,
+            'keep_separate_in_editor' => BooleanNormalizer::isTrue($data['keepSeparateInEditor'] ?? false),
             'is_contact' => $isContact,
             'email' => $isContact ? $contactInfo['email'] : null,
             'website' => $isContact ? $contactInfo['website'] : null,
@@ -795,17 +820,20 @@ class ResourceStorageService
      */
     private function storeInstitutionCreator(Resource $resource, array $data, int $position): ResourceCreator
     {
-        $institution = $this->institutionService->findOrCreate([
-            'name' => $data['institutionName'],
-            'identifier' => $data['rorId'] ?? null,
-            'identifierScheme' => isset($data['rorId']) ? 'ROR' : null,
-        ]);
+        $identifier = $this->normalizeNullableString($data['identifier'] ?? null);
+        $rorId = $this->normalizeNullableString($data['rorId'] ?? null);
+        $institution = $this->institutionService->findOrCreateWithIdentifier(
+            $data['institutionName'],
+            $identifier ?? $rorId,
+            $identifier === null && $rorId !== null ? 'ROR' : $this->normalizeNullableString($data['identifierType'] ?? null),
+        );
 
         return ResourceCreator::query()->create([
             'resource_id' => $resource->id,
             'creatorable_id' => $institution->id,
             'creatorable_type' => Institution::class,
             'position' => $position,
+            'keep_separate_in_editor' => BooleanNormalizer::isTrue($data['keepSeparateInEditor'] ?? false),
         ]);
     }
 
@@ -914,7 +942,7 @@ class ResourceStorageService
             return $this->personService->findOrCreate($data, requireMissingIdentifier: true, excludedPersonIds: $excludedPersonIds);
         }
 
-        return ! empty($data['_requireMissingIdentifier'])
+        return ! empty($data['_requireMissingIdentifier']) || BooleanNormalizer::isTrue($data['keepSeparateInEditor'] ?? false)
             ? $this->personService->findOrCreate($data, requireMissingIdentifier: true)
             : $this->personService->findOrCreate($data);
     }

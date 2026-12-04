@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { AlertCircle, Calendar, CheckCircle, ChevronsDown, ChevronsUp, Circle, CloudUpload, Eye, Plus, Save } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { ClickableValidationAlert } from '@/components/curation/clickable-validation-alert';
@@ -14,6 +14,7 @@ import {
     type EditorDataCiteSubmission,
     type EditorDataCiteSubmittingAction,
 } from '@/components/curation/modals/editor-datacite-confirmation-dialog';
+import { MakeAuthorDialog } from '@/components/curation/modals/make-author-dialog';
 import {
     RELATED_ITEMS_SECTION_DESCRIPTION,
     RELATED_ITEMS_SECTION_HELP,
@@ -50,6 +51,7 @@ import { useResourceTypeLicenses } from '@/hooks/use-resource-type-licenses';
 import { useRorAffiliations } from '@/hooks/use-ror-affiliations';
 import { RorInputDraftContext, useRorInputDrafts } from '@/hooks/use-ror-input-drafts';
 import { type ContentMetadata, contentMetadataSnapshot } from '@/lib/content-metadata';
+import { isContactPersonRole } from '@/lib/contributors';
 import { CURATION_ACCORDION_ITEM_VALUES, DEFAULT_OPEN_ACCORDION_ITEMS, isCurationAccordionItemValue } from '@/lib/curation-accordion';
 import { publicationNeedsAttention } from '@/lib/datacite-registration';
 import { type DoiRegistrationResponse, isOrcidPreflightPayload, type OrcidPreflightIssue } from '@/lib/datacite-registration';
@@ -143,6 +145,7 @@ import {
     serializeAffiliations,
 } from './utils/form-helpers';
 import { resolveInitialLanguageCode } from './utils/language-resolver';
+import { hasAuthorName, makeAuthorFromContributor } from './utils/make-author';
 
 // Re-export types for backward compatibility with existing imports
 export type { DataCiteFormProps, EditorLandingPageSummary, InitialAuthor, InitialContributor, RawRightsInput } from './types/datacite-form-types';
@@ -490,32 +493,19 @@ export default function DataCiteForm({
         return indexes;
     }, [licenseEntries]);
 
-    const [authors, setAuthors] = useState<AuthorEntry[]>(() => {
-        if (initialAuthors.length > 0) {
-            const mapped = initialAuthors.map((author) => mapInitialAuthorToEntry(author)).filter((author): author is AuthorEntry => Boolean(author));
-
-            if (mapped.length > 0) {
-                return mapped;
-            }
-        }
-
-        // Empty state - no authors initially
-        return [];
-    });
-    const [contributors, setContributors] = useState<ContributorEntry[]>(() => {
-        if (initialContributors.length > 0) {
-            const mapped = initialContributors
-                .map((contributor) => mapInitialContributorToEntry(contributor))
-                .filter((contributor): contributor is ContributorEntry => Boolean(contributor));
-
-            if (mapped.length > 0) {
-                return mapped;
-            }
-        }
-
-        // Empty state - no contributors initially
-        return [];
-    });
+    const [{ authors, contributors }, setParties] = useState(() => ({
+        authors: initialAuthors.map(mapInitialAuthorToEntry).filter((author) => author !== null),
+        contributors: initialContributors.map(mapInitialContributorToEntry).filter((contributor) => contributor !== null),
+    }));
+    const setAuthors = useCallback((update: SetStateAction<AuthorEntry[]>) => {
+        setParties((current) => ({ ...current, authors: typeof update === 'function' ? update(current.authors) : update }));
+    }, []);
+    const setContributors = useCallback((update: SetStateAction<ContributorEntry[]>) => {
+        setParties((current) => ({ ...current, contributors: typeof update === 'function' ? update(current.contributors) : update }));
+    }, []);
+    const [pendingContributorId, setPendingContributorId] = useState<string | null>(null);
+    const pendingContributor = contributors.find(({ id }) => id === pendingContributorId);
+    const makeAuthorFocusId = useRef<string | null>(null);
     const [descriptions, setDescriptions] = useState<DescriptionEntry[]>(() => {
         if (initialDescriptions && initialDescriptions.length > 0) {
             return initialDescriptions.map((desc) => ({
@@ -801,7 +791,7 @@ export default function DataCiteForm({
                 ),
             );
         },
-        [languages, licenses, mergeImportedRelatedWorks, setFormats, setSizes],
+        [languages, licenses, mergeImportedRelatedWorks, setAuthors, setContributors, setFormats, setSizes],
     );
     const [selectedDatacenterId, setSelectedDatacenterId] = useState<number | null>(initialDatacenterId);
     const [datacenterTouched, setDatacenterTouched] = useState(false);
@@ -1379,6 +1369,36 @@ export default function DataCiteForm({
         },
         [persistAccordionPreference, visibleAccordionItemValues],
     );
+
+    const openMakeAuthorDialog = (id: string) => {
+        makeAuthorFocusId.current = `${id}-make-author`;
+        setPendingContributorId(id);
+    };
+
+    const confirmMakeAuthor = () => {
+        if (!pendingContributor || !hasAuthorName(pendingContributor)) return;
+
+        const contributorId = pendingContributor.id;
+        setParties((current) => {
+            const contributor = current.contributors.find(({ id }) => id === contributorId);
+            if (!contributor || !hasAuthorName(contributor)) return current;
+
+            return {
+                authors: [...current.authors, makeAuthorFromContributor(contributor)],
+                contributors: current.contributors.filter(({ id }) => id !== contributorId),
+            };
+        });
+        makeAuthorFocusId.current = `${contributorId}-heading`;
+        updateOpenAccordionItems((items) => [...items, 'authors'], { persist: false });
+        setPendingContributorId(null);
+    };
+
+    const restoreMakeAuthorFocus = (event: Event) => {
+        event.preventDefault();
+        const id = makeAuthorFocusId.current;
+        makeAuthorFocusId.current = null;
+        if (id) document.getElementById(id)?.focus();
+    };
 
     const handleAccordionValueChange = useCallback(
         (values: string[]) => {
@@ -2456,6 +2476,7 @@ export default function DataCiteForm({
     const buildPayload = useCallback(() => {
         const serializedAuthors: SerializedAuthor[] = authors.map((author, index) => {
             const affiliations = serializeAffiliations(author);
+            const separateEntry = author.keepSeparateInEditor ? { keepSeparateInEditor: true } : {};
 
             if (author.type === 'person') {
                 const orcid = author.orcid.trim();
@@ -2467,6 +2488,7 @@ export default function DataCiteForm({
 
                 return {
                     type: 'person',
+                    ...separateEntry,
                     ...(author.resourceCreatorId !== undefined ? { resourceCreatorId: author.resourceCreatorId } : {}),
                     orcid: orcid || null,
                     firstName: firstName || null,
@@ -2481,11 +2503,14 @@ export default function DataCiteForm({
             }
 
             const institutionName = author.institutionName.trim();
-            const rorId = author.affiliations.find((aff) => aff.rorId)?.rorId?.trim() || null;
+            const rorId =
+                author.identifier || author.keepSeparateInEditor ? null : author.affiliations.find((aff) => aff.rorId)?.rorId?.trim() || null;
 
             return {
                 type: 'institution',
+                ...separateEntry,
                 institutionName,
+                ...(author.identifier ? { identifier: author.identifier, identifierType: author.identifierType } : {}),
                 rorId,
                 affiliations,
                 position: index,
@@ -2512,7 +2537,7 @@ export default function DataCiteForm({
                     const firstName = contributor.firstName.trim();
                     const lastName = contributor.lastName.trim();
 
-                    const hasContactPersonRole = contributor.roles.some((role) => role.value.replace(/\s+/g, '').toLowerCase() === 'contactperson');
+                    const hasContactPersonRole = contributor.roles.some(({ value }) => isContactPersonRole(value));
 
                     return {
                         type: 'person',
@@ -2532,6 +2557,7 @@ export default function DataCiteForm({
                 return {
                     type: 'institution',
                     institutionName,
+                    ...(contributor.identifier ? { identifier: contributor.identifier, identifierType: contributor.identifierType } : {}),
                     roles,
                     affiliations,
                     position: index,
@@ -4253,6 +4279,7 @@ export default function DataCiteForm({
                         <ContributorField
                             contributors={contributors}
                             onChange={setContributors}
+                            onMakeAuthor={openMakeAuthorDialog}
                             affiliationSuggestions={affiliationSuggestions}
                             personRoleOptions={contributorPersonRoleNames}
                             institutionRoleOptions={contributorInstitutionRoleNames}
@@ -4661,6 +4688,12 @@ export default function DataCiteForm({
                     </p>
                 )}
             </div>
+            <MakeAuthorDialog
+                contributor={pendingContributor}
+                onClose={() => setPendingContributorId(null)}
+                onConfirm={confirmMakeAuthor}
+                onCloseAutoFocus={restoreMakeAuthorFocus}
+            />
             {pendingLandingPageSetupResource && (
                 <SetupLandingPageModal
                     context={landingPageSetupPurpose === 'preview' ? 'editor-preview' : 'editor-registration'}

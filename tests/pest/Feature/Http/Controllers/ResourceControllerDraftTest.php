@@ -166,6 +166,99 @@ describe('Removing the last contributor (Issue #1540)', function () {
     ]);
 });
 
+describe('Make Author (Issue #1541)', function () {
+    it('persists an additional author even for an identical party after save and reload', function (string $type, string $endpoint, ?string $intent) {
+        $this->actingAs($this->user);
+        ContributorType::firstOrCreate(['slug' => 'Other'], ['name' => 'Other', 'category' => 'both']);
+        $party = $type === 'person'
+            ? ['type' => 'person', 'firstName' => 'Ada', 'lastName' => 'Lovelace', 'orcid' => '0000-0002-1825-0097']
+            : ['type' => 'institution', 'institutionName' => 'Analytical Society', 'identifier' => 'https://ror.org/04z8jg394', 'identifierType' => 'ROR'];
+        $affiliation = ['value' => 'Research Institute', 'rorId' => 'https://ror.org/04wxnsj81'];
+        $payload = ($this->validEditorPayload)([
+            'authors' => [$party + ['position' => 0]],
+            'contributors' => [$party + ['roles' => ['Other'], 'position' => 0, 'affiliations' => [$affiliation]]],
+        ]);
+        if ($intent !== null) {
+            $payload['intent'] = $intent;
+        }
+
+        $creation = $this->postJson($endpoint, $payload)->assertCreated();
+        $resource = Resource::findOrFail($creation->json('resource.id'));
+        $original = $resource->contributors()->sole();
+        $promoted = $party + ['position' => 1, 'keepSeparateInEditor' => true, 'affiliations' => [$affiliation]];
+
+        $this->postJson($endpoint, [
+            ...$payload,
+            'resourceId' => $resource->id,
+            'authors' => [...$payload['authors'], $promoted],
+            'contributors' => [],
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('resource_contributors', ['id' => $original->id]);
+        $this->assertDatabaseMissing('resource_contributor_contributor_type', ['resource_contributor_id' => $original->id]);
+        $creators = $resource->creators()->get();
+        expect($creators->pluck('creatorable_id')->all())->toBe([$original->contributorable_id, $original->contributorable_id])
+            ->and($creators->pluck('position')->all())->toBe([0, 1])
+            ->and($creators->pluck('keep_separate_in_editor')->all())->toBe([false, true]);
+
+        $editorUrl = '/editor?resourceId='.$resource->id;
+        $loadEditor = function () use ($editorUrl) {
+            $token = $this->get($editorUrl)->assertOk()->inertiaProps('editorLoad.token');
+
+            return $this->withHeader(EditorController::RESOURCE_LOAD_TOKEN_HEADER, $token)->get($editorUrl)->assertOk();
+        };
+        $editor = $loadEditor();
+        $authors = $editor->inertiaProps('authors');
+        expect($editor->inertiaProps('contributors'))->toBeEmpty()
+            ->and($authors)->toHaveCount(2)
+            ->and($authors[0]['affiliations'])->toBeEmpty()
+            ->and($authors[1])->toMatchArray(['position' => 1, 'keepSeparateInEditor' => true, 'affiliations' => [$affiliation]]);
+        if ($type === 'institution') {
+            expect($authors[1])->toMatchArray(['identifier' => $party['identifier'], 'identifierType' => 'ROR']);
+        }
+
+        $this->postJson($endpoint, [
+            ...$payload,
+            'resourceId' => $resource->id,
+            'authors' => $authors,
+            'contributors' => [],
+        ])->assertOk();
+        $reloadedAuthors = $loadEditor()->inertiaProps('authors');
+        expect($reloadedAuthors)->toHaveCount(2)
+            ->and(Arr::except($reloadedAuthors[1], ['resourceCreatorId']))->toEqual(Arr::except($authors[1], ['resourceCreatorId']));
+    })->with(['person', 'institution'])->with([
+        'validate' => ['/editor/resources', null],
+        'manual draft' => ['/editor/resources/draft', 'save-draft'],
+        'autosave' => ['/editor/resources/draft', 'autosave'],
+    ]);
+
+    it('validates the separate author flag', function (string $endpoint) {
+        $data = ($this->validEditorPayload)();
+        $data['authors'][0]['keepSeparateInEditor'] = 'invalid';
+
+        $this->actingAs($this->user)->postJson($endpoint, $data)->assertUnprocessable()
+            ->assertJsonValidationErrors('authors.0.keepSeparateInEditor');
+    })->with(['/editor/resources', '/editor/resources/draft']);
+
+    it('does not infer an ORCID from an identically named author during promotion', function () {
+        $this->actingAs($this->user);
+        $existing = Person::factory()->withOrcid('0000-0002-1825-0097')->create(['given_name' => 'Ada', 'family_name' => 'Lovelace']);
+        $name = ['type' => 'person', 'firstName' => 'Ada', 'lastName' => 'Lovelace'];
+        $response = $this->postJson('/editor/resources/draft', ($this->validEditorPayload)([
+            'authors' => [
+                $name + ['position' => 0, 'orcid' => $existing->name_identifier],
+                $name + ['position' => 1, 'keepSeparateInEditor' => true],
+            ],
+        ]))->assertCreated();
+
+        $creators = Resource::findOrFail($response->json('resource.id'))->creators()->with('creatorable')->get();
+        expect($creators)->toHaveCount(2)
+            ->and($creators[0]->creatorable_id)->toBe($existing->id)
+            ->and($creators[1]->creatorable_id)->not->toBe($existing->id)
+            ->and($creators[1]->creatorable->name_identifier)->toBeNull();
+    });
+});
+
 describe('Draft save (Issue #548)', function () {
     it('saves a draft with only a Main Title', function () {
         $payload = [

@@ -60,6 +60,8 @@ const normaliseRoleKey = (role: string): string | null => {
     return key.length > 0 ? key : null;
 };
 
+export const isContactPersonRole = (role: string): boolean => normaliseRoleKey(role) === 'contactperson';
+
 const rolesRequireInstitution = (roles: readonly string[]): boolean => {
     const keys = roles.map((role) => (typeof role === 'string' ? normaliseRoleKey(role) : null)).filter((role): role is string => Boolean(role));
 

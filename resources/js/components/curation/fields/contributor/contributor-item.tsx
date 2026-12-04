@@ -20,9 +20,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAffiliationsTagify } from '@/hooks/use-affiliations-tagify';
 import { useOrcidAutofill } from '@/hooks/use-orcid-autofill';
+import { isContactPersonRole } from '@/lib/contributors';
 import { type OrcidSearchResult, OrcidService } from '@/services/orcid';
 import type { AffiliationSuggestion, AffiliationTag } from '@/types/affiliations';
 
+import { hasAuthorName } from '../../utils/make-author';
 import InputField from '../input-field';
 import { OrcidSearchDialog } from '../orcid-search-dialog';
 import { OrcidSuggestionsButton } from '../orcid-suggestions-button';
@@ -40,6 +42,7 @@ interface ContributorItemProps {
     onAffiliationsChange: (value: { raw: string; tags: AffiliationTag[] }) => void;
     onContributorChange: (contributor: ContributorEntry) => void; // For bulk updates (e.g., ORCID verification)
     onRemove: () => void;
+    onMakeAuthor?: () => void;
     canRemove: boolean;
     affiliationSuggestions: AffiliationSuggestion[];
     personRoleOptions: readonly string[];
@@ -82,6 +85,7 @@ export default function ContributorItem({
     onAffiliationsChange,
     onContributorChange,
     onRemove,
+    onMakeAuthor,
     canRemove,
     affiliationSuggestions,
     personRoleOptions,
@@ -113,10 +117,9 @@ export default function ContributorItem({
     };
 
     // Detect whether this contributor has the "Contact Person" role
-    const hasContactPersonRole = useMemo(
-        () => contributor.roles.some((role) => role.value.replace(/\s+/g, '').toLowerCase() === 'contactperson'),
-        [contributor.roles],
-    );
+    const hasContactPersonRole = contributor.roles.some(({ value }) => isContactPersonRole(value));
+    const canMakeAuthor = hasAuthorName(contributor);
+    const makeAuthorHintId = `${contributor.id}-make-author-hint`;
 
     // ORCID verification, auto-fill, and suggestions via shared hook
     const {
@@ -210,17 +213,35 @@ export default function ContributorItem({
                         </h3>
                     </div>
                 </div>
-                {canRemove && (
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="icon"
-                        onClick={onRemove}
-                        aria-label={`Remove contributor ${index + 1}`}
-                        className="self-end"
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
+                {(onMakeAuthor || canRemove) && (
+                    <div className="self-end text-right md:self-start">
+                        <div className="flex items-center justify-end gap-2">
+                            {onMakeAuthor && (
+                                <Button
+                                    id={`${contributor.id}-make-author`}
+                                    type="button"
+                                    variant="outline"
+                                    onClick={onMakeAuthor}
+                                    disabled={!canMakeAuthor}
+                                    aria-describedby={!canMakeAuthor ? makeAuthorHintId : undefined}
+                                >
+                                    Make Author
+                                </Button>
+                            )}
+                            {canRemove && (
+                                <Button type="button" variant="outline" size="icon" onClick={onRemove} aria-label={`Remove contributor ${index + 1}`}>
+                                    <Trash2 className="h-4 w-4" />
+                                </Button>
+                            )}
+                        </div>
+                        {onMakeAuthor && !canMakeAuthor && (
+                            <p id={makeAuthorHintId} className="mt-1 text-xs text-muted-foreground">
+                                {isPerson
+                                    ? 'Enter a last name to make this contributor an author.'
+                                    : 'Enter an institution name to make this contributor an author.'}
+                            </p>
+                        )}
+                    </div>
                 )}
             </div>
 

@@ -108,6 +108,7 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.type' => ['required', Rule::in(['person', 'institution'])],
             'authors.*.position' => ['required', 'integer', 'min:0'],
             'authors.*.resourceCreatorId' => ['nullable', 'integer', 'min:1'],
+            'authors.*.keepSeparateInEditor' => ['sometimes', 'boolean'],
             'authors.*.orcid' => ['nullable', 'string', 'max:255'],
             'authors.*.firstName' => ['nullable', 'string', 'max:255'],
             'authors.*.lastName' => ['nullable', 'string', 'max:255'],
@@ -117,6 +118,8 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.isContact' => ['boolean'],
             'authors.*.institutionName' => ['nullable', 'string', 'max:255'],
             'authors.*.rorId' => ['nullable', 'string', 'max:255'],
+            'authors.*.identifier' => ['nullable', 'string', 'max:255'],
+            'authors.*.identifierType' => ['nullable', 'string', 'max:50'],
             'authors.*.affiliations' => ['nullable', 'array'],
             'authors.*.affiliations.*.value' => ['nullable', 'string', 'max:255'],
             'authors.*.affiliations.*.rorId' => ['nullable', 'string', 'max:255'],
@@ -420,14 +423,20 @@ class StoreDraftResourceRequest extends FormRequest
                 continue;
             }
 
+            $separateEntry = array_key_exists('keepSeparateInEditor', $author)
+                ? ['keepSeparateInEditor' => $author['keepSeparateInEditor']]
+                : [];
+
             if ($type === 'institution') {
                 $authors[$index] = [
                     'type' => 'institution',
                     'institutionName' => $this->normalizeString($author['institutionName'] ?? null),
                     'rorId' => $this->normalizeString($author['rorId'] ?? null),
+                    'identifier' => $this->normalizeString($author['identifier'] ?? null),
+                    'identifierType' => $this->normalizeString($author['identifierType'] ?? null),
                     'affiliations' => $affiliations,
                     'position' => (int) $index,
-                ];
+                ] + $separateEntry;
 
                 continue;
             }
@@ -454,7 +463,7 @@ class StoreDraftResourceRequest extends FormRequest
                 'isContact' => $isContact,
                 'affiliations' => $affiliations,
                 'position' => (int) $index,
-            ];
+            ] + $separateEntry;
         }
 
         $authors = array_filter(

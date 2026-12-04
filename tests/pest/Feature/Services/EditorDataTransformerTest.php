@@ -450,6 +450,24 @@ describe('transformCreators', function (): void {
             ]);
     });
 
+    it('groups legacy creator rows while preserving a separate author for the same identity and name', function (): void {
+        $person = Person::factory()->create(['given_name' => 'Ada', 'family_name' => 'Lovelace']);
+        foreach ([false, false, true] as $position => $separate) {
+            ResourceCreator::factory()->forPerson($person)->create([
+                'resource_id' => $this->resource->id,
+                'position' => $position,
+                'keep_separate_in_editor' => $separate,
+            ]);
+        }
+
+        $this->resource->load(['creators.creatorable', 'creators.affiliations', 'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes']);
+        $authors = $this->transformer->transformCreators($this->resource)['authors'];
+
+        expect(array_column($authors, 'position'))->toBe([0, 2])
+            ->and(array_column($authors, 'lastName'))->toBe(['Lovelace', 'Lovelace'])
+            ->and($authors[1]['keepSeparateInEditor'])->toBeTrue();
+    });
+
     it('transforms person creator to author', function (): void {
         $person = Person::factory()->withOrcid('0000-0002-1825-0097')->create([
             'given_name' => 'John',

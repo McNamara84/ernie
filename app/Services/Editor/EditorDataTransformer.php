@@ -261,7 +261,11 @@ class EditorDataTransformer
 
                 return true;
             })
-            ->groupBy(function ($creator): string {
+            ->groupBy(function (ResourceCreator $creator): string {
+                if ($creator->keep_separate_in_editor) {
+                    return 'creator:'.$creator->id;
+                }
+
                 $identity = $creator->creatorable_type.'_'.$creator->creatorable_id;
                 if (! $creator->hasNameSnapshot()) {
                     return $identity;
@@ -275,7 +279,7 @@ class EditorDataTransformer
             });
 
         $authors = [];
-        /** @var array<string, int> $authorIndexesByIdentity */
+        /** @var array<string, list<int>> $authorIndexesByIdentity */
         $authorIndexesByIdentity = [];
         $contributors = [];
 
@@ -314,6 +318,10 @@ class EditorDataTransformer
                 'resourceCreatorId' => $firstEntry->id,
             ];
 
+            if ($firstEntry->keep_separate_in_editor) {
+                $data['keepSeparateInEditor'] = true;
+            }
+
             if ($isContact && $email !== null) {
                 $data['email'] = $email;
             }
@@ -343,8 +351,7 @@ class EditorDataTransformer
             } elseif ($firstEntry->creatorable_type === Institution::class) {
                 /** @var Institution $creatorable */
                 $data['type'] = 'institution';
-                $data['institutionName'] = $creatorable->name ?? '';
-                $data['rorId'] = $creatorable->name_identifier ?? '';
+                $data += $this->transformInstitutionIdentity($creatorable);
             }
 
             // Add unique affiliations - map to frontend field names
@@ -359,7 +366,7 @@ class EditorDataTransformer
                 $authorIndex = array_key_last($authors);
 
                 foreach ($this->personIdentityKeys($creatorable) as $identityKey) {
-                    $authorIndexesByIdentity[$identityKey] ??= $authorIndex;
+                    $authorIndexesByIdentity[$identityKey][] = $authorIndex;
                 }
             }
         }
@@ -376,7 +383,7 @@ class EditorDataTransformer
             $hasContactPersonRole = $contributorTypes
                 ->contains(fn (ContributorType $ct): bool => $ct->slug === 'ContactPerson');
             $matchingAuthorIndex = $hasContactPersonRole
-                ? $this->matchingAuthorIndexForContributor($contributor, $authorIndexesByIdentity)
+                ? $this->matchingAuthorIndexForContributor($contributor, $authorIndexesByIdentity, $authors)
                 : null;
 
             if ($matchingAuthorIndex !== null) {
@@ -419,8 +426,7 @@ class EditorDataTransformer
                 /** @var Institution $institution */
                 $institution = $contributor->contributorable;
                 $data['type'] = 'institution';
-                $data['institutionName'] = $institution->name ?? '';
-                $data['rorId'] = $institution->name_identifier ?? '';
+                $data += $this->transformInstitutionIdentity($institution);
             }
 
             // Add affiliations from the contributor
@@ -443,9 +449,28 @@ class EditorDataTransformer
     }
 
     /**
-     * @param  array<string, int>  $authorIndexesByIdentity
+     * @return array{institutionName: string, rorId: string, identifier?: string, identifierType?: string|null}
      */
-    private function matchingAuthorIndexForContributor(ResourceContributor $contributor, array $authorIndexesByIdentity): ?int
+    private function transformInstitutionIdentity(Institution $institution): array
+    {
+        $identity = [
+            'institutionName' => $institution->name ?? '',
+            'rorId' => $institution->name_identifier ?? '',
+        ];
+
+        if ($institution->name_identifier !== null) {
+            $identity['identifier'] = $institution->name_identifier;
+            $identity['identifierType'] = $institution->name_identifier_scheme;
+        }
+
+        return $identity;
+    }
+
+    /**
+     * @param  array<string, list<int>>  $authorIndexesByIdentity
+     * @param  list<array<string, mixed>>  $authors
+     */
+    private function matchingAuthorIndexForContributor(ResourceContributor $contributor, array $authorIndexesByIdentity, array $authors): ?int
     {
         if ($contributor->contributorable_type !== Person::class) {
             return null;
@@ -458,9 +483,27 @@ class EditorDataTransformer
         }
 
         foreach ($this->personIdentityKeys($person) as $identityKey) {
-            if (array_key_exists($identityKey, $authorIndexesByIdentity)) {
-                return $authorIndexesByIdentity[$identityKey];
+            $indexes = $authorIndexesByIdentity[$identityKey] ?? [];
+            if ($indexes === []) {
+                continue;
             }
+
+            if (! array_any($indexes, fn (int $index): bool => ($authors[$index]['keepSeparateInEditor'] ?? false) === true)) {
+                return $indexes[0];
+            }
+
+            // The marked creator rows carry their own contact details. Hide a contributor role
+            // only when the corresponding contact is already represented on one of those cards.
+            foreach ($indexes as $index) {
+                $author = $authors[$index];
+                if (($author['isContact'] ?? false) === true
+                    && ($author['email'] ?? null) === $contributor->email
+                    && ($author['website'] ?? null) === $contributor->website) {
+                    return $index;
+                }
+            }
+
+            return null;
         }
 
         return null;

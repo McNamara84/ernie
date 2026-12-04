@@ -123,7 +123,7 @@ final readonly class ContributorSectionParser
                     'institutionName' => $institutionName,
                     'roles' => $roles,
                     'affiliations' => $affiliations,
-                ];
+                ] + $this->authorSectionParser->extractInstitutionIdentifier($content);
 
                 $contributors[] = $contributorData;
 

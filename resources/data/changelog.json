@@ -105,6 +105,11 @@
                 "references": [{ "type": "issue", "number": 1542, "url": "https://github.com/McNamara84/ernie/issues/1542" }]
             },
             {
+                "title": "Move Contributors to Authors in the Data Editor",
+                "description": "Choose Make Author on a contributor card to move the person or institution to Authors. The confirmation lists the roles that will be removed. Each move adds a separate author entry, and people keep their Contact Person details.",
+                "references": [{ "type": "issue", "number": 1541, "url": "https://github.com/McNamara84/ernie/issues/1541" }]
+            },
+            {
                 "title": "Managed Homepage News",
                 "description": "Admins and Group Leaders can publish homepage news in Markdown and schedule temporary announcements."
             },

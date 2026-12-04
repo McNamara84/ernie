@@ -115,6 +115,7 @@ export type SerializedAuthor =
     | {
           type: 'person';
           resourceCreatorId?: number;
+          keepSeparateInEditor?: boolean;
           orcid: string | null;
           firstName: string | null;
           lastName: string;
@@ -128,6 +129,9 @@ export type SerializedAuthor =
     | {
           type: 'institution';
           institutionName: string;
+          keepSeparateInEditor?: boolean;
+          identifier?: string;
+          identifierType?: string;
           rorId: string | null;
           affiliations: SerializedAffiliation[];
           position: number;
@@ -148,6 +152,8 @@ export type SerializedContributor =
     | {
           type: 'institution';
           institutionName: string;
+          identifier?: string;
+          identifierType?: string;
           roles: string[];
           affiliations: SerializedAffiliation[];
           position: number;
@@ -164,6 +170,15 @@ export type InitialAffiliationInput = {
 
 type BaseInitialAuthor = {
     affiliations?: (InitialAffiliationInput | null | undefined)[] | null;
+    keepSeparateInEditor?: boolean;
+};
+
+type InitialInstitution = {
+    type: 'institution';
+    institutionName?: string | null;
+    identifier?: string | null;
+    identifierType?: string | null;
+    rorId?: string | null;
 };
 
 export type InitialAuthor =
@@ -179,11 +194,7 @@ export type InitialAuthor =
           isContact?: boolean | string | null;
           orcidVerified?: boolean;
       })
-    | (BaseInitialAuthor & {
-          type: 'institution';
-          institutionName?: string | null;
-          rorId?: string | null;
-      });
+    | (BaseInitialAuthor & InitialInstitution);
 
 type BaseInitialContributor = {
     affiliations?: (InitialAffiliationInput | null | undefined)[] | null;
@@ -200,10 +211,7 @@ export type InitialContributor =
           website?: string | null;
           orcidVerified?: boolean;
       })
-    | (BaseInitialContributor & {
-          type: 'institution';
-          institutionName?: string | null;
-      });
+    | (BaseInitialContributor & InitialInstitution);
 
 // ============================================================================
 // Component Props
