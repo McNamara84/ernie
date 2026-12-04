@@ -108,6 +108,7 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.type' => ['required', Rule::in(['person', 'institution'])],
             'authors.*.position' => ['required', 'integer', 'min:0'],
             'authors.*.resourceCreatorId' => ['nullable', 'integer', 'min:1'],
+            'authors.*.keepSeparateInEditor' => ['sometimes', 'boolean'],
             'authors.*.orcid' => ['nullable', 'string', 'max:255'],
             'authors.*.firstName' => ['nullable', 'string', 'max:255'],
             'authors.*.lastName' => ['nullable', 'string', 'max:255'],
@@ -117,6 +118,8 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.isContact' => ['boolean'],
             'authors.*.institutionName' => ['nullable', 'string', 'max:255'],
             'authors.*.rorId' => ['nullable', 'string', 'max:255'],
+            'authors.*.identifier' => ['nullable', 'string', 'max:255'],
+            'authors.*.identifierType' => ['nullable', 'string', 'max:50', 'not_regex:/\Alabid\z/i'],
             'authors.*.affiliations' => ['nullable', 'array'],
             'authors.*.affiliations.*.value' => ['nullable', 'string', 'max:255'],
             'authors.*.affiliations.*.rorId' => ['nullable', 'string', 'max:255'],
@@ -420,14 +423,20 @@ class StoreDraftResourceRequest extends FormRequest
                 continue;
             }
 
+            $separateEntry = array_key_exists('keepSeparateInEditor', $author)
+                ? ['keepSeparateInEditor' => $author['keepSeparateInEditor']]
+                : [];
+
             if ($type === 'institution') {
                 $authors[$index] = [
                     'type' => 'institution',
                     'institutionName' => $this->normalizeString($author['institutionName'] ?? null),
                     'rorId' => $this->normalizeString($author['rorId'] ?? null),
+                    'identifier' => $this->normalizeString($author['identifier'] ?? null),
+                    'identifierType' => $this->normalizeString($author['identifierType'] ?? null),
                     'affiliations' => $affiliations,
                     'position' => (int) $index,
-                ];
+                ] + $separateEntry;
 
                 continue;
             }
@@ -454,7 +463,7 @@ class StoreDraftResourceRequest extends FormRequest
                 'isContact' => $isContact,
                 'affiliations' => $affiliations,
                 'position' => (int) $index,
-            ];
+            ] + $separateEntry;
         }
 
         $authors = array_filter(
@@ -1027,6 +1036,7 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.type.in' => '[Authors] Author #:position has an invalid type.',
             'authors.*.email.email' => '[Authors] Author #:position has an invalid email address.',
             'authors.*.website.url' => '[Authors] Author #:position has an invalid website URL.',
+            'authors.*.identifierType.not_regex' => '[Authors] Author #:position cannot use an MSL laboratory identifier.',
 
             // Contributors
             'contributors.*.type.required' => '[Contributors] Contributor #:position must have a type (person or institution).',

@@ -18,6 +18,11 @@
                     { "type": "issue", "number": 1611, "url": "https://github.com/McNamara84/ernie/issues/1611" },
                     { "type": "issue", "number": 1613, "url": "https://github.com/McNamara84/ernie/issues/1613" }
                 ]
+            },
+            {
+                "title": "Move Contributors to Authors in the Data Editor",
+                "description": "Choose Make Author on a contributor card to move the person or institution to Authors. The confirmation lists the roles that will be removed. Each move adds a separate author entry, and people keep their Contact Person details.",
+                "references": [{ "type": "issue", "number": 1541, "url": "https://github.com/McNamara84/ernie/issues/1541" }]
             }
         ],
         "fixes": [
@@ -30,6 +35,14 @@
                 "title": "Import IGSN CSVs with Plant Classifications",
                 "description": "The Import Hub accepts plant names from the locally synchronized World Flora Online Plant List and flags rows that match multiple taxa for review. It also recognizes the ODM2 identifiers for soil and vegetation and uses the sample name as the title when an older CSV omits the title column.",
                 "references": [{ "type": "issue", "number": 1629, "url": "https://github.com/McNamara84/ernie/issues/1629" }]
+            },
+            {
+                "title": "Preserve Institution Identifier Schemes",
+                "description": "The Data Editor keeps institution identifiers when it reloads and reserves MSL laboratory identifiers for laboratory entries. DataCite exports include institution identifiers with a recorded scheme and recognize ROR URLs when a scheme is missing.",
+                "references": [
+                    { "type": "issue", "number": 1541, "url": "https://github.com/McNamara84/ernie/issues/1541" },
+                    { "type": "pull_request", "number": 1645, "url": "https://github.com/McNamara84/ernie/pull/1645" }
+                ]
             }
         ]
     },

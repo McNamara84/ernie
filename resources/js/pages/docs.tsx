@@ -2134,6 +2134,21 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                     <>
                         <h3>Managing Authors & Contributors</h3>
 
+                        <h4>Moving Contributors to Authors</h4>
+                        <p>
+                            Select <strong>Make Author</strong> next to the trash icon on a contributor card. The dialog lists the roles that will be
+                            discarded. Choose <strong>Yes</strong> to move the entry. Choose <strong>No</strong>, press <kbd>Escape</kbd>, or close
+                            the dialog to cancel.
+                        </p>
+                        <p>
+                            For a person with the <strong>Contact Person</strong> role, the new author card has its contact checkbox selected and
+                            keeps the email address and website. All assigned roles are discarded when you move an institution.
+                        </p>
+                        <p>
+                            Each confirmed move adds a separate card at the end of <strong>Authors</strong>, even if the person or institution is
+                            already listed there. The change is stored when you save the resource or when the draft autosaves.
+                        </p>
+
                         <h4>Removing Contributors</h4>
                         <p>
                             Contributors are optional. Use the trash icon on each contributor card to remove a person or institution, including the
