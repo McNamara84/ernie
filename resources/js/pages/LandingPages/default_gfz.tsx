@@ -53,6 +53,7 @@ interface DefaultGfzTemplatePageProps {
     documentTitle: string;
     landingPage: LandingPageConfig | null;
     isPreview: boolean;
+    feedbackResourceId?: number;
     embargoDate?: string | null;
     embargoPending?: boolean;
     embargoDue?: boolean;
@@ -112,6 +113,7 @@ export default function DefaultGfzTemplate() {
         documentTitle,
         landingPage,
         isPreview,
+        feedbackResourceId,
         embargoDate = null,
         embargoPending = false,
         embargoDue = false,
@@ -274,6 +276,7 @@ export default function DefaultGfzTemplate() {
             <Head title={documentTitle}>{isPreview && <meta head-key="landing-page-robots" name="robots" content="noindex, nofollow" />}</Head>
             <LandingPageShell
                 isPreview={isPreview}
+                feedbackResourceId={feedbackResourceId}
                 isDark={isDark}
                 mainAriaLabel="Dataset details"
                 defaultLogo={{ src: '/images/gfz-resource-header-2026.webp', alt: 'GFZ Data Services' }}

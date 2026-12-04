@@ -29,6 +29,14 @@ vi.mock('@/layouts/app-layout', () => ({
     ),
 }));
 
+vi.mock('@/components/user-feedback-dialog', () => ({
+    ResourceFeedbackButton: ({ resourceId }: { resourceId: number }) => (
+        <button type="button" data-resource-id={resourceId}>
+            Give feedback
+        </button>
+    ),
+}));
+
 vi.mock('@/routes', () => ({
     editor: () => ({ url: '/editor' }),
 }));
@@ -57,6 +65,7 @@ describe('editor-loading page', () => {
 
         expect(screen.getByTestId('app-layout')).toHaveAttribute('data-show-footer', 'false');
         expect(screen.getByTestId('editor-loading-modal')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Give feedback' })).not.toBeInTheDocument();
         expect(routerVisitMock).toHaveBeenCalledWith(
             '/editor?resourceId=42',
             expect.objectContaining({
@@ -75,6 +84,7 @@ describe('editor-loading page', () => {
         render(<EditorLoadingPage editorLoad={{ ...editorLoad, serverProgress: 55 }} loadError="Unable to load this resource." />);
 
         expect(screen.getByRole('alert')).toHaveTextContent('Unable to load this resource.');
+        expect(screen.getByRole('button', { name: 'Give feedback' })).toHaveAttribute('data-resource-id', '42');
         expect(routerVisitMock).not.toHaveBeenCalled();
         expect(axiosGetMock).not.toHaveBeenCalled();
     });

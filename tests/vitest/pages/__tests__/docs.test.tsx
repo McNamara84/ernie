@@ -192,7 +192,9 @@ describe('Docs page', () => {
         expect(sectionContent?.textContent).toMatch(/Give feedback near the bottom/i);
         expect(sectionContent?.textContent).toMatch(/Expand Technical details to review the context/i);
         expect(sectionContent?.textContent).toMatch(/up to the last 10 navigation or error events/i);
-        expect(sectionContent?.textContent).toMatch(/Screenshots, form contents, IP addresses, and global server logs are not collected/i);
+        expect(sectionContent?.textContent).toMatch(/Attach screenshots or paste an image into the feedback field/i);
+        expect(sectionContent?.textContent).toMatch(/three PNG or JPEG images with a combined size of 5 MB/i);
+        expect(sectionContent?.textContent).toMatch(/the details show its database ID/i);
     });
 
     it('documents changelog GitHub references for beginner users', () => {

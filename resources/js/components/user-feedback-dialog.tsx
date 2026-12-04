@@ -1,7 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import axios from 'axios';
-import { AlertCircle, ChevronDown, Heart, Lightbulb, MessageCircle, Send, Wrench } from 'lucide-react';
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { AlertCircle, ChevronDown, Heart, Lightbulb, MessageCircle, Paperclip, Send, Wrench, X } from 'lucide-react';
+import { type ClipboardEvent, type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { gfzDataServicesUrls } from '@/data/gfz-data-services';
 import { createFeedbackTechnicalSnapshot } from '@/lib/feedback-diagnostics';
 import { cn } from '@/lib/utils';
-import type { SharedData } from '@/types';
+import type { SharedData, User } from '@/types';
 import type {
     FeedbackDiagnosticEvent,
     FeedbackTechnicalSnapshot,
@@ -22,6 +22,10 @@ import type {
     UserFeedbackRequest,
     UserFeedbackResponse,
 } from '@/types/feedback';
+
+const SCREENSHOT_TYPES = ['image/png', 'image/jpeg'];
+const MAX_SCREENSHOTS = 3;
+const MAX_SCREENSHOT_BYTES = 5_000_000;
 
 const categories: Array<{
     value: UserFeedbackCategory;
@@ -43,7 +47,7 @@ function diagnosticLabel(event: FeedbackDiagnosticEvent): string {
 
 interface FeedbackErrorDetails {
     message: string;
-    field?: 'category' | 'message';
+    field?: 'category' | 'message' | 'screenshots';
 }
 
 function responseDetails(error: unknown): FeedbackErrorDetails {
@@ -52,11 +56,20 @@ function responseDetails(error: unknown): FeedbackErrorDetails {
         if (error.response?.status === 429) {
             return { message: 'You have submitted feedback several times. Please wait a few minutes and try again.' };
         }
+        if (error.response?.status === 413) {
+            return { message: 'The upload is too large. Remove a screenshot and try again.', field: 'screenshots' };
+        }
 
         for (const field of ['category', 'message'] as const) {
             const fieldMessage = data?.errors?.[field]?.find((message) => typeof message === 'string');
             if (fieldMessage) return { message: fieldMessage, field };
         }
+
+        const screenshotMessage = Object.entries(data?.errors ?? {})
+            .filter(([field]) => field === 'screenshots' || field.startsWith('screenshots.'))
+            .flatMap(([, messages]) => messages)
+            .find((message) => typeof message === 'string');
+        if (screenshotMessage) return { message: screenshotMessage, field: 'screenshots' };
 
         const firstValidationMessage = data?.errors
             ? Object.values(data.errors)
@@ -70,43 +83,131 @@ function responseDetails(error: unknown): FeedbackErrorDetails {
     return { message: 'Feedback could not be submitted. Check your connection and try again.' };
 }
 
-export function UserFeedbackDialog() {
+function ScreenshotThumbnail({ file }: { file: File }) {
+    const [url, setUrl] = useState<string>();
+
+    useEffect(() => {
+        const previewUrl = URL.createObjectURL(file);
+        setUrl(previewUrl);
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [file]);
+
+    return url ? <img src={url} alt="" className="size-12 shrink-0 rounded border bg-muted object-contain" /> : null;
+}
+
+interface UserFeedbackDialogProps {
+    resourceId?: number | string | null;
+    trigger?: ReactElement;
+}
+
+export function UserFeedbackDialog({ resourceId, trigger }: UserFeedbackDialogProps) {
     const { auth } = usePage<SharedData>().props;
+    if (!auth?.user) return null;
+
+    const id = typeof resourceId === 'string' && /^[1-9]\d*$/.test(resourceId) ? Number(resourceId) : resourceId;
+    const normalizedResourceId = typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
+
+    return <FeedbackFormDialog key={auth.user.id} user={auth.user} resourceId={normalizedResourceId} trigger={trigger} />;
+}
+
+export function ResourceFeedbackButton({ resourceId, disabled }: { resourceId: number | null | undefined; disabled?: boolean }) {
+    if (resourceId == null) return null;
+
+    return (
+        <UserFeedbackDialog
+            resourceId={resourceId}
+            trigger={
+                <Button type="button" variant="ghost" size="sm" disabled={disabled}>
+                    Give feedback
+                </Button>
+            }
+        />
+    );
+}
+
+function FeedbackFormDialog({ user, resourceId, trigger }: { user: User; resourceId?: number; trigger?: ReactElement }) {
     const [open, setOpen] = useState(false);
     const [category, setCategory] = useState<UserFeedbackCategory | ''>('');
     const [message, setMessage] = useState('');
+    const [screenshots, setScreenshots] = useState<File[]>([]);
     const [snapshot, setSnapshot] = useState<FeedbackTechnicalSnapshot | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [categoryError, setCategoryError] = useState('');
     const [messageError, setMessageError] = useState('');
+    const [screenshotError, setScreenshotError] = useState('');
     const [submissionError, setSubmissionError] = useState('');
     const descriptionId = useId();
     const categoryErrorId = useId();
     const messageHelpId = useId();
     const messageErrorId = useId();
+    const messageId = useId();
+    const screenshotHelpId = useId();
+    const screenshotErrorId = useId();
     const firstCategoryRef = useRef<HTMLButtonElement>(null);
     const messageRef = useRef<HTMLTextAreaElement>(null);
+    const screenshotInputRef = useRef<HTMLInputElement>(null);
+    const screenshotButtonRef = useRef<HTMLButtonElement>(null);
+
+    const resetDraft = () => {
+        setCategory('');
+        setMessage('');
+        setScreenshots([]);
+        setCategoryError('');
+        setMessageError('');
+        setScreenshotError('');
+        setSubmissionError('');
+        setSnapshot(null);
+    };
 
     const handleOpenChange = (nextOpen: boolean) => {
         if (submitting && !nextOpen) return;
         if (nextOpen) {
-            setSnapshot(createFeedbackTechnicalSnapshot(auth.user.id));
+            const nextSnapshot = createFeedbackTechnicalSnapshot(user.id);
+            if (snapshot && (snapshot.page.resource_id !== resourceId || snapshot.page.path !== nextSnapshot.page.path)) {
+                resetDraft();
+            }
+            setSnapshot(resourceId === undefined ? nextSnapshot : { ...nextSnapshot, page: { ...nextSnapshot.page, resource_id: resourceId } });
             setSubmissionError('');
         }
         setOpen(nextOpen);
     };
 
-    const resetAfterSuccess = () => {
-        setCategory('');
-        setMessage('');
-        setCategoryError('');
-        setMessageError('');
-        setSubmissionError('');
-        setSnapshot(null);
+    const addScreenshots = (files: File[]) => {
+        if (files.length === 0 || submitting) return;
+
+        const nextScreenshots = [...screenshots, ...files];
+        if (files.some((file) => !SCREENSHOT_TYPES.includes(file.type) || file.size === 0)) {
+            setScreenshotError('Choose a PNG or JPEG screenshot.');
+        } else if (nextScreenshots.length > MAX_SCREENSHOTS) {
+            setScreenshotError('You can attach up to three screenshots.');
+        } else if (nextScreenshots.reduce((total, file) => total + file.size, 0) > MAX_SCREENSHOT_BYTES) {
+            setScreenshotError('Screenshots must not exceed 5 MB in total.');
+        } else {
+            setScreenshots(nextScreenshots);
+            setScreenshotError('');
+        }
+    };
+
+    const handleScreenshotPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+        const { files: clipboardFiles, items } = event.clipboardData;
+        const files =
+            clipboardFiles.length > 0
+                ? Array.from(clipboardFiles)
+                : Array.from(items ?? []).flatMap((item) => {
+                      const file = item.kind === 'file' ? item.getAsFile() : null;
+                      return file ? [file] : [];
+                  });
+        if (files.length === 0) return;
+
+        event.preventDefault();
+        addScreenshots(files);
     };
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        // A portal keeps the feedback form out of the parent form's DOM, but React still bubbles submit events.
+        event.stopPropagation();
+        if (submitting) return;
 
         const trimmedMessage = message.trim();
         const nextCategoryError = category === '' ? 'Choose what you would like to share.' : '';
@@ -133,18 +234,27 @@ export function UserFeedbackDialog() {
                 message: trimmedMessage,
                 ...snapshot,
             };
-            await axios.post<UserFeedbackResponse>('/feedback', payload);
+            if (screenshots.length === 0) {
+                await axios.post<UserFeedbackResponse>('/feedback', payload);
+            } else {
+                const formData = new FormData();
+                formData.append('feedback', JSON.stringify(payload));
+                screenshots.forEach((screenshot) => formData.append('screenshots[]', screenshot));
+                await axios.post<UserFeedbackResponse>('/feedback', formData);
+            }
             setOpen(false);
-            resetAfterSuccess();
+            resetDraft();
             toast.success('Thanks — your feedback has been submitted.');
         } catch (error) {
             const details = responseDetails(error);
             if (details.field === 'category') setCategoryError(details.message);
             if (details.field === 'message') setMessageError(details.message);
+            if (details.field === 'screenshots') setScreenshotError(details.message);
             if (details.field === undefined) setSubmissionError(details.message);
             requestAnimationFrame(() => {
                 if (details.field === 'category') firstCategoryRef.current?.focus();
                 if (details.field === 'message') messageRef.current?.focus();
+                if (details.field === 'screenshots') screenshotButtonRef.current?.focus();
             });
         } finally {
             setSubmitting(false);
@@ -153,25 +263,29 @@ export function UserFeedbackDialog() {
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <SidebarGroup className="px-0 py-0 group-data-[collapsible=icon]:p-0">
-                <SidebarGroupContent>
-                    <SidebarMenu>
-                        <SidebarMenuItem>
-                            <DialogTrigger asChild>
-                                <SidebarMenuButton
-                                    type="button"
-                                    tooltip="Give feedback"
-                                    data-testid="user-feedback-trigger"
-                                    className="text-neutral-600 hover:text-neutral-800 dark:text-neutral-300 dark:hover:text-neutral-100"
-                                >
-                                    <MessageCircle aria-hidden="true" />
-                                    <span>Give feedback</span>
-                                </SidebarMenuButton>
-                            </DialogTrigger>
-                        </SidebarMenuItem>
-                    </SidebarMenu>
-                </SidebarGroupContent>
-            </SidebarGroup>
+            {trigger ? (
+                <DialogTrigger asChild>{trigger}</DialogTrigger>
+            ) : (
+                <SidebarGroup className="px-0 py-0 group-data-[collapsible=icon]:p-0">
+                    <SidebarGroupContent>
+                        <SidebarMenu>
+                            <SidebarMenuItem>
+                                <DialogTrigger asChild>
+                                    <SidebarMenuButton
+                                        type="button"
+                                        tooltip="Give feedback"
+                                        data-testid="user-feedback-trigger"
+                                        className="text-neutral-600 hover:text-neutral-800 dark:text-neutral-300 dark:hover:text-neutral-100"
+                                    >
+                                        <MessageCircle aria-hidden="true" />
+                                        <span>Give feedback</span>
+                                    </SidebarMenuButton>
+                                </DialogTrigger>
+                            </SidebarMenuItem>
+                        </SidebarMenu>
+                    </SidebarGroupContent>
+                </SidebarGroup>
+            )}
 
             <DialogContent
                 className="max-h-[min(90vh,52rem)] overflow-y-auto sm:max-w-2xl"
@@ -210,7 +324,7 @@ export function UserFeedbackDialog() {
                                 return (
                                     <label
                                         key={item.value}
-                                        htmlFor={`feedback-category-${item.value}`}
+                                        htmlFor={`${descriptionId}-${item.value}`}
                                         className={cn(
                                             'flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors',
                                             'hover:border-gfz-primary/60 hover:bg-gfz-primary/5',
@@ -220,7 +334,7 @@ export function UserFeedbackDialog() {
                                     >
                                         <RadioGroupItem
                                             ref={item.value === 'problem' ? firstCategoryRef : undefined}
-                                            id={`feedback-category-${item.value}`}
+                                            id={`${descriptionId}-${item.value}`}
                                             value={item.value}
                                         />
                                         <CategoryIcon className="size-4 shrink-0 text-gfz-primary" aria-hidden="true" />
@@ -240,17 +354,18 @@ export function UserFeedbackDialog() {
                     </fieldset>
 
                     <div className="space-y-2">
-                        <label htmlFor="user-feedback-message" className="text-sm font-medium">
+                        <label htmlFor={messageId} className="text-sm font-medium">
                             Your feedback <span aria-hidden="true">*</span>
                         </label>
                         <Textarea
                             ref={messageRef}
-                            id="user-feedback-message"
+                            id={messageId}
                             value={message}
                             onChange={(event) => {
                                 setMessage(event.target.value);
                                 if (messageError) setMessageError('');
                             }}
+                            onPaste={handleScreenshotPaste}
                             placeholder="Tell us what happened, what worked well, or what would improve your work."
                             rows={6}
                             minLength={10}
@@ -271,10 +386,71 @@ export function UserFeedbackDialog() {
                         )}
                     </div>
 
+                    <div className="space-y-2">
+                        <input
+                            ref={screenshotInputRef}
+                            type="file"
+                            aria-label="Screenshot files"
+                            accept={SCREENSHOT_TYPES.join(',')}
+                            multiple
+                            hidden
+                            disabled={submitting}
+                            onChange={(event) => {
+                                addScreenshots(Array.from(event.currentTarget.files ?? []));
+                                event.currentTarget.value = '';
+                            }}
+                        />
+                        <Button
+                            ref={screenshotButtonRef}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={submitting}
+                            aria-describedby={[screenshotHelpId, screenshotError ? screenshotErrorId : ''].filter(Boolean).join(' ')}
+                            onClick={() => screenshotInputRef.current?.click()}
+                        >
+                            <Paperclip aria-hidden="true" />
+                            Attach screenshots
+                        </Button>
+                        <p id={screenshotHelpId} className="text-xs text-muted-foreground">
+                            Choose files or paste into the feedback field. Up to three PNG or JPEG images, 5 MB total. Remove confidential or personal
+                            information from images before attaching them.
+                        </p>
+                        {screenshots.length > 0 && (
+                            <ul aria-label="Attached screenshots" className="space-y-2">
+                                {screenshots.map((file, index) => (
+                                    <li key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-md border p-2 text-sm">
+                                        <ScreenshotThumbnail file={file} />
+                                        <span className="min-w-0 flex-1 break-all">{file.name}</span>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            aria-label={`Remove screenshot ${index + 1}, ${file.name}`}
+                                            disabled={submitting}
+                                            onClick={() => {
+                                                setScreenshots(screenshots.filter((_, position) => position !== index));
+                                                setScreenshotError('');
+                                                screenshotButtonRef.current?.focus();
+                                            }}
+                                        >
+                                            <X aria-hidden="true" />
+                                        </Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        {screenshotError && (
+                            <p id={screenshotErrorId} className="text-sm text-destructive" role="alert">
+                                {screenshotError}
+                            </p>
+                        )}
+                    </div>
+
                     <div className="rounded-lg border bg-muted/40 p-3 text-sm" data-testid="user-feedback-identity">
                         <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Sent as</p>
-                        <p className="mt-1 font-medium">{auth.user.name}</p>
-                        <p className="break-all text-muted-foreground">{auth.user.email}</p>
+                        <p className="mt-1 font-medium">{user.name}</p>
+                        <p className="break-all text-muted-foreground">{user.email}</p>
                     </div>
 
                     {snapshot && (
@@ -302,6 +478,12 @@ export function UserFeedbackDialog() {
                                     <dd className="min-w-0 break-words text-muted-foreground">{snapshot.page.title}</dd>
                                     <dt className="font-medium">Path</dt>
                                     <dd className="min-w-0 break-all text-muted-foreground">{snapshot.page.path}</dd>
+                                    {snapshot.page.resource_id !== undefined && (
+                                        <>
+                                            <dt className="font-medium">Resource database ID</dt>
+                                            <dd className="text-muted-foreground">{snapshot.page.resource_id}</dd>
+                                        </>
+                                    )}
                                     <dt className="font-medium">Theme</dt>
                                     <dd className="text-muted-foreground">
                                         {snapshot.environment.appearance} (resolved: {snapshot.environment.resolved_theme})
@@ -339,8 +521,9 @@ export function UserFeedbackDialog() {
                     )}
 
                     <div className="rounded-lg bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">
-                        Your feedback, name, email address and the technical details listed above will be emailed to all active ERNIE administrators.
-                        No separate feedback record is created in ERNIE. For urgent technical support, use the contact details in the{' '}
+                        Your feedback, any attached screenshots, your name and email address, and the technical details listed above will be emailed
+                        to all active ERNIE administrators. No separate feedback record is created in ERNIE. For urgent technical support, use the
+                        contact details in the{' '}
                         <a href="/legal-notice" target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-2">
                             Legal Notice
                         </a>

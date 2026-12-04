@@ -4741,6 +4741,7 @@ export default function DataCiteForm({
                     existingDoi={conflictData.existingDoi}
                     existingResourceTitle={conflictData.existingResourceTitle}
                     existingResourceId={conflictData.existingResourceId}
+                    resourceId={resolvedResourceId}
                     lastAssignedDoi={conflictData.lastAssignedDoi}
                     suggestedDoi={conflictData.suggestedDoi}
                     hasSuggestion={conflictData.hasSuggestion}

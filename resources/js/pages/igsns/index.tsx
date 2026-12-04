@@ -33,6 +33,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { type ValidationError, ValidationErrorModal } from '@/components/ui/validation-error-modal';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { type IgsnListRow as Igsn, type IgsnPageUnit, type IgsnSampleRow, useIgsnHierarchy } from '@/hooks/use-igsn-hierarchy';
 import AppLayout from '@/layouts/app-layout';
 import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
@@ -203,9 +204,7 @@ function IgsnsPage({
     const [isDeleting, setIsDeleting] = useState(false);
     const [exportingIgsns, setExportingIgsns] = useState<Set<number>>(new Set());
     const [exportingJsonLdIgsns, setExportingJsonLdIgsns] = useState<Set<number>>(new Set());
-    const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
-    const [isValidationModalOpen, setIsValidationModalOpen] = useState(false);
-    const [validationSchemaVersion, setValidationSchemaVersion] = useState<string>('4.6');
+    const [exportValidation, setExportValidation] = useState<{ errors: ValidationError[]; resourceId: number; schemaVersion?: string } | null>(null);
     const [isLandingPageModalOpen, setIsLandingPageModalOpen] = useState(false);
     const [isDataCiteUrlUpdateModalOpen, setIsDataCiteUrlUpdateModalOpen] = useState(false);
     const [isIgsnRegistrationRunModalOpen, setIsIgsnRegistrationRunModalOpen] = useState(false);
@@ -313,9 +312,7 @@ function IgsnsPage({
                 // Validation error - show modal with details
                 const validationError = await parseValidationErrorFromBlob(error.response.data);
                 if (validationError) {
-                    setValidationErrors(validationError.errors);
-                    setValidationSchemaVersion(validationError.schema_version || '4.6');
-                    setIsValidationModalOpen(true);
+                    setExportValidation({ errors: validationError.errors, resourceId: igsn.id, schemaVersion: validationError.schema_version });
                     return;
                 }
             }
@@ -1198,6 +1195,10 @@ function IgsnsPage({
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
+                        <ResourceFeedbackButton
+                            resourceId={selectedIds.size === 1 ? selectedIds.values().next().value : undefined}
+                            disabled={isDeleting}
+                        />
                         <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={handleBulkDeleteConfirm}
@@ -1210,14 +1211,16 @@ function IgsnsPage({
                 </AlertDialogContent>
             </AlertDialog>
 
-            {/* JSON Validation Error Modal */}
-            <ValidationErrorModal
-                open={isValidationModalOpen}
-                onOpenChange={setIsValidationModalOpen}
-                errors={validationErrors}
-                resourceType="IGSN"
-                schemaVersion={validationSchemaVersion}
-            />
+            {exportValidation && (
+                <ValidationErrorModal
+                    open
+                    onOpenChange={(open) => !open && setExportValidation(null)}
+                    errors={exportValidation.errors}
+                    resourceType="IGSN"
+                    schemaVersion={exportValidation.schemaVersion}
+                    feedbackAction={<ResourceFeedbackButton resourceId={exportValidation.resourceId} />}
+                />
+            )}
 
             {/* IGSN Landing Page Setup Modal */}
             {selectedIgsnForLandingPage && (

@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { type DataCiteActionStatus, type DataCitePrefixConfig, describeOrcidReason, type OrcidPreflightIssue } from '@/lib/datacite-registration';
 
 export type EditorDataCiteAction = 'register' | 'update';
@@ -259,6 +260,7 @@ export function EditorDataCiteConfirmationDialog({
                 </div>
 
                 <DialogFooter>
+                    <ResourceFeedbackButton resourceId={resourceId} disabled={isSubmitting} />
                     <Button ref={cancelButtonRef} type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
                         Cancel
                     </Button>
