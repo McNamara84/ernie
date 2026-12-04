@@ -63,7 +63,9 @@ function pathMatchesCurrentLocation(currentPath: string, href: string): boolean 
 
 export function AppSidebar() {
     const page = usePage<{ auth: { user: AuthUser } } & SharedData>();
-    const { auth, dataResourceCount, igsnCount, pendingAssistanceTotalCount, assessmentAverageSummary } = page.props;
+    const { auth, dataResourceCount, igsnCount, pendingAssistanceTotalCount, assessmentAverageSummary, resourceId } = page.props;
+    const feedbackResourceId =
+        page.component === 'editor' && (typeof resourceId === 'string' || typeof resourceId === 'number') ? resourceId : undefined;
     const [inventory, setInventory] = useState<{ dataResourceCount: number; igsnCount: number } | null>(() =>
         typeof dataResourceCount === 'number' && typeof igsnCount === 'number' ? { dataResourceCount, igsnCount } : null,
     );
@@ -350,7 +352,7 @@ export function AppSidebar() {
             </SidebarContent>
 
             <SidebarFooter>
-                <UserFeedbackDialog />
+                <UserFeedbackDialog resourceId={feedbackResourceId} />
                 <NavFooter items={footerNavItems} className="mt-auto" />
                 <NavUser />
             </SidebarFooter>

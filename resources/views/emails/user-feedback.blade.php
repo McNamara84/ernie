@@ -19,6 +19,9 @@
 
         <h2 style="font-size: 17px; margin: 28px 0 8px;">Feedback</h2>
         <div style="background: #fafafa; border: 1px solid #ddd; border-radius: 6px; padding: 16px; white-space: pre-wrap;">{{ $feedbackMessage }}</div>
+        @if($screenshotsExpired)
+            <p>The screenshots expired before this feedback email could be sent.</p>
+        @endif
 
         <h2 style="font-size: 17px; margin: 28px 0 8px;">Submitted by</h2>
         <p style="margin: 0;">
@@ -30,6 +33,9 @@
         <table role="presentation" style="border-collapse: collapse; width: 100%;">
             <tr><th style="padding: 4px 12px 4px 0; text-align: left; vertical-align: top;">Page</th><td style="padding: 4px 0;">{{ $page['title'] }}</td></tr>
             <tr><th style="padding: 4px 12px 4px 0; text-align: left; vertical-align: top;">Path</th><td style="padding: 4px 0;"><code>{{ $page['path'] }}</code></td></tr>
+            @if($resourceUrl !== null)
+                <tr><th style="padding: 4px 12px 4px 0; text-align: left; vertical-align: top;">Resource database ID</th><td style="padding: 4px 0;">{{ $page['resource_id'] }} · <a href="{{ $resourceUrl }}">Open in Data Editor</a></td></tr>
+            @endif
             <tr><th style="padding: 4px 12px 4px 0; text-align: left; vertical-align: top;">Appearance</th><td style="padding: 4px 0;">{{ $environment['appearance'] }} (resolved: {{ $environment['resolved_theme'] }})</td></tr>
             <tr><th style="padding: 4px 12px 4px 0; text-align: left; vertical-align: top;">Viewport</th><td style="padding: 4px 0;">{{ $environment['viewport_width'] }} × {{ $environment['viewport_height'] }} CSS px (DPR {{ $environment['device_pixel_ratio'] }})</td></tr>
             <tr><th style="padding: 4px 12px 4px 0; text-align: left; vertical-align: top;">Locale</th><td style="padding: 4px 0;">{{ $environment['locale'] }}</td></tr>

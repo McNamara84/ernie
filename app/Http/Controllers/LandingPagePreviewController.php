@@ -289,6 +289,7 @@ class LandingPagePreviewController extends Controller
             'supportsDcatAp' => app(DcatApResourceProfileService::class)->supports($resource),
             'supportsEposDcatAp' => app(DcatApResourceProfileService::class)->supports($resource, DcatApFormat::Epos),
             'isPreview' => true,
+            'feedbackResourceId' => $resource->id,
             'embargoPending' => $embargoPending,
             'embargoDate' => $embargoPending ? app(EmbargoService::class)->availableDate($resource) : null,
             'embargoDue' => $embargoPending && app(EmbargoService::class)->isDue($resource),
