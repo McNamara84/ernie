@@ -8,6 +8,7 @@ import { CitationManagerModal } from '@/components/citations/CitationManagerModa
 import { http, HttpResponse, server } from '../../helpers/msw-server';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock('@/components/user-feedback-dialog', () => ({ ResourceFeedbackButton: () => null }));
 
 const resourceTypes = [{ value: 'JournalArticle', label: 'Journal Article' }];
 const relationTypes = [

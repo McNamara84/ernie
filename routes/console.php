@@ -12,6 +12,7 @@ use App\Services\Curation\CurationNotificationService;
 use App\Services\Igsn\WfoPlantListService;
 use App\Services\ResourceTombstoneSyncService;
 use App\Services\Usage\CounterTrackingStateService;
+use App\Services\UserFeedbackScreenshotService;
 use App\Services\VocabularyCacheService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -90,6 +91,11 @@ Schedule::command('oaipmh:purge-tokens')
 Schedule::command('database-dumps:cleanup')
     ->hourly()
     ->name('cleanup-database-dumps')
+    ->withoutOverlapping();
+
+Schedule::call(fn () => app(UserFeedbackScreenshotService::class)->pruneExpired())
+    ->hourly()
+    ->name('cleanup-feedback-screenshots')
     ->withoutOverlapping();
 
 // Collect host VM CPU and memory metrics every minute and retain raw samples for 30 days by default.

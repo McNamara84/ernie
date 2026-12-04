@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import type { User as AuthUser } from '@/types';
 import {
     getDefaultIgsnTemplate,
@@ -594,6 +595,7 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                 )}
 
                 <DialogFooter data-testid="setup-igsn-lp-modal-footer" className="shrink-0 flex-wrap gap-2 border-t px-6 py-4">
+                    <ResourceFeedbackButton resourceId={resource.id} disabled={isSaving} />
                     {/* Only show Remove Preview for draft landing pages */}
                     {canDeleteLandingPages && currentConfig && currentConfig.status === 'draft' && (
                         <Button type="button" variant="destructive" onClick={handleRemovePreview} disabled={isSaving} className="mr-auto">

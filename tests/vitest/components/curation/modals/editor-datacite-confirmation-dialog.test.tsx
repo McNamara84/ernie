@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EditorDataCiteConfirmationDialog } from '@/components/curation/modals/editor-datacite-confirmation-dialog';
 
+vi.mock('@/components/user-feedback-dialog', () => ({ ResourceFeedbackButton: () => null }));
+
 const render = settleRender(rawRender);
 
 vi.mock('axios');
@@ -43,9 +45,7 @@ describe('EditorDataCiteConfirmationDialog', () => {
 
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} onConfirm={onConfirm} />);
 
-        expect(
-            screen.getByText(/publish the landing page, then publish the DOI at DataCite/i),
-        ).toBeInTheDocument();
+        expect(screen.getByText(/publish the landing page, then publish the DOI at DataCite/i)).toBeInTheDocument();
         expect(onConfirm).not.toHaveBeenCalled();
 
         const confirmButton = await screen.findByTestId('confirm-editor-datacite-action');
@@ -122,9 +122,13 @@ describe('EditorDataCiteConfirmationDialog', () => {
         expect(onConfirm).toHaveBeenNthCalledWith(2, { prefix: '10.83279', force: true, submittingAction: 'override' });
     });
     it.each(['missing', 'draft'])('blocks ordinary updates for a remote %s even with a local DOI', async (state) => {
-        vi.mocked(axios.get).mockImplementation((url) => Promise.resolve({ data: url.endsWith('/datacite-status')
-            ? { state, mode: 'test', can_update: false, can_publish: true, publication: null }
-            : { test: ['10.83279'], production: ['10.5880'], test_mode: true } }));
+        vi.mocked(axios.get).mockImplementation((url) =>
+            Promise.resolve({
+                data: url.endsWith('/datacite-status')
+                    ? { state, mode: 'test', can_update: false, can_publish: true, publication: null }
+                    : { test: ['10.83279'], production: ['10.5880'], test_mode: true },
+            }),
+        );
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} action="update" resourceId={42} doi="10.83279/preassigned" />);
         expect(await screen.findByText(/Metadata updates require a registered DOI/)).toBeVisible();
         expect(screen.getByTestId('confirm-editor-datacite-action')).toBeDisabled();
@@ -135,5 +139,4 @@ describe('EditorDataCiteConfirmationDialog', () => {
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} open={false} resourceId={42} doi="10.83279/preassigned" />);
         expect(axios.get).not.toHaveBeenCalled();
     });
-
 });

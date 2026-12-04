@@ -10,6 +10,14 @@
             {
                 "title": "Choose Search Results per Page",
                 "description": "Choose 20, 50, or 100 results per page in the Data Portal and IGSN Portal. Each portal remembers its own selection in your browser. Changing the page size opens the first page of your current search."
+            },
+            {
+                "title": "Attach Screenshots and Identify Resources in Feedback",
+                "description": "Choose or paste up to three PNG or JPEG screenshots, with a combined limit of 5 MB. Feedback from the Data Editor or another internal view of one saved resource includes its database ID and a direct link to open it in the Data Editor.",
+                "references": [
+                    { "type": "issue", "number": 1611, "url": "https://github.com/McNamara84/ernie/issues/1611" },
+                    { "type": "issue", "number": 1613, "url": "https://github.com/McNamara84/ernie/issues/1613" }
+                ]
             }
         ],
         "fixes": [

@@ -47,6 +47,7 @@ interface DefaultGfzIgsnTemplatePageProps {
     documentTitle: string;
     landingPage: LandingPageConfig | null;
     isPreview: boolean;
+    feedbackResourceId?: number;
     embargoDate?: string | null;
     embargoPending?: boolean;
     embargoDue?: boolean;
@@ -80,6 +81,7 @@ export default function DefaultGfzIgsnTemplate() {
         documentTitle,
         landingPage,
         isPreview,
+        feedbackResourceId,
         embargoDate = null,
         embargoPending = false,
         embargoDue = false,
@@ -237,6 +239,7 @@ export default function DefaultGfzIgsnTemplate() {
             <Head title={documentTitle}>{isPreview && <meta head-key="landing-page-robots" name="robots" content="noindex, nofollow" />}</Head>
             <LandingPageShell
                 isPreview={isPreview}
+                feedbackResourceId={feedbackResourceId}
                 isDark={isDark}
                 mainAriaLabel="Sample details"
                 defaultLogo={{ src: '/images/gfz-igsn-header-2026.webp', alt: 'IGSN and GFZ Data Services' }}

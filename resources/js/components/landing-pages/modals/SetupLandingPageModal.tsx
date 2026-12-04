@@ -27,6 +27,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { cn } from '@/lib/utils';
 import type { User as AuthUser } from '@/types';
 import {
@@ -1694,6 +1695,7 @@ export default function SetupLandingPageModal({
                 )}
 
                 <DialogFooter data-testid="setup-lp-modal-footer" className="shrink-0 flex-wrap gap-2 border-t px-6 py-4">
+                    <ResourceFeedbackButton resourceId={resource.id} disabled={isSaving || isSavingReview || tombstoneBusy} />
                     {/* Only show Remove Preview for draft landing pages.
                         Published landing pages cannot be removed because DOIs are persistent. */}
                     {canDeleteLandingPages && currentConfig && currentConfig.status === 'draft' && (

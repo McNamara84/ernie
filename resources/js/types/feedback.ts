@@ -38,6 +38,7 @@ export interface FeedbackTechnicalSnapshot {
     page: {
         path: string;
         title: string;
+        resource_id?: number;
     };
     environment: FeedbackEnvironment;
     diagnostics: FeedbackDiagnosticEvent[];

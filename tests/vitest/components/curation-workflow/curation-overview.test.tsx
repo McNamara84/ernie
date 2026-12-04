@@ -13,6 +13,7 @@ vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     Link: (props: AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props} />,
     router: { get: vi.fn() },
+    usePage: () => ({ props: { auth: { user: { id: 2, name: 'Lead Curator', email: 'curator@example.test' } } } }),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock('axios', () => ({ default: { get: vi.fn() } }));
@@ -181,10 +182,15 @@ it('loads expanded details on demand and safely displays internal paths and note
     });
     render(<CurationOverview {...props} />);
     expect(axios.get).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Give feedback' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(await screen.findByText('Authors approved')).toBeVisible();
     expect(screen.getByText('<b>Review needed</b>')).toBeVisible();
     expect(screen.getByText('javascript:alert(1)')).not.toHaveAttribute('href');
+    await userEvent.click(screen.getByRole('button', { name: 'Give feedback' }));
+    await userEvent.click(screen.getByRole('button', { name: /Technical details included/ }));
+    expect(screen.getByText('Resource database ID').nextElementSibling).toHaveTextContent(String(row.id));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(screen.getByRole('button', { name: 'Hide details' }));
     expect(screen.queryByText('Authors approved')).not.toBeInTheDocument();
 });
