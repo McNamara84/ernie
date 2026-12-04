@@ -32,6 +32,7 @@ interface AbstractSectionProps {
     supportsIso19115?: boolean;
     supportsIso19115Json?: boolean;
     supportsIgsnCore?: boolean;
+    igsnCoreMissingFields?: string[];
     supportsDcatAp?: boolean;
     supportsEposDcatAp?: boolean;
     /** Public JSON-LD export URL for landing pages (avoids auth-protected routes) */
@@ -61,6 +62,7 @@ export function AbstractSection({
     supportsIso19115 = false,
     supportsIso19115Json = false,
     supportsIgsnCore = false,
+    igsnCoreMissingFields,
     supportsDcatAp = false,
     supportsEposDcatAp = false,
     jsonLdExportUrl,
@@ -119,6 +121,7 @@ export function AbstractSection({
                             supportsIso19115={supportsIso19115}
                             supportsIso19115Json={supportsIso19115Json}
                             supportsIgsnCore={supportsIgsnCore}
+                            igsnCoreMissingFields={igsnCoreMissingFields}
                             supportsDcatAp={supportsDcatAp}
                             supportsEposDcatAp={supportsEposDcatAp}
                             jsonLdExportUrl={jsonLdExportUrl}

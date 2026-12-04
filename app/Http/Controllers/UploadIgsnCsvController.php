@@ -144,7 +144,7 @@ class UploadIgsnCsvController extends Controller
             $failedRows = array_fill_keys(array_column($result['errors'], 'row'), true);
             $warnings = array_values(array_filter(
                 $parseResult['warnings'],
-                static fn (array $warning): bool => $warning['field'] === 'classification' && ! isset($failedRows[$warning['row']]),
+                static fn (array $warning): bool => in_array($warning['field'], ['classification', 'collection_date'], true) && ! isset($failedRows[$warning['row']]),
             ));
 
             return response()->json([

@@ -4,8 +4,29 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { LandingPageMetadataLink } from '@/types/landing-page';
 
-/** Only a validated XML response becomes a download; server errors stay on the page. */
-export function IgsnCoreDownload({ link }: { link: LandingPageMetadataLink }) {
+const fieldMessages: Record<string, string> = {
+    identifier: 'A DOI must be assigned first.',
+    publication_year: 'Add a valid publication year.',
+    collector_type: 'The collector type requires review.',
+    name: 'Add a sample name.',
+    publisher: 'Check the publisher metadata.',
+    creators: 'Check the creator metadata.',
+};
+
+const incompleteMessage = 'This sample cannot be exported as IGSN Core yet. Required metadata is missing or unsupported.';
+const failureMessage = 'A valid IGSN Core metadata file could not be generated. Please try again later.';
+
+export function igsnCoreUnavailableMessage(fields: string[]): string {
+    if (fields.includes('export')) return failureMessage;
+    return (
+        fields
+            .map((field) => fieldMessages[field])
+            .filter(Boolean)
+            .join(' ') || incompleteMessage
+    );
+}
+
+export function IgsnCoreDownload({ link, preview = false }: { link: Pick<LandingPageMetadataLink, 'url' | 'profile'>; preview?: boolean }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
     const request = useRef<AbortController | null>(null);
@@ -20,11 +41,14 @@ export function IgsnCoreDownload({ link }: { link: LandingPageMetadataLink }) {
         try {
             const response = await fetch(link.url, { headers: { Accept: 'application/xml' }, signal: controller.signal });
             if (!response.ok || !response.headers.get('content-type')?.startsWith('application/xml')) {
-                setError(
+                const body = response.status === 422 ? await response.json().catch(() => undefined) : undefined;
+                const message =
                     response.status === 422
-                        ? 'This sample cannot be exported as IGSN Core yet. Required metadata is missing or unsupported.'
-                        : 'A valid IGSN Core metadata file could not be generated. Please try again later.',
-                );
+                        ? igsnCoreUnavailableMessage(Array.isArray(body?.fields) ? body.fields : [])
+                        : response.status === 409
+                          ? 'The sample metadata has changed. Start a new registration preview.'
+                          : failureMessage;
+                if (!controller.signal.aborted) setError(message);
                 return;
             }
             const blob = await response.blob();
@@ -32,7 +56,7 @@ export function IgsnCoreDownload({ link }: { link: LandingPageMetadataLink }) {
             const url = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
             anchor.href = url;
-            anchor.download = 'igsn-core-2.0.xml';
+            anchor.download = preview ? 'igsn-core-preview.xml' : 'igsn-core-2.0.xml';
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
@@ -55,10 +79,10 @@ export function IgsnCoreDownload({ link }: { link: LandingPageMetadataLink }) {
                 disabled={busy}
                 aria-busy={busy}
                 title="Download as IGSN Core 2.0 XML"
-                aria-label="Download IGSN Core 2.0 metadata as XML"
+                aria-label={preview ? 'Download IGSN Core XML preview' : 'Download IGSN Core 2.0 metadata as XML'}
             >
                 <FileCode className="h-5 w-5" aria-hidden="true" />
-                {busy ? 'Preparing XML…' : 'XML'}
+                {busy ? 'Preparing XML…' : preview ? 'Core XML preview' : 'XML'}
             </Button>
             {link.profile && (
                 <span className="inline-flex flex-wrap gap-x-3 gap-y-1 text-sm">

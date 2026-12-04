@@ -113,14 +113,15 @@ test('a team preview of a draft persists only on dismissal and matches the produ
         ->and($resource->fresh()->igsnMetadata->upload_status)->toBe('uploaded')
         ->and($resource->fresh()->doi)->toBe($identifier)->and($resource->fresh()->publication_year)->toBe(2024)
         ->and($page->fresh()->is_published)->toBeFalse();
-    $this->actingAs($colleague)->get('/igsns?status=registered&sort=upload_status')->assertInertia(fn ($page) => $page
-        ->where('igsns.0.upload_status', 'registered')->where('igsns.0.registration_operation', 'register')
-        ->where('filterOptions.statuses', ['registered']));
-    $this->getJson('/igsns/count?status=registered')->assertOk()->assertJsonPath('filtered_total', 1);
+    $this->actingAs($colleague)->get('/igsns?status=simulated&sort=upload_status')->assertInertia(fn ($page) => $page
+        ->where('igsns.0.upload_status', 'simulated')->where('igsns.0.registration_operation', 'register')
+        ->where('filterOptions.statuses', ['simulated']));
+    $this->getJson('/igsns/count?status=simulated')->assertOk()->assertJsonPath('filtered_total', 1);
+    $this->getJson('/igsns/count?status=registered')->assertOk()->assertJsonPath('filtered_total', 0);
     Http::assertNothingSent();
 
     config(['datacite.test_mode' => false]);
-    $this->getJson('/igsns/count?status=registered')->assertOk()->assertJsonPath('filtered_total', 0);
+    $this->getJson('/igsns/count?status=simulated')->assertOk()->assertJsonPath('filtered_total', 0);
     $this->get('/igsns')->assertInertia(fn ($page) => $page->where('igsns.0.upload_status', 'uploaded'));
     $this->postJson("/igsns/{$resource->id}/register")->assertOk()->assertJsonPath('updated', false);
     Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request->data() == $payload);

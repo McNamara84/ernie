@@ -4,6 +4,7 @@ import { render, screen, waitFor } from '@tests/vitest/utils/render';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DownloadMetadataSection } from '@/pages/LandingPages/components/DownloadMetadataSection';
+import { IgsnCoreDownload } from '@/pages/LandingPages/components/IgsnCoreDownload';
 import type { LandingPageMetadataLink } from '@/types/landing-page';
 
 vi.mock('@inertiajs/react', () => ({ usePage: () => ({ props: {} }) }));
@@ -24,6 +25,22 @@ afterEach(() => {
 });
 
 describe('IGSN Core metadata download', () => {
+    it('shows why a public sample cannot offer Core or DataCite downloads before DOI assignment', () => {
+        render(<DownloadMetadataSection resourceId={1} supportsIgsnCore igsnCoreMissingFields={['identifier', 'publication_year']} />);
+        expect(screen.getByText('A DOI must be assigned first. Add a valid publication year.')).toBeVisible();
+        expect(screen.queryByRole('link', { name: 'JSON' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' })).not.toBeInTheDocument();
+    });
+
+    it('shows an actionable collector message when an internal preview is incomplete', async () => {
+        const fetch = vi.fn().mockResolvedValue(new Response('{"fields":["collector_type"]}', { status: 422 }));
+        vi.stubGlobal('fetch', fetch);
+        render(<IgsnCoreDownload preview link={{ url: '/synthetic-preview/core.xml', profile: null }} />);
+        await userEvent.click(screen.getByRole('button', { name: 'Download IGSN Core XML preview' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('The collector type requires review.');
+        expect(fetch).toHaveBeenCalledWith('/synthetic-preview/core.xml', expect.anything());
+    });
+
     it('is absent from ordinary resource pages and does not invent a public endpoint', () => {
         render(<DownloadMetadataSection resourceId={1} supportsIgsnCore />);
         expect(screen.queryByText('IGSN Core 2.0 XML')).not.toBeInTheDocument();

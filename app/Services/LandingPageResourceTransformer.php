@@ -32,6 +32,7 @@ use App\Models\Right;
 use App\Models\Subject;
 use App\Models\Title;
 use App\Services\Creators\ResourceCreatorNameResolverService;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\Igsn\IgsnDescriptionNormalizerService;
 use App\Services\Rights\CustomRightCatalogService;
 use App\Services\Subjects\SubjectEquivalenceService;
@@ -114,6 +115,9 @@ final class LandingPageResourceTransformer
     public function transform(Resource $resource): array
     {
         $resourceData = $resource->toArray();
+        if ($resource->isIgsn()) {
+            $resourceData['doi'] = $resource->assignedIgsnDoi();
+        }
 
         $resourceData['datacenter'] = $resource->datacenter === null ? null : [
             'id' => $resource->datacenter->id,
@@ -135,7 +139,8 @@ final class LandingPageResourceTransformer
             ])
             ->all();
 
-        $resourceData['related_identifiers'] = $resource->relatedIdentifiers
+        $relationships = app(IgsnParentExportService::class)->relationships($resource);
+        $resourceData['related_identifiers'] = $relationships['related']->values()
             ->map(static function (RelatedIdentifier $relatedId): array {
                 /** @var IdentifierType|null $identifierType */
                 $identifierType = $relatedId->identifierType;
@@ -626,25 +631,9 @@ final class LandingPageResourceTransformer
                 ]];
             }
             $igsn = $resource->doi !== null ? IgsnIdentifier::handleFromDoi($resource->doi) : null;
-            $parentDoi = $parent?->doi;
-            $parentIgsn = $parentDoi !== null ? IgsnIdentifier::handleFromDoi($parentDoi) : null;
-
-            if ($parentIgsn === null && is_string($descriptionJson['parent_igsn_handle'] ?? null)) {
-                $normalizedParent = IgsnIdentifier::normalizeInputToDoi($descriptionJson['parent_igsn_handle']);
-                $parentDoi ??= $normalizedParent;
-                $parentIgsn = $normalizedParent !== null ? IgsnIdentifier::handleFromDoi($normalizedParent) : null;
-            }
-
-            if ($parentIgsn === null) {
-                $partOf = $resource->relatedIdentifiers->first(
-                    static fn (RelatedIdentifier $identifier): bool => $identifier->relationType->slug === 'IsPartOf'
-                        && IgsnIdentifier::normalizeInputToDoi($identifier->identifier) !== null,
-                );
-                if ($partOf !== null) {
-                    $parentDoi = IgsnIdentifier::normalizeInputToDoi($partOf->identifier);
-                    $parentIgsn = $parentDoi !== null ? IgsnIdentifier::handleFromDoi($parentDoi) : null;
-                }
-            }
+            $parentReference = $relationships['parent'];
+            $parentDoi = ($parentReference['type'] ?? null) === 'DOI' ? $parentReference['identifier'] : null;
+            $parentIgsn = $parentReference['core'] ?? null;
 
             $alternateIdentifiers = $resource->relationLoaded('alternateIdentifiers')
                 ? $resource->alternateIdentifiers

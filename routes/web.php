@@ -29,6 +29,7 @@ use App\Http\Controllers\EditorController;
 use App\Http\Controllers\EditorLoadProgressController;
 use App\Http\Controllers\GuidedTourAssignmentController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\IgsnCollectorController;
 use App\Http\Controllers\IgsnController;
 use App\Http\Controllers\IgsnCoreDocumentationController;
 use App\Http\Controllers\IgsnCoreSchemaController;
@@ -731,6 +732,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->name('igsns.batch-register.items');
     Route::get('igsns/batch-register/{registrationRun}/items/{item}/preview', [BatchIgsnRegistrationController::class, 'preview'])
         ->whereNumber('item')->name('igsns.batch-register.preview');
+    Route::get('igsns/batch-register/{registrationRun}/items/{item}/preview/core.xml', [BatchIgsnRegistrationController::class, 'previewCore'])
+        ->whereNumber('item')->name('igsns.batch-register.preview-core');
     Route::post('igsns/batch-register/{registrationRun}/confirm-preview', [BatchIgsnRegistrationController::class, 'confirm'])
         ->name('igsns.batch-register.confirm-preview');
     Route::post('igsns/batch-register/{registrationRun}/cancel', [BatchIgsnRegistrationController::class, 'cancel'])
@@ -745,6 +748,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->name('igsns.export.jsonld');
     Route::post('igsns/{resource}/register', [IgsnController::class, 'registerAtDataCite'])
         ->name('igsns.register');
+    Route::patch('igsns/{resource}/collector', IgsnCollectorController::class)
+        ->name('igsns.collector.update');
     Route::delete('igsns/{resource}', [IgsnController::class, 'destroy'])
         ->name('igsns.destroy');
 

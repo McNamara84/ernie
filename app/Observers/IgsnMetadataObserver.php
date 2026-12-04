@@ -35,7 +35,7 @@ final class IgsnMetadataObserver
             $this->listingCountService->scheduleInternalInvalidationAfterCommit();
         }
 
-        if (! $metadata->wasChanged(self::PUBLIC_IMAGE_FIELDS)) {
+        if (! $metadata->wasChanged([...self::PUBLIC_IMAGE_FIELDS, 'upload_status', 'collector'])) {
             return;
         }
 

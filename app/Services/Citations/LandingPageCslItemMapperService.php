@@ -77,7 +77,7 @@ final class LandingPageCslItemMapperService
      */
     public function map(Resource $resource): array
     {
-        $doi = $this->normalizeDoi($resource->doi);
+        $doi = $resource->isIgsn() ? $resource->assignedIgsnDoi() : $this->normalizeDoi($resource->doi);
         [$type, $genre] = $this->mapType($resource->resourceType);
 
         $item = [

@@ -14,6 +14,7 @@ use App\Models\Resource;
 use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\Right;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\Rights\CustomRightCatalogService;
 use App\Services\SizeFormat\SizeFormatFormatNormalizerService;
 use App\Services\Spdx\SpdxLicenseLookup;
@@ -21,6 +22,7 @@ use App\Services\Traits\DataCiteExporterHelpers;
 use App\Support\LanguageTag;
 use DOMDocument;
 use DOMElement;
+use DOMNode;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -137,7 +139,20 @@ class DataCiteXmlExporter
         $creators = $this->dom->createElement('creators');
 
         $hasCreators = false;
+        $unresolved = $resource->igsnMetadata?->unresolvedCollectorName();
+        $legacyCreator = $resource->igsnMetadata?->collector['legacy_creator_id'] ?? null;
+        if ($unresolved !== null) {
+            $creator = $this->dom->createElement('creator');
+            $name = $this->dom->createElement('creatorName');
+            $name->appendChild($this->dom->createTextNode($unresolved));
+            $creator->appendChild($name);
+            $creators->appendChild($creator);
+            $hasCreators = true;
+        }
         foreach ($resource->creators as $creator) {
+            if ($unresolved !== null && $creator->id === $legacyCreator) {
+                continue;
+            }
             $creatorElement = null;
 
             if ($creator->creatorable_type === Person::class) {
@@ -479,7 +494,8 @@ class DataCiteXmlExporter
      */
     private function buildContributors(Resource $resource): void
     {
-        if ($resource->contributors->isEmpty()) {
+        $operator = trim((string) $resource->igsnMetadata?->operator);
+        if ($resource->contributors->isEmpty() && $operator === '') {
             return;
         }
 
@@ -543,6 +559,19 @@ class DataCiteXmlExporter
                     $hasContributors = true;
                 }
             }
+        }
+
+        if ($operator !== '' && ! collect($contributors->childNodes)->contains(
+            fn (DOMNode $contributor): bool => $contributor instanceof DOMElement && $contributor->getAttribute('contributorType') === 'Other'
+                && strcasecmp(trim((string) $contributor->getElementsByTagName('contributorName')->item(0)?->textContent), $operator) === 0,
+        )) {
+            $contributor = $this->dom->createElement('contributor');
+            $contributor->setAttribute('contributorType', 'Other');
+            $name = $this->dom->createElement('contributorName');
+            $name->appendChild($this->dom->createTextNode($operator));
+            $contributor->appendChild($name);
+            $contributors->appendChild($contributor);
+            $hasContributors = true;
         }
 
         if ($hasContributors) {
@@ -748,8 +777,9 @@ class DataCiteXmlExporter
             $dateElement = $this->dom->createElement('date', htmlspecialchars($dateValue));
             $dateElement->setAttribute('dateType', $date->dateType->slug);
 
-            if ($date->date_information !== null && $date->date_information !== '') {
-                $dateElement->setAttribute('dateInformation', htmlspecialchars($date->date_information));
+            $information = $this->dateInformation($resource, $date);
+            if ($information !== null && $information !== '') {
+                $dateElement->setAttribute('dateInformation', htmlspecialchars($information));
             }
 
             $dates->appendChild($dateElement);
@@ -852,7 +882,9 @@ class DataCiteXmlExporter
      */
     private function buildRelatedIdentifiers(Resource $resource): void
     {
-        $hasRelatedIdentifiers = $resource->relatedIdentifiers->isNotEmpty();
+        $relationships = app(IgsnParentExportService::class)->relationships($resource);
+        $parent = $relationships['parent'];
+        $hasRelatedIdentifiers = $parent !== null || $relationships['related']->isNotEmpty();
         $hasInstruments = $resource->instruments->isNotEmpty();
 
         if (! $hasRelatedIdentifiers && ! $hasInstruments) {
@@ -860,8 +892,16 @@ class DataCiteXmlExporter
         }
 
         $relatedIdentifiers = $this->dom->createElement('relatedIdentifiers');
+        if ($parent !== null) {
+            $relatedElement = $this->dom->createElement('relatedIdentifier');
+            $relatedElement->appendChild($this->dom->createTextNode($parent['identifier']));
+            $relatedElement->setAttribute('relatedIdentifierType', $parent['type']);
+            $relatedElement->setAttribute('relationType', 'IsPartOf');
+            $relatedElement->setAttribute('resourceTypeGeneral', 'PhysicalObject');
+            $relatedIdentifiers->appendChild($relatedElement);
+        }
 
-        foreach ($resource->relatedIdentifiers as $relatedIdentifier) {
+        foreach ($relationships['related'] as $relatedIdentifier) {
             $relatedElement = $this->dom->createElement(
                 'relatedIdentifier',
                 htmlspecialchars($relatedIdentifier->identifier)
@@ -1275,7 +1315,8 @@ class DataCiteXmlExporter
      */
     private function buildDescriptions(Resource $resource): void
     {
-        if ($resource->descriptions->isEmpty()) {
+        $locationDescriptions = $this->igsnLocationDescriptions($resource);
+        if ($resource->descriptions->isEmpty() && $locationDescriptions === []) {
             return;
         }
 
@@ -1305,6 +1346,16 @@ class DataCiteXmlExporter
                 }
             }
 
+            $descriptions->appendChild($descriptionElement);
+        }
+
+        foreach ($locationDescriptions as $text) {
+            if ($resource->descriptions->contains(fn ($description): bool => $description->descriptionType->slug === 'Other' && $description->value === $text)) {
+                continue;
+            }
+            $descriptionElement = $this->dom->createElement('description');
+            $descriptionElement->setAttribute('descriptionType', 'Other');
+            $descriptionElement->appendChild($this->dom->createTextNode($text));
             $descriptions->appendChild($descriptionElement);
         }
 

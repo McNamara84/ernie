@@ -1628,18 +1628,19 @@ test('exposes locality description separately from location description', functi
     ]);
 });
 
-test('omits parent landing_page when parent is unpublished', function () {
+test('omits the parent identifier from the landing page when the parent is unpublished or private', function (bool $published, bool $private): void {
     $transformer = new LandingPageResourceTransformer;
 
     $resource = new Resource;
     $resource->forceFill(['id' => 1]);
 
     $parentLandingPage = new LandingPage;
-    $parentLandingPage->forceFill(['id' => 7, 'slug' => 'parent-slug', 'is_published' => false]);
+    $parentLandingPage->forceFill(['id' => 7, 'slug' => 'parent-slug', 'is_published' => $published]);
 
     $parent = new Resource;
     $parent->forceFill(['id' => 99, 'doi' => '10.60510/igsn-parent']);
     $parent->setRelation('landingPage', $parentLandingPage);
+    $parent->setRelation('igsnMetadata', new IgsnMetadata(['is_private' => $private]));
 
     $igsn = new IgsnMetadata;
     $igsn->forceFill(['id' => 1, 'sample_type' => 'Rock']);
@@ -1660,9 +1661,8 @@ test('omits parent landing_page when parent is unpublished', function () {
 
     $data = $transformer->transform($resource);
 
-    expect($data['igsn_metadata']['parent']['doi'])->toBe('10.60510/igsn-parent');
-    expect($data['igsn_metadata']['parent']['landing_page'])->toBeNull();
-});
+    expect($data['igsn_metadata']['parent'])->toBeNull();
+})->with(['unpublished' => [false, false], 'private' => [true, true]]);
 
 test('exposes the complete persisted IGSN sample family in the frontend contract', function (): void {
     $root = Resource::factory()->create([

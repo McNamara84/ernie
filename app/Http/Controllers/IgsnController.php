@@ -767,6 +767,7 @@ class IgsnController extends Controller
 
         // Get first creator
         $firstCreator = $resource->creators->first();
+        $unresolvedCollector = $metadata?->unresolvedCollectorName();
 
         return [
             'id' => $resource->id,
@@ -782,8 +783,12 @@ class IgsnController extends Controller
             'registration_operation' => $metadata?->registrationOperation(),
             'upload_error_message' => $metadata?->upload_error_message,
             'parent_resource_id' => $metadata?->parent_resource_id,
-            'collector' => $this->formatCreator($firstCreator),
+            'collector' => $unresolvedCollector ?? $this->formatCreator($firstCreator),
+            'collector_review' => $unresolvedCollector !== null && $resource->landingPage?->is_tombstone !== true
+                && request()->user()?->can('curate-igsn-collector')
+                ? ['name' => $unresolvedCollector, 'orcid' => $metadata->collector['orcid'] ?? null] : null,
             'has_landing_page' => $resource->landingPage !== null,
+            'landing_page_status' => $resource->landingPage?->status,
             'created_at' => $resource->created_at?->toISOString(),
             'updated_at' => $resource->updated_at?->toISOString(),
         ];
@@ -897,7 +902,7 @@ class IgsnController extends Controller
 
         $status = trim((string) $request->query('status', ''));
 
-        if ($status !== '' && ! in_array($status, IgsnMetadata::getValidStatuses(), true)) {
+        if ($status !== '' && ! in_array($status, [...IgsnMetadata::getValidStatuses(), 'simulated'], true)) {
             $status = '';
         }
 
@@ -1036,7 +1041,7 @@ class IgsnController extends Controller
     private function listingStatusSql(): string
     {
         return app(DataCiteModeResolverService::class)->shouldUseTestMode(request()->user())
-            ? "CASE WHEN simulated_registered_at IS NOT NULL THEN 'registered' ELSE upload_status END"
+            ? "CASE WHEN simulated_registered_at IS NOT NULL AND upload_status <> 'registered' THEN 'simulated' ELSE upload_status END"
             : 'upload_status';
     }
 

@@ -6,9 +6,12 @@ namespace App\Services;
 
 use App\Enums\IgsnRegistrationItemStatus;
 use App\Enums\IgsnRegistrationRunStatus;
+use App\Models\IgsnRegistrationItem;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\User;
+use App\Services\DataCite\DataCiteDateFormatService;
+use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -21,11 +24,34 @@ final class IgsnRegistrationPreviewService
 
     public function fingerprint(Resource $resource): string
     {
+        $resource->loadMissing('igsnMetadataValues');
+
         return hash('sha256', json_encode([
             ResourceDoiPublicationService::approvalFingerprint($resource),
             $resource->access_level, $resource->landingPage?->is_published, $resource->landingPage?->tombstone_revision,
             $resource->igsnMetadata?->isRegistered(), $this->prefix(), now(config('app.timezone'))->year,
+            $resource->igsnMetadata?->only([
+                'collector', 'description_json', 'collection_method_description', 'platform_description',
+                'collection_date_precision', 'coordinate_system', 'sample_type', 'material',
+            ]),
+            $resource->igsnMetadataValues->sortBy('id')->map(fn ($value): array => $value->only(['type', 'value']))->values()->all(),
         ], JSON_THROW_ON_ERROR));
+    }
+
+    public function coreResource(IgsnRegistrationItem $item): Resource
+    {
+        $resource = Resource::query()->with(Resource::DATACITE_EXPORT_RELATIONS)->findOrFail($item->resource_id);
+        abort_unless($item->approval_fingerprint === $this->fingerprint($resource), 409, 'The sample metadata has changed. Start a new registration preview.');
+
+        $doi = data_get($item->preview_payload, 'data.attributes.doi');
+        $year = data_get($item->preview_payload, 'data.attributes.publicationYear');
+        abort_unless(is_string($doi) && IgsnIdentifier::completeDoi($doi) === $doi
+            && (is_string($year) || is_int($year)) && DataCiteDateFormatService::isPublicationYear((string) $year), 409, 'Start a new registration preview to prepare the DOI and publication year.');
+
+        $resource->doi = $doi;
+        $resource->publication_year = (int) $year;
+
+        return $resource;
     }
 
     /** @return array<string, mixed> */
