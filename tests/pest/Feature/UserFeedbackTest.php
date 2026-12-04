@@ -7,11 +7,41 @@ use App\Enums\UserRole;
 use App\Http\Controllers\UserFeedbackController;
 use App\Http\Requests\StoreUserFeedbackRequest;
 use App\Jobs\DispatchUserFeedbackEmails;
+use App\Jobs\SendUserFeedbackEmail;
+use App\Mail\UserFeedbackMail;
+use App\Models\Resource;
 use App\Models\User;
+use App\Services\UserFeedbackScreenshotService;
+use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\Transport\TransportInterface;
+use Symfony\Component\Mime\Email;
 
-covers(UserFeedbackController::class, StoreUserFeedbackRequest::class);
+covers(
+    UserFeedbackController::class,
+    StoreUserFeedbackRequest::class,
+    UserFeedbackScreenshotService::class,
+    DispatchUserFeedbackEmails::class,
+    SendUserFeedbackEmail::class,
+    UserFeedbackMail::class,
+);
+
+const FEEDBACK_MULTIPART_HEADERS = ['Content-Type' => 'multipart/form-data; boundary=feedback-test', 'Accept' => 'application/json'];
+
+function paddedFeedbackScreenshot(int $bytes): UploadedFile
+{
+    $png = UploadedFile::fake()->image('screen.png')->getContent();
+
+    return UploadedFile::fake()->createWithContent('screen.png', str_pad($png, $bytes, "\0"));
+}
 
 /**
  * @return array<string, mixed>
@@ -159,13 +189,17 @@ it('returns a service error when no active administrator exists', function (): v
 
 it('returns a safe service error when queue dispatch fails', function (): void {
     Log::spy();
+    $disk = Storage::fake('local');
     $submitter = User::factory()->create(['role' => UserRole::CURATOR]);
     User::factory()->admin()->create();
 
     Bus::shouldReceive('dispatch')->once()->andThrow(new RuntimeException('Queue secret detail'));
 
     $this->actingAs($submitter)
-        ->postJson('/feedback', validUserFeedbackPayload())
+        ->post('/feedback', [
+            'feedback' => json_encode(validUserFeedbackPayload(), JSON_THROW_ON_ERROR),
+            'screenshots' => [UploadedFile::fake()->image('screen.png')],
+        ], FEEDBACK_MULTIPART_HEADERS)
         ->assertServiceUnavailable()
         ->assertJsonPath('message', 'Feedback could not be submitted. Please try again.');
 
@@ -175,6 +209,27 @@ it('returns a safe service error when queue dispatch fails', function (): void {
             && ! array_key_exists('feedback', $context)
             && ! array_key_exists('diagnostics', $context);
     });
+    expect($disk->allFiles('feedback'))->toBeEmpty();
+});
+
+it('cleans up a partially stored upload before reporting an error', function (): void {
+    Bus::fake();
+    $disk = Storage::fake('local');
+    $writeFails = Mockery::mock(FilesystemAdapter::class);
+    $writeFails->shouldReceive('put')->once()->withArgs(fn (string $path): bool => str_ends_with($path, '/screenshot-1.png'))
+        ->andReturnUsing(fn (string $path, string $contents, string $visibility): bool => $disk->put($path, $contents, $visibility));
+    $writeFails->shouldReceive('put')->once()->withArgs(fn (string $path): bool => str_ends_with($path, '/screenshot-2.png'))->andReturnFalse();
+    $writeFails->shouldReceive('deleteDirectory')->once()->andReturnUsing(fn (string $path): bool => $disk->deleteDirectory($path));
+    Storage::shouldReceive('disk')->with('local')->andReturn($writeFails);
+    User::factory()->admin()->create();
+
+    $this->actingAs(User::factory()->create())->post('/feedback', [
+        'feedback' => json_encode(validUserFeedbackPayload(), JSON_THROW_ON_ERROR),
+        'screenshots' => [UploadedFile::fake()->image('first.png'), UploadedFile::fake()->image('second.png')],
+    ], FEEDBACK_MULTIPART_HEADERS)->assertServiceUnavailable();
+
+    Bus::assertNotDispatched(DispatchUserFeedbackEmails::class);
+    expect($disk->allFiles('feedback'))->toBeEmpty();
 });
 
 it('validates the closed feedback payload and diagnostic event variants', function (array $payload, array $errors): void {
@@ -193,12 +248,24 @@ it('validates the closed feedback payload and diagnostic event variants', functi
     'short message' => [validUserFeedbackPayload(['message' => 'Too short']), ['message']],
     'absolute page URL' => [validUserFeedbackPayload(['page' => ['path' => 'https://example.test/resources']]), ['page.path']],
     'page query' => [validUserFeedbackPayload(['page' => ['path' => '/resources?search=secret']]), ['page.path']],
+    'resource URL' => [validUserFeedbackPayload(['page' => ['resource_url' => 'https://other.example.test']]), ['page']],
+    'resource ID zero' => [validUserFeedbackPayload(['page' => ['resource_id' => 0]]), ['page.resource_id']],
+    'resource ID negative' => [validUserFeedbackPayload(['page' => ['resource_id' => -5]]), ['page.resource_id']],
+    'resource ID boolean' => [validUserFeedbackPayload(['page' => ['resource_id' => true]]), ['page.resource_id']],
+    'resource ID fractional' => [validUserFeedbackPayload(['page' => ['resource_id' => 1.5]]), ['page.resource_id']],
+    'resource ID numeric string' => [validUserFeedbackPayload(['page' => ['resource_id' => '123']]), ['page.resource_id']],
+    'screenshots in JSON' => [validUserFeedbackPayload(['screenshots' => ['data:image/png;base64,abc']]), ['screenshots']],
     'invalid appearance' => [validUserFeedbackPayload(['environment' => ['appearance' => 'sepia']]), ['environment.appearance']],
     'too many events' => [validUserFeedbackPayload(['diagnostics' => array_fill(0, 11, [
         'type' => 'navigation',
         'occurred_at' => '2026-09-02T12:30:00.000Z',
         'path' => '/resources',
     ])]), ['diagnostics']],
+    'malformed events' => [validUserFeedbackPayload(['diagnostics' => [['type' => 1], false]]), ['diagnostics.0.type', 'diagnostics.1']],
+    'unknown event type' => [validUserFeedbackPayload(['diagnostics' => [[
+        'type' => 'unknown',
+        'occurred_at' => '2026-09-02T12:30:00.000Z',
+    ]]]), ['diagnostics.0.type']],
     'navigation missing path' => [validUserFeedbackPayload(['diagnostics' => [[
         'type' => 'navigation',
         'occurred_at' => '2026-09-02T12:30:00.000Z',
@@ -216,6 +283,138 @@ it('validates the closed feedback payload and diagnostic event variants', functi
     'unknown nested environment key' => [validUserFeedbackPayload(['environment' => ['secret' => 'value']]), ['environment']],
     'forged submitter identity' => [validUserFeedbackPayload(['submitted_by_email' => 'forged@example.test']), ['submitted_by_email']],
 ]);
+
+it('omits a missing or inaccessible resource ID while accepting the rest of the report', function (bool $resourceExists): void {
+    Bus::fake();
+    User::factory()->admin()->create();
+    $submitter = User::factory()->create(['role' => UserRole::CURATOR]);
+    $resourceId = $resourceExists ? Resource::factory()->create()->id : PHP_INT_MAX;
+    Gate::before(fn (User $user, string $ability): ?bool => $user->is($submitter) && $ability === 'view' ? false : null);
+
+    $this->actingAs($submitter)
+        ->postJson('/feedback', validUserFeedbackPayload(['page' => ['resource_id' => $resourceId]]))
+        ->assertAccepted();
+
+    Bus::assertDispatched(DispatchUserFeedbackEmails::class, fn (DispatchUserFeedbackEmails $job): bool => $job->page === [
+        'path' => '/resources',
+        'title' => 'Resources — ERNIE',
+    ]);
+})->with(['missing' => false, 'inaccessible' => true]);
+
+it('queues three screenshots at the exact byte limit with a saved resource and no diagnostics', function (): void {
+    Bus::fake();
+    $disk = Storage::fake('local');
+    User::factory()->admin()->create();
+    $resource = Resource::factory()->create();
+    $jpeg = base64_decode('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z', true);
+    $images = [
+        paddedFeedbackScreenshot(2_000_000),
+        paddedFeedbackScreenshot(2_000_000),
+        UploadedFile::fake()->createWithContent('private-filename.jpeg', str_pad($jpeg, 1_000_000, "\0")),
+    ];
+
+    $response = $this->actingAs(User::factory()->create())->post('/feedback', [
+        'feedback' => json_encode(validUserFeedbackPayload(['page' => ['resource_id' => $resource->id], 'diagnostics' => []]), JSON_THROW_ON_ERROR),
+        'screenshots' => $images,
+    ], FEEDBACK_MULTIPART_HEADERS)->assertAccepted();
+
+    $names = ['screenshot-1.png', 'screenshot-2.png', 'screenshot-3.jpg'];
+    $feedbackId = $response->json('feedback_id');
+    Bus::assertDispatched(DispatchUserFeedbackEmails::class, fn (DispatchUserFeedbackEmails $job): bool => $job->page['resource_id'] === $resource->id
+        && $job->diagnostics === [] && $job->screenshots === $names);
+
+    foreach ($names as $index => $name) {
+        $path = "feedback/{$feedbackId}/{$name}";
+        expect($disk->get($path))->not->toBe($images[$index]->getContent())
+            ->and($disk->getVisibility($path))->toBe('private')
+            ->and(app(UserFeedbackScreenshotService::class)->read($feedbackId, $name))->toBe($images[$index]->getContent());
+    }
+});
+
+it('rejects invalid multipart requests before creating files or jobs', function (Closure $mutate, string $error): void {
+    Bus::fake();
+    $disk = Storage::fake('local');
+    User::factory()->admin()->create();
+    $data = [
+        'feedback' => json_encode(validUserFeedbackPayload(['diagnostics' => []]), JSON_THROW_ON_ERROR),
+        'screenshots' => [UploadedFile::fake()->image('screen.png')],
+    ];
+
+    $this->actingAs(User::factory()->create())
+        ->post('/feedback', $mutate($data), FEEDBACK_MULTIPART_HEADERS)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($error);
+
+    Bus::assertNotDispatched(DispatchUserFeedbackEmails::class);
+    expect($disk->allFiles('feedback'))->toBeEmpty();
+})->with([
+    'malformed metadata' => [fn (array $data) => [...$data, 'feedback' => '{'], 'feedback'],
+    'metadata is a list' => [fn (array $data) => [...$data, 'feedback' => '[1]'], 'feedback'],
+    'outer fields are checked' => [fn (array $data) => [...$data, 'message' => 'Unexpected metadata'], 'message'],
+    'nested screenshot references are rejected' => [fn (array $data) => [
+        ...$data, 'feedback' => json_encode(validUserFeedbackPayload(['screenshots' => ['local.png']]), JSON_THROW_ON_ERROR),
+    ], 'screenshots'],
+    'more than three images' => [fn (array $data) => [...$data, 'screenshots' => array_fill(0, 4, $data['screenshots'][0])], 'screenshots'],
+    'associative file keys' => [fn (array $data) => [...$data, 'screenshots' => ['first' => $data['screenshots'][0]]], 'screenshots'],
+    'over the combined limit by one byte' => [fn (array $data) => [
+        ...$data, 'screenshots' => [paddedFeedbackScreenshot(2_500_001), paddedFeedbackScreenshot(2_500_000)],
+    ], 'screenshots'],
+    'a filename that pretends to be a PNG' => [fn (array $data) => [
+        ...$data, 'screenshots' => [UploadedFile::fake()->createWithContent('fake.png', 'this is plain text')],
+    ], 'screenshots.0'],
+    'a GIF' => [fn (array $data) => [...$data, 'screenshots' => [UploadedFile::fake()->image('file.gif')]], 'screenshots.0'],
+]);
+
+it('keeps attachments for a failed delivery retry and removes them after the whole batch succeeds', function (): void {
+    config(['queue.default' => 'database', 'mail.default' => 'array']);
+    $disk = Storage::fake('local');
+    $admins = User::factory()->admin()->count(2)->create();
+    $resource = Resource::factory()->create();
+    $screenshot = UploadedFile::fake()->image('editor.png');
+    $bytes = $screenshot->getContent();
+    $response = $this->actingAs(User::factory()->create())->post('/feedback', [
+        'feedback' => json_encode(validUserFeedbackPayload(['page' => ['resource_id' => $resource->id]]), JSON_THROW_ON_ERROR),
+        'screenshots' => [$screenshot],
+    ], FEEDBACK_MULTIPART_HEADERS)->assertAccepted();
+    $path = "feedback/{$response->json('feedback_id')}/screenshot-1.png";
+
+    $queue = Queue::connection('database');
+    $fanOut = $queue->pop();
+    expect($fanOut)->not->toBeNull();
+    $fanOut->fire();
+
+    $unavailable = Mockery::mock(TransportInterface::class);
+    $unavailable->shouldReceive('send')->once()->andThrow(new TransportException('Test transport unavailable.'));
+    Mail::mailer('array')->setSymfonyTransport($unavailable);
+    $delivery = $queue->pop();
+    expect($delivery)->not->toBeNull();
+    expect(fn () => $delivery->fire())->toThrow(TransportException::class);
+    $delivery->release();
+    $disk->assertExists($path);
+
+    $outbox = new ArrayTransport;
+    Mail::mailer('array')->setSymfonyTransport($outbox);
+    $queue->pop()->fire();
+    $disk->assertExists($path);
+    $queue->pop()->fire();
+    $disk->assertMissing($path);
+
+    $url = route('editor', ['resourceId' => $resource->id]);
+    $recipients = [];
+    foreach ($outbox->messages() as $sent) {
+        $email = $sent->getOriginalMessage();
+        expect($email)->toBeInstanceOf(Email::class);
+        $recipients[] = $email->getTo()[0]->getAddress();
+        expect($email->getHtmlBody())->toContain('Resource database ID', (string) $resource->id, $url)
+            ->and($email->getTextBody())->toContain("Resource database ID: {$resource->id}", $url)
+            ->and($email->getAttachments())->toHaveCount(1);
+        $attachment = $email->getAttachments()[0];
+        expect($attachment->getFilename())->toBe('screenshot-1.png')
+            ->and($attachment->getMediaType().'/'.$attachment->getMediaSubtype())->toBe('image/png')
+            ->and($attachment->getBody())->toBe($bytes);
+    }
+    expect($recipients)->toEqualCanonicalizing($admins->pluck('email')->all());
+});
 
 it('trims feedback and accepts an empty diagnostic history', function (): void {
     Bus::fake();

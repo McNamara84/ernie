@@ -17,6 +17,7 @@ const { mockRouterDelete, mockRouterVisit, mockRouterReload } = vi.hoisted(() =>
     mockRouterReload: vi.fn(),
 }));
 vi.mock('@inertiajs/react', () => ({
+    usePage: () => ({ props: { auth: { user: null } } }),
     Head: ({ title }: { title: string }) => <title>{title}</title>,
     router: { delete: mockRouterDelete, visit: mockRouterVisit, reload: mockRouterReload },
 }));

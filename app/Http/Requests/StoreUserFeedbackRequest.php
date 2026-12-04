@@ -7,6 +7,7 @@ namespace App\Http\Requests;
 use App\Enums\FeedbackCategory;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -14,17 +15,31 @@ final class StoreUserFeedbackRequest extends FormRequest
 {
     public const MAX_DIAGNOSTIC_EVENTS = 10;
 
+    private const MAX_SCREENSHOTS = 3;
+
+    private const MAX_SCREENSHOT_BYTES = 5_000_000;
+
+    /** @var array<string, string> */
+    private array $multipartErrors = [];
+
     public function authorize(): bool
     {
         return $this->user()?->is_active === true;
     }
 
-    protected function prepareForValidation(): void
+    /** @return array<string, mixed> */
+    public function validationData(): array
     {
-        $message = $this->input('message');
-        $page = $this->input('page');
+        $data = $this->all();
+        if ($this->isMultipart()) {
+            $data = $this->unpackMultipart($data);
+        }
 
-        $this->merge([
+        $message = $data['message'] ?? null;
+        $page = $data['page'] ?? null;
+
+        return [
+            ...$data,
             'message' => is_string($message) ? trim($message) : $message,
             'page' => is_array($page)
                 ? [
@@ -33,7 +48,40 @@ final class StoreUserFeedbackRequest extends FormRequest
                     'title' => is_string($page['title'] ?? null) ? trim($page['title']) : ($page['title'] ?? null),
                 ]
                 : $page,
-        ]);
+        ];
+    }
+
+    private function isMultipart(): bool
+    {
+        return str_starts_with(strtolower((string) $this->header('Content-Type')), 'multipart/form-data');
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function unpackMultipart(array $data): array
+    {
+        foreach (array_diff(array_keys($data), ['feedback', 'screenshots']) as $field) {
+            $this->multipartErrors[$field] = "The {$field} field is not allowed in a multipart request.";
+        }
+
+        $json = $this->request->all()['feedback'] ?? null;
+        $feedback = is_string($json) ? json_decode($json, true, depth: 16) : null;
+        if (! is_array($feedback) || array_is_list($feedback)) {
+            $this->multipartErrors['feedback'] = 'The feedback field must contain a JSON object.';
+            $feedback = [];
+        }
+
+        if (array_key_exists('screenshots', $feedback)) {
+            $this->multipartErrors['screenshots'] = 'Screenshots must be included as uploaded files.';
+        }
+
+        if (array_key_exists('screenshots', $data)) {
+            $feedback['screenshots'] = $data['screenshots'];
+        }
+
+        return $feedback;
     }
 
     /**
@@ -58,9 +106,10 @@ final class StoreUserFeedbackRequest extends FormRequest
         return [
             'category' => ['required', Rule::enum(FeedbackCategory::class)],
             'message' => ['required', 'string', 'min:10', 'max:5000'],
-            'page' => ['required', 'array:path,title'],
+            'page' => ['required', 'array:path,title,resource_id'],
             'page.path' => ['required', 'string', 'max:2048', $relativePath],
             'page.title' => ['required', 'string', 'max:255'],
+            'page.resource_id' => ['sometimes', 'required', 'integer:strict', 'min:1'],
             'environment' => ['required', 'array:appearance,resolved_theme,viewport_width,viewport_height,device_pixel_ratio,locale,timezone'],
             'environment.appearance' => ['required', Rule::in(['light', 'dark', 'system'])],
             'environment.resolved_theme' => ['required', Rule::in(['light', 'dark'])],
@@ -77,6 +126,8 @@ final class StoreUserFeedbackRequest extends FormRequest
             'diagnostics.*.method' => ['sometimes', 'required', Rule::in(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'])],
             'diagnostics.*.status' => ['sometimes', 'nullable', 'integer', 'between:100,599'],
             'diagnostics.*.message' => ['sometimes', 'required', 'string', 'max:500'],
+            'screenshots' => $this->isMultipart() ? ['sometimes', 'array', 'list', 'max:'.self::MAX_SCREENSHOTS] : ['missing'],
+            'screenshots.*' => ['bail', 'required', 'file', 'mimetypes:image/png,image/jpeg', 'dimensions:min_width=1,min_height=1'],
         ];
     }
 
@@ -86,12 +137,18 @@ final class StoreUserFeedbackRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
-            $allowedTopLevelKeys = ['category', 'message', 'page', 'environment', 'diagnostics'];
-            foreach (array_diff(array_keys($this->all()), $allowedTopLevelKeys) as $key) {
+            $data = $validator->getData();
+            $allowedTopLevelKeys = ['category', 'message', 'page', 'environment', 'diagnostics', 'screenshots'];
+            foreach (array_diff(array_keys($data), $allowedTopLevelKeys) as $key) {
                 $validator->errors()->add($key, "The {$key} field is not allowed.");
             }
 
-            $events = $this->input('diagnostics');
+            foreach ($this->multipartErrors as $field => $message) {
+                $validator->errors()->add($field, $message);
+            }
+            $this->validateScreenshotSize($validator, $data['screenshots'] ?? null);
+
+            $events = $data['diagnostics'] ?? null;
             if (! is_array($events)) {
                 return;
             }
@@ -127,13 +184,27 @@ final class StoreUserFeedbackRequest extends FormRequest
         }];
     }
 
+    private function validateScreenshotSize(Validator $validator, mixed $screenshots): void
+    {
+        if (! is_array($screenshots) || $validator->errors()->has('screenshots') || $validator->errors()->get('screenshots.*') !== []) {
+            return;
+        }
+
+        /** @var list<UploadedFile> $screenshots */
+        $totalBytes = array_sum(array_map(static fn (UploadedFile $screenshot): int => (int) $screenshot->getSize(), $screenshots));
+        if ($totalBytes > self::MAX_SCREENSHOT_BYTES) {
+            $validator->errors()->add('screenshots', 'Screenshots must not exceed 5 MB in total.');
+        }
+    }
+
     /**
      * @return array{
      *     category: FeedbackCategory,
      *     message: string,
-     *     page: array{path: string, title: string},
+     *     page: array{path: string, title: string, resource_id?: int},
      *     environment: array{appearance: string, resolved_theme: string, viewport_width: int, viewport_height: int, device_pixel_ratio: float|int, locale: string, timezone: string},
-     *     diagnostics: list<array<string, int|string|null>>
+     *     diagnostics: list<array<string, int|string|null>>,
+     *     screenshots: list<UploadedFile>
      * }
      */
     public function feedbackData(): array
@@ -146,6 +217,8 @@ final class StoreUserFeedbackRequest extends FormRequest
         $environment = $validated['environment'];
         /** @var list<array<string, int|string|null>> $diagnostics */
         $diagnostics = $validated['diagnostics'];
+        /** @var list<UploadedFile> $screenshots */
+        $screenshots = $validated['screenshots'] ?? [];
 
         return [
             'category' => FeedbackCategory::from((string) $validated['category']),
@@ -153,6 +226,7 @@ final class StoreUserFeedbackRequest extends FormRequest
             'page' => [
                 'path' => (string) $page['path'],
                 'title' => (string) $page['title'],
+                ...(isset($page['resource_id']) ? ['resource_id' => (int) $page['resource_id']] : []),
             ],
             'environment' => [
                 'appearance' => (string) $environment['appearance'],
@@ -164,6 +238,7 @@ final class StoreUserFeedbackRequest extends FormRequest
                 'timezone' => (string) $environment['timezone'],
             ],
             'diagnostics' => $diagnostics,
+            'screenshots' => $screenshots,
         ];
     }
 }
