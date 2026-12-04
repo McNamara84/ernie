@@ -59,10 +59,33 @@ describe('usePortalFilters', () => {
     });
 
     it('preserves the current URL filters when an Inertia navigation has not yet committed new props', () => {
-        const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 1 }));
-        window.history.replaceState({}, '', '/doi-search?q=core&topic=scientific-drilling&datacenter%5B%5D=GFZ&page=2');
+        const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 1, perPage: 50 }));
+        window.history.replaceState({}, '', '/doi-search?q=core&topic=scientific-drilling&datacenter%5B%5D=GFZ&page=2&per_page=100');
         act(() => result.current.clearTopic());
-        expect(routerMock.get.mock.calls[0][0]).toBe('/doi-search?q=core&datacenter%5B%5D=GFZ');
+        expect(routerMock.get.mock.calls[0][0]).toBe('/doi-search?q=core&datacenter%5B%5D=GFZ&per_page=100');
+    });
+
+    it('keeps the active page size when searching, toggling the map filter and clearing filters', () => {
+        const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 3, basePath: '/igsn-search', perPage: 50 }));
+        expect(result.current.hasActiveFilters).toBe(false);
+
+        act(() => result.current.setSearch('core'));
+        expect(routerMock.get).toHaveBeenLastCalledWith('/igsn-search?q=core&per_page=50', {}, expect.any(Object));
+
+        act(() => result.current.setMapFilterEnabled(false));
+        expect(routerMock.get).toHaveBeenLastCalledWith('/igsn-search?map_filter=0&page=3&per_page=50', {}, expect.any(Object));
+
+        act(() => result.current.clearFilters());
+        expect(routerMock.get).toHaveBeenLastCalledWith('/igsn-search', { per_page: 50 }, expect.any(Object));
+    });
+
+    it('carries the effective cookie size into the URL when removing a topic', () => {
+        const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 2, perPage: 50 }));
+        window.history.replaceState({}, '', '/doi-search?q=core&topic=scientific-drilling&page=2');
+
+        act(() => result.current.clearTopic());
+
+        expect(routerMock.get).toHaveBeenLastCalledWith('/doi-search?q=core&per_page=50', {}, expect.any(Object));
     });
 
     describe('initial state', () => {

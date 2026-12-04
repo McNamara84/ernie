@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\PortalScope;
 use App\Models\Datacenter;
 use App\Models\DescriptionType;
 use App\Models\GeoLocation;
@@ -13,7 +14,10 @@ use App\Models\ResourceType;
 use App\Models\Subject;
 use App\Models\Title;
 use App\Models\TitleType;
+use App\Services\BotProtection\PortalPageCacheService;
+use App\Services\PortalFilterService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -418,6 +422,90 @@ describe('Portal Pagination', function () {
             ->assertInertia(fn (Assert $page) => $page
                 ->where('pagination.current_page', 2)
             );
+    });
+
+    it('serves every supported page size with matching page counts and result ranges', function (string $portal) {
+        $type = $portal === 'doi' ? $this->datasetType : $this->physicalObjectType;
+        foreach (range(1, 121) as $index) {
+            createPublishedResource($type, "Pagination resource {$index}");
+        }
+
+        $countRoute = "portal.{$portal}.count";
+        $fingerprint = $this->getJson(route($countRoute))->assertOk()->json('filter_fingerprint');
+
+        foreach ([20 => 7, 50 => 3, 100 => 2] as $size => $lastPage) {
+            $this->get(route("portal.{$portal}", ['per_page' => $size]))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->has('resources', $size)
+                    ->where('pagination.per_page', $size)
+                    ->where('pagination.current_page', 1)
+                    ->where('pagination.from', 1)
+                    ->where('pagination.to', $size)
+                    ->where('pagination.has_more', true)
+                    ->where('pagination.filter_fingerprint', $fingerprint));
+
+            $this->getJson(route($countRoute, ['per_page' => $size]))
+                ->assertOk()
+                ->assertJsonPath('total', 121)
+                ->assertJsonPath('last_page', $lastPage)
+                ->assertJsonPath('filter_fingerprint', $fingerprint);
+
+            $offset = ($lastPage - 1) * $size;
+            $this->get(route("portal.{$portal}", ['per_page' => $size, 'page' => $lastPage]))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->has('resources', 121 - $offset)
+                    ->where('pagination.per_page', $size)
+                    ->where('pagination.current_page', $lastPage)
+                    ->where('pagination.from', $offset + 1)
+                    ->where('pagination.to', 121)
+                    ->where('pagination.has_more', false));
+        }
+
+        $this->withCredentials()->withUnencryptedCookie(PortalFilterService::PAGE_SIZE_COOKIE, '100')
+            ->getJson(route($countRoute))->assertOk()->assertJsonPath('last_page', 2);
+    })->with(['doi', 'igsn']);
+
+    it('resolves a valid link before the browser preference and safely falls back to the default', function () {
+        $url = route('portal.doi');
+        $this->withUnencryptedCookie(PortalFilterService::PAGE_SIZE_COOKIE, '50');
+
+        foreach ([
+            '' => 50,
+            '?per_page=20' => 20,
+            '?per_page=100' => 100,
+            '?per_page[]=100' => 50,
+            '?per_page=0' => 50,
+            '?per_page=500' => 50,
+            '?per_page=50.0' => 50,
+            '?per_page=050' => 50,
+        ] as $query => $expected) {
+            $this->get($url.$query)->assertOk()->assertInertia(fn (Assert $page) => $page->where('pagination.per_page', $expected));
+        }
+
+        $this->withUnencryptedCookie(PortalFilterService::PAGE_SIZE_COOKIE, '49')->get($url)
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->where('pagination.per_page', 20));
+    });
+
+    it('varies cached portal pages by effective page size and keeps responses private', function () {
+        config(['bot_protection.enabled' => true]);
+        $url = route('portal.igsn');
+        $cache = app(PortalPageCacheService::class);
+        $cookieRequest = Request::create($url, 'GET', cookies: [PortalFilterService::PAGE_SIZE_COOKIE => '50']);
+
+        expect($cache->keyForRequest($cookieRequest, PortalScope::IGSN))
+            ->toBe($cache->keyForRequest(Request::create($url.'?per_page=50'), PortalScope::IGSN))
+            ->not->toBe($cache->keyForRequest(Request::create($url), PortalScope::IGSN));
+
+        foreach (['50' => 50, '100' => 100, 'invalid' => 20] as $cookie => $size) {
+            $response = $this->withUnencryptedCookie(PortalFilterService::PAGE_SIZE_COOKIE, (string) $cookie)->get($url)
+                ->assertOk()->assertInertia(fn (Assert $page) => $page->where('pagination.per_page', $size));
+            expect($response->headers->hasCacheControlDirective('private'))->toBeTrue();
+        }
+
+        $response = $this->withCredentials()->getJson(route('portal.igsn.count'))->assertOk();
+        expect($response->headers->hasCacheControlDirective('private'))->toBeTrue();
     });
 });
 

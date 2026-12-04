@@ -227,12 +227,14 @@ vi.mock('@/components/portal/PortalResultList', () => ({
         resources,
         pagination,
         onPageChange,
+        onPageSizeChange,
         isLoading,
         onRetryCount,
     }: {
         resources: unknown[];
         pagination: PortalPagination;
         onPageChange: (page: number) => void;
+        onPageSizeChange: (perPage: number) => void;
         isLoading?: boolean;
         onRetryCount?: () => void;
     }) => (
@@ -251,6 +253,7 @@ vi.mock('@/components/portal/PortalResultList', () => ({
             <button data-testid="next-page" onClick={() => onPageChange(pagination.current_page + 1)}>
                 Next
             </button>
+            <button onClick={() => onPageSizeChange(100)}>Show 100 results per page</button>
         </div>
     ),
 }));
@@ -318,10 +321,10 @@ const defaultProps: PortalPageProps = {
     pagination: {
         current_page: 1,
         last_page: 3,
-        per_page: 25,
+        per_page: 20,
         total: 50,
         from: 1,
-        to: 25,
+        to: 20,
         has_more: true,
         count_status: 'ready',
         filter_fingerprint: 'default-fingerprint',
@@ -364,14 +367,14 @@ const countResponse = { data: { filter_fingerprint: 'current-filter', total: 45,
 
 function resultPage(pagination: PortalPagination) {
     const props = { ...defaultProps, pagination };
-    usePageMock.mockReturnValue({ props });
+    usePageMock.mockReturnValue({ url: '/doi-search', props });
     return <Portal {...props} />;
 }
 
 describe('Portal', () => {
     beforeEach(() => {
         axiosGetMock.mockReset();
-        usePageMock.mockReturnValue({ props: defaultProps });
+        usePageMock.mockReturnValue({ url: '/doi-search', props: defaultProps });
         headTitleMock.mockReset();
         localStorage.clear();
         window.history.replaceState(null, '', '/doi-search');
@@ -566,7 +569,7 @@ describe('Portal', () => {
 
     it.each([
         { change: 'filters', pagination: { ...pendingPagination, filter_fingerprint: 'new-filter' }, portal: defaultProps.portal },
-        { change: 'page size', pagination: { ...pendingPagination, per_page: 10 }, portal: defaultProps.portal },
+        { change: 'page size', pagination: { ...pendingPagination, per_page: 50 }, portal: defaultProps.portal },
         {
             change: 'portal',
             pagination: pendingPagination,
@@ -581,7 +584,10 @@ describe('Portal', () => {
 
         rerender(<Portal {...defaultProps} portal={portal} pagination={pagination} />);
         expect(signal.aborted).toBe(true);
-        expect(axiosGetMock).toHaveBeenLastCalledWith(`${portal.basePath}/count`, expect.objectContaining({ signal: expect.anything() }));
+        expect(axiosGetMock).toHaveBeenLastCalledWith(
+            `${portal.basePath}/count?per_page=${pagination.per_page}`,
+            expect.objectContaining({ signal: expect.anything() }),
+        );
         newRequest.resolve({ data: { ...countResponse.data, filter_fingerprint: pagination.filter_fingerprint, total: 7, last_page: 1 } });
         await screen.findByText('7 results');
 
@@ -656,6 +662,7 @@ describe('Portal', () => {
         expect(countUrl.searchParams.get('q')).toBe(' climate ');
         expect(countUrl.searchParams.get('north')).toBe('53.123456789');
         expect(countUrl.searchParams.has('page')).toBe(false);
+        expect(countUrl.searchParams.get('per_page')).toBe('20');
     });
 
     it('retries a failed count on a directly opened second page', async () => {
@@ -671,7 +678,10 @@ describe('Portal', () => {
         expect(screen.getByTestId('current-page')).toHaveTextContent('2');
         expect(screen.getByTestId('page-range')).toHaveTextContent('21-40');
         expect(screen.getByTestId('last-page')).toHaveTextContent('3');
-        expect(axiosGetMock.mock.calls.map(([url]) => url)).toEqual(['/doi-search/count?q=climate', '/doi-search/count?q=climate']);
+        expect(axiosGetMock.mock.calls.map(([url]) => url)).toEqual([
+            '/doi-search/count?q=climate&per_page=20',
+            '/doi-search/count?q=climate&per_page=20',
+        ]);
     });
 
     it('shows refresh feedback when portal navigation is pending', () => {
@@ -701,7 +711,7 @@ describe('Portal', () => {
         const nextButtons = screen.getAllByTestId('next-page');
         await user.click(nextButtons[0]);
 
-        expect(routerMock.get).toHaveBeenCalledWith('/doi-search', { page: 2 }, expect.any(Object));
+        expect(routerMock.get).toHaveBeenCalledWith('/doi-search', { page: 2, per_page: 20 }, expect.any(Object));
     });
 
     it('navigates with query param preserved on page change', async () => {
@@ -715,7 +725,7 @@ describe('Portal', () => {
         const nextButtons = screen.getAllByTestId('next-page');
         await user.click(nextButtons[0]);
 
-        expect(routerMock.get).toHaveBeenCalledWith('/doi-search?q=climate', { page: 2 }, expect.any(Object));
+        expect(routerMock.get).toHaveBeenCalledWith('/doi-search?q=climate', { page: 2, per_page: 20 }, expect.any(Object));
     });
 
     it('navigates with type param preserved on page change', async () => {
@@ -729,7 +739,67 @@ describe('Portal', () => {
         const nextButtons = screen.getAllByTestId('next-page');
         await user.click(nextButtons[0]);
 
-        expect(routerMock.get).toHaveBeenCalledWith(expect.stringContaining('type%5B%5D=dataset'), { page: 2 }, expect.any(Object));
+        expect(routerMock.get).toHaveBeenCalledWith(expect.stringContaining('type%5B%5D=dataset'), { page: 2, per_page: 20 }, expect.any(Object));
+    });
+
+    it('visits the first page with the current filters and saves the scoped cookie after success', async () => {
+        const cookie = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {});
+        try {
+            render(
+                <Portal
+                    {...defaultProps}
+                    portal={{ kind: 'igsn', title: 'IGSN Portal', basePath: '/igsn-search', showResourceTypeFilter: false }}
+                    filters={{
+                        ...defaultProps.filters,
+                        query: 'core',
+                        sampleTypes: ['Core'],
+                        bounds: { north: 54, south: 50, east: 15, west: 11 },
+                        temporal: { dateType: 'Created', yearFrom: 2010, yearTo: 2020 },
+                    }}
+                    pagination={{ ...defaultProps.pagination, current_page: 3, from: 41, to: 50 }}
+                />,
+            );
+            await userEvent.setup().click(screen.getByRole('button', { name: 'Show 100 results per page' }));
+
+            const [href, data, options] = routerMock.get.mock.lastCall!;
+            const url = new URL(String(href), 'https://ernie.test');
+            expect(url.pathname).toBe('/igsn-search');
+            expect(Object.fromEntries(url.searchParams)).toEqual({
+                q: 'core',
+                'sample_types[]': 'Core',
+                north: '54.000000',
+                south: '50.000000',
+                east: '15.000000',
+                west: '11.000000',
+                date_type: 'Created',
+                year_from: '2010',
+                year_to: '2020',
+            });
+            expect(data).toEqual({ per_page: 100 });
+            expect(options).toEqual({ preserveState: true, preserveScroll: false, onSuccess: expect.any(Function) });
+            expect(cookie).not.toHaveBeenCalled();
+
+            options.onSuccess();
+            expect(cookie).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('portal_page_size=100; Path=/igsn-search; Max-Age=31536000; SameSite=Lax'));
+        } finally {
+            cookie.mockRestore();
+        }
+    });
+
+    it('keeps the explicit URL size usable when a browser rejects writing the preference', async () => {
+        const cookie = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {
+            throw new DOMException('Cookie storage is unavailable', 'SecurityError');
+        });
+        try {
+            render(<Portal {...defaultProps} />);
+            await userEvent.setup().click(screen.getByRole('button', { name: 'Show 100 results per page' }));
+
+            const [, data, options] = routerMock.get.mock.lastCall!;
+            expect(data).toEqual({ per_page: 100 });
+            expect(() => options.onSuccess()).not.toThrow();
+        } finally {
+            cookie.mockRestore();
+        }
     });
 
     it('preserves free keyword and thesaurus params on page change', async () => {

@@ -102,7 +102,7 @@ export default function Portal({
         clearFilters,
         clearTopic,
         hasActiveFilters,
-    } = usePortalFilters({ filters, currentPage: pagination.current_page, basePath: portal.basePath });
+    } = usePortalFilters({ filters, currentPage: pagination.current_page, basePath: portal.basePath, perPage: pagination.per_page });
     const hasLegacyKeywordFilters =
         filters.keywords.length > 0 && (filters.freeKeywords?.length ?? 0) === 0 && (filters.thesaurusKeywords?.length ?? 0) === 0;
     const selectedKeywordValues = useMemo(
@@ -212,9 +212,33 @@ export default function Portal({
     }, [cancelViewportUpdate, clearFilters, filters.bounds, geoFilterEnabled]);
 
     const handlePageChange = useCallback(
-        (page: number) => router.get(buildPortalFilterUrl(filters, portal.basePath), { page }, { preserveState: true, preserveScroll: false }),
-        [filters, portal.basePath],
+        (page: number) =>
+            router.get(
+                buildPortalFilterUrl(filters, portal.basePath),
+                { page, per_page: pagination.per_page },
+                { preserveState: true, preserveScroll: false },
+            ),
+        [filters, pagination.per_page, portal.basePath],
     );
+
+    const handlePageSizeChange = (perPage: number) => {
+        router.get(
+            buildPortalFilterUrl(filters, portal.basePath),
+            { per_page: perPage },
+            {
+                preserveState: true,
+                preserveScroll: false,
+                onSuccess: () => {
+                    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+                    try {
+                        document.cookie = `portal_page_size=${perPage}; Path=${portal.basePath}; Max-Age=${365 * 24 * 60 * 60}; SameSite=Lax${secure}`;
+                    } catch {
+                        // The URL carries the selected size when cookie storage is unavailable.
+                    }
+                },
+            },
+        );
+    };
 
     const sharedFilterProps = {
         basePath: portal.basePath,
@@ -256,6 +280,7 @@ export default function Portal({
             resources={resources}
             pagination={resolvedPagination}
             onPageChange={handlePageChange}
+            onPageSizeChange={handlePageSizeChange}
             isLoading={isRefreshing}
             hasActiveFilters={hasActiveFilters}
             onClearFilters={handleClearAllFilters}

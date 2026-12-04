@@ -8,6 +8,7 @@ use App\Enums\CacheKey;
 use App\Enums\PortalScope;
 use App\Services\FlexibleCacheService;
 use App\Services\PortalCacheVersionService;
+use App\Services\PortalFilterService;
 use App\Support\PortalCacheNamespace;
 use App\Support\Traits\ChecksCacheTagging;
 use Closure;
@@ -51,6 +52,7 @@ class PortalPageCacheService
     {
         $scope ??= $this->scopeForRequest($request);
         $query = $request->query();
+        unset($query['per_page']);
         ksort($query);
 
         $encodedQuery = json_encode($query);
@@ -59,6 +61,7 @@ class PortalPageCacheService
         return CacheKey::PORTAL_PAGE_PAYLOAD->key(implode(':', [
             $scope->value,
             'v'.$this->versionService->current(CacheKey::PORTAL_PAGE_PAYLOAD, $scope),
+            (string) PortalFilterService::perPage($request),
             hash('sha256', $request->path().'|'.$queryFingerprint),
         ]));
     }

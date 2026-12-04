@@ -62,9 +62,11 @@ class PortalSearchService
         $this->creatorNameResolver = $creatorNameResolver ?? new ResourceCreatorNameResolverService;
     }
 
-    private const DEFAULT_PER_PAGE = 20;
+    public const DEFAULT_PER_PAGE = 20;
 
     private const MAX_PER_PAGE = 50;
+
+    private const MAX_PORTAL_PER_PAGE = 100;
 
     /**
      * Map legacy type filter values to resource type slugs.
@@ -148,7 +150,7 @@ class PortalSearchService
         $query = $this->buildQuery($filters);
         $perPage = min(
             $filters['per_page'] ?? self::DEFAULT_PER_PAGE,
-            self::MAX_PER_PAGE,
+            self::MAX_PORTAL_PER_PAGE,
         );
 
         /** @var Paginator<int, Resource> */
