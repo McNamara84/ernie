@@ -826,6 +826,7 @@ class ResourceStorageService
             $data['institutionName'],
             $identifier ?? $rorId,
             $identifier === null && $rorId !== null ? 'ROR' : $this->normalizeNullableString($data['identifierType'] ?? null),
+            allowLaboratory: false,
         );
 
         return ResourceCreator::query()->create([

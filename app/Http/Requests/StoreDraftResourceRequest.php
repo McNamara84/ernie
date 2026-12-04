@@ -119,7 +119,7 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.institutionName' => ['nullable', 'string', 'max:255'],
             'authors.*.rorId' => ['nullable', 'string', 'max:255'],
             'authors.*.identifier' => ['nullable', 'string', 'max:255'],
-            'authors.*.identifierType' => ['nullable', 'string', 'max:50'],
+            'authors.*.identifierType' => ['nullable', 'string', 'max:50', 'not_regex:/\Alabid\z/i'],
             'authors.*.affiliations' => ['nullable', 'array'],
             'authors.*.affiliations.*.value' => ['nullable', 'string', 'max:255'],
             'authors.*.affiliations.*.rorId' => ['nullable', 'string', 'max:255'],
@@ -1036,6 +1036,7 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.type.in' => '[Authors] Author #:position has an invalid type.',
             'authors.*.email.email' => '[Authors] Author #:position has an invalid email address.',
             'authors.*.website.url' => '[Authors] Author #:position has an invalid website URL.',
+            'authors.*.identifierType.not_regex' => '[Authors] Author #:position cannot use an MSL laboratory identifier.',
 
             // Contributors
             'contributors.*.type.required' => '[Contributors] Contributor #:position must have a type (person or institution).',

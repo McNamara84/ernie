@@ -455,7 +455,7 @@ class EditorDataTransformer
     {
         $identity = [
             'institutionName' => $institution->name ?? '',
-            'rorId' => $institution->name_identifier ?? '',
+            'rorId' => $institution->getRorIdAttribute() ?? '',
         ];
 
         if ($institution->name_identifier !== null) {

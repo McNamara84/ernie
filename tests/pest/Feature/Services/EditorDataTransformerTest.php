@@ -744,6 +744,29 @@ describe('transformCreators', function (): void {
             ->and($result['authors'][0]['institutionName'])->toBe('GFZ Potsdam');
     });
 
+    it('exposes rorId only for ROR institution identifiers', function (string $identifier, ?string $scheme, string $rorId): void {
+        $institution = Institution::factory()->create([
+            'name_identifier' => $identifier,
+            'name_identifier_scheme' => $scheme,
+        ]);
+        ResourceCreator::factory()->forInstitution($institution)->create(['resource_id' => $this->resource->id]);
+        ResourceContributor::factory()->forInstitution($institution)->create(['resource_id' => $this->resource->id]);
+
+        $this->resource->load(['creators.creatorable', 'creators.affiliations', 'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes']);
+        $result = $this->transformer->transformCreators($this->resource);
+
+        $identity = ['identifier' => $identifier, 'identifierType' => $scheme, 'rorId' => $rorId];
+        expect($result['authors'][0])->toMatchArray($identity)
+            ->and($result['contributors'][0])->toMatchArray($identity);
+    })->with([
+        'ROR' => ['https://ror.org/04z8jg394', 'ROR', 'https://ror.org/04z8jg394'],
+        'lowercase ROR' => ['https://ror.org/04z8jg394', 'ror', 'https://ror.org/04z8jg394'],
+        'GRID' => ['grid.1234.5', 'GRID', ''],
+        'ISNI' => ['https://isni.org/isni/0000000121032683', 'ISNI', ''],
+        'custom' => ['org-1234', 'Example', ''],
+        'untyped' => ['org-1234', null, ''],
+    ]);
+
     it('filters out MSL laboratories from authors', function (): void {
         $lab = Institution::factory()->create([
             'name' => 'Test Lab',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Entities;
 
 use App\Models\Institution;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Service for finding or creating Institution entities.
@@ -63,14 +64,23 @@ class InstitutionService
      * @param  string|null  $identifier  The identifier value (e.g., ROR ID, lab ID)
      * @param  string|null  $scheme  The identifier scheme (e.g., 'ROR', 'labid')
      */
-    public function findOrCreateWithIdentifier(string $name, ?string $identifier, ?string $scheme): Institution
-    {
+    public function findOrCreateWithIdentifier(
+        string $name,
+        ?string $identifier,
+        ?string $scheme,
+        bool $allowLaboratory = true,
+    ): Institution {
         $institution = $this->findByIdentifierOrName($identifier, $scheme, $name);
 
-        if ($institution === null) {
-            $institution = new Institution;
+        // The identifier-only lookup can also find a lab when the input omits its scheme.
+        if (! $allowLaboratory && (strcasecmp($scheme ?? '', 'labid') === 0
+            || strcasecmp(trim($institution->name_identifier_scheme ?? ''), 'labid') === 0)) {
+            throw ValidationException::withMessages([
+                'authors' => '[Authors] An institution author cannot use an MSL laboratory identifier.',
+            ]);
         }
 
+        $institution ??= new Institution;
         $this->updateInstitution($institution, $name, $identifier, $scheme);
 
         return $institution;

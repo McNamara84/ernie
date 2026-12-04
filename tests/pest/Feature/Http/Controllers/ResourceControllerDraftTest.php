@@ -10,6 +10,7 @@ use App\Http\Controllers\ResourceController;
 use App\Models\ContributorType;
 use App\Models\Datacenter;
 use App\Models\DescriptionType;
+use App\Models\Institution;
 use App\Models\LandingPage;
 use App\Models\Language;
 use App\Models\Person;
@@ -18,6 +19,8 @@ use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\TitleType;
 use App\Models\User;
+use App\Services\DataCiteJsonExporter;
+use App\Services\DataCiteXmlExporter;
 use App\Services\Editor\EditorDataTransformer;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
@@ -238,6 +241,74 @@ describe('Make Author (Issue #1541)', function () {
 
         $this->actingAs($this->user)->postJson($endpoint, $data)->assertUnprocessable()
             ->assertJsonValidationErrors('authors.0.keepSeparateInEditor');
+    })->with(['/editor/resources', '/editor/resources/draft']);
+
+    it('rejects labid as an institution author identifier scheme', function (string $endpoint, string $scheme) {
+        $payload = ($this->validEditorPayload)([
+            'authors' => [[
+                'type' => 'institution',
+                'institutionName' => 'Rock Mechanics Lab',
+                'identifier' => 'lab-001',
+                'identifierType' => $scheme,
+            ]],
+        ]);
+
+        $this->actingAs($this->user)->postJson($endpoint, $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('authors.0.identifierType');
+
+        $this->assertDatabaseCount('resources', 0);
+    })->with(['/editor/resources', '/editor/resources/draft'])->with(['labid', 'LaBiD', ' LABID ']);
+
+    it('rejects an institution author identifier that resolves to an existing MSL laboratory', function (string $endpoint, ?string $scheme) {
+        $lab = Institution::factory()->create([
+            'name' => 'Rock Mechanics Lab',
+            'name_identifier' => 'lab-001',
+            'name_identifier_scheme' => 'labid',
+        ]);
+        $payload = ($this->validEditorPayload)([
+            'authors' => [[
+                'type' => 'institution',
+                'institutionName' => 'Research Institute',
+                'identifier' => $lab->name_identifier,
+                'identifierType' => $scheme,
+            ]],
+        ]);
+
+        $this->actingAs($this->user)->postJson($endpoint, $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('authors');
+
+        $this->assertDatabaseCount('resources', 0);
+        expect($lab->refresh()->name)->toBe('Rock Mechanics Lab')
+            ->and($lab->name_identifier_scheme)->toBe('labid');
+    })->with(['/editor/resources', '/editor/resources/draft'])->with([
+        'untyped' => [null],
+        'different scheme' => ['GRID'],
+    ]);
+
+    it('keeps an untyped institution author identifier in the editor and omits it from DataCite', function (string $endpoint) {
+        $payload = ($this->validEditorPayload)([
+            'authors' => [[
+                'type' => 'institution',
+                'institutionName' => 'Research Institute',
+                'identifier' => 'grid.1234.5',
+            ]],
+        ]);
+
+        $created = $this->actingAs($this->user)->postJson($endpoint, $payload)->assertCreated();
+        $resource = Resource::findOrFail($created->json('resource.id'));
+        $transformer = app(EditorDataTransformer::class);
+        $authors = $transformer->transformCreators($resource)['authors'];
+        $identity = ['identifier' => 'grid.1234.5', 'identifierType' => null, 'rorId' => ''];
+        expect($authors)->toHaveCount(1)->and($authors[0])->toMatchArray($identity);
+
+        $this->postJson($endpoint, [...$payload, 'resourceId' => $resource->id, 'authors' => $authors])->assertOk();
+        $resource->refresh();
+
+        expect($transformer->transformCreators($resource)['authors'][0])->toMatchArray($identity);
+        $creators = app(DataCiteJsonExporter::class)->export($resource)['data']['attributes']['creators'];
+        expect($creators)->toBe([['name' => 'Research Institute', 'nameType' => 'Organizational']]);
+        expect(app(DataCiteXmlExporter::class)->export($resource))
+            ->toContain('Research Institute')->not->toContain('<nameIdentifier');
     })->with(['/editor/resources', '/editor/resources/draft']);
 
     it('does not infer an ORCID from an identically named author during promotion', function () {
