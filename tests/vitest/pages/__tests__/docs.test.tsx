@@ -169,6 +169,20 @@ describe('Docs page', () => {
         expect(screen.getAllByText('API Documentation').length).toBeGreaterThan(0);
     });
 
+    it('documents how beginners can move a contributor to Authors', async () => {
+        const { user } = renderDocsPage('beginner');
+        await openDatasetsTab(user);
+
+        const heading = screen.getByRole('heading', { name: 'Moving Contributors to Authors' });
+        const instructions = heading.parentElement?.textContent;
+
+        expect(instructions).toMatch(/roles that will be discarded/i);
+        expect(instructions).toMatch(/choose Yes to move the entry/i);
+        expect(instructions).toMatch(/choose No.*to cancel/i);
+        expect(instructions).toMatch(/contact checkbox selected.*keeps the email address and website/i);
+        expect(instructions).toMatch(/separate card.*even if the person or institution is already listed/i);
+    });
+
     it('documents the complete feedback workflow for beginner users', () => {
         render(<Docs userRole="beginner" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
 

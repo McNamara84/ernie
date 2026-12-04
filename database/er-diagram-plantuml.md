@@ -538,6 +538,7 @@ entity "resource_creators" as resource_creators {
     * creatorable_type : VARCHAR //Person|Institution//
     * creatorable_id : BIGINT
     * position : INT = 0
+    * keep_separate_in_editor : BOOLEAN = false
     * is_contact : BOOLEAN = false
     email : VARCHAR
     website : VARCHAR
