@@ -3082,6 +3082,17 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             stay visible until the new response arrives.
                         </p>
 
+                        <h4>Choosing Results per Page</h4>
+                        <p>
+                            Use <strong>Results per page</strong> above the results list in either portal to choose 20, 50, or 100 results per page.
+                            The default is 20. Changing the page size opens the first page of your current search with its filters applied.
+                        </p>
+                        <p>
+                            Each portal remembers its own selection in your browser. The current page size applies when you search, change filters, or
+                            choose <strong>Clear all filters</strong>. If a bookmark or shared link specifies a page size, the portal opens with that
+                            size.
+                        </p>
+
                         <h4>Result Preview</h4>
                         <p>
                             Portal result rows stay compact for faster scanning. If a title is too long for the available row width, ERNIE truncates
