@@ -491,6 +491,7 @@ erDiagram
         varchar creatorable_type "Person|Institution"
         bigint creatorable_id
         int position
+        boolean keep_separate_in_editor "default false"
         boolean is_contact
         varchar email
         varchar website

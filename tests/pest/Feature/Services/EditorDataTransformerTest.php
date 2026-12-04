@@ -450,6 +450,24 @@ describe('transformCreators', function (): void {
             ]);
     });
 
+    it('groups legacy creator rows while preserving a separate author for the same identity and name', function (): void {
+        $person = Person::factory()->create(['given_name' => 'Ada', 'family_name' => 'Lovelace']);
+        foreach ([false, false, true] as $position => $separate) {
+            ResourceCreator::factory()->forPerson($person)->create([
+                'resource_id' => $this->resource->id,
+                'position' => $position,
+                'keep_separate_in_editor' => $separate,
+            ]);
+        }
+
+        $this->resource->load(['creators.creatorable', 'creators.affiliations', 'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes']);
+        $authors = $this->transformer->transformCreators($this->resource)['authors'];
+
+        expect(array_column($authors, 'position'))->toBe([0, 2])
+            ->and(array_column($authors, 'lastName'))->toBe(['Lovelace', 'Lovelace'])
+            ->and($authors[1]['keepSeparateInEditor'])->toBeTrue();
+    });
+
     it('transforms person creator to author', function (): void {
         $person = Person::factory()->withOrcid('0000-0002-1825-0097')->create([
             'given_name' => 'John',
@@ -725,6 +743,29 @@ describe('transformCreators', function (): void {
             ->and($result['authors'][0]['type'])->toBe('institution')
             ->and($result['authors'][0]['institutionName'])->toBe('GFZ Potsdam');
     });
+
+    it('exposes rorId only for ROR institution identifiers', function (string $identifier, ?string $scheme, string $rorId): void {
+        $institution = Institution::factory()->create([
+            'name_identifier' => $identifier,
+            'name_identifier_scheme' => $scheme,
+        ]);
+        ResourceCreator::factory()->forInstitution($institution)->create(['resource_id' => $this->resource->id]);
+        ResourceContributor::factory()->forInstitution($institution)->create(['resource_id' => $this->resource->id]);
+
+        $this->resource->load(['creators.creatorable', 'creators.affiliations', 'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes']);
+        $result = $this->transformer->transformCreators($this->resource);
+
+        $identity = ['identifier' => $identifier, 'identifierType' => $scheme, 'rorId' => $rorId];
+        expect($result['authors'][0])->toMatchArray($identity)
+            ->and($result['contributors'][0])->toMatchArray($identity);
+    })->with([
+        'ROR' => ['https://ror.org/04z8jg394', 'ROR', 'https://ror.org/04z8jg394'],
+        'lowercase ROR' => ['https://ror.org/04z8jg394', 'ror', 'https://ror.org/04z8jg394'],
+        'GRID' => ['grid.1234.5', 'GRID', ''],
+        'ISNI' => ['https://isni.org/isni/0000000121032683', 'ISNI', ''],
+        'custom' => ['org-1234', 'Example', ''],
+        'untyped' => ['org-1234', null, ''],
+    ]);
 
     it('filters out MSL laboratories from authors', function (): void {
         $lab = Institution::factory()->create([

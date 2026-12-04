@@ -229,6 +229,67 @@ test.describe('Editor Form', () => {
         await expect(page.getByTestId('main-title-input')).toHaveValue(`${title} revised`, { timeout: 60_000 });
     });
 
+    test('moves a Contact Person to a separate author card and keeps it after reload', async ({ page }) => {
+        test.setTimeout(120_000);
+        await gotoWithLocalTlsRetry(page, '/login');
+        await page.getByLabel('Email address').fill(TEST_USER_EMAIL);
+        await page.getByLabel('Password').fill(TEST_USER_PASSWORD);
+        await page.getByRole('button', { name: 'Log in' }).click();
+        await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
+
+        const title = `Make Author test ${Date.now()}`;
+        const query = new URLSearchParams({
+            'titles[0][title]': title,
+            'titles[0][titleType]': 'main-title',
+            'authors[0][type]': 'person',
+            'authors[0][firstName]': 'Ada',
+            'authors[0][lastName]': 'Promotion',
+            'contributors[0][type]': 'person',
+            'contributors[0][firstName]': 'Ada',
+            'contributors[0][lastName]': 'Promotion',
+            'contributors[0][roles][0]': 'Contact Person',
+            'contributors[0][roles][1]': 'Data Collector',
+            'contributors[0][email]': 'promoted@example.org',
+            'contributors[0][website]': 'https://example.org/promoted',
+        });
+        await gotoWithLocalTlsRetry(page, `/editor?${query}`);
+
+        const expand = async (label: string) => {
+            const trigger = page.getByRole('button', { name: new RegExp(`^${label}`) }).and(page.locator('[data-slot="accordion-trigger"]'));
+            await expect(trigger).toBeVisible({ timeout: 30_000 });
+            if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click();
+        };
+        await expand('Contributors');
+        const makeAuthor = page.getByRole('button', { name: 'Make Author' });
+        const dialog = page.getByRole('dialog', { name: 'Make Author' });
+        await makeAuthor.click();
+        await expect(dialog.getByRole('listitem')).toHaveText('Data Collector');
+        await dialog.getByRole('button', { name: 'No' }).click();
+        await expect(makeAuthor).toBeFocused();
+        await expect(page.getByRole('region', { name: 'Contributor 1' }).getByRole('textbox', { name: /Last name/i })).toHaveValue('Promotion');
+
+        await makeAuthor.click();
+        await dialog.getByRole('button', { name: 'Yes' }).click();
+        await expect(page.getByRole('heading', { name: 'Author 2' })).toBeFocused();
+        const save = page.waitForResponse((response) => response.url().endsWith('/editor/resources/draft') && response.request().method() === 'POST');
+        await page.getByTestId('save-draft-button').click();
+        const response = await save;
+        expect(response.status()).toBe(201);
+        const saved = (await response.json()) as { resource: { id: number } };
+        await expect(page).toHaveURL(new RegExp(`/editor\\?resourceId=${saved.resource.id}$`));
+
+        await page.reload();
+        await expand('Authors');
+        await expand('Contributors');
+        await expect(page.getByTestId('contributors-empty-state')).toBeVisible();
+        const original = page.getByRole('region', { name: 'Author 1' });
+        const promoted = page.getByRole('region', { name: 'Author 2' });
+        await expect(original.getByRole('checkbox', { name: /Contact Person/i })).not.toBeChecked();
+        await expect(promoted.getByRole('checkbox', { name: /Contact Person/i })).toBeChecked();
+        await expect(promoted.getByRole('textbox', { name: 'Email address' })).toHaveValue('promoted@example.org');
+        await expect(promoted.getByRole('textbox', { name: 'Website' })).toHaveValue('https://example.org/promoted');
+    });
+
     test('opens action guidance separately and preserves unsaved editor input', async ({ page }) => {
         await gotoWithLocalTlsRetry(page, '/login');
         await page.getByLabel('Email address').fill(TEST_USER_EMAIL);

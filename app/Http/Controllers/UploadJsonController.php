@@ -13,6 +13,7 @@ use App\Services\Citations\RelatedIdentifierCitationLabelService;
 use App\Services\DataCiteJsonImportNormalizerService;
 use App\Services\DataCiteJsonLdContextService;
 use App\Services\DataCiteJsonLdToJsonConverterService;
+use App\Services\Entities\InstitutionService;
 use App\Services\Imports\ContactPersonImportService;
 use App\Services\Imports\Subjects\ImportedSubjectData;
 use App\Services\Imports\Subjects\SubjectImportNormalizer;
@@ -567,7 +568,7 @@ class UploadJsonController extends Controller
                     'type' => 'institution',
                     'institutionName' => $creator['name'] ?? '',
                     'affiliations' => $affiliations,
-                ];
+                ] + $this->extractInstitutionIdentifier($creator['nameIdentifiers'] ?? []);
 
                 continue;
             }
@@ -631,7 +632,7 @@ class UploadJsonController extends Controller
                     'institutionName' => $contributor['name'] ?? '',
                     'roles' => $roles,
                     'affiliations' => $affiliations,
-                ];
+                ] + $this->extractInstitutionIdentifier($contributor['nameIdentifiers'] ?? []);
 
                 continue;
             }
@@ -1008,6 +1009,22 @@ class UploadJsonController extends Controller
         }
 
         return '';
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $nameIdentifiers
+     * @return array{identifier?: string, identifierType?: string}
+     */
+    private function extractInstitutionIdentifier(array $nameIdentifiers): array
+    {
+        foreach ($nameIdentifiers as $nameIdentifier) {
+            $identifier = InstitutionService::importedIdentifier($nameIdentifier['nameIdentifier'] ?? null, $nameIdentifier['nameIdentifierScheme'] ?? null);
+            if ($identifier !== []) {
+                return $identifier;
+            }
+        }
+
+        return [];
     }
 
     /**

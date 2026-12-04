@@ -10,6 +10,7 @@ use App\Http\Controllers\ResourceController;
 use App\Models\ContributorType;
 use App\Models\Datacenter;
 use App\Models\DescriptionType;
+use App\Models\Institution;
 use App\Models\LandingPage;
 use App\Models\Language;
 use App\Models\Person;
@@ -18,6 +19,8 @@ use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\TitleType;
 use App\Models\User;
+use App\Services\DataCiteJsonExporter;
+use App\Services\DataCiteXmlExporter;
 use App\Services\Editor\EditorDataTransformer;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
@@ -164,6 +167,167 @@ describe('Removing the last contributor (Issue #1540)', function () {
         'validate' => '/editor/resources',
         'save draft' => '/editor/resources/draft',
     ]);
+});
+
+describe('Make Author (Issue #1541)', function () {
+    it('persists an additional author even for an identical party after save and reload', function (string $type, string $endpoint, ?string $intent) {
+        $this->actingAs($this->user);
+        ContributorType::firstOrCreate(['slug' => 'Other'], ['name' => 'Other', 'category' => 'both']);
+        $party = $type === 'person'
+            ? ['type' => 'person', 'firstName' => 'Ada', 'lastName' => 'Lovelace', 'orcid' => '0000-0002-1825-0097']
+            : ['type' => 'institution', 'institutionName' => 'Analytical Society', 'identifier' => 'https://ror.org/04z8jg394', 'identifierType' => 'ROR'];
+        $affiliation = ['value' => 'Research Institute', 'rorId' => 'https://ror.org/04wxnsj81'];
+        $payload = ($this->validEditorPayload)([
+            'authors' => [$party + ['position' => 0]],
+            'contributors' => [$party + ['roles' => ['Other'], 'position' => 0, 'affiliations' => [$affiliation]]],
+        ]);
+        if ($intent !== null) {
+            $payload['intent'] = $intent;
+        }
+
+        $creation = $this->postJson($endpoint, $payload)->assertCreated();
+        $resource = Resource::findOrFail($creation->json('resource.id'));
+        $original = $resource->contributors()->sole();
+        $promoted = $party + ['position' => 1, 'keepSeparateInEditor' => true, 'affiliations' => [$affiliation]];
+
+        $this->postJson($endpoint, [
+            ...$payload,
+            'resourceId' => $resource->id,
+            'authors' => [...$payload['authors'], $promoted],
+            'contributors' => [],
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('resource_contributors', ['id' => $original->id]);
+        $this->assertDatabaseMissing('resource_contributor_contributor_type', ['resource_contributor_id' => $original->id]);
+        $creators = $resource->creators()->get();
+        expect($creators->pluck('creatorable_id')->all())->toBe([$original->contributorable_id, $original->contributorable_id])
+            ->and($creators->pluck('position')->all())->toBe([0, 1])
+            ->and($creators->pluck('keep_separate_in_editor')->all())->toBe([false, true]);
+
+        $editorUrl = '/editor?resourceId='.$resource->id;
+        $loadEditor = function () use ($editorUrl) {
+            $token = $this->get($editorUrl)->assertOk()->inertiaProps('editorLoad.token');
+
+            return $this->withHeader(EditorController::RESOURCE_LOAD_TOKEN_HEADER, $token)->get($editorUrl)->assertOk();
+        };
+        $editor = $loadEditor();
+        $authors = $editor->inertiaProps('authors');
+        expect($editor->inertiaProps('contributors'))->toBeEmpty()
+            ->and($authors)->toHaveCount(2)
+            ->and($authors[0]['affiliations'])->toBeEmpty()
+            ->and($authors[1])->toMatchArray(['position' => 1, 'keepSeparateInEditor' => true, 'affiliations' => [$affiliation]]);
+        if ($type === 'institution') {
+            expect($authors[1])->toMatchArray(['identifier' => $party['identifier'], 'identifierType' => 'ROR']);
+        }
+
+        $this->postJson($endpoint, [
+            ...$payload,
+            'resourceId' => $resource->id,
+            'authors' => $authors,
+            'contributors' => [],
+        ])->assertOk();
+        $reloadedAuthors = $loadEditor()->inertiaProps('authors');
+        expect($reloadedAuthors)->toHaveCount(2)
+            ->and(Arr::except($reloadedAuthors[1], ['resourceCreatorId']))->toEqual(Arr::except($authors[1], ['resourceCreatorId']));
+    })->with(['person', 'institution'])->with([
+        'validate' => ['/editor/resources', null],
+        'manual draft' => ['/editor/resources/draft', 'save-draft'],
+        'autosave' => ['/editor/resources/draft', 'autosave'],
+    ]);
+
+    it('validates the separate author flag', function (string $endpoint) {
+        $data = ($this->validEditorPayload)();
+        $data['authors'][0]['keepSeparateInEditor'] = 'invalid';
+
+        $this->actingAs($this->user)->postJson($endpoint, $data)->assertUnprocessable()
+            ->assertJsonValidationErrors('authors.0.keepSeparateInEditor');
+    })->with(['/editor/resources', '/editor/resources/draft']);
+
+    it('rejects labid as an institution author identifier scheme', function (string $endpoint, string $scheme) {
+        $payload = ($this->validEditorPayload)([
+            'authors' => [[
+                'type' => 'institution',
+                'institutionName' => 'Rock Mechanics Lab',
+                'identifier' => 'lab-001',
+                'identifierType' => $scheme,
+            ]],
+        ]);
+
+        $this->actingAs($this->user)->postJson($endpoint, $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('authors.0.identifierType');
+
+        $this->assertDatabaseCount('resources', 0);
+    })->with(['/editor/resources', '/editor/resources/draft'])->with(['labid', 'LaBiD', ' LABID ']);
+
+    it('rejects an institution author identifier that resolves to an existing MSL laboratory', function (string $endpoint, ?string $scheme) {
+        $lab = Institution::factory()->create([
+            'name' => 'Rock Mechanics Lab',
+            'name_identifier' => 'lab-001',
+            'name_identifier_scheme' => 'labid',
+        ]);
+        $payload = ($this->validEditorPayload)([
+            'authors' => [[
+                'type' => 'institution',
+                'institutionName' => 'Research Institute',
+                'identifier' => $lab->name_identifier,
+                'identifierType' => $scheme,
+            ]],
+        ]);
+
+        $this->actingAs($this->user)->postJson($endpoint, $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('authors');
+
+        $this->assertDatabaseCount('resources', 0);
+        expect($lab->refresh()->name)->toBe('Rock Mechanics Lab')
+            ->and($lab->name_identifier_scheme)->toBe('labid');
+    })->with(['/editor/resources', '/editor/resources/draft'])->with([
+        'untyped' => [null],
+        'different scheme' => ['GRID'],
+    ]);
+
+    it('keeps an untyped institution author identifier in the editor and omits it from DataCite', function (string $endpoint) {
+        $payload = ($this->validEditorPayload)([
+            'authors' => [[
+                'type' => 'institution',
+                'institutionName' => 'Research Institute',
+                'identifier' => 'grid.1234.5',
+            ]],
+        ]);
+
+        $created = $this->actingAs($this->user)->postJson($endpoint, $payload)->assertCreated();
+        $resource = Resource::findOrFail($created->json('resource.id'));
+        $transformer = app(EditorDataTransformer::class);
+        $authors = $transformer->transformCreators($resource)['authors'];
+        $identity = ['identifier' => 'grid.1234.5', 'identifierType' => null, 'rorId' => ''];
+        expect($authors)->toHaveCount(1)->and($authors[0])->toMatchArray($identity);
+
+        $this->postJson($endpoint, [...$payload, 'resourceId' => $resource->id, 'authors' => $authors])->assertOk();
+        $resource->refresh();
+
+        expect($transformer->transformCreators($resource)['authors'][0])->toMatchArray($identity);
+        $creators = app(DataCiteJsonExporter::class)->export($resource)['data']['attributes']['creators'];
+        expect($creators)->toBe([['name' => 'Research Institute', 'nameType' => 'Organizational']]);
+        expect(app(DataCiteXmlExporter::class)->export($resource))
+            ->toContain('Research Institute')->not->toContain('<nameIdentifier');
+    })->with(['/editor/resources', '/editor/resources/draft']);
+
+    it('does not infer an ORCID from an identically named author during promotion', function () {
+        $this->actingAs($this->user);
+        $existing = Person::factory()->withOrcid('0000-0002-1825-0097')->create(['given_name' => 'Ada', 'family_name' => 'Lovelace']);
+        $name = ['type' => 'person', 'firstName' => 'Ada', 'lastName' => 'Lovelace'];
+        $response = $this->postJson('/editor/resources/draft', ($this->validEditorPayload)([
+            'authors' => [
+                $name + ['position' => 0, 'orcid' => $existing->name_identifier],
+                $name + ['position' => 1, 'keepSeparateInEditor' => true],
+            ],
+        ]))->assertCreated();
+
+        $creators = Resource::findOrFail($response->json('resource.id'))->creators()->with('creatorable')->get();
+        expect($creators)->toHaveCount(2)
+            ->and($creators[0]->creatorable_id)->toBe($existing->id)
+            ->and($creators[1]->creatorable_id)->not->toBe($existing->id)
+            ->and($creators[1]->creatorable->name_identifier)->toBeNull();
+    });
 });
 
 describe('Draft save (Issue #548)', function () {

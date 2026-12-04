@@ -143,7 +143,7 @@ export default function AuthorItem({
                         <GripVertical className="h-5 w-5" />
                     </button>
                     <div>
-                        <h3 id={`${author.id}-heading`} className="text-lg leading-6 font-semibold text-foreground">
+                        <h3 id={`${author.id}-heading`} tabIndex={-1} className="text-lg leading-6 font-semibold text-foreground">
                             Author {index + 1}
                         </h3>
                     </div>

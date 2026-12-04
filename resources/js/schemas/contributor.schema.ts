@@ -48,6 +48,8 @@ export const institutionContributorSchema = z.object({
     id: z.string(),
     type: z.literal('institution'),
     institutionName: z.string().min(1, 'Institution name is required'),
+    identifier: z.string().max(255).optional(),
+    identifierType: z.string().max(50).optional(),
     roles: z.array(contributorRoleTagSchema).min(1, 'At least one role is required'),
     rolesInput: z.string().default(''),
     affiliations: z.array(affiliationTagSchema).default([]),
