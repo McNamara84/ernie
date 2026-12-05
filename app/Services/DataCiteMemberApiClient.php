@@ -131,6 +131,20 @@ class DataCiteMemberApiClient
         );
     }
 
+    /** @param non-empty-list<string> $dois */
+    public function findRepositoryDois(array $dois, string $prefix): Response
+    {
+        $identifiers = array_map(fn (string $doi): string => '"'.addcslashes($doi, '\\"').'"', $dois);
+        $query = http_build_query([
+            'client-id' => $this->repositoryClientId($prefix),
+            'query' => 'doi:('.implode(' OR ', $identifiers).')',
+            'page' => ['size' => count($dois)],
+            'disable-facets' => 'true',
+        ], encoding_type: PHP_QUERY_RFC3986);
+
+        return $this->send('GET', "{$this->endpoint}/dois?{$query}", deferWhenLimited: true, credentialIdentifier: $prefix);
+    }
+
     /** Find a previously accepted create by its resource-specific stable target. */
     public function findDoisByUrl(string $targetUrl, string $prefix): Response
     {

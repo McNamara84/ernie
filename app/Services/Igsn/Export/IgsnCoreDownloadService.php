@@ -42,10 +42,10 @@ final class IgsnCoreDownloadService
         }
     }
 
-    public function download(Resource $resource, string $filename): Response
+    public function download(Resource $resource, string $filename, ?string $previewParent = null): Response
     {
         try {
-            $result = $this->exporter->export($resource);
+            $result = $this->exporter->export($resource, $previewParent);
         } catch (IgsnCoreMetadataException $exception) {
             return response()->json([
                 'code' => 'igsn_core_metadata_incomplete',

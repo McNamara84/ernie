@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { IgsnRegistrationPlan } from '@/components/igsns/igsn-parent-registration-dialog';
 import type { IgsnRegistrationRun } from '@/components/igsns/igsn-registration-run-modal';
 import type { IgsnListRow, IgsnPageUnit } from '@/hooks/use-igsn-hierarchy';
 import { IGSNS_DATACENTER_FILTER_STORAGE_KEY } from '@/lib/igsns-datacenter-filter-storage';
@@ -251,6 +252,16 @@ function createRegistrationRun(overrides: Partial<IgsnRegistrationRun> = {}): Ig
     };
 }
 
+function mockRegistrationPlan(overrides: Partial<IgsnRegistrationPlan> = {}) {
+    return mockAxiosPost.mockResolvedValueOnce({
+        data: { plan: { approval: null, parents: [], is_simulation: false, total: 1, ...overrides } },
+    });
+}
+
+function registrationError(data: { message?: string; errors?: { parents?: string[] }; plan?: IgsnRegistrationPlan }) {
+    return Object.assign(new Error('Request failed'), { isAxiosError: true, response: { data } });
+}
+
 const defaultProps = {
     igsns: [
         createIgsn({ id: 1, igsn: 'IGSN001', title: 'Rock Sample A' }),
@@ -278,6 +289,7 @@ function hierarchyRow(id: number, label: string, parent: number | null, children
 describe('IgsnsPage', () => {
     beforeEach(() => {
         mockAxiosGet.mockResolvedValue({ data: { prefixes: [], statuses: [] } });
+        mockAxiosPost.mockReset();
         localStorage.clear();
         // Mock window.location
         Object.defineProperty(window, 'location', {
@@ -415,12 +427,15 @@ describe('IgsnsPage', () => {
 
         it('checks the landing page of a selected child before bulk registration', async () => {
             mockAxiosGet.mockResolvedValueOnce({ data: { igsns: [section], has_more: false } });
+            const message = 'The selected IGSN must have a landing page before registration.';
+            mockAxiosPost.mockRejectedValueOnce(registrationError({ message }));
             render(<IgsnsPage {...browsing} />);
             fireEvent.click(screen.getByRole('button', { name: 'Expand children of BOREHOLE' }));
             fireEvent.click(await screen.findByRole('checkbox', { name: 'Select SECTION' }));
-            fireEvent.click(screen.getByRole('button', { name: 'Register Selected' }));
-            expect(mockToast.error).toHaveBeenCalledWith('1 IGSN(s) have no landing page and cannot be registered.');
-            expect(mockAxiosPost).not.toHaveBeenCalled();
+            await userEvent.click(screen.getByRole('button', { name: 'Register Selected' }));
+            await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith(message));
+            expect(mockAxiosPost).toHaveBeenCalledExactlyOnceWith('/igsns/registration-plan', { ids: [section.id] });
+            expect(screen.getByRole('checkbox', { name: 'Select SECTION' })).toBeChecked();
         });
 
         it('aborts old branch requests when the view changes', async () => {
@@ -1091,7 +1106,7 @@ describe('IgsnsPage', () => {
         });
 
         it('opens the simulation result for a repeated test registration', async () => {
-            mockAxiosPost.mockResolvedValueOnce({
+            mockRegistrationPlan({ is_simulation: true }).mockResolvedValueOnce({
                 data: { mode: 'simulation', run: createRegistrationRun({ is_simulation: true, status: 'completed' }) },
             });
             render(
@@ -1102,11 +1117,12 @@ describe('IgsnsPage', () => {
             );
             await userEvent.click(screen.getByRole('button', { name: /register at datacite/i }));
             expect(await screen.findByTestId('igsn-registration-run-modal-mock')).toHaveTextContent('registration-run-1');
-            expect(mockAxiosPost).toHaveBeenCalledWith('/igsns/1/register');
+            expect(mockAxiosPost).toHaveBeenNthCalledWith(1, '/igsns/registration-plan', { ids: [1] });
+            expect(mockAxiosPost).toHaveBeenNthCalledWith(2, '/igsns/1/register', {});
         });
 
         it('calls axios.post and shows success toast on successful registration', async () => {
-            mockAxiosPost.mockResolvedValueOnce({
+            mockRegistrationPlan().mockResolvedValueOnce({
                 data: { success: true, doi: '10.83279/TEST-001', mode: 'test', updated: false, message: 'OK' },
             });
 
@@ -1116,7 +1132,7 @@ describe('IgsnsPage', () => {
 
             await userEvent.click(screen.getByRole('button', { name: /register at datacite/i }));
 
-            expect(mockAxiosPost).toHaveBeenCalledWith('/igsns/1/register');
+            expect(mockAxiosPost).toHaveBeenCalledWith('/igsns/1/register', {});
             // Wait for async handler
             await vi.waitFor(() => {
                 expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('10.83279/TEST-001'));
@@ -1124,7 +1140,7 @@ describe('IgsnsPage', () => {
         });
 
         it('shows update toast for already-registered IGSN', async () => {
-            mockAxiosPost.mockResolvedValueOnce({
+            mockRegistrationPlan().mockResolvedValueOnce({
                 data: { success: true, doi: '10.83279/TEST-001', mode: 'test', updated: true, message: 'OK' },
             });
 
@@ -1149,7 +1165,7 @@ describe('IgsnsPage', () => {
             { status: 202, success: true },
         ])('shows reconciliation guidance instead of success for $status / $success', async ({ status, success }) => {
             const message = 'The landing page is public; DOI publication needs reconciliation. Resume registration to check the saved attempt.';
-            mockAxiosPost.mockResolvedValueOnce({ status, data: { success, message } });
+            mockRegistrationPlan().mockResolvedValueOnce({ status, data: { success, message } });
             render(
                 <IgsnsPage {...defaultProps} igsns={[createIgsn({ id: 1, has_landing_page: true })]} pagination={createPagination({ total: 1 })} />,
             );
@@ -1164,7 +1180,7 @@ describe('IgsnsPage', () => {
         });
 
         it('provides fallback reconciliation guidance when an incomplete response has no message', async () => {
-            mockAxiosPost.mockResolvedValueOnce({ status: 202, data: { success: false } });
+            mockRegistrationPlan().mockResolvedValueOnce({ status: 202, data: { success: false } });
             render(
                 <IgsnsPage {...defaultProps} igsns={[createIgsn({ id: 1, has_landing_page: true })]} pagination={createPagination({ total: 1 })} />,
             );
@@ -1178,10 +1194,7 @@ describe('IgsnsPage', () => {
         });
 
         it('shows error toast on registration failure', async () => {
-            const axiosError = new Error('Request failed') as Error & { isAxiosError: boolean; response: { data: { message: string } } };
-            axiosError.isAxiosError = true;
-            axiosError.response = { data: { message: 'IGSN prefix not allowed' } };
-            mockAxiosPost.mockRejectedValueOnce(axiosError);
+            mockRegistrationPlan().mockRejectedValueOnce(registrationError({ message: 'IGSN prefix not allowed' }));
 
             render(
                 <IgsnsPage {...defaultProps} igsns={[createIgsn({ id: 1, has_landing_page: true })]} pagination={createPagination({ total: 1 })} />,
@@ -1190,12 +1203,12 @@ describe('IgsnsPage', () => {
             await userEvent.click(screen.getByRole('button', { name: /register at datacite/i }));
 
             await vi.waitFor(() => {
-                expect(mockToast.error).toHaveBeenCalled();
+                expect(mockToast.error).toHaveBeenCalledWith('IGSN prefix not allowed');
             });
         });
 
         it('reloads page data after successful registration', async () => {
-            mockAxiosPost.mockResolvedValueOnce({
+            mockRegistrationPlan().mockResolvedValueOnce({
                 data: { success: true, doi: '10.83279/TEST-001', mode: 'test', updated: false, message: 'OK' },
             });
 
@@ -1209,6 +1222,32 @@ describe('IgsnsPage', () => {
                 expect(mockRouterReload).toHaveBeenCalled();
             });
         });
+
+        it('prompts again when the server returns a changed parent chain', async () => {
+            const parent = { id: 8, identifier: '10.60510/original-parent', title: 'Core' };
+            const newParent = { id: 9, identifier: '10.60510/new-parent', title: 'Other core' };
+            mockRegistrationPlan({ total: 2, approval: 'original-approval', parents: [parent] })
+                .mockRejectedValueOnce(
+                    registrationError({
+                        plan: { total: 2, approval: 'new-approval', parents: [newParent], is_simulation: false },
+                    }),
+                )
+                .mockResolvedValueOnce({ status: 202, data: { run: createRegistrationRun() } });
+            const user = userEvent.setup();
+            render(<IgsnsPage {...defaultProps} igsns={[createIgsn({ id: 1, has_landing_page: true })]} />);
+
+            await user.click(screen.getByRole('button', { name: /register at datacite/i }));
+            const dialog = await screen.findByRole('alertdialog', { name: 'Register required parent IGSNs' });
+            expect(within(dialog).getByText(parent.identifier)).toBeVisible();
+            await user.click(within(dialog).getByRole('button', { name: 'Register with parents' }));
+            expect(await within(dialog).findByText(newParent.identifier)).toBeVisible();
+            expect(mockAxiosPost).toHaveBeenCalledTimes(2);
+            expect(mockAxiosPost).toHaveBeenNthCalledWith(2, '/igsns/1/register', { parent_approval: 'original-approval' });
+
+            await user.click(within(dialog).getByRole('button', { name: 'Register with parents' }));
+            expect(mockAxiosPost).toHaveBeenNthCalledWith(3, '/igsns/1/register', { parent_approval: 'new-approval' });
+            expect(await screen.findByTestId('igsn-registration-run-modal-mock')).toBeVisible();
+        });
     });
 
     describe('bulk IGSN registration', () => {
@@ -1216,7 +1255,7 @@ describe('IgsnsPage', () => {
             const igsns = Array.from({ length: 1000 }, (_, index) =>
                 createIgsn({ id: index + 1, igsn: `10.60510/BULK-${String(index + 1).padStart(4, '0')}`, has_landing_page: true }),
             );
-            mockAxiosPost.mockResolvedValueOnce({ data: { run: createRegistrationRun({ total: 1000 }) } });
+            mockRegistrationPlan({ total: 1000 }).mockResolvedValueOnce({ data: { run: createRegistrationRun({ total: 1000 }) } });
 
             render(
                 <IgsnsPage
@@ -1240,7 +1279,7 @@ describe('IgsnsPage', () => {
         }, 60_000);
 
         it('queues selected IDs and opens the persistent progress modal', async () => {
-            mockAxiosPost.mockResolvedValueOnce({
+            mockRegistrationPlan({ total: 2 }).mockResolvedValueOnce({
                 data: { run: createRegistrationRun() },
             });
 
@@ -1271,10 +1310,7 @@ describe('IgsnsPage', () => {
         });
 
         it('shows the server error when queueing fails', async () => {
-            const axiosError = new Error('Request failed') as Error & { isAxiosError: boolean; response: { data: { message: string } } };
-            axiosError.isAxiosError = true;
-            axiosError.response = { data: { message: 'The DataCite queue is unavailable.' } };
-            mockAxiosPost.mockRejectedValueOnce(axiosError);
+            mockRegistrationPlan({ total: 2 }).mockRejectedValueOnce(registrationError({ message: 'The DataCite queue is unavailable.' }));
 
             render(
                 <IgsnsPage
@@ -1293,7 +1329,9 @@ describe('IgsnsPage', () => {
             });
         });
 
-        it('prevents bulk registration when selected IGSNs lack landing pages', async () => {
+        it('keeps the selection if preflight finds a parent without a landing page', async () => {
+            const issue = 'Parent IGSN 10.60510/core: A landing page is required.';
+            mockAxiosPost.mockRejectedValueOnce(registrationError({ errors: { parents: [issue] } }));
             render(
                 <IgsnsPage
                     {...defaultProps}
@@ -1306,13 +1344,16 @@ describe('IgsnsPage', () => {
             await userEvent.click(checkboxes[2]);
             await userEvent.click(screen.getByText('Register Selected'));
 
-            // Should show error toast instead of making API call
-            expect(mockToast.error).toHaveBeenCalledWith(expect.stringContaining('no landing page'));
-            expect(mockAxiosPost).not.toHaveBeenCalled();
+            const dialog = await screen.findByRole('alertdialog', { name: 'IGSN registration blocked' });
+            expect(within(dialog).getByText(issue)).toBeVisible();
+            await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+            expect(mockAxiosPost).toHaveBeenCalledExactlyOnceWith('/igsns/registration-plan', { ids: [1, 2] });
+            expect(checkboxes[1]).toBeChecked();
+            expect(checkboxes[2]).toBeChecked();
         });
 
         it('clears selection after successful bulk registration', async () => {
-            mockAxiosPost.mockResolvedValueOnce({
+            mockRegistrationPlan().mockResolvedValueOnce({
                 data: { run: createRegistrationRun({ total: 1 }) },
             });
 
@@ -1333,6 +1374,30 @@ describe('IgsnsPage', () => {
             });
 
             expect(mockRouterReload).not.toHaveBeenCalled();
+        });
+
+        it('keeps the selected child on cancel and submits the approval on confirm', async () => {
+            const parent = { id: 5, identifier: '10.60510/core', title: 'Core' };
+            const plan = { total: 2, approval: 'parent-approval', parents: [parent], is_simulation: true };
+            mockRegistrationPlan(plan);
+            mockRegistrationPlan(plan).mockResolvedValueOnce({ status: 202, data: { run: createRegistrationRun({ is_simulation: true }) } });
+            const user = userEvent.setup();
+            render(<IgsnsPage {...defaultProps} igsns={[createIgsn({ id: 1, has_landing_page: true })]} />);
+
+            const selection = screen.getByRole('checkbox', { name: 'Select IGSN001' });
+            await user.click(selection);
+            await user.click(screen.getByRole('button', { name: 'Register Selected' }));
+            let dialog = await screen.findByRole('alertdialog', { name: 'Register required parent IGSNs' });
+            await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+            expect(selection).toBeChecked();
+            expect(mockAxiosPost).toHaveBeenCalledExactlyOnceWith('/igsns/registration-plan', { ids: [1] });
+
+            await user.click(screen.getByRole('button', { name: 'Register Selected' }));
+            dialog = await screen.findByRole('alertdialog', { name: 'Register required parent IGSNs' });
+            await user.click(within(dialog).getByRole('button', { name: 'Preview with parents' }));
+            expect(mockAxiosPost).toHaveBeenNthCalledWith(3, '/igsns/batch-register', { ids: [1], parent_approval: 'parent-approval' });
+            expect(await screen.findByTestId('igsn-registration-run-modal-mock')).toBeVisible();
+            expect(selection).not.toBeChecked();
         });
 
         it('reopens a persisted registration run from the page header', async () => {

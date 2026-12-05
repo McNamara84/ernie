@@ -136,6 +136,11 @@ async function prepareRegistrationSample(page: Page, sample: CsvFixture, expecte
     await page.getByTestId('unified-file-input').setInputFiles(sample.file);
     await openIgsnListAfterDashboardUpload(page);
     const row = await findImportedSample(page, sample, expectedSamples);
+    await createRegistrationLandingPage(page, row);
+    return row;
+}
+
+async function createRegistrationLandingPage(page: Page, row: Locator): Promise<void> {
     await row.getByRole('button', { name: 'Setup Landing Page' }).click();
     const dialog = page.getByRole('dialog');
     const [creation] = await Promise.all([
@@ -148,7 +153,6 @@ async function prepareRegistrationSample(page: Page, sample: CsvFixture, expecte
     await expect(dialog.getByRole('button', { name: 'Update', exact: true })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(row.getByRole('button', { name: 'Register at DataCite' })).toBeEnabled();
-    return row;
 }
 
 const test = base.extend<{ sampleSuffix: string; doveCsv: CsvFixture; diveCsv: CsvFixture }>({
@@ -414,6 +418,68 @@ test.describe('IGSN Workflow', () => {
         await expect(row.getByText('Registration simulated', { exact: true })).toBeVisible();
         await page.reload();
         await expect(row.getByText('Registration simulated', { exact: true })).toBeVisible();
+    });
+
+    test('asks before adding a sample family and keeps the selected child on cancel', async ({ page, sampleSuffix }, info) => {
+        test.setTimeout(150_000);
+        const root = `BORE-${sampleSuffix}`;
+        const parent = `CORE-${sampleSuffix}`;
+        const child = `LEAF-${sampleSuffix}`;
+        await page.getByTestId('unified-file-input').setInputFiles({
+            name: 'registration-family.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from(
+                [
+                    'igsn|name|title|parent_igsn|material|collector',
+                    `${root}|BORE-1|Borehole||Rock|Fixture, Jo`,
+                    `${parent}|CORE-1|Core section|${root}|Rock|Fixture, Jo`,
+                    `${child}|SAMPLE-1|Individual sample|${parent}|Rock|Fixture, Jo`,
+                ].join('\n'),
+            ),
+        });
+        await openIgsnListAfterDashboardUpload(page);
+        await page.goto(`/igsns?view=list&search=${sampleSuffix}`);
+        const row = (identifier: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name: identifier, exact: true }) });
+        await createRegistrationLandingPage(page, row(child));
+
+        const selection = row(child).getByRole('checkbox');
+        await selection.check();
+        await page.getByRole('button', { name: 'Register Selected' }).click();
+        const blocked = page.getByRole('alertdialog', { name: 'IGSN registration blocked' });
+        await expect(blocked).toContainText(parent.toLowerCase());
+        await expect(blocked).toContainText('landing page');
+        await blocked.getByRole('button', { name: 'Close' }).click();
+        await expect(selection).toBeChecked();
+
+        await createRegistrationLandingPage(page, row(root));
+        await createRegistrationLandingPage(page, row(parent));
+        await selection.check();
+        await page.getByRole('button', { name: 'Register Selected' }).click();
+        const approval = page.getByRole('alertdialog', { name: 'Register required parent IGSNs' });
+        await expect(approval.getByRole('listitem').nth(0)).toContainText(root.toLowerCase());
+        await expect(approval.getByRole('listitem').nth(1)).toContainText(parent.toLowerCase());
+        await approval.getByRole('button', { name: 'Cancel' }).click();
+        await expect(selection).toBeChecked();
+        await expect(row(child).getByText('Uploaded', { exact: true })).toBeVisible();
+
+        await row(child).getByRole('button', { name: 'Register at DataCite' }).click();
+        const started = page.waitForResponse(
+            (response) => response.request().method() === 'POST' && /^\/igsns\/\d+\/register$/.test(new URL(response.url()).pathname),
+        );
+        await approval.getByRole('button', { name: 'Preview with parents' }).click();
+        const run = await started;
+        if (run.status() === 422 && !info.config.configFile?.endsWith('playwright.docker.config.ts')) {
+            expect((await run.json()).errors.queue).toContain('A persistent queue connection is required for IGSN batch registration.');
+            return;
+        }
+        expect(run.status()).toBe(202);
+        expect((await run.json()).run.total).toBe(3);
+        const preview = page.getByRole('dialog', { name: 'IGSN registration preview' });
+        await expect(preview.getByRole('combobox', { name: 'IGSN' })).toBeVisible({ timeout: 60_000 });
+        await preview.getByRole('button', { name: 'Close preview', exact: true }).click();
+        for (const identifier of [root, parent, child]) {
+            await expect(row(identifier).getByText('Registration simulated', { exact: true })).toBeVisible();
+        }
     });
 
     test('confirms both checkbox-selected samples with the persistent Docker worker', async ({ page, doveCsv, diveCsv }, info) => {

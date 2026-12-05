@@ -19,7 +19,7 @@ final class IgsnParentExportService
      *
      * @return array{parent: ?array{identifier: string, type: 'DOI'|'IGSN', core: string}, related: Collection<int, RelatedIdentifier>, needsReview: bool}
      */
-    public function relationships(Resource $sample): array
+    public function relationships(Resource $sample, ?string $registrationParent = null, bool $registrationPreview = false): array
     {
         $related = $sample->relatedIdentifiers;
         if ($sample->igsnMetadata === null) {
@@ -38,10 +38,18 @@ final class IgsnParentExportService
         $parent = $sample->igsnMetadata->parentResource;
         $matches = $parent === null && $identifier !== null ? $this->localCandidates($sample, $identifier) : new Collection;
         $parent ??= $matches->count() === 1 ? $matches->first() : null;
-        $hidden = $parent !== null && ($parent->igsnMetadata?->is_private || ! $parent->landingPage?->isPublished());
+        $page = $parent?->landingPage;
+        $draftPreview = $registrationPreview && $registrationParent !== null && $page !== null
+            && ! $page->is_tombstone && ! $parent->igsnMetadata?->isRegistered();
+        $hidden = $parent !== null && ($parent->igsnMetadata?->is_private || (! $draftPreview && ! $page?->isPublished()));
         $key = $identifier === null ? null : $this->key($identifier, 'IGSN');
         $self = ($parent !== null && $parent->id === $sample->id) || ($key !== null && $key === $this->key((string) $sample->doi, 'IGSN'));
-        $reference = $hidden || $self || $matches->count() > 1 ? null : $this->reference($parent, $identifier);
+        $reference = null;
+        if (! $hidden && ! $self && $matches->count() <= 1) {
+            $reference = $registrationParent === null
+                ? $this->reference($parent, $identifier)
+                : $this->reference(null, $registrationParent);
+        }
         $keys = $identifiers->map(fn (string $value): ?string => $this->key($value, 'IGSN'));
         if ($parent?->doi !== null) {
             $keys->push($this->key($parent->doi, 'IGSN'));

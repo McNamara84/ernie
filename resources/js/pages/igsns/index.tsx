@@ -11,6 +11,7 @@ import { BulkActionsToolbar } from '@/components/igsns/bulk-actions-toolbar';
 import { CollectorReviewDialog } from '@/components/igsns/collector-review-dialog';
 import { type IgsnFilterOptions, IgsnFilters, type IgsnFilterState } from '@/components/igsns/igsn-filters';
 import { IgsnBranchIndent, IgsnHierarchyCell } from '@/components/igsns/igsn-hierarchy-cell';
+import { IgsnParentRegistrationDialog, type IgsnRegistrationPlan } from '@/components/igsns/igsn-parent-registration-dialog';
 import { type IgsnRegistrationRun, IgsnRegistrationRunModal } from '@/components/igsns/igsn-registration-run-modal';
 import { IgsnStatusBadge } from '@/components/igsns/status-badge';
 import SetupIgsnLandingPageModal from '@/components/landing-pages/modals/SetupIgsnLandingPageModal';
@@ -56,6 +57,23 @@ import { type BreadcrumbItem } from '@/types';
 
 function isMetadataUpdate(igsn: Igsn): boolean {
     return igsn.registration_operation ? igsn.registration_operation === 'update' : igsn.upload_status === 'registered';
+}
+
+type IgsnRegistrationAction = { type: 'single'; ids: [number] } | { type: 'batch'; ids: number[] };
+
+interface IgsnRegistrationResponse {
+    success?: boolean;
+    doi?: string;
+    mode?: string;
+    updated?: boolean;
+    message?: string;
+    run?: IgsnRegistrationRun;
+}
+
+interface IgsnRegistrationError {
+    message?: string;
+    errors?: { parents?: string[] };
+    plan?: IgsnRegistrationPlan;
 }
 
 interface PaginationInfo {
@@ -212,8 +230,11 @@ function IgsnsPage({
     const [isIgsnRegistrationRunModalOpen, setIsIgsnRegistrationRunModalOpen] = useState(false);
     const [igsnRegistrationRun, setIgsnRegistrationRun] = useState<IgsnRegistrationRun | null>(initialIgsnRegistrationRun ?? null);
     const [selectedIgsnForLandingPage, setSelectedIgsnForLandingPage] = useState<Igsn | null>(null);
-    const [registeringIgsns, setRegisteringIgsns] = useState<Set<number>>(new Set());
-    const [isBulkRegistering, setIsBulkRegistering] = useState(false);
+    const [registrationAction, setRegistrationAction] = useState<IgsnRegistrationAction | null>(null);
+    const registrationInProgress = useRef(false);
+    const [parentRegistration, setParentRegistration] = useState<
+        { plan: IgsnRegistrationPlan; action: IgsnRegistrationAction } | { issues: string[] } | null
+    >(null);
 
     // Filter state
     const [activeFilters, setActiveFilters] = useState<IgsnFilterState>({
@@ -665,76 +686,83 @@ function IgsnsPage({
         setSelectedIgsnForLandingPage(null);
     }, []);
 
-    const handleRegister = useCallback(async (igsn: Igsn) => {
-        setRegisteringIgsns((prev) => new Set(prev).add(igsn.id));
-        try {
-            const response = await axios.post<{
-                success?: boolean;
-                doi?: string;
-                mode?: string;
-                updated?: boolean;
-                message?: string;
-                run?: IgsnRegistrationRun;
-            }>(`/igsns/${igsn.id}/register`);
-            if (response.data.mode === 'simulation' && response.data.run) {
-                setIgsnRegistrationRun(response.data.run);
-                setIsIgsnRegistrationRunModalOpen(true);
-                return;
-            }
-            if (response.status === 202 || response.data.success !== true) {
-                toast.warning(response.data.message || 'DOI publication needs reconciliation. Resume registration to check the saved attempt.');
+    const registerIgsns = useCallback(
+        async (action: IgsnRegistrationAction, parentApproval?: string) => {
+            if (registrationInProgress.current) return;
+            registrationInProgress.current = true;
+            setRegistrationAction(action);
+            const batch = action.type === 'batch';
+            try {
+                if (!parentApproval) {
+                    const { data } = await axios.post<{ plan: IgsnRegistrationPlan }>('/igsns/registration-plan', { ids: action.ids });
+                    if (data.plan.approval) {
+                        setParentRegistration({ plan: data.plan, action });
+                        return;
+                    }
+                }
+
+                const response = await axios.post<IgsnRegistrationResponse>(batch ? '/igsns/batch-register' : `/igsns/${action.ids[0]}/register`, {
+                    ...(batch ? { ids: action.ids } : {}),
+                    ...(parentApproval ? { parent_approval: parentApproval } : {}),
+                });
+                setParentRegistration(null);
+
+                if (response.data.run) {
+                    setIgsnRegistrationRun(response.data.run);
+                    setIsIgsnRegistrationRunModalOpen(true);
+                    if (batch) setSelectedIds(new Set());
+                    if (batch || parentApproval) {
+                        toast.success(
+                            response.data.run.is_simulation
+                                ? 'Preparing IGSN previews.'
+                                : `${response.data.run.total} IGSN(s) queued for DataCite registration.`,
+                        );
+                    }
+                    return;
+                }
+
+                if (response.status === 202 || response.data.success !== true) {
+                    toast.warning(response.data.message || 'DOI publication needs reconciliation. Resume registration to check the saved attempt.');
+                } else {
+                    const { doi, mode, updated } = response.data;
+                    toast.success(updated ? `Metadata updated at DataCite (${mode})` : `IGSN registered at DataCite (${mode}): ${doi}`);
+                }
                 router.reload();
-                return;
+            } catch (error) {
+                const data = isAxiosError<IgsnRegistrationError>(error) ? error.response?.data : undefined;
+                if (data?.plan?.approval) {
+                    setParentRegistration({ plan: data.plan, action });
+                } else if (data?.errors?.parents?.length) {
+                    setParentRegistration({ issues: Array.from(new Set(data.errors.parents)) });
+                } else {
+                    setParentRegistration(null);
+                    toast.error(data?.message || (batch ? 'Batch registration failed.' : 'Failed to register IGSN at DataCite'));
+                }
+            } finally {
+                registrationInProgress.current = false;
+                setRegistrationAction(null);
             }
-            const { doi, mode, updated } = response.data;
+        },
+        [setSelectedIds],
+    );
 
-            toast.success(updated ? `Metadata updated at DataCite (${mode})` : `IGSN registered at DataCite (${mode}): ${doi}`);
-
-            // Refresh page data to reflect new status
-            router.reload();
-        } catch (error) {
-            const message =
-                isAxiosError(error) && error.response?.data?.message
-                    ? (error.response.data.message as string)
-                    : 'Failed to register IGSN at DataCite';
-            toast.error(message);
-        } finally {
-            setRegisteringIgsns((prev) => {
-                const next = new Set(prev);
-                next.delete(igsn.id);
-                return next;
-            });
-        }
-    }, []);
-
-    const handleBulkRegister = useCallback(async () => {
+    const handleBulkRegister = useCallback(() => {
         if (selectedIds.size === 0) return;
 
-        // Check if any selected IGSNs lack a landing page
-        const withoutLandingPage = Array.from(selectedIds).filter((id) => !selectable.get(id)?.has_landing_page);
+        void registerIgsns({ type: 'batch', ids: Array.from(selectedIds) });
+    }, [registerIgsns, selectedIds]);
 
-        if (withoutLandingPage.length > 0) {
-            toast.error(`${withoutLandingPage.length} IGSN(s) have no landing page and cannot be registered.`);
+    const confirmParentRegistration = useCallback(() => {
+        if (!parentRegistration || !('plan' in parentRegistration)) return;
+        const { action, plan } = parentRegistration;
+        if (!plan.approval) return;
+        if (action.type === 'batch' && (action.ids.length !== selectedIds.size || action.ids.some((id) => !selectedIds.has(id)))) {
+            setParentRegistration(null);
+            handleBulkRegister();
             return;
         }
-
-        setIsBulkRegistering(true);
-        try {
-            const response = await axios.post<{ run: IgsnRegistrationRun }>('/igsns/batch-register', { ids: Array.from(selectedIds) });
-            setIgsnRegistrationRun(response.data.run);
-            setIsIgsnRegistrationRunModalOpen(true);
-            setSelectedIds(new Set());
-            toast.success(
-                response.data.run.is_simulation ? 'Preparing IGSN previews.' : `${response.data.run.total} IGSN(s) queued for DataCite registration.`,
-            );
-        } catch (error) {
-            const message =
-                isAxiosError(error) && error.response?.data?.message ? (error.response.data.message as string) : 'Batch registration failed.';
-            toast.error(message);
-        } finally {
-            setIsBulkRegistering(false);
-        }
-    }, [selectedIds, selectable]);
+        void registerIgsns(action, plan.approval);
+    }, [handleBulkRegister, parentRegistration, registerIgsns, selectedIds]);
 
     const handleRegistrationTerminal = useCallback(() => {
         router.reload({ only: ['igsns', 'pagination', 'igsnRegistrationRun', 'filterOptions'] });
@@ -849,7 +877,7 @@ function IgsnsPage({
                                 onRegister={canRegister ? handleBulkRegister : undefined}
                                 canDelete={canDelete}
                                 isDeleting={isDeleting}
-                                isRegistering={isBulkRegistering}
+                                isRegistering={registrationAction !== null}
                             />
 
                             {igsns.length === 0 ? (
@@ -1030,15 +1058,18 @@ function IgsnsPage({
                                                                                     variant="ghost"
                                                                                     size="icon"
                                                                                     className="size-8"
-                                                                                    onClick={() => handleRegister(igsn)}
-                                                                                    disabled={!igsn.has_landing_page || registeringIgsns.has(igsn.id)}
+                                                                                    onClick={() =>
+                                                                                        void registerIgsns({ type: 'single', ids: [igsn.id] })
+                                                                                    }
+                                                                                    disabled={!igsn.has_landing_page || registrationAction !== null}
                                                                                     aria-label={
                                                                                         isMetadataUpdate(igsn)
                                                                                             ? 'Update Metadata at DataCite'
                                                                                             : 'Register at DataCite'
                                                                                     }
                                                                                 >
-                                                                                    {registeringIgsns.has(igsn.id) ? (
+                                                                                    {registrationAction?.type === 'single' &&
+                                                                                    registrationAction.ids[0] === igsn.id ? (
                                                                                         <Spinner size="sm" />
                                                                                     ) : isMetadataUpdate(igsn) ? (
                                                                                         <RefreshCw className="size-4" />
@@ -1260,6 +1291,15 @@ function IgsnsPage({
                     open={isDataCiteUrlUpdateModalOpen}
                     onOpenChange={setIsDataCiteUrlUpdateModalOpen}
                     initialRun={dataCiteUrlUpdateRun}
+                />
+            )}
+            {canRegister && (
+                <IgsnParentRegistrationDialog
+                    plan={parentRegistration && 'plan' in parentRegistration ? parentRegistration.plan : undefined}
+                    issues={parentRegistration && 'issues' in parentRegistration ? parentRegistration.issues : undefined}
+                    submitting={registrationAction !== null}
+                    onCancel={() => setParentRegistration(null)}
+                    onConfirm={confirmParentRegistration}
                 />
             )}
             {canRegister && (

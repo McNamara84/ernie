@@ -42,7 +42,7 @@ final class IgsnCoreSourceBuilder
         private readonly IgsnParentExportService $parents,
     ) {}
 
-    public function build(Resource $resource): IgsnCoreSource
+    public function build(Resource $resource, ?string $previewParent = null): IgsnCoreSource
     {
         if (! $resource->isIgsn()) {
             throw new InvalidArgumentException('IGSN Core only supports physical objects.');
@@ -82,7 +82,7 @@ final class IgsnCoreSourceBuilder
         $this->buildPublisher($resource, $root);
         $this->buildSample($resource, $root, $language);
         $this->buildDates($resource, $root);
-        $this->buildRelations($resource, $root);
+        $this->buildRelations($resource, $root, $previewParent);
         $this->buildFunding($resource, $root);
         $geometry = $this->geometries->map($resource);
         $locations = $this->node($root, 'locations');
@@ -339,7 +339,7 @@ final class IgsnCoreSourceBuilder
         }
     }
 
-    private function buildRelations(Resource $resource, DOMElement $root): void
+    private function buildRelations(Resource $resource, DOMElement $root, ?string $previewParent): void
     {
         $relations = $this->node($root, 'identifiers');
         foreach ($resource->alternateIdentifiers->sortBy('position') as $identifier) {
@@ -349,7 +349,7 @@ final class IgsnCoreSourceBuilder
                 $this->omissions[] = 'alternate_identifier_type_unsupported';
             }
         }
-        $relationships = $this->parents->relationships($resource);
+        $relationships = $this->parents->relationships($resource, $previewParent, registrationPreview: true);
         if ($relationships['parent'] !== null) {
             $this->node($relations, 'parent', $relationships['parent']['core']);
         } elseif ($relationships['needsReview']) {

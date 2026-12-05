@@ -10,6 +10,7 @@ use App\Enums\UserRole;
 use App\Exceptions\DataCiteVerificationException;
 use App\Exceptions\JsonValidationException;
 use App\Http\Requests\IndexIgsnsRequest;
+use App\Http\Requests\RegisterIgsnRequest;
 use App\Models\Datacenter;
 use App\Models\DataCiteUrlUpdateRun;
 use App\Models\DateType;
@@ -31,14 +32,17 @@ use App\Services\DataCiteRegistrationFactoryService;
 use App\Services\DataCiteUrlUpdateRunPresenter;
 use App\Services\EmbargoService;
 use App\Services\IgsnRegistrationExclusionService;
+use App\Services\IgsnRegistrationPlanService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunPresenterService;
+use App\Services\IgsnRegistrationRunService;
 use App\Services\JsonSchemaValidator;
 use App\Services\ListingCountService;
 use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\IgsnListingHierarchyQueryService;
 use App\Services\Resources\IgsnListingQueryService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
+use App\Support\IgsnRegistrationPlan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\RequestException;
@@ -446,18 +450,25 @@ class IgsnController extends Controller
      * For already-registered IGSNs, sends a PUT to update metadata.
      * Sets publicationYear to the current year (Issue #438).
      */
-    public function registerAtDataCite(Request $request, Resource $resource): JsonResponse
-    {
-        // Authorization: users with DOI registration access may register IGSNs; Beginner users are forced to DataCite test mode.
+    public function registerAtDataCite(
+        RegisterIgsnRequest $request,
+        Resource $resource,
+        IgsnRegistrationPlanService $plans,
+        IgsnRegistrationRunService $runs,
+    ): JsonResponse {
+        /** @var User $user */
         $user = $request->user();
-        if (! $user?->can('register-doi')) {
-            abort(403, 'You are not authorized to register IGSNs.');
-        }
 
         // Verify this is an IGSN resource
         $metadata = $resource->igsnMetadata;
         if ($metadata === null) {
             abort(404, 'IGSN not found.');
+        }
+        $approval = $request->parentApproval();
+        if ($approval !== null) {
+            $run = $runs->start([$resource->id], $user, $approval);
+
+            return response()->json(['run' => $this->igsnRegistrationRunPresenter->run($run)], 202);
         }
 
         $registrationLock = $this->igsnRegistrationExclusion->resourceLock($resource->id);
@@ -477,31 +488,32 @@ class IgsnController extends Controller
             }
 
             $resource->refresh();
+            $resource->loadMissing('landingPage');
+            if ($resource->landingPage === null) {
+                return response()->json([
+                    'error' => 'Landing page required',
+                    'message' => 'A landing page must be set up before registering at DataCite.',
+                ], 422);
+            }
+            $plan = $plans->prepare([$resource->id], $user);
+            $plans->requireApproval($plan, $user, null);
 
-            return $this->performDataCiteRegistration($resource, $user);
+            return $this->performDataCiteRegistration($resource, $user, $plan);
         } finally {
             $registrationLock->release();
         }
     }
 
-    private function performDataCiteRegistration(Resource $resource, User $user): JsonResponse
+    private function performDataCiteRegistration(Resource $resource, User $user, IgsnRegistrationPlan $plan): JsonResponse
     {
         $metadata = $resource->igsnMetadata;
         if ($metadata === null) {
             abort(404, 'IGSN not found.');
         }
 
-        // Check landing page requirement
-        $resource->loadMissing('landingPage');
-        if (! $resource->landingPage) {
-            return response()->json([
-                'error' => 'Landing page required',
-                'message' => 'A landing page must be set up before registering at DataCite.',
-            ], 422);
-        }
         if (app(DataCiteModeResolverService::class)->shouldUseTestMode($user)) {
             try {
-                $run = app(IgsnRegistrationPreviewService::class)->single($resource, $user);
+                $run = app(IgsnRegistrationPreviewService::class)->single($resource, $user, $plan->parents);
             } catch (\InvalidArgumentException|DataCiteVerificationException $exception) {
                 return response()->json(['message' => $exception->getMessage()], 422);
             }

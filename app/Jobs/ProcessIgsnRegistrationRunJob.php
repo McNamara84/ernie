@@ -13,6 +13,7 @@ use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
+use App\Services\IgsnRegistrationDependenciesService;
 use App\Services\IgsnRegistrationExclusionService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunService;
@@ -153,11 +154,15 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
         if ($run->is_simulation) {
             $previews = app(IgsnRegistrationPreviewService::class);
             try {
-                $fingerprint = $previews->fingerprint($resource);
+                $fingerprint = $previews->fingerprint($resource, planned: $run->parent_dependencies !== null);
                 if ($item->approval_fingerprint !== null && $fingerprint !== $item->approval_fingerprint) {
                     throw new DataCiteVerificationException('stale_preview', 'The sample or its landing page changed. Start a new preview.');
                 }
-                $payload = $previews->payload($resource);
+                $parent = $resource->igsnMetadata->isRegistered() ? null : $this->readyParent($run, $item, $resource, preparingPreview: true);
+                if ($parent === false) {
+                    return;
+                }
+                $payload = $previews->payload($resource, $parent);
                 if ($item->approval_fingerprint === null) {
                     // A requested retry previews the corrected sample before it can be confirmed.
                     $item->update(['approval_fingerprint' => $fingerprint, 'identifier' => $resource->doi,
@@ -189,7 +194,7 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
         }
 
         $operation = $item->operation ?? $metadata->registrationOperation();
-        if ($operation !== 'update' && $item->approval_fingerprint !== ResourceDoiPublicationService::approvalFingerprint($resource)
+        if ($operation !== 'update' && $item->approval_fingerprint !== ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: $run->parent_dependencies !== null)
             && ! $resource->latestDoiPublication()->whereIn('status', ['remote_write_started', 'pending_reconciliation'])->exists()) {
             $message = 'The approved metadata or landing page changed after this registration was queued. Start a new confirmed registration.';
             $this->markMetadataError($metadata, $message);
@@ -202,11 +207,14 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
 
         try {
             $operation = $service->shouldUpdateIgsn($resource, $operation) ? 'update' : 'register';
+            if ($operation === 'register' && $this->readyParent($run, $item, $resource) === false) {
+                return;
+            }
             $item->update(['operation' => $operation]);
             $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERING);
             $response = $operation === 'update'
                 ? $service->updateMetadata($resource)
-                : $service->registerIgsn($resource, $run->initiated_by_user_id);
+                : $service->registerIgsn($resource, $run->initiated_by_user_id, $run);
             if (($response['complete'] ?? true) !== true) {
                 $message = 'DOI publication needs reconciliation. Resume registration to check the saved attempt.';
                 $this->markMetadataError($metadata, $message);
@@ -259,6 +267,24 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
         }
     }
 
+    private function readyParent(IgsnRegistrationRun $run, IgsnRegistrationItem $item, Resource $resource, bool $preparingPreview = false): string|false|null
+    {
+        try {
+            return app(IgsnRegistrationDependenciesService::class)->assertReady($resource, $run->is_simulation, $run, $preparingPreview);
+        } catch (DataCiteVerificationException $exception) {
+            if ($run->parent_dependencies === null) {
+                $this->pause($run, $exception->getMessage().' Cancel this run and start a newly confirmed registration.');
+            } else {
+                if (! $run->is_simulation && $resource->igsnMetadata !== null) {
+                    $this->markMetadataError($resource->igsnMetadata, $exception->getMessage());
+                }
+                $this->finishItem($run, $item, IgsnRegistrationItemStatus::FAILED, $exception->getMessage());
+            }
+
+            return false;
+        }
+    }
+
     /** @param array<string, mixed>|null $payload */
     private function finishItem(
         IgsnRegistrationRun $run,
@@ -306,6 +332,9 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
     private function advance(IgsnRegistrationRun $run): void
     {
         $run->refresh();
+        if ($run->status === IgsnRegistrationRunStatus::PAUSED) {
+            return;
+        }
 
         if ($run->status === IgsnRegistrationRunStatus::CANCEL_REQUESTED) {
             $this->scheduleNext();

@@ -26,11 +26,21 @@ final class IgsnRegistrationRunService
         private readonly DataCiteModeResolverService $modeResolver,
         private readonly DataCiteQueueService $queueConnection,
         private readonly IgsnRegistrationExclusionService $exclusion,
+        private readonly IgsnRegistrationPlanService $plans,
     ) {}
 
     /** @param list<int> $ids */
-    public function start(array $ids, User $user): IgsnRegistrationRun
+    public function start(array $ids, User $user, ?string $approval = null): IgsnRegistrationRun
     {
+        $approvalHash = $approval === null ? null : hash('sha256', json_encode([$approval, $user->id, $ids], JSON_THROW_ON_ERROR));
+        if ($approvalHash !== null) {
+            $accepted = IgsnRegistrationRun::query()->where('parent_approval_hash', $approvalHash)->first();
+            if ($accepted !== null) {
+                return $accepted;
+            }
+        }
+        $plan = $this->plans->prepare($ids, $user, hasApproval: $approval !== null);
+        $this->plans->requireApproval($plan, $user, $approval);
         $this->ensurePersistentQueue();
 
         $lock = Cache::lock(self::START_LOCK_KEY, 30);
@@ -44,12 +54,19 @@ final class IgsnRegistrationRunService
         $resourceLocks = [];
 
         try {
+            if ($approvalHash !== null) {
+                $accepted = IgsnRegistrationRun::query()->where('parent_approval_hash', $approvalHash)->first();
+                if ($accepted !== null) {
+                    return $accepted;
+                }
+            }
+            $ids = $plan->orderedIds;
             $resourceLocks = $this->acquireResourceLocks($ids);
             $resources = $this->loadResources($ids);
             $this->validateResources($ids, $resources);
             $this->ensureNoActiveOverlap($ids);
 
-            $testMode = $this->modeResolver->shouldUseTestMode($user);
+            $testMode = $plan->simulation;
             $configuration = $this->modeResolver->dataCiteConfig($user);
             $endpoint = $testMode ? '' : rtrim(trim((string) ($configuration['endpoint'] ?? '')), '/');
             if (! $testMode && $endpoint === '') {
@@ -58,7 +75,7 @@ final class IgsnRegistrationRunService
                 ]);
             }
 
-            $run = DB::transaction(function () use ($ids, $resources, $user, $testMode, $endpoint): IgsnRegistrationRun {
+            $run = DB::transaction(function () use ($ids, $resources, $user, $testMode, $endpoint, $plan, $approvalHash): IgsnRegistrationRun {
                 $run = IgsnRegistrationRun::query()->create([
                     'initiated_by_user_id' => $user->id,
                     'activity_actor' => app(UserActivityService::class)->actor($user),
@@ -66,11 +83,16 @@ final class IgsnRegistrationRunService
                     'test_mode' => $testMode,
                     'is_simulation' => $testMode,
                     'datacite_endpoint' => $endpoint,
-                    'datacite_context_fingerprint' => $testMode ? null : app(DataCiteRegistrationFactoryService::class)->clientForMode($testMode)->contextFingerprint(),
+                    'datacite_context_fingerprint' => $testMode ? null : $plan->context,
+                    'parent_dependencies' => $plan->parents,
+                    'parent_approval_hash' => $approvalHash,
                     'total' => count($ids),
                 ]);
 
                 $resourcesById = $resources->keyBy('id');
+                if ($testMode) {
+                    $resources->loadMissing('igsnMetadataValues');
+                }
                 $rows = [];
                 $now = now();
 
@@ -86,7 +108,9 @@ final class IgsnRegistrationRunService
                         'identifier' => trim((string) $resource->doi),
                         'status' => IgsnRegistrationItemStatus::PENDING->value,
                         'operation' => $metadata->registrationOperation(),
-                        'approval_fingerprint' => $testMode ? app(IgsnRegistrationPreviewService::class)->fingerprint($resource) : ResourceDoiPublicationService::approvalFingerprint($resource),
+                        'approval_fingerprint' => $plan->fingerprints[$id] ?? ($testMode
+                            ? app(IgsnRegistrationPreviewService::class)->fingerprint($resource, planned: true)
+                            : ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: true)),
                         'attempts' => 0,
                         'created_at' => $now,
                         'updated_at' => $now,
