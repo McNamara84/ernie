@@ -395,6 +395,51 @@ test('requires a verified external parent and accepts registered external identi
     'unexpected legacy Handle' => ['legacy', false],
 ]);
 
+test('includes a verified external parent in the child preview and DataCite publication', function (string $identifier, string $type): void {
+    $child = createQueuedIgsn();
+    declareRegistrationParent($child, $identifier);
+    $relationships = [[
+        'relatedIdentifier' => $identifier,
+        'relatedIdentifierType' => $type,
+        'relationType' => 'IsPartOf',
+        'resourceTypeGeneral' => 'PhysicalObject',
+    ]];
+    Http::fake([
+        'https://api.datacite.org/dois?client-type=igsnCatalog*' => Http::response(['data' => [
+            dataCiteRecord($identifier, attributes: ['types' => ['resourceTypeGeneral' => 'PhysicalObject']])['data'],
+        ]]),
+        'https://hdl.handle.net/api/handles/*' => Http::response(['responseCode' => 1, 'handle' => $identifier]),
+    ]);
+    fakeIgsnMemberApi();
+
+    config(['datacite.test_mode' => true]);
+    $selection = ['ids' => [$child->id]];
+    $runId = $this->actingAs($this->curator)->postJson('/igsns/batch-register', $selection)
+        ->assertAccepted()->assertJsonPath('run.total', 1)->json('run.id');
+    runQueuedIgsnRegistrationStep($runId);
+    $item = IgsnRegistrationRun::findOrFail($runId)->items()->sole();
+    expect($item->status)->toBe(IgsnRegistrationItemStatus::PREVIEW_READY)
+        ->and($child->landingPage()->sole()->is_published)->toBeFalse();
+    $this->getJson(route('igsns.batch-register.preview', [$runId, $item]))
+        ->assertOk()->assertJsonPath('payload.data.attributes.relatedIdentifiers', $relationships);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
+
+    config(['datacite.test_mode' => false]);
+    $runId = $this->postJson('/igsns/batch-register', $selection)
+        ->assertAccepted()->assertJsonPath('run.total', 1)->json('run.id');
+    $this->travel(2)->minutes();
+    runQueuedIgsnRegistrationStep($runId);
+    $this->travelBack();
+
+    expect(IgsnRegistrationRun::findOrFail($runId)->items()->sole()->status)->toBe(IgsnRegistrationItemStatus::REGISTERED);
+    [$request] = Http::recorded(fn (Request $request): bool => $request->method() === 'POST')->sole();
+    expect($request['data']['attributes']['doi'])->toBe($child->doi)
+        ->and($request['data']['attributes']['relatedIdentifiers'])->toBe($relationships);
+})->with([
+    'DataCite Catalog DOI' => ['10.12121/external-igsn', 'DOI'],
+    'legacy Handle' => ['10273/EXTERNAL001', 'IGSN'],
+]);
+
 test('keeps the selection blocked when an external registry is unavailable', function (): void {
     $child = createQueuedIgsn();
     $unrelated = createQueuedIgsn();
