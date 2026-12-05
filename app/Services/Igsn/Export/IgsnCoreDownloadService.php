@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Igsn\Export;
 
+use App\Exceptions\IgsnCoreSchemaException;
 use App\Models\Resource;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
@@ -37,7 +38,7 @@ final class IgsnCoreDownloadService
         } catch (Throwable $exception) {
             Log::error('IGSN Core availability check failed', ['resource_id' => $resource->id, 'exception_type' => $exception::class]);
 
-            return ['export'];
+            return [$exception instanceof IgsnCoreSchemaException ? 'schema_unavailable' : 'export'];
         }
     }
 
@@ -45,22 +46,29 @@ final class IgsnCoreDownloadService
     {
         try {
             $result = $this->exporter->export($resource);
-            $validation = $this->validator->validate($result->xml);
         } catch (IgsnCoreMetadataException $exception) {
             return response()->json([
                 'code' => 'igsn_core_metadata_incomplete',
                 'message' => 'This sample cannot be exported as IGSN Core yet. Required metadata is missing or unsupported.',
                 'fields' => $exception->fields,
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        } catch (IgsnCoreSchemaException $exception) {
+            return $this->schemaFailure($resource, $exception);
         } catch (Throwable $exception) {
             Log::error('IGSN Core export failed', ['resource_id' => $resource->id, 'exception_type' => $exception::class]);
 
-            return $this->failure();
+            return $this->failure('xml_generation', 'The server could not generate IGSN Core XML from the sample metadata.');
+        }
+
+        try {
+            $validation = $this->validator->validate($result->xml);
+        } catch (Throwable $exception) {
+            return $this->schemaFailure($resource, $exception);
         }
         if (! $validation->isValid()) {
             Log::error('IGSN Core XML failed local validation', ['resource_id' => $resource->id, 'error_count' => count($validation->errors), 'revision' => config('igsn_core.revision')]);
 
-            return $this->failure();
+            return $this->failure('schema_mismatch', 'The generated XML failed IGSN Core 2.0 schema validation.');
         }
         if ($result->omissions !== []) {
             Log::notice('IGSN Core export omitted unsupported optional metadata', ['resource_id' => $resource->id, 'codes' => $result->omissions]);
@@ -74,11 +82,19 @@ final class IgsnCoreDownloadService
         ]);
     }
 
-    private function failure(): Response
+    private function schemaFailure(Resource $resource, Throwable $exception): Response
+    {
+        Log::error('IGSN Core schema unavailable', ['resource_id' => $resource->id, 'exception_type' => $exception::class]);
+
+        return $this->failure('schema_unavailable', 'The IGSN Core 2.0 schema is unavailable for this export.');
+    }
+
+    private function failure(string $reason, string $message): Response
     {
         return response()->json([
             'code' => 'igsn_core_export_failed',
-            'message' => 'A valid IGSN Core metadata file could not be generated. Please try again later.',
+            'reason' => $reason,
+            'message' => $message,
         ], Response::HTTP_INTERNAL_SERVER_ERROR);
     }
 }

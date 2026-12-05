@@ -78,7 +78,13 @@ export function CollectorReviewDialog({
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor={id + '-name'}>Collector name</Label>
-                        <Input id={id + '-name'} value={name} onChange={(event) => setName(event.target.value)} required maxLength={1000} />
+                        <Input
+                            id={id + '-name'}
+                            value={name}
+                            onChange={(event) => setName(event.target.value)}
+                            required
+                            maxLength={type === 'Organizational' ? 255 : 1000}
+                        />
                     </div>
                     {type === 'Personal' && (
                         <>

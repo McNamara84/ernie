@@ -77,7 +77,8 @@ final class LandingPageCslItemMapperService
      */
     public function map(Resource $resource): array
     {
-        $doi = $resource->isIgsn() ? $resource->assignedIgsnDoi() : $this->normalizeDoi($resource->doi);
+        $igsn = $resource->isIgsn();
+        $doi = $igsn ? $resource->assignedIgsnDoi() : $this->normalizeDoi($resource->doi);
         [$type, $genre] = $this->mapType($resource->resourceType);
 
         $item = [
@@ -88,12 +89,20 @@ final class LandingPageCslItemMapperService
         $this->addString($item, 'genre', $genre);
         $this->addString($item, 'title', $resource->main_title);
 
+        $metadata = $igsn ? $resource->igsnMetadata : null;
+        $unresolvedCollector = $metadata?->unresolvedCollectorName();
+        $legacyCreator = $metadata?->collector['legacy_creator_id'] ?? null;
         $authors = $resource->creators
+            ->reject(fn (ResourceCreator $creator): bool => $unresolvedCollector !== null && $creator->id === $legacyCreator)
             ->sortBy('position')
             ->map(fn (ResourceCreator $creator): ?array => $this->mapCreator($creator))
             ->filter()
             ->values()
             ->all();
+
+        if ($unresolvedCollector !== null) {
+            array_unshift($authors, ['literal' => $unresolvedCollector]);
+        }
 
         if ($authors !== []) {
             $item['author'] = $authors;

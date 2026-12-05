@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Igsn\Export;
 
+use App\Models\IgsnMetadata;
 use App\Models\RelatedIdentifier;
 use App\Models\Resource;
 use App\Support\IgsnIdentifier;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Expression;
 
 final class IgsnParentExportService
 {
@@ -59,6 +62,48 @@ final class IgsnParentExportService
         ];
     }
 
+    /** @return Builder<IgsnMetadata> */
+    public function declaredChildren(string $parentIdentifier): Builder
+    {
+        $parentKey = $this->key($parentIdentifier, 'IGSN');
+        $declarations = $parentKey === null ? [] : $this->declarationForms($parentKey);
+        $children = IgsnMetadata::query()->whereNull('parent_resource_id');
+        // The grammar only wraps the fixed JSON selector. Declaration values are bound separately.
+        /** @var literal-string $legacy */
+        $legacy = $children->getQuery()->getGrammar()->wrap('igsn_metadata.description_json->parent_igsn_handle');
+
+        return $children->where(function (Builder $query) use ($declarations, $legacy): void {
+            $query->whereIn(new Expression("LOWER(TRIM({$legacy}))"), $declarations)
+                ->orWhereHas('resource.relatedIdentifiers', function (Builder $relations) use ($declarations): void {
+                    $relations->whereHas('identifierType', fn (Builder $type) => $type->where('slug', 'IGSN'))
+                        ->whereHas('relationType', fn (Builder $type) => $type->where('slug', 'IsPartOf'))
+                        ->whereIn(new Expression('LOWER(TRIM(related_identifiers.identifier))'), $declarations);
+                });
+        });
+    }
+
+    /** @return list<string> */
+    private function declarationForms(string $parentKey): array
+    {
+        if (IgsnIdentifier::legacyHandle($parentKey) !== null) {
+            return [$parentKey, 'https://hdl.handle.net/'.$parentKey, 'http://hdl.handle.net/'.$parentKey];
+        }
+
+        $identifiers = [$parentKey];
+        $handle = IgsnIdentifier::handleFromDoi($parentKey);
+        if ($handle !== null) {
+            $identifiers[] = strtolower($handle);
+        }
+
+        $forms = [];
+        foreach ($identifiers as $identifier) {
+            array_push($forms, $identifier, 'https://doi.org/'.$identifier, 'http://doi.org/'.$identifier,
+                'https://dx.doi.org/'.$identifier, 'http://dx.doi.org/'.$identifier);
+        }
+
+        return $forms;
+    }
+
     private function isParentDeclaration(RelatedIdentifier $relation): bool
     {
         return $relation->identifierType->slug === 'IGSN' && $relation->relationType->slug === 'IsPartOf';
@@ -80,17 +125,13 @@ final class IgsnParentExportService
     /** @return ?array{identifier: string, type: 'DOI'|'IGSN', core: string} */
     private function reference(?Resource $parent, ?string $declaration): ?array
     {
-        if ($parent !== null && $declaration !== null
-            && $this->key((string) $parent->doi, 'IGSN') !== $this->key($declaration, 'IGSN')) {
-            $declaration = null;
-        }
-
-        $doi = $parent?->assignedIgsnDoi() ?? IgsnIdentifier::completeDoi($declaration);
+        $doi = $parent !== null ? $parent->assignedIgsnDoi() : IgsnIdentifier::completeDoi($declaration);
         if ($doi !== null) {
             return ['identifier' => $doi, 'type' => 'DOI', 'core' => IgsnIdentifier::handleFromDoi($doi) ?? $doi];
         }
 
-        $legacy = IgsnIdentifier::legacyHandle($parent->doi ?? (string) $declaration);
+        $identifier = $parent !== null ? $parent->doi : $declaration;
+        $legacy = $identifier === null ? null : IgsnIdentifier::legacyHandle($identifier);
 
         return $legacy === null ? null : ['identifier' => $legacy, 'type' => 'IGSN', 'core' => $legacy];
     }

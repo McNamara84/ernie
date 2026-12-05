@@ -18,6 +18,7 @@ describe('CollectorReviewDialog', () => {
         expect(screen.getByRole('button', { name: 'Save collector' })).toBeDisabled();
         await user.click(screen.getByRole('combobox', { name: 'Collector type' }));
         await user.click(screen.getByRole('option', { name: 'Organization' }));
+        expect(screen.getByRole('textbox', { name: 'Collector name' })).toHaveAttribute('maxlength', '255');
         await user.click(screen.getByRole('button', { name: 'Save collector' }));
         await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
         expect(axios.patch).toHaveBeenCalledWith('/igsns/42/collector', {

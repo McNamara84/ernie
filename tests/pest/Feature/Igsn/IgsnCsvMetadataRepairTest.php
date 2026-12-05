@@ -8,7 +8,9 @@ use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\User;
+use App\Services\Citations\LandingPageCslItemMapperService;
 use App\Services\Igsn\IgsnCsvMetadataRepairService;
+use App\Services\LandingPageResourceTransformer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
@@ -66,6 +68,14 @@ it('previews, applies and repeats a checked correction without contacting DataCi
             ->and($sample->fresh()->publication_year)->toBe(2037);
         expect(Artisan::call('igsn:repair-csv-metadata', ['csv' => $csv, '--apply' => $plan]))->toBe(0)
             ->and(Artisan::output())->toContain('"status": "unchanged"');
+
+        $transformer = app(LandingPageResourceTransformer::class);
+        $repaired = $sample->fresh($transformer->requiredRelations());
+        $authors = $transformer->transform($repaired)['creators'];
+        expect($authors)->toHaveCount(1)
+            ->and(data_get($authors, '0.creatorable.type'))->toBe('Literal')
+            ->and(data_get($authors, '0.creatorable.name'))->toBe('Example Board, Unit Alpha')
+            ->and(app(LandingPageCslItemMapperService::class)->map($repaired)['author'])->toBe([['literal' => 'Example Board, Unit Alpha']]);
 
         $creator = $sample->creators()->sole();
         $this->actingAs(User::factory()->curator()->create())->patchJson("/igsns/{$sample->id}/collector", [

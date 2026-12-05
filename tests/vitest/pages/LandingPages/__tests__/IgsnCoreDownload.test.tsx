@@ -41,6 +41,14 @@ describe('IGSN Core metadata download', () => {
         expect(fetch).toHaveBeenCalledWith('/synthetic-preview/core.xml', expect.anything());
     });
 
+    it('explains an unavailable Core schema before requesting a download', () => {
+        render(<DownloadMetadataSection resourceId={1} supportsIgsnCore igsnCoreMissingFields={['schema_unavailable']} />);
+
+        expect(screen.getByText('The IGSN Core 2.0 schema is unavailable for this export.')).toBeVisible();
+        expect(screen.getByRole('link', { name: 'JSON' })).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' })).not.toBeInTheDocument();
+    });
+
     it('is absent from ordinary resource pages and does not invent a public endpoint', () => {
         render(<DownloadMetadataSection resourceId={1} supportsIgsnCore />);
         expect(screen.queryByText('IGSN Core 2.0 XML')).not.toBeInTheDocument();
@@ -75,17 +83,29 @@ describe('IGSN Core metadata download', () => {
         await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test'), { timeout: 2000 });
     });
 
-    it.each([422, 500, 404, 429, 200])('shows errors instead of downloading a JSON response (%s)', async (status) => {
+    it.each([
+        { status: 422, expected: 'Required metadata is missing or unsupported.' },
+        { status: 500, expected: 'Please try again later.' },
+        { status: 500, reason: 'xml_generation', expected: 'could not generate IGSN Core XML' },
+        { status: 500, reason: 'schema_unavailable', expected: 'The IGSN Core 2.0 schema is unavailable for this export.' },
+        { status: 500, reason: 'schema_mismatch', expected: 'failed IGSN Core 2.0 schema validation' },
+        { status: 404, expected: 'no longer available' },
+        { status: 429, expected: 'Too many download requests.' },
+        { status: 200, expected: 'unexpected content type' },
+    ])('explains a failed XML response ($status $reason)', async ({ status, reason, expected }) => {
         const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
         vi.stubGlobal(
             'fetch',
-            vi.fn().mockResolvedValue(new Response('{"message":"private server path"}', { status, headers: { 'Content-Type': 'application/json' } })),
+            vi.fn().mockResolvedValue(
+                new Response(JSON.stringify({ reason, message: 'private server path' }), {
+                    status,
+                    headers: { 'Content-Type': 'application/json' },
+                }),
+            ),
         );
         render(<DownloadMetadataSection resourceId={1} metadataLinks={[link]} />);
         await userEvent.click(action());
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-            status === 422 ? 'Required metadata is missing or unsupported.' : 'Please try again later.',
-        );
+        expect(await screen.findByRole('alert')).toHaveTextContent(expected);
         expect(screen.getByRole('alert')).not.toHaveTextContent('private server path');
         expect(click).not.toHaveBeenCalled();
         expect(action()).not.toBeDisabled();

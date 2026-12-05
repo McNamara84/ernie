@@ -20,9 +20,11 @@ final class UpdateIgsnCollectorRequest extends FormRequest
     /** @return array<string, list<mixed>> */
     public function rules(): array
     {
+        $nameLength = $this->input('type') === 'Organizational' ? 255 : ResourceCreator::MAX_NAME_SNAPSHOT_LENGTH;
+
         return [
             'type' => ['required', Rule::in(['Personal', 'Organizational'])],
-            'name' => ['required', 'string', 'max:'.ResourceCreator::MAX_NAME_SNAPSHOT_LENGTH],
+            'name' => ['required', 'string', 'max:'.$nameLength],
             'given_name' => ['nullable', 'string', 'max:'.ResourceCreator::MAX_STRUCTURED_NAME_SNAPSHOT_LENGTH],
             'family_name' => ['nullable', 'string', 'max:'.ResourceCreator::MAX_STRUCTURED_NAME_SNAPSHOT_LENGTH],
             'orcid' => ['nullable', 'string', 'max:255'],

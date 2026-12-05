@@ -291,6 +291,33 @@ describe('DefaultGfzIgsnTemplate', () => {
     });
 
     describe('IGSN-specific Display', () => {
+        it('shows an untyped collector in Authors and preserves the literal name in the fallback citation', () => {
+            const name = 'Synthetic Field Team, Unit Seven';
+            mockUsePage.mockReturnValue({
+                props: {
+                    resource: {
+                        ...mockResource,
+                        creators: [
+                            {
+                                id: 0,
+                                position: 0,
+                                affiliations: [],
+                                creatorable: { type: 'Literal', id: null, name },
+                            },
+                        ],
+                    },
+                    landingPage: mockLandingPage,
+                    sectionOrder: allIgsnSectionsVisible,
+                },
+            } as unknown as ReturnType<typeof usePage>);
+
+            render(<DefaultGfzIgsnTemplate />);
+
+            expect(screen.getByRole('heading', { name: 'Authors' })).toBeVisible();
+            expect(within(screen.getByTestId('creators-list')).getByText(name)).toBeVisible();
+            expect(screen.getByTestId('landing-page-resource-hero')).toHaveTextContent(name);
+        });
+
         it('displays IGSN as resource type label', () => {
             mockUsePage.mockReturnValue({
                 props: {

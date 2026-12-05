@@ -276,7 +276,10 @@ final class LandingPageResourceTransformer
             })
             ->all();
 
+        $unresolvedCollector = $resource->igsnMetadata?->unresolvedCollectorName();
+        $legacyCreator = $resource->igsnMetadata?->collector['legacy_creator_id'] ?? null;
         $resourceData['creators'] = $resource->creators
+            ->reject(fn (ResourceCreator $creator): bool => $unresolvedCollector !== null && $creator->id === $legacyCreator)
             ->map(function (ResourceCreator $creator) use ($displayIdentityKeys): array {
                 /** @var Person|Institution|null $creatorable */
                 $creatorable = $creator->creatorable;
@@ -307,7 +310,24 @@ final class LandingPageResourceTransformer
                     ],
                 ];
             })
-            ->all();
+            ->values()->all();
+
+        if ($unresolvedCollector !== null) {
+            array_unshift($resourceData['creators'], [
+                'id' => 0,
+                'position' => 0,
+                'affiliations' => [],
+                'creatorable' => [
+                    'type' => 'Literal',
+                    'id' => null,
+                    'given_name' => null,
+                    'family_name' => null,
+                    'name_identifier' => null,
+                    'name_identifier_scheme' => null,
+                    'name' => $unresolvedCollector,
+                ],
+            ]);
+        }
 
         $resourceData['contributors'] = $resource->contributors
             ->map(static function (ResourceContributor $contributor) use ($displayIdentityKeys): array {

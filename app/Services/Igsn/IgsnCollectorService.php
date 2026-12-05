@@ -19,6 +19,8 @@ use Illuminate\Validation\ValidationException;
 
 final class IgsnCollectorService
 {
+    private const ORCID_CONFLICT = 'This ORCID belongs to a different person. Check the collector name.';
+
     public function __construct(
         private readonly PersonService $people,
         private readonly InstitutionService $institutions,
@@ -80,10 +82,10 @@ final class IgsnCollectorService
             $party = $this->institutions->findOrCreate(['name' => $data['name']]);
             $given = $family = null;
         } elseif ($given !== null || $family !== null) {
-            $party = $this->personWithStructuredName($given, $family, $orcid);
+            $party = $this->personWithStructuredName($given, $family, $orcid, rejectOrcidConflict: true);
         } else {
             if ($orcid !== null && ! $this->agreesWithExistingPerson($orcid, $data['name'])) {
-                throw ValidationException::withMessages(['orcid' => 'This ORCID belongs to a different person. Check the collector name.']);
+                throw ValidationException::withMessages(['orcid' => self::ORCID_CONFLICT]);
             }
             $party = $this->people->findOrCreateWithoutStructuredName($orcid);
         }
@@ -97,12 +99,15 @@ final class IgsnCollectorService
         return $family !== null && $given !== null ? $family.', '.$given : ($family ?? $given);
     }
 
-    private function personWithStructuredName(?string $given, ?string $family, ?string $orcid): Person
+    private function personWithStructuredName(?string $given, ?string $family, ?string $orcid, bool $rejectOrcidConflict = false): Person
     {
         $existing = $orcid === null ? null : $this->people->findCompatibleOrcidPerson($orcid);
         $conflict = $existing !== null && (
             $this->namesDiffer($family, $existing->family_name) || $this->namesDiffer($given, $existing->given_name)
         );
+        if ($conflict && $rejectOrcidConflict) {
+            throw ValidationException::withMessages(['orcid' => self::ORCID_CONFLICT]);
+        }
 
         return $this->people->findOrCreate([
             'firstName' => $given,

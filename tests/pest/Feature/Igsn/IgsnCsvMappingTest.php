@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\CacheKey;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Person;
@@ -14,6 +15,7 @@ use App\Services\Igsn\Export\IgsnCoreXmlExporter;
 use App\Services\Igsn\Export\IgsnCoreXmlValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -152,7 +154,14 @@ CSV);
     $page = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
     $core = $page->getPublicPath().'/metadata/igsn-core-2.0.xml';
     expect(data_get(app(DataCiteJsonExporter::class)->export($sample), 'data.attributes.creators'))->toBe([['name' => 'Example Committee, Test Division']])
-        ->and($sample->creators()->count())->toBe(0);
+        ->and($sample->creators()->count())->toBe(0)
+        ->and(app(LandingPageCslItemMapperService::class)->map($sample)['author'])->toBe([['literal' => 'Example Committee, Test Division']]);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->has('resource.creators', 1)
+        ->where('resource.creators.0.creatorable.type', 'Literal')
+        ->where('resource.creators.0.creatorable.name', 'Example Committee, Test Division')
+        ->where('resource.creators.0.creatorable.given_name', null)
+        ->where('resource.creators.0.creatorable.family_name', null));
     $this->getJson($core)->assertUnprocessable()->assertJsonPath('fields.0', 'collector_type');
     $this->get('/igsns')->assertInertia(fn (Assert $props) => $props
         ->where('igsns.0.collector_review.name', 'Example Committee, Test Division')
@@ -169,7 +178,77 @@ CSV);
     $this->patchJson("/igsns/{$sample->id}/collector", $edit)->assertConflict();
     $this->getJson("{$items}/{$item}/preview/core.xml")->assertConflict();
     $this->get($core)->assertOk()->assertSee('igsn:nameType="Organizational"', false);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->has('resource.creators', 1)->where('resource.creators.0.creatorable.type', 'Institution'));
     expect($sample->igsnMetadata()->sole()->unresolvedCollectorName())->toBeNull();
+});
+
+it('refreshes cached children when a declared local parent is registered, unpublished or private', function (string $declaration, ?string $legacyHandle): void {
+    config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600, 'dcatap.enabled' => false, 'dcatap.epos.enabled' => false]);
+    $parentDoi = '10.60510/synth.cache.parent';
+    $childDoi = '10.60510/synth.cache.child';
+    $file = UploadedFile::fake()->createWithContent('synthetic-family-cache.csv', <<<CSV
+igsn|name|parent_igsn
+{$parentDoi}|Synthetic parent|
+{$childDoi}|Synthetic child|{$declaration}
+CSV);
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()->assertJsonPath('created', 2);
+    $parent = Resource::where('doi', $parentDoi)->sole();
+    $child = Resource::where('doi', $childDoi)->sole();
+    $child->update(['publication_year' => 2037]);
+    $child->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    if ($legacyHandle !== null) {
+        $child->igsnMetadata->update(['description_json' => ['parent_igsn_handle' => $legacyHandle]]);
+    }
+    $parentPage = LandingPage::factory()->published()->withDoi($parentDoi)->create(['resource_id' => $parent->id]);
+    $childPage = LandingPage::factory()->published()->withDoi($childDoi)->create(['resource_id' => $child->id]);
+    $path = $childPage->getPublicPath();
+    $core = $path.'/metadata/igsn-core-2.0.xml';
+    $json = $path.'/metadata/datacite.json';
+    $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
+    $cacheKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($childPage->id);
+
+    expect($parent->assignedIgsnDoi())->toBeNull();
+    $this->getJson($json)->assertOk()->assertJsonMissingPath('data.attributes.relatedIdentifiers');
+    $this->get($core)->assertOk()->assertDontSee('parentIdentifier', false);
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent', null));
+    expect($cache->has($cacheKey))->toBeTrue();
+
+    $parent->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    expect($cache->has($cacheKey))->toBeFalse();
+    $this->getJson($json)->assertOk()->assertJsonPath('data.attributes.relatedIdentifiers.0.relatedIdentifier', $parentDoi);
+    $this->get($core)->assertOk()->assertSee('SYNTH.CACHE.PARENT', false);
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $parentDoi));
+    expect($cache->has($cacheKey))->toBeTrue();
+
+    $parentPage->update(['is_published' => false]);
+    expect($cache->has($cacheKey))->toBeFalse();
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent', null));
+    $parentPage->update(['is_published' => true]);
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $parentDoi));
+    $parent->igsnMetadata->update(['is_private' => true]);
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent', null));
+    expect($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull();
+})->with([
+    'CSV DOI URL' => ['https://DX.DOI.ORG/10.60510/SYNTH.CACHE.PARENT', null],
+    'CSV handle URL' => ['https://doi.org/SYNTH.CACHE.PARENT', null],
+    'legacy handle' => ['', 'SYNTH.CACHE.PARENT'],
+]);
+
+it('validates organizational names against the institution storage limit', function (): void {
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => UploadedFile::fake()->createWithContent(
+        'synthetic-organization.csv', "igsn|name|collector\nSYNTH.ORGANIZATION|Synthetic collection|Example Assembly\n",
+    )])->assertOk();
+    $sample = Resource::where('doi', 'SYNTH.ORGANIZATION')->sole();
+    $endpoint = "/igsns/{$sample->id}/collector";
+    $this->patchJson($endpoint, ['type' => 'Organizational', 'name' => str_repeat('A', 256)])
+        ->assertUnprocessable()->assertJsonValidationErrors('name');
+    expect($sample->igsnMetadata()->sole()->unresolvedCollectorName())->toBe('Example Assembly')
+        ->and($sample->creators()->exists())->toBeFalse();
+
+    $name = str_repeat('A', 255);
+    $this->patchJson($endpoint, ['type' => 'Organizational', 'name' => $name])->assertOk();
+    expect($sample->creators()->sole()->creatorable->name)->toBe($name);
 });
 
 it('uses a supplied ORCID to establish a collector type without manufacturing name parts or reassigning identities', function (): void {
@@ -193,8 +272,15 @@ CSV);
     $conflict = Resource::where('doi', 'SYNTH.ORCID.CONFLICT')->sole();
     $this->patchJson("/igsns/{$conflict->id}/collector", ['type' => 'Personal', 'name' => 'Different Source Name', 'orcid' => $orcid])
         ->assertUnprocessable()->assertJsonValidationErrors('orcid');
+    $this->patchJson("/igsns/{$conflict->id}/collector", [
+        'type' => 'Personal', 'name' => 'Different Source Name', 'given_name' => 'Different', 'family_name' => 'Name', 'orcid' => $orcid,
+    ])->assertUnprocessable()->assertJsonValidationErrors('orcid');
     expect($conflict->creators()->exists())->toBeFalse()
         ->and($conflict->igsnMetadata()->sole()->unresolvedCollectorName())->toBe('Different Source Name');
+    $this->patchJson("/igsns/{$conflict->id}/collector", [
+        'type' => 'Personal', 'name' => 'Test Identity', 'given_name' => 'Test', 'family_name' => 'Identity', 'orcid' => $orcid,
+    ])->assertOk();
+    expect($conflict->creators()->sole()->creatorable_id)->toBe($creator->creatorable_id);
 });
 
 it('keeps projected DOIs private while producing an authorized and versioned Core preview', function (): void {

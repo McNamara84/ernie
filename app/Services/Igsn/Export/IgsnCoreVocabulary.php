@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Igsn\Export;
 
+use App\Exceptions\IgsnCoreSchemaException;
 use DOMDocument;
 use DOMXPath;
 use InvalidArgumentException;
-use RuntimeException;
 
 /** Reads allowed values from the same pinned schemas used by the validator. */
 final class IgsnCoreVocabulary
@@ -36,8 +36,8 @@ final class IgsnCoreVocabulary
             ? IgsnCoreSchemaResolver::ENTRYPOINT
             : "DataCite4.7/include/datacite-{$type}-v4.xsd";
         $file = $this->schemas->publicFile($path);
-        if ($file === null || ! $document->load($file['path'], LIBXML_NONET)) {
-            throw new RuntimeException('The IGSN Core vocabulary is unavailable.');
+        if ($file === null || ! @$document->load($file['path'], LIBXML_NONET)) {
+            throw new IgsnCoreSchemaException('The IGSN Core vocabulary is unavailable.');
         }
         $xpath = new DOMXPath($document);
         $xpath->registerNamespace('xs', 'http://www.w3.org/2001/XMLSchema');
