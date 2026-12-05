@@ -1394,7 +1394,9 @@ describe('Docs page', () => {
                 );
             }),
         ).toBeInTheDocument();
-        expect(screen.getByText(/An exact duplicate with the same identifier and relation type is skipped and reported/i)).toBeInTheDocument();
+        expect(screen.getByText(/Other exact duplicates are skipped/i)).toBeInTheDocument();
+        expect(screen.getByText(/Comma and semicolon files are supported/i)).toBeInTheDocument();
+        expect(screen.getByText(/To apply a CSV label to earlier records/i)).toHaveTextContent('Save Draft or Validate');
     });
 
     it('hides resource types documentation when no resource types are active', async () => {

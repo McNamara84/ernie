@@ -9838,6 +9838,44 @@ describe('DataCiteForm', () => {
             expect(screen.queryByTestId('save-resource-button')).not.toBeInTheDocument();
         });
 
+        it('offers local validation on a published resource while URL label updates are pending', async () => {
+            const user = userEvent.setup();
+            const url = 'https://example.org/catalogue';
+            vi.mocked(axios.post).mockResolvedValue({
+                data: {
+                    occurrences: [
+                        {
+                            id: 8,
+                            resourceId: 7,
+                            resourceTitle: 'Earlier record',
+                            identifier: url,
+                            relationType: 'Cites',
+                            label: 'Old',
+                            token: 'proof',
+                        },
+                    ],
+                    nextCursor: null,
+                },
+            });
+            await renderDataCiteForm({ initialResourceId: '42', initialPublicStatus: 'published' });
+            await ensureRelatedWorkOpen(user);
+            const section = within(screen.getByTestId('related-work-section'));
+            await user.click(section.getByRole('button', { name: 'Import CSV' }));
+            const file = new File([], 'labels.csv', { type: 'text/csv' });
+            Object.defineProperty(file, 'text', { value: async () => 'identifier;relation_type;label\n' + url + ';Cites;Replacement' });
+            await user.upload(document.getElementById('csv-upload')!, file);
+
+            const dialog = within(await screen.findByRole('dialog', { name: 'Review URL labels' }));
+            await user.click(dialog.getByRole('radio', { name: /CSV.*Replacement/ }));
+            await user.click(dialog.getByRole('checkbox', { name: /Earlier record/ }));
+            await user.click(dialog.getByRole('button', { name: /Import 1/ }));
+            expect(screen.getByTestId('save-resource-button')).toBeEnabled();
+            expect(screen.queryByTestId('save-draft-button')).not.toBeInTheDocument();
+
+            await user.click(section.getByRole('button', { name: 'Discard pending updates' }));
+            expect(screen.queryByTestId('save-resource-button')).not.toBeInTheDocument();
+        });
+
         it.each(['draft', 'curation', 'review'] as const)('offers explicit publication for a preassigned DOI in %s status', async (publicStatus) => {
             await renderDataCiteForm({
                 initialDoi: ' 10.5880/legacy-resource ',

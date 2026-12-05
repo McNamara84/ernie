@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
+import axios from 'axios';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +19,7 @@ function Editor({ initial, incoming = [], saved = true }: { initial: RelatedIden
             <button onClick={() => setOpen((value) => !value)}>Toggle section</button>
             <button onClick={() => editor.mergeImported(incoming)}>Import metadata</button>
             <output data-testid="stored-data">{JSON.stringify(editor.relatedWorks)}</output>
-            {open && <RelatedWorkField entries={editor.entries} displayEntries={editor.displayEntries} onChange={editor.setEntries} />}
+            {open && <RelatedWorkField resourceId={1} entries={editor.entries} displayEntries={editor.displayEntries} onChange={editor.setEntries} />}
         </>
     );
 }
@@ -127,6 +128,46 @@ describe('Related Work display and edit integration', () => {
         await act(async () => resolve(new Response(JSON.stringify({ citation: 'Alpha resolved' }))));
         expect(stored().map(({ citation_label }) => citation_label)).toEqual(['Zulu edited while waiting', 'Alpha resolved', 'AAA']);
         expect(identifiers()).toEqual(['10.5880/pending', 'ark:/b', 'ark:/new']);
+    });
+
+    it('updates existing local cards in place and retains external selections through collapse until the chosen label changes', async () => {
+        const url = 'https://example.org/catalogue';
+        const matches = [
+            { id: 8, resourceId: 1, resourceTitle: 'Open record', identifier: url, relationType: 'References', label: 'Second old', token: 'local' },
+            { id: 9, resourceId: 2, resourceTitle: 'Other record', identifier: url, relationType: 'Cites', label: 'Other old', token: 'external' },
+        ];
+        const lookup = vi.spyOn(axios, 'post').mockResolvedValue({ data: { occurrences: matches, nextCursor: null } });
+        try {
+            render(
+                <Editor
+                    saved={false}
+                    initial={[
+                        { ...work(url, 'First old'), identifier_type: 'URL', id: 7, citation_proof: 'previous' },
+                        { ...work(url, 'Second old'), identifier_type: 'URL', relation_type: 'References', id: 8 },
+                    ]}
+                />,
+            );
+            fireEvent.click(screen.getByRole('button', { name: /import from csv/i }));
+            const file = new File([], 'labels.csv', { type: 'text/csv' });
+            Object.defineProperty(file, 'text', { value: async () => 'identifier;relation_type;label\n' + url + ';Cites;CSV; label' });
+            fireEvent.change(document.getElementById('csv-upload')!, { target: { files: [file] } });
+            const dialog = within(await screen.findByRole('dialog'));
+            fireEvent.click(dialog.getByRole('radio', { name: /CSV.*CSV; label/ }));
+            fireEvent.click(dialog.getByRole('checkbox', { name: /Open record/ }));
+            fireEvent.click(dialog.getByRole('checkbox', { name: /Other record/ }));
+            fireEvent.click(dialog.getByRole('button', { name: /Import 1/ }));
+            expect(stored().map(({ id, position, citation_label, citation_proof }) => [id, position, citation_label, citation_proof])).toEqual([
+                [7, 0, 'CSV; label', undefined],
+                [8, 1, 'CSV; label', undefined],
+            ]);
+            fireEvent.click(screen.getByRole('button', { name: 'Toggle section' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Toggle section' }));
+            expect(screen.getByRole('button', { name: 'Review pending updates' })).toBeVisible();
+            fireEvent.change(screen.getAllByRole('textbox', { name: 'Citation label' })[0], { target: { value: 'Edited again' } });
+            expect(screen.queryByRole('button', { name: 'Review pending updates' })).not.toBeInTheDocument();
+        } finally {
+            lookup.mockRestore();
+        }
     });
 
     it.each(['remove', 'replace identifier', 'edit label'])('does not overwrite a newer %s with a pending lookup', async (action) => {

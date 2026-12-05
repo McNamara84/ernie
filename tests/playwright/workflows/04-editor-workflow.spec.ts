@@ -656,6 +656,110 @@ test.describe('Editor Form', () => {
         await expect(invalidFields).toHaveCount(invalidFieldCountBeforeDownload);
     });
 
+    test('imports Excel labels and updates only the selected occurrence on Validate', async ({ page }) => {
+        test.setTimeout(180_000);
+        await gotoWithLocalTlsRetry(page, '/login');
+        await page.getByLabel('Email address').fill(TEST_USER_EMAIL);
+        await page.getByLabel('Password').fill(TEST_USER_PASSWORD);
+        await page.getByRole('button', { name: 'Log in' }).click();
+        await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
+        await gotoWithLocalTlsRetry(page, '/dashboard');
+        const headers = { 'X-CSRF-TOKEN': (await page.locator('meta[name="csrf-token"]').getAttribute('content'))!, Accept: 'application/json' };
+        const url = 'https://example.org/csv/' + crypto.randomUUID();
+        const label = 'Müller, A.; Schmidt, B. "Volume 1"';
+        const ids: number[] = [];
+        async function labels() {
+            const response = await page.request.post('/api/v1/related-identifiers/url-labels/preview', { headers, data: { urls: [url] } });
+            expect(response.ok()).toBeTruthy();
+            const data = (await response.json()) as { occurrences: { resourceId: number; label: string }[] };
+            return ids.map((id) => data.occurrences.find((item) => item.resourceId === id)?.label);
+        }
+        try {
+            for (const old of ['First label', 'Second label']) {
+                const response = await page.request.post('/editor/resources/draft', {
+                    headers,
+                    data: {
+                        intent: 'save-draft',
+                        titles: [{ title: old, titleType: 'main-title' }],
+                        relatedIdentifiers: [{ identifier: url, identifierType: 'URL', relationType: 'References', citationLabel: old }],
+                    },
+                });
+                expect(response.ok(), await response.text()).toBeTruthy();
+                ids.push((await response.json()).resource.id);
+            }
+            const [types, centers, rights] = await Promise.all(
+                ['/api/v1/resource-types/ernie', '/api/datacenters', '/api/v1/licenses/ernie'].map(async (path) =>
+                    (await page.request.get(path)).json(),
+                ),
+            );
+            const source = await page.request.post('/editor/resources', {
+                headers,
+                data: {
+                    titles: [{ title: 'CSV label source', titleType: 'main-title' }],
+                    year: 2026,
+                    language: 'en',
+                    accessLevel: 'open',
+                    resourceType: types.find((type: { name: string }) => type.name === 'Dataset').id,
+                    datacenter_id: centers[0].id,
+                    licenses: [rights[0].identifier],
+                    authors: [{ type: 'person', position: 0, firstName: 'Ada', lastName: 'Curator' }],
+                    descriptions: [{ descriptionType: 'abstract', description: 'CSV label workflow test.' }],
+                },
+            });
+            expect(source.ok(), await source.text()).toBeTruthy();
+            ids.push((await source.json()).resource.id);
+            const landingPage = await page.request.post('/resources/' + ids[2] + '/landing-page', {
+                headers,
+                data: { template: 'default_gfz', is_published: false },
+            });
+            expect(landingPage.ok(), await landingPage.text()).toBeTruthy();
+            await gotoWithLocalTlsRetry(page, '/editor?resourceId=' + ids[2]);
+            await expect(page.getByTestId('main-title-input')).toHaveValue('CSV label source');
+            const section = page.getByTestId('related-work-section');
+            if ((await section.getAttribute('data-state')) !== 'open') await section.getByTestId('related-work-accordion-trigger').click();
+            await section.getByRole('button', { name: 'Import CSV' }).click();
+            await section.locator('input[type=file]').setInputFiles({
+                name: 'related.csv',
+                mimeType: 'text/csv',
+                buffer: Buffer.from('identifier;relation_type;label\r\n' + url + ';Cites;' + label),
+            });
+            const dialog = page.getByRole('dialog', { name: 'Review URL labels' });
+            await dialog.getByRole('radio', { name: /CSV.*Müller/ }).check();
+            await dialog.getByRole('checkbox', { name: /First label/ }).check();
+            await dialog.getByRole('button', { name: 'Import 1 Item', exact: true }).click();
+            await expect(section.getByLabel('Citation label', { exact: true })).toHaveValue(label);
+            const [preview, previewPage] = await Promise.all([
+                page.waitForResponse(
+                    (response) =>
+                        response.url().endsWith('/editor/resources/draft') && response.request().postDataJSON().intent === 'landing-page-preview',
+                ),
+                page.context().waitForEvent('page'),
+                page.getByTestId('show-lp-preview-button').click(),
+            ]);
+            expect(preview.ok(), await preview.text()).toBeTruthy();
+            expect(preview.request().postDataJSON()).not.toHaveProperty('relatedWorkLabelUpdates');
+            await previewPage.waitForURL((location) => location.searchParams.has('preview'), { waitUntil: 'commit', timeout: 30_000 });
+            await expect(previewPage.getByRole('heading', { name: 'CSV label source', exact: true })).toBeVisible();
+            await previewPage.close();
+            expect(await labels()).toEqual(['First label', 'Second label', label]);
+            const [save] = await Promise.all([
+                page.waitForResponse((response) => response.url().endsWith('/editor/resources') && response.request().method() === 'POST'),
+                page.getByTestId('save-resource-button').click(),
+            ]);
+            expect(save.ok(), await save.text()).toBeTruthy();
+            expect(await labels()).toEqual([label, 'Second label', label]);
+            await expect(section.getByRole('button', { name: 'Review pending updates' })).toHaveCount(0);
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            if ((await section.getAttribute('data-state')) !== 'open') await section.getByTestId('related-work-accordion-trigger').click();
+            await expect(section.getByLabel('Citation label', { exact: true })).toHaveValue(label);
+        } finally {
+            for (const id of ids) {
+                const removed = await page.request.delete('/resources/' + id, { headers, maxRedirects: 0 });
+                expect(removed.status()).toBe(302);
+            }
+        }
+    });
+
     test('a license near the end of a large catalog can be found and selected', async ({ page }) => {
         const targetLicense = {
             id: 600,

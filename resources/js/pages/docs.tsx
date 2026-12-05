@@ -2636,16 +2636,25 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             Start the importer with <strong>Import CSV</strong> in the empty state or <strong>Import from CSV</strong> beside the
                             related-work cards. Drop a CSV file onto the upload area or select one from your device. The required columns are{' '}
                             <code>identifier</code> and <code>relation_type</code>; <code>identifier_type</code> is optional and is auto-detected when
-                            omitted. An example file is available from <strong>Download Example</strong> in the importer.
+                            omitted. Add <code>label</code> as the final column to import a citation label for any identifier type. Download a working
+                            template with <strong>Download Example</strong>.
                         </p>
                         <p>
-                            Quote CSV fields containing commas, including SWHID origins or paths. SWHIDs receive the same normalization and qualifier
-                            validation as manually entered values.
+                            Comma and semicolon files are supported. Quote identifier fields that contain the file delimiter, including SWHID origins
+                            or paths. An unquoted final label can contain further delimiters. Excel-style quoted labels can span lines and use two
+                            double quotes for a literal quotation mark. SWHIDs receive the same normalization and qualifier validation as manually
+                            entered values.
                         </p>
                         <p>
-                            Review the preview and resolve every reported validation error before importing. An exact duplicate with the same
-                            identifier and relation type is skipped and reported, while the same identifier may still be imported with a different
-                            relation type. Use <strong>Cancel</strong> or close the importer to return without adding any rows.
+                            For URLs the preview shows the citation labels already stored in ERNIE. A single stored label fills an empty CSV label. If
+                            texts differ, choose the label for each relationship in <strong>Review URL labels</strong>. An existing card for the same
+                            URL and relation type can be updated in place. Other exact duplicates are skipped. The same identifier can have several
+                            relation types.
+                        </p>
+                        <p>
+                            To apply a CSV label to earlier records, check individual occurrences by resource title and current text. The editor
+                            applies the selection on the next manual <strong>Save Draft</strong> or <strong>Validate</strong>. Autosave and the
+                            landing page preview save the open resource. You can review or discard pending updates in Related Works.
                         </p>
 
                         <h4>DOI and URL Citation Labels</h4>

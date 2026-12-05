@@ -395,6 +395,9 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->middleware('throttle:30,1')
         ->name('api.related-identifiers.citation-label');
 
+    Route::post('api/v1/related-identifiers/url-labels/preview', [RelatedIdentifierCitationLabelController::class, 'previewUrls'])
+        ->name('api.related-identifiers.url-labels.preview');
+
     Route::middleware(['can:access-assessment'])->group(function () {
         Route::get('assessment', [AssessmentController::class, 'index'])
             ->name('assessment');
