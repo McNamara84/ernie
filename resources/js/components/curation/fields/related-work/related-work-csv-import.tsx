@@ -1,13 +1,16 @@
 import { FileUp, Info, Upload, X } from 'lucide-react';
-import Papa from 'papaparse';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { readRelatedWorkCsv } from '@/lib/related-work-csv';
 import { isSwhidCandidate, normalizeSwhid, validateSwhid } from '@/lib/swhid';
 import type { IdentifierType, RelatedIdentifierFormData, RelationType } from '@/types';
+
+import type { RelatedWorkEditorEntry, ReviewedImportRow } from './types';
+import UrlLabelReview from './url-label-review';
 
 /**
  * Detect identifier type from identifier value
@@ -40,7 +43,9 @@ function detectIdentifierType(identifier: string): IdentifierType {
 }
 
 interface RelatedWorkCsvImportProps {
-    onImport: (data: RelatedIdentifierFormData[]) => void;
+    onImport: (data: ReviewedImportRow[]) => void;
+    entries?: RelatedWorkEditorEntry[];
+    resourceId?: number | null;
     onClose: () => void;
     activeRelationTypes?: string[];
     activeIdentifierTypes?: string[];
@@ -68,7 +73,15 @@ interface ValidationError {
  * - Preview of parsed data
  * - Example CSV template download
  */
-export default function RelatedWorkCsvImport({ onImport, onClose, activeRelationTypes, activeIdentifierTypes }: RelatedWorkCsvImportProps) {
+export default function RelatedWorkCsvImport({
+    onImport,
+    onClose,
+    activeRelationTypes,
+    activeIdentifierTypes,
+    entries = [],
+    resourceId,
+}: RelatedWorkCsvImportProps) {
+    const readVersion = useRef(0);
     const [file, setFile] = useState<File | null>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
@@ -78,6 +91,7 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
 
     const parseCSV = useCallback(
         async (csvFile: File) => {
+            const version = ++readVersion.current;
             const defaultIdentifierTypes = [
                 'ARK',
                 'arXiv',
@@ -151,7 +165,8 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
 
             try {
                 const text = await csvFile.text();
-                const parsed = Papa.parse<string[]>(text, { delimiter: ',', skipEmptyLines: 'greedy' });
+                if (version !== readVersion.current) return;
+                const parsed = readRelatedWorkCsv(text);
                 if (parsed.errors.length > 0) {
                     setErrors(parsed.errors.map((error) => ({ row: (error.row ?? 0) + 1, field: 'file', value: '', message: error.message })));
                     return;
@@ -192,8 +207,12 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
                     return;
                 }
 
-                const hasIdentifierType = header.includes('identifier_type');
+                const identifierIndex = header.indexOf('identifier');
+                const relationIndex = header.indexOf('relation_type');
                 const identifierTypeIndex = header.indexOf('identifier_type');
+                const hasIdentifierType = identifierTypeIndex >= 0;
+                const labelIndex = header.indexOf('label');
+                const minColumns = Math.max(identifierIndex, relationIndex, identifierTypeIndex) + 1;
 
                 // Parse data rows
                 const validationErrors: ValidationError[] = [];
@@ -201,8 +220,7 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
 
                 for (let i = 1; i < lines.length; i++) {
                     const values = lines[i].map((v) => v.trim());
-
-                    const minColumns = Math.max(header.indexOf('identifier'), header.indexOf('relation_type'), identifierTypeIndex) + 1;
+                    const previousErrorCount = validationErrors.length;
                     if (values.length < minColumns) {
                         validationErrors.push({
                             row: i + 1,
@@ -213,9 +231,29 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
                         continue;
                     }
 
-                    const identifier = values[header.indexOf('identifier')];
+                    const identifier = values[identifierIndex];
                     const providedType = hasIdentifierType ? values[identifierTypeIndex] : null;
-                    const relationType = values[header.indexOf('relation_type')];
+                    const relationType = values[relationIndex];
+                    const label = values[labelIndex] ?? '';
+                    if (Array.from(identifier).length > 2183) {
+                        validationErrors.push({
+                            row: i + 1,
+                            field: 'identifier',
+                            value: '',
+                            message: 'Identifiers can contain up to 2,183 characters.',
+                        });
+                    }
+                    if (labelIndex >= 0 && values.length > header.length) {
+                        validationErrors.push({ row: i + 1, field: 'label', value: '', message: 'Unexpected columns after the quoted label.' });
+                    }
+                    if (Array.from(label).length > 65535) {
+                        validationErrors.push({
+                            row: i + 1,
+                            field: 'label',
+                            value: '',
+                            message: 'Citation labels can contain up to 65,535 characters.',
+                        });
+                    }
 
                     // Auto-detect identifier type if not provided
                     const identifierType = providedType || detectIdentifierType(identifier);
@@ -275,11 +313,12 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
                     }
 
                     // If valid, add to data
-                    if (validationErrors.length === 0 || validationErrors.every((e) => e.row !== i + 1)) {
+                    if (validationErrors.length === previousErrorCount) {
                         data.push({
                             identifier: row.identifier,
                             identifierType: row.identifier_type as IdentifierType,
                             relationType: row.relation_type as RelationType,
+                            ...(label ? { citationLabel: label } : {}),
                         });
                     }
 
@@ -290,6 +329,7 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
                 setParsedData(data);
                 setProgress(100);
             } catch (error) {
+                if (version !== readVersion.current) return;
                 setErrors([
                     {
                         row: 0,
@@ -299,7 +339,7 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
                     },
                 ]);
             } finally {
-                setIsProcessing(false);
+                if (version === readVersion.current) setIsProcessing(false);
             }
         },
         [activeRelationTypes, activeIdentifierTypes],
@@ -307,7 +347,7 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
 
     const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
         const selectedFile = event.target.files?.[0];
-        if (selectedFile && selectedFile.type === 'text/csv') {
+        if (selectedFile && (selectedFile.type === 'text/csv' || /\.csv$/i.test(selectedFile.name))) {
             setFile(selectedFile);
             parseCSV(selectedFile);
         }
@@ -327,25 +367,20 @@ export default function RelatedWorkCsvImport({ onImport, onClose, activeRelation
         setIsDragging(false);
 
         const droppedFile = event.dataTransfer.files[0];
-        if (droppedFile && droppedFile.type === 'text/csv') {
+        if (droppedFile && (droppedFile.type === 'text/csv' || /\.csv$/i.test(droppedFile.name))) {
             setFile(droppedFile);
             parseCSV(droppedFile);
         }
     };
 
-    const handleImport = () => {
-        if (parsedData.length > 0 && errors.length === 0) {
-            onImport(parsedData);
-            onClose();
-        }
-    };
-
     const downloadExample = () => {
-        const exampleCSV = `identifier,relation_type
-10.5194/nhess-15-1463-2015,Cites
-10.1007/s11069-014-1480-x,References
-https://example.org/dataset/123,IsSupplementTo
-10.5281/zenodo.1234567,IsDerivedFrom`;
+        const exampleCSV =
+            '\uFEFF' +
+            [
+                'identifier,relation_type,label',
+                '10.5194/nhess-15-1463-2015,Cites,',
+                'https://example.org/dataset/123,IsSupplementTo,"Müller, A.; Schmidt, B. (2025). ""Volume 1""."',
+            ].join('\r\n');
 
         const blob = new Blob([exampleCSV], { type: 'text/csv' });
         const url = URL.createObjectURL(blob);
@@ -396,7 +431,8 @@ https://example.org/dataset/123,IsSupplementTo
                         <div className="space-y-1">
                             <p className="text-sm font-medium">Drop your CSV file here or click to browse</p>
                             <p className="text-xs text-muted-foreground">
-                                Required columns: identifier, relation_type (identifier_type is optional and will be auto-detected)
+                                Required columns: identifier, relation_type. Optional columns: identifier_type (auto-detected) and label (last). Comma
+                                and semicolon files are supported.
                             </p>
                         </div>
                     </label>
@@ -445,7 +481,7 @@ https://example.org/dataset/123,IsSupplementTo
                     <Info className="h-4 w-4 text-green-600" />
                     <AlertDescription>
                         <p className="text-sm text-green-800">
-                            ✓ Successfully parsed {parsedData.length} related work{parsedData.length > 1 ? 's' : ''}. Ready to import!
+                            ✓ Successfully parsed {parsedData.length} related work{parsedData.length > 1 ? 's' : ''}.
                         </p>
                         {parsedData.length > 0 && (
                             <div className="mt-2 max-h-40 overflow-y-auto rounded border bg-white p-2">
@@ -453,7 +489,7 @@ https://example.org/dataset/123,IsSupplementTo
                                 <ul className="space-y-1 text-xs">
                                     {parsedData.slice(0, 5).map((item, index) => (
                                         <li key={index} className="font-mono">
-                                            {item.relationType}: {item.identifier} ({item.identifierType})
+                                            {item.relationType}: {item.identifier} ({item.identifierType}) {item.citationLabel}
                                         </li>
                                     ))}
                                     {parsedData.length > 5 && <li className="text-muted-foreground italic">... and {parsedData.length - 5} more</li>}
@@ -465,14 +501,18 @@ https://example.org/dataset/123,IsSupplementTo
             )}
 
             {/* Action Buttons */}
-            <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={onClose}>
-                    Cancel
-                </Button>
-                <Button type="button" onClick={handleImport} disabled={parsedData.length === 0 || errors.length > 0 || isProcessing}>
-                    Import {parsedData.length > 0 && `${parsedData.length} Items`}
-                </Button>
-            </div>
+            {parsedData.length > 0 && errors.length === 0 && !isProcessing ? (
+                <UrlLabelReview rows={parsedData} entries={entries} resourceId={resourceId} onImport={onImport} onClose={onClose} />
+            ) : (
+                <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button type="button" disabled>
+                        Import {parsedData.length > 0 && `${parsedData.length} ${parsedData.length === 1 ? 'Item' : 'Items'}`}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 }

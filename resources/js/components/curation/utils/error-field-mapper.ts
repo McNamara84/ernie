@@ -66,6 +66,7 @@ const SECTION_MAP: Record<string, SectionMapping> = {
     spatialTemporalCoverages: { sectionId: 'spatial-temporal-coverage', sectionName: 'Spatial & Temporal Coverage' },
     dates: { sectionId: 'dates', sectionName: 'Dates' },
     relatedIdentifiers: { sectionId: 'related-work', sectionName: 'Related Work' },
+    relatedWorkLabelUpdates: { sectionId: 'related-work', sectionName: 'Related Work' },
     instruments: { sectionId: 'used-instruments', sectionName: 'Used Instruments' },
     fundingReferences: { sectionId: 'funding-references', sectionName: 'Funding References' },
 };

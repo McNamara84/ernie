@@ -10,6 +10,7 @@ use App\Jobs\SyncDataEmbargoAccessJob;
 use App\Models\Resource;
 use App\Models\ResourceCurationState;
 use App\Models\User;
+use App\Services\Citations\UrlLabelImportService;
 use App\Services\Curation\CurationService;
 use App\Services\DataCiteDoiWriteLockService;
 use App\Services\DataCiteModeResolverService;
@@ -42,7 +43,7 @@ final readonly class EditorResourceSaveService
         // transaction takes the resource lock used by concurrent background work.
         $data = $this->storageService->prepareForStorage($data);
 
-        return $this->persist($data, function () use ($data, $user): array {
+        return $this->persist($data, $user, function () use ($data, $user): array {
             $before = $user === null ? [] : $this->activitySnapshot($data);
             [$resource, $isUpdate, $changes] = $this->storageService->storePrepared(
                 $data,
@@ -78,7 +79,7 @@ final readonly class EditorResourceSaveService
     {
         $data = $this->storageService->prepareForStorage($data);
 
-        return $this->persist($data, function () use ($data, $user, $intent): array {
+        return $this->persist($data, $user, function () use ($data, $user, $intent): array {
             if ($intent === EditorDraftSaveIntent::SAVE_DRAFT) {
                 $this->assertResourceIsNotPublished($data);
             }
@@ -137,10 +138,25 @@ final readonly class EditorResourceSaveService
      * @param  Closure(): array{0: Resource, 1: bool, 2: array{removedCount: int, idMap: array<int|string, string>, removedIds: list<string>}}  $save
      * @return array{0: Resource, 1: bool, 2: array{removedCount: int, idMap: array<int|string, string>, removedIds: list<string>}}
      */
-    private function persist(array $data, Closure $save): array
+    private function persist(array $data, ?User $user, Closure $save): array
     {
+        $targets = [];
+        if (! empty($data['relatedWorkLabelUpdates'])) {
+            $labels = app(UrlLabelImportService::class);
+            $selections = $labels->selections($user, $data['relatedWorkLabelUpdates'], $data['relatedIdentifiers'], $data['resourceId'] ?? null);
+            $targets = array_column($selections, 'resourceId');
+            $saveSource = $save;
+            $save = static function () use ($saveSource, $labels, $selections, $user): array {
+                $result = $saveSource();
+                if ($user !== null) {
+                    $labels->apply($user, $result[0], $selections);
+                }
+
+                return $result;
+            };
+        }
         if (empty($data['resourceId'])) {
-            return DB::transaction($save);
+            return DB::transaction($save, attempts: 3);
         }
         $resourceId = (int) $data['resourceId'];
         // Production releases exclude Beginners. Their editor changes must
@@ -149,7 +165,11 @@ final readonly class EditorResourceSaveService
 
         for ($attempt = 0; $attempt < 3; $attempt++) {
             $doi = Resource::query()->findOrFail($resourceId)->doi;
-            $persist = fn (): ?array => DB::transaction(function () use ($resourceId, $doi, $save): ?array {
+            $persist = fn (): ?array => DB::transaction(function () use ($resourceId, $doi, $save, $targets): ?array {
+                if ($targets !== []) {
+                    // Two editors may select each other's resources in the same import.
+                    Resource::query()->whereKey([...$targets, $resourceId])->orderBy('id')->lockForUpdate()->get(['id']);
+                }
                 $previous = Resource::query()->lockForUpdate()->findOrFail($resourceId);
                 if ($previous->doi !== $doi) {
                     return null; // Registration/DOI editing won the race; choose its lock again.
@@ -168,7 +188,7 @@ final readonly class EditorResourceSaveService
                 }
 
                 return $result;
-            });
+            }, attempts: 3);
             $result = $doi === null || $doi === '' ? $persist()
                 : DataCiteDoiWriteLockService::run($doi, $testMode, function () use ($persist, $doi, $testMode): ?array {
                     $result = $persist();

@@ -751,21 +751,23 @@ describe('RelatedWorkField', () => {
         expect(screen.getByTestId('position-2')).toHaveTextContent('2');
     });
 
-    it('imports DOI and URL rows and hydrates both supported citation types', async () => {
+    it('hydrates imported DOIs and avoids per-row resolver calls for ordinary URLs checked in bulk', async () => {
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
         global.fetch = vi
             .fn()
-            .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ citation: 'Imported DOI citation', citation_proof: 'doi-proof' }) })
-            .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ citation: 'Imported URL citation' }) }) as unknown as typeof fetch;
+            .mockResolvedValueOnce({
+                ok: true,
+                json: vi.fn().mockResolvedValue({ citation: 'Imported DOI citation', citation_proof: 'doi-proof' }),
+            }) as unknown as typeof fetch;
 
         render(<StatefulField />);
         await user.click(screen.getByRole('button', { name: /^import csv$/i }));
         await user.click(screen.getByTestId('csv-import-submit'));
         await flushLookup();
 
-        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(screen.getByLabelText('Citation label 1')).toHaveValue('Imported DOI citation');
-        expect(screen.getByLabelText('Citation label 2')).toHaveValue('Imported URL citation');
+        expect(screen.getByLabelText('Citation label 2')).toHaveValue('');
         expect(screen.getByTestId('citation-proof-0')).toHaveTextContent('doi-proof');
     });
 

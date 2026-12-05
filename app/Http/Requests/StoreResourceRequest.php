@@ -10,6 +10,7 @@ use App\Http\Requests\Concerns\ValidatesContentMetadata;
 use App\Http\Requests\Concerns\ValidatesEditorDates;
 use App\Http\Requests\Concerns\ValidatesRelatedItems;
 use App\Http\Requests\Concerns\ValidatesTemporalCoverages;
+use App\Http\Requests\Concerns\ValidatesUrlLabelUpdates;
 use App\Models\ContributorType;
 use App\Models\RelatedIdentifier;
 use App\Models\Resource;
@@ -37,6 +38,7 @@ class StoreResourceRequest extends FormRequest
     use ValidatesEditorDates;
     use ValidatesRelatedItems;
     use ValidatesTemporalCoverages;
+    use ValidatesUrlLabelUpdates;
 
     /**
      * Technical request-safety ceiling, deliberately above all audited Legacy cardinalities.
@@ -64,6 +66,7 @@ class StoreResourceRequest extends FormRequest
     {
         return [
             ...$this->contentMetadataRules(),
+            ...$this->urlLabelUpdateRules('validate'),
             'resourceId' => ['nullable', 'integer', Rule::exists('resources', 'id')],
             'doi' => [
                 'nullable',

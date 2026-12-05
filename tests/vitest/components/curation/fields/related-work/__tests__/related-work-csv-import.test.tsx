@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, waitFor } from '@tests/vitest/utils/render';
+import axios from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 
 import RelatedWorkCsvImport from '@/components/curation/fields/related-work/related-work-csv-import';
@@ -9,7 +10,6 @@ import RelatedWorkCsvImport from '@/components/curation/fields/related-work/rela
 describe('RelatedWorkCsvImport', () => {
     const onImport = vi.fn();
     const onClose = vi.fn();
-
 
     function renderComponent({ onSubmit }: { onSubmit?: () => void } = {}) {
         return render(
@@ -124,7 +124,7 @@ describe('RelatedWorkCsvImport', () => {
         renderComponent({ onSubmit });
         await user.upload(document.getElementById('csv-upload') as HTMLInputElement, file);
 
-        const importButton = await screen.findByRole('button', { name: /import 1 items/i });
+        const importButton = await screen.findByRole('button', { name: 'Import 1 Item' });
         await waitFor(() => expect(importButton).toBeEnabled());
         await user.click(importButton);
 
@@ -137,6 +137,47 @@ describe('RelatedWorkCsvImport', () => {
         ]);
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it('round-trips the downloadable example through the actual importer', async () => {
+        const user = userEvent.setup();
+        const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:csv');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        vi.spyOn(axios, 'post').mockResolvedValue({ data: { occurrences: [], nextCursor: null } });
+        renderComponent();
+        await user.click(screen.getByRole('button', { name: /download example/i }));
+        const reader = new FileReader();
+        const csv = await new Promise<string>((resolve) => {
+            reader.onload = () => resolve(String(reader.result));
+            reader.readAsText(create.mock.calls[0][0] as Blob);
+        });
+        expect(csv.split(/\r?\n/)[0]).toBe('identifier,relation_type,label');
+        const file = new File([csv], 'example.csv', { type: 'text/csv' });
+        Object.defineProperty(file, 'text', { value: async () => csv });
+        await user.upload(document.getElementById('csv-upload') as HTMLInputElement, file);
+        await waitFor(() => expect(screen.getByRole('button', { name: /import 2 items/i })).toBeEnabled());
+        await user.click(screen.getByRole('button', { name: /import 2 items/i }));
+        expect(onImport).toHaveBeenLastCalledWith([
+            { identifier: '10.5194/nhess-15-1463-2015', relationType: 'Cites', identifierType: 'DOI' },
+            {
+                identifier: 'https://example.org/dataset/123',
+                relationType: 'IsSupplementTo',
+                identifierType: 'URL',
+                citationLabel: 'Müller, A.; Schmidt, B. (2025). "Volume 1".',
+            },
+        ]);
+        vi.restoreAllMocks();
+    });
+
+    it('reports an oversized Unicode label at its CSV row', async () => {
+        const csv = 'identifier;relation_type;label\n10.1234/abc;Cites;' + '🌍'.repeat(65536);
+        const file = new File([csv], 'example.csv', { type: 'text/csv' });
+        Object.defineProperty(file, 'text', { value: async () => csv });
+        renderComponent();
+        await userEvent.upload(document.getElementById('csv-upload') as HTMLInputElement, file);
+        expect(await screen.findByText(/Row 2, label: Citation labels can contain up to 65,535 characters/)).toBeVisible();
+        expect(getImportButton()).toBeDisabled();
     });
 
     describe('drag and drop visual feedback', () => {
