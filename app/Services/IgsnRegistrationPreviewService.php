@@ -58,8 +58,21 @@ final class IgsnRegistrationPreviewService
         return $resource;
     }
 
+    public function previewedParent(IgsnRegistrationItem $item): ?string
+    {
+        if ($item->resource_id === null) {
+            return null;
+        }
+        $planned = $item->run->parent_dependencies[$item->resource_id]['identifier'] ?? null;
+        $relationship = data_get($item->preview_payload, 'data.attributes.relatedIdentifiers.0');
+        $identifier = data_get($relationship, 'relatedIdentifier');
+
+        return is_string($planned) && is_string($identifier) && strcasecmp($planned, $identifier) === 0
+            && data_get($relationship, 'relationType') === 'IsPartOf' ? $identifier : null;
+    }
+
     /** @return array<string, mixed> */
-    public function payload(Resource $resource): array
+    public function payload(Resource $resource, ?string $registrationParent = null): array
     {
         $resource->loadMissing(Resource::DATACITE_EXPORT_RELATIONS);
         if ($resource->igsnMetadata?->isRegistered()) {
@@ -69,13 +82,15 @@ final class IgsnRegistrationPreviewService
             return DataCiteMemberApiClient::protectTombstonePayload($payload['data']['id'], $payload, false) ?? $payload;
         }
 
-        return $this->payloads->publication($resource, explode('/', (string) $resource->doi, 2)[0], [$this->prefix()], true);
+        return $this->payloads->publication($resource, explode('/', (string) $resource->doi, 2)[0], [$this->prefix()], true,
+            registrationParent: $registrationParent, registrationPreview: true);
     }
 
     /** @param ParentLinks $parents */
     public function single(Resource $resource, User $user, array $parents): IgsnRegistrationRun
     {
-        $payload = $this->payload($resource);
+        $parent = $resource->igsnMetadata?->isRegistered() ? null : $this->dependencies->assertReady($resource, simulation: true);
+        $payload = $this->payload($resource, $parent);
         $fingerprint = $this->fingerprint($resource, planned: true);
 
         return DB::transaction(function () use ($resource, $user, $payload, $fingerprint, $parents): IgsnRegistrationRun {

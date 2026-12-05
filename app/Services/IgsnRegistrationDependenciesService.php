@@ -12,8 +12,6 @@ use App\Models\Resource;
 use App\Support\IgsnBulkOperation;
 use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -27,8 +25,7 @@ final class IgsnRegistrationDependenciesService
     ];
 
     public function __construct(
-        private readonly DataCiteRegistrationFactoryService $registrations,
-        private readonly DataCiteRegistrationVerifierService $verifier,
+        private readonly IgsnHistoricalRegistrationService $historical,
         private readonly IgsnExternalParentRegistrationService $external,
     ) {}
 
@@ -41,9 +38,17 @@ final class IgsnRegistrationDependenciesService
     public function graph(array $ids, bool $firstRegistrationsOnly = false, bool $simulation = false): array
     {
         $resources = $this->load($ids);
-        $frontier = $firstRegistrationsOnly
-            ? $resources->reject(fn (Resource $sample): bool => $this->isMetadataUpdate($sample, $simulation))->keys()->all()
-            : $ids;
+        $frontier = $ids;
+        if ($firstRegistrationsOnly) {
+            $historicalUpdates = [];
+            if (! $simulation) {
+                $historical = $resources->filter(fn (Resource $sample): bool => $sample->igsnMetadata?->upload_status === IgsnMetadata::STATUS_UNVERIFIED
+                    && ($sample->igsnMetadata->parent_resource_id !== null || $this->declarations($sample) !== []));
+                $historicalUpdates = $this->registeredForPlanning($historical, simulation: false);
+            }
+            $frontier = $resources->reject(fn (Resource $sample): bool => $sample->igsnMetadata?->isRegistered()
+                || isset($historicalUpdates[$sample->id]))->keys()->all();
+        }
         $visited = [];
         $parents = [];
 
@@ -124,31 +129,30 @@ final class IgsnRegistrationDependenciesService
         return array_values($ordered);
     }
 
-    public function localRegistrationExists(Resource $parent, bool $simulation): bool
+    /**
+     * @param  Collection<int, Resource>  $samples
+     * @return array<int, true>
+     */
+    public function registeredForPlanning(Collection $samples, bool $simulation): array
     {
-        $metadata = $parent->igsnMetadata;
-        if ($metadata === null) {
-            return false;
-        }
-        if (($metadata->isRegistered() && IgsnIdentifier::completeDoi($parent->doi) !== null)
-            || ($simulation && $metadata->simulated_registered_at !== null)) {
-            return true;
-        }
-        if ($simulation || $metadata->upload_status !== IgsnMetadata::STATUS_UNVERIFIED) {
-            return false;
+        $registered = [];
+        $historical = [];
+        foreach ($samples as $sample) {
+            if ($this->locallyRegistered($sample, $simulation)) {
+                $registered[$sample->id] = true;
+            } elseif (! $simulation && $sample->igsnMetadata?->upload_status === IgsnMetadata::STATUS_UNVERIFIED) {
+                $historical[$sample->id] = $this->identifier($sample);
+            }
         }
 
-        $client = $this->registrations->clientForMode(false);
-        $doi = $this->identifier($parent);
-        if (! str_starts_with($doi, $client->igsnPrefix().'/')) {
-            return $this->external->verified([$doi]) !== [];
+        $verified = $this->historical->registeredForPlanning(array_values(array_unique($historical)));
+        foreach ($historical as $id => $doi) {
+            if (isset($verified[$doi])) {
+                $registered[$id] = true;
+            }
         }
 
-        try {
-            return $this->verifier->verify($client, $doi, deferWhenLimited: true)->isRegistered();
-        } catch (\RuntimeException|ConnectionException|RequestException) {
-            throw new DataCiteVerificationException('igsn_parent_unverified', "Registration of IGSN {$doi} could not be verified. Try again after checking its registration.");
-        }
+        return $registered;
     }
 
     /** @param ParentLinks $parents */
@@ -166,7 +170,7 @@ final class IgsnRegistrationDependenciesService
         }
     }
 
-    public function assertReady(Resource $sample, bool $simulation, ?IgsnRegistrationRun $run = null, bool $preparingPreview = false): void
+    public function assertReady(Resource $sample, bool $simulation, ?IgsnRegistrationRun $run = null, bool $preparingPreview = false): ?string
     {
         $graph = $this->graph([$sample->id]);
         $parents = $graph['parents'];
@@ -192,6 +196,11 @@ final class IgsnRegistrationDependenciesService
             $doi = $parent === null ? (string) $id : $this->identifier($parent);
             throw new DataCiteVerificationException('igsn_parent_registration_required', "Parent IGSN {$doi} must be successfully registered first.");
         }
+
+        $reference = $parents[$sample->id] ?? null;
+        $parent = $graph['resources']->get($reference['resource_id'] ?? 0);
+
+        return IgsnIdentifier::completeDoi($parent?->doi) ?? $reference['identifier'] ?? null;
     }
 
     public function identifier(Resource $sample): string
@@ -201,16 +210,19 @@ final class IgsnRegistrationDependenciesService
         return $this->key($doi) ?? trim($doi);
     }
 
-    private function isMetadataUpdate(Resource $sample, bool $simulation): bool
+    private function locallyRegistered(Resource $parent, bool $simulation): bool
     {
-        $metadata = $sample->igsnMetadata;
-        if ($metadata?->isRegistered()) {
-            return true;
-        }
+        $metadata = $parent->igsnMetadata;
 
-        return ! $simulation && $metadata?->upload_status === IgsnMetadata::STATUS_UNVERIFIED
-            && ($metadata->parent_resource_id !== null || $this->declarations($sample) !== [])
-            && $this->localRegistrationExists($sample, false);
+        return $metadata !== null && (($metadata->isRegistered() && IgsnIdentifier::completeDoi($parent->doi) !== null)
+            || ($simulation && $metadata->simulated_registered_at !== null));
+    }
+
+    private function localRegistrationExists(Resource $parent, bool $simulation): bool
+    {
+        return $this->locallyRegistered($parent, $simulation)
+            || (! $simulation && $parent->igsnMetadata?->upload_status === IgsnMetadata::STATUS_UNVERIFIED
+                && $this->historical->isRegistered($this->identifier($parent)));
     }
 
     /** @return list<string> */

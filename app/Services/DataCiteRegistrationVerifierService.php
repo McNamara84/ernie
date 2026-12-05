@@ -25,11 +25,16 @@ final class DataCiteRegistrationVerifierService
 
     public function fromResponse(DataCiteMemberApiClient $client, string $doi, Response $response): DataCiteRegistrationEvidence
     {
-        $id = $response->json('data.id');
-        $attributeDoi = $response->json('data.attributes.doi');
-        $state = $response->json('data.attributes.state');
-        $owner = $response->json('data.relationships.client.data.id');
-        $url = $response->json('data.attributes.url');
+        return $this->fromRecord($client, $doi, $response->json('data'));
+    }
+
+    public function fromRecord(DataCiteMemberApiClient $client, string $doi, mixed $record): DataCiteRegistrationEvidence
+    {
+        $id = data_get($record, 'id');
+        $attributeDoi = data_get($record, 'attributes.doi');
+        $state = data_get($record, 'attributes.state');
+        $owner = data_get($record, 'relationships.client.data.id');
+        $url = data_get($record, 'attributes.url');
         if (! is_string($id) || strcasecmp(trim($id), trim($doi)) !== 0
             || ($attributeDoi !== null && (! is_string($attributeDoi) || strcasecmp(trim($attributeDoi), trim($doi)) !== 0))
             || ! in_array($state, ['draft', 'registered', 'findable'], true) || ! is_string($owner)) {

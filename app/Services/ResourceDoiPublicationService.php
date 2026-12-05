@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\DataCiteVerificationException;
+use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\ResourceDoiPublication;
 use App\Support\IgsnIdentifier;
@@ -24,9 +25,9 @@ class ResourceDoiPublicationService
     ) {}
 
     /** @return array<string, mixed> */
-    public function publish(Resource $resource, ?string $prefix = null, bool $igsn = false, ?int $actorId = null): array
+    public function publish(Resource $resource, ?string $prefix = null, bool $igsn = false, ?int $actorId = null, ?IgsnRegistrationRun $run = null): array
     {
-        return Cache::lock('datacite:publication:'.$resource->id, 300)->block(5, function () use ($resource, $prefix, $igsn, $actorId): array {
+        return Cache::lock('datacite:publication:'.$resource->id, 300)->block(5, function () use ($resource, $prefix, $igsn, $actorId, $run): array {
             $current = Resource::query()->with(Resource::DATACITE_EXPORT_RELATIONS)->findOrFail($resource->id);
             if ($current->igsnMetadata !== null && ! $igsn) {
                 throw new DataCiteVerificationException('igsn_registration_required', 'Use the IGSN list to register this sample.');
@@ -45,13 +46,14 @@ class ResourceDoiPublicationService
                     throw $exception;
                 }
 
-                return $this->execute($current, $pending);
+                return $this->execute($current, $pending, $run);
             }
             app(EmbargoService::class)->normalizeResource($current);
             $doi = trim((string) $current->doi);
             $prefix = $doi !== '' ? explode('/', $doi, 2)[0] : trim((string) $prefix);
             $allowed = $igsn && ! $this->client->isTestMode() ? [$this->client->igsnPrefix()] : $this->client->prefixes();
-            $payload = app(DataCitePayloadService::class)->publication($current, $prefix, $allowed, $igsn);
+            $parent = $igsn ? app(IgsnRegistrationDependenciesService::class)->assertReady($current, simulation: false, run: $run) : null;
+            $payload = app(DataCitePayloadService::class)->publication($current, $prefix, $allowed, $igsn, registrationParent: $parent);
             if ($igsn) {
                 $doi = (string) $payload['data']['attributes']['doi'];
                 $prefix = explode('/', $doi, 2)[0];
@@ -79,18 +81,15 @@ class ResourceDoiPublicationService
                 return $this->reconcile($current, $pending);
             }
 
-            return $this->execute($current, $pending);
+            return $this->execute($current, $pending, $run);
         });
     }
 
     /** @return array<string, mixed> */
-    private function execute(Resource $resource, ResourceDoiPublication $publication): array
+    private function execute(Resource $resource, ResourceDoiPublication $publication, ?IgsnRegistrationRun $run): array
     {
         try {
-            $this->assertCurrent($resource, $publication);
-            if ($publication->operation === 'igsn_publication') {
-                app(IgsnRegistrationDependenciesService::class)->assertReady($resource, simulation: false);
-            }
+            $this->assertCurrent($resource, $publication, $run, checkIgsnParents: true);
             DB::transaction(function () use ($resource, $publication): void {
                 $current = Resource::whereKey($resource->id)->lockForUpdate()->firstOrFail();
                 $this->assertCurrent($current, $publication);
@@ -109,11 +108,8 @@ class ResourceDoiPublicationService
             $this->targets->assertReachable($resource, $publication->target_url);
             $this->assertCurrent($resource, $publication);
             $payload = $publication->payload;
-            $beforeWrite = function () use ($resource, $publication): void {
-                $this->assertCurrent($resource, $publication);
-                if ($publication->operation === 'igsn_publication') {
-                    app(IgsnRegistrationDependenciesService::class)->assertReady($resource, simulation: false);
-                }
+            $beforeWrite = function () use ($resource, $publication, $run): void {
+                $this->assertCurrent($resource, $publication, $run, checkIgsnParents: true);
                 $publication->update(['status' => 'remote_write_started', 'attempts' => $publication->attempts + 1]);
             };
             if ($publication->doi === null || $publication->previous_state === 'missing') {
@@ -238,7 +234,7 @@ class ResourceDoiPublicationService
         ];
     }
 
-    private function assertCurrent(Resource $resource, ResourceDoiPublication $publication): void
+    private function assertCurrent(Resource $resource, ResourceDoiPublication $publication, ?IgsnRegistrationRun $run = null, bool $checkIgsnParents = false): void
     {
         $publication->assertContext($this->client);
         $current = $resource->fresh(Resource::DATACITE_EXPORT_RELATIONS);
@@ -247,12 +243,19 @@ class ResourceDoiPublicationService
             || $this->targets->target($current) !== $publication->target_url) {
             throw new DataCiteVerificationException('doi_publication_superseded', 'The approved metadata or landing page changed. Review the record and confirm publication again.');
         }
+        if ($checkIgsnParents && $publication->operation === 'igsn_publication') {
+            $parent = app(IgsnRegistrationDependenciesService::class)->assertReady($current, simulation: false, run: $run);
+            $relationships = $this->attributes($current, $parent)['relatedIdentifiers'] ?? [];
+            if ($relationships != ($publication->payload['data']['attributes']['relatedIdentifiers'] ?? [])) {
+                throw new DataCiteVerificationException('igsn_parent_changed', 'The approved parent relationship changed. Start a newly confirmed registration.');
+            }
+        }
     }
 
     /** @return array<string, mixed> */
-    private function attributes(Resource $resource): array
+    private function attributes(Resource $resource, ?string $registrationParent = null): array
     {
-        return (new DataCiteJsonExporter)->export($resource)['data']['attributes'];
+        return (new DataCiteJsonExporter)->export($resource, registrationParent: $registrationParent)['data']['attributes'];
     }
 
     private function metadataHash(Resource $resource): string

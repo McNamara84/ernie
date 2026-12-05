@@ -47,15 +47,20 @@ class DataCiteJsonExporter
      * @param  bool  $serializeDescriptionsForDataCite  Whether descriptions should use DataCite-safe markup
      * @return array{data: array{type: 'dois', attributes: array<string, mixed>}}
      */
-    public function export(Resource $resource, bool $serializeDescriptionsForDataCite = true, bool $resolveIgsnParent = true): array
-    {
+    public function export(
+        Resource $resource,
+        bool $serializeDescriptionsForDataCite = true,
+        bool $resolveIgsnParent = true,
+        ?string $registrationParent = null,
+        bool $registrationPreview = false,
+    ): array {
         // Load only missing relationships to honor caller's eager-loading
         $resource->loadMissing($this->getRequiredRelations());
 
         return [
             'data' => [
                 'type' => 'dois',
-                'attributes' => $this->buildAttributes($resource, $serializeDescriptionsForDataCite, $resolveIgsnParent),
+                'attributes' => $this->buildAttributes($resource, $serializeDescriptionsForDataCite, $resolveIgsnParent, $registrationParent, $registrationPreview),
             ],
         ];
     }
@@ -65,7 +70,7 @@ class DataCiteJsonExporter
      *
      * @return array<string, mixed>
      */
-    private function buildAttributes(Resource $resource, bool $serializeDescriptionsForDataCite, bool $resolveIgsnParent): array
+    private function buildAttributes(Resource $resource, bool $serializeDescriptionsForDataCite, bool $resolveIgsnParent, ?string $registrationParent, bool $registrationPreview): array
     {
         $attributes = [
             'titles' => $this->buildTitles($resource),
@@ -122,7 +127,7 @@ class DataCiteJsonExporter
             $attributes['alternateIdentifiers'] = $alternateIdentifiers;
         }
 
-        if ($relatedIdentifiers = $this->buildRelatedIdentifiers($resource, $resolveIgsnParent)) {
+        if ($relatedIdentifiers = $this->buildRelatedIdentifiers($resource, $resolveIgsnParent, $registrationParent, $registrationPreview)) {
             $attributes['relatedIdentifiers'] = $relatedIdentifiers;
         }
 
@@ -965,11 +970,11 @@ class DataCiteJsonExporter
      *
      * @return array<int, array<string, mixed>>|null
      */
-    private function buildRelatedIdentifiers(Resource $resource, bool $resolveIgsnParent): ?array
+    private function buildRelatedIdentifiers(Resource $resource, bool $resolveIgsnParent, ?string $registrationParent, bool $registrationPreview): ?array
     {
         $relatedIdentifiers = [];
         $relationships = $resolveIgsnParent
-            ? app(IgsnParentExportService::class)->relationships($resource)
+            ? app(IgsnParentExportService::class)->relationships($resource, $registrationParent, $registrationPreview)
             : ['parent' => null, 'related' => $resource->relatedIdentifiers];
         $parent = $relationships['parent'];
         if ($parent !== null) {

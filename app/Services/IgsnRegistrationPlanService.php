@@ -53,15 +53,12 @@ final class IgsnRegistrationPlanService
             $this->dependencies->assertExternalRegistrations($parents);
             $ordered = $this->dependencies->parentFirst($ids, $parents);
             $selected = array_fill_keys($ids, true);
+            $localParents = $resources->only(array_filter(array_column($parents, 'resource_id')));
+            $registered = $this->dependencies->registeredForPlanning($localParents, $simulation);
             $required = [];
-            foreach (array_unique(array_column($parents, 'resource_id')) as $parentId) {
-                if ($parentId === null) {
-                    continue;
-                }
-                $parent = $resources->get($parentId);
-                assert($parent instanceof Resource);
-                if (! $this->dependencies->localRegistrationExists($parent, $simulation)) {
-                    $required[$parentId] = $parent;
+            foreach ($localParents as $parent) {
+                if (! isset($registered[$parent->id])) {
+                    $required[$parent->id] = $parent;
                 }
             }
 

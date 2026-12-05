@@ -23,8 +23,14 @@ final class DataCitePayloadService
      * @param  list<string>  $allowedPrefixes
      * @return array{data: array{type: string, attributes: array<string, mixed>}}
      */
-    public function publication(Resource $resource, string $prefix, array $allowedPrefixes, bool $igsn): array
-    {
+    public function publication(
+        Resource $resource,
+        string $prefix,
+        array $allowedPrefixes,
+        bool $igsn,
+        ?string $registrationParent = null,
+        bool $registrationPreview = false,
+    ): array {
         app(EmbargoService::class)->assertCanRegister($resource);
         if ($igsn && ! $resource->titles->contains(fn ($title): bool => $title->isMainTitle() && trim($title->value) !== '')) {
             throw new DataCiteVerificationException('metadata_incomplete', 'A main title is required for IGSN registration.');
@@ -48,7 +54,7 @@ final class DataCitePayloadService
         }
 
         $target = $this->targets->target($resource);
-        $attributes = $this->exporter->export($resource)['data']['attributes'];
+        $attributes = $this->exporter->export($resource, registrationParent: $registrationParent, registrationPreview: $registrationPreview)['data']['attributes'];
         if ($igsn) {
             $attributes['doi'] = $doi;
             $attributes['publicationYear'] = (string) now(config('app.timezone'))->year;

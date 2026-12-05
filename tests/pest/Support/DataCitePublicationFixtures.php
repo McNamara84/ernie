@@ -41,6 +41,17 @@ function fakeIgsnMemberApi(array $registered = []): void
         if ($request->method() === 'HEAD') {
             return Http::response('', 200);
         }
+        parse_str(parse_url($request->url(), PHP_URL_QUERY) ?? '', $parameters);
+        if ($request->method() === 'GET' && str_starts_with($parameters['query'] ?? '', 'doi:(')) {
+            $records = [];
+            foreach ($registered as $identifier => $state) {
+                if (str_contains($parameters['query'], '"'.strtolower($identifier).'"')) {
+                    $records[] = dataCiteRecord($identifier, $state, 'igsn.repo')['data'];
+                }
+            }
+
+            return Http::response(['data' => $records]);
+        }
         $doi = $request['data']['attributes']['doi'] ?? rawurldecode(basename(parse_url($request->url(), PHP_URL_PATH)));
         $repository = str_contains($request->url(), 'api.test.') ? 'test.repo'
             : (str_starts_with($doi, '10.60510/') ? 'igsn.repo' : 'prod.repo');

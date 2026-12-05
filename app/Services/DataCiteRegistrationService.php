@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Support\IgsnIdentifier;
 use Illuminate\Http\Client\RequestException;
@@ -97,13 +98,13 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
     }
 
     /** @return array<string, mixed> */
-    public function registerIgsn(Resource $resource, ?int $actorId = null): array
+    public function registerIgsn(Resource $resource, ?int $actorId = null, ?IgsnRegistrationRun $run = null): array
     {
         if (! $resource->doi) {
             throw new \RuntimeException('An IGSN must be assigned before publication.');
         }
 
-        return $this->publicationService()->publish($resource, igsn: true, actorId: $actorId);
+        return $this->publicationService()->publish($resource, igsn: true, actorId: $actorId, run: $run);
     }
 
     public function shouldUpdateIgsn(Resource $resource, string $operation): bool

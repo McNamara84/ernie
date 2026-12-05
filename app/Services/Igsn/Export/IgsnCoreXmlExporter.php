@@ -16,9 +16,9 @@ final class IgsnCoreXmlExporter
         private readonly IgsnCoreSchemaResolver $schemas,
     ) {}
 
-    public function export(Resource $resource): IgsnCoreExportResult
+    public function export(Resource $resource, ?string $previewParent = null): IgsnCoreExportResult
     {
-        $source = $this->sourceBuilder->build($resource);
+        $source = $this->sourceBuilder->build($resource, $previewParent);
         $previous = libxml_use_internal_errors(true);
         libxml_clear_errors();
         try {

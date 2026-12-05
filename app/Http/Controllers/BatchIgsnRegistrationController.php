@@ -87,21 +87,24 @@ final class BatchIgsnRegistrationController extends Controller
         ]);
     }
 
-    public function preview(IgsnRegistrationRun $registrationRun, int $item): JsonResponse
+    public function preview(IgsnRegistrationRun $registrationRun, int $item, IgsnRegistrationPreviewService $previews): JsonResponse
     {
         $preview = $this->previewItem($registrationRun, $item);
         $resource = $preview->resource;
+        $parent = $previews->previewedParent($preview);
 
         return response()->json([
             'payload' => $preview->preview_payload,
-            'parent_needs_review' => $resource !== null && app(IgsnParentExportService::class)->relationships($resource)['needsReview'],
+            'parent_needs_review' => $resource !== null && app(IgsnParentExportService::class)
+                ->relationships($resource, $parent, registrationPreview: true)['needsReview'],
         ]);
     }
 
     public function previewCore(IgsnRegistrationRun $registrationRun, int $item, IgsnRegistrationPreviewService $previews, IgsnCoreDownloadService $downloads): Response
     {
-        $resource = $previews->coreResource($this->previewItem($registrationRun, $item));
-        $response = $downloads->download($resource, 'igsn-core-preview.xml');
+        $preview = $this->previewItem($registrationRun, $item);
+        $resource = $previews->coreResource($preview);
+        $response = $downloads->download($resource, 'igsn-core-preview.xml', $previews->previewedParent($preview));
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;

@@ -15,9 +15,12 @@ use App\Models\IgsnRegistrationRun;
 use App\Models\LandingPage;
 use App\Models\RelationType;
 use App\Models\Resource;
+use App\Models\ResourceType;
 use App\Models\User;
+use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
+use App\Services\DataCiteRequestLimiter;
 use App\Services\IgsnRegistrationExclusionService;
 use App\Services\IgsnRegistrationRunService;
 use App\Services\ResourceDoiPublicationService;
@@ -161,6 +164,30 @@ function declareRegistrationParent(Resource $child, string $identifier): void
         'identifier_type_id' => $type->id,
         'relation_type_id' => $relation->id,
     ]);
+}
+
+final class IgsnRegistrationAdmissionClock extends DataCiteRequestLimiter
+{
+    public int $waitedMilliseconds = 0;
+
+    protected function nowMs(): int
+    {
+        return 1_000_000 + $this->waitedMilliseconds;
+    }
+
+    protected function pause(int $milliseconds): void
+    {
+        $this->waitedMilliseconds += $milliseconds;
+    }
+}
+
+function useIgsnRegistrationAdmissionClock(): IgsnRegistrationAdmissionClock
+{
+    config(['datacite.landing_page_url_update.minimum_interval_ms' => 1000]);
+    $clock = new IgsnRegistrationAdmissionClock;
+    app()->instance(DataCiteRequestLimiter::class, $clock);
+
+    return $clock;
 }
 
 test('requires parent approval and publishes every ancestor before the selected sample', function (bool $batch): void {
@@ -380,16 +407,71 @@ test('keeps the selection blocked when an external registry is unavailable', fun
     Queue::assertNothingPushed();
 });
 
-test('accepts a positively verified historical parent from the production IGSN repository', function (string $state, int $extra): void {
+test('requires approval for a historical parent with a reserved DOI', function (): void {
     $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
     $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
-    fakeIgsnMemberApi([$parent->doi => $state]);
+    fakeIgsnMemberApi([$parent->doi => 'draft']);
 
     $this->actingAs($this->curator)->postJson('/igsns/registration-plan', ['ids' => [$child->id]])
-        ->assertOk()->assertJsonCount($extra, 'plan.parents');
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'GET' && str_contains($request->url(), 'historical-parent'));
+        ->assertOk()->assertJsonPath('plan.parents.0.id', $parent->id);
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'GET' && str_contains($request->url(), 'historical-parent')
+        && str_contains($request->url(), 'client-id=igsn.repo') && $request->hasHeader('Authorization'));
     Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
-})->with(['registered' => ['registered', 0], 'only reserved' => ['draft', 1]]);
+});
+
+test('submits the verified historical parent identity in the child publication', function (string $parentState, bool $reserveChild, bool $private): void {
+    useIgsnRegistrationAdmissionClock();
+    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED, 'is_private' => $private]);
+    $parent->landingPage->publish();
+    $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
+    fakeIgsnMemberApi([$parent->doi => $parentState] + ($reserveChild ? [$child->doi => 'draft'] : []));
+
+    $selection = ['ids' => [$child->id]];
+    $this->actingAs($this->curator)->postJson('/igsns/registration-plan', $selection)->assertOk()->assertJsonCount(0, 'plan.parents');
+    $runId = $this->postJson('/igsns/batch-register', $selection)->assertAccepted()->assertJsonPath('run.total', 1)->json('run.id');
+    runQueuedIgsnRegistrationStep($runId);
+
+    $run = IgsnRegistrationRun::query()->findOrFail($runId);
+    expect($run->registered)->toBe(1)
+        ->and($parent->igsnMetadata()->sole()->upload_status)->toBe(IgsnMetadata::STATUS_UNVERIFIED);
+    $writes = Http::recorded(fn (Request $request): bool => in_array($request->method(), ['POST', 'PUT'], true));
+    expect($writes)->toHaveCount(1);
+    [$request] = $writes->sole();
+    expect($request->method())->toBe($reserveChild ? 'PUT' : 'POST')
+        ->and($request['data']['attributes']['doi'])->toBe($child->doi)
+        ->and($request['data']['attributes']['relatedIdentifiers'] ?? [])->toBe($private ? [] : [[
+            'relatedIdentifier' => $parent->doi,
+            'relatedIdentifierType' => 'DOI',
+            'relationType' => 'IsPartOf',
+            'resourceTypeGeneral' => 'PhysicalObject',
+        ]]);
+    expect(Http::recorded(fn (Request $request): bool => rawurldecode($request->url()) === "https://api.datacite.org/dois/{$parent->doi}"))->toHaveCount(1);
+})->with([
+    'registered' => ['registered', false, false],
+    'findable with reserved child' => ['findable', true, false],
+    'private parent' => ['findable', false, true],
+]);
+
+test('blocks a production child if a historical parent found in search cannot be verified individually', function (): void {
+    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
+    $physicalObject = ResourceType::factory()->create(['name' => 'Physical Object', 'slug' => 'physical-object']);
+    $child = createQueuedIgsn(['resource_type_id' => $physicalObject->id], ['parent_resource_id' => $parent->id]);
+    Http::fake([
+        'https://api.datacite.org/dois?*' => Http::response(['data' => [dataCiteRecord($parent->doi, 'registered', 'igsn.repo')['data']]]),
+        '*' => Http::response([], 404),
+    ]);
+
+    $run = app(IgsnRegistrationRunService::class)->start([$child->id], $this->curator);
+    runQueuedIgsnRegistrationStep($run->id);
+
+    expect($run->fresh()->failed)->toBe(1)
+        ->and($child->igsnMetadata()->sole()->upload_status)->toBe(IgsnMetadata::STATUS_ERROR)
+        ->and($child->igsnMetadata()->sole()->upload_error_message)->toBe($run->items()->sole()->error_message);
+    $this->actingAs($this->curator)->get('/igsns?status=error')->assertInertia(fn ($page) => $page
+        ->has('igsns', 1)->where('igsns.0.id', $child->id)
+        ->where('igsns.0.upload_error_message', $run->items()->sole()->error_message));
+    Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
+});
 
 test('retries a parent failure in order and leaves unrelated registrations available', function (): void {
     $parent = createQueuedIgsn(['doi' => '10.60510/FAIL-PARENT']);
@@ -418,6 +500,8 @@ test('retries a parent failure in order and leaves unrelated registrations avail
     expect($run->fresh()->failed)->toBe(2)
         ->and($run->fresh()->registered)->toBe(1)
         ->and($run->items()->where('resource_id', $child->id)->sole()->error_message)->toContain(strtolower((string) $parent->doi))
+        ->and($child->igsnMetadata()->sole()->upload_status)->toBe(IgsnMetadata::STATUS_ERROR)
+        ->and($child->igsnMetadata()->sole()->upload_error_message)->toBe($run->items()->where('resource_id', $child->id)->sole()->error_message)
         ->and($child->landingPage()->sole()->is_published)->toBeFalse();
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && $request['data']['attributes']['doi'] === $child->doi);
 
@@ -426,6 +510,8 @@ test('retries a parent failure in order and leaves unrelated registrations avail
     runQueuedIgsnRegistrationStep($run->id);
     runQueuedIgsnRegistrationStep($run->id);
     expect($run->fresh()->failed)->toBe(0)->and($run->fresh()->registered)->toBe(3);
+    expect($child->igsnMetadata()->sole()->upload_status)->toBe(IgsnMetadata::STATUS_REGISTERED)
+        ->and($child->igsnMetadata()->sole()->upload_error_message)->toBeNull();
     expect($run->items()->where('resource_id', $unrelated->id)->sole()->attempts)->toBe(1);
 });
 
@@ -518,12 +604,55 @@ test('confirms child simulations only after the parent preview is confirmed', fu
     $this->actingAs($this->curator)->postJson(route('igsns.batch-register.confirm-preview', $run))
         ->assertOk()->assertJsonPath('run.failed', $staleParent ? 2 : 0);
     expect($parent->fresh()->igsnMetadata->simulated_registered_at === null)->toBe($staleParent)
-        ->and($child->fresh()->igsnMetadata->simulated_registered_at === null)->toBe($staleParent);
+        ->and($child->fresh()->igsnMetadata->simulated_registered_at === null)->toBe($staleParent)
+        ->and($child->igsnMetadata()->sole()->upload_status)->toBe(IgsnMetadata::STATUS_UPLOADED)
+        ->and($child->igsnMetadata()->sole()->upload_error_message)->toBeNull();
 
     config(['datacite.test_mode' => false]);
     $this->postJson('/igsns/registration-plan', ['ids' => [$child->id]])->assertOk()->assertJsonCount(1, 'plan.parents');
     Http::assertNothingSent();
 })->with(['current' => [false], 'stale' => [true]]);
+
+test('previews the approved draft parent relationship without publishing family landing pages', function (bool $private): void {
+    config(['datacite.test_mode' => true]);
+    Http::fake();
+    $ancestor = createQueuedIgsn(['doi' => 'PREVIEW-ANCESTOR']);
+    $parent = createQueuedIgsn(['doi' => 'PREVIEW-PARENT'], ['parent_resource_id' => $ancestor->id, 'is_private' => $private]);
+    $physicalObject = ResourceType::factory()->create(['name' => 'Physical Object', 'slug' => 'physical-object']);
+    $child = createQueuedIgsn(['resource_type_id' => $physicalObject->id]);
+    declareRegistrationParent($child, 'PREVIEW-PARENT');
+    // Include a second declaration in the DOI format to check export deduplication.
+    $type = IdentifierType::query()->firstOrCreate(['slug' => 'DOI'], ['name' => 'DOI']);
+    $child->relatedIdentifiers()->create([
+        'identifier' => '10.60510/preview-parent', 'identifier_type_id' => $type->id,
+        'relation_type_id' => RelationType::query()->where('slug', 'IsPartOf')->sole()->id,
+    ]);
+    $run = app(IgsnRegistrationRunService::class)->start([$child->id, $ancestor->id, $parent->id], $this->curator);
+
+    foreach (range(1, 3) as $step) {
+        runQueuedIgsnRegistrationStep($run->id);
+    }
+
+    $preview = route('igsns.batch-register.preview', [$run, $run->items()->where('resource_id', $child->id)->sole()]);
+    $response = $this->actingAs($this->curator)->getJson($preview)->assertOk()->assertJsonPath('parent_needs_review', false);
+    $xml = $this->get($preview.'/core.xml')->assertOk();
+    $coreParent = '<igsn:parentIdentifier igsn:identifierType="IGSN" igsn:relationType="IsPartOf">PREVIEW-PARENT</igsn:parentIdentifier>';
+    if ($private) {
+        $response->assertJsonMissingPath('payload.data.attributes.relatedIdentifiers');
+        $xml->assertDontSee($coreParent, escape: false);
+    } else {
+        $response->assertJsonPath('payload.data.attributes.relatedIdentifiers', [[
+            'relatedIdentifier' => '10.60510/preview-parent', 'relatedIdentifierType' => 'DOI',
+            'relationType' => 'IsPartOf', 'resourceTypeGeneral' => 'PhysicalObject',
+        ]]);
+        $xml->assertSee($coreParent, escape: false);
+    }
+    expect(collect([$ancestor, $parent, $child])->map(fn (Resource $sample): bool => $sample->landingPage()->sole()->is_published)->all())
+        ->toBe([false, false, false]);
+    expect($parent->fresh()->doi)->toBe('PREVIEW-PARENT')
+        ->and((new DataCiteJsonExporter)->export($child->refresh())['data']['attributes'])->not->toHaveKey('relatedIdentifiers');
+    Http::assertNothingSent();
+})->with(['exportable parent' => [false], 'private parent' => [true]]);
 
 test('requires permission to read and approve a registration plan', function (): void {
     $parent = createQueuedIgsn();
@@ -649,6 +778,41 @@ test('batch registration accepts and persists exactly 1000 ordered items', funct
         ->and($run->items()->orderByDesc('id')->firstOrFail()->resource_id)->toBe($ids[999]);
     Queue::assertPushedOn('datacite', ProcessIgsnRegistrationRunJob::class);
     Http::assertNothingSent();
+});
+
+test('plans 1000 historical samples within the admission budget and reuses lookups at start', function (): void {
+    $clock = useIgsnRegistrationAdmissionClock();
+    $parent = createQueuedIgsn();
+    $resources = createQueuedIgsnsInBulk(1000);
+    $ids = $resources->modelKeys();
+    IgsnMetadata::whereIn('resource_id', $ids)->update([
+        'upload_status' => IgsnMetadata::STATUS_UNVERIFIED, 'parent_resource_id' => $parent->id,
+    ]);
+    fakeIgsnMemberApi(array_fill_keys($resources->pluck('doi')->all(), 'registered'));
+
+    $selection = ['ids' => $ids];
+    $this->actingAs($this->curator)->postJson('/igsns/registration-plan', $selection)
+        ->assertOk()->assertJsonPath('plan.total', 1000)->assertJsonCount(0, 'plan.parents');
+    expect($clock->waitedMilliseconds)->toBeLessThan(90_000);
+    Http::assertSentCount(40);
+    $this->postJson('/igsns/batch-register', $selection)->assertAccepted()->assertJsonPath('run.total', 1000);
+    Http::assertSentCount(40);
+    Http::assertNotSent(fn (Request $request): bool => ! str_starts_with($request->url(), 'https://api.datacite.org/dois?client-id=igsn.repo')
+        || ! $request->hasHeader('Authorization'));
+    Queue::assertPushed(ProcessIgsnRegistrationRunJob::class, 1);
+});
+
+test('rejects a historical lookup response naming a different repository across planning requests', function (): void {
+    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
+    $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
+    fakeIgsnMemberApi([$parent->doi => 'registered']);
+    $selection = ['ids' => [$child->id]];
+
+    $this->actingAs($this->curator)->postJson('/igsns/registration-plan', $selection)->assertOk()->assertJsonCount(0, 'plan.parents');
+    config(['datacite.production.igsn_client_id' => 'other.repo']);
+    $this->postJson('/igsns/batch-register', $selection)->assertUnprocessable()->assertJsonValidationErrors('parents');
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'client-id=other.repo'));
+    Queue::assertNothingPushed();
 });
 
 test('batch registration validates boundary, duplicates, resources, and landing pages', function (): void {
