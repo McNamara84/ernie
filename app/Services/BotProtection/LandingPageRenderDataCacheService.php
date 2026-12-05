@@ -7,6 +7,8 @@ namespace App\Services\BotProtection;
 use App\Enums\CacheKey;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
+use App\Models\Resource;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\IgsnSampleFamilyService;
 use App\Services\Usage\CounterTrackingStateService;
 use App\Support\Traits\ChecksCacheTagging;
@@ -101,14 +103,30 @@ class LandingPageRenderDataCacheService
             return;
         }
 
-        LandingPage::query()
-            ->select('landing_pages.id')
-            ->whereIn('resource_id', array_keys($familyResourceIds))
-            ->chunkById(500, function (Collection $landingPages): void {
-                foreach ($landingPages as $landingPage) {
-                    $this->forgetById((int) $landingPage->id);
-                }
-            }, 'landing_pages.id', 'id');
+        $this->forgetMatchingPages(LandingPage::query()->whereIn('resource_id', array_keys($familyResourceIds)));
+    }
+
+    public function forgetForIgsnParentAfterCommit(Resource $parent, ?string $previousIdentifier = null): void
+    {
+        $id = $parent->id;
+        $identifier = $parent->doi;
+        $parent->getConnection()->afterCommit(function () use ($id, $identifier, $previousIdentifier): void {
+            $this->forgetForIgsnFamilies([$id]);
+            if ($identifier !== null || $previousIdentifier !== null) {
+                $children = app(IgsnParentExportService::class)->declaredChildren($identifier, $previousIdentifier)->select('igsn_metadata.resource_id');
+                $this->forgetMatchingPages(LandingPage::query()->where('is_published', true)->whereIn('resource_id', $children));
+            }
+        });
+    }
+
+    /** @param Builder<LandingPage> $pages */
+    private function forgetMatchingPages(Builder $pages): void
+    {
+        $pages->select('landing_pages.id')->chunkById(500, function (Collection $landingPages): void {
+            foreach ($landingPages as $landingPage) {
+                $this->forgetById((int) $landingPage->id);
+            }
+        }, 'landing_pages.id', 'id');
     }
 
     public function forgetForTemplate(LandingPageTemplate $template): void

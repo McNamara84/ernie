@@ -148,14 +148,16 @@ export default function LegalNotice() {
             <h2 className="mt-6 mb-3 text-xl font-semibold">Feedback submissions</h2>
             <p className="mb-4">
                 Authenticated ERNIE users can voluntarily submit feedback from the internal application. The submitted message, the user&apos;s name
-                and email address, the current page, browser and theme information, viewport and locale information, and up to ten explicitly listed
-                diagnostic events from the current browser session are emailed separately to every active ERNIE administrator. ERNIE does not create a
-                separate feedback database record. The mail delivery infrastructure and recipients&apos; mailboxes process and may retain these
-                messages according to the applicable GFZ policies.
+                and email address, the current page, the database ID of the resource in context, browser and theme information, viewport and locale
+                information, up to ten explicitly listed diagnostic events from the current browser session, and any screenshots the user attaches are
+                emailed separately to every active ERNIE administrator. ERNIE does not create a separate feedback database record. The mail delivery
+                infrastructure and recipients&apos; mailboxes process and may retain these messages according to the applicable GFZ policies.
             </p>
             <p className="mb-4">
-                Feedback diagnostics do not include screenshots, IP addresses, form values, request or response bodies, global application logs, or
-                activity from other users. Please do not enter confidential information or personal data about other people in the feedback message.
+                Screenshots are optional and are selected or pasted by the user. ERNIE stores them temporarily in encrypted form for mail delivery.
+                ERNIE deletes them after delivery to every recipient or in the scheduled cleanup after seven days. Feedback diagnostics omit IP
+                addresses, form values, request or response bodies, global application logs, and activity from other users. Please remove any
+                confidential information or personal data about other people from a feedback message or screenshot before submitting it.
             </p>
             <hr className="my-6" />
             <p>

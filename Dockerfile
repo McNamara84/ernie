@@ -157,6 +157,7 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && apk add --no-cache \
         bash ca-certificates coreutils mariadb-12.3-client mariadb-12.3-dump mariadb-connector-c \
         netcat-openbsd openssl setpriv tzdata unzip zip \
+        'openssl-4.0-libcrypto>=4.0.4-r0' 'openssl-4.0-libssl>=4.0.4-r0' \
         php-8.5-fpm php-8.5-bcmath php-8.5-ctype php-8.5-curl php-8.5-dom php-8.5-exif php-8.5-fileinfo \
         php-8.5-gd php-8.5-iconv php-8.5-intl php-8.5-mbstring php-8.5-mysqlnd php-8.5-openssl \
         php-8.5-pcntl php-8.5-pdo php-8.5-pdo_mysql php-8.5-pdo_sqlite php-8.5-phar php-8.5-posix \

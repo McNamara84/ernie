@@ -283,13 +283,18 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <p>
                             Positive feedback, problems, and improvement ideas are all useful. While signed in, open the main sidebar and select{' '}
                             <strong>Give feedback</strong> near the bottom. On a small screen, first use the menu button in the sticky page header to
-                            open the sidebar.
+                            open the sidebar. A dialog for a specific resource can also have its own <strong>Give feedback</strong> button.
                         </p>
 
                         <h4>Review and Submit</h4>
                         <ol className="list-inside list-decimal space-y-1">
                             <li>Choose the category that best describes your feedback.</li>
                             <li>Describe what worked well or what should change using at least 10 characters.</li>
+                            <li>
+                                Optionally select <strong>Attach screenshots</strong> or paste an image into the feedback field. You can attach up to
+                                three PNG or JPEG images with a combined size of 5 MB. Review the previews and remove any images you do not want to
+                                send.
+                            </li>
                             <li>
                                 Expand <strong>Technical details</strong> to review the context that will be included.
                             </li>
@@ -301,15 +306,16 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
                             <p className="text-sm text-blue-900 dark:text-blue-100">
                                 <strong>Included diagnostics:</strong> ERNIE shows the current page, browser, color mode, viewport, locale, timezone,
-                                and up to the last 10 navigation or error events from this browser session before you submit. Queries, fragments,
-                                email addresses, and token-like values are removed from diagnostics. Screenshots, form contents, IP addresses, and
-                                global server logs are not collected.
+                                and up to the last 10 navigation or error events from this browser session before you submit. When the feedback is
+                                about a specific saved resource, the details show its database ID. The email also includes a link to that resource in
+                                the Data Editor. Diagnostics omit queries, fragments, email addresses, tokens, form contents, IP addresses, and global
+                                server logs. ERNIE includes only the screenshots you select or paste.
                             </p>
                         </div>
 
                         <p className="mt-4">
-                            Closing the dialog or encountering a submission error keeps your draft in memory so you can try again. A successful
-                            submission clears the draft and displays a confirmation.
+                            Closing and reopening the dialog in the same context or encountering a submission error keeps your draft and attached
+                            screenshots in memory so you can try again. A successful submission clears the draft and displays a confirmation.
                         </p>
                     </>
                 ),
@@ -2128,6 +2134,21 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                     <>
                         <h3>Managing Authors & Contributors</h3>
 
+                        <h4>Moving Contributors to Authors</h4>
+                        <p>
+                            Select <strong>Make Author</strong> next to the trash icon on a contributor card. The dialog lists the roles that will be
+                            discarded. Choose <strong>Yes</strong> to move the entry. Choose <strong>No</strong>, press <kbd>Escape</kbd>, or close
+                            the dialog to cancel.
+                        </p>
+                        <p>
+                            For a person with the <strong>Contact Person</strong> role, the new author card has its contact checkbox selected and
+                            keeps the email address and website. All assigned roles are discarded when you move an institution.
+                        </p>
+                        <p>
+                            Each confirmed move adds a separate card at the end of <strong>Authors</strong>, even if the person or institution is
+                            already listed there. The change is stored when you save the resource or when the draft autosaves.
+                        </p>
+
                         <h4>Removing Contributors</h4>
                         <p>
                             Contributors are optional. Use the trash icon on each contributor card to remove a person or institution, including the
@@ -3080,6 +3101,17 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             work together with the unified search. Open the Datacenter section to browse its alphabetically ordered values and current
                             resource counts directly, or narrow the list with the inline search. When the result set refreshes, the current results
                             stay visible until the new response arrives.
+                        </p>
+
+                        <h4>Choosing Results per Page</h4>
+                        <p>
+                            Use <strong>Results per page</strong> above the results list in either portal to choose 20, 50, or 100 results per page.
+                            The default is 20. Changing the page size opens the first page of your current search with its filters applied.
+                        </p>
+                        <p>
+                            Each portal remembers its own selection in your browser. The current page size applies when you search, change filters, or
+                            choose <strong>Clear all filters</strong>. If a bookmark or shared link specifies a page size, the portal opens with that
+                            size.
                         </p>
 
                         <h4>Result Preview</h4>
@@ -4279,13 +4311,13 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>
                                 <code>name</code> – Sample name
                             </li>
-                            <li>
-                                <code>title</code> – Full title for the record
-                            </li>
                         </ul>
 
                         <h4>Optional Columns</h4>
                         <ul className="list-inside list-disc space-y-1">
+                            <li>
+                                <code>title</code> – Full title for the record. If the column is absent, ERNIE uses the sample name as the title.
+                            </li>
                             <li>
                                 <code>sample_type</code> – Type (e.g., Borehole, Core)
                             </li>
@@ -4293,22 +4325,31 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <code>material</code> – Material type (e.g., Sediment, Rock)
                             </li>
                             <li>
-                                <code>collection_start_date</code> / <code>collection_end_date</code>
+                                <code>classification</code> – Material classification. For <code>Biology</code>, ERNIE also accepts published plant
+                                names, synonyms and genus identifications such as <code>Alnus sp.</code> from the World Flora Online Plant List. When
+                                a name matches several taxa, the Import Hub flags the row for review.
+                            </li>
+                            <li>
+                                <code>collection_end_date</code> records a single collection date when supplied alone. Fill both date fields for an
+                                interval and supply only <code>collection_start_date</code> for an ongoing collection.
                             </li>
                             <li>
                                 <code>latitude</code> / <code>longitude</code>
                             </li>
                             <li>
-                                <code>collector</code> – Person who collected the sample
+                                <code>collector</code> – Name of the person or organization that collected the sample. Supply <code>givenName</code>{' '}
+                                and <code>familyName</code> if known. Curators can review an unresolved collector type in the IGSN list before
+                                exporting Core XML.
                             </li>
                             <li>
-                                <code>parent_igsn</code> – For hierarchical relationships
+                                <code>parent_igsn</code> – Identifier of the parent sample. Use the complete DOI when it is available.
                             </li>
                         </ul>
 
                         <h4>Multi-Value Fields</h4>
                         <p>
-                            Use semicolon (<code>;</code>) to separate multiple values within a field.
+                            Use a semicolon (<code>;</code>) to separate multiple values. The <code>size</code> and <code>size_unit</code> entries are
+                            paired by position.
                         </p>
                     </>
                 ),
@@ -4386,11 +4427,24 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>Register or update IGSNs at DataCite. Test mode and Beginner accounts open a local JSON preview.</li>
                         </ul>
 
+                        <h4>Browsing Sample Families</h4>
+                        <p>
+                            Switch to <strong>Hierarchy</strong> above the table to see top-level and standalone samples. A parent shows the number of
+                            its direct children. Open its branch to load children, and use <strong>Load more</strong> for larger branches. ERNIE
+                            remembers your chosen view in this browser.
+                        </p>
+                        <p>
+                            With search or filters active, the hierarchy shows matching samples and their available parent paths. Parents added for
+                            context may belong to another datacenter or prefix. They are labeled <strong>Context</strong>, and the result count and
+                            bulk selection include matching samples only.
+                        </p>
+
                         <h4>Pagination</h4>
                         <p>
-                            Use <strong>Rows per page</strong> to display 10, 100, or 1000 IGSNs at a time; new browsers default to 100. ERNIE stores
-                            this choice only in the current browser and restores it on later visits. Changing the page size returns to the first page
-                            while keeping the active search, filters, and sorting. Bulk selection applies to the rows on the currently loaded page.
+                            Choose 10, 100, or 1000 entries using <strong>Rows per page</strong> in List view,{' '}
+                            <strong>Top-level samples per page</strong> while browsing the hierarchy, or <strong>Matches per page</strong> while
+                            filtering it. New browsers default to 100. ERNIE stores this choice only in the current browser. Changing the page size
+                            returns to the first page and keeps the active search, filters, and sorting.
                         </p>
                         <p>
                             The pagination controls show the current page and total page count. Use the arrow buttons to go to the first, previous,
@@ -4416,7 +4470,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>You can select multiple IGSNs at once using the checkboxes:</p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Click the checkbox in each row to select individual IGSNs</li>
-                            <li>Use the checkbox in the table header to select all IGSNs on the current page</li>
+                            <li>Use the checkbox in the table header to select the visible, loaded samples on the current page</li>
+                            <li>Collapsing a branch clears the selection of its hidden descendants</li>
                             <li>When items are selected, a toolbar appears showing the selection count and available actions</li>
                             <li>The table header remains fixed while scrolling, so actions are always visible</li>
                         </ul>
@@ -4430,11 +4485,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </p>
                         )}
                         <p>
-                            <strong>Register Selected</strong> starts a persistent background run for the selected samples. You can close the dialog,
-                            navigate away, or close the browser without stopping the run. In test mode, choose a sample to inspect or copy its
-                            DataCite JSON. Closing the finished preview marks successful samples as <strong>Registered</strong> for the testing team.
-                            Draft landing pages stay private. In production, a sample with only a simulated registration can be registered at
-                            DataCite. Use <strong>View registration progress</strong> to reopen a batch or review individual errors.
+                            <strong>Register Selected</strong> starts a persistent background run for the selected samples. If additional parent IGSNs
+                            need registration, review them and confirm the selection. ERNIE registers each parent before its children, and the limit
+                            of 1,000 applies to manually selected samples. If a parent cannot be registered, ERNIE reports the issue before starting
+                            the run. You can close the progress dialog, navigate away, or close the browser without stopping the run. In test mode,
+                            choose a sample to inspect or copy its DataCite JSON. Closing the finished preview marks successful samples as{' '}
+                            <strong>Registered</strong> for the testing team. Draft landing pages stay private. In production, a sample with only a
+                            simulated registration can be registered at DataCite. Use <strong>View registration progress</strong> to reopen a batch or
+                            review individual errors.
                         </p>
                     </>
                 ),

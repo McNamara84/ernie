@@ -56,6 +56,7 @@ type MockSharedProps = {
     dataResourceCount: number | undefined;
     igsnCount: number | undefined;
     pendingAssistanceTotalCount: number | undefined;
+    resourceId?: number | string;
 };
 
 let mockSharedProps: MockSharedProps = {
@@ -164,7 +165,11 @@ vi.mock('@/components/nav-footer', () => ({ NavFooter: NavFooterMock }));
 vi.mock('@/components/nav-user', () => ({ NavUser: NavUserMock }));
 vi.mock('@/components/app-sidebar-workspace-switcher', () => ({ AppSidebarWorkspaceSwitcher: AppSidebarWorkspaceSwitcherMock }));
 vi.mock('@/components/user-feedback-dialog', () => ({
-    UserFeedbackDialog: () => <button type="button">Give feedback</button>,
+    UserFeedbackDialog: ({ resourceId }: { resourceId?: number | string }) => (
+        <button type="button" data-resource-id={resourceId}>
+            Give feedback
+        </button>
+    ),
 }));
 vi.mock('@/components/ui/sidebar', () => ({
     Sidebar: ({ children }: { children?: React.ReactNode }) => <aside>{children}</aside>,
@@ -186,6 +191,7 @@ vi.mock('@inertiajs/react', async (importOriginal) => {
         ...actual,
         Link: ({ children, href }: { children?: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
         usePage: () => ({
+            component: mockUrl.split(/[/?]/)[1],
             props: {
                 auth: {
                     user: mockUser,
@@ -280,6 +286,20 @@ describe('AppSidebar', () => {
         expect(screen.getByRole('button', { name: /give feedback/i })).toBeInTheDocument();
         expect(within(footer).getByRole('link', { name: /changelog/i })).toHaveAttribute('href', '/changelog');
         expect(within(footer).getByRole('link', { name: /documentation/i })).toHaveAttribute('href', '/docs');
+    });
+
+    it.each([
+        ['/editor?resourceId=42', '42', '42'],
+        ['/editor', undefined, undefined],
+        ['/resources?resourceId=42', '42', undefined],
+    ])('only passes a saved editor resource ID to the sidebar trigger at %s', async (url, resourceId, expected) => {
+        mockUrl = url;
+        mockSharedProps.resourceId = resourceId;
+        await render(<AppSidebar />);
+
+        const feedbackButton = screen.getByRole('button', { name: 'Give feedback' });
+        if (expected !== undefined) expect(feedbackButton).toHaveAttribute('data-resource-id', expected);
+        else expect(feedbackButton).not.toHaveAttribute('data-resource-id');
     });
 
     it('renders the administration workspace automatically on administration routes for admin users', async () => {

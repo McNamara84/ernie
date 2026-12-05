@@ -1,9 +1,8 @@
 # Stage deployment from prebuilt container images
 
-Stage does not build ERNIE images on RZ-VM182. GitHub Actions builds the
-application, Nginx, and F-UJI images, publishes them to GitHub Container Registry
-(GHCR), and creates a machine-managed `deploy/stage` commit whose Compose file
-pins all three images by immutable digest.
+GitHub Actions builds the application, Nginx, F-UJI, MySQL and Redis images,
+publishes them to GitHub Container Registry (GHCR), and creates a machine-managed
+`deploy/stage` commit whose Compose file pins all five images by immutable digest.
 
 Production promotion remains separate from this workflow. It promotes a
 published latest stable release from the immutable `artifacts/main` records,
@@ -25,23 +24,20 @@ above for initial key creation and preserving the key across deployments.
 1. Features are reviewed and merged into `dev`. Stable-line fixes enter `main`
    and are synchronized automatically into `dev` through a reviewed PR.
 2. The Security, Pest, MySQL, Vitest, lint/PHPStan, and Playwright workflows validate
-   the merged commit. The security gate builds the Wolfi PHP app, Nginx and
-   Ubuntu F-UJI images and scans them alongside the pinned MySQL and Redis images.
+   the merged commit. The security gate builds and scans all five runtime images.
    HIGH and CRITICAL findings block validation, including those awaiting a fix.
-   CI defers only the recorded findings for the exact MySQL image. Runtime checks
-   cover database dumps and restores, the proxy boundary, Chromium and offline
-   document parsing with Tika.
+   Runtime checks cover reuse of a MySQL data volume, database dumps and restores,
+   Redis startup, the proxy boundary, Chromium and offline document parsing with Tika.
 3. `Publish Validated Images` verifies that all six workflows succeeded for the
    exact current `dev` commit, then builds and pushes the images under
    traceable `sha-<full-commit-sha>` tags.
 4. The publication job scans the exact digests for all five images with the
-   strict deployment policy. A blocking finding stops the workflow before it
-   can change `deploy/stage`.
-5. The workflow records the three digests in `artifacts/dev/<source-sha>.json`
+   strict deployment policy and runs the database and Redis checks on the published
+   images. These checks must pass before it can change `deploy/stage`.
+5. The workflow records the five digests in `artifacts/dev/<source-sha>.json`
    (file `<source-sha>.json` on branch `artifacts/dev`) and creates a deployment
    commit derived from that source commit.
-   Its Stage Compose file pins the application, Nginx, and F-UJI images as
-   `ghcr.io/...@sha256:<digest>`.
+   Its Stage Compose file pins each image as `ghcr.io/...@sha256:<digest>`.
 6. If the source commit is still the head of `dev`, the workflow advances
    `deploy/stage` to the digest-pinned deployment commit.
 7. Portainer's existing outbound Git polling detects the new
@@ -58,6 +54,8 @@ The published images are:
 - `ghcr.io/mcnamara84/ernie-app:sha-<full-commit-sha>`
 - `ghcr.io/mcnamara84/ernie-nginx:sha-<full-commit-sha>`
 - `ghcr.io/mcnamara84/ernie-fuji:sha-<full-commit-sha>` (F-UJI 4.0.1 with Chromium)
+- `ghcr.io/mcnamara84/ernie-db:sha-<full-commit-sha>` (MySQL 9.7 with runtime security updates)
+- `ghcr.io/mcnamara84/ernie-redis:sha-<full-commit-sha>` (Redis with Alpine package updates)
 
 The generated deployment Compose file does not use mutable `stage` tags. It
 references the exact digest produced by each image build. Therefore a manual
@@ -127,13 +125,15 @@ builds.
 
 ### 4. Choose GHCR visibility
 
-After their first publication, open all three package settings on GitHub:
+After their first publication, open the settings for the GHCR packages on GitHub.
 
-- `ernie-app`;
-- `ernie-nginx`;
-- `ernie-fuji`.
+- `ernie-app`
+- `ernie-nginx`
+- `ernie-fuji`
+- `ernie-db`
+- `ernie-redis`
 
-Either make all three packages public or keep all three private.
+Use the same visibility for all five packages.
 
 For private packages, add `ghcr.io` as a custom registry in Portainer. Use
 the GitHub username and a classic personal access token with at least
@@ -199,7 +199,9 @@ Portainer must show these image references:
 - `app`, `queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler`:
   `ghcr.io/mcnamara84/ernie-app@sha256:<digest>`;
 - `webserver`: `ghcr.io/mcnamara84/ernie-nginx@sha256:<digest>`;
-- `fuji`: `ghcr.io/mcnamara84/ernie-fuji@sha256:<digest>`.
+- `fuji`: `ghcr.io/mcnamara84/ernie-fuji@sha256:<digest>`;
+- `db`: `ghcr.io/mcnamara84/ernie-db@sha256:<digest>`;
+- `redis`: `ghcr.io/mcnamara84/ernie-redis@sha256:<digest>`.
 
 There must be no local ERNIE Docker build in the Portainer deployment log.
 Verify that:
@@ -289,8 +291,8 @@ workflow uses the repository's built-in `GITHUB_TOKEN`.
 
 ### Portainer reports manifest unknown or unauthorized
 
-Confirm that all three pinned digests exist in `ernie-app`, `ernie-nginx`, and
-`ernie-fuji`. For private packages, verify the Portainer GHCR username, the
+Confirm that the five pinned digests exist in the packages listed above.
+For private packages, verify the Portainer GHCR username, the
 token's `read:packages` scope, access to each package, and that the registry is
 selected for the stack.
 

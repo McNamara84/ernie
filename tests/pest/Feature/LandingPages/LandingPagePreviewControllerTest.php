@@ -251,6 +251,7 @@ describe('Session Preview Display', function () {
             ->assertInertia(fn ($page) => $page
                 ->where('documentTitle', 'Preview: Session preview dataset | GFZ Data Services')
                 ->where('isPreview', true)
+                ->where('feedbackResourceId', $this->resource->id)
             )
             ->assertSee('<title inertia>Preview: Session preview dataset | GFZ Data Services</title>', false)
             ->assertSee('<meta data-inertia="landing-page-robots" name="robots" content="noindex, nofollow">', false)
@@ -517,6 +518,7 @@ describe('Session Preview Display', function () {
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz_igsn')
+                ->where('feedbackResourceId', $resource->id)
                 ->where('landingPage.landing_page_template_id', $template->id)
                 ->has('sectionOrder', fn ($order) => $order
                     ->has('rightColumn')

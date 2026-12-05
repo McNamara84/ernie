@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,7 @@ interface ValidationErrorModalProps {
     resourceType: 'Resource' | 'IGSN';
     /** The schema version used for validation */
     schemaVersion?: string;
+    feedbackAction?: ReactNode;
 }
 
 /**
@@ -50,6 +52,7 @@ export function ValidationErrorModal({
     errors,
     resourceType,
     schemaVersion = '4.6',
+    feedbackAction,
 }: ValidationErrorModalProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -102,6 +105,7 @@ export function ValidationErrorModal({
                 </div>
 
                 <DialogFooter>
+                    {feedbackAction}
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
                         Close
                     </Button>

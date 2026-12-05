@@ -33,6 +33,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { type ValidationError, ValidationErrorModal } from '@/components/ui/validation-error-modal';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useCitationVocabularies } from '@/hooks/use-citation-vocabularies';
 import AppLayout from '@/layouts/app-layout';
 import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
@@ -1399,9 +1400,7 @@ function ResourcesPage({
     const [isLandingPageModalOpen, setIsLandingPageModalOpen] = useState(false);
     const [selectedResourceForDoi, setSelectedResourceForDoi] = useState<Resource | null>(null);
     const [isDoiModalOpen, setIsDoiModalOpen] = useState(false);
-    const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
-    const [isValidationModalOpen, setIsValidationModalOpen] = useState(false);
-    const [validationSchemaVersion, setValidationSchemaVersion] = useState<string>('4.6');
+    const [exportValidation, setExportValidation] = useState<{ errors: ValidationError[]; resourceId: number; schemaVersion?: string } | null>(null);
     const [citationReviewIds, setCitationReviewIds] = useState<number[] | null>(null);
     const [citationManagerResourceId, setCitationManagerResourceId] = useState<number | null>(null);
     const [isUpdateMetadataDialogOpen, setIsUpdateMetadataDialogOpen] = useState(false);
@@ -1623,9 +1622,7 @@ function ResourcesPage({
             if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
                 const validationError = await parseValidationErrorFromBlob(error.response.data);
                 if (validationError) {
-                    setValidationErrors(validationError.errors);
-                    setValidationSchemaVersion(validationError.schema_version || '4.6');
-                    setIsValidationModalOpen(true);
+                    setExportValidation({ errors: validationError.errors, resourceId: resource.id, schemaVersion: validationError.schema_version });
                     return;
                 }
             }
@@ -2723,6 +2720,7 @@ function ResourcesPage({
                         ))}
                     </div>
                     <DialogFooter>
+                        <ResourceFeedbackButton resourceId={blockedEditorTabs.length === 1 ? blockedEditorTabs[0]?.id : undefined} />
                         <DialogClose asChild>
                             <Button type="button">Done</Button>
                         </DialogClose>
@@ -2740,6 +2738,7 @@ function ResourcesPage({
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
+                        <ResourceFeedbackButton resourceId={singleSelectedResource?.id} disabled={isBulkRegistering} />
                         <AlertDialogCancel disabled={isBulkRegistering}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={handleConfirmUpdateMetadata} disabled={isBulkRegistering}>
                             {isBulkRegistering ? 'Updating...' : 'Update metadata'}
@@ -2771,6 +2770,7 @@ function ResourcesPage({
                         )}
                     </AlertDialogHeader>
                     <AlertDialogFooter>
+                        <ResourceFeedbackButton resourceId={singleSelectedResource?.id} disabled={isSendingReviewLinks} />
                         <AlertDialogCancel disabled={isSendingReviewLinks}>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={(event) => void handleConfirmSendReviewLinks(event)}
@@ -2873,6 +2873,7 @@ function ResourcesPage({
                     </div>
 
                     <AlertDialogFooter>
+                        <ResourceFeedbackButton resourceId={singleSelectedResource?.id} disabled={isDeletingResource} />
                         <AlertDialogCancel disabled={isDeletingResource}>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             variant="destructive"
@@ -2888,14 +2889,16 @@ function ResourcesPage({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-            {/* JSON Validation Error Modal */}
-            <ValidationErrorModal
-                open={isValidationModalOpen}
-                onOpenChange={setIsValidationModalOpen}
-                errors={validationErrors}
-                resourceType="Resource"
-                schemaVersion={validationSchemaVersion}
-            />
+            {exportValidation && (
+                <ValidationErrorModal
+                    open
+                    onOpenChange={(open) => !open && setExportValidation(null)}
+                    errors={exportValidation.errors}
+                    resourceType="Resource"
+                    schemaVersion={exportValidation.schemaVersion}
+                    feedbackAction={<ResourceFeedbackButton resourceId={exportValidation.resourceId} />}
+                />
+            )}
 
             {/* Related Item Manager Modal (DataCite 4.7 relatedItem) */}
             {citationManagerResourceId !== null && (

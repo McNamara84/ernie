@@ -6,6 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { IgsnStatusBadge } from '@/components/igsns/status-badge';
 
 describe('IgsnStatusBadge', () => {
+    it('distinguishes a simulated registration from a DataCite registration', () => {
+        render(<IgsnStatusBadge status="simulated" />);
+        expect(screen.getByText('Registration simulated')).toBeVisible();
+        expect(screen.queryByText('Registered')).not.toBeInTheDocument();
+    });
+
     const statuses = [
         { status: 'pending', label: 'Pending' },
         { status: 'uploaded', label: 'Uploaded' },

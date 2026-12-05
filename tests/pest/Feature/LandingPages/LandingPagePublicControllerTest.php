@@ -278,6 +278,7 @@ describe('Preview Token Access', function () {
             ->assertInertia(fn ($page) => $page
                 ->where('documentTitle', 'Preview: Draft research dataset | GFZ Data Services')
                 ->where('isPreview', true)
+                ->missing('feedbackResourceId')
             )
             ->assertSee('<title inertia>Preview: Draft research dataset | GFZ Data Services</title>', false)
             ->assertSee('<meta data-inertia="landing-page-robots" name="robots" content="noindex, nofollow">', false)

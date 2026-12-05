@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import AppLayout from '@/layouts/app-layout';
 import type { CurationPanelData, CurationRow, CurationUser } from '@/types/curation';
 
@@ -301,6 +302,9 @@ export default function CurationOverview({ resources, filters: serverFilters, co
                                         <tr id={`curation-details-${row.id}`} className="border-t bg-muted/30">
                                             <td colSpan={10}>
                                                 <Details id={row.id} />
+                                                <div className="px-3 pb-3">
+                                                    <ResourceFeedbackButton resourceId={row.id} />
+                                                </div>
                                             </td>
                                         </tr>
                                     )}

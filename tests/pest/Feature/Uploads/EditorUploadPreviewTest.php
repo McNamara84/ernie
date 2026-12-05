@@ -85,6 +85,40 @@ test('editor XML preview returns parsed metadata without creating a draft or ses
         ->and(Resource::find($existing->id)?->doi)->toBe('10.5880/preview');
 });
 
+test('editor upload preview keeps institutional name identifiers separate from affiliations', function (string $format) {
+    $this->actingAs(User::factory()->curator()->create());
+    $institutionId = 'https://ror.org/04z8jg394';
+    $affiliationId = 'https://ror.org/04wxnsj81';
+
+    if ($format === 'xml') {
+        $file = editorPreviewXml(relatedItems: <<<XML
+<contributors>
+    <contributor contributorType="Other">
+        <contributorName nameType="Organizational">Analytical Society</contributorName>
+        <nameIdentifier nameIdentifierScheme="ROR">{$institutionId}</nameIdentifier>
+        <affiliation affiliationIdentifier="{$affiliationId}" affiliationIdentifierScheme="ROR">Research Institute</affiliation>
+    </contributor>
+</contributors>
+XML);
+    } else {
+        $file = UploadedFile::fake()->createWithContent('institutions.json', dataCiteJson(minimalAttributes([
+            'contributors' => [[
+                'name' => 'Analytical Society',
+                'nameType' => 'Organizational',
+                'contributorType' => 'Other',
+                'nameIdentifiers' => [['nameIdentifier' => $institutionId, 'nameIdentifierScheme' => 'ROR']],
+                'affiliation' => [['name' => 'Research Institute', 'affiliationIdentifier' => $affiliationId, 'affiliationIdentifierScheme' => 'ROR']],
+            ]],
+        ])));
+    }
+
+    $this->postJson(route('editor.upload-'.$format.'.preview'), ['file' => $file])->assertOk()
+        ->assertJsonPath('metadata.contributors.0.institutionName', 'Analytical Society')
+        ->assertJsonPath('metadata.contributors.0.identifier', $institutionId)
+        ->assertJsonPath('metadata.contributors.0.identifierType', 'ROR')
+        ->assertJsonPath('metadata.contributors.0.affiliations.0.rorId', $affiliationId);
+})->with(['xml', 'json']);
+
 test('XML citations survive both draft save and autosave', function (string $intent) {
     $this->actingAs(User::factory()->create(['role' => 'curator']));
     ResourceType::create(['name' => 'Journal Article', 'slug' => 'journal-article']);

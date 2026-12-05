@@ -9,6 +9,7 @@ use App\Models\FundingReference;
 use App\Models\GeoLocation;
 use App\Models\Institution;
 use App\Models\Person;
+use App\Models\Resource;
 use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
@@ -182,6 +183,31 @@ trait DataCiteExporterHelpers
         $value = $date->date_value ?? $date->start_date;
 
         return $value !== null && $value !== '' ? $value : null;
+    }
+
+    protected function dateInformation(Resource $resource, ResourceDate $date): ?string
+    {
+        $information = $date->date_information;
+        if ($resource->igsnMetadata?->csv_filename !== null && $date->isCollected() && $date->isOpenEndedRange()) {
+            return implode('; ', array_unique(array_filter([$information, 'Collection ongoing'])));
+        }
+
+        return $information;
+    }
+
+    /** @return list<string> */
+    protected function igsnLocationDescriptions(Resource $resource): array
+    {
+        if ($resource->igsnMetadata === null) {
+            return [];
+        }
+
+        $descriptions = $resource->geoLocations->pluck('location_description')
+            ->map(static fn (?string $value): string => trim((string) $value))
+            ->filter(static fn (string $value): bool => $value !== '')
+            ->unique()->map(static fn (string $value): string => 'location_description: '.$value);
+
+        return array_values($descriptions->all());
     }
 
     /**

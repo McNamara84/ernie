@@ -17,7 +17,7 @@ export function usePortalPagination(basePath: PortalBasePath, pagination: Portal
     const count = useQuery({
         queryKey,
         queryFn: async ({ signal }) => {
-            const url = buildPortalCountUrl(window.location.search, basePath);
+            const url = buildPortalCountUrl(window.location.search, basePath, perPage);
             const { data } = await axios.get<PortalCount>(url, { signal });
             return data;
         },

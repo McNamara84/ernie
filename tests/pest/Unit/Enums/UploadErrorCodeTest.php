@@ -13,7 +13,7 @@ covers(UploadErrorCode::class, UploadError::class);
 
 describe('UploadErrorCode', function () {
     it('has 23 error codes', function () {
-        expect(UploadErrorCode::cases())->toHaveCount(23);
+        expect(UploadErrorCode::cases())->toHaveCount(24);
     });
 
     it('returns a human-readable message for every code', function () {

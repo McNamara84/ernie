@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
-type UploadStatus = 'pending' | 'uploaded' | 'validating' | 'validated' | 'registering' | 'registered' | 'unverified' | 'error';
+type UploadStatus = 'pending' | 'uploaded' | 'validating' | 'validated' | 'registering' | 'registered' | 'unverified' | 'error' | 'simulated';
 
 interface IgsnStatusBadgeProps {
     status: UploadStatus | string;
@@ -52,6 +52,7 @@ const statusConfig: Record<
         className: 'bg-green-600 text-white hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-600',
     },
     unverified: { label: 'Unverified', variant: 'outline' },
+    simulated: { label: 'Registration simulated', variant: 'outline' },
     error: {
         label: 'Error',
         variant: 'destructive',

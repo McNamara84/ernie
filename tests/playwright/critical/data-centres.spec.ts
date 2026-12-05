@@ -164,7 +164,7 @@ test.describe('Data Centres', () => {
             ).toEqual([selected]);
             await expect(checkbox).toBeChecked();
             await page.getByRole('button', { name: 'Clear all filters', exact: true }).click();
-            await expect(page).toHaveURL(/\/doi-search$/);
+            await expect(page).toHaveURL(/\/doi-search\?per_page=20$/);
             const datacenterPanel = page.getByRole('button', { name: 'Datacenter', exact: true });
             // Filter updates preserve the workspace, including the open accordion.
             await expect(datacenterPanel).toHaveAttribute('aria-expanded', 'true');

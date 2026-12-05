@@ -62,6 +62,26 @@ test('candidate preparation retains the migration flag from Compose environment 
     assert.equal(compose.services.fuji.environment.FUJI_PASSWORD, '${RELEASE_FUJI_PASSWORD:?Set RELEASE_FUJI_PASSWORD}'); // ggignore: Literal Compose variable reference in the test fixture.
 });
 
+test('candidate preparation and verification use the published MySQL and Redis images', () => {
+    const source = template();
+    const record = { ...artifact, schema: 2, images: { ...artifact.images } };
+    for (const kind of ['db', 'redis']) {
+        source.services[kind].image = `ghcr.io/example/ernie-${kind}:deployment-template`;
+        record.images[kind] = `ghcr.io/example/ernie-${kind}@sha256:${'4'.repeat(64)}`;
+    }
+    const compose = releaseCompose(source, record);
+    assert.equal(compose.services.db.image, record.images.db);
+    assert.equal(compose.services.redis.image, record.images.redis);
+    assert.deepEqual(compose.volumes, { 'storage-data': {}, 'dockerized-laravel-data': {} });
+    const containers = Object.entries(compose.services).map(([name, service]) => ({
+        Config: { Image: service.image, Env: ['APP_URL=http://localhost:8181'],
+            Labels: { 'com.docker.compose.service': name, 'com.docker.compose.project': compose.name } },
+        State: { Running: true },
+    }));
+    assert.deepEqual(inspectCandidateContainers(containers, record, source.services).images, record.images);
+    assert.throws(() => releaseCompose(source, artifact), /MySQL 9.7/u);
+});
+
 test('candidate preparation rejects unknown services, old MySQL and unsafe output paths', () => {
     const unknown = template(); unknown.services.unreviewed = {};
     assert.throws(() => releaseCompose(unknown, artifact), /services changed/u);

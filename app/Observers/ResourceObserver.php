@@ -74,13 +74,14 @@ class ResourceObserver
      */
     public function updated(Resource $resource): void
     {
-        if ($resource->wasChanged('doi')) {
+        $doiChanged = $resource->wasChanged('doi');
+        if ($doiChanged) {
             $this->trackOaiPmhIdentityChange($resource);
         }
 
         $this->cacheService->invalidateResourceCache($resource->id);
         $this->schedulePortalUpdateInvalidation($resource);
-        $this->invalidateLandingPageRenderCache($resource);
+        $this->invalidateLandingPageRenderCache($resource, $doiChanged);
 
         if ($resource->wasChanged('datacenter_id')) {
             $this->assistanceCacheInvalidationService->scheduleAfterCommit();
@@ -96,7 +97,7 @@ class ResourceObserver
         // Use exists() query to avoid loading the entire model and prevent N+1 issues.
         // Note: If DOI is removed (set to null), the landing page's doi_prefix will be
         // set to null, effectively transitioning from DOI-based URL to draft URL format.
-        if ($resource->wasChanged('doi') && $resource->landingPage()->exists()) {
+        if ($doiChanged && $resource->landingPage()->exists()) {
             // Get the old DOI to invalidate any caches keyed by old DOI+slug
             $oldDoi = $resource->getOriginal('doi');
 
@@ -390,12 +391,16 @@ class ResourceObserver
         return array_values($unique);
     }
 
-    private function invalidateLandingPageRenderCache(Resource $resource): void
+    private function invalidateLandingPageRenderCache(Resource $resource, bool $doiChanged = false): void
     {
         $resource->loadMissing('igsnMetadata');
 
         if ($resource->igsnMetadata !== null) {
-            $this->landingPageRenderDataCache->forgetForIgsnFamilies([(int) $resource->id]);
+            if ($doiChanged) {
+                $this->landingPageRenderDataCache->forgetForIgsnParentAfterCommit($resource, $resource->getOriginal('doi'));
+            } else {
+                $this->landingPageRenderDataCache->forgetForIgsnFamilies([(int) $resource->id]);
+            }
 
             return;
         }

@@ -5,6 +5,7 @@ import { CitationLabelText } from '@/components/citations/citation-label-text';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { getSelectAllState } from '@/lib/select-all';
 import type { CitationLabelPart } from '@/types/landing-page';
 
@@ -227,6 +228,7 @@ export function CitationLabelReviewDialog({ ids, onClose }: { ids: number[]; onC
                     </>
                 )}
                 <DialogFooter>
+                    <ResourceFeedbackButton resourceId={ids.length === 1 ? ids[0] : undefined} disabled={applying} />
                     <Button variant="outline" disabled={applying} onClick={onClose}>
                         Close
                     </Button>

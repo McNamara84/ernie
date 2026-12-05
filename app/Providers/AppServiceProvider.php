@@ -59,6 +59,7 @@ use App\Observers\DatacenterLandingPageTemplateAssignmentObserver;
 use App\Observers\DcatApMetadataObserver;
 use App\Observers\DcatApSharedMetadataObserver;
 use App\Observers\FormatObserver;
+use App\Observers\IgsnListingHierarchyObserver;
 use App\Observers\IgsnMetadataObserver;
 use App\Observers\LandingPageFileObserver;
 use App\Observers\LandingPageLinkObserver;
@@ -89,6 +90,7 @@ use App\Services\InteractiveApiRequestContextService;
 use App\Services\PortalCacheInvalidationService;
 use App\Services\PortalCacheVersionService;
 use App\Services\PortalKeywordCacheInvalidationService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\ResourceFilterOptionsCacheInvalidationService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourceListingProjectorService;
@@ -130,6 +132,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(DashboardMetricsCacheInvalidationService::class);
         $this->app->singleton(ResourceFilterOptionsCacheInvalidationService::class);
         $this->app->scoped(InteractiveApiRequestContextService::class);
+        $this->app->scoped(IgsnListingHierarchyIndexService::class);
         $this->app->singleton(ResourceListingProjectorService::class);
         $this->app->singleton(DcatApVocabularyMapper::class);
         $this->app->singleton(DcatApRecordService::class);
@@ -168,6 +171,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Register model observers
         Resource::observe(ResourceObserver::class);
+        Resource::observe(IgsnListingHierarchyObserver::class);
         Resource::observe(ResourceListingProjectionObserver::class);
         Title::observe(ResourceListingProjectionObserver::class);
         Title::observe(PortalResourceDependencyObserver::class);
@@ -186,6 +190,7 @@ class AppServiceProvider extends ServiceProvider
         ResourceRight::observe(ResourceListingProjectionObserver::class);
         ResourceRightPivot::observe(ResourceListingProjectionObserver::class);
         IgsnMetadata::observe(IgsnMetadataObserver::class);
+        IgsnMetadata::observe(IgsnListingHierarchyObserver::class);
         IgsnMetadata::observe(ResourceListingProjectionObserver::class);
         IgsnMetadata::observe(PortalResourceDependencyObserver::class);
         ResourceAssessment::observe(ResourceAssessmentObserver::class);
@@ -219,6 +224,7 @@ class AppServiceProvider extends ServiceProvider
         GeoLocation::observe(PortalResourceDependencyObserver::class);
         AlternateIdentifier::observe(PortalResourceDependencyObserver::class);
         RelatedIdentifier::observe(PortalResourceDependencyObserver::class);
+        RelatedIdentifier::observe(IgsnListingHierarchyObserver::class);
         IgsnClassification::observe(PortalResourceDependencyObserver::class);
         IgsnGeologicalAge::observe(PortalResourceDependencyObserver::class);
         IgsnGeologicalUnit::observe(PortalResourceDependencyObserver::class);
@@ -439,6 +445,9 @@ class AppServiceProvider extends ServiceProvider
             return $user->can('register-doi')
                 && ($run->initiated_by_user_id === $user->id || $user->role === UserRole::ADMIN);
         });
+
+        Gate::define('curate-igsn-collector', fn (User $user): bool => $user->is_active
+            && in_array($user->role, [UserRole::ADMIN, UserRole::GROUP_LEADER, UserRole::CURATOR], true));
 
         // Perform the controlled bulk landing-page URL migration at DataCite.
         Gate::define('update-datacite-landing-page-urls', function (User $user): bool {

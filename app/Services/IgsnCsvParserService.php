@@ -6,7 +6,9 @@ namespace App\Services;
 
 use App\Services\Igsn\IgsnDescriptionNormalizerService;
 use App\Services\Igsn\IgsnVocabularyNormalizerService;
+use App\Services\Igsn\WfoTaxonLookupService;
 use App\Support\FunderIdentifierTypeDetector;
+use App\Support\IgsnIdentifier;
 use Illuminate\Support\Str;
 
 /**
@@ -62,8 +64,6 @@ class IgsnCsvParserService
         'relatedidentifierType', // lowercase variant in DIVE CSV
         'funderName',
         'funderIdentifier',
-        'size',
-        'size_unit',
     ];
 
     /**
@@ -109,6 +109,7 @@ class IgsnCsvParserService
         $rows = [];
         $warnings = [];
         $errors = [];
+        $taxa = new WfoTaxonLookupService;
 
         // Parse data rows (skip header)
         for ($i = 1; $i < count($lines); $i++) {
@@ -118,7 +119,7 @@ class IgsnCsvParserService
             }
 
             $rowNumber = $i + 1; // 1-indexed for user display
-            $rowResult = $this->parseRow($line, $headers, $rowNumber);
+            $rowResult = $this->parseRow($line, $headers, $rowNumber, $taxa);
 
             if (count($rowResult['errors']) > 0) {
                 $errors = array_merge($errors, $rowResult['errors']);
@@ -144,29 +145,13 @@ class IgsnCsvParserService
      * @param  list<string>  $headers
      * @return array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>}
      */
-    private function parseRow(string $line, array $headers, int $rowNumber): array
+    private function parseRow(string $line, array $headers, int $rowNumber, WfoTaxonLookupService $taxa): array
     {
-        // PHP 8.4+ requires escape parameter to avoid deprecation
-        $values = str_getcsv($line, self::DELIMITER, '"', '');
         $warnings = [];
         $errors = [];
+        $data = $this->rowFields($line, $headers);
 
-        // Ensure we have enough values for all headers
-        while (count($values) < count($headers)) {
-            $values[] = '';
-        }
-
-        $data = [];
-        foreach ($headers as $index => $header) {
-            $value = trim($values[$index] ?? '');
-
-            // Merge duplicate column headers with semicolon separator (Issue #487)
-            if (isset($data[$header]) && $value !== '') {
-                $data[$header] .= '; '.$value;
-            } else {
-                $data[$header] = $data[$header] ?? $value;
-            }
-        }
+        $data['title'] ??= $data['name'] ?? '';
 
         // Validate required fields
         foreach (self::REQUIRED_FIELDS as $field) {
@@ -184,6 +169,9 @@ class IgsnCsvParserService
 
         // Check recommended fields
         foreach (self::RECOMMENDED_FIELDS as $field) {
+            if ($field === 'collection_start_date' && ($data['collection_end_date'] ?? '') !== '') {
+                continue;
+            }
             if (! isset($data[$field]) || $data[$field] === '') {
                 $warnings[] = [
                     'row' => $rowNumber,
@@ -197,13 +185,23 @@ class IgsnCsvParserService
         $parsedData = $this->parseMultiValueFields($data);
 
         try {
-            $parsedData = $this->vocabularyNormalizer->normalizeImportData($parsedData);
+            $parsedData = $this->vocabularyNormalizer->normalizeImportData($parsedData, $taxa);
         } catch (\InvalidArgumentException $exception) {
             return [
                 'data' => [],
                 'warnings' => $warnings,
                 'errors' => [['row' => $rowNumber, 'message' => $exception->getMessage()]],
             ];
+        }
+
+        foreach ($parsedData['_normalized_classifications'] as $entry) {
+            if (($entry['taxon_reference']['status'] ?? null) === 'ambiguous') {
+                $warnings[] = [
+                    'row' => $rowNumber,
+                    'field' => 'classification',
+                    'message' => "Plant name '{$entry['value']}' matches multiple WFO taxa. Review the taxon identification.",
+                ];
+            }
         }
 
         // Parse structured data
@@ -213,9 +211,59 @@ class IgsnCsvParserService
         $parsedData['_creator'] = $this->parseCreator($data);
         $parsedData['_geo_location'] = $this->parseGeoLocation($data);
         $parsedData['_sizes'] = $this->parseSizes($parsedData);
+        $parsedData['_collection_date'] = $this->collectionDateAttributes($data);
         $parsedData['_row_number'] = $rowNumber;
 
+        if ($parsedData['_collection_date'] === null && (($data['collection_start_date'] ?? '') !== '' || ($data['collection_end_date'] ?? '') !== '')) {
+            $warnings[] = [
+                'row' => $rowNumber,
+                'field' => 'collection_date',
+                'message' => 'An invalid collection date was omitted. Check the start and end values.',
+            ];
+        }
+
         return ['data' => $parsedData, 'warnings' => $warnings, 'errors' => []];
+    }
+
+    /**
+     * Read original values with physical row numbers for corrections to an earlier import.
+     *
+     * @return iterable<int, array<string, string>>
+     */
+    public function sourceRows(string $csv): iterable
+    {
+        $lines = $this->splitLines($csv);
+        $headers = $this->parseHeaders(trim($lines[0] ?? ''));
+        if (! in_array('igsn', $headers, true)) {
+            throw new \InvalidArgumentException('The original CSV must contain an igsn column.');
+        }
+
+        foreach (array_slice($lines, 1, null, true) as $index => $line) {
+            if (trim($line) !== '') {
+                yield $index + 1 => $this->rowFields($line, $headers);
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $headers
+     * @return array<string, string>
+     */
+    private function rowFields(string $line, array $headers): array
+    {
+        $values = str_getcsv($line, self::DELIMITER, '"', '');
+        $data = [];
+        foreach ($headers as $index => $header) {
+            $value = trim($values[$index] ?? '');
+            // Repeated header groups retain the same order as in the original import.
+            if (isset($data[$header]) && $value !== '') {
+                $data[$header] .= '; '.$value;
+            } else {
+                $data[$header] = $data[$header] ?? $value;
+            }
+        }
+
+        return $data;
     }
 
     /**
@@ -298,8 +346,8 @@ class IgsnCsvParserService
         $result = [];
 
         // Handle parent_igsn as a relatedIdentifier with IsPartOf relation
-        $parentIgsn = trim((string) ($data['parent_igsn'] ?? ''));
-        if ($parentIgsn !== '') {
+        $parentIgsn = IgsnIdentifier::parentDeclaration($data['parent_igsn'] ?? null);
+        if ($parentIgsn !== null) {
             $result[] = [
                 'identifier' => $parentIgsn,
                 'type' => 'IGSN',
@@ -382,51 +430,11 @@ class IgsnCsvParserService
     }
 
     /**
-     * Parse creator (collector) data from CSV row.
-     *
-     * Supports two input modes:
-     * 1. Separate givenName/familyName columns (preferred when available)
-     * 2. Combined collector field (parsed as "FamilyName, GivenName" or "GivenName FamilyName")
-     *
      * @param  array<string, string>  $data
-     * @return array{familyName: string|null, givenName: string|null, orcid: string|null, affiliation: string|null, ror: string|null}
+     * @return array{name: string|null, familyName: string|null, givenName: string|null, orcid: string|null, affiliation: string|null, ror: string|null}
      */
-    private function parseCreator(array $data): array
+    public function parseCreator(array $data): array
     {
-        $familyName = null;
-        $givenName = null;
-
-        // Check for dedicated givenName/familyName columns first (these are curated and reliable)
-        $csvGivenName = trim($data['givenName'] ?? '');
-        $csvFamilyName = trim($data['familyName'] ?? '');
-
-        if ($csvGivenName !== '' || $csvFamilyName !== '') {
-            // Use dedicated columns when available
-            $givenName = $csvGivenName !== '' ? $csvGivenName : null;
-            $familyName = $csvFamilyName !== '' ? $csvFamilyName : null;
-        } else {
-            // Fallback: Parse from collector field (format: "FamilyName, GivenName" or "GivenName FamilyName")
-            $collectorName = trim($data['collector'] ?? '');
-
-            if ($collectorName !== '') {
-                if (str_contains($collectorName, ',')) {
-                    // Format: "FamilyName, GivenName"
-                    $parts = explode(',', $collectorName, 2);
-                    $familyName = trim($parts[0]);
-                    $givenName = isset($parts[1]) ? trim($parts[1]) : null;
-                } else {
-                    // Format: "GivenName FamilyName" (assume last word is family name)
-                    $parts = explode(' ', $collectorName);
-                    if (count($parts) > 1) {
-                        $familyName = array_pop($parts);
-                        $givenName = implode(' ', $parts);
-                    } else {
-                        $familyName = $collectorName;
-                    }
-                }
-            }
-        }
-
         // Get ORCID from 'orcid' column (CSV actual column name) or 'collector_identifier' (unit test format)
         $orcid = $data['orcid'] ?? $data['collector_identifier'] ?? '';
 
@@ -434,8 +442,9 @@ class IgsnCsvParserService
         $affiliation = $data['affiliation'] ?? $data['collector_affiliation'] ?? '';
 
         return [
-            'familyName' => $familyName ?: null,
-            'givenName' => $givenName ?: null,
+            'name' => trim($data['collector'] ?? '') ?: null,
+            'familyName' => trim($data['familyName'] ?? '') ?: null,
+            'givenName' => trim($data['givenName'] ?? '') ?: null,
             'orcid' => $this->normalizeIdentifier($orcid),
             'affiliation' => ! empty($affiliation) ? $affiliation : null,
             'ror' => $this->normalizeIdentifier($data['ror'] ?? $data['collector_affiliation_identifier'] ?? ''),
@@ -461,11 +470,11 @@ class IgsnCsvParserService
     {
         $sizes = is_array($data['size'] ?? null)
             ? $data['size']
-            : $this->splitMultiValue((string) ($data['size'] ?? ''), '; ');
+            : explode(';', (string) ($data['size'] ?? ''));
 
         $units = is_array($data['size_unit'] ?? null)
             ? $data['size_unit']
-            : $this->splitMultiValue((string) ($data['size_unit'] ?? ''), '; ');
+            : explode(';', (string) ($data['size_unit'] ?? ''));
 
         $result = [];
         $count = count($sizes);
@@ -516,16 +525,15 @@ class IgsnCsvParserService
      * Parse geo location data from CSV row.
      *
      * @param  array<string, string>  $data
-     * @return array{latitude: float|null, longitude: float|null, elevation: float|null, elevationUnit: string|null, place: string|null}
+     * @return array{latitude: float|null, longitude: float|null, elevation: float|null, elevationUnit: string|null, place: string|null, locationType: string|null, locationDescription: string|null}
      */
-    private function parseGeoLocation(array $data): array
+    public function parseGeoLocation(array $data): array
     {
         $placeParts = array_filter([
             $data['locality'] ?? $data['primary_location_name'] ?? null,
             $data['city'] ?? null,
             $data['province'] ?? null,
             $data['country'] ?? null,
-            $data['location_description'] ?? null,
         ]);
 
         // Handle both camelCase and snake_case for elevation unit
@@ -537,6 +545,8 @@ class IgsnCsvParserService
             'elevation' => $this->parseFloat($data['elevation'] ?? ''),
             'elevationUnit' => ! empty($elevationUnit) ? $elevationUnit : null,
             'place' => count($placeParts) > 0 ? implode(', ', $placeParts) : null,
+            'locationType' => ($data['primary_location_type'] ?? '') !== '' ? $data['primary_location_type'] : null,
+            'locationDescription' => ($data['location_description'] ?? '') !== '' ? $data['location_description'] : null,
         ];
     }
 
@@ -560,12 +570,18 @@ class IgsnCsvParserService
      */
     private function parseHeaders(string $headerLine): array
     {
+        if (str_starts_with($headerLine, "\xEF\xBB\xBF")) {
+            $headerLine = substr($headerLine, 3);
+        }
+
         // PHP 8.4+ requires escape parameter to avoid deprecation
         $headers = str_getcsv($headerLine, self::DELIMITER, '"', '');
 
         $result = [];
-        foreach ($headers as $h) {
-            $result[] = is_string($h) ? trim($h) : '';
+        foreach ($headers as $value) {
+            $header = trim($value ?? '');
+            $normalized = strtolower($header);
+            $result[] = in_array($normalized, self::REQUIRED_FIELDS, true) ? $normalized : $header;
         }
 
         return $result;
@@ -579,16 +595,7 @@ class IgsnCsvParserService
      */
     private function getMissingRequiredHeaders(array $headers): array
     {
-        $normalizedHeaders = array_map('strtolower', $headers);
-
-        $missing = [];
-        foreach (self::REQUIRED_FIELDS as $field) {
-            if (! in_array(strtolower($field), $normalizedHeaders, true)) {
-                $missing[] = $field;
-            }
-        }
-
-        return $missing;
+        return array_values(array_diff(['igsn', 'name'], $headers));
     }
 
     /**
@@ -725,6 +732,31 @@ class IgsnCsvParserService
         return [
             'start' => $this->normalizeDateWithTimezoneFallback($startDate, $timezone),
             'end' => $this->normalizeDateWithTimezoneFallback($endDate, $timezone),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array{date_value: ?string, start_date: ?string, end_date: ?string}|null
+     */
+    public function collectionDateAttributes(array $data): ?array
+    {
+        $start = trim((string) ($data['collection_start_date'] ?? ''));
+        $end = trim((string) ($data['collection_end_date'] ?? ''));
+        $dates = $this->parseCollectionDates($start, $end, (string) ($data['collection_date_time_zone'] ?? ''));
+
+        if (($start !== '' && $dates['start'] === null) || ($end !== '' && $dates['end'] === null)) {
+            return null;
+        }
+
+        if ($dates['start'] === null && $dates['end'] === null) {
+            return null;
+        }
+
+        return [
+            'date_value' => $dates['start'] === null ? $dates['end'] : null,
+            'start_date' => $dates['start'],
+            'end_date' => $dates['start'] === null ? null : $dates['end'],
         ];
     }
 

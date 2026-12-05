@@ -53,8 +53,16 @@ enum IgsnMaterial: string
             return null;
         }
 
-        if ($normalized === 'not applicable') {
-            return self::NOT_APPLICABLE;
+        $alias = match ($normalized) {
+            'not applicable' => self::NOT_APPLICABLE,
+            'http://vocabulary.odm2.org/medium/soil/',
+            'https://vocabulary.odm2.org/medium/soil/' => self::SOIL,
+            'http://vocabulary.odm2.org/medium/vegetation/',
+            'https://vocabulary.odm2.org/medium/vegetation/' => self::BIOLOGY,
+            default => null,
+        };
+        if ($alias !== null) {
+            return $alias;
         }
 
         foreach (self::cases() as $material) {

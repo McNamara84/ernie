@@ -129,8 +129,19 @@ it('escapes feedback and diagnostic html in the rendered message', function (): 
         ->toContain('&lt;img');
 });
 
-it('has no attachments', function (): void {
-    expect(makeUserFeedbackMail()->attachments())->toBeEmpty();
+it('renders ordinary feedback without a resource link or attachments', function (): void {
+    $mail = makeUserFeedbackMail();
+
+    expect($mail->attachments())->toBeEmpty()
+        ->and($mail->render())->not->toContain('Resource database ID', 'Open in Data Editor', 'The screenshots expired');
+});
+
+it('renders the expired attachment notice in both versions of the mail', function (): void {
+    $mail = makeUserFeedbackMail(['screenshotsExpired' => true]);
+    $content = $mail->content();
+
+    expect($mail->render())->toContain('The screenshots expired')
+        ->and(view($content->text, $content->with)->render())->toContain('The screenshots expired');
 });
 
 it('logs delivery failures without logging feedback content or diagnostics', function (): void {

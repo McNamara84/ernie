@@ -47,6 +47,7 @@ interface DefaultGfzIgsnTemplatePageProps {
     documentTitle: string;
     landingPage: LandingPageConfig | null;
     isPreview: boolean;
+    feedbackResourceId?: number;
     embargoDate?: string | null;
     embargoPending?: boolean;
     embargoDue?: boolean;
@@ -57,6 +58,7 @@ interface DefaultGfzIgsnTemplatePageProps {
     typeVisibility?: LandingPageTypeVisibility;
     citationStyles?: LandingPageCitationStyle[];
     metadataLinks?: LandingPageMetadataLink[];
+    igsnCoreMissingFields?: string[] | null;
     /** Inertia PageProps requires index signature for dynamic SSR props */
     [key: string]: unknown;
 }
@@ -80,11 +82,13 @@ export default function DefaultGfzIgsnTemplate() {
         documentTitle,
         landingPage,
         isPreview,
+        feedbackResourceId,
         embargoDate = null,
         embargoPending = false,
         embargoDue = false,
         supportsIso19115 = false,
         metadataLinks,
+        igsnCoreMissingFields,
         sectionOrder,
         customLogoUrl,
         displayLimits,
@@ -120,6 +124,7 @@ export default function DefaultGfzIgsnTemplate() {
                 isPreview={isPreview}
                 supportsIso19115={supportsIso19115}
                 supportsIgsnCore
+                igsnCoreMissingFields={igsnCoreMissingFields ?? undefined}
                 jsonLdExportUrl={jsonLdExportUrl}
                 metadataLinks={metadataLinks}
                 sectionOrder={[key]}
@@ -226,6 +231,7 @@ export default function DefaultGfzIgsnTemplate() {
         isDark,
         peopleDisplayLimits,
         metadataLinks,
+        igsnCoreMissingFields,
         mainTitle,
         citationStyles,
         typeVisibility,
@@ -237,6 +243,7 @@ export default function DefaultGfzIgsnTemplate() {
             <Head title={documentTitle}>{isPreview && <meta head-key="landing-page-robots" name="robots" content="noindex, nofollow" />}</Head>
             <LandingPageShell
                 isPreview={isPreview}
+                feedbackResourceId={feedbackResourceId}
                 isDark={isDark}
                 mainAriaLabel="Sample details"
                 defaultLogo={{ src: '/images/gfz-igsn-header-2026.webp', alt: 'IGSN and GFZ Data Services' }}
@@ -246,7 +253,11 @@ export default function DefaultGfzIgsnTemplate() {
                         resourceType="IGSN"
                         status={embargoPending && embargoDate ? 'embargo' : status}
                         mainTitle={mainTitle}
-                        subtitle={subtitle}
+                        subtitle={
+                            !resource.doi && resource.igsn_metadata?.igsn
+                                ? [subtitle, 'IGSN ' + resource.igsn_metadata.igsn].filter(Boolean).join(' · ')
+                                : subtitle
+                        }
                         citation={citation}
                         citationPresentation={citationPresentation}
                         useIgsnIcon={true}

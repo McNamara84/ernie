@@ -45,9 +45,13 @@ test('keeps Core off ordinary resource pages', async ({ page }) => {
 test('shows Core validation errors without navigation or a download', async ({ page }) => {
     await new LandingPage(page).goto('playwright-legacy-igsn');
     await page.route('**/metadata/igsn-core-2.0.xml', (route) =>
-        route.fulfill({ status: 422, contentType: 'application/json', body: '{"code":"igsn_core_metadata_incomplete"}' }),
+        route.fulfill({
+            status: 422,
+            contentType: 'application/json',
+            json: { code: 'igsn_core_metadata_incomplete', fields: ['publication_year'] },
+        }),
     );
     await page.getByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' }).click();
-    await expect(page.getByRole('alert')).toContainText('Required metadata is missing or unsupported.');
+    await expect(page.getByRole('alert')).toContainText('Add a valid publication year.');
     await expect(page).toHaveURL(/playwright-legacy-igsn$/);
 });

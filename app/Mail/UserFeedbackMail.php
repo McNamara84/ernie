@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Mail;
 
 use App\Enums\FeedbackCategory;
+use App\Services\UserFeedbackScreenshotService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -26,10 +27,16 @@ final class UserFeedbackMail extends Mailable implements ShouldBeEncrypted, Shou
 
     public int $tries = 3;
 
+    /** @var list<string> */
+    public array $screenshots = [];
+
+    public bool $screenshotsExpired = false;
+
     /**
-     * @param  array{path: string, title: string}  $page
+     * @param  array{path: string, title: string, resource_id?: int}  $page
      * @param  array{appearance: string, resolved_theme: string, viewport_width: int, viewport_height: int, device_pixel_ratio: float|int, locale: string, timezone: string}  $environment
      * @param  list<array<string, int|string|null>>  $diagnostics
+     * @param  list<string>  $screenshots
      */
     public function __construct(
         public readonly string $feedbackId,
@@ -45,7 +52,12 @@ final class UserFeedbackMail extends Mailable implements ShouldBeEncrypted, Shou
         public readonly array $diagnostics,
         public readonly int $recipientAdminId,
         public readonly string $recipientName,
-    ) {}
+        array $screenshots = [],
+        bool $screenshotsExpired = false,
+    ) {
+        $this->screenshots = $screenshots;
+        $this->screenshotsExpired = $screenshotsExpired;
+    }
 
     /** @return array<int, int> */
     public function backoff(): array
@@ -81,6 +93,8 @@ final class UserFeedbackMail extends Mailable implements ShouldBeEncrypted, Shou
                 'submittedAt' => $this->submittedAt,
                 'userAgent' => $this->userAgent,
                 'page' => $this->page,
+                'resourceUrl' => isset($this->page['resource_id']) ? route('editor', ['resourceId' => $this->page['resource_id']]) : null,
+                'screenshotsExpired' => $this->screenshotsExpired,
                 'environment' => $this->environment,
                 'diagnostics' => $this->diagnostics,
                 'recipientName' => $this->recipientName,
@@ -91,7 +105,10 @@ final class UserFeedbackMail extends Mailable implements ShouldBeEncrypted, Shou
     /** @return array<int, Attachment> */
     public function attachments(): array
     {
-        return [];
+        return array_map(fn (string $name): Attachment => Attachment::fromData(
+            fn (): string => app(UserFeedbackScreenshotService::class)->read($this->feedbackId, $name),
+            $name,
+        )->withMime(str_ends_with($name, '.png') ? 'image/png' : 'image/jpeg'), $this->screenshots);
     }
 
     public function failed(?Throwable $exception): void

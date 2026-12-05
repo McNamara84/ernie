@@ -67,7 +67,12 @@ export function mergePortalFilters(filters: PortalFilters, nextFilters: Partial<
     };
 }
 
-export function buildPortalFilterUrl(filters: PortalFilters, basePath: PortalBasePath = '/doi-search', page: number | null = null): string {
+export function buildPortalFilterUrl(
+    filters: PortalFilters,
+    basePath: PortalBasePath = '/doi-search',
+    page: number | null = null,
+    perPage: number | null = null,
+): string {
     const params = new URLSearchParams();
     const hasSplitKeywordFilters = (filters.freeKeywords?.length ?? 0) > 0 || (filters.thesaurusKeywords?.length ?? 0) > 0;
 
@@ -128,15 +133,22 @@ export function buildPortalFilterUrl(filters: PortalFilters, basePath: PortalBas
         params.set('page', String(page));
     }
 
+    if (perPage !== null) {
+        params.set('per_page', String(perPage));
+    }
+
     const queryString = params.toString();
 
     return queryString ? `${basePath}?${queryString}` : basePath;
 }
 
 /** Preserve the server's exact filter inputs so its count fingerprint stays identical. */
-export function buildPortalCountUrl(currentSearch: string, basePath: PortalBasePath = '/doi-search'): string {
+export function buildPortalCountUrl(currentSearch: string, basePath: PortalBasePath, perPage: number): string {
     const params = new URLSearchParams(currentSearch);
     params.delete('page');
+    // Put the resolved scalar last so it also overrides array values in a copied URL.
+    params.delete('per_page');
+    params.set('per_page', String(perPage));
 
     if (basePath === '/igsn-search') {
         params.delete('type');

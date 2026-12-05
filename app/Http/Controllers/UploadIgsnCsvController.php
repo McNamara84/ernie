@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\UploadErrorCode;
+use App\Exceptions\WfoPlantListUnavailable;
 use App\Http\Requests\UploadIgsnCsvRequest;
 use App\Models\Resource;
 use App\Services\IgsnCsvParserService;
@@ -140,15 +141,26 @@ class UploadIgsnCsvController extends Controller
             $responseErrors = count($result['errors']) > 0
                 ? $this->convertToUploadErrors($result['errors'], UploadErrorCode::STORAGE_ERROR)
                 : [];
+            $failedRows = array_fill_keys(array_column($result['errors'], 'row'), true);
+            $warnings = array_values(array_filter(
+                $parseResult['warnings'],
+                static fn (array $warning): bool => in_array($warning['field'], ['classification', 'collection_date'], true) && ! isset($failedRows[$warning['row']]),
+            ));
 
             return response()->json([
                 'success' => true,
                 'created' => $result['created'],
                 'errors' => array_map(fn (UploadError $e) => $e->toArray(), $responseErrors),
+                'warnings' => $warnings,
                 'message' => $result['created'].' IGSN(s) successfully imported.',
                 'filename' => $filename,
             ]);
 
+        } catch (WfoPlantListUnavailable) {
+            $code = UploadErrorCode::TAXON_REFERENCE_UNAVAILABLE;
+            $this->uploadLogService->logFailure('csv', $filename, UploadError::fromCode($code));
+
+            return $this->errorResponse($code, $filename, status: 503);
         } catch (\Exception $e) {
             $error = UploadError::withMessage(
                 UploadErrorCode::UNEXPECTED_ERROR,

@@ -45,6 +45,7 @@ enum UploadErrorCode: string
     case DATABASE_ERROR = 'database_error';
     case SESSION_ERROR = 'session_error';
     case STORAGE_ERROR = 'storage_error';
+    case TAXON_REFERENCE_UNAVAILABLE = 'taxon_reference_unavailable';
     case UNEXPECTED_ERROR = 'unexpected_error';
 
     /**
@@ -75,6 +76,7 @@ enum UploadErrorCode: string
             self::DATABASE_ERROR => 'A database error occurred while saving data.',
             self::SESSION_ERROR => 'A session error occurred. Please reload the page.',
             self::STORAGE_ERROR => 'Failed to store the uploaded data.',
+            self::TAXON_REFERENCE_UNAVAILABLE => 'The World Flora Online reference is unavailable. Please try again later.',
             self::UNEXPECTED_ERROR => 'An unexpected error occurred. Please try again.',
         };
     }
@@ -114,6 +116,7 @@ enum UploadErrorCode: string
             self::DATABASE_ERROR,
             self::SESSION_ERROR,
             self::STORAGE_ERROR,
+            self::TAXON_REFERENCE_UNAVAILABLE,
             self::UNEXPECTED_ERROR => 'server',
         };
     }

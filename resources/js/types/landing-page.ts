@@ -452,11 +452,11 @@ export interface LandingPageAffiliation {
 }
 
 /**
- * Creatorable entity (Person or Institution)
+ * Creatorable entity or literal name awaiting collector review.
  */
 export interface LandingPageCreatorable {
     type: string;
-    /** Local entity id; null only when a legacy relation can no longer be resolved. */
+    /** Local entity id when available. */
     id: number | null;
     /** Person: given name */
     given_name: string | null;
@@ -465,7 +465,7 @@ export interface LandingPageCreatorable {
     /** Person: ORCID or other identifier */
     name_identifier: string | null;
     name_identifier_scheme: string | null;
-    /** Institution: organization name */
+    /** Display name, including an untyped collector name. */
     name: string | null;
 }
 

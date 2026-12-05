@@ -11,6 +11,10 @@ import { infrastructureImages } from './ci/runtime-images.mjs';
 const appServices = ['app', 'queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler'];
 const services = [...appServices, 'webserver', 'db', 'redis', 'fuji'];
 
+function candidateInfrastructure(services, artifact) {
+    return infrastructureImages(services, artifact.images, artifact.repository.split('/')[0].toLowerCase());
+}
+
 function namespaceVariables(value) {
     if (typeof value === 'string') return value.replace(/(?<!\$)\$\{([A-Z][A-Z0-9_]*)/gu, '${RELEASE_$1');
     if (Array.isArray(value)) return value.map(namespaceVariables);
@@ -24,7 +28,7 @@ export function releaseCompose(template, artifact) {
     if (Object.keys(compose.services).sort().join() !== [...services].sort().join()) {
         throw new Error('Production services changed; review release stack isolation before proceeding.');
     }
-    infrastructureImages(compose.services);
+    const infrastructure = candidateInfrastructure(compose.services, artifact);
     compose.name = `ernie-release-${artifact.sha.slice(0, 12)}`;
     compose.networks = { release: { driver: 'bridge' } };
     compose.volumes = { 'storage-data': {}, 'dockerized-laravel-data': {} };
@@ -73,6 +77,8 @@ export function releaseCompose(template, artifact) {
         MYSQL_PASSWORD: '${RELEASE_DB_PASSWORD:?Set RELEASE_DB_PASSWORD}', // ggignore: Same Compose variable reference as the app; no embedded password.
         MYSQL_ROOT_PASSWORD: '${RELEASE_DB_ROOT_PASSWORD:?Set RELEASE_DB_ROOT_PASSWORD}',
     };
+    compose.services.db.image = infrastructure.db;
+    compose.services.redis.image = infrastructure.redis;
     compose.services.webserver.environment = { APP_URL: '${RELEASE_APP_URL:-http://localhost:8181}', ERNIE_EDGE_MODE: 'loopback-candidate' };
     compose.services.webserver.image = artifact.images.nginx;
     compose.services.webserver.ports = [{ target: 80, published: '${RELEASE_PORT:-8181}', host_ip: '127.0.0.1', protocol: 'tcp' }];
@@ -131,7 +137,7 @@ function sourceTemplate(sha) {
 
 export function inspectCandidateContainers(containers, record, infrastructureServices) {
     validateArtifact(record, { branch: 'main' });
-    const images = { ...record.images, ...infrastructureImages(infrastructureServices) };
+    const images = { ...record.images, ...candidateInfrastructure(infrastructureServices, record) };
     const project = `ernie-release-${record.sha.slice(0, 12)}`;
     const found = new Set();
     for (const container of containers) {

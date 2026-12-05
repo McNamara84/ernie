@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\SyncWfoPlantList;
 use App\Enums\AssessmentRunStatus;
 use App\Enums\UserRole;
 use App\Jobs\DiscoverRelationsJob;
@@ -8,8 +9,10 @@ use App\Models\User;
 use App\Services\Assessment\AssessmentRunService;
 use App\Services\Assessment\ResourceAssessmentRefreshService;
 use App\Services\Curation\CurationNotificationService;
+use App\Services\Igsn\WfoPlantListService;
 use App\Services\ResourceTombstoneSyncService;
 use App\Services\Usage\CounterTrackingStateService;
+use App\Services\UserFeedbackScreenshotService;
 use App\Services\VocabularyCacheService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -50,6 +53,12 @@ Schedule::call(fn () => app(ResourceTombstoneSyncService::class)->recover())
 
 Schedule::command('embargo:notify-due')->everyMinute()->withoutOverlapping();
 
+Schedule::command(SyncWfoPlantList::class)
+    ->everyFifteenMinutes()
+    ->when(fn (): bool => now('UTC')->format('H:i') === '03:15' || app(WfoPlantListService::class)->activeRelease() === null)
+    ->runInBackground()
+    ->withoutOverlapping(120);
+
 // Extend vocabulary cache TTLs every 12 hours without re-fetching data
 Schedule::call(function () {
     app(VocabularyCacheService::class)->touchAllVocabularyCaches();
@@ -82,6 +91,11 @@ Schedule::command('oaipmh:purge-tokens')
 Schedule::command('database-dumps:cleanup')
     ->hourly()
     ->name('cleanup-database-dumps')
+    ->withoutOverlapping();
+
+Schedule::call(fn () => app(UserFeedbackScreenshotService::class)->pruneExpired())
+    ->hourly()
+    ->name('cleanup-feedback-screenshots')
     ->withoutOverlapping();
 
 // Collect host VM CPU and memory metrics every minute and retain raw samples for 30 days by default.

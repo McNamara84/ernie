@@ -1,9 +1,17 @@
 # IGSN Core 2.0 XML and public documentation
 
-Published physical objects offer IGSN Core 2.0 XML under Download Metadata. The
+Published physical objects with an assigned DOI and complete Core metadata offer
+IGSN Core 2.0 XML under Download Metadata. The
 public metadata endpoint is `/{doiPrefix}/{slug}/metadata/igsn-core-2.0.xml`.
 Unpublished pages and ordinary resources return 404. Published tombstones retain
-metadata access. Downloads are validated before a response is offered as a file.
+metadata access. The endpoint reports missing required fields with HTTP 422.
+Downloads are validated before a response is offered as a file.
+
+The local registration preview offers XML generated with the same proposed DOI
+and publication year as its DataCite JSON. The IGSN list shows whether the
+landing page is published and whether registration was simulated or confirmed.
+Curators can review the name type of a CSV collector in that list. A collector
+awaiting review blocks the Core preview and download.
 
 ## Authoritative sources
 
@@ -82,16 +90,16 @@ The guide is a reference, not a public XML-upload or validation service.
 | ERNIE metadata | Core XML |
 | --- | --- |
 | DOI | `identifier` with the full DOI and fixed `igsn:identifierType="DOI"`. |
-| Authoritative local names and titles | Repeated `name`; preserve supported types and English language metadata. |
+| Authoritative local names and titles | Local accession numbers and additional local names use `name` with `igsn:titleType="AlternativeTitle"`. Preserve the main title and supported language metadata. |
 | Creators and contributors | `agents/contributor/contributorName`, retaining snapshots, order, identifiers and affiliations. A uniquely matched SampledBy creator becomes `DataCollector`. A generic creator gets no invented ProjectLeader role. Existing known contributor roles are preserved. |
 | Publisher | `agents/publisher` with its real identifier, supported scheme and scheme URI. |
 | Resource type | `entityTypeClassifications/resourceType`, based on the resource's actual type and `resourceTypeGeneral="PhysicalObject"`. |
 | Stored sample type | The separate optional `sampleType` field. |
-| Material and classifications | Material statements with uniquely matched controlled vocabulary information where available. No alternate-material role is inferred. |
-| Descriptions | Supported type and language, retaining the subject of Other descriptions. Strip markup once and escape XML once. |
-| Dates and publication year | `dates/date` and `dates/publicationYear`; retain known date precision and intervals. Never invent a day or year. |
+| Material | Material statements with uniquely matched vocabulary information where available. CSV classification values remain available in ERNIE. |
+| Descriptions | Supported type and language, retaining the subject of Other descriptions. The imported location description is an Other description. Strip markup once and escape XML once. |
+| Dates and publication year | `dates/date` and `dates/publicationYear` preserve date precision and intervals. An end-only CSV collection date becomes a single date. A start-only date becomes an open interval. |
 | Current/historical archives | Not fields in the released Core XSD. Omit and diagnose; do not rewrite stored metadata. |
-| Identifiers and relationships | Supported alternate/parent/related identifiers, preserving scheme-aware deduplication and parent privacy. |
+| Identifiers and relationships | Established parent IGSNs use `parentIdentifier` with `IGSN/IsPartOf`. DataCite uses `DOI/IsPartOf` when the parent's DOI is established. Public outputs respect local parent visibility. |
 | Locations | Supported places, points, boxes and polygons; preserve zero coordinates, close valid polygon rings and use the supported coordinate system. No inference of archive coordinates. |
 | Funding | Real funder names and supported identifiers, schemes and award information. |
 
@@ -112,6 +120,22 @@ can add requirements for complete descriptions or registration workflows.
 - Several language fields permit only `en`; the guide shows actual allowed values.
 
 These facts are documented rather than silently changing the upstream grammar.
+
+## Correcting existing CSV imports
+
+Use `igsn:repair-csv-metadata` with the original file and its original basename.
+The preview matches the recorded filename, row number and identifier, and reports
+conflicts and proposed DataCite metadata changes. Run these commands in the app
+container with a reviewed copy of the input file:
+
+```sh
+php -d memory_limit=2G artisan igsn:repair-csv-metadata /path/to/samples.csv > review.json
+php -d memory_limit=2G artisan igsn:repair-csv-metadata /path/to/samples.csv --apply=review.json
+```
+
+The apply command checks the file hash and the current record before writing.
+Review conflicts and submit approved DataCite updates through the registration
+workflow. Treat review reports as source metadata.
 
 ## Validation
 
