@@ -724,6 +724,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     // Batch operations must be defined before routes with {resource} parameter
     Route::delete('igsns/batch', [BatchIgsnController::class, 'destroy'])
         ->name('igsns.batch.destroy');
+    Route::post('igsns/registration-plan', [BatchIgsnRegistrationController::class, 'plan'])
+        ->name('igsns.registration-plan');
     Route::post('igsns/batch-register', [BatchIgsnRegistrationController::class, 'register'])
         ->name('igsns.batch-register');
     Route::get('igsns/batch-register/{registrationRun}', [BatchIgsnRegistrationController::class, 'show'])

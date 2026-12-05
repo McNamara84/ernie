@@ -112,6 +112,20 @@ CSV;
             ->and($classifications[2]->taxon_reference['rank'])->toBe('genus');
 
         LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => false]);
+        $this->postJson("/igsns/{$resource->id}/register")
+            ->assertUnprocessable()->assertJsonValidationErrors('parents');
+
+        $parentFile = UploadedFile::fake()->createWithContent('plant-parent.csv', <<<'CSV'
+igsn|name|title|material|collector
+TEST.1629.PARENT|Parent|Synthetic parent|Rock|Fixture, Jo
+CSV);
+        $this->post('/dashboard/upload-igsn-csv', ['file' => $parentFile])->assertOk()->assertJsonPath('created', 1);
+        $parent = Resource::where('doi', 'TEST.1629.PARENT')->sole();
+        LandingPage::factory()->create(['resource_id' => $parent->id, 'is_published' => false]);
+        $parentRun = $this->postJson("/igsns/{$parent->id}/register")
+            ->assertOk()->assertJsonPath('mode', 'simulation')->json('run.id');
+        $this->postJson("/igsns/batch-register/{$parentRun}/confirm-preview")->assertOk();
+
         $run = $this->postJson("/igsns/{$resource->id}/register")
             ->assertOk()->assertJsonPath('mode', 'simulation')->json('run.id');
         $items = "/igsns/batch-register/{$run}/items";

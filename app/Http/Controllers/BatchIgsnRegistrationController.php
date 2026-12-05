@@ -12,6 +12,7 @@ use App\Models\IgsnRegistrationRun;
 use App\Models\User;
 use App\Services\Igsn\Export\IgsnCoreDownloadService;
 use App\Services\Igsn\Export\IgsnParentExportService;
+use App\Services\IgsnRegistrationPlanService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunPresenterService;
 use App\Services\IgsnRegistrationRunService;
@@ -29,13 +30,20 @@ final class BatchIgsnRegistrationController extends Controller
 
     public function register(RegisterIgsnsRequest $request): JsonResponse
     {
-        /** @var array{ids: list<int>} $validated */
-        $validated = $request->validated();
         /** @var User $user */
         $user = $request->user();
-        $run = $this->runs->start($validated['ids'], $user);
+        $run = $this->runs->start($request->resourceIds(), $user, $request->parentApproval());
 
         return response()->json(['run' => $this->presenter->run($run)], 202);
+    }
+
+    public function plan(RegisterIgsnsRequest $request, IgsnRegistrationPlanService $plans): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $plan = $plans->prepare($request->resourceIds(), $user);
+
+        return response()->json(['plan' => $plans->preview($plan, $user)])->header('Cache-Control', 'private, no-store');
     }
 
     public function show(IgsnRegistrationRun $registrationRun): JsonResponse
@@ -79,21 +87,24 @@ final class BatchIgsnRegistrationController extends Controller
         ]);
     }
 
-    public function preview(IgsnRegistrationRun $registrationRun, int $item): JsonResponse
+    public function preview(IgsnRegistrationRun $registrationRun, int $item, IgsnRegistrationPreviewService $previews): JsonResponse
     {
         $preview = $this->previewItem($registrationRun, $item);
         $resource = $preview->resource;
+        $parent = $previews->previewedParent($preview);
 
         return response()->json([
             'payload' => $preview->preview_payload,
-            'parent_needs_review' => $resource !== null && app(IgsnParentExportService::class)->relationships($resource)['needsReview'],
+            'parent_needs_review' => $resource !== null && app(IgsnParentExportService::class)
+                ->relationships($resource, $parent, registrationPreview: true)['needsReview'],
         ]);
     }
 
     public function previewCore(IgsnRegistrationRun $registrationRun, int $item, IgsnRegistrationPreviewService $previews, IgsnCoreDownloadService $downloads): Response
     {
-        $resource = $previews->coreResource($this->previewItem($registrationRun, $item));
-        $response = $downloads->download($resource, 'igsn-core-preview.xml');
+        $preview = $this->previewItem($registrationRun, $item);
+        $resource = $previews->coreResource($preview);
+        $response = $downloads->download($resource, 'igsn-core-preview.xml', $previews->previewedParent($preview));
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;

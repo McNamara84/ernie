@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\IgsnRegistrationRunStatus;
+use App\Services\IgsnRegistrationDependenciesService;
 use Database\Factories\IgsnRegistrationRunFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
+ * @phpstan-import-type ParentLinks from IgsnRegistrationDependenciesService
+ *
  * @property string $id
  * @property int|null $initiated_by_user_id
  * @property int|null $last_controlled_by_user_id
@@ -26,6 +29,8 @@ use Illuminate\Support\Carbon;
  * @property bool $test_mode
  * @property string|null $datacite_context_fingerprint
  * @property string $datacite_endpoint
+ * @property ParentLinks|null $parent_dependencies
+ * @property string|null $parent_approval_hash
  * @property int $total
  * @property int $processed
  * @property int $registered
@@ -58,6 +63,8 @@ class IgsnRegistrationRun extends Model
         'preview_confirmed_at',
         'datacite_endpoint',
         'datacite_context_fingerprint',
+        'parent_dependencies',
+        'parent_approval_hash',
         'total',
         'processed',
         'registered',
@@ -81,6 +88,7 @@ class IgsnRegistrationRun extends Model
             'is_simulation' => 'boolean',
             'preview_confirmed_at' => 'datetime',
             'activity_actor' => 'array',
+            'parent_dependencies' => 'array',
             'total' => 'integer',
             'processed' => 'integer',
             'registered' => 'integer',

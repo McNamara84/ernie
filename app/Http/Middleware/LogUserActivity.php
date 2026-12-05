@@ -78,6 +78,9 @@ final class LogUserActivity
             return $response;
         }
         $payload = $response instanceof JsonResponse ? $response->getData(true) : [];
+        if ($route === 'igsns.register' && $response->getStatusCode() === 202 && isset($payload['run'])) {
+            return $response;
+        }
         if ($control) {
             $run = $request->route('registrationRun') ?? $request->route('run');
             $id = $run instanceof Model ? $run->getKey() : $operation;
