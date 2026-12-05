@@ -16,6 +16,8 @@ use App\Services\Igsn\Export\IgsnCoreXmlValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -234,6 +236,52 @@ CSV);
     'CSV handle URL' => ['https://doi.org/SYNTH.CACHE.PARENT', null],
     'legacy handle' => ['', 'SYNTH.CACHE.PARENT'],
 ]);
+
+it('evicts cached children of the previous and current parent DOI after the update commits', function (): void {
+    config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600, 'dcatap.enabled' => false, 'dcatap.epos.enabled' => false]);
+    $previousDoi = '10.60510/synth.parent-before';
+    $currentDoi = '10.60510/synth.parent-after';
+    $file = UploadedFile::fake()->createWithContent('synthetic-parent-doi-change.csv', <<<CSV
+igsn|name|parent_igsn
+{$previousDoi}|Synthetic parent|
+10.60510/synth.child-before|Synthetic child of previous DOI|https://dx.doi.org/{$previousDoi}
+10.60510/synth.child-after|Synthetic child of current DOI|
+CSV);
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()->assertJsonPath('created', 3);
+    $parent = Resource::where('doi', $previousDoi)->sole();
+    $previousChild = Resource::where('doi', '10.60510/synth.child-before')->sole();
+    $currentChild = Resource::where('doi', '10.60510/synth.child-after')->sole();
+    $currentChild->igsnMetadata->update(['description_json' => ['parent_igsn_handle' => $currentDoi]]);
+    expect($previousChild->igsnMetadata->parent_resource_id)->toBeNull()
+        ->and($currentChild->igsnMetadata->parent_resource_id)->toBeNull();
+
+    $previousPage = LandingPage::factory()->published()->withDoi($previousChild->doi)->create(['resource_id' => $previousChild->id]);
+    $currentPage = LandingPage::factory()->published()->withDoi($currentChild->doi)->create(['resource_id' => $currentChild->id]);
+    $this->get($previousPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent', null));
+    $this->get($currentPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $currentDoi));
+
+    $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
+    $previousKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($previousPage->id);
+    $currentKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($currentPage->id);
+    $payloads = [$previousKey => $cache->get($previousKey), $currentKey => $cache->get($currentKey)];
+    expect($payloads[$previousKey])->toBeArray()->and($payloads[$currentKey])->toBeArray();
+
+    // The listing projection's saved observer flushes the entire resources tag after commit.
+    Event::fakeFor(
+        fn () => DB::transaction(function () use ($parent, $currentDoi, $cache, $payloads): void {
+            $parent->update(['doi' => $currentDoi]);
+            // A concurrent request can cache the previously committed data during the edit.
+            foreach ($payloads as $key => $payload) {
+                $cache->put($key, $payload, 600);
+            }
+        }),
+        ['eloquent.saved: '.Resource::class],
+    );
+
+    expect([$cache->has($previousKey), $cache->has($currentKey)])->toBe([false, false]);
+    $this->get($previousPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $previousDoi));
+    $this->get($currentPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent', null));
+});
 
 it('validates organizational names against the institution storage limit', function (): void {
     $this->postJson('/dashboard/upload-igsn-csv', ['file' => UploadedFile::fake()->createWithContent(

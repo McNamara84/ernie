@@ -63,10 +63,17 @@ final class IgsnParentExportService
     }
 
     /** @return Builder<IgsnMetadata> */
-    public function declaredChildren(string $parentIdentifier): Builder
+    public function declaredChildren(?string $parentIdentifier, ?string $previousIdentifier = null): Builder
     {
-        $parentKey = $this->key($parentIdentifier, 'IGSN');
-        $declarations = $parentKey === null ? [] : $this->declarationForms($parentKey);
+        $declarations = [];
+        foreach ([$parentIdentifier, $previousIdentifier] as $identifier) {
+            $parentKey = $this->key((string) $identifier, 'IGSN');
+            if ($parentKey !== null) {
+                array_push($declarations, ...$this->declarationForms($parentKey));
+            }
+        }
+        $declarations = array_values(array_unique($declarations));
+
         $children = IgsnMetadata::query()->whereNull('parent_resource_id');
         // The grammar only wraps the fixed JSON selector. Declaration values are bound separately.
         /** @var literal-string $legacy */

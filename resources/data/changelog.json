@@ -53,7 +53,7 @@
             },
             {
                 "title": "Preserve IGSN CSV Metadata in Exports",
-                "description": "CSV imports preserve single collection dates, location details and the order of measurement units. DataCite exports include operators. Public landing pages and exports reflect changes to parent visibility and show local parent DOIs once assigned. IGSN Core exports local names as alternative titles."
+                "description": "CSV imports preserve single collection dates, location details and the order of measurement units. DataCite exports include operators. IGSN landing pages refresh when a parent sample's visibility or DOI changes. Landing pages and public exports show local parent DOIs once assigned. IGSN Core exports local names as alternative titles."
             },
             {
                 "title": "Keep Unreviewed IGSN Collector Names Visible",

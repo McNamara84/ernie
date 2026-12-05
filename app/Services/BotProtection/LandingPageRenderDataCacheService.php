@@ -106,14 +106,14 @@ class LandingPageRenderDataCacheService
         $this->forgetMatchingPages(LandingPage::query()->whereIn('resource_id', array_keys($familyResourceIds)));
     }
 
-    public function forgetForIgsnParentAfterCommit(Resource $parent): void
+    public function forgetForIgsnParentAfterCommit(Resource $parent, ?string $previousIdentifier = null): void
     {
         $id = $parent->id;
         $identifier = $parent->doi;
-        $parent->getConnection()->afterCommit(function () use ($id, $identifier): void {
+        $parent->getConnection()->afterCommit(function () use ($id, $identifier, $previousIdentifier): void {
             $this->forgetForIgsnFamilies([$id]);
-            if ($identifier !== null) {
-                $children = app(IgsnParentExportService::class)->declaredChildren($identifier)->select('igsn_metadata.resource_id');
+            if ($identifier !== null || $previousIdentifier !== null) {
+                $children = app(IgsnParentExportService::class)->declaredChildren($identifier, $previousIdentifier)->select('igsn_metadata.resource_id');
                 $this->forgetMatchingPages(LandingPage::query()->where('is_published', true)->whereIn('resource_id', $children));
             }
         });
