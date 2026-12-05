@@ -4485,11 +4485,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </p>
                         )}
                         <p>
-                            <strong>Register Selected</strong> starts a persistent background run for the selected samples. You can close the dialog,
-                            navigate away, or close the browser without stopping the run. In test mode, choose a sample to inspect or copy its
-                            DataCite JSON. Closing the finished preview marks successful samples as <strong>Registered</strong> for the testing team.
-                            Draft landing pages stay private. In production, a sample with only a simulated registration can be registered at
-                            DataCite. Use <strong>View registration progress</strong> to reopen a batch or review individual errors.
+                            <strong>Register Selected</strong> starts a persistent background run for the selected samples. If additional parent IGSNs
+                            need registration, review them and confirm the selection. ERNIE registers each parent before its children, and the limit
+                            of 1,000 applies to manually selected samples. If a parent cannot be registered, ERNIE reports the issue before starting
+                            the run. You can close the progress dialog, navigate away, or close the browser without stopping the run. In test mode,
+                            choose a sample to inspect or copy its DataCite JSON. Closing the finished preview marks successful samples as{' '}
+                            <strong>Registered</strong> for the testing team. Draft landing pages stay private. In production, a sample with only a
+                            simulated registration can be registered at DataCite. Use <strong>View registration progress</strong> to reopen a batch or
+                            review individual errors.
                         </p>
                     </>
                 ),

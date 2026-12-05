@@ -32,6 +32,10 @@
         ],
         "fixes": [
             {
+                "title": "Register Parent IGSNs Before Child Samples",
+                "description": "The IGSN list asks for confirmation before adding required parent IGSNs to a registration. ERNIE registers parents in order before their children and reports missing or unverifiable prerequisites before starting the selection."
+            },
+            {
                 "title": "Recover from IGSN CSV Upload Errors",
                 "description": "The Import Hub offers a way to log in again or refresh the page when a session expires during an IGSN CSV upload. If the import status is unknown, you can open the IGSN list to check for your samples before trying again.",
                 "references": [{ "type": "issue", "number": 1628, "url": "https://github.com/McNamara84/ernie/issues/1628" }]

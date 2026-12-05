@@ -896,7 +896,10 @@ describe('Docs page', () => {
         expect(screen.getByText(/Collapsing a branch clears the selection of its hidden descendants/i)).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Bulk Actions for up to 1000 IGSNs', level: 4 })).toBeInTheDocument();
         expect(screen.getByText(/starts a persistent background run/i)).toBeInTheDocument();
-        expect(screen.getByText(/close the dialog, navigate away, or close the browser without stopping the run/i)).toBeInTheDocument();
+        expect(
+            screen.getByText(/registers each parent before its children, and the limit of 1,000 applies to manually selected samples/i),
+        ).toBeInTheDocument();
+        expect(screen.getByText(/close the progress dialog, navigate away, or close the browser without stopping the run/i)).toBeInTheDocument();
         expect(screen.getByText(/Closing the finished preview marks successful samples/i)).toBeInTheDocument();
         expect(screen.getByText(/Draft landing pages stay private/i)).toBeInTheDocument();
     });
@@ -1677,7 +1680,10 @@ describe('Docs page', () => {
         expect(screen.getByRole('link', { name: 'Data Portal' })).toHaveAttribute('href', '/doi-search');
         expect(screen.getByRole('link', { name: 'IGSN Portal' })).toHaveAttribute('href', '/igsn-search');
         expect(screen.getByRole('heading', { name: 'Exploring Data Centres', level: 4 })).toBeVisible();
-        expect(screen.getByRole('link', { name: 'Find → Data Centres' })).toHaveAttribute('href', 'https://gfz-data-services.gfz.de/find/data-centres');
+        expect(screen.getByRole('link', { name: 'Find → Data Centres' })).toHaveAttribute(
+            'href',
+            'https://gfz-data-services.gfz.de/find/data-centres',
+        );
         const catalogue = screen.getByRole('link', { name: 'local Data Centres catalogue' });
         expect(catalogue).toHaveAttribute('href', '/data-centres');
         expect(catalogue.closest('p')).toHaveTextContent('select Data Centres on the Find overview or under Services on the homepage');

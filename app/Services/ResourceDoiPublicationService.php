@@ -28,6 +28,9 @@ class ResourceDoiPublicationService
     {
         return Cache::lock('datacite:publication:'.$resource->id, 300)->block(5, function () use ($resource, $prefix, $igsn, $actorId): array {
             $current = Resource::query()->with(Resource::DATACITE_EXPORT_RELATIONS)->findOrFail($resource->id);
+            if ($current->igsnMetadata !== null && ! $igsn) {
+                throw new DataCiteVerificationException('igsn_registration_required', 'Use the IGSN list to register this sample.');
+            }
             $pending = ResourceDoiPublication::where('resource_id', $current->id)
                 ->whereNotIn('status', ['succeeded', 'failed', 'superseded'])->latest('id')->first();
             if ($pending !== null) {
@@ -85,6 +88,9 @@ class ResourceDoiPublicationService
     {
         try {
             $this->assertCurrent($resource, $publication);
+            if ($publication->operation === 'igsn_publication') {
+                app(IgsnRegistrationDependenciesService::class)->assertReady($resource, simulation: false);
+            }
             DB::transaction(function () use ($resource, $publication): void {
                 $current = Resource::whereKey($resource->id)->lockForUpdate()->firstOrFail();
                 $this->assertCurrent($current, $publication);
@@ -105,6 +111,9 @@ class ResourceDoiPublicationService
             $payload = $publication->payload;
             $beforeWrite = function () use ($resource, $publication): void {
                 $this->assertCurrent($resource, $publication);
+                if ($publication->operation === 'igsn_publication') {
+                    app(IgsnRegistrationDependenciesService::class)->assertReady($resource, simulation: false);
+                }
                 $publication->update(['status' => 'remote_write_started', 'attempts' => $publication->attempts + 1]);
             };
             if ($publication->doi === null || $publication->previous_state === 'missing') {
@@ -251,16 +260,25 @@ class ResourceDoiPublicationService
         return hash('sha256', json_encode($this->attributes($resource), JSON_THROW_ON_ERROR));
     }
 
-    public static function approvalFingerprint(Resource $resource): string
+    public static function approvalFingerprint(Resource $resource, bool $plannedIgsn = false): string
     {
         $resource->loadMissing(Resource::DATACITE_EXPORT_RELATIONS);
         $page = $resource->landingPage;
 
-        return hash('sha256', json_encode([
-            (new DataCiteJsonExporter)->export($resource),
+        $approval = [
+            (new DataCiteJsonExporter)->export($resource, resolveIgsnParent: ! $plannedIgsn),
             $page?->template, $page?->external_url,
             $page?->is_tombstone, url('/datasets/'.$resource->id),
-        ], JSON_THROW_ON_ERROR));
+        ];
+        if ($plannedIgsn) {
+            // The run checks resolved ancestors separately. Hash the stored links
+            // without making the approval depend on an expected parent publication.
+            $approval[] = $resource->igsnMetadata?->parent_resource_id;
+            $approval[] = $resource->igsnMetadata?->description_json['parent_igsn_handle'] ?? null;
+            $approval[] = $resource->igsnMetadata?->is_private;
+        }
+
+        return hash('sha256', json_encode($approval, JSON_THROW_ON_ERROR));
     }
 
     /** @param array<string, mixed> $expected */

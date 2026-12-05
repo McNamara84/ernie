@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Enums\IgsnRegistrationItemStatus;
 use App\Enums\IgsnRegistrationRunStatus;
+use App\Exceptions\DataCiteVerificationException;
 use App\Models\IgsnRegistrationItem;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
@@ -15,19 +16,21 @@ use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
+/** @phpstan-import-type ParentLinks from IgsnRegistrationDependenciesService */
 final class IgsnRegistrationPreviewService
 {
     public function __construct(
         private readonly DataCitePayloadService $payloads,
         private readonly DataCiteModeResolverService $modes,
+        private readonly IgsnRegistrationDependenciesService $dependencies,
     ) {}
 
-    public function fingerprint(Resource $resource): string
+    public function fingerprint(Resource $resource, bool $planned = false): string
     {
         $resource->loadMissing('igsnMetadataValues');
 
         return hash('sha256', json_encode([
-            ResourceDoiPublicationService::approvalFingerprint($resource),
+            ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: $planned),
             $resource->access_level, $resource->landingPage?->is_published, $resource->landingPage?->tombstone_revision,
             $resource->igsnMetadata?->isRegistered(), $this->prefix(), now(config('app.timezone'))->year,
             $resource->igsnMetadata?->only([
@@ -41,7 +44,8 @@ final class IgsnRegistrationPreviewService
     public function coreResource(IgsnRegistrationItem $item): Resource
     {
         $resource = Resource::query()->with(Resource::DATACITE_EXPORT_RELATIONS)->findOrFail($item->resource_id);
-        abort_unless($item->approval_fingerprint === $this->fingerprint($resource), 409, 'The sample metadata has changed. Start a new registration preview.');
+        abort_unless($item->approval_fingerprint === $this->fingerprint($resource, planned: $item->run->parent_dependencies !== null),
+            409, 'The sample metadata has changed. Start a new registration preview.');
 
         $doi = data_get($item->preview_payload, 'data.attributes.doi');
         $year = data_get($item->preview_payload, 'data.attributes.publicationYear');
@@ -68,16 +72,18 @@ final class IgsnRegistrationPreviewService
         return $this->payloads->publication($resource, explode('/', (string) $resource->doi, 2)[0], [$this->prefix()], true);
     }
 
-    public function single(Resource $resource, User $user): IgsnRegistrationRun
+    /** @param ParentLinks $parents */
+    public function single(Resource $resource, User $user, array $parents): IgsnRegistrationRun
     {
         $payload = $this->payload($resource);
-        $fingerprint = $this->fingerprint($resource);
+        $fingerprint = $this->fingerprint($resource, planned: true);
 
-        return DB::transaction(function () use ($resource, $user, $payload, $fingerprint): IgsnRegistrationRun {
+        return DB::transaction(function () use ($resource, $user, $payload, $fingerprint, $parents): IgsnRegistrationRun {
             $run = IgsnRegistrationRun::create([
                 'initiated_by_user_id' => $user->id, 'activity_actor' => app(UserActivityService::class)->actor($user),
                 'status' => IgsnRegistrationRunStatus::COMPLETED, 'is_simulation' => true, 'test_mode' => true,
-                'datacite_endpoint' => '', 'total' => 1, 'processed' => 1, 'started_at' => now(), 'completed_at' => now(),
+                'datacite_endpoint' => '', 'parent_dependencies' => $parents,
+                'total' => 1, 'processed' => 1, 'started_at' => now(), 'completed_at' => now(),
             ]);
             $run->items()->create([
                 'resource_id' => $resource->id, 'identifier' => $resource->doi,
@@ -108,8 +114,19 @@ final class IgsnRegistrationPreviewService
                     foreach ($items as $item) {
                         $resource = $resources->get($item->resource_id);
                         $metadata = $resource?->igsnMetadata;
-                        if ($resource === null || $metadata === null || $item->approval_fingerprint !== $this->fingerprint($resource)) {
+                        if ($resource === null || $metadata === null
+                            || $item->approval_fingerprint !== $this->fingerprint($resource, planned: $run->parent_dependencies !== null)) {
                             $item->update(['status' => IgsnRegistrationItemStatus::FAILED, 'error_message' => 'The sample or its landing page changed. Start a new preview.']);
+                            $run->increment('failed');
+
+                            continue;
+                        }
+                        try {
+                            if ($item->operation !== 'update') {
+                                $this->dependencies->assertReady($resource, simulation: true, run: $run);
+                            }
+                        } catch (DataCiteVerificationException $exception) {
+                            $item->update(['status' => IgsnRegistrationItemStatus::FAILED, 'error_message' => $exception->getMessage()]);
                             $run->increment('failed');
 
                             continue;
