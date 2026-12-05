@@ -19,7 +19,9 @@ export interface IgsnListRow {
     upload_error_message: string | null;
     parent_resource_id: number | null;
     collector: string | null;
+    collector_review?: { name: string; orcid: string | null } | null;
     has_landing_page: boolean;
+    landing_page_status?: 'published' | 'draft' | null;
     created_at: string | null;
     updated_at: string | null;
     hierarchy?: {

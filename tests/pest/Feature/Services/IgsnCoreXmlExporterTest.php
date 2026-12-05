@@ -444,8 +444,10 @@ test('exports public parent handles once and hides private or unpublished parent
         expect($xpath->evaluate('string(//i:parentIdentifier)'))->toBe('IEPARENT001')
             ->and($xpath->evaluate('count(//i:relatedIdentifier)'))->toBe(0.0);
     } else {
-        expect($xpath->evaluate('count(//i:parentIdentifier)'))->toBe(0.0)
-            ->and($xpath->evaluate('string(//i:relatedIdentifier)'))->toBe($doi);
+        expect($xpath->evaluate('string(//i:parentIdentifier)'))->toBe($doi)
+            ->and($xpath->evaluate('string(//i:parentIdentifier/@i:identifierType)'))->toBe('IGSN')
+            ->and($xpath->evaluate('string(//i:parentIdentifier/@i:relationType)'))->toBe('IsPartOf')
+            ->and($xpath->evaluate('count(//i:relatedIdentifier)'))->toBe(0.0);
     }
 })->with([[true, false, '10.58052/IEPARENT001'], [false, false, '10.58052/IEPARENT001'], [true, true, '10.58052/IEPARENT001'], [true, false, '10.9999/IEPARENT001']]);
 

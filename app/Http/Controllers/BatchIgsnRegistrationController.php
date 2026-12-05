@@ -10,12 +10,15 @@ use App\Http\Requests\IgsnRegistrationItemsRequest;
 use App\Models\IgsnRegistrationItem;
 use App\Models\IgsnRegistrationRun;
 use App\Models\User;
+use App\Services\Igsn\Export\IgsnCoreDownloadService;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunPresenterService;
 use App\Services\IgsnRegistrationRunService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Symfony\Component\HttpFoundation\Response;
 
 final class BatchIgsnRegistrationController extends Controller
 {
@@ -78,11 +81,30 @@ final class BatchIgsnRegistrationController extends Controller
 
     public function preview(IgsnRegistrationRun $registrationRun, int $item): JsonResponse
     {
+        $preview = $this->previewItem($registrationRun, $item);
+        $resource = $preview->resource;
+
+        return response()->json([
+            'payload' => $preview->preview_payload,
+            'parent_needs_review' => $resource !== null && app(IgsnParentExportService::class)->relationships($resource)['needsReview'],
+        ]);
+    }
+
+    public function previewCore(IgsnRegistrationRun $registrationRun, int $item, IgsnRegistrationPreviewService $previews, IgsnCoreDownloadService $downloads): Response
+    {
+        $resource = $previews->coreResource($this->previewItem($registrationRun, $item));
+        $response = $downloads->download($resource, 'igsn-core-preview.xml');
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+
+    private function previewItem(IgsnRegistrationRun $registrationRun, int $item): IgsnRegistrationItem
+    {
         Gate::authorize('manage-igsn-registration-run', $registrationRun);
         abort_unless($registrationRun->is_simulation, 404);
-        $preview = $registrationRun->items()->where('status', IgsnRegistrationItemStatus::PREVIEW_READY)->findOrFail($item);
 
-        return response()->json(['payload' => $preview->preview_payload]);
+        return $registrationRun->items()->where('status', IgsnRegistrationItemStatus::PREVIEW_READY)->findOrFail($item);
     }
 
     public function confirm(Request $request, IgsnRegistrationRun $registrationRun, IgsnRegistrationPreviewService $previews): JsonResponse

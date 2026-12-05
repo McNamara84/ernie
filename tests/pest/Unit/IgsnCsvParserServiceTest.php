@@ -515,54 +515,13 @@ CSV;
 });
 
 describe('Creator (Collector) Parsing', function () {
-    it('parses collector name and splits into family/given (comma format)', function () {
-        $csv = <<<'CSV'
-igsn|title|name|collector
-10.58052/IGSN.1234|Title|Name|Doe, John
-CSV;
+    it('preserves unstructured collector names without assigning name parts', function (string $collector) {
+        $result = $this->parser->parse("igsn|title|name|collector\nSYNTH.TEST|Title|Name|{$collector}");
 
-        $result = $this->parser->parse($csv);
-
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Doe')
-            ->and($result['rows'][0]['_creator']['givenName'])->toBe('John');
-    });
-
-    it('parses collector name in "GivenName FamilyName" format', function () {
-        $csv = <<<'CSV'
-igsn|title|name|collector
-10.58052/IGSN.1234|Title|Name|John Doe
-CSV;
-
-        $result = $this->parser->parse($csv);
-
-        // Format: "GivenName FamilyName" - last word is family name
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Doe')
-            ->and($result['rows'][0]['_creator']['givenName'])->toBe('John');
-    });
-
-    it('handles collector name with multiple given names', function () {
-        $csv = <<<'CSV'
-igsn|title|name|collector
-10.58052/IGSN.1234|Title|Name|John Paul Smith
-CSV;
-
-        $result = $this->parser->parse($csv);
-
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Smith')
-            ->and($result['rows'][0]['_creator']['givenName'])->toBe('John Paul');
-    });
-
-    it('handles single-word collector name as family name', function () {
-        $csv = <<<'CSV'
-igsn|title|name|collector
-10.58052/IGSN.1234|Title|Name|Darwin
-CSV;
-
-        $result = $this->parser->parse($csv);
-
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Darwin')
+        expect($result['rows'][0]['_creator']['name'])->toBe($collector)
+            ->and($result['rows'][0]['_creator']['familyName'])->toBeNull()
             ->and($result['rows'][0]['_creator']['givenName'])->toBeNull();
-    });
+    })->with(['Synthetic, Jamie', 'Jamie Synthetic', 'Jamie Lee Synthetic', 'Test Collective', 'Exampleunit']);
 
     it('parses collector with ORCID and affiliation', function () {
         $csv = <<<'CSV'
@@ -645,8 +604,9 @@ CSV;
 
         $result = $this->parser->parse($csv);
 
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Fallback')
-            ->and($result['rows'][0]['_creator']['givenName'])->toBe('User');
+        expect($result['rows'][0]['_creator']['name'])->toBe('Fallback, User')
+            ->and($result['rows'][0]['_creator']['familyName'])->toBeNull()
+            ->and($result['rows'][0]['_creator']['givenName'])->toBeNull();
     });
 
     it('handles only givenName without familyName', function () {
@@ -799,15 +759,17 @@ CSV;
             ->and($result['rows'][0]['_geo_location']['longitude'])->toBe(151.2093);
     });
 
-    it('handles location_description in place field', function () {
+    it('keeps location_description separate from the place name', function () {
         $csv = <<<'CSV'
 igsn|title|name|location_description
-10.58052/IGSN.1234|Title|Name|50m depth in borehole ICDP5068
+SYNTH.GEO|Synthetic site sample|Specimen Delta|Reference trench profile
 CSV;
 
         $result = $this->parser->parse($csv);
 
-        expect($result['rows'][0]['_geo_location']['place'])->toBe('50m depth in borehole ICDP5068');
+        $location = $result['rows'][0]['_geo_location'];
+        expect($location['place'])->toBeNull()
+            ->and($location['locationDescription'])->toBe('Reference trench profile');
     });
 });
 

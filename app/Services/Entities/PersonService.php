@@ -133,7 +133,7 @@ class PersonService
         return array_values(array_unique($variants));
     }
 
-    private function findCompatibleOrcidPerson(string $orcid): ?Person
+    public function findCompatibleOrcidPerson(string $orcid): ?Person
     {
         $bareOrcid = strtoupper(OrcidNormalizer::extractBareId($orcid));
         $variants = OrcidNormalizer::isValidFormat($bareOrcid)
