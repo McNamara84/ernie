@@ -374,7 +374,10 @@ test.describe('IGSN Workflow', () => {
                     if (!response.ok || new URL(response.url, window.location.origin).pathname !== uploadPath) return response;
 
                     window.fetch = originalFetch;
-                    return Response.json({ success: false, message, error: { category: 'server', code: 'unexpected_error', message } }, { status: 500 });
+                    return Response.json(
+                        { success: false, message, error: { category: 'server', code: 'unexpected_error', message } },
+                        { status: 500 },
+                    );
                 };
             },
             { uploadPath: csvUploadPath, message },
@@ -404,10 +407,13 @@ test.describe('IGSN Workflow', () => {
             types: { resourceTypeGeneral: 'PhysicalObject' },
             event: 'publish',
         });
+        const downloaded = page.waitForEvent('download');
+        await dialog.getByRole('button', { name: 'Download IGSN Core XML preview' }).click();
+        expect((await downloaded).suggestedFilename()).toBe('igsn-core-preview.xml');
         await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
-        await expect(row.getByText('Registered', { exact: true })).toBeVisible();
+        await expect(row.getByText('Registration simulated', { exact: true })).toBeVisible();
         await page.reload();
-        await expect(row.getByText('Registered', { exact: true })).toBeVisible();
+        await expect(row.getByText('Registration simulated', { exact: true })).toBeVisible();
     });
 
     test('confirms both checkbox-selected samples with the persistent Docker worker', async ({ page, doveCsv, diveCsv }, info) => {
@@ -447,8 +453,8 @@ test.describe('IGSN Workflow', () => {
             await expect(dialog.getByLabel('DataCite JSON request')).toContainText(sample.igsn.toLowerCase());
         }
         await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
-        await expect(first.getByText('Registered', { exact: true })).toBeVisible();
-        await expect(second.getByText('Registered', { exact: true })).toBeVisible();
+        await expect(first.getByText('Registration simulated', { exact: true })).toBeVisible();
+        await expect(second.getByText('Registration simulated', { exact: true })).toBeVisible();
     });
 
     test('rejects duplicate IGSN upload with clear error message', async ({ page, doveCsv }) => {
@@ -487,10 +493,14 @@ test.describe('IGSN Workflow', () => {
 
         // Confirm deletion in dialog
         const confirmButton = page.getByRole('alertdialog').getByRole('button', { name: /delete/i });
-        const deletion = page.waitForResponse((response) => response.request().method() === 'DELETE'
-            && new URL(response.url()).pathname === '/igsns/batch', { timeout: 15000 });
-        const refreshedList = page.waitForResponse((response) => response.request().method() === 'GET'
-            && new URL(response.url()).pathname === '/igsns', { timeout: 15000 });
+        const deletion = page.waitForResponse(
+            (response) => response.request().method() === 'DELETE' && new URL(response.url()).pathname === '/igsns/batch',
+            { timeout: 15000 },
+        );
+        const refreshedList = page.waitForResponse(
+            (response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/igsns',
+            { timeout: 15000 },
+        );
         await confirmButton.click();
         expect([302, 303]).toContain((await deletion).status());
         const listResponse = await refreshedList;

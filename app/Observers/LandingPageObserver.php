@@ -128,8 +128,9 @@ class LandingPageObserver
 
     private function invalidateIgsnFamily(LandingPage $landingPage): void
     {
-        if ($landingPage->resource()->whereHas('igsnMetadata')->exists()) {
-            $this->renderDataCache->forgetForIgsnFamilies([(int) $landingPage->resource_id]);
+        $resource = $landingPage->resource()->whereHas('igsnMetadata')->first(['id', 'doi']);
+        if ($resource !== null) {
+            $this->renderDataCache->forgetForIgsnParentAfterCommit($resource);
         }
     }
 

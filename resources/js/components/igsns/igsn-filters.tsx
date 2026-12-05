@@ -384,7 +384,7 @@ export function IgsnFilters({
                         <SelectItem value="all">All Statuses</SelectItem>
                         {filterOptions?.statuses?.map((status) => (
                             <SelectItem key={status} value={status}>
-                                {status.charAt(0).toUpperCase() + status.slice(1)}
+                                {status === 'simulated' ? 'Registration simulated' : status.charAt(0).toUpperCase() + status.slice(1)}
                             </SelectItem>
                         ))}
                     </SelectContent>

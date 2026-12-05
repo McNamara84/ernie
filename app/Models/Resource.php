@@ -619,6 +619,28 @@ class Resource extends Model
         return $this->doi;
     }
 
+    /** A route prefix and a simulated registration do not establish DOI assignment. */
+    public function assignedIgsnDoi(): ?string
+    {
+        $doi = IgsnIdentifier::completeDoi($this->doi);
+        if ($doi === null) {
+            return null;
+        }
+
+        $metadata = $this->igsnMetadata;
+        if ($metadata === null || $metadata->isRegistered()) {
+            return $doi;
+        }
+        if ($metadata->csv_filename === null && $metadata->simulated_registered_at === null
+            && $metadata->upload_status !== IgsnMetadata::STATUS_UNVERIFIED) {
+            return $doi;
+        }
+
+        return ResourceDoiPublication::query()->where('resource_id', $this->id)
+            ->where('status', 'succeeded')->where('test_mode', false)
+            ->whereRaw('LOWER(doi) = ?', [strtolower($doi)])->exists() ? $doi : null;
+    }
+
     /**
      * @param  Builder<static>  $query
      * @return Builder<static>

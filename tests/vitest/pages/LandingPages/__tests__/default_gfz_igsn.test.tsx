@@ -137,20 +137,21 @@ describe('DefaultGfzIgsnTemplate', () => {
             expect(within(screen.getByTestId('landing-page-resource-hero')).getByText('Published')).toBeInTheDocument();
         });
 
-        it('renders the main layout structure', () => {
+        it.each([undefined, null])('renders the main layout with Core diagnostics set to %s', (igsnCoreMissingFields) => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: mockResource,
                     landingPage: mockLandingPage,
                     isPreview: false,
+                    igsnCoreMissingFields,
                     sectionOrder: allIgsnSectionsVisible,
                 },
             } as unknown as ReturnType<typeof usePage>);
 
             render(<DefaultGfzIgsnTemplate />);
 
-            // Check for main title
             expect(screen.getByText('Rock Sample Core XYZ')).toBeInTheDocument();
+            expect(screen.getByTitle('Download as DataCite XML')).toHaveRole('link');
             expect(document.head.querySelector('meta[name="robots"]')).not.toBeInTheDocument();
         });
 
@@ -290,6 +291,33 @@ describe('DefaultGfzIgsnTemplate', () => {
     });
 
     describe('IGSN-specific Display', () => {
+        it('shows an untyped collector in Authors and preserves the literal name in the fallback citation', () => {
+            const name = 'Synthetic Field Team, Unit Seven';
+            mockUsePage.mockReturnValue({
+                props: {
+                    resource: {
+                        ...mockResource,
+                        creators: [
+                            {
+                                id: 0,
+                                position: 0,
+                                affiliations: [],
+                                creatorable: { type: 'Literal', id: null, name },
+                            },
+                        ],
+                    },
+                    landingPage: mockLandingPage,
+                    sectionOrder: allIgsnSectionsVisible,
+                },
+            } as unknown as ReturnType<typeof usePage>);
+
+            render(<DefaultGfzIgsnTemplate />);
+
+            expect(screen.getByRole('heading', { name: 'Authors' })).toBeVisible();
+            expect(within(screen.getByTestId('creators-list')).getByText(name)).toBeVisible();
+            expect(screen.getByTestId('landing-page-resource-hero')).toHaveTextContent(name);
+        });
+
         it('displays IGSN as resource type label', () => {
             mockUsePage.mockReturnValue({
                 props: {

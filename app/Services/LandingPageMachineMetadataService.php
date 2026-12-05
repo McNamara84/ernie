@@ -27,6 +27,7 @@ final class LandingPageMachineMetadataService
     ) {}
 
     /**
+     * @param  list<string>|null  $coreFields
      * @return array{
      *     jsonLdJson: string,
      *     dublinCore: list<array{name: string, content: string}>,
@@ -34,10 +35,18 @@ final class LandingPageMachineMetadataService
      *     metadataLinks: list<array{format: string, standard: string, label: string, url: string, mediaType: string, profile: string|null}>
      * }|null
      */
-    public function for(Resource $resource, LandingPage $landingPage): ?array
+    public function for(Resource $resource, LandingPage $landingPage, ?array $coreFields = null): ?array
     {
         if (! $landingPage->isPublished() || $landingPage->doi_prefix === null) {
             return null;
+        }
+        if ($resource->isIgsn()) {
+            $doi = $resource->assignedIgsnDoi();
+            if ($doi === null) {
+                return null;
+            }
+            $resource = clone $resource;
+            $resource->doi = $doi;
         }
 
         $content = $this->contentLinkService->resolve($resource, $landingPage);
@@ -45,7 +54,7 @@ final class LandingPageMachineMetadataService
         $attributes = $this->dataCiteExporter->export($resource)['data']['attributes'];
         $rightsList = is_array($attributes['rightsList'] ?? null) ? $attributes['rightsList'] : [];
         $license = $this->licenseResolver->resolve($rightsList);
-        $metadataLinks = $this->metadataLinkService->for($resource, $landingPage);
+        $metadataLinks = $this->metadataLinkService->for($resource, $landingPage, $coreFields);
         $signpostingLinks = $this->metadataLinkService->signpostingFor(
             $resource,
             $landingPage,
@@ -73,7 +82,7 @@ final class LandingPageMachineMetadataService
         Resource $resource,
     ): array {
         $tags = [];
-        $doiUrl = 'https://doi.org/'.$landingPage->doi_prefix;
+        $doiUrl = 'https://doi.org/'.($resource->isIgsn() ? $resource->doi : $landingPage->doi_prefix);
         $this->appendTag($tags, 'DC.identifier', $doiUrl);
         $this->appendTag($tags, 'DC.title', $this->mainTitle($attributes['titles'] ?? []));
 

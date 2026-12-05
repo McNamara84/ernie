@@ -435,8 +435,8 @@ describe('IGSN Data Storage', function () {
         expect($affiliation->name)->toContain('Leibniz');
     });
 
-    it('stores creator from collector name in "FamilyName, GivenName" format', function () {
-        $csvContent = "igsn|title|name|collector|orcid\nIGSN-CREATOR-1|Test|Name|Smith, Jane|0000-0002-1234-5678";
+    it('stores the display snapshot of an unstructured collector with a valid ORCID', function () {
+        $csvContent = "igsn|title|name|collector|orcid\nIGSN-CREATOR-1|Test|Name|Synthetic, Jamie|0000-0002-1825-0097";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
         $this->actingAs($this->user)
@@ -445,11 +445,13 @@ describe('IGSN Data Storage', function () {
         $resource = Resource::whereHas('igsnMetadata')->first();
         $creator = $resource->creators->first();
 
-        expect($creator->creatorable->family_name)->toBe('Smith');
-        expect($creator->creatorable->given_name)->toBe('Jane');
+        expect($creator->name_snapshot)->toBe('Synthetic, Jamie')
+            ->and($creator->family_name_snapshot)->toBeNull()
+            ->and($creator->given_name_snapshot)->toBeNull()
+            ->and($resource->igsnMetadata->unresolvedCollectorName())->toBeNull();
     });
 
-    it('stores creator from collector name in "GivenName FamilyName" format', function () {
+    it('preserves the unstructured collector for review', function () {
         $csvContent = "igsn|title|name|collector\nIGSN-CREATOR-2|Test|Name|Jane Smith";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -457,10 +459,8 @@ describe('IGSN Data Storage', function () {
             ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
-        $creator = $resource->creators->first();
-
-        expect($creator->creatorable->family_name)->toBe('Smith');
-        expect($creator->creatorable->given_name)->toBe('Jane');
+        expect($resource->creators->count())->toBe(0)
+            ->and($resource->igsnMetadata->unresolvedCollectorName())->toBe('Jane Smith');
     });
 
     it('does not create creator when collector is empty', function () {

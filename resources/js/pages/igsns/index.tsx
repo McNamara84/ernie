@@ -8,6 +8,7 @@ import { CitationLabelReviewDialog } from '@/components/citations/citation-label
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import { BulkActionsToolbar } from '@/components/igsns/bulk-actions-toolbar';
+import { CollectorReviewDialog } from '@/components/igsns/collector-review-dialog';
 import { type IgsnFilterOptions, IgsnFilters, type IgsnFilterState } from '@/components/igsns/igsn-filters';
 import { IgsnBranchIndent, IgsnHierarchyCell } from '@/components/igsns/igsn-hierarchy-cell';
 import { type IgsnRegistrationRun, IgsnRegistrationRunModal } from '@/components/igsns/igsn-registration-run-modal';
@@ -24,6 +25,7 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -1088,18 +1090,34 @@ function IgsnsPage({
                                                         })()}
                                                     </TableCell>
                                                     <TableCell>
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <span>
-                                                                    <IgsnStatusBadge status={igsn.upload_status} />
-                                                                </span>
-                                                            </TooltipTrigger>
-                                                            {igsn.upload_error_message && (
-                                                                <TooltipContent className="max-w-xs">
-                                                                    <p className="text-destructive">{igsn.upload_error_message}</p>
-                                                                </TooltipContent>
+                                                        <div className="flex flex-col items-start gap-1">
+                                                            <Tooltip>
+                                                                <TooltipTrigger asChild>
+                                                                    <span>
+                                                                        <IgsnStatusBadge status={igsn.upload_status} />
+                                                                    </span>
+                                                                </TooltipTrigger>
+                                                                {igsn.upload_error_message && (
+                                                                    <TooltipContent className="max-w-xs">
+                                                                        <p className="text-destructive">{igsn.upload_error_message}</p>
+                                                                    </TooltipContent>
+                                                                )}
+                                                            </Tooltip>
+                                                            {igsn.landing_page_status && (
+                                                                <Badge variant="outline">
+                                                                    {igsn.landing_page_status === 'published'
+                                                                        ? 'Landing page published'
+                                                                        : 'Landing page draft'}
+                                                                </Badge>
                                                             )}
-                                                        </Tooltip>
+                                                            {igsn.collector_review && (
+                                                                <CollectorReviewDialog
+                                                                    sampleId={igsn.id}
+                                                                    collector={igsn.collector_review}
+                                                                    onSaved={handleRegistrationTerminal}
+                                                                />
+                                                            )}
+                                                        </div>
                                                     </TableCell>
                                                 </TableRow>
                                             );

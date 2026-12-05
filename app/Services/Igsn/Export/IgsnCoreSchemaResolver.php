@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Igsn\Export;
 
+use App\Exceptions\IgsnCoreSchemaException;
 use Closure;
-use RuntimeException;
+use JsonException;
 
 /** Resolves portable schema revisions using verified local files only. */
 final class IgsnCoreSchemaResolver
@@ -18,7 +19,7 @@ final class IgsnCoreSchemaResolver
     {
         $directory = config('igsn_core.revisions.'.($revision ?? config('igsn_core.revision')));
         if (! is_string($directory) || $directory === '') {
-            throw new RuntimeException('The IGSN Core schema revision is unavailable.');
+            throw new IgsnCoreSchemaException('The IGSN Core schema revision is unavailable.');
         }
 
         return $directory;
@@ -32,21 +33,26 @@ final class IgsnCoreSchemaResolver
     /** @return list<array{path: string, sha256: string, bytes: int}> */
     public function files(?string $revision = null): array
     {
-        $json = file_get_contents($this->directory($revision).'/manifest.json');
+        $json = @file_get_contents($this->directory($revision).'/manifest.json');
         if ($json === false) {
-            throw new RuntimeException('The IGSN Core manifest is unavailable.');
+            throw new IgsnCoreSchemaException('The IGSN Core manifest is unavailable.');
         }
 
-        $manifest = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        try {
+            $manifest = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException $exception) {
+            throw new IgsnCoreSchemaException('The IGSN Core manifest is invalid.', previous: $exception);
+        }
+
         if (! is_array($manifest) || ($manifest['revision'] ?? null) !== ($revision ?? config('igsn_core.revision')) || ! is_array($manifest['files'] ?? null)) {
-            throw new RuntimeException('The IGSN Core manifest is invalid.');
+            throw new IgsnCoreSchemaException('The IGSN Core manifest is invalid.');
         }
 
         $files = [];
         foreach ($manifest['files'] as $file) {
             if (! is_array($file) || ! is_string($file['path'] ?? null)
                 || ! is_string($file['sha256'] ?? null) || ! is_int($file['bytes'] ?? null)) {
-                throw new RuntimeException('An IGSN Core manifest entry is invalid.');
+                throw new IgsnCoreSchemaException('An IGSN Core manifest entry is invalid.');
             }
             $files[] = ['path' => $file['path'], 'sha256' => $file['sha256'], 'bytes' => $file['bytes']];
         }
@@ -65,11 +71,14 @@ final class IgsnCoreSchemaResolver
         $root = realpath($this->directory($revision));
         $path = realpath($this->directory($revision).'/'.$name);
         if ($root === false || $path === false || ! str_starts_with($path, $root.DIRECTORY_SEPARATOR) || ! is_file($path)) {
-            throw new RuntimeException('An IGSN Core schema artifact is unavailable.');
+            throw new IgsnCoreSchemaException('An IGSN Core schema artifact is unavailable.');
         }
-        $hash = (string) hash_file('sha256', $path);
+        $hash = @hash_file('sha256', $path);
+        if ($hash === false) {
+            throw new IgsnCoreSchemaException('An IGSN Core schema artifact is unreadable.');
+        }
         if ($artifact !== null && ! hash_equals($artifact['sha256'], $hash)) {
-            throw new RuntimeException('An IGSN Core schema artifact has changed.');
+            throw new IgsnCoreSchemaException('An IGSN Core schema artifact has changed.');
         }
 
         return ['path' => $path, 'hash' => $hash, 'type' => match (pathinfo($name, PATHINFO_EXTENSION)) {
@@ -92,10 +101,10 @@ final class IgsnCoreSchemaResolver
             if (! str_ends_with($file['path'], '.xsd')) {
                 continue;
             }
-            $path = $this->publicFile($file['path'])['path'] ?? throw new RuntimeException('An IGSN Core schema is missing.');
+            $path = $this->publicFile($file['path'])['path'] ?? throw new IgsnCoreSchemaException('An IGSN Core schema is missing.');
             $paths[$file['path']] = $path;
         }
-        $entrypoint = $paths[self::ENTRYPOINT] ?? throw new RuntimeException('The IGSN Core validation entry point is missing.');
+        $entrypoint = $paths[self::ENTRYPOINT] ?? throw new IgsnCoreSchemaException('The IGSN Core validation entry point is missing.');
         $allowed = [];
         foreach ($paths as $relative => $path) {
             $allowed[$relative] = $path;

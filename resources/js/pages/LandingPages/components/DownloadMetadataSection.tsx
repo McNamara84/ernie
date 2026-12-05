@@ -8,7 +8,7 @@ import type { SharedData } from '@/types';
 import type { LandingPageMetadataLink } from '@/types/landing-page';
 
 import { DarkModeImage } from './DarkModeImage';
-import { IgsnCoreDownload } from './IgsnCoreDownload';
+import { IgsnCoreDownload, igsnCoreUnavailableMessage } from './IgsnCoreDownload';
 
 interface DownloadMetadataSectionProps {
     resourceId: number;
@@ -16,6 +16,7 @@ interface DownloadMetadataSectionProps {
     supportsIso19115?: boolean;
     supportsIso19115Json?: boolean;
     supportsIgsnCore?: boolean;
+    igsnCoreMissingFields?: string[];
     supportsDcatAp?: boolean;
     supportsEposDcatAp?: boolean;
     jsonLdExportUrl?: string;
@@ -73,6 +74,7 @@ export function DownloadMetadataSection({
     supportsIso19115 = false,
     supportsIso19115Json = false,
     supportsIgsnCore = false,
+    igsnCoreMissingFields = [],
     supportsDcatAp = false,
     supportsEposDcatAp = false,
     jsonLdExportUrl,
@@ -92,6 +94,7 @@ export function DownloadMetadataSection({
         setIsPreviewDialogOpen(true);
     };
     const igsnCoreLink = metadataLinks.find((link) => link.format === 'igsn-core-2.0');
+    const showDataCite = isPreview || !supportsIgsnCore || !igsnCoreMissingFields.includes('identifier');
     const dcatProfiles = [
         { format: 'dcat-ap', label: 'DCAT-AP 3.0.1', supported: supportsDcatAp },
         { format: 'epos-dcat-ap', label: 'EPOS-DCAT-AP 3.0', supported: supportsEposDcatAp },
@@ -102,39 +105,41 @@ export function DownloadMetadataSection({
             <h3 id="heading-download-metadata" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
                 Download Metadata
             </h3>
-            <div className="flex flex-wrap items-center gap-4">
-                <DarkModeImage lightSrc="/images/datacite-logo.png" darkSrc="/images/datacite-logo-light.svg" alt="DataCite" className="h-8" />
+            {showDataCite && (
+                <div className="flex flex-wrap items-center gap-4">
+                    <DarkModeImage lightSrc="/images/datacite-logo.png" darkSrc="/images/datacite-logo-light.svg" alt="DataCite" className="h-8" />
 
-                <MetadataDownloadAction
-                    href={urlFor('datacite-xml', `/resources/${resourceId}/export-datacite-xml`)}
-                    icon={FileCode}
-                    label="XML"
-                    title="Download as DataCite XML"
-                    isPreview={isPreview}
-                    onPreviewClick={openPreviewDialog}
-                />
+                    <MetadataDownloadAction
+                        href={urlFor('datacite-xml', `/resources/${resourceId}/export-datacite-xml`)}
+                        icon={FileCode}
+                        label="XML"
+                        title="Download as DataCite XML"
+                        isPreview={isPreview}
+                        onPreviewClick={openPreviewDialog}
+                    />
 
-                <MetadataDownloadAction
-                    href={urlFor('datacite-json', `/resources/${resourceId}/export-datacite-json`)}
-                    icon={FileJson}
-                    label="JSON"
-                    title="Download as DataCite JSON"
-                    isPreview={isPreview}
-                    onPreviewClick={openPreviewDialog}
-                />
+                    <MetadataDownloadAction
+                        href={urlFor('datacite-json', `/resources/${resourceId}/export-datacite-json`)}
+                        icon={FileJson}
+                        label="JSON"
+                        title="Download as DataCite JSON"
+                        isPreview={isPreview}
+                        onPreviewClick={openPreviewDialog}
+                    />
 
-                <MetadataDownloadAction
-                    href={urlFor('datacite-jsonld', jsonLdExportUrl ?? `/resources/${resourceId}/export-jsonld`)}
-                    icon={Braces}
-                    label="JSON-LD"
-                    title="Download as JSON-LD (Linked Data)"
-                    isPreview={isPreview}
-                    onPreviewClick={openPreviewDialog}
-                />
-                <a href={`${pathPrefix}/schemas/datacite/4.7/docs`} className="text-sm underline" title="DataCite JSON and JSON-LD documentation">
-                    Format guides
-                </a>
-            </div>
+                    <MetadataDownloadAction
+                        href={urlFor('datacite-jsonld', jsonLdExportUrl ?? `/resources/${resourceId}/export-jsonld`)}
+                        icon={Braces}
+                        label="JSON-LD"
+                        title="Download as JSON-LD (Linked Data)"
+                        isPreview={isPreview}
+                        onPreviewClick={openPreviewDialog}
+                    />
+                    <a href={`${pathPrefix}/schemas/datacite/4.7/docs`} className="text-sm underline" title="DataCite JSON and JSON-LD documentation">
+                        Format guides
+                    </a>
+                </div>
+            )}
 
             {(showIsoMetadata || showIsoJson) && (
                 <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-gray-200 pt-4 dark:border-gray-700">
@@ -173,7 +178,7 @@ export function DownloadMetadataSection({
                 </div>
             )}
 
-            {(igsnCoreLink !== undefined || (isPreview && supportsIgsnCore)) && (
+            {(igsnCoreLink !== undefined || (supportsIgsnCore && (isPreview || igsnCoreMissingFields.length > 0))) && (
                 <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-gray-200 pt-4 dark:border-gray-700">
                     <span className="text-sm font-semibold">IGSN Core 2.0</span>
                     {isPreview ? (
@@ -186,7 +191,9 @@ export function DownloadMetadataSection({
                         />
                     ) : igsnCoreLink ? (
                         <IgsnCoreDownload link={igsnCoreLink} />
-                    ) : null}
+                    ) : (
+                        <p className="text-sm text-muted-foreground">{igsnCoreUnavailableMessage(igsnCoreMissingFields)}</p>
+                    )}
                 </div>
             )}
 

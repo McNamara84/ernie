@@ -446,6 +446,9 @@ class AppServiceProvider extends ServiceProvider
                 && ($run->initiated_by_user_id === $user->id || $user->role === UserRole::ADMIN);
         });
 
+        Gate::define('curate-igsn-collector', fn (User $user): bool => $user->is_active
+            && in_array($user->role, [UserRole::ADMIN, UserRole::GROUP_LEADER, UserRole::CURATOR], true));
+
         // Perform the controlled bulk landing-page URL migration at DataCite.
         Gate::define('update-datacite-landing-page-urls', function (User $user): bool {
             return $user->role === UserRole::ADMIN;

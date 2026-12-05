@@ -23,6 +23,11 @@
                 "title": "Move Contributors to Authors in the Data Editor",
                 "description": "Choose Make Author on a contributor card to move the person or institution to Authors. The confirmation lists the roles that will be removed. Each move adds a separate author entry, and people keep their Contact Person details.",
                 "references": [{ "type": "issue", "number": 1541, "url": "https://github.com/McNamara84/ernie/issues/1541" }]
+            },
+            {
+                "title": "Preview IGSN Core XML in Test Mode",
+                "description": "Download validated IGSN Core XML from the registration preview using the proposed DOI. The public download requires an assigned DOI. If the file cannot be downloaded, the page identifies missing metadata or reports an XML generation or schema error.",
+                "references": [{ "type": "issue", "number": 1637, "url": "https://github.com/McNamara84/ernie/issues/1637" }]
             }
         ],
         "fixes": [
@@ -35,6 +40,24 @@
                 "title": "Import IGSN CSVs with Plant Classifications",
                 "description": "The Import Hub accepts plant names from the locally synchronized World Flora Online Plant List and flags rows that match multiple taxa for review. It also recognizes the ODM2 identifiers for soil and vegetation and uses the sample name as the title when an older CSV omits the title column.",
                 "references": [{ "type": "issue", "number": 1629, "url": "https://github.com/McNamara84/ernie/issues/1629" }]
+            },
+            {
+                "title": "Show IGSN Publication and Registration Status",
+                "description": "The IGSN list shows the landing page status alongside the registration status. A confirmed local preview is labeled Registration simulated.",
+                "references": [{ "type": "issue", "number": 1632, "url": "https://github.com/McNamara84/ernie/issues/1632" }]
+            },
+            {
+                "title": "Use Assigned DOIs on IGSN Landing Pages",
+                "description": "Landing pages show the IGSN while registration is pending. Once assigned, the DOI appears in the citation and public metadata.",
+                "references": [{ "type": "issue", "number": 1633, "url": "https://github.com/McNamara84/ernie/issues/1633" }]
+            },
+            {
+                "title": "Preserve IGSN CSV Metadata in Exports",
+                "description": "CSV imports preserve single collection dates, location details and the order of measurement units. DataCite exports include operators. IGSN landing pages refresh when a parent sample's visibility or DOI changes. Landing pages and public exports show local parent DOIs once assigned. IGSN Core exports local names as alternative titles."
+            },
+            {
+                "title": "Keep Unreviewed IGSN Collector Names Visible",
+                "description": "Imported collector names appear as entered in Authors and citations until their type is reviewed. In the IGSN list, collector review limits organization names to 255 characters and keeps the review open if an ORCID belongs to a different person."
             },
             {
                 "title": "Preserve Institution Identifier Schemes",

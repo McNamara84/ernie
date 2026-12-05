@@ -50,6 +50,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $coordinate_system
  * @property string|null $user_code
  * @property array<mixed>|null $description_json
+ * @property array<string, mixed>|null $collector
  * @property string|null $sample_image_source_url
  * @property string|null $sample_image_external_url
  * @property string|null $sample_image_storage_path
@@ -72,7 +73,7 @@ use Illuminate\Support\Facades\Storage;
     'collection_method', 'collection_method_description', 'collection_date_precision',
     'cruise_field_program', 'platform_type', 'platform_name', 'platform_description',
     'current_archive', 'current_archive_contact', 'original_archive', 'original_archive_contact', 'sample_access', 'operator',
-    'coordinate_system', 'user_code', 'description_json',
+    'coordinate_system', 'user_code', 'description_json', 'collector',
     'sample_image_source_url', 'sample_image_external_url', 'sample_image_storage_path',
     'sample_image_mime_type', 'sample_image_size',
     'simulated_registered_at', 'upload_status', 'upload_error_message', 'csv_filename', 'csv_row_number',
@@ -80,6 +81,8 @@ use Illuminate\Support\Facades\Storage;
 #[Table('igsn_metadata')]
 class IgsnMetadata extends Model
 {
+    protected $hidden = ['collector'];
+
     /**
      * The attributes that should be cast.
      *
@@ -91,6 +94,7 @@ class IgsnMetadata extends Model
         'depth_min' => 'decimal:2',
         'depth_max' => 'decimal:2',
         'description_json' => 'array',
+        'collector' => 'array',
         'csv_row_number' => 'integer',
         'sample_image_size' => 'integer',
     ];
@@ -191,6 +195,13 @@ class IgsnMetadata extends Model
     public function isRegistered(): bool
     {
         return $this->upload_status === self::STATUS_REGISTERED;
+    }
+
+    public function unresolvedCollectorName(): ?string
+    {
+        $name = $this->collector['name'] ?? null;
+
+        return isset($this->collector['type']) || ! is_string($name) || trim($name) === '' ? null : $name;
     }
 
     public function registrationOperation(): string

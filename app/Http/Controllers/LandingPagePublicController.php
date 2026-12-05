@@ -16,6 +16,7 @@ use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataPublicationTeamRecipientService;
 use App\Services\DcatAp\DcatApResourceProfileService;
 use App\Services\EmbargoService;
+use App\Services\Igsn\Export\IgsnCoreDownloadService;
 use App\Services\Iso19115\Iso19115ResourceProfileService;
 use App\Services\LandingPageDocumentMetadataService;
 use App\Services\LandingPageDownloadAvailabilityService;
@@ -257,6 +258,10 @@ class LandingPagePublicController extends Controller
         }
 
         $resource = Resource::findOrFail($landingPage->resource_id);
+        if ($resource->isIgsn()) {
+            $resource->doi = $resource->assignedIgsnDoi();
+            abort_if($resource->doi === null, HttpResponse::HTTP_NOT_FOUND, 'Metadata representation not found');
+        }
 
         $exporter = new DataCiteLinkedDataExporter;
         $jsonLd = $exporter->export($resource);
@@ -394,9 +399,12 @@ class LandingPagePublicController extends Controller
             }
             $customLogoUrl = $templateConfig->logo_url;
 
+            $coreFields = ! $isPreview && $resource->isIgsn()
+                ? app(IgsnCoreDownloadService::class)->publicFields($resource)
+                : null;
             $machineMetadata = $isPreview
                 ? null
-                : $machineMetadataService->for($resource, $landingPage);
+                : $machineMetadataService->for($resource, $landingPage, $coreFields);
 
             $landingPageData = $this->applyDownloadsUnavailableDisplayPolicy(
                 LandingPageController::serializeLandingPagePayload($resource, $landingPage)
@@ -425,6 +433,7 @@ class LandingPagePublicController extends Controller
                     'citationStyles' => $citationService->format($resource),
                     'landingPage' => $landingPageData,
                     'metadataLinks' => $machineMetadata['metadataLinks'] ?? [],
+                    'igsnCoreMissingFields' => $coreFields,
                     'supportsIso19115' => $isoProfile->supports($resource),
                     'supportsIso19115Json' => $isoProfile->supportsJson($resource),
                     'supportsDcatAp' => app(DcatApResourceProfileService::class)->supports($resource),

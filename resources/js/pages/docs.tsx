@@ -4330,22 +4330,26 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 a name matches several taxa, the Import Hub flags the row for review.
                             </li>
                             <li>
-                                <code>collection_start_date</code> / <code>collection_end_date</code>
+                                <code>collection_end_date</code> records a single collection date when supplied alone. Fill both date fields for an
+                                interval and supply only <code>collection_start_date</code> for an ongoing collection.
                             </li>
                             <li>
                                 <code>latitude</code> / <code>longitude</code>
                             </li>
                             <li>
-                                <code>collector</code> – Person who collected the sample
+                                <code>collector</code> – Name of the person or organization that collected the sample. Supply <code>givenName</code>{' '}
+                                and <code>familyName</code> if known. Curators can review an unresolved collector type in the IGSN list before
+                                exporting Core XML.
                             </li>
                             <li>
-                                <code>parent_igsn</code> – For hierarchical relationships
+                                <code>parent_igsn</code> – Identifier of the parent sample. Use the complete DOI when it is available.
                             </li>
                         </ul>
 
                         <h4>Multi-Value Fields</h4>
                         <p>
-                            Use semicolon (<code>;</code>) to separate multiple values within a field.
+                            Use a semicolon (<code>;</code>) to separate multiple values. The <code>size</code> and <code>size_unit</code> entries are
+                            paired by position.
                         </p>
                     </>
                 ),

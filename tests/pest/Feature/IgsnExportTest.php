@@ -2239,7 +2239,7 @@ describe('IGSN AlternateIdentifier Export', function () {
 });
 
 describe('IGSN RelatedIdentifier Export', function () {
-    it('exports parent_igsn as relatedIdentifier with IsPartOf relation to JSON', function () {
+    it('exports a complete parent_igsn DOI as an IsPartOf relation to JSON', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -2294,7 +2294,7 @@ describe('IGSN RelatedIdentifier Export', function () {
         expect($json['data']['attributes'])->toHaveKey('relatedIdentifiers')
             ->and($json['data']['attributes']['relatedIdentifiers'])->toHaveCount(1)
             ->and($json['data']['attributes']['relatedIdentifiers'][0]['relatedIdentifier'])->toBe('10.58052/IGSN.PARENT')
-            ->and($json['data']['attributes']['relatedIdentifiers'][0]['relatedIdentifierType'])->toBe('IGSN')
+            ->and($json['data']['attributes']['relatedIdentifiers'][0]['relatedIdentifierType'])->toBe('DOI')
             ->and($json['data']['attributes']['relatedIdentifiers'][0]['relationType'])->toBe('IsPartOf');
     });
 
@@ -2365,7 +2365,7 @@ describe('IGSN RelatedIdentifier Export', function () {
         // Check first relation (parent IGSN)
         $parentRelation = collect($json['data']['attributes']['relatedIdentifiers'])
             ->firstWhere('relatedIdentifier', '10.58052/IGSN.PARENT');
-        expect($parentRelation['relatedIdentifierType'])->toBe('IGSN')
+        expect($parentRelation['relatedIdentifierType'])->toBe('DOI')
             ->and($parentRelation['relationType'])->toBe('IsPartOf');
 
         // Check second relation (cited paper)
@@ -2428,7 +2428,7 @@ describe('IGSN RelatedIdentifier Export', function () {
         // Check XML structure
         expect($xml)->toContain('<relatedIdentifiers>')
             ->and($xml)->toContain('</relatedIdentifiers>')
-            ->and($xml)->toContain('relatedIdentifierType="IGSN"')
+            ->and($xml)->toContain('relatedIdentifierType="DOI"')
             ->and($xml)->toContain('relationType="IsPartOf"')
             ->and($xml)->toContain('10.58052/IGSN.PARENT');
     });

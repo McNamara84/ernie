@@ -21,15 +21,14 @@ use App\Models\RelatedIdentifier;
 use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\ResourceContributor;
-use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
 use App\Models\ResourceType;
 use App\Models\Size;
 use App\Models\Title;
 use App\Models\TitleType;
-use App\Services\Entities\AffiliationService;
 use App\Services\Entities\PersonService;
 use App\Services\GeoLocations\GeoLocationWriterService;
+use App\Services\Igsn\IgsnCollectorService;
 use App\Services\Igsn\IgsnVocabularyNormalizerService;
 use App\Services\Igsn\WfoTaxonLookupService;
 use Illuminate\Support\Facades\DB;
@@ -55,7 +54,7 @@ class IgsnStorageService
     public function __construct(
         protected IgsnCsvParserService $parser,
         protected PersonService $personService,
-        protected AffiliationService $affiliationService,
+        protected IgsnCollectorService $collectors,
         protected IgsnVocabularyNormalizerService $vocabularyNormalizer,
     ) {}
 
@@ -137,10 +136,8 @@ class IgsnStorageService
         $this->createAlternateIdentifiers($resource, $data);
 
         // Create IGSN metadata (1:1)
-        $this->createIgsnMetadata($resource, $data, $filename);
-
-        // Create creator from collector info
-        $this->createCreator($resource, $data);
+        $metadata = $this->createIgsnMetadata($resource, $data, $filename);
+        $this->collectors->import($resource, $metadata, $data['_creator'] ?? []);
 
         // Create contributors
         $this->createContributors($resource, $data);
@@ -266,9 +263,9 @@ class IgsnStorageService
      *
      * @param  array<string, mixed>  $data
      */
-    private function createIgsnMetadata(Resource $resource, array $data, string $filename): void
+    private function createIgsnMetadata(Resource $resource, array $data, string $filename): IgsnMetadata
     {
-        IgsnMetadata::create([
+        return IgsnMetadata::create([
             'resource_id' => $resource->id,
             'parent_resource_id' => null, // Set later if parent IGSN is specified
             'sample_type' => $data['sample_type'] ?? null,
@@ -296,76 +293,6 @@ class IgsnStorageService
             'csv_filename' => $filename,
             'csv_row_number' => $data['_row_number'] ?? null,
         ]);
-    }
-
-    /**
-     * Create creator from collector data.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function createCreator(Resource $resource, array $data): void
-    {
-        $creator = $data['_creator'] ?? [];
-
-        if (empty($creator['familyName']) && empty($creator['givenName'])) {
-            return;
-        }
-
-        // Find or create person using PersonService's expected format
-        $person = $this->personService->findOrCreate([
-            'lastName' => $creator['familyName'] ?? '',
-            'firstName' => $creator['givenName'] ?? null,
-            'orcid' => $creator['orcid'] ?? null,
-        ]);
-
-        // Create resource creator using polymorphic relation
-        $resourceCreator = ResourceCreator::create([
-            'resource_id' => $resource->id,
-            'creatorable_type' => Person::class,
-            'creatorable_id' => $person->id,
-            'position' => 0,
-            'name_snapshot' => $this->formatPersonNameSnapshot(
-                $creator['familyName'] ?? null,
-                $creator['givenName'] ?? null,
-            ),
-            'given_name_snapshot' => $this->filledString($creator['givenName'] ?? null),
-            'family_name_snapshot' => $this->filledString($creator['familyName'] ?? null),
-        ]);
-
-        // Add affiliation if provided (using AffiliationService's expected format)
-        if (! empty($creator['affiliation'])) {
-            $this->affiliationService->syncForCreator($resourceCreator, [
-                'affiliations' => [
-                    [
-                        'value' => $creator['affiliation'],
-                        'rorId' => $creator['ror'] ?? null,
-                    ],
-                ],
-            ]);
-        }
-    }
-
-    private function formatPersonNameSnapshot(mixed $familyName, mixed $givenName): ?string
-    {
-        $familyName = $this->filledString($familyName);
-        $givenName = $this->filledString($givenName);
-
-        if ($familyName !== null && $givenName !== null) {
-            return $familyName.', '.$givenName;
-        }
-
-        return $familyName ?? $givenName;
-    }
-
-    private function filledString(mixed $value): ?string
-    {
-        if (! is_string($value) && ! is_numeric($value)) {
-            return null;
-        }
-
-        $value = trim((string) $value);
-
-        return $value !== '' ? $value : null;
     }
 
     /**
@@ -509,17 +436,20 @@ class IgsnStorageService
         $geo = $data['_geo_location'] ?? [];
 
         // Only create if we have some data
-        if (empty($geo['latitude']) && empty($geo['longitude']) && empty($geo['place'])) {
+        if (! isset($geo['latitude']) && ! isset($geo['longitude'])
+            && ! isset($geo['place']) && ! isset($geo['locationType']) && ! isset($geo['locationDescription'])) {
             return;
         }
 
         app(GeoLocationWriterService::class)->write($resource, [
             'resource_id' => $resource->id,
-            'point_latitude' => $geo['latitude'],
-            'point_longitude' => $geo['longitude'],
-            'elevation' => $geo['elevation'],
-            'elevation_unit' => $geo['elevationUnit'],
-            'place' => $geo['place'],
+            'point_latitude' => $geo['latitude'] ?? null,
+            'point_longitude' => $geo['longitude'] ?? null,
+            'elevation' => $geo['elevation'] ?? null,
+            'elevation_unit' => $geo['elevationUnit'] ?? null,
+            'place' => $geo['place'] ?? null,
+            'location_type' => $geo['locationType'] ?? null,
+            'location_description' => $geo['locationDescription'] ?? null,
         ]);
     }
 
@@ -530,22 +460,15 @@ class IgsnStorageService
      */
     private function createCollectionDate(Resource $resource, array $data): void
     {
-        $dates = $this->parser->parseCollectionDates(
-            $data['collection_start_date'] ?? '',
-            $data['collection_end_date'] ?? '',
-            $data['collection_date_time_zone'] ?? ''
-        );
-
-        if ($dates['start'] === null) {
+        $date = $data['_collection_date'] ?? $this->parser->collectionDateAttributes($data);
+        if ($date === null) {
             return;
         }
 
-        // Use start_date and end_date for date ranges (date_value is for single dates only)
         ResourceDate::create([
             'resource_id' => $resource->id,
             'date_type_id' => $this->collectedDateTypeId,
-            'start_date' => $dates['start'],
-            'end_date' => $dates['end'],
+            ...$date,
         ]);
     }
 
