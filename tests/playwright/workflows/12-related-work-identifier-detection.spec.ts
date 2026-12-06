@@ -1,6 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 
 import { loginAsTestUser } from '../helpers/test-helpers';
+
+async function bounds(locator: Locator) {
+    return locator.evaluate((element) => {
+        const { top, bottom, left, right, height } = element.getBoundingClientRect();
+        return { top, bottom, left, right, height };
+    });
+}
 
 /**
  * E2E Tests for Related Work Identifier Type Auto-Detection
@@ -82,21 +89,21 @@ test.describe('Related Work Identifier Type Detection', () => {
         await expect(page.getByLabel('Citation label')).toBeVisible();
     });
 
-    test('resolves a DOI citation label and shows its preview after identifier blur', async ({ page }) => {
+    test('resolves a DOI citation label and links the normalized identifier on blur', async ({ page }) => {
         const identifierInput = page.getByTestId('related-work-0-identifier-input');
         await identifierInput.fill('https://doi.org/10.5880/fidgeo.2025.072');
         await identifierInput.press('Tab');
 
         await expect(identifierInput).toHaveValue('10.5880/fidgeo.2025.072');
         await expect(page.getByLabel('Citation label')).toHaveValue('Resolved citation for 10.5880/fidgeo.2025.072');
-        await expect(page.getByRole('link', { name: /10\.5880\/fidgeo\.2025\.072/i })).toHaveAttribute(
+        await expect(page.getByRole('link', { name: 'Open 10.5880/fidgeo.2025.072 in a new tab' })).toHaveAttribute(
             'href',
             'https://doi.org/10.5880/fidgeo.2025.072',
         );
         await expect(page.getByText(/Did you mean .* instead\?/i)).toHaveCount(0);
     });
 
-    test('normalizes SWHID archive URLs and preserves qualified paths in preview links', async ({ page }) => {
+    test('normalizes SWHID archive URLs and preserves qualifiers in the identifier link', async ({ page }) => {
         const core = 'swh:1:cnt:4d99d2d18326621ccdd70f5ea66c2e2ac236ad8b';
         const qualified = `${core};origin=https://example.org/Mixed/?a=1&b=2#readme;path=/src/Main%20File.c;lines=9-15`;
         const input = page.getByTestId('related-work-0-identifier-input');
@@ -105,12 +112,12 @@ test.describe('Related Work Identifier Type Detection', () => {
         await expect(input).toHaveValue(qualified);
         await expect(page.getByTestId('identifier-type-badge')).toHaveText('SWHID');
         await expect(page.getByLabel('Valid', { exact: true })).toBeVisible();
-        const preview = page.getByRole('link', { name: /swh:1:cnt:/ });
-        await expect(preview).toHaveAttribute(
+        const link = page.getByRole('link', { name: `Open ${qualified} in a new tab` });
+        await expect(link).toHaveAttribute(
             'href',
             `https://archive.softwareheritage.org/${core};origin=https://example.org/Mixed/%3Fa=1%26b=2%23readme;path=/src/Main%2520File.c;lines=9-15`,
         );
-        const target = new URL((await preview.getAttribute('href'))!);
+        const target = new URL((await link.getAttribute('href'))!);
         expect(target.search).toBe('');
         expect(target.hash).toBe('');
         expect(decodeURIComponent(target.pathname.slice(1))).toBe(qualified);
@@ -120,7 +127,98 @@ test.describe('Related Work Identifier Type Detection', () => {
         await input.press('Tab');
         await expect(page.getByTestId('identifier-type-badge')).toHaveText('SWHID');
         await expect(page.getByLabel('Invalid', { exact: true })).toBeVisible();
-        await expect(page.getByRole('link', { name: /swh:1:cnt:/ })).toHaveCount(0);
+        await expect(page.getByRole('listitem').filter({ has: input }).getByRole('link')).toHaveCount(0);
+    });
+
+    test('shows two complete citation-first cards in a compact laptop window', async ({ page }) => {
+        await page.setViewportSize({ width: 988, height: 676 });
+        const section = page.getByTestId('related-work-section');
+        const cards = section.getByRole('listitem');
+        for (const [index, handle] of ['2142/103380', '2142/103381'].entries()) {
+            if (index > 0) await section.getByRole('button', { name: 'Add Related Work', exact: true }).click();
+            const label = cards.nth(index).getByRole('textbox', { name: 'Citation label' });
+            const identifier = cards.nth(index).getByRole('textbox', { name: 'Identifier' });
+            const citation = `Field study ${index + 1}\nSample collection (2026).`;
+            await label.fill(citation);
+            await identifier.pressSequentially(handle);
+            await identifier.press('Tab');
+            await expect(label).toHaveValue(citation);
+        }
+
+        const first = cards.first();
+        await first.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        const [firstCard, second, floatingActions, citation, identifier, link, type, relation] = await Promise.all([
+            bounds(first),
+            bounds(cards.nth(1)),
+            bounds(page.getByTestId('editor-floating-actions')),
+            bounds(first.getByRole('textbox', { name: 'Citation label' })),
+            bounds(first.getByRole('textbox', { name: 'Identifier' })),
+            bounds(first.getByRole('link', { name: 'Open 2142/103380 in a new tab' })),
+            bounds(first.getByRole('combobox', { name: 'Type', exact: true })),
+            bounds(first.getByRole('combobox', { name: 'Relation type' })),
+        ]);
+        // Scrolling can align a fractional CSS pixel beyond the edge of the viewport.
+        for (const card of [firstCard, second]) {
+            expect(Math.round(card.top)).toBeGreaterThanOrEqual(0);
+            expect(Math.round(card.left)).toBeGreaterThanOrEqual(0);
+            expect(Math.round(card.right)).toBeLessThanOrEqual(988);
+            expect(Math.round(card.bottom)).toBeLessThanOrEqual(676);
+        }
+        expect(second.bottom).toBeLessThanOrEqual(floatingActions.top);
+        expect(citation.bottom).toBeLessThan(identifier.top);
+        expect(link.left).toBeGreaterThanOrEqual(identifier.right);
+        expect(Math.abs(type.top - identifier.top)).toBeLessThanOrEqual(1);
+        expect(Math.abs(relation.top - identifier.top)).toBeLessThanOrEqual(1);
+        await expect(first.getByText('Preview', { exact: true })).toHaveCount(0);
+    });
+
+    test('stacks controls in a narrow card and exposes the identifier link in tab order', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const card = page.getByTestId('related-work-section').getByRole('listitem');
+        const citation = card.getByRole('textbox', { name: 'Citation label' });
+        const identifier = card.getByRole('textbox', { name: 'Identifier' });
+        const type = card.getByRole('combobox', { name: 'Type', exact: true });
+        await identifier.fill('2142/103380');
+        const link = card.getByRole('link', { name: 'Open 2142/103380 in a new tab' });
+        await expect(link).toBeVisible();
+        const [inputBounds, typeBounds, cardBounds] = await Promise.all([bounds(identifier), bounds(type), bounds(card)]);
+        expect(inputBounds.bottom).toBeLessThan(typeBounds.top);
+        expect(cardBounds.left).toBeGreaterThanOrEqual(0);
+        expect(cardBounds.right).toBeLessThanOrEqual(390);
+        expect(await card.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+
+        await citation.focus();
+        await page.keyboard.press('Tab');
+        await expect(identifier).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(link).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(type).toBeFocused();
+    });
+
+    test('keeps long citations scrollable at their initial height and supports manual resizing', async ({ page }) => {
+        const citation = page.getByRole('textbox', { name: 'Citation label' });
+        const text = Array.from({ length: 10 }, (_, index) => `Citation line ${index + 1}`).join('\n');
+        const initial = await bounds(citation);
+        await citation.fill(text);
+        await expect(citation).toHaveValue(text);
+        expect((await bounds(citation)).height).toBe(initial.height);
+        const scroll = await citation.evaluate((element: HTMLTextAreaElement) => {
+            element.scrollTop = element.scrollHeight;
+            return { top: element.scrollTop, end: element.scrollHeight - element.clientHeight };
+        });
+        expect(scroll.top).toBeGreaterThan(0);
+        expect(Math.abs(scroll.top - scroll.end)).toBeLessThanOrEqual(1);
+
+        await citation.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        const box = await bounds(citation);
+        await expect(citation).toHaveCSS('resize', 'vertical');
+        await page.mouse.move(box.right - 5, box.bottom - 5);
+        await page.mouse.down();
+        await page.mouse.move(box.right - 5, box.bottom + 35, { steps: 5 });
+        await page.mouse.up();
+        await expect.poll(async () => (await bounds(citation)).height).toBeGreaterThan(initial.height);
+        await expect(citation).toHaveValue(text);
     });
 
     test('keeps the long relation-type dropdown stable in a compact viewport', async ({ page }) => {

@@ -230,6 +230,24 @@ describe('RelatedWorkField', () => {
         expect(screen.queryByTestId('related-work-list')).not.toBeInTheDocument();
     });
 
+    it('keeps a label entered before typing the first identifier and clears it when replacing that identifier', async () => {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        render(<StatefulField />);
+        await addFirstCard(user);
+        const label = screen.getByLabelText('Citation label 1');
+        const identifier = screen.getByTestId('item-identifier-0');
+        await user.type(label, 'Manually curated citation');
+        await user.type(identifier, 'https://doi.org/10.5880/first');
+        await user.tab();
+
+        expect(identifier).toHaveValue('10.5880/first');
+        expect(label).toHaveValue('Manually curated citation');
+        expect(global.fetch).not.toHaveBeenCalled();
+
+        fireEvent.change(identifier, { target: { value: '10.5880/replacement' } });
+        expect(label).toHaveValue('');
+    });
+
     it('normalizes a DOI and resolves its citation label on identifier blur', async () => {
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
         global.fetch = vi.fn().mockResolvedValue({

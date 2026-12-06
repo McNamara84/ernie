@@ -519,8 +519,13 @@ verify them after reopening:
       the section. Confirm that a second empty card cannot be added and that an empty
       card is omitted after saving and reloading.
 
+- [ ] With the editor at 988 × 676 CSS pixels, enter two different Handles with
+      two-line Citation Labels. Scroll to the top of the first card. Both cards
+      and their controls should be fully visible. A longer label scrolls in its
+      field and can be enlarged vertically.
+
 - [ ] Enter related work using a DOI and URL, then leave the Identifier field. Confirm
-      type detection, a safe Preview link, and best-effort Citation Label resolution
+      type detection, the link icon beside the identifier, and best-effort Citation Label resolution
       (URL labels require an exact cached URL). Confirm that a manually entered label
       is not overwritten and that no `Did you mean ... instead?` relation prompt is
       shown.
