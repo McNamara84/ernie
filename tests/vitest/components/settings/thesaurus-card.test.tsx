@@ -428,11 +428,37 @@ describe('ThesaurusCard', () => {
             const checkButtons = screen.getAllByRole('button', { name: /check for updates/i });
             await user.click(checkButtons[0]);
 
-            // Wait for the error
-            expect(await screen.findByText(/Connection failed/i)).toBeInTheDocument();
+            expect((await screen.findByRole('alert')).textContent).toBe('Connection failed');
         });
 
-        it('should display thesaurus display name instead of hardcoded NASA/GCMD in update message', async () => {
+        it.each([
+            ['an HTML error page', '<html><title>Proxy failure</title></html>'],
+            ['an empty body', ''],
+            ['a missing error field', '{}'],
+            ['a null payload', 'null'],
+            ['a blank error message', '{"error":"  "}'],
+            ['a non-string error message', '{"error":503}'],
+        ])('shows a status-based fallback for %s', async (_label, body) => {
+            const user = userEvent.setup();
+            vi.mocked(fetch).mockResolvedValueOnce(new Response(body, { status: 502 }));
+            render(<ThesaurusCard thesauri={[mockThesauri[0]]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
+
+            await user.click(screen.getByRole('button', { name: /check for updates/i }));
+
+            expect((await screen.findByRole('alert')).textContent).toBe('Could not check for updates (HTTP 502). Please try again later.');
+        });
+
+        it('shows a retry message when the browser cannot reach ERNIE', async () => {
+            const user = userEvent.setup();
+            vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+            render(<ThesaurusCard thesauri={[mockThesauri[0]]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
+
+            await user.click(screen.getByRole('button', { name: /check for updates/i }));
+
+            expect((await screen.findByRole('alert')).textContent).toBe('Could not check for updates. Please try again later.');
+        });
+
+        it('shows the GEMET outage message once and offers the update after a successful retry', async () => {
             const user = userEvent.setup();
             const gemetThesauri: ThesaurusData[] = [
                 {
@@ -446,26 +472,35 @@ describe('ThesaurusCard', () => {
                 },
             ];
 
-            global.fetch = vi.fn().mockResolvedValue({
-                ok: true,
-                json: () =>
-                    Promise.resolve({
+            const outageMessage = 'GEMET update status is temporarily unavailable (HTTP 503). Please try again later.';
+            vi.mocked(fetch)
+                .mockResolvedValueOnce(Response.json({ error: outageMessage }, { status: 503 }))
+                .mockResolvedValueOnce(
+                    Response.json({
                         localCount: 4,
                         remoteCount: 5669,
                         updateAvailable: true,
                         lastUpdated: '2026-04-16T00:00:00Z',
                     }),
-            });
+                );
 
             render(<ThesaurusCard thesauri={gemetThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             const checkButton = screen.getByRole('button', { name: /check for updates/i });
             await user.click(checkButton);
 
+            expect((await screen.findByRole('alert')).textContent).toBe(outageMessage);
+            expect(screen.queryByRole('button', { name: /update now/i })).not.toBeInTheDocument();
+            expect(screen.getByText('4 concepts')).toBeInTheDocument();
+            expect(checkButton).toBeEnabled();
+
+            await user.click(checkButton);
             const updateMessage = await screen.findByText(/GEMET contains/);
-            expect(updateMessage).toBeInTheDocument();
-            expect(updateMessage.textContent).toContain('GEMET contains');
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /update now/i })).toBeEnabled();
+            expect(updateMessage).toHaveTextContent(`GEMET contains ${(5669).toLocaleString()} concepts`);
             expect(updateMessage.textContent).not.toContain('NASA/GCMD');
+            expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(['/thesauri/gemet/check', '/thesauri/gemet/check']);
         });
 
         it('should display correct display name for each thesaurus type in update message', async () => {

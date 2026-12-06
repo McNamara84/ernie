@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Settings;
 
+use App\Exceptions\GemetUpdateCheckException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateThesaurusVersionRequest;
 use App\Jobs\UpdateThesaurusJob;
@@ -93,7 +94,7 @@ class ThesaurusSettingsController extends Controller
             return response()->json($response);
         } catch (\RuntimeException $e) {
             return response()->json([
-                'error' => 'Failed to check remote status: '.$e->getMessage(),
+                'error' => $e instanceof GemetUpdateCheckException ? $e->getMessage() : 'Failed to check remote status: '.$e->getMessage(),
             ], 503);
         }
     }

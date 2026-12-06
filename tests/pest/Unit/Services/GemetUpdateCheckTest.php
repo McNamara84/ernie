@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\GemetUpdateCheckException;
 use App\Services\GemetApiService;
 use GuzzleHttp\Promise\Promise;
 use GuzzleHttp\Psr7\Response as PsrResponse;
@@ -73,11 +74,28 @@ it('stops after two failed attempts and records the technical cause', function (
     Log::shouldHaveReceived('warning')->once()->with('GEMET update check failed.', Mockery::on(
         fn (array $context): bool => $context['attempts'] === 2
             && $context['exception'] instanceof ConnectionException
+            && $context['http_status'] === null && $context['content_type'] === null
             && $context['uri'] === $phase
             && $context['reason'] === 'unavailable',
     ));
     Http::assertNotSent(fn (Request $request): bool => ($request['concept_uri'] ?? null) === Gemet::GROUP.'100');
 })->with('GEMET check phases');
+
+it('logs the upstream HTTP response and distinguishes service outages from other errors', function (int $status, string $message): void {
+    Log::spy();
+    Http::fake(fn () => Http::response('<html>Maintenance</html>', $status, ['Content-Type' => 'text/html']));
+
+    expect(fn () => $this->gemet->fetchHierarchyNodeCountForUpdateCheck())->toThrow(GemetUpdateCheckException::class, $message);
+    Log::shouldHaveReceived('warning')->once()->with('GEMET update check failed.', Mockery::on(
+        fn (array $context): bool => $context['phase'] === 'supergroups'
+            && $context['http_status'] === $status && $context['content_type'] === 'text/html',
+    ));
+})->with([
+    'provider outage' => [503, 'GEMET update status is temporarily unavailable (HTTP 503). Please try again later.'],
+    'other upstream error' => [502, 'GEMET could not be reached. Please try again later.'],
+    'redirect' => [301, 'GEMET could not be reached. Please try again later.'],
+    'invalid success payload' => [200, 'GEMET returned an invalid response. Please try again later.'],
+]);
 
 it('does not retry permanent HTTP errors', function (int $status): void {
     Http::fake(fn () => Http::response('', $status));
@@ -118,12 +136,28 @@ it('uses the longest retry delay of the failed requests in a pool', function ():
         ->and($this->gemet->waits)->toBe([3.0]);
 });
 
-it('does not retry before Retry-After when the provider delay exceeds the budget', function (): void {
-    Http::fake(fn () => Http::response('', 429, ['Retry-After' => '90']));
+it('does not retry before Retry-After when the provider delay exceeds the budget', function (int $status): void {
+    Http::fake(fn () => Http::response('', $status, ['Retry-After' => '90']));
 
     expect(fn () => $this->gemet->fetchHierarchyNodeCountForUpdateCheck())->toThrow(RuntimeException::class, 'exceeded its time limit')
         ->and($this->gemet->waits)->toBeEmpty();
     Http::assertSentCount(1);
+})->with([429, 503]);
+
+it('logs the response whose Retry-After exhausted the budget in a mixed member batch', function (): void {
+    Log::spy();
+    Http::fake(fn (Request $request) => match ($request['concept_uri'] ?? null) {
+        Gemet::GROUP.'96' => Http::response('', 502),
+        Gemet::GROUP.'97' => Http::response('', 503, ['Retry-After' => '90', 'Content-Type' => 'text/html']),
+        default => Gemet::response($request),
+    });
+
+    expect(fn () => $this->gemet->fetchHierarchyNodeCountForUpdateCheck())
+        ->toThrow(GemetUpdateCheckException::class, 'GEMET update check exceeded its time limit. Please try again later.');
+    Log::shouldHaveReceived('warning')->once()->with('GEMET update check failed.', Mockery::on(
+        fn (array $context): bool => $context['reason'] === 'budget_exhausted'
+            && $context['uri'] === Gemet::GROUP.'97' && $context['http_status'] === 503 && $context['content_type'] === 'text/html',
+    ));
 });
 
 it('rejects malformed payloads without retrying or returning a partial count', function (string $body, string $phase): void {
