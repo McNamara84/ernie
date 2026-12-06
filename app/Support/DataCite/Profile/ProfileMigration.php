@@ -154,6 +154,11 @@ final class ProfileMigration
         }
         self::checkProjection($document, '');
         foreach ($document->relatedItems ?? [] as $i => $item) {
+            $identifier = $item->relatedItemIdentifier ?? null;
+            if ($identifier instanceof stdClass && isset($identifier->schemeURI)) {
+                $identifier->schemeUri = $identifier->schemeURI;
+                unset($identifier->schemeURI);
+            }
             foreach (['creators', 'contributors'] as $group) {
                 foreach ($item->$group ?? [] as $j => $person) {
                     if (isset($person->lang)) {

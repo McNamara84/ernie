@@ -225,6 +225,24 @@ it('executes the published validator without the application or network', functi
             expect($run->run())->toBe(0, $run->getErrorOutput());
             expect(DataCiteProfile::parse($run->getOutput())->doi)->toBe($input === 'v1' ? '10.9999/prior' : '10.82433/b09z-4k37');
         }
+        $profile = DataCiteProfile::parse(file_get_contents($dir.'/examples/minimal.json'));
+        $profile->relatedItems = [(object) [
+            'relatedItemType' => 'Dataset', 'relationType' => 'HasMetadata',
+            'relatedItemIdentifier' => (object) [
+                'relatedItemIdentifier' => 'https://example.org/item', 'relatedItemIdentifierType' => 'URL',
+                'schemeURI' => 'https://example.org/scheme',
+            ],
+        ]];
+        $toRest = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'convert', 'json', 'rest', '-'], $dir);
+        $toRest->setInput(DataCiteProfile::json($profile));
+        expect($toRest->run())->toBe(0, $toRest->getErrorOutput());
+        $identifier = DataCiteProfile::parse($toRest->getOutput())->data->attributes->relatedItems[0]->relatedItemIdentifier;
+        expect($identifier->schemeUri)->toBe('https://example.org/scheme')->and(property_exists($identifier, 'schemeURI'))->toBeFalse();
+        $fromRest = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'convert', 'rest', 'json', '-'], $dir);
+        $fromRest->setInput($toRest->getOutput());
+        expect($fromRest->run())->toBe(0, $fromRest->getErrorOutput())
+            ->and(DataCiteProfile::canonical(DataCiteProfile::parse($fromRest->getOutput())))->toBe(DataCiteProfile::canonical($profile));
+
         unlink($dir.'/xsd/include/xml.xsd');
         $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'validate', 'xml', 'examples/minimal.xml'], $dir);
         expect($run->run())->toBe(2);

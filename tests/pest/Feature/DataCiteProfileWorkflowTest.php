@@ -8,10 +8,12 @@ use App\Models\Resource;
 use App\Models\User;
 use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Support\DataCite\Profile\DataCiteProfile;
+use Database\Seeders\DateTypeSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 covers(DataCiteProfileResourceService::class);
 
@@ -77,6 +79,77 @@ it('updates the retained XML atomically when the editor saves a draft', function
     expect($record->source_xml)->toContain('Edited in the form', '<subjects/>')
         ->and($record->baseline_xml)->toContain('Edited in the form');
     $this->get('/resources/'.$id.'/export-datacite-json?revision=v2')->assertOk()->assertJsonPath('titles.0.title', 'Edited in the form');
+});
+
+it('saves a title edit with seeded lifecycle dates and preserves the imported date history', function (string $dates) {
+    $this->seed(DateTypeSeeder::class);
+    $this->actingAs(User::factory()->curator()->create());
+    $xml = str_replace('</resource>', $dates.'</resource>', file_get_contents(__DIR__.'/../Fixtures/DataCiteProfile/minimal.xml'));
+    $upload = $this->postJson('/dashboard/upload-xml?revision=v2', ['file' => UploadedFile::fake()->createWithContent('minimal.xml', $xml)])->assertOk();
+    $id = $upload->json('resourceId');
+    $projection = session($upload->json('sessionKey'));
+    $baseline = DB::table('resource_datacite_sources')->where('resource_id', $id)->value('baseline_xml');
+    expect($baseline)->toContain('dateType="Accepted"');
+
+    $this->postJson(route('editor.resources.store-draft'), [
+        'resourceId' => $id, 'intent' => 'autosave', 'year' => '2026',
+        'resourceType' => $projection['resourceType'], 'authors' => $projection['authors'],
+        'titles' => [['title' => 'Revised', 'titleType' => 'main-title', 'language' => 'de']],
+    ])->assertSuccessful();
+
+    $record = DB::table('resource_datacite_sources')->where('resource_id', $id)->first();
+    expect($record->baseline_xml)->toContain('dateType="Updated"');
+    $profile = DataCiteProfile::installed();
+    $expected = $profile->convert(str_replace('Pegelstand', 'Revised', $xml), 'xml', 'json');
+    expect($profile->convert($record->source_xml, 'xml', 'json'))->toBe($expected);
+    $this->get("/resources/$id/export-datacite-json?revision=v2")->assertOk()->assertContent($expected);
+})->with([
+    'absent dates' => '',
+    'explicit empty wrapper' => '<dates/>',
+    'historical dates' => '<dates><date dateType="Updated" dateInformation="as reported">winter 1900</date><date dateType="Other">circa 1910</date><date dateType="Updated">1920</date></dates>',
+]);
+
+it('merges an editable date without changing interleaved system dates or suppressing a real conflict', function () {
+    $service = app(DataCiteProfileResourceService::class);
+    $source = '<resource><dates><date dateType="Issued">historical</date><date dateType="Other">old</date><date dateType="Accepted">1900</date></dates></resource>';
+    $before = '<resource><dates><date dateType="Accepted">today</date><date dateType="Other">old</date></dates></resource>';
+    $after = str_replace(['>old<', '</dates>'], ['>new<', '<date dateType="Updated">today</date></dates>'], $before);
+    expect($service->reconcile($source, $before, $after))->toContain(str_replace('>old<', '>new<', $source))
+        ->and(fn () => $service->reconcile(str_replace('>old<', '>different<', $source), $before, $after))->toThrow(ConflictHttpException::class);
+});
+
+it('reads the complete batch in one snapshot and bulk loads its sources and relationships', function () {
+    $this->actingAs(User::factory()->curator()->create());
+    $fixture = file_get_contents(__DIR__.'/../Fixtures/DataCiteProfile/minimal.xml');
+    $ids = [];
+    foreach (['first', 'second', 'third'] as $name) {
+        $xml = str_replace(['pegel', 'Pegelstand'], [$name, $name], $fixture);
+        $ids[] = $this->postJson('/dashboard/upload-xml?revision=v2', ['file' => UploadedFile::fake()->createWithContent('batch.xml', $xml)])->assertOk()->json('resourceId');
+    }
+    DB::table('resource_datacite_sources')->where('resource_id', $ids[1])->delete();
+    $service = app(DataCiteProfileResourceService::class);
+    DB::enableQueryLog();
+    try {
+        $batch = $service->exportBatch(array_reverse($ids), 'json');
+        [$first, $content] = $batch->current();
+        $queries = collect(DB::getQueryLog())->pluck('query');
+    } finally {
+        DB::disableQueryLog();
+    }
+    foreach (['resources', 'resource_datacite_sources', 'titles', 'resource_creators', 'dates', 'related_items'] as $table) {
+        expect($queries->filter(fn (string $sql) => preg_match('/\bfrom ["\x60]'.$table.'["\x60]/i', $sql)))->toHaveCount(1, $table);
+    }
+    if (DB::getDriverName() === 'mysql') {
+        expect($queries->first(fn (string $sql) => str_contains($sql, 'from `resources`')))->toContain('order by `id` asc', 'lock in share mode');
+    }
+    expect($first->id)->toBe($ids[0])->and(DataCiteProfile::parse($content)->titles[0]->title)->toBe('first');
+    Resource::findOrFail($ids[1])->titles()->update(['value' => 'Later edit']);
+    $batch->next();
+    expect(DataCiteProfile::parse($batch->current()[1])->titles[0]->title)->toBe('second');
+    $batch->next();
+    expect(DataCiteProfile::parse($batch->current()[1])->titles[0]->title)->toBe('third');
+    expect($service->export(Resource::findOrFail($ids[1]), 'json'))->toContain('Later edit');
+    expect(fn () => $service->exportBatch([$ids[0], max($ids) + 1], 'json')->current())->toThrow(NotFoundHttpException::class);
 });
 
 it('rejects invalid strict uploads and overlapping edits without saving a partial source', function () {

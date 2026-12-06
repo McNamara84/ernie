@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace App\Services\DataCite;
 
 use App\Exceptions\DataCiteVerificationException;
+use App\Models\Publisher;
 use App\Models\Resource;
+use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteXmlExporter;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Support\DataCite\Profile\DataCiteProfile;
 use App\Support\DataCite\Profile\ProfileMigration;
+use Closure;
 use DOMDocument;
 use DOMElement;
+use Generator;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -22,7 +27,7 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 /** Reconciles a saved editor projection with the separately retained XSD document. */
 final readonly class DataCiteProfileResourceService
 {
-    public function __construct(private DataCiteXmlExporter $exporter) {}
+    public function __construct(private DataCiteXmlExporter $exporter, private DataCiteJsonExporter $json, private IgsnParentExportService $parents) {}
 
     public function remember(Resource $resource, string $validatedXml): void
     {
@@ -34,18 +39,51 @@ final readonly class DataCiteProfileResourceService
 
     public function export(Resource $resource, string $format): string
     {
-        $xml = DB::transaction(function () use ($resource): string {
-            $currentResource = Resource::query()->sharedLock()->findOrFail($resource->id);
-            if ($currentResource->igsnMetadata !== null) {
-                $currentResource->doi = $currentResource->assignedIgsnDoi();
+        return $this->exportBatch([$resource->id], $format)->current()[1];
+    }
+
+    /**
+     * Read all selected resources and retained sources under the editor's locking
+     * boundary. Only the XML strings and filename metadata survive the transaction.
+     *
+     * @param  list<int>  $ids
+     * @return Generator<int, array{Resource, string}>
+     */
+    public function exportBatch(array $ids, string $format): Generator
+    {
+        $snapshots = DB::transaction(function () use ($ids): array {
+            $resources = Resource::query()->whereKey($ids)->orderBy('id')->sharedLock()->get();
+            abort_if($resources->count() !== count(array_unique($ids)), 404, 'A selected resource is no longer available.');
+            $resources->load([
+                ...Resource::DATACITE_EXPORT_RELATIONS, 'resourceRights.right', 'instruments',
+                'landingPage.files', 'landingPage.links',
+            ]);
+            $samples = $resources->filter(fn (Resource $resource): bool => $resource->igsnMetadata !== null);
+            $samples->loadMissing(['successfulDoiPublications:id,resource_id,doi', 'igsnMetadata.parentResource.igsnMetadata',
+                'igsnMetadata.parentResource.landingPage', 'igsnMetadata.parentResource.successfulDoiPublications:id,resource_id,doi']);
+            $relationships = $this->parents->batchRelationships($samples);
+            $sources = DB::table('resource_datacite_sources')->whereIn('resource_id', $ids)->get()->keyBy('resource_id');
+            $snapshots = [];
+            $defaultPublisher = null;
+            foreach ($resources as $resource) {
+                $resource->landingPage?->setRelation('resource', $resource);
+                if ($resource->publisher === null) {
+                    $resource->setRelation('publisher', $defaultPublisher ??= Publisher::defaultForDataCite());
+                }
+                $entry = $resource->withoutRelations();
+                if ($resource->igsnMetadata !== null) {
+                    $resource->doi = $resource->assignedIgsnDoi();
+                }
+                $current = $this->exporter->export($resource, $relationships[$resource->id] ?? null);
+                $source = $sources->get($resource->id);
+                $snapshots[] = [$entry, $source === null ? $current : $this->reconcile($source->source_xml, $source->baseline_xml, $current)];
             }
-            $source = DB::table('resource_datacite_sources')->where('resource_id', $resource->getKey())->first();
-            $current = $this->exporter->export($currentResource);
 
-            return $source === null ? $current : $this->reconcile($source->source_xml, $source->baseline_xml, $current);
+            return $snapshots;
         });
-
-        return $this->convert($xml, $format);
+        foreach ($snapshots as [$entry, $xml]) {
+            yield [$entry, $this->convert($xml, $format)];
+        }
     }
 
     /** Called under the resource write lock after all editor changes have been applied. */
@@ -89,16 +127,34 @@ final readonly class DataCiteProfileResourceService
      * Carry the retained metadata into DOI registration and its approval fingerprint.
      * Refuse a lossy REST projection before any remote write.
      *
-     * @param  array<string, mixed>  $ordinary
+     * @param  array<string, mixed>|null  $ordinary
      * @return array<string, mixed>
      */
-    public function registrationAttributes(Resource $resource, array $ordinary): array
-    {
-        if (! $resource->exists || ! DB::table('resource_datacite_sources')->where('resource_id', $resource->getKey())->exists()) {
-            return $ordinary;
-        }
+    public function registrationAttributes(
+        Resource $resource,
+        ?array $ordinary = null,
+        bool $resolveIgsnParent = true,
+        ?string $registrationParent = null,
+        bool $registrationPreview = false,
+    ): array {
         try {
-            $envelope = ProfileMigration::export($this->export($resource, 'json'));
+            $xml = ! $resource->exists ? null : DB::transaction(function () use ($resource, $resolveIgsnParent, $registrationParent, $registrationPreview): ?string {
+                $current = Resource::query()->join('resource_datacite_sources as source', 'source.resource_id', '=', 'resources.id')
+                    ->whereKey($resource->id)->sharedLock()->first(['resources.*', 'source.source_xml', 'source.baseline_xml']);
+                if ($current === null) {
+                    return null;
+                }
+                $relationships = $this->parents->relationships($current, $registrationParent, $registrationPreview, $resolveIgsnParent);
+                $projection = $this->exporter->export($current, $relationships);
+                $parentLinks = $current->igsnMetadata === null ? null : $this->parents->parentLinkMatcher($current, $registrationParent);
+
+                return $this->reconcile($current->getRawOriginal('source_xml'), $current->getRawOriginal('baseline_xml'), $projection, $parentLinks);
+            });
+            if ($xml === null) {
+                return $ordinary ?? $this->json->export($resource, resolveIgsnParent: $resolveIgsnParent,
+                    registrationParent: $registrationParent, registrationPreview: $registrationPreview)['data']['attributes'];
+            }
+            $envelope = ProfileMigration::export($this->convert($xml, 'json'));
         } catch (InvalidArgumentException|ConflictHttpException|UnprocessableEntityHttpException $error) {
             throw new DataCiteVerificationException('metadata_incomplete', $error->getMessage());
         }
@@ -106,9 +162,10 @@ final readonly class DataCiteProfileResourceService
         return json_decode($envelope, true, flags: JSON_THROW_ON_ERROR)['data']['attributes'];
     }
 
-    public function reconcile(string $source, string $baseline, string $current): string
+    /** @param (Closure(string, string, string): bool)|null $parentLinks */
+    public function reconcile(string $source, string $baseline, string $current, ?Closure $parentLinks = null): string
     {
-        if ($baseline === $current) {
+        if ($baseline === $current && $parentLinks === null) {
             return $source;
         }
         $roots = [];
@@ -120,9 +177,90 @@ final readonly class DataCiteProfileResourceService
             $roots[] = $doc->documentElement;
         }
         [$original, $before, $after] = $roots;
-        $this->merge($original, $before, $after, '/resource');
+        if ($parentLinks === null) {
+            $this->merge($original, $before, $after, '/resource');
+        } else {
+            $this->mergeRegistration($original, $before, $after, $parentLinks);
+        }
 
         return (string) $original->ownerDocument?->saveXML();
+    }
+
+    /** @param Closure(string, string, string): bool $parentLinks */
+    private function mergeRegistration(DOMElement $source, DOMElement $before, DOMElement $after, Closure $parentLinks): void
+    {
+        // The resolver can insert, normalize or hide a parent. Merge the remaining
+        // editor fields independently so attributes cannot migrate between links.
+        $originalWrapper = $this->groups($source)['relatedIdentifiers'][0] ?? null;
+        $projectedWrapper = $this->groups($after)['relatedIdentifiers'][0] ?? null;
+        $order = $projectedWrapper === null ? [] : ($this->groups($projectedWrapper)['relatedIdentifier'] ?? []);
+        $kept = [];
+        foreach ($this->detachParentLinks($source, $parentLinks) as $link) {
+            $kept[$this->linkKey($link)][] = $link;
+        }
+        $this->detachParentLinks($before, $parentLinks);
+        $selected = $this->detachParentLinks($after, $parentLinks);
+        $this->merge($source, $before, $after, '/resource');
+        if ($selected === []) {
+            return;
+        }
+        $doc = $source->ownerDocument ?? throw new RuntimeException('Detached resource element');
+        $root = $doc->documentElement ?? throw new RuntimeException('Missing resource element');
+        $wrapper = $this->groups($root)['relatedIdentifiers'][0]
+            ?? $root->appendChild($originalWrapper?->childElementCount === 0 ? $originalWrapper : $doc->createElementNS($root->namespaceURI, 'relatedIdentifiers'));
+        $anchors = [];
+        foreach ($this->groups($wrapper)['relatedIdentifier'] ?? [] as $link) {
+            $anchors[$this->linkKey($link)][] = $link;
+        }
+        $anchor = $wrapper->firstElementChild;
+        foreach ($order as $link) {
+            $key = $this->linkKey($link);
+            if (! in_array($link, $selected, true)) {
+                if (! empty($anchors[$key])) {
+                    $anchor = array_shift($anchors[$key])->nextElementSibling;
+                }
+
+                continue;
+            }
+            $node = empty($kept[$key]) ? null : array_shift($kept[$key]);
+            if ($node === null) {
+                $node = $doc->createElementNS($root->namespaceURI, 'relatedIdentifier');
+                $node->appendChild($doc->createTextNode($link->textContent));
+            }
+            foreach ($link->attributes as $attr) {
+                $node->setAttributeNS($attr->namespaceURI, $attr->nodeName, $attr->value);
+            }
+            $wrapper->insertBefore($node, $anchor);
+        }
+    }
+
+    /**
+     * @param  Closure(string, string, string): bool  $matches
+     * @return list<DOMElement>
+     */
+    private function detachParentLinks(DOMElement $root, Closure $matches): array
+    {
+        $wrapper = $this->groups($root)['relatedIdentifiers'][0] ?? null;
+        if ($wrapper === null) {
+            return [];
+        }
+        $links = [];
+        foreach ($this->groups($wrapper)['relatedIdentifier'] ?? [] as $link) {
+            if ($matches($link->textContent, $link->getAttribute('relatedIdentifierType'), $link->getAttribute('relationType'))) {
+                $wrapper->removeChild($link);
+                $links[] = $link;
+            }
+        }
+        if ($links !== [] && $wrapper->childElementCount === 0) {
+            $root->removeChild($wrapper);
+        }
+
+        return $links;
+    }
+
+    private function linkKey(DOMElement $link): string
+    {
+        return json_encode([$link->textContent, $link->getAttribute('relatedIdentifierType'), $link->getAttribute('relationType')], JSON_THROW_ON_ERROR);
     }
 
     private function merge(DOMElement $source, DOMElement $before, DOMElement $after, string $path): void
@@ -188,31 +326,73 @@ final readonly class DataCiteProfileResourceService
             $old = $oldGroups[$name] ?? [];
             $new = $newGroups[$name] ?? [];
             $kept = $original[$name] ?? [];
-            $signature = static fn (DOMElement $node): string => (string) $node->C14N(true);
-            if (array_map($signature, $old) === array_map($signature, $new)) {
+            if ($path === '/resource' && $name === 'dates') {
+                $this->mergeDates($source, $kept[0] ?? null, $old[0] ?? null, $new[0] ?? null);
+
                 continue;
             }
-            if (count($old) !== count($kept)) {
-                throw new ConflictHttpException('Conflicting DataCite collection at '.$path.'/'.$name);
+            $this->mergeCollection($source, $kept, $old, $new, $path, $name);
+        }
+    }
+
+    private function mergeDates(DOMElement $root, ?DOMElement $source, ?DOMElement $before, ?DOMElement $after): void
+    {
+        // Accepted, Issued and Updated are maintained by ERNIE. Their local lifecycle
+        // must not replace imported date history or materialize an absent XML wrapper.
+        $editable = function (?DOMElement $dates): array {
+            $entries = $dates === null ? [] : ($this->groups($dates)['date'] ?? []);
+
+            return array_values(array_filter($entries, static fn (DOMElement $date): bool => ! in_array($date->getAttribute('dateType'), ['Accepted', 'Issued', 'Updated'], true)));
+        };
+        $old = $editable($before);
+        $new = $editable($after);
+        if ($source === null && $old === [] && $new === []) {
+            return;
+        }
+        $doc = $root->ownerDocument ?? throw new RuntimeException('Detached resource element');
+        $dates = $source ?? $root->appendChild($doc->createElementNS($root->namespaceURI, 'dates'));
+        $this->mergeCollection($dates, $editable($source), $old, $new, '/resource/dates', 'date');
+        if ($dates->childElementCount === 0 && ($source === null || ($old !== [] && $new === []))) {
+            $root->removeChild($dates);
+        }
+    }
+
+    /**
+     * @param  list<DOMElement>  $kept
+     * @param  list<DOMElement>  $old
+     * @param  list<DOMElement>  $new
+     */
+    private function mergeCollection(DOMElement $source, array $kept, array $old, array $new, string $path, string $name): void
+    {
+        $signature = static fn (DOMElement $node): string => (string) $node->C14N(true);
+        if (array_map($signature, $old) === array_map($signature, $new)) {
+            return;
+        }
+        if (count($old) !== count($kept)) {
+            throw new ConflictHttpException('Conflicting DataCite collection at '.$path.'/'.$name);
+        }
+        foreach ($old as $i => $item) {
+            if (isset($new[$i])) {
+                $this->merge($kept[$i], $item, $new[$i], $path.'/'.$name.'['.($i + 1).']');
+            } elseif ($item->C14N() === $kept[$i]->C14N()) {
+                $source->removeChild($kept[$i]);
+            } else {
+                throw new ConflictHttpException('Removing this entry would discard imported metadata at '.$path.'/'.$name);
             }
-            foreach ($old as $i => $item) {
-                if (isset($new[$i])) {
-                    $this->merge($kept[$i], $item, $new[$i], $path.'/'.$name.'['.($i + 1).']');
-                } elseif ($item->C14N() === $kept[$i]->C14N()) {
-                    $source->removeChild($kept[$i]);
-                } else {
-                    throw new ConflictHttpException('Removing this entry would discard imported metadata at '.$path.'/'.$name);
-                }
+        }
+        $extraItems = array_slice($new, count($old));
+        if ($extraItems === []) {
+            return;
+        }
+        // Insert before the next surviving element in the editor's XSD sequence.
+        $original = $this->groups($source);
+        foreach ($extraItems as $extra) {
+            $following = $extra->nextElementSibling;
+            while ($following && ($following->localName === $name || ! isset($original[(string) $following->localName][0]->parentNode))) {
+                $following = $following->nextElementSibling;
             }
-            foreach (array_slice($new, count($old)) as $extra) {
-                // Insert before the next surviving element in the editor's XSD sequence.
-                $following = $extra->nextElementSibling;
-                while ($following && ($following->localName === $name || ! isset($original[(string) $following->localName][0]->parentNode))) {
-                    $following = $following->nextElementSibling;
-                }
-                $owner = $source->ownerDocument ?? throw new RuntimeException('Detached source element at '.$path);
-                $source->insertBefore($owner->importNode($extra, true), $following ? $original[(string) $following->localName][0] : null);
-            }
+            $owner = $source->ownerDocument ?? throw new RuntimeException('Detached source element at '.$path);
+            $source->insertBefore($owner->importNode($extra, true), $following ? $original[(string) $following->localName][0] : null);
         }
     }
 

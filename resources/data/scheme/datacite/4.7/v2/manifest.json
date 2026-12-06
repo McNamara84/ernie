@@ -40,8 +40,8 @@
   "contextSource": "https://github.com/TIBHannover/datacite/tree/6dccaf6acf220a6249644b12f8aef4210a999e8d",
   "files": {
     "README.md": {
-      "sha256": "9ed4f6c80da0dededef1abae009bce8d3baea6c57ba3a2bf1c5256368abf9431",
-      "bytes": 8514,
+      "sha256": "0ec49f608ec1b97ac67aa9f9bd03f1af147251db0e90d1b50d432f830f6dfa19",
+      "bytes": 9023,
       "mediaType": "text/plain"
     },
     "context.jsonld": {
@@ -50,8 +50,8 @@
       "mediaType": "application/ld+json"
     },
     "datacite-4.7-v2.zip": {
-      "sha256": "e98af2b8aa6e8263685bc8c96c777a5f9edf24efabdbe2d352f04b445903bd90",
-      "bytes": 1481571,
+      "sha256": "c89a0edd3e145ec3cc22036b7f0335b037504c7f8289ddba44224e2b6ef1e152",
+      "bytes": 1482354,
       "mediaType": "application/zip"
     },
     "examples/extended.expanded.jsonld": {

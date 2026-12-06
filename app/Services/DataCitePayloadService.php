@@ -15,7 +15,7 @@ final class DataCitePayloadService
 {
     public function __construct(
         private readonly ResourceDoiPublicationTargetService $targets,
-        private readonly DataCiteJsonExporter $exporter,
+        private readonly DataCiteProfileResourceService $profiles,
     ) {}
 
     /**
@@ -55,8 +55,7 @@ final class DataCitePayloadService
         }
 
         $target = $this->targets->target($resource);
-        $attributes = $this->exporter->export($resource, registrationParent: $registrationParent, registrationPreview: $registrationPreview)['data']['attributes'];
-        $attributes = app(DataCiteProfileResourceService::class)->registrationAttributes($resource, $attributes);
+        $attributes = $this->profiles->registrationAttributes($resource, registrationParent: $registrationParent, registrationPreview: $registrationPreview);
         if ($igsn) {
             $attributes['doi'] = $doi;
             $attributes['publicationYear'] = (string) now(config('app.timezone'))->year;
@@ -108,8 +107,7 @@ final class DataCitePayloadService
             $page = clone $page;
             $page->useRegistrationDoi($identifier, $doi);
         }
-        $attributes = $this->exporter->export($resource)['data']['attributes'];
-        $attributes = app(DataCiteProfileResourceService::class)->registrationAttributes($resource, $attributes);
+        $attributes = $this->profiles->registrationAttributes($resource);
         if ($resource->igsnMetadata !== null) {
             $attributes['doi'] = $doi;
             $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';

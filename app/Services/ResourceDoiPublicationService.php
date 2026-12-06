@@ -256,9 +256,7 @@ class ResourceDoiPublicationService
     /** @return array<string, mixed> */
     private function attributes(Resource $resource, ?string $registrationParent = null): array
     {
-        $attributes = (new DataCiteJsonExporter)->export($resource, registrationParent: $registrationParent)['data']['attributes'];
-
-        return app(DataCiteProfileResourceService::class)->registrationAttributes($resource, $attributes);
+        return app(DataCiteProfileResourceService::class)->registrationAttributes($resource, registrationParent: $registrationParent);
     }
 
     private function metadataHash(Resource $resource): string
@@ -271,10 +269,9 @@ class ResourceDoiPublicationService
         $resource->loadMissing(Resource::DATACITE_EXPORT_RELATIONS);
         $page = $resource->landingPage;
 
-        $record = (new DataCiteJsonExporter)->export($resource, resolveIgsnParent: ! $plannedIgsn);
-        $record['data']['attributes'] = app(DataCiteProfileResourceService::class)->registrationAttributes($resource, $record['data']['attributes']);
+        $attributes = app(DataCiteProfileResourceService::class)->registrationAttributes($resource, resolveIgsnParent: ! $plannedIgsn);
         $approval = [
-            $record,
+            ['data' => ['type' => 'dois', 'attributes' => $attributes]],
             $page?->template, $page?->external_url,
             $page?->is_tombstone, url('/datasets/'.$resource->id),
         ];

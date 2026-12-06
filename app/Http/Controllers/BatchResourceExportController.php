@@ -34,19 +34,17 @@ class BatchResourceExportController extends Controller
         /** @var array{ids: array<int, int>, format: string} $validated */
         $validated = $request->validated();
 
-        /** @var array<int> $ids */
         $ids = array_values(array_unique($validated['ids']));
 
         /** @var string $format */
         $format = $validated['format'];
 
-        $profile = $request->input('revision') === 'v2' ? app(DataCiteProfileResourceService::class) : null;
-        $resources = Resource::with($profile === null ? Resource::DATACITE_EXPORT_RELATIONS : [])
-            ->whereIn('id', $ids)
-            ->get();
-
-        abort_if($resources->isEmpty(), 404, 'No resources found for the given ids.');
-        abort_if($profile !== null && $resources->count() !== count($ids), 404, 'A selected resource is no longer available.');
+        $strict = $request->input('revision') === 'v2';
+        $extension = match ($format) {
+            self::FORMAT_XML => 'xml',
+            self::FORMAT_JSONLD => 'jsonld',
+            default => 'json',
+        };
 
         $tmpPath = tempnam(sys_get_temp_dir(), 'ernie-export-');
 
@@ -61,19 +59,52 @@ class BatchResourceExportController extends Controller
             abort(500, 'Unable to open temporary ZIP archive for writing.');
         }
 
+        try {
+            if ($strict) {
+                foreach (app(DataCiteProfileResourceService::class)->exportBatch($ids, $extension) as [$resource, $content]) {
+                    if (! $zip->addFromString(self::buildEntryName($resource, $extension), $content)) {
+                        throw new \RuntimeException('Unable to write the DataCite batch entry.');
+                    }
+                }
+            } else {
+                $this->addLegacyEntries($zip, $ids, $format, $extension);
+            }
+        } catch (\Throwable $error) {
+            $zip->close();
+            if (is_file($tmpPath)) {
+                unlink($tmpPath);
+            }
+            throw $error;
+        }
+        if (! $zip->close() && $strict) {
+            if (is_file($tmpPath)) {
+                unlink($tmpPath);
+            }
+            abort(500, 'Unable to finalize the DataCite batch archive.');
+        }
+
+        $timestamp = now()->format('Ymd-His');
+        $downloadName = "resources-export-{$format}-{$timestamp}.zip";
+
+        return response()
+            ->download($tmpPath, $downloadName, [
+                'Content-Type' => 'application/zip',
+            ])
+            ->deleteFileAfterSend(true);
+    }
+
+    /** @param list<int> $ids */
+    private function addLegacyEntries(ZipArchive $zip, array $ids, string $format, string $extension): void
+    {
+        $resources = Resource::with(Resource::DATACITE_EXPORT_RELATIONS)->whereKey($ids)->get();
+        abort_if($resources->isEmpty(), 404, 'No resources found for the given ids.');
         $jsonExporter = app(DataCiteJsonExporter::class);
         $xmlExporter = app(DataCiteXmlExporter::class);
         $jsonLdExporter = app(DataCiteLinkedDataExporter::class);
 
-        $extension = match ($format) {
-            self::FORMAT_XML => 'xml',
-            self::FORMAT_JSONLD => 'jsonld',
-            default => 'json',
-        };
-
         foreach ($resources as $resource) {
             try {
-                $content = $profile?->export($resource, $extension) ?? match ($format) {
+                $content = match ($format) {
                     self::FORMAT_XML => $xmlExporter->export($resource),
                     self::FORMAT_JSONLD => json_encode(
                         $jsonLdExporter->export($resource),
@@ -95,21 +126,11 @@ class BatchResourceExportController extends Controller
                     continue;
                 }
 
-                $added = $zip->addFromString(
+                $zip->addFromString(
                     self::buildEntryName($resource, $extension),
                     $content,
                 );
-                if ($profile !== null && ! $added) {
-                    throw new \RuntimeException('Unable to write the DataCite batch entry.');
-                }
             } catch (\Throwable $e) {
-                if ($profile !== null) {
-                    $zip->close();
-                    if (is_file($tmpPath)) {
-                        unlink($tmpPath);
-                    }
-                    throw $e;
-                }
                 Log::error('Batch resource export: entry failed', [
                     'resource_id' => $resource->id,
                     'format' => $format,
@@ -121,21 +142,6 @@ class BatchResourceExportController extends Controller
             }
         }
 
-        if (! $zip->close() && $profile !== null) {
-            if (is_file($tmpPath)) {
-                unlink($tmpPath);
-            }
-            abort(500, 'Unable to finalize the DataCite batch archive.');
-        }
-
-        $timestamp = now()->format('Ymd-His');
-        $downloadName = "resources-export-{$format}-{$timestamp}.zip";
-
-        return response()
-            ->download($tmpPath, $downloadName, [
-                'Content-Type' => 'application/zip',
-            ])
-            ->deleteFileAfterSend(true);
     }
 
     /**

@@ -48,6 +48,10 @@
         ],
         "fixes": [
             {
+                "title": "Save and Register Retained DataCite v2 Imports",
+                "description": "Editing a title preserves imported dates even when ERNIE updates its own workflow dates. IGSN previews and queued registrations retain the approved parent, and related-item scheme URIs use the spelling required by the registration API. A v2 batch download reads all selected records in one database snapshot."
+            },
+            {
                 "title": "Preserve DataCite XML Values in v2 Metadata Downloads",
                 "description": "Repeated titles, free-text dates, language attributes, mixed XML content and repeated geometry survive conversion. The validator rejects empty publishers and orphaned funding attributes and reports conflicts when an editor change overlaps preserved metadata."
             },
