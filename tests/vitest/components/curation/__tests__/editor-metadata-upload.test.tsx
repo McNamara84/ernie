@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,19 +22,42 @@ describe('EditorMetadataUpload', () => {
     });
 
     it('saves a complete v2 file separately only after the user selects that action', async () => {
+        const user = userEvent.setup();
         const fetchMock = vi.fn()
             .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ profileDraft: true, message: 'Preserve the complete XML.' }) })
             .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, resourceId: 37 }) });
         vi.stubGlobal('fetch', fetchMock);
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
-        fireEvent.change(screen.getByLabelText('DataCite profile'), { target: { value: 'v2' } });
+        const profile = screen.getByRole('combobox', { name: 'DataCite profile' });
+        expect(profile).toHaveTextContent('Default');
+        await user.click(profile);
+        const options = await screen.findByRole('listbox', { name: 'DataCite profile' });
+        await user.click(within(options).getByRole('option', { name: '4.7 XSD (GFZ v2)' }));
+        expect(profile).toHaveTextContent('4.7 XSD (GFZ v2)');
         fireEvent.change(screen.getByTestId('editor-metadata-file-input'), { target: { files: [new File(['test'], 'record.xml')] } });
         const save = await screen.findByRole('button', { name: 'Import as a separate draft' });
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(fetchMock.mock.calls[0][1].body.get('revision')).toBe('v2');
-        await userEvent.click(save);
+        await user.click(save);
         expect(await screen.findByRole('link', { name: 'Open imported draft' })).toHaveAttribute('href', '/editor?resourceId=37');
         expect(onImported).not.toHaveBeenCalled();
+    });
+
+    it('can return to the default profile with the keyboard', async () => {
+        const user = userEvent.setup();
+        render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
+        const profile = screen.getByRole('combobox', { name: 'DataCite profile' });
+        await user.click(profile);
+        await user.click(await screen.findByRole('option', { name: '4.7 XSD (GFZ v2)' }));
+
+        await waitFor(() => expect(profile).toHaveFocus());
+        await user.keyboard('{Enter}');
+        const defaultOption = await screen.findByRole('option', { name: 'Default' });
+        await user.keyboard('{Home}');
+        await waitFor(() => expect(defaultOption).toHaveFocus());
+        await user.keyboard('{Enter}');
+        expect(profile).toHaveTextContent('Default');
+        await waitFor(() => expect(profile).toHaveFocus());
     });
 
     it.each([
@@ -60,6 +83,7 @@ describe('EditorMetadataUpload', () => {
             credentials: 'same-origin',
             headers: expect.objectContaining({ Accept: 'application/json' }),
         }));
+        expect(fetchMock.mock.calls[0][1].body.has('revision')).toBe(false);
         expect(onImportingChange).toHaveBeenCalledWith(true);
         expect(onImportingChange).toHaveBeenCalledWith(false);
         expect(screen.getByRole('status')).toHaveTextContent('Existing entries were kept');

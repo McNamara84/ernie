@@ -153,27 +153,6 @@ vi.mock('@/components/landing-pages/modals/SetupIgsnLandingPageModal', () => ({
 vi.mock('@/components/ui/validation-error-modal', () => ({
     ValidationErrorModal: () => null,
 }));
-vi.mock('@/components/ui/select', () => ({
-    Select: ({
-        children,
-        value,
-        onValueChange,
-        disabled,
-    }: {
-        children: React.ReactNode;
-        value: string;
-        onValueChange: (value: string) => void;
-        disabled?: boolean;
-    }) => (
-        <select aria-label="Rows per page" value={value} onChange={(event) => onValueChange(event.target.value)} disabled={disabled}>
-            {children}
-        </select>
-    ),
-    SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    SelectItem: ({ children, value }: { children: React.ReactNode; value: string }) => <option value={value}>{children}</option>,
-    SelectTrigger: () => null,
-    SelectValue: () => null,
-}));
 
 import IgsnsPage from '@/pages/igsns/index';
 
@@ -743,17 +722,21 @@ describe('IgsnsPage', () => {
             expect(screen.getByTestId('count-status')).toHaveTextContent('failed');
         });
 
-        it('renders the page size selector and complete page controls', () => {
+        it('renders the page size selector and complete page controls', async () => {
+            const user = userEvent.setup();
             render(<IgsnsPage {...defaultProps} pagination={createPagination({ has_more: true, last_page: 3 })} />);
 
             const pageSizeSelector = screen.getByRole('combobox', { name: 'Rows per page' });
-            expect(pageSizeSelector).toHaveValue('100');
-            expect(within(pageSizeSelector).getByRole('option', { name: '1000' })).toBeInTheDocument();
+            expect(pageSizeSelector).toHaveTextContent(/^100$/);
+            expect(screen.getByRole('combobox', { name: 'DataCite profile' })).toHaveTextContent('Default');
             expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Go to first page' })).toBeDisabled();
             expect(screen.getByRole('button', { name: 'Go to previous page' })).toBeDisabled();
             expect(screen.getByRole('button', { name: 'Go to next page' })).toBeEnabled();
             expect(screen.getByRole('button', { name: 'Go to last page' })).toBeEnabled();
+
+            await user.click(pageSizeSelector);
+            expect(await screen.findByRole('option', { name: '1000' })).toBeVisible();
         });
 
         it('navigates to the next page while retaining the page size', async () => {
@@ -768,6 +751,7 @@ describe('IgsnsPage', () => {
         });
 
         it('persists a changed page size and restarts at the first page', async () => {
+            const user = userEvent.setup();
             render(
                 <IgsnsPage
                     {...defaultProps}
@@ -775,7 +759,8 @@ describe('IgsnsPage', () => {
                 />,
             );
 
-            await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Rows per page' }), '10');
+            await user.click(screen.getByRole('combobox', { name: 'Rows per page' }));
+            await user.click(await screen.findByRole('option', { name: '10' }));
 
             expect(localStorage.getItem('ernie.igsns.page-size.v1')).toBe('10');
             expect(mockRouterVisit).toHaveBeenCalledWith(

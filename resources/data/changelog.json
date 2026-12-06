@@ -41,6 +41,11 @@
         ],
         "improvements": [
             {
+                "title": "Use a Consistent DataCite Profile Selector",
+                "description": "The editor upload form and the Resources and IGSNs pages use the same labelled dropdown to switch between Default and the validated DataCite 4.7 profile.",
+                "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
+            },
+            {
                 "title": "Scan Related Work Citations on Smaller Screens",
                 "description": "Related Work cards show the citation label first and use less space between fields. Long citations scroll in a resizable field. A link icon beside the identifier opens a DOI, URL, Handle or valid SWHID in a new tab.",
                 "references": [{ "type": "issue", "number": 1546, "url": "https://github.com/McNamara84/ernie/issues/1546" }]

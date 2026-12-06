@@ -316,6 +316,14 @@ entity "resources" as resources {
     updated_at : TIMESTAMP
 }
 
+entity "resource_datacite_sources" as resource_datacite_sources {
+    * **resource_id** : BIGINT UNSIGNED <<PK, FK>> //resources.id, ON DELETE CASCADE//
+    --
+    * revision : VARCHAR(16)
+    * source_xml : LONGTEXT //retained DataCite XML//
+    * baseline_xml : LONGTEXT //last editor projection//
+}
+
 entity "data_embargo_notifications" as data_embargo_notifications {
     * **id** : BIGINT <<PK>>
     * resource_id : BIGINT <<FK>>
@@ -1988,6 +1996,7 @@ resource_curation_events ||--o{ resource_curation_notifications : "event_id"
 users ||--o{ resource_curation_notifications : "user_id"
 
 ' Resource core relationships
+resources ||--o| resource_datacite_sources : "retains DataCite source"
 resources ||--o| resource_listing_projections
 resources ||--o{ resource_party_name_terms
 resources ||--o{ resource_contact_points
