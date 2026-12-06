@@ -10,6 +10,15 @@ function trigger(page: Page, value: string): Locator {
     return card(page, value).locator('[data-slot="accordion-trigger"]');
 }
 
+async function applyProductionReferrerPolicy(page: Page) {
+    await page.evaluate(() => {
+        const policy = document.createElement('meta');
+        policy.name = 'referrer';
+        policy.content = 'no-referrer';
+        document.head.append(policy);
+    });
+}
+
 async function expectAllCards(page: Page, expanded: boolean) {
     const accordion = page.getByTestId('settings-accordion');
     await expect(accordion.locator('[data-slot="accordion-trigger"]')).toHaveCount(16);
@@ -32,7 +41,8 @@ async function saveSettings(page: Page) {
         return result.request().method() === 'GET' && new URL(result.url()).pathname === '/settings';
     });
     await page.getByRole('button', { name: 'Save changes' }).click();
-    expect((await response).status()).toBeLessThan(400);
+    const savedResponse = await response;
+    expect(savedResponse.status()).toBeLessThan(400);
     const refreshedResponse = await refreshed;
     expect(refreshedResponse.status()).toBe(200);
     // Response headers can arrive well before the complete settings payload.
@@ -41,6 +51,7 @@ async function saveSettings(page: Page) {
     expect(refreshedResponse.headers()['x-inertia']).toBe('true');
     await finishedVisit;
     await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    return savedResponse;
 }
 
 test.describe('Editor Settings accordion', () => {
@@ -189,10 +200,94 @@ test.describe('Editor Settings accordion', () => {
         });
     }
 
+    test('returns a validation error to the settings form with a vocabulary URL in the session', async ({ page }) => {
+        await applyProductionReferrerPolicy(page);
+        // An older editor tab can leave a vocabulary URL in the shared session.
+        await page.evaluate(async () => {
+            await fetch('/vocabularies/gcmd-platforms');
+        });
+        await trigger(page, 'resource-types').click();
+        const name = card(page, 'resource-types').getByRole('textbox', { name: 'Name', exact: true }).first();
+        await name.fill('');
+
+        const result = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/settings');
+        const save = page.getByRole('button', { name: 'Save changes' });
+        await save.click();
+        const returned = await result;
+        expect(returned.headers()['x-inertia']).toBe('true');
+        expect(await returned.json()).toMatchObject({
+            component: 'settings/index',
+            props: { errors: { 'resourceTypes.0.name': expect.any(String) } },
+        });
+        await expect(page).toHaveURL('/settings');
+        await expect(name).toHaveValue('');
+        await expect(save).toBeEnabled();
+    });
+
     test.describe('saving settings', () => {
         // Settings are shared across browser projects. Save and restore them once
         // while the other projects exercise the controls without changing data.
+        test.describe.configure({ mode: 'default' });
         test.skip(({ browserName }) => browserName !== 'chromium', 'The shared settings save is covered in Chromium.');
+
+        test('enables Text after an Inertia visit from the Data Editor without a referrer', async ({ page }) => {
+            test.setTimeout(180_000);
+            const resourceTypes = trigger(page, 'resource-types');
+            const textRow = card(page, 'resource-types')
+                .getByRole('row')
+                .filter({ has: page.locator('input[value="Text"]') });
+            const active = textRow.getByRole('checkbox', { name: 'ERNIE active', exact: true });
+            await resourceTypes.click();
+            const originallyActive = await active.isChecked();
+
+            try {
+                if (originallyActive) {
+                    await active.uncheck();
+                    await saveSettings(page);
+                }
+
+                // Exercise the real vocabulary web route even on stacks with no local GCMD snapshot.
+                await page.route(
+                    '**/api/v1/vocabularies/thesauri-availability',
+                    async (route) => {
+                        const response = await route.fetch();
+                        await route.fulfill({ response, json: { ...(await response.json()), platforms: { available: true } } });
+                    },
+                    { times: 1 },
+                );
+                const platforms = page.waitForResponse((response) => new URL(response.url()).pathname === '/vocabularies/gcmd-platforms');
+                await page.goto('/editor');
+                const vocabulary = await platforms;
+                expect(await vocabulary.request().headerValue('x-requested-with')).toBe('XMLHttpRequest');
+                expect(await vocabulary.finished()).toBeNull();
+                await applyProductionReferrerPolicy(page);
+                await page.getByRole('tab', { name: 'Administration workspace' }).click();
+                await page.getByRole('link', { name: 'Editor Settings', exact: true }).click();
+                await resourceTypes.click();
+                await expect(active).not.toBeChecked();
+                await active.check();
+                const saved = await saveSettings(page);
+                expect(await saved.request().headerValue('referer')).toBeNull();
+                await expect(page).toHaveURL('/settings');
+                await expect(page.getByTestId('settings-save-status')).toHaveText('Changes saved');
+
+                await page.reload();
+                await resourceTypes.click();
+                await expect(active).toBeChecked();
+                const editor = await page.context().newPage();
+                await editor.goto('/editor');
+                await editor.getByTestId('resource-type-select').click();
+                await expect(editor.getByRole('option', { name: 'Text', exact: true })).toBeVisible();
+                await editor.close();
+            } finally {
+                await page.goto('/settings');
+                await resourceTypes.click();
+                if ((await active.isChecked()) !== originallyActive) {
+                    await active.setChecked(originallyActive);
+                    await saveSettings(page);
+                }
+            }
+        });
 
         test('preserves unsaved values through bulk actions and open cards after a real save', async ({ page }) => {
             // This round trip saves and restores the shared settings, including the

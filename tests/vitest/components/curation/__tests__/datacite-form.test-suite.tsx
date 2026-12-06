@@ -10435,6 +10435,44 @@ describe('DataCiteForm', () => {
             ]);
         });
     });
+    it('loads vocabulary trees as background requests and shows available trees when one fails', async () => {
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(fetch).mockImplementation(async (input) => {
+            const url = input.toString();
+            if (url === '/api/v1/vocabularies/thesauri-availability') {
+                return createJsonResponse({ ...thesauriAvailabilityResponse, simple_lithology: { available: true } });
+            }
+            if (url === '/vocabularies/gcmd-instruments') return createJsonResponse({}, { status: 503 });
+            if (url === '/vocabularies/gcmd-platforms') {
+                return createJsonResponse({ data: [{ id: 'platform-1', text: 'Research aircraft', children: [] }] });
+            }
+            return createDefaultFetchResponse(url);
+        });
+
+        await renderDataCiteForm({ initialFreeKeywords: ['EPOS'] });
+        await ensureControlledVocabulariesOpen(user);
+        await user.click(await screen.findByRole('tab', { name: 'Platforms' }));
+        expect(await screen.findByText('Research aircraft')).toBeVisible();
+        expect(error).toHaveBeenCalledWith('Failed to load vocabulary: instruments');
+
+        for (const slug of [
+            'gcmd-science-keywords',
+            'gcmd-platforms',
+            'gcmd-instruments',
+            'chronostrat-timescale',
+            'gemet',
+            'analytical-methods',
+            'euroscivoc',
+            'cgi-simple-lithology',
+            'msl',
+        ]) {
+            const path = `/vocabularies/${slug}`;
+            const request = vi.mocked(fetch).mock.calls.find(([url]) => url === path);
+            expect(new Headers(request?.[1]?.headers).get('X-Requested-With'), path).toBe('XMLHttpRequest');
+        }
+    });
+
     it('offers only resource-specific license choices for a new license entry', async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         const fetchMock = vi.fn((input: RequestInfo | URL) =>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
@@ -65,6 +66,18 @@ it('returns GCMD Platforms vocabulary', function () {
     expect($response->json('lastUpdated'))->toBe('2025-10-08 12:13:45');
     expect($response->json('data.0.text'))->toBe('Test Platform');
     expect($response->json('data.0.children.0.text'))->toBe('Child Platform');
+});
+
+it('serves the editor vocabulary in the background without replacing its session return URL', function () {
+    createTestPlatformsVocabularyFile();
+
+    $this->actingAs(User::factory()->groupLeader()->create())
+        ->withSession(['_previous.url' => route('settings')])
+        ->get(route('vocabularies.gcmd-platforms'), ['X-Requested-With' => 'XMLHttpRequest'])
+        ->assertOk()
+        ->assertJsonPath('data.0.text', 'Test Platform')
+        ->assertHeaderMissing('X-Inertia')
+        ->assertSessionHas('_previous.url', route('settings'));
 });
 
 it('returns 404 when platforms file does not exist', function () {
