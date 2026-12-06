@@ -161,6 +161,11 @@ const DRAFT_AUTOSAVE_INTERVAL_MS = 60_000;
 
 type DraftAutosaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+function fetchVocabulary(slug: string): Promise<Response> {
+    // Laravel records ordinary web GETs as the previous page in the session.
+    return fetch(`/vocabularies/${slug}`, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+}
+
 function createCurationAccordionRevision(): number {
     const epochMilliseconds =
         typeof performance === 'undefined' || !Number.isFinite(performance.timeOrigin) ? Date.now() : performance.timeOrigin + performance.now();
@@ -1181,35 +1186,35 @@ export default function DataCiteForm({
                 )[] = [];
 
                 if (availability.science_keywords) {
-                    fetchPromises.push(fetch('/vocabularies/gcmd-science-keywords'));
+                    fetchPromises.push(fetchVocabulary('gcmd-science-keywords'));
                     fetchOrder.push('science');
                 }
                 if (availability.platforms) {
-                    fetchPromises.push(fetch('/vocabularies/gcmd-platforms'));
+                    fetchPromises.push(fetchVocabulary('gcmd-platforms'));
                     fetchOrder.push('platforms');
                 }
                 if (availability.instruments) {
-                    fetchPromises.push(fetch('/vocabularies/gcmd-instruments'));
+                    fetchPromises.push(fetchVocabulary('gcmd-instruments'));
                     fetchOrder.push('instruments');
                 }
                 if (availability.chronostratigraphy) {
-                    fetchPromises.push(fetch('/vocabularies/chronostrat-timescale'));
+                    fetchPromises.push(fetchVocabulary('chronostrat-timescale'));
                     fetchOrder.push('chronostratigraphy');
                 }
                 if (availability.gemet) {
-                    fetchPromises.push(fetch('/vocabularies/gemet'));
+                    fetchPromises.push(fetchVocabulary('gemet'));
                     fetchOrder.push('gemet');
                 }
                 if (availability.analytical_methods) {
-                    fetchPromises.push(fetch('/vocabularies/analytical-methods'));
+                    fetchPromises.push(fetchVocabulary('analytical-methods'));
                     fetchOrder.push('analytical_methods');
                 }
                 if (availability.euroscivoc) {
-                    fetchPromises.push(fetch('/vocabularies/euroscivoc'));
+                    fetchPromises.push(fetchVocabulary('euroscivoc'));
                     fetchOrder.push('euroscivoc');
                 }
                 if (availability.simple_lithology) {
-                    fetchPromises.push(fetch('/vocabularies/cgi-simple-lithology'));
+                    fetchPromises.push(fetchVocabulary('cgi-simple-lithology'));
                     fetchOrder.push('simple_lithology');
                 }
 
@@ -1446,7 +1451,7 @@ export default function DataCiteForm({
         if (hasMslTrigger && thesauriAvailability.msl_keywords && gcmdVocabularies.msl.length === 0) {
             const loadMslVocabulary = async () => {
                 try {
-                    const response = await fetch('/vocabularies/msl');
+                    const response = await fetchVocabulary('msl');
 
                     if (!response.ok) {
                         console.error('Failed to load MSL vocabulary', response.status);

@@ -53,6 +53,10 @@
         ],
         "fixes": [
             {
+                "title": "Stay on the Editor Settings Page After Saving",
+                "description": "When you save a change such as enabling the Text resource type, you stay on the Editor Settings page and see the confirmation. If validation fails, your edits remain on that page for correction."
+            },
+            {
                 "title": "Respect Parent Sample Visibility in DataCite v2 Downloads",
                 "description": "Single IGSN downloads and batch archives apply the current parent visibility rules to links in imported metadata. XML, JSON and JSON-LD omit identifiers of private or unpublished local parents.",
                 "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
