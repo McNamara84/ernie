@@ -727,7 +727,7 @@ describe('IgsnsPage', () => {
             render(<IgsnsPage {...defaultProps} pagination={createPagination({ has_more: true, last_page: 3 })} />);
 
             const pageSizeSelector = screen.getByRole('combobox', { name: 'Rows per page' });
-            expect(pageSizeSelector).toHaveTextContent(/^100$/);
+            expect(pageSizeSelector.textContent).toBe('100');
             expect(screen.getByRole('combobox', { name: 'DataCite profile' })).toHaveTextContent('Default');
             expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Go to first page' })).toBeDisabled();
