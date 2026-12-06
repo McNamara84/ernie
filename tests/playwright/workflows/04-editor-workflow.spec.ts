@@ -656,7 +656,7 @@ test.describe('Editor Form', () => {
         await expect(invalidFields).toHaveCount(invalidFieldCountBeforeDownload);
     });
 
-    test('imports Excel labels and updates only the selected occurrence on Validate', async ({ page }) => {
+    test('imports labels from an Excel CSV export and updates only the selected occurrence on Validate', async ({ page }) => {
         test.setTimeout(180_000);
         await gotoWithLocalTlsRetry(page, '/login');
         await page.getByLabel('Email address').fill(TEST_USER_EMAIL);
@@ -718,6 +718,7 @@ test.describe('Editor Form', () => {
             const section = page.getByTestId('related-work-section');
             if ((await section.getAttribute('data-state')) !== 'open') await section.getByTestId('related-work-accordion-trigger').click();
             await section.getByRole('button', { name: 'Import CSV' }).click();
+            await expect(section.getByText(/save the worksheet as CSV UTF-8/i)).toBeVisible();
             await section.locator('input[type=file]').setInputFiles({
                 name: 'related.csv',
                 mimeType: 'text/csv',

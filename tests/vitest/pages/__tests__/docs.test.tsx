@@ -1395,7 +1395,7 @@ describe('Docs page', () => {
             }),
         ).toBeInTheDocument();
         expect(screen.getByText(/Other exact duplicates are skipped/i)).toBeInTheDocument();
-        expect(screen.getByText(/Comma and semicolon files are supported/i)).toBeInTheDocument();
+        expect(screen.getByText(/Comma and semicolon files are supported/i)).toHaveTextContent('In Excel, save the worksheet as CSV UTF-8 (.csv)');
         expect(screen.getByText(/To apply a CSV label to earlier records/i)).toHaveTextContent('Save Draft or Validate');
     });
 

@@ -32,7 +32,7 @@ describe('RelatedWorkCsvImport', () => {
     it('renders the CSV import UI with header and instructions', () => {
         renderComponent();
         expect(screen.getByText('CSV Bulk Import')).toBeInTheDocument();
-        expect(screen.getByText(/import multiple related works/i)).toBeInTheDocument();
+        expect(screen.getByText(/in Excel, save the worksheet as CSV UTF-8 \(\.csv\)/i)).toBeVisible();
         expect(screen.getByText(/drop your csv file here/i)).toBeInTheDocument();
     });
 
@@ -200,14 +200,32 @@ describe('RelatedWorkCsvImport', () => {
             expect(dropzone.className).not.toContain('border-primary');
         });
 
-        it('ignores non-CSV files on drop', () => {
-            const file = new File(['data'], 'test.txt', { type: 'text/plain' });
+        it.each(['drop', 'browse'])('explains how to replace an Excel workbook with a CSV export on %s', async (method) => {
+            const user = userEvent.setup({ applyAccept: false });
+            const workbook = new File(['workbook'], 'sources.xlsx', {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+            const readWorkbook = vi.fn();
+            Object.defineProperty(workbook, 'text', { value: readWorkbook });
+            const content = 'identifier;relation_type;label\r\n10.1234/abc;Cites;Excel export';
+            const csv = new File([content], 'sources.CSV', { type: 'application/vnd.ms-excel' });
+            Object.defineProperty(csv, 'text', { value: async () => content });
             renderComponent();
+            const input = document.getElementById('csv-upload') as HTMLInputElement;
+            await user.upload(input, csv);
+            expect(await screen.findByRole('button', { name: 'Import 1 Item' })).toBeEnabled();
 
-            const dropzone = getDropzone();
-            fireEvent.drop(dropzone, { dataTransfer: { files: [file] } });
+            if (method === 'drop') fireEvent.drop(getDropzone(), { dataTransfer: { files: [workbook] } });
+            else await user.upload(input, workbook);
 
-            expect(screen.getByText(/drop your csv file here/i)).toBeInTheDocument();
+            const error = screen.getByText('Export sources.xlsx as CSV UTF-8 (.csv) and upload the resulting file.');
+            expect(error).toBeVisible();
+            expect(getImportButton()).toBeDisabled();
+            expect(readWorkbook).not.toHaveBeenCalled();
+
+            await user.upload(input, csv);
+            expect(await screen.findByRole('button', { name: 'Import 1 Item' })).toBeEnabled();
+            expect(error).not.toBeInTheDocument();
         });
     });
 });

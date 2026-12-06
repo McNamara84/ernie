@@ -1,9 +1,9 @@
-import axios, { type AxiosResponse } from 'axios';
 import { useEffect, useMemo, useState } from 'react';
 
 import { previewUrls } from '@/actions/App/Http/Controllers/Api/RelatedIdentifierCitationLabelController';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { postCitationPreviewPage } from '@/lib/citation-preview';
 import type { RelatedIdentifierFormData } from '@/types';
 
 import type { RelatedWorkEditorEntry, ReviewedImportRow, UrlLabelOccurrence } from './types';
@@ -109,19 +109,27 @@ function readGroups(rows: RelatedIdentifierFormData[], entries: RelatedWorkEdito
     return groups;
 }
 
-async function lookupUrls(urls: string[], signal: AbortSignal) {
+interface UrlLabelPage {
+    occurrences: UrlLabelOccurrence[];
+    nextCursor: number | null;
+}
+
+type UrlLookup = { urls: string[]; status: 'ready'; matches: UrlLabelOccurrence[] } | { urls: string[]; status: 'waiting' | 'failed' };
+
+async function lookupUrls(urls: string[], signal: AbortSignal, setWaitingForLimit: (waiting: boolean) => void) {
     const matches: UrlLabelOccurrence[] = [];
     for (let start = 0; start < urls.length; start += 100) {
         const batch = urls.slice(start, start + 100);
         let after: number | null = 0;
         do {
-            const response: AxiosResponse<{ occurrences: UrlLabelOccurrence[]; nextCursor: number | null }> = await axios.post(
+            const page: UrlLabelPage = await postCitationPreviewPage<UrlLabelPage>(
                 previewUrls.url(),
                 { urls: batch, after },
-                { signal },
+                signal,
+                setWaitingForLimit,
             );
-            matches.push(...response.data.occurrences);
-            after = response.data.nextCursor;
+            matches.push(...page.occurrences);
+            after = page.nextCursor;
         } while (after !== null);
     }
     return matches;
@@ -129,7 +137,7 @@ async function lookupUrls(urls: string[], signal: AbortSignal) {
 
 export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpen = false, onImport, onClose }: Props) {
     const urls = useMemo(() => [...new Set(rows.filter((item) => item.identifierType === 'URL').map((item) => item.identifier))], [rows]);
-    const [lookup, setLookup] = useState<{ urls: string[]; matches: UrlLabelOccurrence[] | null } | null>(null);
+    const [lookup, setLookup] = useState<UrlLookup | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [reviewOpen, setReviewOpen] = useState(false);
     const [{ choices, selected }, setSelection] = useState(() => {
@@ -149,19 +157,19 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
     useEffect(() => {
         if (!urls.length) return;
         const controller = new AbortController();
-        lookupUrls(urls, controller.signal)
+        lookupUrls(urls, controller.signal, (waiting) => setLookup(waiting ? { urls, status: 'waiting' } : null))
             .then((result) => {
-                if (!controller.signal.aborted) setLookup({ urls, matches: result });
+                if (!controller.signal.aborted) setLookup({ urls, status: 'ready', matches: result });
             })
             .catch(() => {
-                if (!controller.signal.aborted) setLookup({ urls, matches: null });
+                if (!controller.signal.aborted) setLookup({ urls, status: 'failed' });
             });
         return () => controller.abort();
     }, [urls, attempt]);
 
     const currentLookup = lookup?.urls === urls ? lookup : null;
-    const occurrences = currentLookup?.matches ?? null;
-    const failure = currentLookup?.matches === null;
+    const occurrences = currentLookup?.status === 'ready' ? currentLookup.matches : null;
+    const failure = currentLookup?.status === 'failed';
     const groups = useMemo(() => readGroups(rows, entries, occurrences ?? []), [rows, entries, occurrences]);
     const reviewable = [...groups.values()].filter((group) => group.matches.length || group.local || group.choices.length > 1);
     const conflicts = reviewable.some((group) => group.choices.length > 1);
@@ -239,7 +247,13 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
     );
     return (
         <>
-            {!ready && !failure && <p role="status">Looking up stored URL labels…</p>}
+            {!ready && !failure && (
+                <p role="status">
+                    {currentLookup?.status === 'waiting'
+                        ? 'Waiting for the lookup limit to reset. Your URL lookup will resume automatically.'
+                        : 'Looking up stored URL labels…'}
+                </p>
+            )}
             {failure && (
                 <div role="alert">
                     Could not load stored URL labels.{' '}

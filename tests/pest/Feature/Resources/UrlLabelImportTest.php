@@ -57,6 +57,26 @@ it('previews exact local URL occurrences, including blank labels and the resourc
     Http::assertNothingSent();
 });
 
+it('shares a per-user limit of thirty requests per minute between citation lookups and URL preview pages', function () {
+    $this->freezeTime();
+    $this->actingAs($this->actor);
+    $lookup = route('api.related-identifiers.citation-label');
+    for ($i = 0; $i < 29; $i++) {
+        $this->getJson($lookup)->assertUnprocessable();
+    }
+
+    ($this->preview)()->assertOk()->assertHeader('X-RateLimit-Limit', '30')->assertHeader('X-RateLimit-Remaining', '0');
+    ($this->preview)()->assertTooManyRequests()->assertHeader('Retry-After', '60');
+    $this->getJson($lookup)->assertTooManyRequests();
+
+    $this->actingAs(User::factory()->create());
+    ($this->preview)()->assertOk()->assertHeader('X-RateLimit-Remaining', '29');
+    $this->actingAs($this->actor);
+    $this->travel(60)->seconds();
+    ($this->preview)()->assertOk()->assertHeader('X-RateLimit-Remaining', '29');
+    Http::assertNothingSent();
+});
+
 it('continues past the first page of occurrences', function () {
     $first = ($this->row)('First');
     $values = $first->only(['identifier', 'identifier_type_id', 'relation_type_id', 'resource_id', 'position']);

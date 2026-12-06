@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,10 @@ function setup(rows: RelatedIdentifierFormData[], matches: UrlLabelOccurrence[],
     return { user: userEvent.setup(), onImport, onClose, post };
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
 
 describe('URL label review', () => {
     it.each([undefined, 'Stored text'])('adopts an unambiguous stored label with a visible message for CSV label %s', async (citationLabel) => {
@@ -148,6 +151,62 @@ describe('URL label review', () => {
             { urls: [url], after: 0 },
             { urls: [url], after: 0 },
             { urls: [url], after: 10 },
+        ]);
+    });
+
+    it('resumes the throttled page after Retry-After and keeps matches from earlier pages and URL batches', async () => {
+        vi.useFakeTimers();
+        const rows = Array.from({ length: 102 }, (_, index) => ({ ...row, identifier: url + '/' + index }));
+        const match = (index: number) => ({ ...occurrence(index, 'Label ' + index), identifier: rows[index].identifier });
+        const post = vi
+            .spyOn(axios, 'post')
+            .mockResolvedValueOnce({ data: { occurrences: [match(0)], nextCursor: null } })
+            .mockResolvedValueOnce({ data: { occurrences: [match(100)], nextCursor: 100 } })
+            .mockResolvedValueOnce({ status: 429, headers: { 'retry-after': '3' } })
+            .mockResolvedValueOnce({ data: { occurrences: [match(101)], nextCursor: null } });
+        render(<UrlLabelReview rows={rows} entries={[]} onImport={vi.fn()} onClose={vi.fn()} />);
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(screen.getByRole('status')).toHaveTextContent('Your URL lookup will resume automatically.');
+        expect(screen.getByRole('button', { name: 'Import 102 Items' })).toBeDisabled();
+        expect(post.mock.calls[2][2]?.validateStatus?.(429)).toBe(true);
+        await act(() => vi.advanceTimersByTimeAsync(2999));
+        expect(post).toHaveBeenCalledTimes(3);
+        await act(() => vi.advanceTimersByTimeAsync(1));
+
+        const firstBatch = rows.slice(0, 100).map((item) => item.identifier);
+        const lastBatch = rows.slice(100).map((item) => item.identifier);
+        expect(post.mock.calls.map(([, body]) => body)).toEqual([
+            { urls: firstBatch, after: 0 },
+            { urls: lastBatch, after: 0 },
+            { urls: lastBatch, after: 100 },
+            { urls: lastBatch, after: 100 },
+        ]);
+        for (const index of [0, 100, 101]) expect(screen.getByText('Stored label: Label ' + index)).toBeVisible();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Import 102 Items' })).toBeEnabled();
+    });
+
+    it('cancels the rate-limited lookup when a different CSV replaces it', async () => {
+        vi.useFakeTimers();
+        const post = vi
+            .spyOn(axios, 'post')
+            .mockResolvedValueOnce({ status: 429, headers: { 'retry-after': '60' } })
+            .mockResolvedValueOnce({ data: { occurrences: [], nextCursor: null } });
+        const props = { entries: [], onImport: vi.fn(), onClose: vi.fn() };
+        const { rerender } = render(<UrlLabelReview {...props} rows={[row]} />);
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(screen.getByRole('status')).toHaveTextContent('Your URL lookup will resume automatically.');
+
+        const replacement = { ...row, identifier: url + '/replacement' };
+        rerender(<UrlLabelReview {...props} rows={[replacement]} />);
+        await act(() => vi.advanceTimersByTimeAsync(0));
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Import 1 Item' })).toBeEnabled();
+        await act(() => vi.advanceTimersByTimeAsync(60_000));
+        expect(post.mock.calls[0][2]?.signal?.aborted).toBe(true);
+        expect(post.mock.calls.map(([, body]) => body)).toEqual([
+            { urls: [url], after: 0 },
+            { urls: [replacement.identifier], after: 0 },
         ]);
     });
 

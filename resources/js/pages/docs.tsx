@@ -2640,10 +2640,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             template with <strong>Download Example</strong>.
                         </p>
                         <p>
-                            Comma and semicolon files are supported. Quote identifier fields that contain the file delimiter, including SWHID origins
-                            or paths. An unquoted final label can contain further delimiters. Excel-style quoted labels can span lines and use two
-                            double quotes for a literal quotation mark. SWHIDs receive the same normalization and qualifier validation as manually
-                            entered values.
+                            In Excel, save the worksheet as CSV UTF-8 (.csv) before uploading it. Comma and semicolon files are supported. Quote
+                            identifier fields that contain the file delimiter, including SWHID origins or paths. An unquoted final label can contain
+                            further delimiters. Quoted labels can span lines and use two double quotes for a literal quotation mark. SWHIDs receive
+                            the same normalization and qualifier validation as manually entered values.
                         </p>
                         <p>
                             For URLs the preview shows the citation labels already stored in ERNIE. A single stored label fills an empty CSV label. If

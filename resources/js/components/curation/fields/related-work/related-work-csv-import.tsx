@@ -90,7 +90,8 @@ export default function RelatedWorkCsvImport({
     const [parsedData, setParsedData] = useState<RelatedIdentifierFormData[]>([]);
 
     const parseCSV = useCallback(
-        async (csvFile: File) => {
+        async (csvFile?: File) => {
+            if (!csvFile) return;
             const version = ++readVersion.current;
             const defaultIdentifierTypes = [
                 'ARK',
@@ -164,6 +165,11 @@ export default function RelatedWorkCsvImport({
             setProgress(0);
 
             try {
+                if (csvFile.type !== 'text/csv' && !/\.csv$/i.test(csvFile.name)) {
+                    setFile(null);
+                    throw new Error(`Export ${csvFile.name} as CSV UTF-8 (.csv) and upload the resulting file.`);
+                }
+                setFile(csvFile);
                 const text = await csvFile.text();
                 if (version !== readVersion.current) return;
                 const parsed = readRelatedWorkCsv(text);
@@ -345,14 +351,6 @@ export default function RelatedWorkCsvImport({
         [activeRelationTypes, activeIdentifierTypes],
     );
 
-    const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const selectedFile = event.target.files?.[0];
-        if (selectedFile && (selectedFile.type === 'text/csv' || /\.csv$/i.test(selectedFile.name))) {
-            setFile(selectedFile);
-            parseCSV(selectedFile);
-        }
-    };
-
     const handleDragOver = (event: React.DragEvent) => {
         event.preventDefault();
         setIsDragging(true);
@@ -366,11 +364,7 @@ export default function RelatedWorkCsvImport({
         event.preventDefault();
         setIsDragging(false);
 
-        const droppedFile = event.dataTransfer.files[0];
-        if (droppedFile && (droppedFile.type === 'text/csv' || /\.csv$/i.test(droppedFile.name))) {
-            setFile(droppedFile);
-            parseCSV(droppedFile);
-        }
+        void parseCSV(event.dataTransfer.files[0]);
     };
 
     const downloadExample = () => {
@@ -397,7 +391,7 @@ export default function RelatedWorkCsvImport({
             <div className="flex items-center justify-between">
                 <div className="space-y-1">
                     <Label className="text-base font-semibold">CSV Bulk Import</Label>
-                    <p className="text-sm text-muted-foreground">Import multiple related works from a CSV file</p>
+                    <p className="text-sm text-muted-foreground">In Excel, save the worksheet as CSV UTF-8 (.csv) before uploading it.</p>
                 </div>
                 <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Close CSV import">
                     <X className="h-4 w-4" />
@@ -423,7 +417,16 @@ export default function RelatedWorkCsvImport({
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
             >
-                <input type="file" id="csv-upload" accept=".csv,text/csv" onChange={handleFileSelect} className="sr-only" />
+                <input
+                    type="file"
+                    id="csv-upload"
+                    accept=".csv,text/csv"
+                    onChange={(event) => {
+                        void parseCSV(event.currentTarget.files?.[0]);
+                        event.currentTarget.value = '';
+                    }}
+                    className="sr-only"
+                />
 
                 {!file ? (
                     <label htmlFor="csv-upload" className="flex cursor-pointer flex-col items-center gap-2">
@@ -465,7 +468,8 @@ export default function RelatedWorkCsvImport({
                             <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
                                 {errors.slice(0, 10).map((error, index) => (
                                     <li key={index} className="font-mono text-xs">
-                                        Row {error.row}, {error.field}: {error.message}
+                                        {error.row > 0 && `Row ${error.row}, ${error.field}: `}
+                                        {error.message}
                                     </li>
                                 ))}
                                 {errors.length > 10 && <li className="text-muted-foreground italic">... and {errors.length - 10} more errors</li>}
