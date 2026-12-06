@@ -462,7 +462,7 @@ class EditorSettingsController extends Controller
 
         $this->elmoRefreshDispatcher->dispatch($refreshEditors, 'editor-settings');
 
-        return back()->with('success', 'Settings updated');
+        return to_route('settings')->with('success', 'Settings updated');
     }
 
     /**
