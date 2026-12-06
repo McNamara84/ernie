@@ -304,7 +304,7 @@ def field_reference():
                              "array" if node["mode"] in ("group", "geoLocationPolygon") else
                              "object" if node["mode"] == "object" or node["kind"] == "record" else "string")
         entry["jsonldType"] = "object"
-        entry["restType"] = entry["jsonType"]
+        entry["restType"] = "string" if path == "resource/publicationYear" else entry["jsonType"]
         entry["extensionMembers"] = ["prefix", "namespaces", "attributes"]
         if node["kind"] in ("any", "mixed"):
             entry["extensionMembers"].append("content")

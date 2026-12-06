@@ -104,7 +104,7 @@ final readonly class DataCiteProfileResourceService
     private function convert(string $xml, string $format): string
     {
         try {
-            return DataCiteProfile::installed()->convert($xml, 'xml', $format);
+            return app(DataCiteProfile::class)->convert($xml, 'xml', $format);
         } catch (InvalidArgumentException $exception) {
             throw new UnprocessableEntityHttpException($exception->getMessage(), $exception);
         } catch (RuntimeException $exception) {
@@ -159,7 +159,7 @@ final readonly class DataCiteProfileResourceService
             throw new DataCiteVerificationException('metadata_incomplete', $error->getMessage());
         }
 
-        return json_decode($envelope, true, flags: JSON_THROW_ON_ERROR)['data']['attributes'];
+        return DataCiteProfile::decode($envelope, associative: true)['data']['attributes'];
     }
 
     /** @param (Closure(string, string, string): bool)|null $parentLinks */

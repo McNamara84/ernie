@@ -29,6 +29,7 @@ use App\Services\TemporalCoverageValueService;
 use App\Services\UploadLogService;
 use App\Services\Uploads\DataCiteRelatedItemNormalizerService;
 use App\Services\Uploads\UploadedResourceDraftService;
+use App\Support\DataCite\Profile\DataCiteProfile;
 use App\Support\DataCite\Profile\ProfileCodec;
 use App\Support\DataCite\Profile\ProfileMigration;
 use App\Support\DataCiteDateNormalizer;
@@ -119,7 +120,7 @@ class UploadJsonController extends Controller
 
         // Parse JSON
         try {
-            $decoded = json_decode($contents, true, 2147483647, JSON_THROW_ON_ERROR);
+            $decoded = DataCiteProfile::decode($contents, associative: true);
         } catch (\JsonException $e) {
             $error = UploadError::withMessage(
                 UploadErrorCode::JSON_PARSE_ERROR,

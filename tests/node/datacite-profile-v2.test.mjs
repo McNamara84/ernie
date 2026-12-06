@@ -71,6 +71,9 @@ test('all published files, schema references and 20 top-level mappings belong to
     assert.equal(Object.keys(manifest.files).filter((file) => file.endsWith('.xsd')).length, 12);
     const inventory = read('profile.json');
     const reference = read('profile-map.json');
+    const year = reference.fields.find((field) => field.xml === '/resource/publicationYear');
+    assert.equal(year.jsonType, 'integer');
+    assert.equal(year.restType, 'string');
     assert.equal(Object.keys(inventory.resource.children).length, 20);
     const rows = new Set(reference.fields.map((field) => field.xml));
     for (const [path, rule] of Object.entries(inventory)) {

@@ -536,7 +536,7 @@
       "xmlExtension": "$.publicationYear.gfzXml",
       "jsonType": "integer",
       "jsonldType": "object",
-      "restType": "integer",
+      "restType": "string",
       "extensionMembers": [
         "prefix",
         "namespaces",

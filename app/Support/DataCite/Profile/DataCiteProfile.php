@@ -15,6 +15,9 @@ use ValueError;
 /** The public v2 validation and conversion entry point. No Laravel or database dependency. */
 final class DataCiteProfile
 {
+    /** Open XML content uses a JSON object and a content array per element. */
+    public const MAX_JSON_DEPTH = 1024;
+
     private readonly ProfileCodec $codec;
 
     private readonly ProfileXml $xml;
@@ -72,11 +75,12 @@ final class DataCiteProfile
             return $result;
         }
         $output = $this->codec->encode($tree, $to === 'jsonld');
+        $json = self::json($output);
         if ($from !== $to) {
             $this->checkedTree($output, $to === 'jsonld');
         }
 
-        return self::json($output);
+        return $json;
     }
 
     private function verifyFiles(): void
@@ -114,11 +118,18 @@ final class DataCiteProfile
         if (self::canonical($input) !== self::canonical($encoded)) {
             throw new InvalidArgumentException('Inconsistent or redundant field at '.self::difference($input, $encoded));
         }
-        if ($ld && self::canonical($this->linkedData->node($input)) !== self::canonical($this->linkedData->node($encoded))) {
+        if ($ld && $this->canonicalExpansion($input) !== $this->canonicalExpansion($encoded)) {
             throw new InvalidArgumentException('Linked Data statements changed while reconstructing XML');
         }
 
         return $tree;
+    }
+
+    private function canonicalExpansion(stdClass $compact): string
+    {
+        // RDF list and value wrappers add levels during this internal comparison.
+        // Open XML is an @json literal whose contents keep their original depth.
+        return self::encodeJson(self::sorted($this->linkedData->node($compact)), self::MAX_JSON_DEPTH * 2);
     }
 
     public function expanded(string $source): string
@@ -141,13 +152,29 @@ final class DataCiteProfile
 
     public static function json(mixed $document): string
     {
-        return json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR, 2147483647)."\n";
+        return self::encodeJson($document, self::MAX_JSON_DEPTH);
+    }
+
+    /** @param positive-int $depth */
+    private static function encodeJson(mixed $document, int $depth): string
+    {
+        try {
+            return json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR, $depth)."\n";
+        } catch (JsonException $error) {
+            throw new RuntimeException('Could not encode DataCite JSON: '.$error->getMessage(), previous: $error);
+        }
+    }
+
+    public static function decode(string $source, bool $associative = false): mixed
+    {
+        // PHP's decoder needs one more stack slot than the number of open containers.
+        return json_decode($source, $associative, self::MAX_JSON_DEPTH + 1, JSON_THROW_ON_ERROR);
     }
 
     public static function parse(string $source): stdClass
     {
         try {
-            $value = json_decode($source, depth: 2147483647, flags: JSON_THROW_ON_ERROR);
+            $value = self::decode($source);
         } catch (JsonException $error) {
             throw new InvalidArgumentException($error->getMessage(), previous: $error);
         }

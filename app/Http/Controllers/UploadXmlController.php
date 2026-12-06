@@ -60,7 +60,7 @@ class UploadXmlController extends Controller
     {
         if ($profile) {
             try {
-                $contents = DataCiteProfile::installed()->convert($contents, $format, 'xml');
+                $contents = app(DataCiteProfile::class)->convert($contents, $format, 'xml');
             } catch (\InvalidArgumentException $exception) {
                 return $this->errorResponse($format === 'xml' ? UploadErrorCode::XML_PARSE_ERROR : UploadErrorCode::JSON_SCHEMA_VALIDATION_ERROR, $filename, $exception->getMessage());
             } catch (\RuntimeException $exception) {

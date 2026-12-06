@@ -146,6 +146,20 @@ it('rejects ambiguous members and conflicting alternative identifier lists', fun
         ->and(fn () => ProfileMigration::export('{"titles":[{"gfzXml":{}}]}'))->toThrow(InvalidArgumentException::class, '/titles/0/gfzXml');
 });
 
+it('formats root publication years for REST and restores the v2 integer on import', function (string $number, string $expected) {
+    $minimal = file_get_contents(dirname(__DIR__, 4).'/resources/data/scheme/datacite/4.7/v2/examples/minimal.json');
+    $input = str_replace('"publicationYear": 2026', '"publicationYear": '.$number, $minimal);
+    $envelope = ProfileMigration::export($input);
+    $omitted = [];
+    expect(DataCiteProfile::parse($envelope)->data->attributes->publicationYear)->toBe($expected)
+        ->and(DataCiteProfile::parse(ProfileMigration::import($envelope, false, $omitted))->publicationYear)->toBe((int) $expected);
+})->with([['0', '0000'], ['7.0', '0007'], ['2.024e3', '2024'], ['9999', '9999']]);
+
+it('rejects a fractional publication year before REST formatting could truncate it', function () {
+    expect(fn () => ProfileMigration::export('{"doi":"10.9999/year","publicationYear":7.5}'))
+        ->toThrow(InvalidArgumentException::class, '/publicationYear');
+});
+
 it('preserves QName bindings, carriage returns and entity declarations', function () {
     $xml = dataCiteFixture('typed-entity.xml');
     $p = DataCiteProfile::installed();
@@ -185,6 +199,28 @@ it('round trips deeply nested open content and distinguishes an exhausted proces
     expect(fn () => $profile->convert('<!DOCTYPE resource []>'.$xml, 'xml', 'json'))->toThrow(RuntimeException::class, 'XML processor limit');
 });
 
+it('uses the same finite nesting boundary for reading and writing profile JSON', function () {
+    $depth = DataCiteProfile::MAX_JSON_DEPTH;
+    $input = str_repeat('{"value":', $depth).'0'.str_repeat('}', $depth);
+    $atLimit = DataCiteProfile::parse($input);
+    expect(DataCiteProfile::parse(DataCiteProfile::json($atLimit)))->toBeInstanceOf(stdClass::class);
+    expect(fn () => DataCiteProfile::parse('{"value":'.$input.'}'))->toThrow(InvalidArgumentException::class, 'depth')
+        ->and(fn () => DataCiteProfile::json((object) ['value' => $atLimit]))->toThrow(RuntimeException::class, 'depth');
+});
+
+it('round trips compact open content at the JSON nesting limit and reports oversized output', function () {
+    // A compact creator affiliation uses eight containers above its XML nodes.
+    $levels = intdiv(DataCiteProfile::MAX_JSON_DEPTH - 8, 2);
+    $tree = str_repeat('<group>', $levels).'leaf'.str_repeat('</group>', $levels);
+    $xml = str_replace('</creatorName>', '</creatorName><affiliation>'.$tree.'</affiliation>', dataCiteFixture('minimal.xml'));
+    $profile = DataCiteProfile::installed();
+    $compact = $profile->convert($xml, 'xml', 'jsonld');
+    expect($profile->convert($compact, 'jsonld', 'xml'))->toContain($tree);
+    expect(fn () => $profile->expanded($compact))->toThrow(RuntimeException::class, 'depth');
+    $deeper = str_replace('leaf', '<group>leaf</group>', $xml);
+    expect(fn () => $profile->convert($deeper, 'xml', 'jsonld'))->toThrow(RuntimeException::class, 'depth');
+});
+
 it('retains the lexical form of float boundaries, open XML and ordered polygons', function () {
     $profile = DataCiteProfile::installed();
     $base = dataCiteFixture('minimal.xml');
@@ -215,6 +251,13 @@ it('executes the published validator without the application or network', functi
             expect(hash_file('sha256', $dir.'/src/'.basename($source)))->toBe(hash_file('sha256', $source));
         }
         expect(hash_file('sha256', $dir.'/validate.php'))->toBe(hash_file('sha256', $root.'/packages/datacite-profile/validate.php'));
+        $depth = DataCiteProfile::MAX_JSON_DEPTH;
+        $overLimit = '{"value":'.str_repeat('[', $depth).'0'.str_repeat(']', $depth).'}';
+        foreach (['json', 'jsonld'] as $format) {
+            $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'validate', $format, '-'], $dir);
+            $run->setInput($overLimit);
+            expect($run->run())->toBe(1)->and($run->getErrorOutput())->toContain('depth');
+        }
         foreach ([['xml', 'full.xml', 0], ['json', 'full.json', 0], ['jsonld', 'full.jsonld', 0], ['json', 'invalid-publisher.json', 1]] as [$format, $file, $status]) {
             $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'validate', $format, 'examples/'.$file], $dir);
             expect($run->run())->toBe($status, $run->getErrorOutput());
@@ -226,6 +269,7 @@ it('executes the published validator without the application or network', functi
             expect(DataCiteProfile::parse($run->getOutput())->doi)->toBe($input === 'v1' ? '10.9999/prior' : '10.82433/b09z-4k37');
         }
         $profile = DataCiteProfile::parse(file_get_contents($dir.'/examples/minimal.json'));
+        $profile->publicationYear = 7;
         $profile->relatedItems = [(object) [
             'relatedItemType' => 'Dataset', 'relationType' => 'HasMetadata',
             'relatedItemIdentifier' => (object) [
@@ -236,8 +280,10 @@ it('executes the published validator without the application or network', functi
         $toRest = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'convert', 'json', 'rest', '-'], $dir);
         $toRest->setInput(DataCiteProfile::json($profile));
         expect($toRest->run())->toBe(0, $toRest->getErrorOutput());
-        $identifier = DataCiteProfile::parse($toRest->getOutput())->data->attributes->relatedItems[0]->relatedItemIdentifier;
-        expect($identifier->schemeUri)->toBe('https://example.org/scheme')->and(property_exists($identifier, 'schemeURI'))->toBeFalse();
+        $attributes = DataCiteProfile::parse($toRest->getOutput())->data->attributes;
+        $identifier = $attributes->relatedItems[0]->relatedItemIdentifier;
+        expect($attributes->publicationYear)->toBe('0007')
+            ->and($identifier->schemeUri)->toBe('https://example.org/scheme')->and(property_exists($identifier, 'schemeURI'))->toBeFalse();
         $fromRest = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'convert', 'rest', 'json', '-'], $dir);
         $fromRest->setInput($toRest->getOutput());
         expect($fromRest->run())->toBe(0, $fromRest->getErrorOutput())

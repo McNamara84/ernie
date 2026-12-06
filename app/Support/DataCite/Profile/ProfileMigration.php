@@ -20,7 +20,7 @@ final class ProfileMigration
         $document = DataCiteProfile::parse($source);
         if ($legacy && isset($document->{'@context'})) {
             $context = new DataCiteJsonLdContextService('https://dataservices.gfz.de', new DoiSuggestionService);
-            $old = json_decode($source, true, flags: JSON_THROW_ON_ERROR);
+            $old = DataCiteProfile::decode($source, associative: true);
             try {
                 $context->assertSupportedDocument($old);
                 $attributes = (new DataCiteJsonLdToJsonConverterService)->convert($old, $context);
@@ -153,6 +153,12 @@ final class ProfileMigration
             unset($document->gfzXml);
         }
         self::checkProjection($document, '');
+        // JSON Schema integers include equivalent number spellings such as 7.0.
+        $year = $document->publicationYear ?? null;
+        if ((! is_int($year) && ! is_float($year)) || $year < 0 || $year > 9999 || (int) $year != $year) {
+            throw new InvalidArgumentException('/publicationYear must be an integer from 0 to 9999');
+        }
+        $document->publicationYear = sprintf('%04d', $year);
         foreach ($document->relatedItems ?? [] as $i => $item) {
             $identifier = $item->relatedItemIdentifier ?? null;
             if ($identifier instanceof stdClass && isset($identifier->schemeURI)) {

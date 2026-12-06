@@ -73,9 +73,6 @@ final class DataCitePayloadService
     /** @param array<string, mixed> $attributes */
     private function validateAttributes(array $attributes, bool $strict): void
     {
-        if (is_int($attributes['publicationYear'] ?? null)) {
-            $attributes['publicationYear'] = sprintf('%04d', $attributes['publicationYear']);
-        }
         try {
             app(JsonSchemaValidator::class)->validate($attributes, strictMode: $strict);
         } catch (JsonValidationException $exception) {

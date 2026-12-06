@@ -40,8 +40,8 @@
   "contextSource": "https://github.com/TIBHannover/datacite/tree/6dccaf6acf220a6249644b12f8aef4210a999e8d",
   "files": {
     "README.md": {
-      "sha256": "0ec49f608ec1b97ac67aa9f9bd03f1af147251db0e90d1b50d432f830f6dfa19",
-      "bytes": 9023,
+      "sha256": "e3a8471ea65e42056232260d7de0c3b03962523ee6fb0534d197cd81d05bb98e",
+      "bytes": 9637,
       "mediaType": "text/plain"
     },
     "context.jsonld": {
@@ -50,8 +50,8 @@
       "mediaType": "application/ld+json"
     },
     "datacite-4.7-v2.zip": {
-      "sha256": "c89a0edd3e145ec3cc22036b7f0335b037504c7f8289ddba44224e2b6ef1e152",
-      "bytes": 1482354,
+      "sha256": "6ed719e5edb02d2d91216c9c53f7aae9b5b5db8bd866138ddcb873e326adca64",
+      "bytes": 1484453,
       "mediaType": "application/zip"
     },
     "examples/extended.expanded.jsonld": {
@@ -110,8 +110,8 @@
       "mediaType": "application/xml"
     },
     "profile-map.json": {
-      "sha256": "ca8108a5fa773e43f3f57d96939c0e61a6cb110ab29e8aaf525c5d4fcde146e7",
-      "bytes": 109942,
+      "sha256": "44d4abb6012efa2229c563156281e16c9ca70d25efeb6a0cff4e8634245a7410",
+      "bytes": 109941,
       "mediaType": "application/json"
     },
     "profile.json": {

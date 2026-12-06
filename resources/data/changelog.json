@@ -48,6 +48,10 @@
         ],
         "fixes": [
             {
+                "title": "Handle Nested DataCite Profiles and Preserve Four-Digit Registration Years",
+                "description": "JSON uploads and the offline validator apply a shared nesting limit that supports nested XML content. Retained datasets send four-digit publication years for DOI registration and metadata updates. Batch downloads verify the profile dependencies once per request."
+            },
+            {
                 "title": "Save and Register Retained DataCite v2 Imports",
                 "description": "Editing a title preserves imported dates even when ERNIE updates its own workflow dates. IGSN previews and queued registrations retain the approved parent, and related-item scheme URIs use the spelling required by the registration API. A v2 batch download reads all selected records in one database snapshot."
             },

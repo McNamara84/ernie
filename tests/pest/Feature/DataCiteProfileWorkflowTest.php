@@ -32,7 +32,8 @@ it('saves a complete v2 input and re-exports its source after an editor change',
     expect($result['doi'])->toBe('10.9999/pegel')->and($result['dates'])->toBe([['dateType' => 'Other', 'date' => 'circa 1900']]);
     $resource = Resource::findOrFail($id);
     $publication = app(DataCiteProfileResourceService::class)->registrationAttributes($resource, []);
-    expect($publication['publicationYear'])->toBe(2026)->and($publication['dates'][0]['date'])->toBe('circa 1900');
+    expect($result['publicationYear'])->toBe(2026)
+        ->and($publication['publicationYear'])->toBe('2026')->and($publication['dates'][0]['date'])->toBe('circa 1900');
     $resource->titles()->update(['value' => 'Edited title']);
     $edited = $this->get('/resources/'.$id.'/export-datacite-json?revision=v2')->assertOk()->json();
     expect($edited['titles'][0]['title'])->toBe('Edited title')->and($edited['dates'])->toBe($result['dates'])
@@ -49,6 +50,21 @@ it('saves a complete v2 input and re-exports its source after an editor change',
     $zip->close();
     expect(DataCiteProfile::parse($round)->titles[0]->title)->toBe('Edited title');
 })->with(['xml', 'json', 'jsonld']);
+
+it('accepts nested XML content in JSON uploads and reports excess nesting before import', function (string $format) {
+    $this->actingAs(User::factory()->curator()->create());
+    $open = str_repeat('<group>', 275).'leaf'.str_repeat('</group>', 275);
+    $xml = str_replace('</creatorName>', '</creatorName><affiliation>'.$open.'</affiliation>', file_get_contents(__DIR__.'/../Fixtures/DataCiteProfile/minimal.xml'));
+    $input = DataCiteProfile::installed()->convert($xml, 'xml', $format);
+    $this->postJson('/editor/upload-json/preview', ['file' => UploadedFile::fake()->createWithContent('open.'.$format, $input)])
+        ->assertStatus(409)->assertJsonPath('profileDraft', true);
+
+    $depth = DataCiteProfile::MAX_JSON_DEPTH;
+    $input = '{"value":'.str_repeat('[', $depth).'0'.str_repeat(']', $depth).'}';
+    $this->postJson('/dashboard/upload-json', ['file' => UploadedFile::fake()->createWithContent('limit.'.$format, $input)])
+        ->assertUnprocessable()->assertJsonPath('error.code', 'json_parse_error');
+    $this->assertDatabaseCount('resources', 0);
+})->with(['json', 'jsonld']);
 
 it('preserves an XML-only identifier, Unicode year and open content through the saved draft', function () {
     $this->actingAs(User::factory()->create(['role' => 'curator']));
@@ -127,6 +143,11 @@ it('reads the complete batch in one snapshot and bulk loads its sources and rela
         $ids[] = $this->postJson('/dashboard/upload-xml?revision=v2', ['file' => UploadedFile::fake()->createWithContent('batch.xml', $xml)])->assertOk()->json('resourceId');
     }
     DB::table('resource_datacite_sources')->where('resource_id', $ids[1])->delete();
+    $this->app->forgetInstance(DataCiteProfile::class);
+    $initializations = 0;
+    $this->app->resolving(DataCiteProfile::class, function () use (&$initializations) {
+        $initializations++;
+    });
     $service = app(DataCiteProfileResourceService::class);
     DB::enableQueryLog();
     try {
@@ -148,8 +169,17 @@ it('reads the complete batch in one snapshot and bulk loads its sources and rela
     expect(DataCiteProfile::parse($batch->current()[1])->titles[0]->title)->toBe('second');
     $batch->next();
     expect(DataCiteProfile::parse($batch->current()[1])->titles[0]->title)->toBe('third');
+    expect($initializations)->toBe(1);
     expect($service->export(Resource::findOrFail($ids[1]), 'json'))->toContain('Later edit');
     expect(fn () => $service->exportBatch([$ids[0], max($ids) + 1], 'json')->current())->toThrow(NotFoundHttpException::class);
+});
+
+it('returns service unavailable for a batch when the profile cannot be initialized', function () {
+    $this->actingAs(User::factory()->curator()->create());
+    $resource = Resource::factory()->create();
+    $this->app->bind(DataCiteProfile::class, fn () => throw new RuntimeException('Pinned DataCite dependency unavailable'));
+    $this->postJson('/resources/batch-export', ['ids' => [$resource->id], 'format' => 'datacite-xml', 'revision' => 'v2'])
+        ->assertServiceUnavailable();
 });
 
 it('rejects invalid strict uploads and overlapping edits without saving a partial source', function () {
