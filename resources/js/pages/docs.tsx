@@ -2646,10 +2646,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             the same normalization and qualifier validation as manually entered values.
                         </p>
                         <p>
-                            For URLs the preview shows the citation labels already stored in ERNIE. A single stored label fills an empty CSV label. If
-                            texts differ, choose the label for each relationship in <strong>Review URL labels</strong>. An existing card for the same
-                            URL and relation type can be updated in place. Other exact duplicates are skipped. The same identifier can have several
-                            relation types.
+                            The preview shows stored citation labels for the same URL and relation type as the CSV row. A single stored label fills an
+                            empty CSV label. If texts differ, choose the label for each relationship in <strong>Review URL labels</strong>. An
+                            existing card for the same URL and relation type can be updated in place. Other exact duplicates are skipped. The same
+                            identifier can have several relation types.
                         </p>
                         <p>
                             To apply a CSV label to earlier records, check individual occurrences by resource title and current text. The editor

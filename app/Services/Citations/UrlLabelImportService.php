@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 use JsonException;
 
 /**
- * @phpstan-type Selection array{id: int, resourceId: int, sourceIndex: int, url: string, label: string, oldHash: string}
+ * @phpstan-type Selection array{id: int, resourceId: int, sourceIndex: int, url: string, relationType: string, label: string, oldHash: string}
  */
 final readonly class UrlLabelImportService
 {
@@ -53,7 +53,8 @@ final readonly class UrlLabelImportService
                 'label' => $row->citation_label,
                 'token' => $user->can('update', $row->resource) ? Crypt::encryptString(json_encode([
                     'user' => $user->id, 'id' => $row->id, 'resourceId' => $row->resource_id,
-                    'urlHash' => hash('sha256', $url), 'oldHash' => hash('sha256', (string) $row->citation_label),
+                    'urlHash' => hash('sha256', $url), 'relationType' => $row->relationType->slug,
+                    'oldHash' => hash('sha256', (string) $row->citation_label),
                 ], JSON_THROW_ON_ERROR)) : null,
             ];
         }
@@ -82,13 +83,14 @@ final readonly class UrlLabelImportService
             $label = trim((string) ($source['citationLabel'] ?? ''));
             if ($user === null || ($proof['user'] ?? null) !== $user->id || ! is_int($proof['id'] ?? null)
                 || ! is_int($proof['resourceId'] ?? null) || ! is_string($proof['oldHash'] ?? null)
+                || ! is_string($proof['relationType'] ?? null) || $proof['relationType'] !== ($source['relationType'] ?? null)
                 || $proof['resourceId'] === $currentId || isset($selected[$proof['id']])
                 || ($source['identifierType'] ?? null) !== 'URL' || $label === '' || ($proof['urlHash'] ?? null) !== hash('sha256', $url)) {
                 throw $this->conflict();
             }
 
             $selected[$proof['id']] = ['id' => $proof['id'], 'resourceId' => $proof['resourceId'], 'oldHash' => $proof['oldHash'],
-                'sourceIndex' => $index, 'url' => $url, 'label' => $label];
+                'sourceIndex' => $index, 'url' => $url, 'relationType' => $proof['relationType'], 'label' => $label];
         }
 
         return array_values($selected);
@@ -102,7 +104,7 @@ final readonly class UrlLabelImportService
     {
         $resources = Resource::query()->with('landingPage')->whereKey(array_column($selections, 'resourceId'))
             ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-        $rows = RelatedIdentifier::query()->with('identifierType')->whereKey(array_column($selections, 'id'))
+        $rows = RelatedIdentifier::query()->with(['identifierType', 'relationType'])->whereKey(array_column($selections, 'id'))
             ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
         $sourceRows = $source->relatedIdentifiers()->orderBy('position')->get()->values();
         $changed = [];
@@ -110,9 +112,11 @@ final readonly class UrlLabelImportService
             $resource = $resources->get($selection['resourceId']);
             $row = $rows->get($selection['id']);
             $origin = $sourceRows->get($selection['sourceIndex']);
-            if ($resource === null || $row === null || $row->resource_id !== $resource->id
+            if ($resource === null || $row === null || $origin === null || $row->resource_id !== $resource->id
                 || $row->identifierType->slug !== 'URL' || trim($row->identifier) !== $selection['url']
-                || $origin?->citation_label !== $selection['label'] || $origin->identifier !== $selection['url']) {
+                || $row->relationType->slug !== $selection['relationType'] || $origin->relation_type_id !== $row->relation_type_id
+                || $origin->identifier_type_id !== $row->identifier_type_id || $origin->identifier !== $selection['url']
+                || $origin->citation_label !== $selection['label']) {
                 throw $this->conflict();
             }
             Gate::forUser($user)->authorize('update', $resource);

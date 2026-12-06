@@ -147,14 +147,11 @@ describe('RelatedWorkCsvImport', () => {
         vi.spyOn(axios, 'post').mockResolvedValue({ data: { occurrences: [], nextCursor: null } });
         renderComponent();
         await user.click(screen.getByRole('button', { name: /download example/i }));
-        const reader = new FileReader();
-        const csv = await new Promise<string>((resolve) => {
-            reader.onload = () => resolve(String(reader.result));
-            reader.readAsText(create.mock.calls[0][0] as Blob);
-        });
-        expect(csv.split(/\r?\n/)[0]).toBe('identifier,relation_type,label');
-        const file = new File([csv], 'example.csv', { type: 'text/csv' });
-        Object.defineProperty(file, 'text', { value: async () => csv });
+        const example = create.mock.calls[0][0] as Blob;
+        const header = new TextEncoder().encode('\uFEFFidentifier,relation_type,label\r\n');
+        const downloadedHeader = new Uint8Array(await example.slice(0, header.length).arrayBuffer());
+        expect([...downloadedHeader]).toEqual([...header]);
+        const file = new File([example], 'example.csv', { type: example.type });
         await user.upload(document.getElementById('csv-upload') as HTMLInputElement, file);
         await waitFor(() => expect(screen.getByRole('button', { name: /import 2 items/i })).toBeEnabled());
         await user.click(screen.getByRole('button', { name: /import 2 items/i }));

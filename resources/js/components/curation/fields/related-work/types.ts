@@ -21,6 +21,13 @@ export interface RelatedWorkEditorEntry {
     labelTargets?: { id: number; token: string }[];
 }
 
+export function matchesUrlRelation(
+    card: RelatedIdentifier | undefined,
+    row: Pick<UrlLabelOccurrence, 'identifier' | 'relationType'>,
+): card is RelatedIdentifier {
+    return card?.identifier_type === 'URL' && card.identifier.trim() === row.identifier.trim() && card.relation_type === row.relationType;
+}
+
 export function createRelatedWorkEditorEntry(data: RelatedIdentifier): RelatedWorkEditorEntry {
     return { clientId: crypto.randomUUID(), data };
 }

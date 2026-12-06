@@ -675,13 +675,17 @@ test.describe('Editor Form', () => {
             return ids.map((id) => data.occurrences.find((item) => item.resourceId === id)?.label);
         }
         try {
-            for (const old of ['First label', 'Second label']) {
+            for (const [old, relationType] of [
+                ['First label', 'Cites'],
+                ['Second label', 'Cites'],
+                ['Reference label', 'References'],
+            ]) {
                 const response = await page.request.post('/editor/resources/draft', {
                     headers,
                     data: {
                         intent: 'save-draft',
                         titles: [{ title: old, titleType: 'main-title' }],
-                        relatedIdentifiers: [{ identifier: url, identifierType: 'URL', relationType: 'References', citationLabel: old }],
+                        relatedIdentifiers: [{ identifier: url, identifierType: 'URL', relationType, citationLabel: old }],
                     },
                 });
                 expect(response.ok(), await response.text()).toBeTruthy();
@@ -707,13 +711,14 @@ test.describe('Editor Form', () => {
                 },
             });
             expect(source.ok(), await source.text()).toBeTruthy();
-            ids.push((await source.json()).resource.id);
-            const landingPage = await page.request.post('/resources/' + ids[2] + '/landing-page', {
+            const sourceId: number = (await source.json()).resource.id;
+            ids.push(sourceId);
+            const landingPage = await page.request.post('/resources/' + sourceId + '/landing-page', {
                 headers,
                 data: { template: 'default_gfz', is_published: false },
             });
             expect(landingPage.ok(), await landingPage.text()).toBeTruthy();
-            await gotoWithLocalTlsRetry(page, '/editor?resourceId=' + ids[2]);
+            await gotoWithLocalTlsRetry(page, '/editor?resourceId=' + sourceId);
             await expect(page.getByTestId('main-title-input')).toHaveValue('CSV label source');
             const section = page.getByTestId('related-work-section');
             if ((await section.getAttribute('data-state')) !== 'open') await section.getByTestId('related-work-accordion-trigger').click();
@@ -726,6 +731,9 @@ test.describe('Editor Form', () => {
             });
             const dialog = page.getByRole('dialog', { name: 'Review URL labels' });
             await dialog.getByRole('radio', { name: /CSV.*Müller/ }).check();
+            await expect(dialog.getByRole('checkbox')).toHaveCount(2);
+            await expect(dialog.getByRole('checkbox', { name: /Second label/ })).not.toBeChecked();
+            await expect(dialog.getByText(/Reference label/)).toHaveCount(0);
             await dialog.getByRole('checkbox', { name: /First label/ }).check();
             await dialog.getByRole('button', { name: 'Import 1 Item', exact: true }).click();
             await expect(section.getByLabel('Citation label', { exact: true })).toHaveValue(label);
@@ -742,13 +750,13 @@ test.describe('Editor Form', () => {
             await previewPage.waitForURL((location) => location.searchParams.has('preview'), { waitUntil: 'commit', timeout: 30_000 });
             await expect(previewPage.getByRole('heading', { name: 'CSV label source', exact: true })).toBeVisible();
             await previewPage.close();
-            expect(await labels()).toEqual(['First label', 'Second label', label]);
+            expect(await labels()).toEqual(['First label', 'Second label', 'Reference label', label]);
             const [save] = await Promise.all([
                 page.waitForResponse((response) => response.url().endsWith('/editor/resources') && response.request().method() === 'POST'),
                 page.getByTestId('save-resource-button').click(),
             ]);
             expect(save.ok(), await save.text()).toBeTruthy();
-            expect(await labels()).toEqual([label, 'Second label', label]);
+            expect(await labels()).toEqual([label, 'Second label', 'Reference label', label]);
             await expect(section.getByRole('button', { name: 'Review pending updates' })).toHaveCount(0);
             await page.reload({ waitUntil: 'domcontentloaded' });
             if ((await section.getAttribute('data-state')) !== 'open') await section.getByTestId('related-work-accordion-trigger').click();

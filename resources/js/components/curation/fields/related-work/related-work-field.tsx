@@ -11,7 +11,7 @@ import type { IdentifierType, RelatedIdentifier, RelationType } from '@/types';
 
 import RelatedWorkCsvImport from './related-work-csv-import';
 import RelatedWorkList, { type CitationResolutionState } from './related-work-list';
-import { createRelatedWorkEditorEntry, type RelatedWorkEditorEntry, type ReviewedImportRow } from './types';
+import { createRelatedWorkEditorEntry, matchesUrlRelation, type RelatedWorkEditorEntry, type ReviewedImportRow } from './types';
 import UrlLabelReview from './url-label-review';
 
 interface RelatedWorkFieldProps {
@@ -348,11 +348,7 @@ export default function RelatedWorkField({
             );
             for (const target of targets.filter((target) => target.resourceId === resourceId)) {
                 const index = byStoredId.get(target.id);
-                if (
-                    index !== undefined &&
-                    combinedList[index].data.identifier_type === 'URL' &&
-                    combinedList[index].data.identifier.trim() === item.identifier
-                ) {
+                if (index !== undefined && matchesUrlRelation(combinedList[index].data, item)) {
                     const entry = combinedList[index];
                     combinedList[index] = {
                         ...entry,
@@ -482,6 +478,10 @@ export default function RelatedWorkField({
             previousItem.identifier_type !== updatedItem.identifier_type ||
             normalizeIdentifier(previousItem.identifier, previousItem.identifier_type) !==
                 normalizeIdentifier(updatedItem.identifier, updatedItem.identifier_type);
+        const clearLabelTargets =
+            identifierChanged ||
+            previousItem.relation_type !== updatedItem.relation_type ||
+            previousItem.citation_label !== updatedItem.citation_label;
         const updated = currentItems.map((entry, itemIndex) => {
             if (entry.clientId !== clientId) {
                 return entry;
@@ -489,7 +489,7 @@ export default function RelatedWorkField({
 
             return {
                 ...entry,
-                ...(identifierChanged || updatedItem.citation_label !== previousItem.citation_label ? { labelTargets: [] } : {}),
+                ...(clearLabelTargets ? { labelTargets: [] } : {}),
                 data: {
                     ...updatedItem,
                     ...(identifierChanged ? { citation_proof: undefined } : {}),

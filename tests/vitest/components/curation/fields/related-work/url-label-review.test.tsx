@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -11,12 +11,12 @@ import type { RelatedIdentifierFormData } from '@/types';
 
 const url = 'https://example.org/Archive';
 const row: RelatedIdentifierFormData = { identifier: url, identifierType: 'URL', relationType: 'Cites' };
-const occurrence = (id: number, label: string | null): UrlLabelOccurrence => ({
+const occurrence = (id: number, label: string | null, relationType = row.relationType): UrlLabelOccurrence => ({
     id,
     resourceId: id + 10,
     identifier: url,
     resourceTitle: 'Catalogue ' + id,
-    relationType: 'References',
+    relationType,
     label,
     token: 'proof-' + id,
 });
@@ -44,11 +44,25 @@ afterEach(() => {
 
 describe('URL label review', () => {
     it.each([undefined, 'Stored text'])('adopts an unambiguous stored label with a visible message for CSV label %s', async (citationLabel) => {
-        const { user, onImport } = setup([{ ...row, citationLabel }], [occurrence(1, 'Stored text'), occurrence(2, 'Stored text')]);
+        const { user, onImport } = setup(
+            [{ ...row, citationLabel }],
+            [occurrence(1, 'Stored text'), occurrence(2, 'Stored text'), occurrence(3, 'Reference only', 'References')],
+        );
         expect(await screen.findByText('Stored label: Stored text')).toBeVisible();
+        expect(screen.queryByText(/Reference only/)).not.toBeInTheDocument();
         expect(screen.queryByRole('dialog')).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Import 1 Item' }));
         expect(onImport).toHaveBeenCalledWith([{ ...row, citationLabel: 'Stored text' }]);
+    });
+
+    it.each([undefined, 'CSV label'])('imports %s directly when only a different relation type matches the URL', async (citationLabel) => {
+        const { user, onImport } = setup([{ ...row, citationLabel }], [occurrence(1, 'Reference only', 'References')]);
+        const button = screen.getByRole('button', { name: 'Import 1 Item' });
+        await waitFor(() => expect(button).toBeEnabled());
+        expect(screen.queryByText(/Reference only/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Review URL labels' })).not.toBeInTheDocument();
+        await user.click(button);
+        expect(onImport).toHaveBeenCalledWith([{ ...row, citationLabel }]);
     });
 
     it('requires a fresh choice on a new import even when the pending label matches one of several stored labels', async () => {
@@ -75,13 +89,14 @@ describe('URL label review', () => {
         ];
         const matches = [
             occurrence(1, 'Old'),
-            occurrence(2, 'Old'),
+            occurrence(2, 'Old reference', 'References'),
             { ...occurrence(3, 'Read-only'), token: null },
             occurrence(4, 'Cited text'),
-            occurrence(6, 'New occurrence'),
+            occurrence(6, 'New occurrence', 'References'),
+            occurrence(7, 'Changed relation', 'References'),
         ];
         // Occurrence 5 was removed after the first review.
-        const entries = [pendingEntry('Cites', 'Cited text', [1, 3, 4, 5]), pendingEntry('References', 'Reference text', [2])];
+        const entries = [pendingEntry('Cites', 'Cited text', [1, 3, 4, 5, 7]), pendingEntry('References', 'Reference text', [2])];
         const { user, onImport } = setup(rows, matches, entries, true);
         const dialog = within(await screen.findByRole('dialog'));
         const cites = within(dialog.getByRole('group', { name: /\(Cites\)/ }));
@@ -89,7 +104,10 @@ describe('URL label review', () => {
         expect(cites.getByRole('radio', { name: /Cited text/ })).toBeChecked();
         expect(references.getByRole('radio', { name: /Reference text/ })).toBeChecked();
         expect(cites.getByRole('checkbox', { name: /Catalogue 1/ })).toBeChecked();
-        expect(cites.getByRole('checkbox', { name: /Catalogue 2/ })).not.toBeChecked();
+        expect(cites.queryByRole('radio', { name: /Old reference/ })).not.toBeInTheDocument();
+        expect(cites.queryByRole('checkbox', { name: /Catalogue 2/ })).not.toBeInTheDocument();
+        expect(cites.queryByRole('checkbox', { name: /Catalogue 7/ })).not.toBeInTheDocument();
+        expect(references.getByRole('checkbox', { name: /Catalogue 7/ })).not.toBeChecked();
         expect(cites.getByRole('checkbox', { name: /Catalogue 3/ })).toBeDisabled();
         expect(cites.getByRole('checkbox', { name: /Catalogue 4/ })).toBeDisabled();
         const previous = references.getByRole('checkbox', { name: /Catalogue 2/ });
@@ -146,7 +164,8 @@ describe('URL label review', () => {
         const user = userEvent.setup();
         await user.click(await screen.findByRole('button', { name: 'Retry lookup' }));
         expect(await screen.findByRole('dialog')).toBeVisible();
-        expect(screen.getAllByRole('radio', { name: /Last page/ })).toHaveLength(2);
+        expect(screen.getByRole('radio', { name: /Last page/ })).toBeVisible();
+        expect(screen.queryByRole('group', { name: /\(References\)/ })).not.toBeInTheDocument();
         expect(post.mock.calls.map((call) => call[1])).toEqual([
             { urls: [url], after: 0 },
             { urls: [url], after: 0 },
@@ -263,27 +282,26 @@ describe('URL label review', () => {
         expect(onImport).not.toHaveBeenCalled();
     });
 
-    it('requires conflicting selections on the same local card to be resolved before importing', async () => {
+    it('keeps an unsaved change of relation type separate from the stored occurrence', async () => {
         const local: RelatedWorkEditorEntry = {
             clientId: 'original',
-            data: { id: 11, identifier: url, identifier_type: 'URL', relation_type: 'Cites', citation_label: 'Unsaved', position: 0 },
+            data: { id: 11, identifier: url, identifier_type: 'URL', relation_type: 'References', citation_label: 'Unsaved', position: 0 },
         };
         const rows: RelatedIdentifierFormData[] = [
             { ...row, citationLabel: 'First CSV' },
             { ...row, relationType: 'References', citationLabel: 'Second CSV' },
         ];
-        const { user, onImport } = setup(rows, [{ ...occurrence(11, 'Saved'), resourceId: 1, relationType: 'Cites' }], [local]);
+        const { user, onImport } = setup(rows, [{ ...occurrence(11, 'Saved'), resourceId: 1 }], [local]);
         const modal = within(await screen.findByRole('dialog'));
         const first = within(modal.getByRole('group', { name: /\(Cites\)/ }));
         const second = within(modal.getByRole('group', { name: /\(References\)/ }));
         await user.click(first.getByRole('radio', { name: /CSV.*First CSV/ }));
         await user.click(second.getByRole('radio', { name: /CSV.*Second CSV/ }));
-        const target = second.getByRole('checkbox', { name: /Current card: Unsaved/ });
-        await user.click(target);
-        expect(modal.getByRole('alert')).toHaveTextContent('Choose one label');
-        expect(modal.getByRole('button', { name: /Import 2/ })).toBeDisabled();
-        await user.click(target);
+        expect(first.getByRole('checkbox', { name: /Catalogue 11/ })).toBeDisabled();
+        expect(first.queryByText(/Unsaved/)).not.toBeInTheDocument();
+        expect(second.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(second.queryByRole('radio', { name: /Saved/ })).not.toBeInTheDocument();
         await user.click(modal.getByRole('button', { name: /Import 2/ }));
-        expect(onImport).toHaveBeenCalledWith([{ ...rows[0], review: { clientId: 'original', targets: [] } }, rows[1]]);
+        expect(onImport).toHaveBeenCalledWith([rows[0], { ...rows[1], review: { clientId: 'original', targets: [] } }]);
     });
 });

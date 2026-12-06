@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { postCitationPreviewPage } from '@/lib/citation-preview';
 import type { RelatedIdentifierFormData } from '@/types';
 
-import type { RelatedWorkEditorEntry, ReviewedImportRow, UrlLabelOccurrence } from './types';
+import { matchesUrlRelation, type RelatedWorkEditorEntry, type ReviewedImportRow, type UrlLabelOccurrence } from './types';
 
 interface Props {
     rows: RelatedIdentifierFormData[];
@@ -64,7 +64,7 @@ function OccurrenceList({
                         />
                         <span className="min-w-0 break-words whitespace-pre-wrap">
                             {item.resourceTitle} (#{item.resourceId}) · {item.relationType} · {item.label || '(empty)'}
-                            {local && (local.citation_label ?? '') !== (item.label ?? '') && (
+                            {matchesUrlRelation(local, item) && (local.citation_label ?? '') !== (item.label ?? '') && (
                                 <span className="block">Current card: {local.citation_label || '(empty)'}</span>
                             )}
                         </span>
@@ -82,7 +82,7 @@ function OccurrenceList({
 
 function readGroups(rows: RelatedIdentifierFormData[], entries: RelatedWorkEditorEntry[], occurrences: UrlLabelOccurrence[]) {
     const groups = new Map<string, UrlGroup>();
-    const byUrl = Map.groupBy(occurrences, (item) => item.identifier);
+    const occurrencesByRelation = Map.groupBy(occurrences, (item) => urlGroupKey(item.identifier, item.relationType));
     const localEntries = new Map(
         entries
             .filter(({ data }) => data.identifier_type === 'URL')
@@ -94,7 +94,7 @@ function readGroups(rows: RelatedIdentifierFormData[], entries: RelatedWorkEdito
         let group = groups.get(key);
         if (!group) {
             const local = localEntries.get(key);
-            const matches = byUrl.get(row.identifier) ?? [];
+            const matches = occurrencesByRelation.get(key) ?? [];
             const stored = [...new Set(matches.map((item) => item.label?.trim()).filter((text): text is string => !!text))];
             group = { key, row, local, csv: [], stored, choices: [], matches };
             groups.set(key, group);
@@ -183,27 +183,11 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
             if (!label || !group.csv.includes(label) || !item.token || item.id === group.local?.data.id) return false;
             if (item.resourceId !== resourceId) return (item.label ?? '').trim() !== label;
             const local = localById.get(item.id)?.data;
-            return (
-                local?.identifier_type === 'URL' && local.identifier.trim() === group.row.identifier && (local.citation_label ?? '').trim() !== label
-            );
+            return matchesUrlRelation(local, item) && (local.citation_label ?? '').trim() !== label;
         });
-    const planned = new Map<number, string>();
-    let inconsistent = false;
-    function remember(id: number, label: string) {
-        if (planned.has(id) && planned.get(id) !== label) inconsistent = true;
-        planned.set(id, label);
-    }
-    for (const group of reviewable) {
-        const label = labelOf(group);
-        if (label === undefined) continue;
-        if (group.local?.data.id !== undefined) remember(group.local.data.id, label);
-        for (const target of targetsFor(group, label)) {
-            if (selected[target.id] === group.key) remember(target.id, label);
-        }
-    }
 
     function confirm() {
-        if (!ready || needsChoice || inconsistent) return;
+        if (!ready || needsChoice) return;
         const result: ReviewedImportRow[] = [];
         for (const row of rows) {
             if (row.identifierType !== 'URL') {
@@ -241,7 +225,7 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
     }
 
     const importButton = (
-        <Button type="button" disabled={!ready || needsChoice || inconsistent} onClick={confirm}>
+        <Button type="button" disabled={!ready || needsChoice} onClick={confirm}>
             Import {rows.length} {rows.length === 1 ? 'Item' : 'Items'}
         </Button>
     );
@@ -300,7 +284,7 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
                             <DialogHeader>
                                 <DialogTitle>Review URL labels</DialogTitle>
                                 <DialogDescription>
-                                    Choose the label for each relationship. Select individual occurrences to update on Save Draft or Validate.
+                                    Choose a label for each URL and relation type. Select matching occurrences to update on Save Draft or Validate.
                                 </DialogDescription>
                             </DialogHeader>
                             {reviewable.map((group) => {
@@ -346,7 +330,6 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
                                     </fieldset>
                                 );
                             })}
-                            {inconsistent && <p role="alert">Choose one label for each selected occurrence.</p>}
                             <div className="flex justify-end gap-2">
                                 <Button type="button" variant="outline" onClick={onClose}>
                                     Cancel import

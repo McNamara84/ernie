@@ -5,7 +5,7 @@
         "features": [
             {
                 "title": "Import Related Work Citation Labels from CSV",
-                "description": "Add a final label column to a comma- or semicolon-separated Related Works CSV, including .csv files exported from Excel. The editor shows existing URL labels and lets you choose which earlier occurrences to update on Save Draft or Validate.",
+                "description": "Add a final label column to a comma- or semicolon-separated Related Works CSV, including .csv files exported from Excel. The editor shows labels for the same URL and relation type and lets you choose which matching occurrences to update on Save Draft or Validate.",
                 "references": [{ "type": "issue", "number": 1545, "url": "https://github.com/McNamara84/ernie/issues/1545" }]
             },
             {
