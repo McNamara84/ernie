@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Exceptions\DataCiteVerificationException;
 use App\Exceptions\JsonValidationException;
 use App\Models\Resource;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Support\DataCiteSchemaVersion;
 use App\Support\IgsnIdentifier;
 
@@ -55,6 +56,7 @@ final class DataCitePayloadService
 
         $target = $this->targets->target($resource);
         $attributes = $this->exporter->export($resource, registrationParent: $registrationParent, registrationPreview: $registrationPreview)['data']['attributes'];
+        $attributes = app(DataCiteProfileResourceService::class)->registrationAttributes($resource, $attributes);
         if ($igsn) {
             $attributes['doi'] = $doi;
             $attributes['publicationYear'] = (string) now(config('app.timezone'))->year;
@@ -72,6 +74,9 @@ final class DataCitePayloadService
     /** @param array<string, mixed> $attributes */
     private function validateAttributes(array $attributes, bool $strict): void
     {
+        if (is_int($attributes['publicationYear'] ?? null)) {
+            $attributes['publicationYear'] = sprintf('%04d', $attributes['publicationYear']);
+        }
         try {
             app(JsonSchemaValidator::class)->validate($attributes, strictMode: $strict);
         } catch (JsonValidationException $exception) {
@@ -104,6 +109,7 @@ final class DataCitePayloadService
             $page->useRegistrationDoi($identifier, $doi);
         }
         $attributes = $this->exporter->export($resource)['data']['attributes'];
+        $attributes = app(DataCiteProfileResourceService::class)->registrationAttributes($resource, $attributes);
         if ($resource->igsnMetadata !== null) {
             $attributes['doi'] = $doi;
             $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';

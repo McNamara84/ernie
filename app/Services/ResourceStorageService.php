@@ -26,6 +26,7 @@ use App\Policies\ResourcePolicy;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\Citations\RelatedIdentifierCitationLabelService;
 use App\Services\Citations\RelatedItemStorageService;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\Editor\EditorDataTransformer;
 use App\Services\Entities\AffiliationService;
 use App\Services\Entities\InstitutionService;
@@ -234,6 +235,7 @@ class ResourceStorageService
 
             if ($isUpdate) {
                 // Child-only edits can leave every parent attribute unchanged.
+                app(DataCiteProfileResourceService::class)->saveEditorChanges($resource);
                 // Timestamp the completed editor save within the same transaction
                 // so incremental OAI harvests also discover those metadata edits.
                 app(OaiPmhDatestampService::class)->touchResource((int) $resource->id);

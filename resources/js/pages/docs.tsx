@@ -1698,6 +1698,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <ul className="list-inside list-disc space-y-1">
                             <li>DataCite XML v4.x</li>
                             <li>DataCite JSON (standard API format)</li>
+                            <li>GFZ DataCite 4.7 v2 JSON and compact JSON-LD with lossless XML conversion</li>
                             <li>
                                 ERNIE DataCite JSON-LD (versioned profile or supported legacy export with <code>@context</code>)
                             </li>
@@ -4139,6 +4140,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h3>Exporting Metadata</h3>
                         <p>
                             From <code>/resources</code>, export any dataset's metadata as DataCite JSON.
+                        </p>
+                        <p>
+                            Select <strong>4.7 XSD (GFZ v2)</strong> under DataCite profile for validated XML, JSON and JSON-LD downloads, including
+                            batch exports. The editor offers the same profile when uploading a complete XML record. The public field guides include a
+                            portable validator and the official DataCite full example. <a href="/schemas/datacite/4.7/v2/docs">Read the v2 guides</a>.
                         </p>
 
                         <h4>Export Process</h4>

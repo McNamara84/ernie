@@ -21,18 +21,27 @@ final class DataCiteSchemaPublicationService
             'README.md' => 'text/plain',
         ];
 
-        if (! is_string($directory) || ! isset($types[$name])) {
+        if (! is_string($directory) || preg_match('~^(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_.-]+$~D', $name) !== 1 || str_contains($name, '..')) {
             return null;
         }
 
         $root = realpath($directory);
+        if ($root === false || ! is_file($root.'/manifest.json')) {
+            throw new RuntimeException('The published DataCite manifest is unavailable.');
+        }
+        $manifest = json_decode((string) file_get_contents($root.'/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+        if ($revision === 'v2' && isset($manifest['files'][$name]['mediaType'])) {
+            $types[$name] = $manifest['files'][$name]['mediaType'];
+        }
+        if (! isset($types[$name])) {
+            return null;
+        }
         $path = realpath($directory.'/'.$name);
-        if ($root === false || $path === false || ! str_starts_with($path, $root.DIRECTORY_SEPARATOR) || ! is_file($path)) {
+        if ($path === false || ! str_starts_with($path, $root.DIRECTORY_SEPARATOR) || ! is_file($path)) {
             throw new RuntimeException('A published DataCite artifact is unavailable.');
         }
 
         $hash = (string) hash_file('sha256', $path);
-        $manifest = json_decode((string) file_get_contents($root.'/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
         if (! is_array($manifest) || ($manifest['revision'] ?? null) !== $revision) {
             throw new RuntimeException('The published DataCite manifest is invalid.');
         }

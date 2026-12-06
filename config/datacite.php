@@ -170,9 +170,11 @@ return [
     // Published revisions are immutable; retain old entries when adding a new one.
     'schemas' => [
         'revision' => 'v1',
+        'recommended_revision' => 'v2',
         'documentation_locale' => 'en',
         'revisions' => [
             'v1' => resource_path('data/scheme/datacite/4.7/v1'),
+            'v2' => resource_path('data/scheme/datacite/4.7/v2'),
         ],
     ],
 

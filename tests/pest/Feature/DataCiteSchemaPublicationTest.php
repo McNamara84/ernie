@@ -125,6 +125,6 @@ test('does not publish unknown revisions, standards or files', function (string 
 })->with([
     'datacite/4.7/.env', 'datacite/4.7/v1/.env', 'datacite/4.7/../schema.json',
     'datacite/4.7/v1/../../datacite_4.7_schema.json', 'datacite/4.7/v1/context-provenance.json',
-    'datacite/4.7/v2/schema.json', 'datacite/4.7/v0/schema.json', 'datacite/4.6/schema.json',
+    'datacite/4.7/v99/schema.json', 'datacite/4.7/v0/schema.json', 'datacite/4.6/schema.json',
     'datacite/4.7/metadata.xsd', 'iso-19115-3/2023/ernie-profile.xsd', 'dcat-ap/3.0.1/rdf-envelope.xsd',
 ]);

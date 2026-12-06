@@ -1,0 +1,4998 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/schema-jsonld.json",
+  "title": "GFZ DataCite 4.7 v2 JSON-LD",
+  "$comment": "Structural validation. Complete validation also decodes the original input, validates it against the pinned XSD and checks canonical re-encoding.",
+  "$ref": "#/$defs/resource",
+  "$defs": {
+    "xmlNode": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "prefix": {
+          "type": "string"
+        },
+        "namespaces": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+          }
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              },
+              {
+                "$ref": "#/$defs/xmlNode"
+              }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "resource.identifier": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "identifierType": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "identifierType"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])",
+          "minLength": 1
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs",
+        "value"
+      ]
+    },
+    "resource.creators.creator.creatorName": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "nameType": {
+              "enum": [
+                "Organizational",
+                "Personal"
+              ]
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.creators.creator.givenName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.creators.creator.familyName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.creators.creator.nameIdentifier": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "nameIdentifierScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.creators.creator.affiliation": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "affiliationIdentifier": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "affiliationIdentifierScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.creators.creator": {
+      "type": "object",
+      "properties": {
+        "creatorName": {
+          "$ref": "#/$defs/resource.creators.creator.creatorName"
+        },
+        "givenName": {
+          "$ref": "#/$defs/resource.creators.creator.givenName"
+        },
+        "familyName": {
+          "$ref": "#/$defs/resource.creators.creator.familyName"
+        },
+        "nameIdentifier": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.creators.creator.nameIdentifier"
+          }
+        },
+        "affiliation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.creators.creator.affiliation"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "creatorName"
+      ]
+    },
+    "resource.creators": {
+      "type": "object",
+      "properties": {
+        "creator": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.creators.creator"
+          },
+          "minItems": 1
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "creator"
+      ]
+    },
+    "resource.titles.title": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "titleType": {
+              "enum": [
+                "AlternativeTitle",
+                "Subtitle",
+                "TranslatedTitle",
+                "Other"
+              ]
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.titles": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.titles.title"
+          },
+          "minItems": 1
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title"
+      ]
+    },
+    "resource.publisher": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "publisherIdentifier": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "publisherIdentifierScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])",
+              "minLength": 1
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])",
+                  "minLength": 1
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.publicationYear": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.resourceType": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "resourceTypeGeneral": {
+              "enum": [
+                "Audiovisual",
+                "Award",
+                "Book",
+                "BookChapter",
+                "Collection",
+                "ComputationalNotebook",
+                "ConferencePaper",
+                "ConferenceProceeding",
+                "DataPaper",
+                "Dataset",
+                "Dissertation",
+                "Event",
+                "Image",
+                "Instrument",
+                "InteractiveResource",
+                "Journal",
+                "JournalArticle",
+                "Model",
+                "OutputManagementPlan",
+                "PeerReview",
+                "PhysicalObject",
+                "Poster",
+                "Preprint",
+                "Presentation",
+                "Project",
+                "Report",
+                "Service",
+                "Software",
+                "Sound",
+                "Standard",
+                "StudyRegistration",
+                "Text",
+                "Workflow",
+                "Other"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "resourceTypeGeneral"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs",
+        "value"
+      ]
+    },
+    "resource.subjects.subject": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "subjectScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "valueURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "classificationCode": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.subjects": {
+      "type": "object",
+      "properties": {
+        "subject": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.subjects.subject"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.contributors.contributor.contributorName": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "nameType": {
+              "enum": [
+                "Organizational",
+                "Personal"
+              ]
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])",
+              "minLength": 1
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])",
+                  "minLength": 1
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.contributors.contributor.givenName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.contributors.contributor.familyName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.contributors.contributor.nameIdentifier": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "nameIdentifierScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.contributors.contributor.affiliation": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "affiliationIdentifier": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "affiliationIdentifierScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.contributors.contributor": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "contributorType": {
+              "enum": [
+                "ContactPerson",
+                "DataCollector",
+                "DataCurator",
+                "DataManager",
+                "Distributor",
+                "Editor",
+                "HostingInstitution",
+                "Other",
+                "Producer",
+                "ProjectLeader",
+                "ProjectManager",
+                "ProjectMember",
+                "RegistrationAgency",
+                "RegistrationAuthority",
+                "RelatedPerson",
+                "ResearchGroup",
+                "RightsHolder",
+                "Researcher",
+                "Sponsor",
+                "Supervisor",
+                "Translator",
+                "WorkPackageLeader"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "contributorType"
+          ]
+        },
+        "contributorName": {
+          "$ref": "#/$defs/resource.contributors.contributor.contributorName"
+        },
+        "givenName": {
+          "$ref": "#/$defs/resource.contributors.contributor.givenName"
+        },
+        "familyName": {
+          "$ref": "#/$defs/resource.contributors.contributor.familyName"
+        },
+        "nameIdentifier": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.contributors.contributor.nameIdentifier"
+          }
+        },
+        "affiliation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.contributors.contributor.affiliation"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs",
+        "contributorName"
+      ]
+    },
+    "resource.contributors": {
+      "type": "object",
+      "properties": {
+        "contributor": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.contributors.contributor"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.dates.date": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "dateType": {
+              "enum": [
+                "Accepted",
+                "Available",
+                "Collected",
+                "Copyrighted",
+                "Coverage",
+                "Created",
+                "Issued",
+                "Other",
+                "Submitted",
+                "Updated",
+                "Valid",
+                "Withdrawn"
+              ]
+            },
+            "dateInformation": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "dateType"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs",
+        "value"
+      ]
+    },
+    "resource.dates": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.dates.date"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.language": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.alternateIdentifiers.alternateIdentifier": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "alternateIdentifierType": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "alternateIdentifierType"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs",
+        "value"
+      ]
+    },
+    "resource.alternateIdentifiers": {
+      "type": "object",
+      "properties": {
+        "alternateIdentifier": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.alternateIdentifiers.alternateIdentifier"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.relatedIdentifiers.relatedIdentifier": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "resourceTypeGeneral": {
+              "enum": [
+                "Audiovisual",
+                "Award",
+                "Book",
+                "BookChapter",
+                "Collection",
+                "ComputationalNotebook",
+                "ConferencePaper",
+                "ConferenceProceeding",
+                "DataPaper",
+                "Dataset",
+                "Dissertation",
+                "Event",
+                "Image",
+                "Instrument",
+                "InteractiveResource",
+                "Journal",
+                "JournalArticle",
+                "Model",
+                "OutputManagementPlan",
+                "PeerReview",
+                "PhysicalObject",
+                "Poster",
+                "Preprint",
+                "Presentation",
+                "Project",
+                "Report",
+                "Service",
+                "Software",
+                "Sound",
+                "Standard",
+                "StudyRegistration",
+                "Text",
+                "Workflow",
+                "Other"
+              ]
+            },
+            "relatedIdentifierType": {
+              "enum": [
+                "ARK",
+                "arXiv",
+                "bibcode",
+                "CSTR",
+                "DOI",
+                "EAN13",
+                "EISSN",
+                "Handle",
+                "IGSN",
+                "ISBN",
+                "ISSN",
+                "ISTC",
+                "LISSN",
+                "LSID",
+                "PMID",
+                "PURL",
+                "RAiD",
+                "RRID",
+                "SWHID",
+                "UPC",
+                "URL",
+                "URN",
+                "w3id"
+              ]
+            },
+            "relationType": {
+              "enum": [
+                "IsCitedBy",
+                "Cites",
+                "IsSupplementTo",
+                "IsSupplementedBy",
+                "IsContinuedBy",
+                "Continues",
+                "IsNewVersionOf",
+                "IsPreviousVersionOf",
+                "IsPartOf",
+                "HasPart",
+                "IsPublishedIn",
+                "IsReferencedBy",
+                "References",
+                "IsDocumentedBy",
+                "Documents",
+                "IsCompiledBy",
+                "Compiles",
+                "IsVariantFormOf",
+                "IsOriginalFormOf",
+                "IsIdenticalTo",
+                "HasMetadata",
+                "IsMetadataFor",
+                "Reviews",
+                "IsReviewedBy",
+                "IsDerivedFrom",
+                "IsSourceOf",
+                "Describes",
+                "IsDescribedBy",
+                "HasVersion",
+                "IsVersionOf",
+                "Requires",
+                "IsRequiredBy",
+                "Obsoletes",
+                "IsObsoletedBy",
+                "Collects",
+                "IsCollectedBy",
+                "HasTranslation",
+                "IsTranslationOf",
+                "Other"
+              ]
+            },
+            "relatedMetadataScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeType": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "relationTypeInformation": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "relatedIdentifierType",
+            "relationType"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs",
+        "value"
+      ]
+    },
+    "resource.relatedIdentifiers": {
+      "type": "object",
+      "properties": {
+        "relatedIdentifier": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.relatedIdentifiers.relatedIdentifier"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.sizes.size": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.sizes": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.sizes.size"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.formats.format": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.formats": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.formats.format"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.version": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.rightsList.rights": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "rightsURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "rightsIdentifier": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "rightsIdentifierScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.rightsList": {
+      "type": "object",
+      "properties": {
+        "rights": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.rightsList.rights"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.descriptions.description.br": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.descriptions.description": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "descriptionType": {
+              "enum": [
+                "Abstract",
+                "Methods",
+                "SeriesInformation",
+                "TableOfContents",
+                "TechnicalInfo",
+                "Other"
+              ]
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "descriptionType"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.descriptions": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.descriptions.description"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.geoLocations.geoLocation.geoLocationPlace": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPoint.pointLongitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPoint.pointLatitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPoint": {
+      "type": "object",
+      "properties": {
+        "pointLongitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPoint.pointLongitude"
+        },
+        "pointLatitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPoint.pointLatitude"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pointLongitude",
+        "pointLatitude"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationBox.westBoundLongitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationBox.eastBoundLongitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationBox.southBoundLatitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationBox.northBoundLatitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationBox": {
+      "type": "object",
+      "properties": {
+        "westBoundLongitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationBox.westBoundLongitude"
+        },
+        "eastBoundLongitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationBox.eastBoundLongitude"
+        },
+        "southBoundLatitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationBox.southBoundLatitude"
+        },
+        "northBoundLatitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationBox.northBoundLatitude"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "westBoundLongitude",
+        "eastBoundLongitude",
+        "southBoundLatitude",
+        "northBoundLatitude"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPolygon.polygonPoint.pointLongitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPolygon.polygonPoint.pointLatitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPolygon.polygonPoint": {
+      "type": "object",
+      "properties": {
+        "pointLongitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPolygon.polygonPoint.pointLongitude"
+        },
+        "pointLatitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPolygon.polygonPoint.pointLatitude"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pointLongitude",
+        "pointLatitude"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPolygon.inPolygonPoint.pointLongitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPolygon.inPolygonPoint.pointLatitude": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPolygon.inPolygonPoint": {
+      "type": "object",
+      "properties": {
+        "pointLongitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPolygon.inPolygonPoint.pointLongitude"
+        },
+        "pointLatitude": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPolygon.inPolygonPoint.pointLatitude"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "pointLongitude",
+        "pointLatitude"
+      ]
+    },
+    "resource.geoLocations.geoLocation.geoLocationPolygon": {
+      "type": "object",
+      "properties": {
+        "polygonPoint": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPolygon.polygonPoint"
+          },
+          "minItems": 4
+        },
+        "inPolygonPoint": {
+          "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPolygon.inPolygonPoint"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "polygonPoint"
+      ]
+    },
+    "resource.geoLocations.geoLocation": {
+      "type": "object",
+      "properties": {
+        "geoChildren": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "geoLocationPlace": {
+                    "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPlace"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "geoLocationPlace"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "geoLocationPoint": {
+                    "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPoint"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "geoLocationPoint"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "geoLocationBox": {
+                    "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationBox"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "geoLocationBox"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "geoLocationPolygon": {
+                    "$ref": "#/$defs/resource.geoLocations.geoLocation.geoLocationPolygon"
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "geoLocationPolygon"
+                ]
+              }
+            ]
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "geoChildren"
+      ]
+    },
+    "resource.geoLocations": {
+      "type": "object",
+      "properties": {
+        "geoLocation": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.geoLocations.geoLocation"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.fundingReferences.fundingReference.funderName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])",
+          "minLength": 1
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.fundingReferences.fundingReference.funderIdentifier": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "funderIdentifierType": {
+              "enum": [
+                "ISNI",
+                "GRID",
+                "ROR",
+                "Crossref Funder ID",
+                "Other"
+              ]
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "funderIdentifierType"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs",
+        "value"
+      ]
+    },
+    "resource.fundingReferences.fundingReference.awardNumber": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "awardURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.fundingReferences.fundingReference.awardTitle": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.fundingReferences.fundingReference": {
+      "type": "object",
+      "properties": {
+        "funderName": {
+          "$ref": "#/$defs/resource.fundingReferences.fundingReference.funderName"
+        },
+        "funderIdentifier": {
+          "$ref": "#/$defs/resource.fundingReferences.fundingReference.funderIdentifier"
+        },
+        "awardNumber": {
+          "$ref": "#/$defs/resource.fundingReferences.fundingReference.awardNumber"
+        },
+        "awardTitle": {
+          "$ref": "#/$defs/resource.fundingReferences.fundingReference.awardTitle"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "funderName"
+      ]
+    },
+    "resource.fundingReferences": {
+      "type": "object",
+      "properties": {
+        "fundingReference": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.fundingReferences.fundingReference"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.relatedItems.relatedItem.relatedItemIdentifier": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "relatedItemIdentifierType": {
+              "enum": [
+                "ARK",
+                "arXiv",
+                "bibcode",
+                "CSTR",
+                "DOI",
+                "EAN13",
+                "EISSN",
+                "Handle",
+                "IGSN",
+                "ISBN",
+                "ISSN",
+                "ISTC",
+                "LISSN",
+                "LSID",
+                "PMID",
+                "PURL",
+                "RAiD",
+                "RRID",
+                "SWHID",
+                "UPC",
+                "URL",
+                "URN",
+                "w3id"
+              ]
+            },
+            "relatedMetadataScheme": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeURI": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            "schemeType": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.relatedItems.relatedItem.creators.creator.creatorName": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "nameType": {
+              "enum": [
+                "Organizational",
+                "Personal"
+              ]
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.relatedItems.relatedItem.creators.creator.givenName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.creators.creator.familyName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.creators.creator": {
+      "type": "object",
+      "properties": {
+        "creatorName": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.creators.creator.creatorName"
+        },
+        "givenName": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.creators.creator.givenName"
+        },
+        "familyName": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.creators.creator.familyName"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "creatorName"
+      ]
+    },
+    "resource.relatedItems.relatedItem.creators": {
+      "type": "object",
+      "properties": {
+        "creator": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.relatedItems.relatedItem.creators.creator"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.relatedItems.relatedItem.titles.title": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "titleType": {
+              "enum": [
+                "AlternativeTitle",
+                "Subtitle",
+                "TranslatedTitle",
+                "Other"
+              ]
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.relatedItems.relatedItem.titles": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.relatedItems.relatedItem.titles.title"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.relatedItems.relatedItem.publicationYear": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.relatedItems.relatedItem.volume": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.issue": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.number": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "numberType": {
+              "enum": [
+                "Article",
+                "Chapter",
+                "Report",
+                "Other"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.relatedItems.relatedItem.firstPage": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.lastPage": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.publisher": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.edition": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.contributors.contributor.contributorName": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "nameType": {
+              "enum": [
+                "Organizational",
+                "Personal"
+              ]
+            },
+            "lang": {
+              "anyOf": [
+                {
+                  "const": ""
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[ \\t\\r\\n]*[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*[ \\t\\r\\n]*(?![\\s\\S])"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "@value": {
+                  "type": "string",
+                  "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                },
+                "@language": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "@value",
+                "@language"
+              ]
+            }
+          ]
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "resource.relatedItems.relatedItem.contributors.contributor.givenName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.contributors.contributor.familyName": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": "string",
+          "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "content": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+                  },
+                  {
+                    "$ref": "#/$defs/xmlNode"
+                  }
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "gfzXml"
+          ],
+          "properties": {
+            "gfzXml": {
+              "required": [
+                "content"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "resource.relatedItems.relatedItem.contributors.contributor": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "contributorType": {
+              "enum": [
+                "ContactPerson",
+                "DataCollector",
+                "DataCurator",
+                "DataManager",
+                "Distributor",
+                "Editor",
+                "HostingInstitution",
+                "Other",
+                "Producer",
+                "ProjectLeader",
+                "ProjectManager",
+                "ProjectMember",
+                "RegistrationAgency",
+                "RegistrationAuthority",
+                "RelatedPerson",
+                "ResearchGroup",
+                "RightsHolder",
+                "Researcher",
+                "Sponsor",
+                "Supervisor",
+                "Translator",
+                "WorkPackageLeader"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "contributorType"
+          ]
+        },
+        "contributorName": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.contributors.contributor.contributorName"
+        },
+        "givenName": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.contributors.contributor.givenName"
+        },
+        "familyName": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.contributors.contributor.familyName"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs",
+        "contributorName"
+      ]
+    },
+    "resource.relatedItems.relatedItem.contributors": {
+      "type": "object",
+      "properties": {
+        "contributor": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.relatedItems.relatedItem.contributors.contributor"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource.relatedItems.relatedItem": {
+      "type": "object",
+      "properties": {
+        "attrs": {
+          "type": "object",
+          "properties": {
+            "relatedItemType": {
+              "enum": [
+                "Audiovisual",
+                "Award",
+                "Book",
+                "BookChapter",
+                "Collection",
+                "ComputationalNotebook",
+                "ConferencePaper",
+                "ConferenceProceeding",
+                "DataPaper",
+                "Dataset",
+                "Dissertation",
+                "Event",
+                "Image",
+                "Instrument",
+                "InteractiveResource",
+                "Journal",
+                "JournalArticle",
+                "Model",
+                "OutputManagementPlan",
+                "PeerReview",
+                "PhysicalObject",
+                "Poster",
+                "Preprint",
+                "Presentation",
+                "Project",
+                "Report",
+                "Service",
+                "Software",
+                "Sound",
+                "Standard",
+                "StudyRegistration",
+                "Text",
+                "Workflow",
+                "Other"
+              ]
+            },
+            "relationType": {
+              "enum": [
+                "IsCitedBy",
+                "Cites",
+                "IsSupplementTo",
+                "IsSupplementedBy",
+                "IsContinuedBy",
+                "Continues",
+                "IsNewVersionOf",
+                "IsPreviousVersionOf",
+                "IsPartOf",
+                "HasPart",
+                "IsPublishedIn",
+                "IsReferencedBy",
+                "References",
+                "IsDocumentedBy",
+                "Documents",
+                "IsCompiledBy",
+                "Compiles",
+                "IsVariantFormOf",
+                "IsOriginalFormOf",
+                "IsIdenticalTo",
+                "HasMetadata",
+                "IsMetadataFor",
+                "Reviews",
+                "IsReviewedBy",
+                "IsDerivedFrom",
+                "IsSourceOf",
+                "Describes",
+                "IsDescribedBy",
+                "HasVersion",
+                "IsVersionOf",
+                "Requires",
+                "IsRequiredBy",
+                "Obsoletes",
+                "IsObsoletedBy",
+                "Collects",
+                "IsCollectedBy",
+                "HasTranslation",
+                "IsTranslationOf",
+                "Other"
+              ]
+            },
+            "relationTypeInformation": {
+              "type": "string",
+              "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "relatedItemType",
+            "relationType"
+          ]
+        },
+        "relatedItemIdentifier": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.relatedItemIdentifier"
+        },
+        "creators": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.creators"
+        },
+        "titles": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.titles"
+        },
+        "publicationYear": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.publicationYear"
+        },
+        "volume": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.volume"
+        },
+        "issue": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.issue"
+        },
+        "number": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.number"
+        },
+        "firstPage": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.firstPage"
+        },
+        "lastPage": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.lastPage"
+        },
+        "publisher": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.publisher"
+        },
+        "edition": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.edition"
+        },
+        "contributors": {
+          "$ref": "#/$defs/resource.relatedItems.relatedItem.contributors"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attrs"
+      ]
+    },
+    "resource.relatedItems": {
+      "type": "object",
+      "properties": {
+        "relatedItem": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resource.relatedItems.relatedItem"
+          }
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "resource": {
+      "type": "object",
+      "properties": {
+        "@context": {
+          "const": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/context.jsonld"
+        },
+        "@type": {
+          "const": "Resource"
+        },
+        "identifier": {
+          "$ref": "#/$defs/resource.identifier"
+        },
+        "creators": {
+          "$ref": "#/$defs/resource.creators"
+        },
+        "titles": {
+          "$ref": "#/$defs/resource.titles"
+        },
+        "publisher": {
+          "$ref": "#/$defs/resource.publisher"
+        },
+        "publicationYear": {
+          "$ref": "#/$defs/resource.publicationYear"
+        },
+        "resourceType": {
+          "$ref": "#/$defs/resource.resourceType"
+        },
+        "subjects": {
+          "$ref": "#/$defs/resource.subjects"
+        },
+        "contributors": {
+          "$ref": "#/$defs/resource.contributors"
+        },
+        "dates": {
+          "$ref": "#/$defs/resource.dates"
+        },
+        "language": {
+          "$ref": "#/$defs/resource.language"
+        },
+        "alternateIdentifiers": {
+          "$ref": "#/$defs/resource.alternateIdentifiers"
+        },
+        "relatedIdentifiers": {
+          "$ref": "#/$defs/resource.relatedIdentifiers"
+        },
+        "sizes": {
+          "$ref": "#/$defs/resource.sizes"
+        },
+        "formats": {
+          "$ref": "#/$defs/resource.formats"
+        },
+        "version": {
+          "$ref": "#/$defs/resource.version"
+        },
+        "rightsList": {
+          "$ref": "#/$defs/resource.rightsList"
+        },
+        "descriptions": {
+          "$ref": "#/$defs/resource.descriptions"
+        },
+        "geoLocations": {
+          "$ref": "#/$defs/resource.geoLocations"
+        },
+        "fundingReferences": {
+          "$ref": "#/$defs/resource.fundingReferences"
+        },
+        "relatedItems": {
+          "$ref": "#/$defs/resource.relatedItems"
+        },
+        "gfzXml": {
+          "type": "object",
+          "properties": {
+            "prefix": {
+              "type": "string"
+            },
+            "namespaces": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "attributes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f￾￿]*(?![\\s\\S])"
+              }
+            },
+            "doctype": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "@context",
+        "@type",
+        "identifier",
+        "creators",
+        "titles",
+        "publisher",
+        "publicationYear",
+        "resourceType"
+      ]
+    }
+  }
+}

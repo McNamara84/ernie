@@ -1,0 +1,23 @@
+{
+    "$schema": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/schema.json",
+    "doi": "10.9999/pegel",
+    "creators": [
+        {
+            "name": "Messnetz A"
+        }
+    ],
+    "titles": [
+        {
+            "lang": "de",
+            "title": "Pegelstand"
+        }
+    ],
+    "publisher": {
+        "name": ""
+    },
+    "publicationYear": 2026,
+    "types": {
+        "resourceTypeGeneral": "Dataset",
+        "resourceType": ""
+    }
+}

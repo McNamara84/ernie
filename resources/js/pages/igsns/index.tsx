@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CitationLabelReviewDialog } from '@/components/citations/citation-label-review-dialog';
+import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import { BulkActionsToolbar } from '@/components/igsns/bulk-actions-toolbar';
@@ -223,6 +224,8 @@ function IgsnsPage({
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [exportingIgsns, setExportingIgsns] = useState<Set<number>>(new Set());
+    const [strictProfile, setStrictProfile] = useState(false);
+    const profileQuery = strictProfile ? '?revision=v2' : '';
     const [exportingJsonLdIgsns, setExportingJsonLdIgsns] = useState<Set<number>>(new Set());
     const [exportValidation, setExportValidation] = useState<{ errors: ValidationError[]; resourceId: number; schemaVersion?: string } | null>(null);
     const [isLandingPageModalOpen, setIsLandingPageModalOpen] = useState(false);
@@ -292,118 +295,124 @@ function IgsnsPage({
         setIgsnRegistrationRun(initialIgsnRegistrationRun ?? null);
     }, [initialIgsnRegistrationRun]);
 
-    const handleExportJson = useCallback(async (igsn: Igsn) => {
-        // Mark IGSN as exporting
-        setExportingIgsns((prev) => new Set(prev).add(igsn.id));
+    const handleExportJson = useCallback(
+        async (igsn: Igsn) => {
+            // Mark IGSN as exporting
+            setExportingIgsns((prev) => new Set(prev).add(igsn.id));
 
-        try {
-            const response = await axios.get(`/igsns/${igsn.id}/export/json`, {
-                responseType: 'blob',
-            });
+            try {
+                const response = await axios.get(`/igsns/${igsn.id}/export/json${profileQuery}`, {
+                    responseType: 'blob',
+                });
 
-            // Create blob from response
-            const blob = new Blob([response.data], { type: 'application/json' });
+                // Create blob from response
+                const blob = new Blob([response.data], { type: 'application/json' });
 
-            // Get filename from Content-Disposition header or generate it
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            let filename = `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.json`;
+                // Get filename from Content-Disposition header or generate it
+                const contentDisposition = response.headers['content-disposition'] as string | undefined;
+                let filename = `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.json`;
 
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                if (filenameMatch) {
-                    filename = filenameMatch[1];
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch) {
+                        filename = filenameMatch[1];
+                    }
                 }
-            }
 
-            // Create download link and trigger download
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
+                // Create download link and trigger download
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
 
-            // Cleanup
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
+                // Cleanup
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
 
-            toast.success('DataCite JSON exported successfully');
-        } catch (error) {
-            console.error('Failed to export DataCite JSON:', error);
+                toast.success('DataCite JSON exported successfully');
+            } catch (error) {
+                console.error('Failed to export DataCite JSON:', error);
 
-            if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
-                // Validation error - show modal with details
-                const validationError = await parseValidationErrorFromBlob(error.response.data);
-                if (validationError) {
-                    setExportValidation({ errors: validationError.errors, resourceId: igsn.id, schemaVersion: validationError.schema_version });
-                    return;
+                if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
+                    // Validation error - show modal with details
+                    const validationError = await parseValidationErrorFromBlob(error.response.data);
+                    if (validationError) {
+                        setExportValidation({ errors: validationError.errors, resourceId: igsn.id, schemaVersion: validationError.schema_version });
+                        return;
+                    }
                 }
+
+                const errorMessage =
+                    isAxiosError(error) && error.response?.data
+                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite JSON')
+                        : 'Failed to export DataCite JSON';
+
+                toast.error(errorMessage);
+            } finally {
+                // Remove IGSN from exporting set
+                setExportingIgsns((prev) => {
+                    const next = new Set(prev);
+                    next.delete(igsn.id);
+                    return next;
+                });
             }
+        },
+        [profileQuery],
+    );
 
-            const errorMessage =
-                isAxiosError(error) && error.response?.data
-                    ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite JSON')
-                    : 'Failed to export DataCite JSON';
+    const handleExportJsonLd = useCallback(
+        async (igsn: Igsn) => {
+            setExportingJsonLdIgsns((prev) => new Set(prev).add(igsn.id));
 
-            toast.error(errorMessage);
-        } finally {
-            // Remove IGSN from exporting set
-            setExportingIgsns((prev) => {
-                const next = new Set(prev);
-                next.delete(igsn.id);
-                return next;
-            });
-        }
-    }, []);
+            try {
+                const response = await axios.get(`/igsns/${igsn.id}/export/jsonld${profileQuery}`, {
+                    responseType: 'blob',
+                });
 
-    const handleExportJsonLd = useCallback(async (igsn: Igsn) => {
-        setExportingJsonLdIgsns((prev) => new Set(prev).add(igsn.id));
+                const blob = new Blob([response.data], { type: 'application/ld+json' });
 
-        try {
-            const response = await axios.get(`/igsns/${igsn.id}/export/jsonld`, {
-                responseType: 'blob',
-            });
+                const contentDisposition = response.headers['content-disposition'] as string | undefined;
+                let filename = `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.jsonld`;
 
-            const blob = new Blob([response.data], { type: 'application/ld+json' });
-
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            let filename = `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.jsonld`;
-
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                if (filenameMatch) {
-                    filename = filenameMatch[1];
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch) {
+                        filename = filenameMatch[1];
+                    }
                 }
+
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+
+                toast.success('JSON-LD exported successfully');
+            } catch (error) {
+                console.error('Failed to export JSON-LD:', error);
+
+                const errorMessage =
+                    isAxiosError(error) && error.response?.data
+                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export JSON-LD')
+                        : 'Failed to export JSON-LD';
+
+                toast.error(errorMessage);
+            } finally {
+                setExportingJsonLdIgsns((prev) => {
+                    const next = new Set(prev);
+                    next.delete(igsn.id);
+                    return next;
+                });
             }
-
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
-
-            toast.success('JSON-LD exported successfully');
-        } catch (error) {
-            console.error('Failed to export JSON-LD:', error);
-
-            const errorMessage =
-                isAxiosError(error) && error.response?.data
-                    ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export JSON-LD')
-                    : 'Failed to export JSON-LD';
-
-            toast.error(errorMessage);
-        } finally {
-            setExportingJsonLdIgsns((prev) => {
-                const next = new Set(prev);
-                next.delete(igsn.id);
-                return next;
-            });
-        }
-    }, []);
+        },
+        [profileQuery],
+    );
 
     const buildParams = useCallback(
         (
@@ -847,6 +856,7 @@ function IgsnsPage({
                     <CardContent>
                         <div className="space-y-4">
                             {/* Filters (Search + Prefix + Status) */}
+                            <DataCiteProfileSelect strict={strictProfile} onChange={setStrictProfile} />
                             <IgsnFilters
                                 contactSelection={contactSelection}
                                 filters={activeFilters}

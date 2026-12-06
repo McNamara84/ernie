@@ -21,6 +21,22 @@ describe('EditorMetadataUpload', () => {
         document.head.innerHTML = '';
     });
 
+    it('saves a complete v2 file separately only after the user selects that action', async () => {
+        const fetchMock = vi.fn()
+            .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ profileDraft: true, message: 'Preserve the complete XML.' }) })
+            .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, resourceId: 37 }) });
+        vi.stubGlobal('fetch', fetchMock);
+        render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
+        fireEvent.change(screen.getByLabelText('DataCite profile'), { target: { value: 'v2' } });
+        fireEvent.change(screen.getByTestId('editor-metadata-file-input'), { target: { files: [new File(['test'], 'record.xml')] } });
+        const save = await screen.findByRole('button', { name: 'Import as a separate draft' });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock.mock.calls[0][1].body.get('revision')).toBe('v2');
+        await userEvent.click(save);
+        expect(await screen.findByRole('link', { name: 'Open imported draft' })).toHaveAttribute('href', '/editor?resourceId=37');
+        expect(onImported).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['metadata.xml', '/editor/upload-xml/preview'],
         ['metadata.json', '/editor/upload-json/preview'],

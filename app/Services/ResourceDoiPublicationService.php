@@ -8,6 +8,7 @@ use App\Exceptions\DataCiteVerificationException;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\ResourceDoiPublication;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Support\IgsnIdentifier;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
@@ -255,7 +256,9 @@ class ResourceDoiPublicationService
     /** @return array<string, mixed> */
     private function attributes(Resource $resource, ?string $registrationParent = null): array
     {
-        return (new DataCiteJsonExporter)->export($resource, registrationParent: $registrationParent)['data']['attributes'];
+        $attributes = (new DataCiteJsonExporter)->export($resource, registrationParent: $registrationParent)['data']['attributes'];
+
+        return app(DataCiteProfileResourceService::class)->registrationAttributes($resource, $attributes);
     }
 
     private function metadataHash(Resource $resource): string
@@ -268,8 +271,10 @@ class ResourceDoiPublicationService
         $resource->loadMissing(Resource::DATACITE_EXPORT_RELATIONS);
         $page = $resource->landingPage;
 
+        $record = (new DataCiteJsonExporter)->export($resource, resolveIgsnParent: ! $plannedIgsn);
+        $record['data']['attributes'] = app(DataCiteProfileResourceService::class)->registrationAttributes($resource, $record['data']['attributes']);
         $approval = [
-            (new DataCiteJsonExporter)->export($resource, resolveIgsnParent: ! $plannedIgsn),
+            $record,
             $page?->template, $page?->external_url,
             $page?->is_tombstone, url('/datasets/'.$resource->id),
         ];

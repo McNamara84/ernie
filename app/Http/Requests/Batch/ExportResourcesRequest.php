@@ -70,6 +70,7 @@ class ExportResourcesRequest extends FormRequest
             'ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_BATCH_SIZE],
             'ids.*' => ['required', 'integer', 'exists:resources,id'],
             'format' => ['required', 'string', 'in:'.self::FORMAT_JSON.','.self::FORMAT_XML.','.self::FORMAT_JSONLD],
+            'revision' => ['sometimes', 'string', 'in:v1,v2'],
         ];
     }
 

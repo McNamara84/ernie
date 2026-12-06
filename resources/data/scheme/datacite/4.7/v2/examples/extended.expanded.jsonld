@@ -1,0 +1,295 @@
+[
+    {
+        "@type": [
+            "https://w3id.org/tib/datacite/class/Resource"
+        ],
+        "https://w3id.org/tib/datacite/property/identifier": [
+            {
+                "https://w3id.org/tib/datacite/property/identifierType": [
+                    {
+                        "@value": "local"
+                    }
+                ],
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                    {
+                        "@value": "A-17"
+                    }
+                ]
+            }
+        ],
+        "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/creators": [
+            {
+                "https://w3id.org/tib/datacite/property/creator": [
+                    {
+                        "@list": [
+                            {
+                                "https://w3id.org/tib/datacite/property/creatorName": [
+                                    {
+                                        "http://purl.org/dc/terms/language": [
+                                            {
+                                                "@value": "de"
+                                            }
+                                        ],
+                                        "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                            {
+                                                "@value": "Messnetz",
+                                                "@language": "de"
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "https://w3id.org/tib/datacite/property/nameIdentifier": [
+                                    {
+                                        "@list": [
+                                            {
+                                                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                                    {
+                                                        "@value": "local"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "https://w3id.org/tib/datacite/property/affiliation": [
+                                    {
+                                        "@list": [
+                                            {
+                                                "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/xml": [
+                                                    {
+                                                        "@value": {
+                                                            "content": [
+                                                                "before",
+                                                                {
+                                                                    "name": "unit",
+                                                                    "prefix": "q",
+                                                                    "attributes": {
+                                                                        "q:id": "7"
+                                                                    }
+                                                                },
+                                                                "after"
+                                                            ]
+                                                        },
+                                                        "@type": "@json"
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/titles": [
+            {
+                "https://w3id.org/tib/datacite/property/title": [
+                    {
+                        "@list": [
+                            {
+                                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                    {
+                                        "@value": "Twice"
+                                    }
+                                ]
+                            },
+                            {
+                                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                    {
+                                        "@value": "Twice"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "https://w3id.org/tib/datacite/property/publisher": [
+            {
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                    {
+                        "@value": "Archive"
+                    }
+                ]
+            }
+        ],
+        "https://w3id.org/tib/datacite/property/publicationYear": [
+            {
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                    {
+                        "@value": " ０００７ "
+                    }
+                ]
+            }
+        ],
+        "https://w3id.org/tib/datacite/property/resourceType": [
+            {
+                "https://w3id.org/tib/datacite/property/resourceTypeGeneral": [
+                    {
+                        "@value": "Dataset"
+                    }
+                ],
+                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                    {
+                        "@value": ""
+                    }
+                ]
+            }
+        ],
+        "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/subjects": [
+            {}
+        ],
+        "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/dates": [
+            {
+                "https://w3id.org/tib/datacite/property/date": [
+                    {
+                        "@list": [
+                            {
+                                "https://w3id.org/tib/datacite/property/dateType": [
+                                    {
+                                        "@value": "Other"
+                                    }
+                                ],
+                                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                    {
+                                        "@value": "circa 1900"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/descriptions": [
+            {
+                "https://w3id.org/tib/datacite/property/description": [
+                    {
+                        "@list": [
+                            {
+                                "https://w3id.org/tib/datacite/property/descriptionType": [
+                                    {
+                                        "@value": "Abstract"
+                                    }
+                                ],
+                                "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/xml": [
+                                    {
+                                        "@value": {
+                                            "content": [
+                                                "A",
+                                                {
+                                                    "name": "br"
+                                                },
+                                                "B\nC<br/>"
+                                            ]
+                                        },
+                                        "@type": "@json"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/geoLocations": [
+            {
+                "https://w3id.org/tib/datacite/property/geoLocation": [
+                    {
+                        "@list": [
+                            {
+                                "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/geoChildren": [
+                                    {
+                                        "@list": [
+                                            {
+                                                "https://w3id.org/tib/datacite/property/geoLocationPoint": [
+                                                    {
+                                                        "https://w3id.org/tib/datacite/property/pointLongitude": [
+                                                            {
+                                                                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                                                    {
+                                                                        "@value": "180.000001"
+                                                                    }
+                                                                ]
+                                                            }
+                                                        ],
+                                                        "https://w3id.org/tib/datacite/property/pointLatitude": [
+                                                            {
+                                                                "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                                                    {
+                                                                        "@value": "+00.0"
+                                                                    }
+                                                                ]
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            },
+                                            {
+                                                "https://w3id.org/tib/datacite/property/geoLocationPlace": [
+                                                    {
+                                                        "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                                            {
+                                                                "@value": "first"
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            },
+                                            {
+                                                "https://w3id.org/tib/datacite/property/geoLocationPlace": [
+                                                    {
+                                                        "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+                                                            {
+                                                                "@value": "second"
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/relatedItems": [
+            {
+                "https://w3id.org/tib/datacite/property/relatedItem": [
+                    {
+                        "@list": [
+                            {
+                                "https://w3id.org/tib/datacite/property/relatedItemType": [
+                                    {
+                                        "@value": "Poster"
+                                    }
+                                ],
+                                "https://w3id.org/tib/datacite/property/relationType": [
+                                    {
+                                        "@value": "Other"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ],
+        "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/xml": [
+            {
+                "@value": {
+                    "namespaces": {
+                        "q": "urn:example:terms"
+                    }
+                },
+                "@type": "@json"
+            }
+        ]
+    }
+]

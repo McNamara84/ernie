@@ -25,6 +25,7 @@ use App\Models\TitleType;
 use App\Models\User;
 use App\Services\ContactPersons\ContactPersonFilterService;
 use App\Services\Creators\ResourceCreatorNameResolverService;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataCiteModeResolverService;
@@ -53,7 +54,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Controller for IGSN (International Generic Sample Number) resources.
@@ -373,7 +373,7 @@ class IgsnController extends Controller
      *
      * All authenticated users can export IGSNs (confirmed requirement).
      */
-    public function exportJson(Resource $resource, JsonSchemaValidator $validator): StreamedResponse|JsonResponse
+    public function exportJson(Resource $resource, JsonSchemaValidator $validator): \Symfony\Component\HttpFoundation\Response
     {
         // Verify this is actually an IGSN resource (has igsnMetadata)
         if ($resource->igsnMetadata === null) {
@@ -381,6 +381,9 @@ class IgsnController extends Controller
         }
 
         // Generate DataCite JSON
+        if (request()->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'json');
+        }
         $exporter = new DataCiteJsonExporter;
         $dataCiteData = $exporter->export($resource);
 
@@ -418,12 +421,15 @@ class IgsnController extends Controller
     /**
      * Export an IGSN resource as DataCite Linked Data JSON-LD.
      */
-    public function exportJsonLd(Resource $resource): StreamedResponse|JsonResponse
+    public function exportJsonLd(Resource $resource): \Symfony\Component\HttpFoundation\Response
     {
         if ($resource->igsnMetadata === null) {
             abort(404, 'IGSN not found.');
         }
 
+        if (request()->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'jsonld');
+        }
         $exporter = new DataCiteLinkedDataExporter;
         $jsonLd = $exporter->export($resource);
 

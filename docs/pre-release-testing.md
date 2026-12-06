@@ -13,6 +13,8 @@ of a merged pull request, use
 
 ## Process
 
+For a DataCite profile release, run the focused PHP and RDF checks from the development guide followed by `npm run check:backend`, `npm run check:frontend` and the schema catalogue and documentation Playwright specs. Verify the public v2 manifest, cached GET/HEAD responses, both schemas and the context. Extract the published ZIP and run all five commands in its README, including the failing publisher example. Import the release example, edit a supported field and re-download each format with `revision=v2`. Confirm that the fixed v1 URL and the unversioned context alias still have the v1 checksum. The catalogue recommendation is controlled by `datacite.schemas.recommended_revision`. [Development commands](local-development.md) · [Offline validation](../packages/datacite-profile/README.md)
+
 1. Read the general information and prepare the test run.
 2. After every stage deployment, run the smoke test in section 2.
 3. Before a Production deployment, prepare the exact `main` candidate using

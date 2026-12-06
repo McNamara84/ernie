@@ -7,14 +7,20 @@ namespace App\Http\Controllers;
 use App\Enums\UploadErrorCode;
 use App\Exceptions\DuplicateUploadedResourceDoiException;
 use App\Http\Requests\UploadXmlRequest;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\ResourceStorageService;
 use App\Services\SizeFormat\ContentMetadataImportEvidenceService;
 use App\Services\UploadLogService;
 use App\Services\Uploads\UploadedResourceDraftService;
 use App\Services\Xml\DataCiteXmlImportParser;
+use App\Support\DataCite\Profile\DataCiteProfile;
+use App\Support\DataCite\Profile\ProfileCodec;
 use App\Support\GeoLocations\GeoLocationWriteReport;
 use App\Support\UploadError;
+use App\Support\Xml\XmlElementHelpers;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Saloon\XmlWrangler\Exceptions\XmlReaderException;
@@ -47,6 +53,23 @@ class UploadXmlController extends Controller
             );
         }
 
+        return $this->importContents($request, $filename, $contents, 'xml', $request->input('revision') === 'v2');
+    }
+
+    public function importContents(Request $request, string $filename, string $contents, string $format, bool $profile): JsonResponse
+    {
+        if ($profile) {
+            try {
+                $contents = DataCiteProfile::installed()->convert($contents, $format, 'xml');
+            } catch (\InvalidArgumentException $exception) {
+                return $this->errorResponse($format === 'xml' ? UploadErrorCode::XML_PARSE_ERROR : UploadErrorCode::JSON_SCHEMA_VALIDATION_ERROR, $filename, $exception->getMessage());
+            } catch (\RuntimeException $exception) {
+                return $this->errorResponse(UploadErrorCode::UNEXPECTED_ERROR, $filename, $exception->getMessage(), 503);
+            }
+            if ($request->routeIs('editor.*.preview')) {
+                return response()->json(['success' => false, 'profileDraft' => true, 'message' => 'Import this XSD-validated document as a separate draft to preserve its complete XML metadata.'], 409);
+            }
+        }
         try {
             $reader = XmlReader::fromString($contents);
             $result = $this->importParser->parse($reader, $filename, $contents);
@@ -82,8 +105,13 @@ class UploadXmlController extends Controller
         }
 
         $sessionPayload = $result->toSessionPayload();
+        if ($profile) {
+            $year = XmlElementHelpers::firstStringFromQuery($reader->xpathValue('/*/*[local-name()="publicationYear"]'));
+            $sessionPayload['year'] = (string) ProfileCodec::publicationYear((string) $year);
+            $sessionPayload['doi'] = XmlElementHelpers::firstStringFromQuery($reader->xpathValue('/*/*[local-name()="identifier" and @identifierType="DOI"]'));
+        }
 
-        if ($request->routeIs('editor.upload-xml.preview')) {
+        if ($request->routeIs('editor.*.preview')) {
             $sessionPayload = app(ContentMetadataImportEvidenceService::class)->issue($sessionPayload, $request->user()?->id);
 
             return response()->json([
@@ -94,12 +122,15 @@ class UploadXmlController extends Controller
 
         try {
             $geoReport = new GeoLocationWriteReport;
-            $resource = $this->uploadedResourceDraftService->storeFromPayload(
-                $sessionPayload,
-                $filename,
-                $request->user()?->id,
-                $geoReport,
-            );
+            $resource = DB::transaction(function () use ($sessionPayload, $filename, $request, $geoReport, $contents, $profile) {
+                $resource = $this->uploadedResourceDraftService->storeFromPayload($sessionPayload, $filename, $request->user()?->id, $geoReport);
+                $this->resourceStorageService->ensureSystemDate($resource, 'Accepted');
+                if ($profile) {
+                    app(DataCiteProfileResourceService::class)->remember($resource, $contents);
+                }
+
+                return $resource;
+            });
         } catch (DuplicateUploadedResourceDoiException $e) {
             $error = UploadError::withMessage(
                 UploadErrorCode::DUPLICATE_DOI,
@@ -142,8 +173,6 @@ class UploadXmlController extends Controller
                 500,
             );
         }
-
-        $this->resourceStorageService->ensureSystemDate($resource, 'Accepted');
 
         // Keep a short-lived session fallback for older editor links and tests.
         $sessionKey = 'xml_upload_'.Str::random(32);

@@ -25,11 +25,11 @@ class DataCiteJsonLdToJsonConverterService
      * @param  array<string, mixed>  $jsonLd  The JSON-LD data
      * @return array<string, mixed> DataCite JSON attributes (the content of data.attributes)
      */
-    public function convert(array $jsonLd): array
+    public function convert(array $jsonLd, ?DataCiteJsonLdContextService $context = null): array
     {
         $jsonLd = $this->normalizeUriAliases($jsonLd);
         $attributes = [];
-        $context = app(DataCiteJsonLdContextService::class);
+        $context ??= app(DataCiteJsonLdContextService::class);
 
         // Extract DOI from @id
         if (array_key_exists('@id', $jsonLd)) {

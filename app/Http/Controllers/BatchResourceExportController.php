@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Batch\ExportResourcesRequest;
 use App\Models\Resource;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataCiteXmlExporter;
@@ -39,11 +40,13 @@ class BatchResourceExportController extends Controller
         /** @var string $format */
         $format = $validated['format'];
 
-        $resources = Resource::with(Resource::DATACITE_EXPORT_RELATIONS)
+        $profile = $request->input('revision') === 'v2' ? app(DataCiteProfileResourceService::class) : null;
+        $resources = Resource::with($profile === null ? Resource::DATACITE_EXPORT_RELATIONS : [])
             ->whereIn('id', $ids)
             ->get();
 
         abort_if($resources->isEmpty(), 404, 'No resources found for the given ids.');
+        abort_if($profile !== null && $resources->count() !== count($ids), 404, 'A selected resource is no longer available.');
 
         $tmpPath = tempnam(sys_get_temp_dir(), 'ernie-export-');
 
@@ -70,7 +73,7 @@ class BatchResourceExportController extends Controller
 
         foreach ($resources as $resource) {
             try {
-                $content = match ($format) {
+                $content = $profile?->export($resource, $extension) ?? match ($format) {
                     self::FORMAT_XML => $xmlExporter->export($resource),
                     self::FORMAT_JSONLD => json_encode(
                         $jsonLdExporter->export($resource),
@@ -92,11 +95,21 @@ class BatchResourceExportController extends Controller
                     continue;
                 }
 
-                $zip->addFromString(
+                $added = $zip->addFromString(
                     self::buildEntryName($resource, $extension),
                     $content,
                 );
+                if ($profile !== null && ! $added) {
+                    throw new \RuntimeException('Unable to write the DataCite batch entry.');
+                }
             } catch (\Throwable $e) {
+                if ($profile !== null) {
+                    $zip->close();
+                    if (is_file($tmpPath)) {
+                        unlink($tmpPath);
+                    }
+                    throw $e;
+                }
                 Log::error('Batch resource export: entry failed', [
                     'resource_id' => $resource->id,
                     'format' => $format,
@@ -108,7 +121,12 @@ class BatchResourceExportController extends Controller
             }
         }
 
-        $zip->close();
+        if (! $zip->close() && $profile !== null) {
+            if (is_file($tmpPath)) {
+                unlink($tmpPath);
+            }
+            abort(500, 'Unable to finalize the DataCite batch archive.');
+        }
 
         $timestamp = now()->format('Ymd-His');
         $downloadName = "resources-export-{$format}-{$timestamp}.zip";

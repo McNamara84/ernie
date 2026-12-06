@@ -4,6 +4,10 @@
         "date": "2026-12-02",
         "features": [
             {
+                "title": "Validate and Convert DataCite 4.7 XML, JSON and JSON-LD Offline",
+                "description": "GFZ profile v2 provides two structural schemas, a fixed JSON-LD context, searchable field mappings and an offline validator with DataCite's official full example. Select revision=v2 for validated metadata downloads and for XML imports that retain the complete source."
+            },
+            {
                 "title": "Import Related Work Citation Labels from CSV",
                 "description": "Add a final label column to a comma- or semicolon-separated Related Works CSV, including .csv files exported from Excel. The editor shows labels for the same URL and relation type and lets you choose which matching occurrences to update on Save Draft or Validate.",
                 "references": [{ "type": "issue", "number": 1545, "url": "https://github.com/McNamara84/ernie/issues/1545" }]
@@ -43,6 +47,10 @@
             }
         ],
         "fixes": [
+            {
+                "title": "Preserve DataCite XML Values in v2 Metadata Downloads",
+                "description": "Repeated titles, free-text dates, language attributes, mixed XML content and repeated geometry survive conversion. The validator rejects empty publishers and orphaned funding attributes and reports conflicts when an editor change overlaps preserved metadata."
+            },
             {
                 "title": "Register Parent IGSNs Before Child Samples",
                 "description": "The IGSN list asks for confirmation before adding required parent IGSNs to a registration. ERNIE registers parents in order before their children and reports missing or unverifiable prerequisites before starting the selection."
