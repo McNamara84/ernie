@@ -4,6 +4,11 @@
         "date": "2026-12-02",
         "features": [
             {
+                "title": "Import Related Work Citation Labels from CSV",
+                "description": "Add a final label column to a comma- or semicolon-separated Related Works CSV, including .csv files exported from Excel. The editor shows labels for the same URL and relation type and lets you choose which matching occurrences to update on Save Draft or Validate.",
+                "references": [{ "type": "issue", "number": 1545, "url": "https://github.com/McNamara84/ernie/issues/1545" }]
+            },
+            {
                 "title": "Browse IGSN Sample Families",
                 "description": "Switch to Hierarchy in the IGSN list to open parent branches and see their direct children. Search and filters show the parent path for each matching sample. Collapsing a branch clears the selection of its hidden samples."
             },

@@ -631,7 +631,10 @@ export default function DataCiteForm({
         setEntries: setRelatedWorkEntries,
         mergeImported: mergeImportedRelatedWorks,
         acknowledgeSavedLabels,
+        pendingLabelUpdates,
+        acknowledgeLabelUpdates,
     } = useRelatedWorkEditor(initialRelatedWorks, Number.isSafeInteger(Number(initialResourceId)) && Number(initialResourceId) > 0);
+    const [reviewUrlLabels, setReviewUrlLabels] = useState(false);
     const [relatedItems, setRelatedItems] = useState<Array<Record<string, unknown>>>(initialRelatedItems);
     const [fundingReferences, setFundingReferences] = useState<FundingReferenceEntry[]>(() => {
         if (initialFundingReferences && initialFundingReferences.length > 0) {
@@ -2796,6 +2799,7 @@ export default function DataCiteForm({
     });
     const [registrationSuccess, setRegistrationSuccess] = useState<{ doi: string; counts: PublishedRecordCounts } | null>(null);
     const hasUnsavedChanges =
+        pendingLabelUpdates.length > 0 ||
         editorSnapshot !== savedEditorSnapshot ||
         hasUnpersistedInitialData ||
         hasRorDrafts ||
@@ -3123,6 +3127,7 @@ export default function DataCiteForm({
             defaultHeader: string,
             submitted: ReturnType<typeof buildPayload>['contentMetadataClientIds'],
         ) => {
+            if (errors.relatedWorkLabelUpdates) setReviewUrlLabels(true);
             revealValidationErrors(mapContentMetadataServerErrors(errors, submitted), serverMessage ?? defaultHeader, submittedDescriptionIds);
         },
         [revealValidationErrors, submittedDescriptionIds, mapContentMetadataServerErrors],
@@ -3197,15 +3202,20 @@ export default function DataCiteForm({
     const persistValidatedResource = async (
         payload: ReturnType<typeof buildPayload>,
         submittedSnapshot: string,
+        updates: typeof pendingLabelUpdates = [],
     ): Promise<EditorSaveResponse | null> => {
         if (importInFlightRef.current || dataReleaseInFlightRef.current) return null;
         try {
-            const response = await axios.post(saveUrl, payload, {
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
+            const response = await axios.post(
+                saveUrl,
+                updates.length ? { ...payload, intent: 'validate', relatedWorkLabelUpdates: updates } : payload,
+                {
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
                 },
-            });
+            );
             const data = response.data as EditorSaveResponse | null;
 
             if (data?.resource?.id) {
@@ -3221,6 +3231,7 @@ export default function DataCiteForm({
 
             setHasAttemptedSubmit(false);
             recordEditorSave(payload, submittedSnapshot, data);
+            acknowledgeLabelUpdates(updates);
 
             return data;
         } catch (error) {
@@ -3273,7 +3284,7 @@ export default function DataCiteForm({
             const payload = await prepareValidatedPayload();
             if (!payload) return;
 
-            const data = await persistValidatedResource(payload, submittedSnapshot);
+            const data = await persistValidatedResource(payload, submittedSnapshot, pendingLabelUpdates);
             if (!data) return;
 
             toast.success(data.message || 'Resource is valid and has been saved.');
@@ -3352,7 +3363,11 @@ export default function DataCiteForm({
             const currentSnapshotWithDoi = snapshotWithSavedDoi(currentEditorSnapshotRef.current, doi);
             markEditorSaved(savedSnapshotWithDoi);
             const canLeaveWithoutWarning =
-                currentSnapshotWithDoi === savedSnapshotWithDoi && !hasRorDrafts && !hasPendingTagInput && !hasLandingPageDraft;
+                currentSnapshotWithDoi === savedSnapshotWithDoi &&
+                pendingLabelUpdates.length === 0 &&
+                !hasRorDrafts &&
+                !hasPendingTagInput &&
+                !hasLandingPageDraft;
 
             setForm((current) => ({ ...current, doi }));
             setOrcidBlockers([]);
@@ -3465,7 +3480,7 @@ export default function DataCiteForm({
         try {
             const response = await axios.post(
                 draftSaveUrl,
-                { ...payload, intent: 'save-draft' },
+                { ...payload, intent: 'save-draft', ...(pendingLabelUpdates.length ? { relatedWorkLabelUpdates: pendingLabelUpdates } : {}) },
                 {
                     headers: {
                         'Content-Type': 'application/json',
@@ -3489,6 +3504,7 @@ export default function DataCiteForm({
                 setCurrentCanEditDoi(data.resource.canEditDoi);
             }
             recordEditorSave(payload, submittedSnapshot, data, savedResourceId);
+            acknowledgeLabelUpdates(pendingLabelUpdates);
 
             setHasAttemptedSubmit(false);
             toast.success(successMsg);
@@ -3820,7 +3836,7 @@ export default function DataCiteForm({
                     )}
                 </Tooltip>
             )}
-            {!isPublishedResource && (
+            {(!isPublishedResource || pendingLabelUpdates.length > 0) && (
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <span tabIndex={showSaveValidateDisabledTooltip ? 0 : undefined}>
@@ -4557,6 +4573,9 @@ export default function DataCiteForm({
                     </AccordionTrigger>
                     <AccordionContent data-testid="related-work-accordion-content">
                         <RelatedWorkField
+                            resourceId={resolvedResourceId}
+                            reviewRequested={reviewUrlLabels}
+                            onReviewDismissed={() => setReviewUrlLabels(false)}
                             entries={relatedWorkEntries}
                             displayEntries={displayedRelatedWorkEntries}
                             onChange={setRelatedWorkEntries}

@@ -5,15 +5,19 @@ import { resolve as resolveCitationLabel } from '@/actions/App/Http/Controllers/
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { normalizeDOI, validateIdentifierFormat } from '@/lib/doi-validation';
+import { normalizeDOI, validateDOIFormat, validateIdentifierFormat } from '@/lib/doi-validation';
 import { getSwhidComparisonKey, normalizeSwhid } from '@/lib/swhid';
-import type { IdentifierType, RelatedIdentifier, RelatedIdentifierFormData, RelationType } from '@/types';
+import type { IdentifierType, RelatedIdentifier, RelationType } from '@/types';
 
 import RelatedWorkCsvImport from './related-work-csv-import';
 import RelatedWorkList, { type CitationResolutionState } from './related-work-list';
-import { createRelatedWorkEditorEntry, type RelatedWorkEditorEntry } from './types';
+import { createRelatedWorkEditorEntry, matchesUrlRelation, type RelatedWorkEditorEntry, type ReviewedImportRow } from './types';
+import UrlLabelReview from './url-label-review';
 
 interface RelatedWorkFieldProps {
+    resourceId?: number | null;
+    reviewRequested?: boolean;
+    onReviewDismissed?: () => void;
     entries: RelatedWorkEditorEntry[];
     displayEntries: RelatedWorkEditorEntry[];
     onChange: Dispatch<SetStateAction<RelatedWorkEditorEntry[]>>;
@@ -65,26 +69,15 @@ function isValidCitationIdentifier(identifier: string, identifierType: string): 
  * type all match. DOI normalization is case-insensitive, while other identifier
  * types retain case after trimming. The empty editor card is never a duplicate.
  */
-function isDuplicate(identifier: string, identifierType: string, relationType: string, existingItems: RelatedIdentifier[]): boolean {
+function relationKey(identifier: string, identifierType: string, relationType: string): string {
     const normalized = normalizeIdentifier(identifier, identifierType);
+    const identity = identifierType === 'SWHID' ? (getSwhidComparisonKey(normalized) ?? normalized) : normalized;
+    return JSON.stringify([identifierType, identity, relationType]);
+}
 
-    if (normalized === '') {
-        return false;
-    }
-
-    return existingItems.some((item) => {
-        if (item.identifier_type !== identifierType || item.relation_type !== relationType) {
-            return false;
-        }
-
-        const existingNormalized = normalizeIdentifier(item.identifier, item.identifier_type);
-
-        if (identifierType === 'SWHID') {
-            const key = getSwhidComparisonKey(normalized);
-            return key !== null ? key === getSwhidComparisonKey(existingNormalized) : existingNormalized === normalized;
-        }
-        return existingNormalized === normalized;
-    });
+function isDuplicate(identifier: string, identifierType: string, relationType: string, existingItems: RelatedIdentifier[]): boolean {
+    const key = relationKey(identifier, identifierType, relationType);
+    return identifier.trim() !== '' && existingItems.some((item) => relationKey(item.identifier, item.identifier_type, item.relation_type) === key);
 }
 
 function isActiveOption(value: string, activeOptions?: string[]): boolean {
@@ -105,8 +98,31 @@ function getPreferredActiveOption<T extends string>(preferred: T, activeOptions?
     return firstActive ? (firstActive as T) : null;
 }
 
-export default function RelatedWorkField({ entries, displayEntries, onChange, activeRelationTypes, activeIdentifierTypes }: RelatedWorkFieldProps) {
+export default function RelatedWorkField({
+    entries,
+    displayEntries,
+    onChange,
+    activeRelationTypes,
+    activeIdentifierTypes,
+    resourceId,
+    reviewRequested = false,
+    onReviewDismissed,
+}: RelatedWorkFieldProps) {
     const [showCsvImport, setShowCsvImport] = useState(false);
+    const [reviewPending, setReviewPending] = useState(false);
+    const pendingCount = entries.reduce((total, entry) => total + (entry.labelTargets?.length ?? 0), 0);
+    const pendingRows = useMemo(
+        () =>
+            entries
+                .filter((entry) => entry.labelTargets?.length)
+                .map(({ data }) => ({
+                    identifier: data.identifier.trim(),
+                    identifierType: data.identifier_type,
+                    relationType: data.relation_type,
+                    citationLabel: data.citation_label,
+                })),
+        [entries],
+    );
     const [duplicateError, setDuplicateError] = useState<string | null>(null);
     const [citationResolutionStates, setCitationResolutionStates] = useState<Record<string, CitationResolutionState>>({});
     const relatedWorksRef = useRef(entries);
@@ -263,7 +279,9 @@ export default function RelatedWorkField({ entries, displayEntries, onChange, ac
 
     const hydrateCitationLabelsForImportedItems = async (items: RelatedIdentifier[]) => {
         const itemsNeedingHydration = items.filter(
-            (item) => CITATION_RESOLUTION_IDENTIFIER_TYPES.has(item.identifier_type) && !item.citation_label?.trim(),
+            (item) =>
+                !item.citation_label?.trim() &&
+                (item.identifier_type === 'DOI' || (item.identifier_type === 'URL' && validateDOIFormat(item.identifier).isValid)),
         );
 
         for (let index = 0; index < itemsNeedingHydration.length; index += BULK_IMPORT_CITATION_HYDRATION_CONCURRENCY) {
@@ -301,8 +319,13 @@ export default function RelatedWorkField({ entries, displayEntries, onChange, ac
         onChange(updated);
     };
 
-    const handleBulkImport = (data: RelatedIdentifierFormData[]) => {
+    const handleBulkImport = (data: ReviewedImportRow[]) => {
         const combinedList = [...relatedWorksRef.current];
+        const byRelation = new Map(
+            combinedList.map(({ data }, index) => [relationKey(data.identifier, data.identifier_type, data.relation_type), index]),
+        );
+        const byStoredId = new Map(combinedList.map(({ data }, index) => [data.id, index]));
+        const targetOwners = new Map<number, string>();
         const importedItems: RelatedIdentifier[] = [];
         const skippedDuplicates: string[] = [];
         const skippedInactiveOptions: string[] = [];
@@ -319,14 +342,44 @@ export default function RelatedWorkField({ entries, displayEntries, onChange, ac
                 return;
             }
 
-            if (
-                isDuplicate(
-                    item.identifier,
-                    item.identifierType,
-                    item.relationType,
-                    combinedList.map(({ data }) => data),
-                )
-            ) {
+            const targets = item.review?.targets ?? [];
+            const externalTargets = targets.flatMap((target) =>
+                target.resourceId !== resourceId && target.token ? [{ id: target.id, token: target.token }] : [],
+            );
+            for (const target of targets.filter((target) => target.resourceId === resourceId)) {
+                const index = byStoredId.get(target.id);
+                if (index !== undefined && matchesUrlRelation(combinedList[index].data, item)) {
+                    const entry = combinedList[index];
+                    combinedList[index] = {
+                        ...entry,
+                        labelTargets: [],
+                        data: { ...entry.data, citation_label: item.citationLabel, citation_proof: undefined },
+                    };
+                }
+            }
+            const key = relationKey(item.identifier, item.identifierType, item.relationType);
+            const index = byRelation.get(key);
+            if (index !== undefined) {
+                const entry = combinedList[index];
+                if (item.review?.clientId === entry.clientId) {
+                    const sameLabel = (entry.data.citation_label ?? '').trim() === (item.citationLabel ?? '');
+                    const replacing = new Set(externalTargets.map((target) => target.id));
+                    const kept =
+                        sameLabel && !reviewPending && !reviewRequested
+                            ? (entry.labelTargets?.filter((target) => !replacing.has(target.id)) ?? [])
+                            : [];
+                    externalTargets.forEach((target) => targetOwners.set(target.id, entry.clientId));
+                    combinedList[index] = {
+                        ...entry,
+                        labelTargets: [...kept, ...externalTargets],
+                        data: {
+                            ...entry.data,
+                            citation_label: item.citationLabel ?? null,
+                            citation_proof: sameLabel ? entry.data.citation_proof : undefined,
+                        },
+                    };
+                    return;
+                }
                 skippedDuplicates.push(`${item.identifier} (${item.relationType})`);
 
                 return;
@@ -341,15 +394,31 @@ export default function RelatedWorkField({ entries, displayEntries, onChange, ac
                 position: combinedList.length,
             };
 
-            combinedList.push(createRelatedWorkEditorEntry(importedItem));
+            const entry = createRelatedWorkEditorEntry(importedItem);
+            externalTargets.forEach((target) => targetOwners.set(target.id, entry.clientId));
+            byRelation.set(key, combinedList.length);
+            combinedList.push({ ...entry, labelTargets: externalTargets });
             importedItems.push(importedItem);
         });
 
-        const positionedItems = assignPositions(combinedList);
+        const positionedItems = assignPositions(
+            combinedList.map((entry) =>
+                entry.labelTargets?.length
+                    ? {
+                          ...entry,
+                          labelTargets: entry.labelTargets.filter(
+                              (target) => !targetOwners.has(target.id) || targetOwners.get(target.id) === entry.clientId,
+                          ),
+                      }
+                    : entry,
+            ),
+        );
 
         relatedWorksRef.current = positionedItems;
         onChange(positionedItems);
         setShowCsvImport(false);
+        setReviewPending(false);
+        onReviewDismissed?.();
         void hydrateCitationLabelsForImportedItems(importedItems);
 
         const importWarnings: string[] = [];
@@ -409,6 +478,10 @@ export default function RelatedWorkField({ entries, displayEntries, onChange, ac
             previousItem.identifier_type !== updatedItem.identifier_type ||
             normalizeIdentifier(previousItem.identifier, previousItem.identifier_type) !==
                 normalizeIdentifier(updatedItem.identifier, updatedItem.identifier_type);
+        const clearLabelTargets =
+            identifierChanged ||
+            previousItem.relation_type !== updatedItem.relation_type ||
+            previousItem.citation_label !== updatedItem.citation_label;
         const updated = currentItems.map((entry, itemIndex) => {
             if (entry.clientId !== clientId) {
                 return entry;
@@ -416,6 +489,7 @@ export default function RelatedWorkField({ entries, displayEntries, onChange, ac
 
             return {
                 ...entry,
+                ...(clearLabelTargets ? { labelTargets: [] } : {}),
                 data: {
                     ...updatedItem,
                     ...(identifierChanged ? { citation_proof: undefined } : {}),
@@ -512,11 +586,53 @@ export default function RelatedWorkField({ entries, displayEntries, onChange, ac
                 </Alert>
             )}
 
-            {showCsvImport ? (
+            {pendingCount > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
+                    {pendingCount} URL label {pendingCount === 1 ? 'update' : 'updates'} pending for Save Draft or Validate.
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            setShowCsvImport(false);
+                            setReviewPending(true);
+                        }}
+                    >
+                        Review pending updates
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                            onChange((current) => current.map((entry) => ({ ...entry, labelTargets: [] })));
+                            setReviewPending(false);
+                            onReviewDismissed?.();
+                        }}
+                    >
+                        Discard pending updates
+                    </Button>
+                </div>
+            )}
+            {(reviewPending || reviewRequested) && pendingRows.length > 0 ? (
+                <UrlLabelReview
+                    rows={pendingRows}
+                    entries={entries}
+                    resourceId={resourceId}
+                    initiallyOpen
+                    onImport={handleBulkImport}
+                    onClose={() => {
+                        setReviewPending(false);
+                        onReviewDismissed?.();
+                    }}
+                />
+            ) : showCsvImport ? (
                 <div className="rounded-lg border bg-card p-6">
                     <RelatedWorkCsvImport
                         onImport={handleBulkImport}
                         onClose={() => setShowCsvImport(false)}
+                        entries={entries}
+                        resourceId={resourceId}
                         activeRelationTypes={activeRelationTypes}
                         activeIdentifierTypes={activeIdentifierTypes}
                     />
