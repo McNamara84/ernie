@@ -12,6 +12,7 @@ vi.mock('@inertiajs/react', () => ({
 
 // Mock routes
 vi.mock('@/routes', () => ({
+    dashboard: { url: () => '/dashboard' },
     login: { url: () => '/login' },
 }));
 vi.mock('@/routes/dashboard', () => ({
@@ -271,7 +272,7 @@ describe('UnifiedDropzone', () => {
             await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
 
             expect(await screen.findByTestId('dropzone-error-alert')).toHaveTextContent('samples.csv: Your session has expired.');
-            expect(screen.getByRole('link', { name: 'Log in again' })).toHaveAttribute('href', '/login');
+            expect(screen.getByRole('link', { name: 'Log in again' })).toHaveAttribute('href', '/dashboard');
             expect(screen.queryByRole('button', { name: 'Try Again' })).not.toBeInTheDocument();
             expect(fetchSpy).toHaveBeenCalledTimes(1);
         });

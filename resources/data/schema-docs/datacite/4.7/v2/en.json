@@ -1,0 +1,88 @@
+{
+    "home": {
+        "lead": "GFZ revision v2 represents DataCite 4.7 XML in JSON and compact JSON-LD. Use the field references and the offline validator for conversion in both directions.",
+        "differences": [
+            {
+                "title": "Structure",
+                "description": "Each format has a Draft 2020-12 schema. JSON-LD also declares a fixed context for RDF interpretation."
+            },
+            {
+                "title": "XSD validation",
+                "description": "The reference validator reconstructs XML, checks the official 4.7 XSD and compares the re-encoded document with the input."
+            }
+        ]
+    },
+    "interface": {
+        "minimalDescription": "The six mandatory XML properties, including the primary identifier.",
+        "fullDescription": "DataCite's 4.7 release example for DOI 10.82433/B09Z-4K37.",
+        "full": "Official full example"
+    },
+    "jsonldInterface": {
+        "requiredExplanation": "Required fields must be present in their containing node. The fixed context defines RDF terms and ordered collections.",
+        "minimalDescription": "A complete compact JSON-LD record with a primary identifier.",
+        "fullDescription": "Compact JSON-LD generated from the official 4.7 release example.",
+        "full": "Official full example"
+    },
+    "start": {
+        "title": "Represent a DataCite 4.7 XML record",
+        "description": "The 20 DataCite properties are mapped to both GFZ formats. Select a field to compare XML, REST and the two GFZ paths.",
+        "steps": [
+            { "title": "Choose a starting record", "description": "Download the minimal example or the official release example." },
+            {
+                "title": "Follow the field mapping",
+                "description": "Use gfzXml for values such as mixed XML content and repeated geometry that require extra information."
+            }
+        ],
+        "rules": [
+            { "title": "Use the fixed revision", "description": "Declare the v2 schema URL in JSON or the v2 context and Resource type in JSON-LD." },
+            {
+                "title": "Validate before submitting",
+                "description": "Use the packaged CLI to check structure, XSD validity and canonical re-encoding. DOI registration applies additional rules."
+            }
+        ]
+    },
+    "check": {
+        "title": "Validate offline",
+        "description": "Extract the portable package and run the following command from its directory with PHP 8.4 or newer and the DOM, XMLWriter, intl and mbstring extensions.",
+        "steps": [
+            {
+                "title": "Check the exit code",
+                "description": "0 means valid, 1 means invalid input, and 2 means validation could not finish. Errors include the property or XML line when available."
+            }
+        ]
+    },
+    "notes": [
+        {
+            "title": "XML fidelity",
+            "description": "Ordered repetitions, empty containers, open XML content, spelling and namespace bindings are preserved. Registration and editor completeness have separate requirements."
+        }
+    ],
+    "jsonldNotes": [
+        {
+            "title": "Linked Data",
+            "description": "Repeated properties use RDF lists. Standard language tags produce language-tagged literals. Original language strings and relative URIs remain available. Structured XML side data uses an RDF JSON literal."
+        }
+    ],
+    "artifacts": {
+        "schema.json": "JSON structural schema",
+        "schema-jsonld.json": "JSON-LD structural schema",
+        "context.jsonld": "Fixed JSON-LD context",
+        "profile-map.json": "Machine-readable field reference",
+        "xsd/metadata.xsd": "Pinned DataCite XSD",
+        "examples/full.xml": "Official release XML",
+        "examples/extended.xml": "Mixed content and repeated geometry example",
+        "examples/invalid-publisher.json": "Invalid empty publisher example",
+        "datacite-4.7-v2.zip": "Offline validator and examples (ZIP)",
+        "README.md": "Validation and migration instructions"
+    },
+    "links": {
+        "json": [
+            { "label": "DataCite XML to JSON mapping", "url": "https://support.datacite.org/docs/datacite-xml-to-json-mapping" },
+            { "label": "DataCite test API full example", "url": "https://api.test.datacite.org/dois/10.82433/B09Z-4K37" }
+        ],
+        "jsonld": [
+            { "label": "JSON-LD 1.1", "url": "https://www.w3.org/TR/json-ld11/" },
+            { "label": "TIB DataCite vocabulary", "url": "https://tibhannover.github.io/datacite/" }
+        ]
+    }
+}

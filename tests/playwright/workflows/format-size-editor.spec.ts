@@ -127,7 +127,8 @@ test('keeps format and size controls usable at desktop, tablet, and mobile width
 
         await page.getByTestId('format-select-0').click();
         await page.getByPlaceholder('Search formats or MIME types...').fill('application/');
-        await expect(page.getByRole('option').first()).toBeVisible();
+        const formatOptions = page.getByRole('listbox', { name: 'MIME types' }).getByRole('option', { name: /\(application\// });
+        await expect(formatOptions.first()).toBeVisible();
         if (testInfo.project.name === 'chromium' && viewport.name !== 'tablet') {
             const screenshot = testInfo.outputPath(`mime-search-${viewport.name}.png`);
             await page.screenshot({ path: screenshot, animations: 'disabled' });

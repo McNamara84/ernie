@@ -330,7 +330,7 @@ export class DataCiteFormPage {
         await this.selectOption(this.languageSelect, this.page.getByRole('option', { name: /English/i }).first(), 'keyboard');
         await this.selectOption(
             this.page.getByTestId('datacenter-select'),
-            this.page.getByRole('option').filter({ hasNotText: 'Clear selection' }).first(),
+            this.page.getByRole('listbox', { name: 'Datacenters' }).getByRole('option').filter({ hasNotText: 'Clear selection' }).first(),
         );
         await this.expectSectionStatus(this.resourceInfoSection, 'Section complete');
     }

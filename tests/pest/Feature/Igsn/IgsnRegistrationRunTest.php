@@ -17,11 +17,13 @@ use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\User;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
 use App\Services\DataCiteRequestLimiter;
 use App\Services\IgsnRegistrationExclusionService;
+use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunService;
 use App\Services\ResourceDoiPublicationService;
 use Illuminate\Database\Eloquent\Collection;
@@ -30,6 +32,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -558,6 +561,73 @@ test('retries a parent failure in order and leaves unrelated registrations avail
     expect($child->igsnMetadata()->sole()->upload_status)->toBe(IgsnMetadata::STATUS_REGISTERED)
         ->and($child->igsnMetadata()->sole()->upload_error_message)->toBeNull();
     expect($run->items()->where('resource_id', $unrelated->id)->sole()->attempts)->toBe(1);
+});
+
+test('carries the approved parent through preview and queued publication of a retained v2 child', function (): void {
+    $parent = createQueuedIgsn(['doi' => '10.60510/approved-parent']);
+    $child = createQueuedIgsn(['doi' => '10.60510/retained-child'], ['parent_resource_id' => $parent->id]);
+    declareRegistrationParent($child, 'APPROVED-PARENT');
+    $type = IdentifierType::firstOrCreate(['slug' => 'URL'], ['name' => 'URL']);
+    $relation = RelationType::firstOrCreate(['slug' => 'HasMetadata'], ['name' => 'Has Metadata']);
+    $child->relatedIdentifiers()->create([
+        'identifier' => 'https://example.org/catalog', 'identifier_type_id' => $type->id, 'relation_type_id' => $relation->id,
+    ]);
+    $extra = '<relatedIdentifiers><relatedIdentifier relatedIdentifierType="IGSN" relationType="IsPartOf">APPROVED-PARENT</relatedIdentifier><relatedIdentifier relatedIdentifierType="URL" relationType="HasMetadata" relatedMetadataScheme="Catalog">https://example.org/catalog</relatedIdentifier></relatedIdentifiers>'
+        .'<relatedItems><relatedItem relatedItemType="Dataset" relationType="HasMetadata"><relatedItemIdentifier relatedItemIdentifierType="URL" schemeURI="https://example.org/scheme">https://example.org/item</relatedItemIdentifier><titles><title>Reference</title></titles></relatedItem></relatedItems>';
+    $xml = str_replace(['10.9999/pegel', 'Dataset', '</resource>'], [$child->doi, 'PhysicalObject', $extra.'</resource>'],
+        file_get_contents(__DIR__.'/../../Fixtures/DataCiteProfile/minimal.xml'));
+    app(DataCiteProfileResourceService::class)->remember($child, $xml);
+    $fingerprint = ResourceDoiPublicationService::approvalFingerprint($child->fresh(), plannedIgsn: true);
+    $preview = app(IgsnRegistrationPreviewService::class)->payload($child->fresh(), $parent->doi)['data']['attributes'];
+    $expected = [
+        ['relatedIdentifier' => $parent->doi, 'relatedIdentifierType' => 'DOI', 'relationType' => 'IsPartOf', 'resourceTypeGeneral' => 'PhysicalObject'],
+        ['relatedIdentifier' => 'https://example.org/catalog', 'relatedIdentifierType' => 'URL', 'relationType' => 'HasMetadata', 'relatedMetadataScheme' => 'Catalog'],
+    ];
+    expect($preview['relatedIdentifiers'])->toEqual($expected)
+        ->and($preview['relatedItems'][0]['relatedItemIdentifier'])->toHaveKey('schemeUri', 'https://example.org/scheme')
+        ->not->toHaveKey('schemeURI');
+    $parent->igsnMetadata()->update(['is_private' => true]);
+    $private = app(IgsnRegistrationPreviewService::class)->payload($child->fresh(), $parent->doi);
+    expect($private['data']['attributes']['relatedIdentifiers'])->toEqual([$expected[1]]);
+    $parent->igsnMetadata()->update(['is_private' => false]);
+
+    $run = app(IgsnRegistrationRunService::class)->start([$child->id, $parent->id], $this->curator);
+    fakeIgsnMemberApi();
+    runQueuedIgsnRegistrationStep($run->id);
+    expect($parent->fresh()->igsnMetadata->isRegistered())->toBeTrue()
+        ->and(ResourceDoiPublicationService::approvalFingerprint($child->fresh(), plannedIgsn: true))->toBe($fingerprint);
+    runQueuedIgsnRegistrationStep($run->id);
+    expect($run->fresh()->registered)->toBe(2);
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && $request['data']['attributes']['doi'] === $child->doi
+        && $request['data']['attributes']['relatedIdentifiers'] == $expected);
+});
+
+test('resolves declared parents and their privacy in bulk from the same data as a single export', function (): void {
+    $visible = createQueuedIgsn(['doi' => '10.60510/PUBLIC-PARENT'], ['upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+    $private = createQueuedIgsn(['doi' => '10.60510/PRIVATE-PARENT'], ['is_private' => true, 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+    $children = [];
+    foreach ([$visible, $private, $visible] as $parent) {
+        $child = createQueuedIgsn();
+        declareRegistrationParent($child, strtolower(substr($parent->doi, strlen('10.60510/'))));
+        $children[] = $child;
+    }
+    $ids = array_map(fn (Resource $child): int => $child->id, $children);
+    DB::enableQueryLog();
+    try {
+        $batch = iterator_to_array(app(DataCiteProfileResourceService::class)->exportBatch($ids, 'json'));
+        $queries = collect(DB::getQueryLog())->pluck('query');
+    } finally {
+        DB::disableQueryLog();
+    }
+    expect($queries->filter(fn (string $sql): bool => str_contains(strtolower($sql), 'lower(doi)')))->toHaveCount(1);
+    foreach ($batch as $i => [$resource, $json]) {
+        $record = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+        $ordinary = (new DataCiteJsonExporter)->export($children[$i]->fresh())['data']['attributes'];
+        expect($resource->id)->toBe($children[$i]->id)
+            ->and($record['relatedIdentifiers'] ?? [])->toEqual($ordinary['relatedIdentifiers'] ?? [])
+            ->and($record['relatedIdentifiers'][0]['relatedIdentifier'] ?? null)->toBe($i === 1 ? null : $visible->doi);
+    }
 });
 
 test('stops a child when its approved parent changes after starting the run', function (): void {

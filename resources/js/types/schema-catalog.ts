@@ -14,5 +14,7 @@ export interface SchemaCatalog {
         artifactUrl: string;
         fixedArtifactUrl: string;
         manifestUrl: string;
+        contextUrl?: string | null;
+        packageUrl?: string | null;
     }[];
 }

@@ -12,6 +12,7 @@ use App\Models\Resource;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\BotProtection\LandingPageViewCounterService;
 use App\Services\Citations\LandingPageCitationService;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataPublicationTeamRecipientService;
 use App\Services\DcatAp\DcatApResourceProfileService;
@@ -27,7 +28,6 @@ use App\Services\LandingPageTemplateResolverService;
 use App\Services\PublicTraffic\PublicTrafficRecorderService;
 use App\Services\Usage\CounterEventRecorderService;
 use App\Services\Usage\CounterReadService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -242,7 +242,7 @@ class LandingPagePublicController extends Controller
         Request $request,
         string $doiPrefix,
         string $slug
-    ): JsonResponse {
+    ): HttpResponse {
         $this->validateSlugFormat($slug, ['doi_prefix_length' => strlen($doiPrefix)]);
         $this->validateDoiPrefixFormat($doiPrefix);
 
@@ -263,6 +263,9 @@ class LandingPagePublicController extends Controller
             abort_if($resource->doi === null, HttpResponse::HTTP_NOT_FOUND, 'Metadata representation not found');
         }
 
+        if ($request->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'jsonld');
+        }
         $exporter = new DataCiteLinkedDataExporter;
         $jsonLd = $exporter->export($resource);
 

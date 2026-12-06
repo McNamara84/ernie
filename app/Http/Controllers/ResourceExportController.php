@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\JsonValidationException;
 use App\Http\Requests\Resource\ExportResourceRequest;
 use App\Models\Resource;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataCiteXmlExporter;
@@ -28,6 +29,9 @@ class ResourceExportController extends Controller
         Resource $resource,
         JsonSchemaValidator $validator,
     ): SymfonyResponse {
+        if ($request->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'json');
+        }
         $exporter = new DataCiteJsonExporter;
         $dataCiteJson = $exporter->export($resource);
 
@@ -56,6 +60,9 @@ class ResourceExportController extends Controller
      */
     public function exportDataCiteXml(ExportResourceRequest $request, Resource $resource): SymfonyResponse
     {
+        if ($request->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'xml');
+        }
         try {
             $exporter = new DataCiteXmlExporter;
             $xml = $exporter->export($resource);
@@ -102,6 +109,9 @@ class ResourceExportController extends Controller
      */
     public function exportJsonLd(ExportResourceRequest $request, Resource $resource): SymfonyResponse
     {
+        if ($request->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'jsonld');
+        }
         $exporter = new DataCiteLinkedDataExporter;
         $jsonLd = $exporter->export($resource);
 

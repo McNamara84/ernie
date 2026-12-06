@@ -41,6 +41,7 @@ final class DataCiteDocumentationService
             'locale' => $this->locale, 'revision' => $this->revision, 'version' => '4.7',
             'copy' => $this->content['interface'], 'home' => $this->content['home'],
             'formats' => $this->formats($revision), 'versions' => $this->versions(),
+            'recommendedUrl' => url($this->base((string) config('datacite.schemas.recommended_revision'))),
             'schemaUrl' => $this->artifactUrl('schema.json'),
             'contextUrl' => $this->artifactUrl('context.jsonld'),
             'manifestUrl' => $this->artifactUrl('manifest.json'),
@@ -56,12 +57,55 @@ final class DataCiteDocumentationService
         $this->assertFormat($format);
         $this->load($revision);
         $jsonld = $format === 'jsonld';
-        $fields = $this->reader->fields($this->schema, $this->content);
-        $full = $this->exampleDocument($format, 'full');
+        $fullBytes = $this->exampleBytes($format, 'full');
+        $full = json_decode($fullBytes, true, flags: JSON_THROW_ON_ERROR);
         $copy = $this->content['interface'];
         if ($jsonld) {
             $copy = array_replace($copy, $this->content['jsonldInterface']);
         }
+        $documented = $this->revision === 'v2' ? $this->profileFields($format, $full) : $this->legacyFields($jsonld, $full);
+        $base = $this->base($this->revision).'/'.$format;
+        $validation = $this->content['validation'][$format];
+        if (isset($validation['code'])) {
+            $validation['code'] = str_replace('{schemaUrl}', $this->schema['$id'], $validation['code']);
+        }
+        $links = $this->content['links'][$format];
+        if ($this->revision === 'v2') {
+            foreach ($this->content['artifacts'] as $name => $label) {
+                $links[] = ['label' => $label, 'url' => $this->artifactUrl($name)];
+            }
+        }
+
+        return [
+            'syntax' => 'json', 'fileExtension' => $format, 'fileLabel' => $jsonld ? 'JSON-LD' : 'JSON',
+            'schemaName' => 'DataCite', 'eyebrow' => $copy['eyebrow'],
+            'locale' => $this->locale, 'revision' => $this->revision, 'version' => '4.7',
+            'format' => $format, 'formats' => $this->formats($revision), 'brandUrl' => url($this->base($revision)),
+            'overviewUrl' => url($this->base($revision)), 'referenceUrl' => url($base),
+            'namespace' => $jsonld ? 'https://w3id.org/tib/datacite/' : 'JSON Schema Draft 2020-12',
+            'schemaUrl' => $this->artifactUrl($jsonld ? ($this->revision === 'v2' ? 'schema-jsonld.json' : 'context.jsonld') : 'schema.json'),
+            'manifestUrl' => $this->artifactUrl('manifest.json'),
+            'sourceUrl' => 'https://datacite-metadata-schema.readthedocs.io/en/4.7/',
+            'publicationUrl' => 'https://doi.org/10.14454/qdd3-ps68',
+            'citation' => $this->content['citation'],
+            'versions' => $this->versions($format), 'copy' => $copy,
+            'introduction' => $this->content['introduction'][$format],
+            'notes' => [...$this->content['notes'], ...($jsonld ? $this->content['jsonldNotes'] : [])],
+            'validation' => $validation, 'fields' => $documented, 'links' => $links,
+            'examples' => [
+                'minimal' => ['code' => $this->exampleBytes($format, 'minimal'), 'url' => url($base.'/examples/minimal.'.$format)],
+                'full' => ['code' => $fullBytes, 'url' => url($base.'/examples/full.'.$format)],
+            ],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $full
+     * @return list<array<string, mixed>>
+     */
+    private function legacyFields(bool $jsonld, array $full): array
+    {
+        $fields = $this->reader->fields($this->schema, $this->content);
         $documented = [];
         foreach ($fields as $field) {
             $sourcePath = $field['path'];
@@ -107,34 +151,47 @@ final class DataCiteDocumentationService
             $field['children'] = array_values(array_filter($field['children'], fn (string $id): bool => isset($ids[$id])));
         }
         unset($field);
-        $base = $this->base($this->revision).'/'.$format;
-        $validation = $this->content['validation'][$format];
-        if (isset($validation['code'])) {
-            $validation['code'] = str_replace('{schemaUrl}', $this->schema['$id'], $validation['code']);
+
+        return $documented;
+    }
+
+    /**
+     * @param  array<string, mixed>  $full
+     * @return list<array<string, mixed>>
+     */
+    private function profileFields(string $format, array $full): array
+    {
+        $fields = [];
+        foreach ($this->mapping['fields'] as $row) {
+            $xml = $row['xml'];
+            $parent = dirname($xml);
+            $id = 'datacite-'.str_replace(['/', '@', ':'], ['-', 'attr-', '-'], substr($xml, 1));
+            $term = $row['term'];
+            $semantic = is_array($term) ? ['iri' => $term['@id'], 'container' => $term['@container'] ?? ''] : ['iri' => $term];
+            $fields[$xml] = [
+                'id' => $id, 'parentId' => $fields[$parent]['id'] ?? null,
+                'groupId' => $parent === '/resource' ? $id : ($fields[$parent]['groupId'] ?? $id),
+                'name' => $row['name'], 'qname' => $row['name'], 'label' => $row['name'],
+                'path' => $row[$format], 'sourcePath' => $row['json'], 'type' => $row[$format.'Type'],
+                'min' => (string) $row['min'], 'max' => $row['max'], 'required' => $row['min'] > 0, 'conditional' => false,
+                'description' => $row['description'], 'values' => $row['values'], 'attributes' => [], 'constraints' => [],
+                'children' => [], 'notes' => ['XSD '.$xml.' ('.$row['type'].')', 'JSON '.$row['json'].' ('.$row['jsonType'].')',
+                    'JSON-LD '.$row['jsonld'].' ('.$row['jsonldType'].')', 'REST '.(isset($row['rest']) ? $row['rest'].' ('.$row['restType'].')' : 'GFZ extension')],
+                'example' => $xml === '/resource' ? null : $this->fragment($full, $row[$format], $format === 'jsonld'),
+                'semantic' => $semantic,
+            ];
+            if (isset($fields[$parent])) {
+                $fields[$parent]['children'][] = $id;
+            }
+            if (isset($row['extensionMembers'])) {
+                $fields[$xml]['notes'][] = $row['xmlExtension'].' supports '.implode(', ', $row['extensionMembers']).'.';
+            }
+            if (isset($row['jsonValue'])) {
+                $fields[$xml]['notes'][] = 'JSON text value '.$row['jsonValue'];
+            }
         }
 
-        return [
-            'syntax' => 'json', 'fileExtension' => $format, 'fileLabel' => $jsonld ? 'JSON-LD' : 'JSON',
-            'schemaName' => 'DataCite', 'eyebrow' => $copy['eyebrow'],
-            'locale' => $this->locale, 'revision' => $this->revision, 'version' => '4.7',
-            'format' => $format, 'formats' => $this->formats($revision), 'brandUrl' => url($this->base($revision)),
-            'overviewUrl' => url($this->base($revision)), 'referenceUrl' => url($base),
-            'namespace' => $jsonld ? 'https://w3id.org/tib/datacite/' : 'JSON Schema Draft 2020-12',
-            'schemaUrl' => $this->artifactUrl($jsonld ? 'context.jsonld' : 'schema.json'),
-            'manifestUrl' => $this->artifactUrl('manifest.json'),
-            'sourceUrl' => 'https://datacite-metadata-schema.readthedocs.io/en/4.7/',
-            'publicationUrl' => 'https://doi.org/10.14454/qdd3-ps68',
-            'citation' => $this->content['citation'],
-            'versions' => $this->versions($format), 'copy' => $copy,
-            'introduction' => $this->content['introduction'][$format],
-            'notes' => [...$this->content['notes'], ...($jsonld ? $this->content['jsonldNotes'] : [])],
-            'validation' => $validation, 'fields' => $documented,
-            'links' => $this->content['links'][$format],
-            'examples' => [
-                'minimal' => ['code' => $this->encode($this->exampleDocument($format, 'minimal')), 'url' => url($base.'/examples/minimal.'.$format)],
-                'full' => ['code' => $this->encode($full), 'url' => url($base.'/examples/full.'.$format)],
-            ],
-        ];
+        return array_values($fields);
     }
 
     public function example(string $format, string $name, ?string $revision = null): string
@@ -144,6 +201,20 @@ final class DataCiteDocumentationService
             throw new RuntimeException('The requested documentation example is unavailable.');
         }
         $this->load($revision);
+
+        return $this->exampleBytes($format, $name);
+    }
+
+    private function exampleBytes(string $format, string $name): string
+    {
+        if ($this->revision === 'v2') {
+            $file = $this->publication->publicFile('examples/'.$name.'.'.$format, $this->revision);
+            if ($file === null) {
+                throw new RuntimeException('The published example is unavailable.');
+            }
+
+            return (string) file_get_contents($file['path']);
+        }
 
         return $this->encode($this->exampleDocument($format, $name));
     }
@@ -158,8 +229,15 @@ final class DataCiteDocumentationService
         }
         $this->schema = $this->json($schema['path']);
         $this->context = $this->json($context['path'])['@context'];
-        $this->mapping = $this->json(resource_path('data/schema-docs/datacite/4.7/'.$this->revision.'/profile-map.json'));
-        if ($this->mapping['schemaSha256'] !== $schema['hash'] || $this->mapping['contextSha256'] !== $context['hash']) {
+        $map = $this->publication->publicFile('profile-map.json', $this->revision);
+        $this->mapping = $this->json($map['path'] ?? resource_path('data/schema-docs/datacite/4.7/'.$this->revision.'/profile-map.json'));
+        if ($this->revision === 'v2') {
+            foreach ($this->mapping['artifacts'] as $name => $hash) {
+                if (($this->publication->publicFile($name, $this->revision)['hash'] ?? null) !== $hash) {
+                    throw new RuntimeException('Published DataCite profile map checksum mismatch.');
+                }
+            }
+        } elseif ($this->mapping['schemaSha256'] !== $schema['hash'] || $this->mapping['contextSha256'] !== $context['hash']) {
             throw new RuntimeException('The documentation profile does not match the published artifacts.');
         }
         $this->locale = (string) config('datacite.schemas.documentation_locale', 'en');
@@ -169,6 +247,17 @@ final class DataCiteDocumentationService
             $content = resource_path('data/schema-docs/datacite/4.7/en.json');
         }
         $this->content = $this->json($content);
+        if ($this->revision === 'v2') {
+            $override = $this->json(resource_path('data/schema-docs/datacite/4.7/v2/en.json'));
+            foreach (['home', 'interface', 'jsonldInterface'] as $key) {
+                $override[$key] = array_replace($this->content[$key], $override[$key]);
+            }
+            foreach (['json', 'jsonld'] as $format) {
+                $override['introduction'][$format] = $override['start'];
+                $override['validation'][$format] = $override['check'] + ['code' => 'php validate.php validate '.$format.' examples/full.'.$format];
+            }
+            $this->content = array_replace($this->content, $override);
+        }
     }
 
     /** @return array<string, mixed> */

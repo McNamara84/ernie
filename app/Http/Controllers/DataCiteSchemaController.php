@@ -27,7 +27,7 @@ final class DataCiteSchemaController extends Controller
         abort_if($file === null, 404);
 
         $response = response((string) file_get_contents($file['path']), Response::HTTP_OK, [
-            'Content-Type' => $file['type'].'; charset=UTF-8',
+            'Content-Type' => $file['type'].($file['type'] === 'application/zip' ? '' : '; charset=UTF-8'),
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => $revision === null ? 'public, no-cache' : 'public, max-age=31536000, immutable',
         ]);

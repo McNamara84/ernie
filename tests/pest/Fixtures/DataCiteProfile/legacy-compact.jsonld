@@ -1,0 +1,10 @@
+{
+    "@context": "https://dataservices.gfz.de/schemas/datacite/4.7/v1/context.jsonld",
+    "@type": "Resource",
+    "@id": "https://doi.org/10.9999/prior",
+    "creators": {"creator": [{"creatorName": {"value": "A"}}]},
+    "titles": {"title": [{"value": "T"}]},
+    "publisher": {"value": "A"},
+    "publicationYear": {"value": "2024"},
+    "resourceType": {"attrs": {"resourceTypeGeneral": "Dataset"}, "value": ""}
+}

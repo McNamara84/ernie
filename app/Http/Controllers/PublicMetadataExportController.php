@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Enums\DcatApFormat;
 use App\Models\LandingPage;
 use App\Models\Resource;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataCiteXmlExporter;
@@ -55,6 +56,9 @@ class PublicMetadataExportController extends Controller
     public function dataCiteXml(string $doiPrefix, string $slug): Response
     {
         [$resource] = $this->resolvePublishedResource($doiPrefix, $slug);
+        if (request()->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'xml');
+        }
         $xml = app(DataCiteXmlExporter::class)->export($resource);
 
         return $this->xmlDownload(
@@ -64,9 +68,12 @@ class PublicMetadataExportController extends Controller
         );
     }
 
-    public function dataCiteJson(string $doiPrefix, string $slug): JsonResponse
+    public function dataCiteJson(string $doiPrefix, string $slug): Response
     {
         [$resource] = $this->resolvePublishedResource($doiPrefix, $slug);
+        if (request()->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'json');
+        }
         $json = app(DataCiteJsonExporter::class)->export($resource);
 
         return response()->json($json, Response::HTTP_OK, [
@@ -75,9 +82,12 @@ class PublicMetadataExportController extends Controller
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
-    public function dataCiteJsonLd(string $doiPrefix, string $slug): JsonResponse
+    public function dataCiteJsonLd(string $doiPrefix, string $slug): Response
     {
         [$resource] = $this->resolvePublishedResource($doiPrefix, $slug);
+        if (request()->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'jsonld');
+        }
         $jsonLd = app(DataCiteLinkedDataExporter::class)->export($resource);
 
         return response()->json($jsonLd, Response::HTTP_OK, [

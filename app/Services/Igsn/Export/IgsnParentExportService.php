@@ -8,35 +8,32 @@ use App\Models\IgsnMetadata;
 use App\Models\RelatedIdentifier;
 use App\Models\Resource;
 use App\Support\IgsnIdentifier;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Expression;
+use Illuminate\Support\Collection as BaseCollection;
 
+/** @phpstan-type Relationships array{parent: ?array{identifier: string, type: 'DOI'|'IGSN', core: string}, related: Collection<int, RelatedIdentifier>, needsReview: bool} */
 final class IgsnParentExportService
 {
     /**
      * The hierarchy keeps the original declaration while the exports use established identifiers.
      *
-     * @return array{parent: ?array{identifier: string, type: 'DOI'|'IGSN', core: string}, related: Collection<int, RelatedIdentifier>, needsReview: bool}
+     * @param  Collection<int, Resource>|null  $candidates  Local matches already read in the batch transaction.
+     * @return Relationships
      */
-    public function relationships(Resource $sample, ?string $registrationParent = null, bool $registrationPreview = false): array
+    public function relationships(Resource $sample, ?string $registrationParent = null, bool $registrationPreview = false, bool $resolveIgsnParent = true, ?Collection $candidates = null): array
     {
         $related = $sample->relatedIdentifiers;
-        if ($sample->igsnMetadata === null) {
+        if (! $resolveIgsnParent || $sample->igsnMetadata === null) {
             return ['parent' => null, 'related' => $related, 'needsReview' => false];
         }
 
-        $declarations = $related->filter(fn (RelatedIdentifier $relation): bool => $this->isParentDeclaration($relation)
-            && IgsnIdentifier::parentDeclaration($relation->identifier) !== null);
-        $identifiers = $declarations->pluck('identifier')->unique(fn (string $identifier): string => $this->key($identifier, 'IGSN') ?? $identifier);
-        $legacy = $sample->igsnMetadata->description_json['parent_igsn_handle'] ?? null;
-        $legacy = is_string($legacy) ? IgsnIdentifier::parentDeclaration($legacy) : null;
-        if ($identifiers->isEmpty() && $legacy !== null) {
-            $identifiers->push($legacy);
-        }
+        $identifiers = $this->declarations($sample);
         $identifier = $identifiers->count() === 1 ? $identifiers->first() : null;
         $parent = $sample->igsnMetadata->parentResource;
-        $matches = $parent === null && $identifier !== null ? $this->localCandidates($sample, $identifier) : new Collection;
+        $matches = $parent === null && $identifier !== null ? ($candidates ?? $this->localCandidates($sample, $identifier)) : new Collection;
         $parent ??= $matches->count() === 1 ? $matches->first() : null;
         $page = $parent?->landingPage;
         $draftPreview = $registrationPreview && $registrationParent !== null && $page !== null
@@ -68,6 +65,57 @@ final class IgsnParentExportService
             }),
             'needsReview' => ! $hidden && $reference === null && ($identifiers->isNotEmpty() || $parent !== null),
         ];
+    }
+
+    /**
+     * @param  Collection<int, Resource>  $samples
+     * @return array<int, Relationships>
+     */
+    public function batchRelationships(Collection $samples): array
+    {
+        $keys = [];
+        $forms = [];
+        foreach ($samples as $sample) {
+            if ($sample->igsnMetadata?->parentResource !== null) {
+                continue;
+            }
+            $declarations = $this->declarations($sample);
+            $key = $declarations->count() === 1 ? $this->key($declarations->sole(), 'IGSN') : null;
+            if ($key !== null) {
+                $keys[$sample->id] = $key;
+                $forms[] = $key;
+                $handle = IgsnIdentifier::handleFromDoi($key);
+                if ($handle !== null) {
+                    $forms[] = strtolower($handle);
+                }
+            }
+        }
+        $candidates = $forms === [] ? new Collection : Resource::query()->whereHas('igsnMetadata')
+            ->whereIn(new Expression('LOWER(doi)'), array_unique($forms))
+            ->with(['igsnMetadata', 'landingPage', 'successfulDoiPublications:id,resource_id,doi'])->get();
+        $byIdentifier = $candidates->groupBy(fn (Resource $parent): string => (string) $this->key((string) $parent->doi, 'IGSN'));
+        $relationships = [];
+        foreach ($samples as $sample) {
+            $matches = $byIdentifier->get($keys[$sample->id] ?? '');
+            $relationships[$sample->id] = $this->relationships($sample, candidates: $matches?->except([$sample->id]) ?? new Collection);
+        }
+
+        return $relationships;
+    }
+
+    /** @return BaseCollection<int, string> */
+    private function declarations(Resource $sample): BaseCollection
+    {
+        $identifiers = $sample->relatedIdentifiers->filter(fn (RelatedIdentifier $relation): bool => $this->isParentDeclaration($relation)
+            && IgsnIdentifier::parentDeclaration($relation->identifier) !== null)->pluck('identifier')
+            ->unique(fn (string $identifier): string => $this->key($identifier, 'IGSN') ?? $identifier);
+        $legacy = $sample->igsnMetadata?->description_json['parent_igsn_handle'] ?? null;
+        $legacy = is_string($legacy) ? IgsnIdentifier::parentDeclaration($legacy) : null;
+        if ($identifiers->isEmpty() && $legacy !== null) {
+            $identifiers->push($legacy);
+        }
+
+        return $identifiers;
     }
 
     /** @return Builder<IgsnMetadata> */
@@ -122,6 +170,24 @@ final class IgsnParentExportService
     private function isParentDeclaration(RelatedIdentifier $relation): bool
     {
         return $relation->identifierType->slug === 'IGSN' && $relation->relationType->slug === 'IsPartOf';
+    }
+
+    /**
+     * Identify the links governed by the hierarchy, including their DOI and handle aliases.
+     * A retained document can still contain the original spelling of a hidden declaration.
+     *
+     * @return Closure(string, string, string): bool
+     */
+    public function parentLinkMatcher(Resource $sample, ?string $registrationParent): Closure
+    {
+        $identifiers = $this->declarations($sample)->merge([$sample->igsnMetadata?->parentResource?->doi, $registrationParent]);
+        $keys = $identifiers->filter(fn ($id): bool => is_string($id))->map(fn (string $id): ?string => $this->key($id, 'IGSN'))->filter();
+
+        return function (string $identifier, string $type, string $relation) use ($keys): bool {
+            $key = $this->key($identifier, $type);
+
+            return ($type === 'IGSN' && $relation === 'IsPartOf') || ($key !== null && $keys->containsStrict($key));
+        };
     }
 
     /** @return Collection<int, Resource> */
