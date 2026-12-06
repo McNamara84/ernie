@@ -57,7 +57,7 @@
             },
             {
                 "title": "Recover from IGSN CSV Upload Errors",
-                "description": "The Import Hub offers a way to log in again or refresh the page when a session expires during an IGSN CSV upload. If the import status is unknown, you can open the IGSN list to check for your samples before trying again.",
+                "description": "If your session expires during an IGSN CSV upload, the Import Hub offers to refresh the page or sign in again and return to the dashboard to retry your file. If the import status is unknown, you can open the IGSN list to check for your samples before trying again.",
                 "references": [{ "type": "issue", "number": 1628, "url": "https://github.com/McNamara84/ernie/issues/1628" }]
             },
             {

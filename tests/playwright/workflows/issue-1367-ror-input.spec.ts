@@ -100,9 +100,10 @@ test('funding: confirms an exact ROR, saves custom name and round trips the iden
     const input = page.getByLabel('Funder Name', { exact: false });
     await input.fill(`My Funding Institute (${rorId})`);
     await input.press('Escape');
-    await expect(page.getByRole('option')).toHaveCount(0);
+    const rorOptions = page.getByRole('listbox', { name: 'ROR organization' }).getByRole('option');
+    await expect(rorOptions).toHaveCount(0);
     await input.press('ArrowDown');
-    await expect(page.getByRole('option')).toContainText(catalog[0].prefLabel);
+    await expect(rorOptions).toContainText(catalog[0].prefLabel);
     await input.press('Enter');
     await expect(input).toHaveValue('My Funding Institute');
     const responsePromise = page.waitForResponse(

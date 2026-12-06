@@ -40,8 +40,8 @@
         },
         {
             "name": "DataCite",
-            "summary": "Citation and DOI metadata lookup endpoints",
-            "description": "Endpoints for retrieving citation metadata and author information for DOIs via the DataCite API and doi.org Content Negotiation"
+            "summary": "DataCite metadata downloads and DOI lookups",
+            "description": "Download DataCite metadata for published ERNIE resources and retrieve citation and author information via the DataCite API and doi.org Content Negotiation."
         },
         {
             "name": "Portal",
@@ -63,6 +63,7 @@
     "paths": {
         "/{doiPrefix}/{slug}/metadata/datacite.{format}": {
             "get": {
+                "tags": ["DataCite"],
                 "summary": "Download published DataCite resource metadata",
                 "description": "Select revision=v2 for XSD-validated GFZ XML, JSON or compact JSON-LD. The historic default JSON response uses the DataCite API envelope. The DOI path can contain a slash.",
                 "operationId": "downloadPublishedDataCiteMetadata",

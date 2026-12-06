@@ -318,6 +318,9 @@ test.describe('IGSN Workflow', () => {
         ]);
         expect([302, 303]).toContain(logoutResponse.status());
         await logoutResponse.finished();
+        // A protected request in another tab can set a different intended destination.
+        await logoutTab.goto('/docs');
+        await expect(logoutTab).toHaveURL('/login');
         await logoutTab.close();
 
         const response = await uploadCsvThroughUi(page, doveCsv.file);

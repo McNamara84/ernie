@@ -8,7 +8,7 @@ test('renders API 1.2 and distinguishes current and deprecated vocabulary operat
     expect(spec.info.version).toBe('1.2.0');
     const deprecatedPaths = Object.keys(spec.paths).filter((path) => {
         const operation = spec.paths[path].get;
-        return operation?.tags.includes('Vocabularies') && operation.deprecated;
+        return operation?.tags?.includes('Vocabularies') && operation.deprecated;
     });
     expect(deprecatedPaths).toHaveLength(30);
     const errors: string[] = [];

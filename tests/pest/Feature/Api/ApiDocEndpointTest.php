@@ -46,6 +46,7 @@ it('returns the OpenAPI documentation as JSON', function () {
         ->assertOk();
 
     $spec = $response->json();
+    expect($spec['paths']['/{doiPrefix}/{slug}/metadata/datacite.{format}']['get']['tags'])->toBe(['DataCite']);
 
     $response
         ->assertJsonPath('openapi', '3.2.1')

@@ -9,7 +9,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { UploadErrorModal } from '@/components/upload-error-modal';
 import { buildCsrfHeaders } from '@/lib/csrf-token';
 import { feedback } from '@/lib/feedback';
-import { login } from '@/routes';
+import { dashboard, login } from '@/routes';
 import { uploadIgsnCsv as uploadIgsnCsvRoute } from '@/routes/dashboard';
 import { index as igsnIndexRoute } from '@/routes/igsns';
 import { type CsvUploadSuccessResponse, getUploadErrors, type UploadError, type UploadErrorResponse } from '@/types/upload';
@@ -425,9 +425,10 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload }: UnifiedDropzonePr
                     )}
 
                     <div className="flex flex-wrap justify-center gap-2">
+                        {/* The protected dashboard sets the return destination for sign-in. */}
                         {action === 'login' && (
                             <Button asChild>
-                                <a href={login.url()}>Log in again</a>
+                                <a href={dashboard.url()}>Log in again</a>
                             </Button>
                         )}
                         {action === 'reload' && <Button onClick={() => window.location.reload()}>Reload page</Button>}
