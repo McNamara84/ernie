@@ -391,9 +391,13 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->middleware('throttle:user-feedback')
         ->name('user-feedback.store');
 
-    Route::get('api/v1/related-identifiers/citation-label', [RelatedIdentifierCitationLabelController::class, 'resolve'])
-        ->middleware('throttle:30,1')
-        ->name('api.related-identifiers.citation-label');
+    Route::middleware('throttle:related-identifier-labels')->group(function () {
+        Route::get('api/v1/related-identifiers/citation-label', [RelatedIdentifierCitationLabelController::class, 'resolve'])
+            ->name('api.related-identifiers.citation-label');
+
+        Route::post('api/v1/related-identifiers/url-labels/preview', [RelatedIdentifierCitationLabelController::class, 'previewUrls'])
+            ->name('api.related-identifiers.url-labels.preview');
+    });
 
     Route::middleware(['can:access-assessment'])->group(function () {
         Route::get('assessment', [AssessmentController::class, 'index'])

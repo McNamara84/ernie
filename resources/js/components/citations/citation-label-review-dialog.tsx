@@ -1,4 +1,4 @@
-import axios, { type AxiosResponse } from 'axios';
+import axios from 'axios';
 import { useEffect, useState } from 'react';
 
 import { CitationLabelText } from '@/components/citations/citation-label-text';
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
+import { postCitationPreviewPage } from '@/lib/citation-preview';
 import { getSelectAllState } from '@/lib/select-all';
 import type { CitationLabelPart } from '@/types/landing-page';
 
@@ -43,24 +44,6 @@ interface ApplyResult {
     status: keyof typeof statusLabels;
 }
 
-function waitForPreviewRetry(seconds: number, signal: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-        signal.throwIfAborted();
-        const cancel = () => {
-            window.clearTimeout(timer);
-            reject(signal.reason);
-        };
-        const timer = window.setTimeout(
-            () => {
-                signal.removeEventListener('abort', cancel);
-                resolve();
-            },
-            Math.max(1, seconds) * 1000,
-        );
-        signal.addEventListener('abort', cancel, { once: true });
-    });
-}
-
 async function loadPreview(ids: number[], signal: AbortSignal, setWaitingForLimit: (waiting: boolean) => void): Promise<Preview> {
     const preview: Preview = {
         candidates: [],
@@ -72,21 +55,12 @@ async function loadPreview(ids: number[], signal: AbortSignal, setWaitingForLimi
         const batch = ids.slice(offset, offset + 100);
         let cursor: number | null = null;
         while (true) {
-            const { data, status, headers }: AxiosResponse<Preview> = await axios.post<Preview>(
+            const data: Preview = await postCitationPreviewPage<Preview>(
                 '/resources/citation-labels/preview',
                 { ids: batch, cursor, review_id: reviewId },
-                { signal, validateStatus: (status) => status === 200 || status === 429 },
+                signal,
+                setWaitingForLimit,
             );
-            if (status === 429) {
-                const seconds = Number(headers['retry-after']);
-                if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds * 1000 > 2 ** 31 - 1) {
-                    throw new Error('Invalid Retry-After for citation preview.');
-                }
-                setWaitingForLimit(true);
-                await waitForPreviewRetry(seconds, signal);
-                setWaitingForLimit(false);
-                continue;
-            }
             preview.candidates.push(...data.candidates);
             for (const key of Object.keys(skipLabels) as (keyof SkipCounts)[]) preview.skipped[key] += data.skipped[key];
             cursor = data.next_cursor;

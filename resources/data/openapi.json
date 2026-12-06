@@ -1862,7 +1862,7 @@
             "get": {
                 "tags": ["DataCite"],
                 "summary": "Resolve a citation label for a related identifier",
-                "description": "Resolves a citation label for a DOI or retrieves the exact cached label for a URL. Used by the Related Work editor after an identifier field loses focus. A 404 response is an authoritative miss and may be cached by clients; rate-limit and other transient failures should remain retryable. Requires an authenticated, verified ERNIE browser session and is rate-limited to 30 requests per minute per user.",
+                "description": "Resolves a citation label for a DOI or retrieves the exact cached label for a URL. Used by the Related Work editor after an identifier field loses focus. A 404 response is an authoritative miss and may be cached by clients. Rate-limit and other transient failures should remain retryable. Requires an authenticated, verified ERNIE browser session. This lookup and the Related Works CSV URL preview share a limit of 30 requests per minute per user.",
                 "security": [
                     {
                         "LaravelSession": []

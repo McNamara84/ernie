@@ -11,6 +11,7 @@ use App\Http\Requests\Concerns\ValidatesContentMetadata;
 use App\Http\Requests\Concerns\ValidatesEditorDates;
 use App\Http\Requests\Concerns\ValidatesRelatedItems;
 use App\Http\Requests\Concerns\ValidatesTemporalCoverages;
+use App\Http\Requests\Concerns\ValidatesUrlLabelUpdates;
 use App\Models\RelatedIdentifier;
 use App\Models\ResourceCreator;
 use App\Models\TitleType;
@@ -42,6 +43,7 @@ class StoreDraftResourceRequest extends FormRequest
     use ValidatesEditorDates;
     use ValidatesRelatedItems;
     use ValidatesTemporalCoverages;
+    use ValidatesUrlLabelUpdates;
 
     /**
      * Keep draft request protection aligned with final resource validation.
@@ -67,6 +69,7 @@ class StoreDraftResourceRequest extends FormRequest
     {
         return [
             ...$this->contentMetadataRules(),
+            ...$this->urlLabelUpdateRules(EditorDraftSaveIntent::SAVE_DRAFT->value),
             'intent' => ['required', Rule::enum(EditorDraftSaveIntent::class)],
             'resourceId' => ['nullable', 'integer', Rule::exists('resources', 'id')],
             'doi' => [
