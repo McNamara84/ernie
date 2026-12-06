@@ -4561,7 +4561,7 @@ export default function DataCiteForm({
                         className={SECTION_TRIGGER_CLASS_NAME}
                         actions={renderSectionActions(
                             'Related Work',
-                            'DOIs, URLs, Handles, and other DataCite identifier types are supported. Saved entries appear alphabetically by citation label when the editor opens, with empty labels first. New entries stay in the order added until the editor is reopened.',
+                            'DOIs, URLs, Handles, and other DataCite identifier types are supported. Landing pages and relation graphs use the citation label. Leave it empty to look up a DOI or cached URL citation when you leave the identifier field. Saved entries appear alphabetically by citation label when the editor opens, with empty labels first. New entries stay in the order added until the editor is reopened.',
                         )}
                     >
                         <AccordionSectionHeader

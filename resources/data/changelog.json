@@ -35,6 +35,13 @@
                 "references": [{ "type": "issue", "number": 1637, "url": "https://github.com/McNamara84/ernie/issues/1637" }]
             }
         ],
+        "improvements": [
+            {
+                "title": "Scan Related Work Citations on Smaller Screens",
+                "description": "Related Work cards show the citation label first and use less space between fields. Long citations scroll in a resizable field. A link icon beside the identifier opens a DOI, URL, Handle or valid SWHID in a new tab.",
+                "references": [{ "type": "issue", "number": 1546, "url": "https://github.com/McNamara84/ernie/issues/1546" }]
+            }
+        ],
         "fixes": [
             {
                 "title": "Register Parent IGSNs Before Child Samples",

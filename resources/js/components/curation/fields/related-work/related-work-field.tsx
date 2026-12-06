@@ -126,6 +126,7 @@ export default function RelatedWorkField({
     const [duplicateError, setDuplicateError] = useState<string | null>(null);
     const [citationResolutionStates, setCitationResolutionStates] = useState<Record<string, CitationResolutionState>>({});
     const relatedWorksRef = useRef(entries);
+    const enteringIdentifierForLabel = useRef<string | null>(null);
     const citationCacheRef = useRef(new Map<string, ResolvedLabel | null>());
     const citationRequestsRef = useRef(new Map<string, Promise<ResolvedLabel | null>>());
     const defaultIdentifierType = getPreferredActiveOption<IdentifierType>('DOI', activeIdentifierTypes);
@@ -478,6 +479,11 @@ export default function RelatedWorkField({
             previousItem.identifier_type !== updatedItem.identifier_type ||
             normalizeIdentifier(previousItem.identifier, previousItem.identifier_type) !==
                 normalizeIdentifier(updatedItem.identifier, updatedItem.identifier_type);
+        // A label entered first belongs to the entire initial edit, including intermediate keystrokes.
+        if (identifierChanged && previousItem.identifier.trim() === '' && previousItem.citation_label?.trim()) {
+            enteringIdentifierForLabel.current = clientId;
+        }
+        const clearCitationLabel = identifierChanged && enteringIdentifierForLabel.current !== clientId;
         const clearLabelTargets =
             identifierChanged ||
             previousItem.relation_type !== updatedItem.relation_type ||
@@ -493,7 +499,7 @@ export default function RelatedWorkField({
                 data: {
                     ...updatedItem,
                     ...(identifierChanged ? { citation_proof: undefined } : {}),
-                    citation_label: identifierChanged ? null : (updatedItem.citation_label ?? null),
+                    citation_label: clearCitationLabel ? null : (updatedItem.citation_label ?? null),
                     related_title: identifierChanged ? null : (updatedItem.related_title ?? null),
                     related_metadata: identifierChanged ? null : (updatedItem.related_metadata ?? null),
                     position: itemIndex,
@@ -508,6 +514,7 @@ export default function RelatedWorkField({
     };
 
     const handleIdentifierBlur = (clientId: string) => {
+        if (enteringIdentifierForLabel.current === clientId) enteringIdentifierForLabel.current = null;
         const currentItem = relatedWorksRef.current.find((entry) => entry.clientId === clientId)?.data;
 
         if (!currentItem) {

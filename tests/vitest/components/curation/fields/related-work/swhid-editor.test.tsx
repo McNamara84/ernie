@@ -18,21 +18,21 @@ function Editor({ initial = [item] }: { initial?: RelatedIdentifier[] }) {
 }
 
 describe('SWHID editor workflows', () => {
-    it('encodes the preview URL without rewriting stored qualifiers', async () => {
+    it('opens the encoded archive URL from the qualifier-preserving identifier link', async () => {
         const qualified = `${core};origin=https://example.org/r?a=1&b=2#readme;path=/A%20B.c`;
         render(<Editor initial={[{ ...item, identifier: qualified, identifier_type: 'SWHID' }]} />);
         const input = screen.getByTestId('related-work-0-identifier-input');
         fireEvent.blur(input);
         await waitFor(() => expect(screen.getByLabelText('Valid')).toBeInTheDocument());
         expect(input).toHaveValue(qualified);
-        const target = new URL(screen.getByRole('link').getAttribute('href')!);
+        const target = new URL(screen.getByRole('link', { name: `Open ${qualified} in a new tab` }).getAttribute('href')!);
         expect(target.search).toBe('');
         expect(target.hash).toBe('');
         expect(decodeURIComponent(target.pathname.slice(1))).toBe(qualified);
         expect(target.href).toContain('r%3Fa=1%26b=2%23readme;path=/A%2520B.c');
     });
 
-    it('detects a pasted resolver, normalizes on blur and displays a valid archive preview', async () => {
+    it('detects a pasted resolver, normalizes on blur and links to the archive', async () => {
         render(<Editor />);
         const input = screen.getByTestId('related-work-0-identifier-input');
         fireEvent.change(input, { target: { value: `${resolver.toUpperCase()}/;origin=https://example.org/` } });
@@ -41,12 +41,13 @@ describe('SWHID editor workflows', () => {
         fireEvent.change(input, { target: { value: resolver.toUpperCase() + '/' } });
         fireEvent.blur(input);
         await waitFor(() => expect(input).toHaveValue(core));
-        expect(screen.getByRole('link')).toHaveAttribute('href', resolver);
-        expect(screen.getByRole('link')).toHaveAttribute('target', '_blank');
+        const link = screen.getByRole('link', { name: `Open ${core} in a new tab` });
+        expect(link).toHaveAttribute('href', resolver);
+        expect(link).toHaveAttribute('target', '_blank');
         await waitFor(() => expect(screen.getByLabelText('Valid')).toBeInTheDocument());
     });
 
-    it('shows malformed candidates as invalid SWHIDs without a preview', async () => {
+    it('shows malformed candidates as invalid SWHIDs without an archive link', async () => {
         render(<Editor />);
         fireEvent.change(screen.getByTestId('related-work-0-identifier-input'), { target: { value: core.slice(0, -1) } });
         expect(screen.getByTestId('identifier-type-badge')).toHaveTextContent('SWHID');

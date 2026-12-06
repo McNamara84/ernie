@@ -2569,8 +2569,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Starting with an Empty Related Work List</h4>
                         <p>
                             When the <strong>Related Work</strong> section has no entries, the Data Editor presents two actions instead of an empty
-                            form. Choose <strong>Add Related Work</strong> to create a complete editable card immediately, including the Citation
-                            Label field, or choose <strong>Import CSV</strong> to start a bulk import immediately.
+                            form. Choose <strong>Add Related Work</strong> to create an editable card, or choose <strong>Import CSV</strong> to start
+                            a bulk import immediately. The Citation Label is the first field in each card. It shows two lines. Scroll inside the field
+                            to read a longer citation, or drag its resize handle to make more lines visible.
                         </p>
                         <p>
                             Card values remain available when you collapse and reopen the section. Only one card without an identifier can exist at a
@@ -2589,14 +2590,15 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={2} title="Leave the Identifier Field">
                                 <p>
-                                    When you leave the field, ERNIE normalizes DOI input, shows a safe preview link, and tries to fill an empty
-                                    Citation Label for DOI and URL identifiers. You can continue editing while the best-effort lookup runs.
+                                    Use the link icon beside a DOI, URL, Handle or valid SWHID to open its destination in a new tab. When you leave
+                                    the identifier field, ERNIE normalizes DOI input and tries to fill an empty Citation Label for DOI and URL
+                                    identifiers. You can continue editing while the lookup runs.
                                 </p>
                                 <p>
                                     Software Heritage identifiers (SWHIDs) and supported archive URLs are also detected and normalized when you leave
                                     the field. Qualifiers such as origin, path and line ranges are preserved. Invalid SWHIDs show a specific error and
-                                    block <strong>Validate</strong>; <strong>Save Draft</strong> remains available. A valid preview link confirms the
-                                    format, without checking whether the object exists in the archive.
+                                    block <strong>Validate</strong>. You can still use <strong>Save Draft</strong>. ERNIE checks the SWHID format
+                                    locally. Open the link to check object availability in the Software Heritage archive.
                                 </p>
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={3} title="Pick the Relation Type">
