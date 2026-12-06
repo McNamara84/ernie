@@ -17,6 +17,17 @@ import { resolveIdentifierUrl } from '@/pages/LandingPages/lib/resolveIdentifier
 import { identifierTypes } from '@/schemas/related-work.schema';
 import type { RelatedIdentifier, RelationType } from '@/types';
 
+const linkableIdentifierTypes = new Set(['DOI', 'URL', 'Handle', 'SWHID']);
+
+function relationTypeSummary(type: string) {
+    return (
+        <span className="flex flex-col items-start">
+            <span className="font-medium">{formatRelationTypeLabel(type)}</span>
+            <span className="text-xs text-muted-foreground">{RELATION_TYPE_DESCRIPTIONS[type as RelationType]}</span>
+        </span>
+    );
+}
+
 interface RelatedWorkItemProps {
     item: RelatedIdentifier;
     index: number;
@@ -31,15 +42,6 @@ interface RelatedWorkItemProps {
     citationResolutionMessage?: string;
 }
 
-/**
- * RelatedWorkItem Component
- *
- * Displays a single related work item with:
- * - Editable identifier, type, relation type, and citation label fields
- * - External link preview for DOI, URL, and Handle identifiers
- * - Validation status indicator
- * - Remove button
- */
 export default function RelatedWorkItem({
     item,
     index,
@@ -62,13 +64,9 @@ export default function RelatedWorkItem({
         ? identifierTypes.filter((type) => activeIdentifierTypes.includes(type))
         : [...identifierTypes];
 
-    const previewLinkIdentifierTypes = new Set(['DOI', 'URL', 'Handle', 'SWHID']);
-    const linkUrl = previewLinkIdentifierTypes.has(item.identifier_type) ? resolveIdentifierUrl(item.identifier, item.identifier_type) : null;
-    const isClickable = linkUrl !== null;
+    const linkUrl = linkableIdentifierTypes.has(item.identifier_type) ? resolveIdentifierUrl(item.identifier, item.identifier_type) : null;
     const isRepositoryCuration = isRepositoryCurationRelatedIdentifier(item);
 
-    // Get relation type description
-    const description = RELATION_TYPE_DESCRIPTIONS[item.relation_type as RelationType] || '';
     const updateItem = (patch: Partial<RelatedIdentifier>) => {
         onChange({
             ...item,
@@ -141,60 +139,89 @@ export default function RelatedWorkItem({
     };
 
     return (
-        <div role="listitem">
-            <Card className={cn('p-4', isRepositoryCuration && 'border-cyan-200 bg-cyan-50/70 dark:border-cyan-800 dark:bg-cyan-950/20')}>
-                {isRepositoryCuration && (
-                    <div className="mb-3 rounded-md border border-cyan-200 bg-cyan-100/70 px-3 py-2 text-xs font-medium text-cyan-900 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-100">
-                        Related identifier added via the assistance tool.
-                    </div>
-                )}
-                <div className="flex items-start justify-between gap-4">
-                    <div className="flex min-w-0 items-start gap-3">
-                        <div className="space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h4 className="text-sm font-semibold text-foreground">Related Work {index + 1}</h4>
-                                <Badge variant="outline" className="text-xs">
-                                    {formatRelationTypeLabel(item.relation_type)}
-                                </Badge>
-                                <Badge variant="secondary" className="text-xs" data-testid="identifier-type-badge">
-                                    {item.identifier_type}
-                                </Badge>
-                                <ValidationIcon />
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Edit the identifier, relation type, and landing-page citation label in one place.
-                            </p>
-                        </div>
+        <div role="listitem" className="@container">
+            <Card className={cn('gap-2 p-2.5', isRepositoryCuration && 'border-cyan-200 bg-cyan-50/70 dark:border-cyan-800 dark:bg-cyan-950/20')}>
+                <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
+                        <h4 className="text-sm font-semibold">Related Work {index + 1}</h4>
+                        <Badge variant="outline">{formatRelationTypeLabel(item.relation_type)}</Badge>
+                        <Badge variant="secondary" data-testid="identifier-type-badge">
+                            {item.identifier_type}
+                        </Badge>
+                        <ValidationIcon />
+                        {isRepositoryCuration && (
+                            <span className="text-xs font-medium text-cyan-900 dark:text-cyan-100">
+                                Related identifier added via the assistance tool.
+                            </span>
+                        )}
                     </div>
 
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => onRemove(index)}
-                        aria-label="Remove related work"
-                        className="h-8 w-8 shrink-0"
-                    >
+                    <Button type="button" variant="ghost" size="icon-sm" onClick={() => onRemove(index)} aria-label="Remove related work">
                         <Trash2 className="h-4 w-4" />
                     </Button>
                 </div>
 
-                <div className="mt-4 grid gap-4 md:grid-cols-12">
-                    <div className="md:col-span-5">
+                <div>
+                    <Label className="mb-1" htmlFor={`related-work-${index}-citation-label`}>
+                        Citation label
+                    </Label>
+                    {/* An explicit scrollbar width makes WebKit's native resize grip available. */}
+                    <Textarea
+                        id={`related-work-${index}-citation-label`}
+                        aria-describedby={`related-work-${index}-citation-status`}
+                        value={item.citation_label ?? ''}
+                        onChange={(event) => updateItem({ citation_label: event.target.value, citation_proof: undefined })}
+                        rows={2}
+                        className="field-sizing-fixed min-h-12 resize-y overflow-y-auto py-1 leading-5 [&::-webkit-scrollbar]:w-3 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground"
+                        placeholder="Optional formatted citation shown on landing pages"
+                    />
+                    <div id={`related-work-${index}-citation-status`} className="text-xs text-muted-foreground" aria-live="polite">
+                        {citationResolutionStatus === 'resolving' && (
+                            <span className="inline-flex items-center gap-1.5">
+                                <Spinner size="xs" aria-hidden="true" />
+                                Resolving citation label…
+                            </span>
+                        )}
+                        {citationResolutionStatus === 'resolved' && item.citation_label?.trim() && (
+                            <span>Citation label resolved automatically.</span>
+                        )}
+                        {citationResolutionStatus === 'unavailable' && (
+                            <span>{citationResolutionMessage ?? 'No automatic citation label found.'}</span>
+                        )}
+                    </div>
+                </div>
+
+                <div className="grid items-start gap-2 @lg:grid-cols-[minmax(0,5fr)_minmax(6rem,2fr)_minmax(0,5fr)]">
+                    <div className="min-w-0 space-y-1">
                         <Label htmlFor={`related-work-${index}-identifier`}>Identifier</Label>
-                        <Input
-                            id={`related-work-${index}-identifier`}
-                            data-testid={`related-work-${index}-identifier-input`}
-                            type="text"
-                            value={item.identifier}
-                            onChange={(event) => handleIdentifierChange(event.target.value)}
-                            onBlur={onIdentifierBlur}
-                            placeholder="e.g., 10.5194/nhess-15-1463-2015"
-                            className="font-mono text-sm"
-                        />
+                        <div className="flex items-center gap-1">
+                            <Input
+                                id={`related-work-${index}-identifier`}
+                                data-testid={`related-work-${index}-identifier-input`}
+                                type="text"
+                                value={item.identifier}
+                                onChange={(event) => handleIdentifierChange(event.target.value)}
+                                onBlur={onIdentifierBlur}
+                                placeholder="e.g., 10.5194/nhess-15-1463-2015"
+                                className="flex-1 font-mono text-sm"
+                            />
+                            {linkUrl && (
+                                <Button asChild variant="ghost" size="icon-sm">
+                                    <a
+                                        href={linkUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        tabIndex={0}
+                                        aria-label={`Open ${item.identifier} in a new tab`}
+                                    >
+                                        <ExternalLink aria-hidden="true" />
+                                    </a>
+                                </Button>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="md:col-span-2">
+                    <div className="min-w-0 space-y-1">
                         <Label htmlFor={`related-work-${index}-identifier-type`}>Type</Label>
                         <Select
                             value={item.identifier_type}
@@ -206,7 +233,7 @@ export default function RelatedWorkItem({
                             }
                         >
                             <SelectTrigger id={`related-work-${index}-identifier-type`}>
-                                <SelectValue />
+                                <SelectValue>{item.identifier_type}</SelectValue>
                             </SelectTrigger>
                             <SelectContent position="popper" className="max-h-[min(24rem,var(--radix-select-content-available-height))]">
                                 {filteredIdentifierTypes.map((type) => (
@@ -218,7 +245,7 @@ export default function RelatedWorkItem({
                         </Select>
                     </div>
 
-                    <div className="md:col-span-5">
+                    <div className="min-w-0 space-y-1">
                         <Label htmlFor={`related-work-${index}-relation-type`}>Relation type</Label>
                         <Select
                             value={item.relation_type}
@@ -229,8 +256,11 @@ export default function RelatedWorkItem({
                                 })
                             }
                         >
-                            <SelectTrigger id={`related-work-${index}-relation-type`}>
-                                <SelectValue />
+                            <SelectTrigger
+                                id={`related-work-${index}-relation-type`}
+                                className="py-1 text-left whitespace-normal data-[size=default]:h-auto"
+                            >
+                                <SelectValue>{relationTypeSummary(item.relation_type)}</SelectValue>
                             </SelectTrigger>
                             <SelectContent position="popper" className="max-h-[min(24rem,var(--radix-select-content-available-height))]">
                                 {filteredMostUsedRelationTypes.length > 0 && (
@@ -238,10 +268,7 @@ export default function RelatedWorkItem({
                                         <SelectLabel className="font-semibold">Most Used</SelectLabel>
                                         {filteredMostUsedRelationTypes.map((type) => (
                                             <SelectItem key={type} value={type}>
-                                                <div className="flex flex-col items-start">
-                                                    <span className="font-medium">{formatRelationTypeLabel(type)}</span>
-                                                    <span className="text-xs text-muted-foreground">{RELATION_TYPE_DESCRIPTIONS[type]}</span>
-                                                </div>
+                                                {relationTypeSummary(type)}
                                             </SelectItem>
                                         ))}
                                     </SelectGroup>
@@ -251,82 +278,27 @@ export default function RelatedWorkItem({
                                         <SelectLabel className="pt-3 font-semibold">All relation types</SelectLabel>
                                         {additionalRelationTypes.map((type) => (
                                             <SelectItem key={type} value={type}>
-                                                <div className="flex flex-col items-start">
-                                                    <span className="font-medium">{formatRelationTypeLabel(type)}</span>
-                                                    <span className="text-xs text-muted-foreground">{RELATION_TYPE_DESCRIPTIONS[type]}</span>
-                                                </div>
+                                                {relationTypeSummary(type)}
                                             </SelectItem>
                                         ))}
                                     </SelectGroup>
                                 )}
                             </SelectContent>
                         </Select>
-                    </div>
-                </div>
-
-                <div className="mt-4 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                        <span className="font-medium text-foreground">Preview</span>
-                        {isClickable ? (
-                            <a
-                                href={linkUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="group inline-flex min-w-0 items-center gap-1 text-primary hover:underline"
-                            >
-                                <span className="break-all">{item.identifier}</span>
-                                <ExternalLink className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
-                            </a>
-                        ) : (
-                            <span className="break-all text-muted-foreground">{item.identifier}</span>
+                        {item.relation_type === 'Other' && (
+                            <div className="mt-2 space-y-1">
+                                <Label htmlFor={`related-work-${index}-relation-type-information`}>Relation type information</Label>
+                                <Input
+                                    id={`related-work-${index}-relation-type-information`}
+                                    type="text"
+                                    value={item.relation_type_information ?? ''}
+                                    onChange={(event) => updateItem({ relation_type_information: event.target.value })}
+                                    placeholder="Describe the custom relationship"
+                                />
+                            </div>
                         )}
                     </div>
-                    <p className="text-xs text-muted-foreground">{description}</p>
                 </div>
-
-                <div className="mt-4">
-                    <div>
-                        <Label htmlFor={`related-work-${index}-citation-label`}>Citation label</Label>
-                        <Textarea
-                            id={`related-work-${index}-citation-label`}
-                            value={item.citation_label ?? ''}
-                            onChange={(event) => updateItem({ citation_label: event.target.value, citation_proof: undefined })}
-                            rows={3}
-                            placeholder="Optional formatted citation shown on landing pages"
-                        />
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            This text is preferred on landing pages and in relation graphs. Leave it empty to resolve a DOI or cached URL citation
-                            after leaving the identifier field.
-                        </p>
-                        <div className="mt-1 min-h-4 text-xs text-muted-foreground" aria-live="polite">
-                            {citationResolutionStatus === 'resolving' && (
-                                <span className="inline-flex items-center gap-1.5">
-                                    <Spinner size="xs" aria-hidden="true" />
-                                    Resolving citation label…
-                                </span>
-                            )}
-                            {citationResolutionStatus === 'resolved' && item.citation_label?.trim() && (
-                                <span>Citation label resolved automatically.</span>
-                            )}
-                            {citationResolutionStatus === 'unavailable' && (
-                                <span>{citationResolutionMessage ?? 'No automatic citation label found.'}</span>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {item.relation_type === 'Other' && (
-                    <div className="mt-4 space-y-1">
-                        <Label htmlFor={`related-work-${index}-relation-type-information`}>Relation type information</Label>
-                        <Input
-                            id={`related-work-${index}-relation-type-information`}
-                            type="text"
-                            value={item.relation_type_information ?? ''}
-                            onChange={(event) => updateItem({ relation_type_information: event.target.value })}
-                            placeholder="Describe the custom relationship"
-                        />
-                    </div>
-                )}
             </Card>
         </div>
     );

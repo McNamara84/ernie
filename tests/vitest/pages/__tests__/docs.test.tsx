@@ -1361,6 +1361,8 @@ describe('Docs page', () => {
         await openDatasetsTab(user);
 
         expect(screen.getByRole('heading', { name: 'Starting with an Empty Related Work List', level: 4 })).toBeInTheDocument();
+        expect(screen.getByText(/The Citation Label is the first field in each card/i)).toHaveTextContent('drag its resize handle');
+        expect(screen.getByText(/Use the link icon beside a DOI/i)).toHaveTextContent('valid SWHID to open its destination in a new tab');
         expect(
             screen.getByText((_, element) => {
                 if (element?.tagName !== 'P') return false;

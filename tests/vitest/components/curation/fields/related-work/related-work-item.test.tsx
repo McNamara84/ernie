@@ -18,7 +18,7 @@ describe('RelatedWorkItem variants', () => {
 
     const renderItem = (item: RelatedIdentifier) => render(<RelatedWorkItem item={item} index={0} onChange={mockOnChange} onRemove={mockOnRemove} />);
 
-    it('renders Handle identifiers as clickable preview links', () => {
+    it('opens a Handle via its resolver from the identifier link', () => {
         renderItem(
             createItem({
                 identifier: '10013/epic.12345',
@@ -26,11 +26,11 @@ describe('RelatedWorkItem variants', () => {
             }),
         );
 
-        const link = screen.getByRole('link', { name: /10013\/epic\.12345/i });
+        const link = screen.getByRole('link', { name: 'Open 10013/epic.12345 in a new tab' });
         expect(link).toHaveAttribute('href', 'https://hdl.handle.net/10013/epic.12345');
     });
 
-    it('renders ARK identifiers without a preview link', () => {
+    it('renders ARK identifiers without an external link', () => {
         renderItem(
             createItem({
                 identifier: 'ark:/12345/example',
