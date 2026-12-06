@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Resource;
+use App\Models\ResourceType;
 use App\Models\User;
 use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Support\DataCite\Profile\DataCiteProfile;
@@ -206,6 +207,60 @@ it('serves assigned IGSNs in both profiles and rejects an incomplete batch as a 
     $this->getJson('/resources/'.$draft->id.'/export-datacite-xml?revision=v2')->assertUnprocessable();
     $this->postJson('/resources/batch-export', ['ids' => [$id, $draft->id], 'format' => 'datacite-xml', 'revision' => 'v2'])->assertUnprocessable();
 });
+
+it('applies current parent visibility to retained IGSN landing-page and batch downloads', function (string $format, string $batchFormat) {
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
+    $fixture = file_get_contents(__DIR__.'/../Fixtures/DataCiteProfile/minimal.xml');
+    $service = app(DataCiteProfileResourceService::class);
+    $profile = app(DataCiteProfile::class);
+    $downloads = [];
+
+    foreach (['private', 'unpublished', 'public'] as $state) {
+        $parent = Resource::factory()->create(['doi' => '10.9999/parent-'.$state, 'resource_type_id' => $type->id]);
+        $parent->igsnMetadata()->create(['upload_status' => IgsnMetadata::STATUS_REGISTERED, 'is_private' => $state === 'private']);
+        $parentPage = LandingPage::factory()->published()->create(['resource_id' => $parent->id]);
+        $child = Resource::factory()->create(['doi' => '10.9999/child-'.$state, 'resource_type_id' => $type->id]);
+        $declaration = $state === 'unpublished' ? ['description_json' => ['parent_igsn_handle' => $parent->doi]] : ['parent_resource_id' => $parent->id];
+        $child->igsnMetadata()->create(['upload_status' => IgsnMetadata::STATUS_REGISTERED] + $declaration);
+        $childPage = LandingPage::factory()->published()->create(['resource_id' => $child->id, 'doi_prefix' => $child->doi, 'slug' => 'sample']);
+        $links = <<<XML
+            <relatedIdentifiers>
+              <relatedIdentifier relatedIdentifierType="IGSN" relationType="IsPartOf">{$parent->doi}</relatedIdentifier>
+              <relatedIdentifier relatedIdentifierType="URL" relationType="IsPartOf">https://doi.org/{$parent->doi}</relatedIdentifier>
+              <relatedIdentifier relatedIdentifierType="DOI" relationType="IsPartOf">10.9999/collection</relatedIdentifier>
+              <relatedIdentifier relatedIdentifierType="URL" relationType="HasMetadata" relatedMetadataScheme="Catalogue">https://example.org/catalogue</relatedIdentifier>
+            </relatedIdentifiers>
+            XML;
+        $xml = str_replace(['10.9999/pegel', 'Dataset', '</resource>'], [$child->doi, 'PhysicalObject', $links.'</resource>'], $fixture);
+        $service->remember($child, $xml);
+        if ($state === 'unpublished') {
+            $parentPage->unpublish();
+        }
+
+        $single = $this->get($childPage->getPublicPath().'/metadata/datacite.'.$format.'?revision=v2')->assertOk()->getContent();
+        $record = DataCiteProfile::decode($profile->convert($single, $format, 'json'), associative: true);
+        $expected = [];
+        if ($state === 'public') {
+            $expected[] = ['relatedIdentifier' => $parent->doi, 'relatedIdentifierType' => 'DOI', 'relationType' => 'IsPartOf', 'resourceTypeGeneral' => 'PhysicalObject'];
+        }
+        $expected[] = ['relatedIdentifier' => '10.9999/collection', 'relatedIdentifierType' => 'DOI', 'relationType' => 'IsPartOf'];
+        $expected[] = ['relatedIdentifier' => 'https://example.org/catalogue', 'relatedIdentifierType' => 'URL', 'relationType' => 'HasMetadata', 'relatedMetadataScheme' => 'Catalogue'];
+        expect($record['relatedIdentifiers'])->toEqual($expected);
+        $this->assertDatabaseHas('resource_datacite_sources', ['resource_id' => $child->id, 'source_xml' => $xml]);
+        $downloads[$child->id] = $single;
+    }
+
+    $batch = $this->actingAs(User::factory()->curator()->create())->postJson('/resources/batch-export', [
+        'ids' => array_keys($downloads), 'format' => $batchFormat, 'revision' => 'v2',
+    ])->assertOk();
+    $zip = new ZipArchive;
+    expect($zip->open($batch->baseResponse->getFile()->getPathname()))->toBeTrue();
+    expect($zip->numFiles)->toBe(count($downloads));
+    foreach (array_values($downloads) as $index => $single) {
+        expect($zip->getFromIndex($index))->toBe($single);
+    }
+    $zip->close();
+})->with(['XML' => ['xml', 'datacite-xml'], 'JSON' => ['json', 'datacite-json'], 'JSON-LD' => ['jsonld', 'jsonld']]);
 
 it('publishes the v2 field reference, offline files and examples with immutable cache headers', function () {
     $base = '/schemas/datacite/4.7/v2/';

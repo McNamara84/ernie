@@ -74,9 +74,13 @@ final readonly class DataCiteProfileResourceService
                 if ($resource->igsnMetadata !== null) {
                     $resource->doi = $resource->assignedIgsnDoi();
                 }
-                $current = $this->exporter->export($resource, $relationships[$resource->id] ?? null);
+                $xml = $this->exporter->export($resource, $relationships[$resource->id] ?? null);
                 $source = $sources->get($resource->id);
-                $snapshots[] = [$entry, $source === null ? $current : $this->reconcile($source->source_xml, $source->baseline_xml, $current)];
+                if ($source !== null) {
+                    $parentLinks = $resource->igsnMetadata === null ? null : $this->parents->parentLinkMatcher($resource, null);
+                    $xml = $this->reconcile($source->source_xml, $source->baseline_xml, $xml, $parentLinks);
+                }
+                $snapshots[] = [$entry, $xml];
             }
 
             return $snapshots;
@@ -180,14 +184,14 @@ final readonly class DataCiteProfileResourceService
         if ($parentLinks === null) {
             $this->merge($original, $before, $after, '/resource');
         } else {
-            $this->mergeRegistration($original, $before, $after, $parentLinks);
+            $this->mergeWithParentLinks($original, $before, $after, $parentLinks);
         }
 
         return (string) $original->ownerDocument?->saveXML();
     }
 
     /** @param Closure(string, string, string): bool $parentLinks */
-    private function mergeRegistration(DOMElement $source, DOMElement $before, DOMElement $after, Closure $parentLinks): void
+    private function mergeWithParentLinks(DOMElement $source, DOMElement $before, DOMElement $after, Closure $parentLinks): void
     {
         // The resolver can insert, normalize or hide a parent. Merge the remaining
         // editor fields independently so attributes cannot migrate between links.

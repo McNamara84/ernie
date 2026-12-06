@@ -4147,6 +4147,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             the editor, choose the profile before uploading a complete XML record. The public field guides include a portable
                             validator and the official DataCite full example. <a href="/schemas/datacite/4.7/v2/docs">Read the v2 guides</a>.
                         </p>
+                        <p>
+                            Single and batch IGSN downloads include a local parent identifier only if the parent sample is public and its landing page
+                            is published. This also applies to parent links in imported DataCite files.
+                        </p>
 
                         <h4>Export Process</h4>
                         <p>Click the JSON export button (file icon) on any resource row.</p>

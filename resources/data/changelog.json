@@ -53,6 +53,11 @@
         ],
         "fixes": [
             {
+                "title": "Respect Parent Sample Visibility in DataCite v2 Downloads",
+                "description": "Single IGSN downloads and batch archives apply the current parent visibility rules to links in imported metadata. XML, JSON and JSON-LD omit identifiers of private or unpublished local parents.",
+                "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
+            },
+            {
                 "title": "Handle Nested DataCite Profiles and Preserve Four-Digit Registration Years",
                 "description": "JSON uploads and the offline validator apply a shared nesting limit that supports nested XML content. Retained datasets send four-digit publication years for DOI registration and metadata updates. Batch downloads verify the profile dependencies once per request."
             },
