@@ -95,6 +95,7 @@ use App\Services\Resources\ResourceFilterOptionsCacheInvalidationService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourceListingProjectorService;
 use App\Services\RorLookupService;
+use App\Support\DataCite\Profile\DataCiteProfile;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cache\RateLimiting\Unlimited;
 use Illuminate\Http\Request;
@@ -122,6 +123,7 @@ class AppServiceProvider extends ServiceProvider
         // Bind DataCiteServiceInterface to the real implementation
         // This binding is overridden by TestingServiceProvider in testing environment
         $this->app->bind(DataCiteServiceInterface::class, DataCiteRegistrationService::class);
+        $this->app->scoped(DataCiteProfile::class, DataCiteProfile::installed(...));
 
         // RorLookupService is a singleton so the ROR JSON file is loaded at most once per request
         $this->app->singleton(RorLookupService::class);

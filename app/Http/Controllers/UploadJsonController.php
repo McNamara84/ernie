@@ -29,6 +29,9 @@ use App\Services\TemporalCoverageValueService;
 use App\Services\UploadLogService;
 use App\Services\Uploads\DataCiteRelatedItemNormalizerService;
 use App\Services\Uploads\UploadedResourceDraftService;
+use App\Support\DataCite\Profile\DataCiteProfile;
+use App\Support\DataCite\Profile\ProfileCodec;
+use App\Support\DataCite\Profile\ProfileMigration;
 use App\Support\DataCiteDateNormalizer;
 use App\Support\GeoLocations\GeoLocationWriteReport;
 use App\Support\LanguageTag;
@@ -117,7 +120,7 @@ class UploadJsonController extends Controller
 
         // Parse JSON
         try {
-            $decoded = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+            $decoded = DataCiteProfile::decode($contents, associative: true);
         } catch (\JsonException $e) {
             $error = UploadError::withMessage(
                 UploadErrorCode::JSON_PARSE_ERROR,
@@ -139,9 +142,37 @@ class UploadJsonController extends Controller
             return $this->errorResponse(UploadErrorCode::INVALID_JSON_STRUCTURE, $filename);
         }
 
+        if (($decoded['$schema'] ?? null) === ProfileCodec::BASE.'schema.json'
+            || ($decoded['@context'] ?? null) === ProfileCodec::BASE.'context.jsonld'
+            || $request->input('revision') === 'v2') {
+            $format = array_key_exists('@context', $decoded) ? 'jsonld' : 'json';
+            $omitted = [];
+            $source = $request->input('source');
+            if ($request->input('revision') === 'v2' && (isset($decoded['data']['attributes']) || in_array($source, ['v1', 'rest'], true))) {
+                try {
+                    $contents = ProfileMigration::import($contents, $source === 'v1', $omitted);
+                    $format = 'json';
+                } catch (\InvalidArgumentException $exception) {
+                    return $this->errorResponse(UploadErrorCode::INVALID_JSON_STRUCTURE, $filename, $exception->getMessage());
+                }
+            }
+
+            $response = app(UploadXmlController::class)->importContents($request, $filename, $contents, $format, true);
+            if ($omitted !== []) {
+                $response->setData([...$response->getData(true), 'migrationNotes' => $omitted]);
+            }
+
+            return $response;
+        }
+
         // Auto-detect format and extract attributes
         try {
             $attributes = $this->extractAttributes($decoded);
+            if (($decoded['data']['type'] ?? null) === 'dois' && isset($attributes['identifiers']) && $request->input('source') !== 'v1') {
+                $modern = json_decode(json_encode($attributes, JSON_THROW_ON_ERROR), flags: JSON_THROW_ON_ERROR);
+                ProfileMigration::identifiers($modern, false);
+                $attributes = json_decode(json_encode($modern, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+            }
             $attributes = $this->jsonImportNormalizer->normalize($attributes);
         } catch (\Throwable $e) {
             $errorCode = $e instanceof JsonLdConversionException

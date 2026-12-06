@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 import { CitationLabelReviewDialog } from '@/components/citations/citation-label-review-dialog';
 import { CitationManagerModal } from '@/components/citations/CitationManagerModal';
+import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import SetupLandingPageModal from '@/components/landing-pages/modals/SetupLandingPageModal';
@@ -819,6 +820,8 @@ function ResourcesPage({
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [isBulkRegistering, setIsBulkRegistering] = useState(false);
     const [isBulkExporting, setIsBulkExporting] = useState(false);
+    const [strictProfile, setStrictProfile] = useState(false);
+    const profileQuery = strictProfile ? '?revision=v2' : '';
     const [filters, setFilters] = useState<ResourceFilterState>(() => initialFilters ?? {});
     const [filterOptions, setFilterOptions] = useState<ResourceFilterOptions | null>(null);
     const [filterOptionsLoaded, setFilterOptionsLoaded] = useState(false);
@@ -1584,162 +1587,175 @@ function ResourcesPage({
         },
         [selectedDeletableDeleteResourceIds],
     );
-    const handleExportDataCiteJson = useCallback(async (resource: Resource) => {
-        if (!resource.id) {
-            toast.error('Cannot export resource without ID');
-            return;
-        }
-
-        try {
-            const response = await axios.get(`/resources/${resource.id}/export-datacite-json`, {
-                responseType: 'blob',
-            });
-
-            const blob = new Blob([response.data], { type: 'application/json' });
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            let filename = `resource-${resource.id}-datacite.json`;
-
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                if (filenameMatch) {
-                    filename = filenameMatch[1];
-                }
+    const handleExportDataCiteJson = useCallback(
+        async (resource: Resource) => {
+            if (!resource.id) {
+                toast.error('Cannot export resource without ID');
+                return;
             }
 
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
+            try {
+                const response = await axios.get(`/resources/${resource.id}/export-datacite-json${profileQuery}`, {
+                    responseType: 'blob',
+                });
 
-            toast.success('DataCite JSON exported successfully');
-        } catch (error) {
-            console.error('Failed to export DataCite JSON:', error);
+                const blob = new Blob([response.data], { type: 'application/json' });
+                const contentDisposition = response.headers['content-disposition'] as string | undefined;
+                let filename = `resource-${resource.id}-datacite.json`;
 
-            if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
-                const validationError = await parseValidationErrorFromBlob(error.response.data);
-                if (validationError) {
-                    setExportValidation({ errors: validationError.errors, resourceId: resource.id, schemaVersion: validationError.schema_version });
-                    return;
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch) {
+                        filename = filenameMatch[1];
+                    }
                 }
+
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+
+                toast.success('DataCite JSON exported successfully');
+            } catch (error) {
+                console.error('Failed to export DataCite JSON:', error);
+
+                if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
+                    const validationError = await parseValidationErrorFromBlob(error.response.data);
+                    if (validationError) {
+                        setExportValidation({
+                            errors: validationError.errors,
+                            resourceId: resource.id,
+                            schemaVersion: validationError.schema_version,
+                        });
+                        return;
+                    }
+                }
+
+                const errorMessage =
+                    isAxiosError(error) && error.response?.data
+                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite JSON')
+                        : 'Failed to export DataCite JSON';
+
+                toast.error(errorMessage);
+            }
+        },
+        [profileQuery],
+    );
+
+    const handleExportJsonLd = useCallback(
+        async (resource: Resource) => {
+            if (!resource.id) {
+                toast.error('Cannot export resource without ID');
+                return;
             }
 
-            const errorMessage =
-                isAxiosError(error) && error.response?.data
-                    ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite JSON')
-                    : 'Failed to export DataCite JSON';
+            try {
+                const response = await axios.get(`/resources/${resource.id}/export-jsonld${profileQuery}`, {
+                    responseType: 'blob',
+                });
 
-            toast.error(errorMessage);
-        }
-    }, []);
+                const blob = new Blob([response.data], { type: 'application/ld+json' });
+                const contentDisposition = response.headers['content-disposition'] as string | undefined;
+                let filename = `resource-${resource.id}-datacite-ld.jsonld`;
 
-    const handleExportJsonLd = useCallback(async (resource: Resource) => {
-        if (!resource.id) {
-            toast.error('Cannot export resource without ID');
-            return;
-        }
-
-        try {
-            const response = await axios.get(`/resources/${resource.id}/export-jsonld`, {
-                responseType: 'blob',
-            });
-
-            const blob = new Blob([response.data], { type: 'application/ld+json' });
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            let filename = `resource-${resource.id}-datacite-ld.jsonld`;
-
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                if (filenameMatch) {
-                    filename = filenameMatch[1];
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch) {
+                        filename = filenameMatch[1];
+                    }
                 }
+
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+
+                toast.success('JSON-LD exported successfully');
+            } catch (error) {
+                console.error('Failed to export JSON-LD:', error);
+
+                const errorMessage =
+                    isAxiosError(error) && error.response?.data
+                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export JSON-LD')
+                        : 'Failed to export JSON-LD';
+
+                toast.error(errorMessage);
+            }
+        },
+        [profileQuery],
+    );
+
+    const handleExportDataCiteXml = useCallback(
+        async (resource: Resource) => {
+            if (!resource.id) {
+                toast.error('Cannot export resource without ID');
+                return;
             }
 
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
+            try {
+                const response = await axios.get(`/resources/${resource.id}/export-datacite-xml${profileQuery}`, {
+                    responseType: 'blob',
+                });
 
-            toast.success('JSON-LD exported successfully');
-        } catch (error) {
-            console.error('Failed to export JSON-LD:', error);
-
-            const errorMessage =
-                isAxiosError(error) && error.response?.data
-                    ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export JSON-LD')
-                    : 'Failed to export JSON-LD';
-
-            toast.error(errorMessage);
-        }
-    }, []);
-
-    const handleExportDataCiteXml = useCallback(async (resource: Resource) => {
-        if (!resource.id) {
-            toast.error('Cannot export resource without ID');
-            return;
-        }
-
-        try {
-            const response = await axios.get(`/resources/${resource.id}/export-datacite-xml`, {
-                responseType: 'blob',
-            });
-
-            const validationWarning = response.headers['x-validation-warning'];
-            if (validationWarning) {
-                try {
-                    const warningMessage = atob(validationWarning);
-                    toast.warning('XML Validation Warning', {
-                        description: warningMessage,
-                        duration: 10000,
-                    });
-                } catch (e) {
-                    console.debug('Failed to decode validation warning:', e);
-                    toast.error('Backend Communication Error', {
-                        description: 'Failed to decode validation warning from server. The response format may be incorrect.',
-                        duration: 8000,
-                    });
+                const validationWarning = response.headers['x-validation-warning'];
+                if (validationWarning) {
+                    try {
+                        const warningMessage = atob(validationWarning);
+                        toast.warning('XML Validation Warning', {
+                            description: warningMessage,
+                            duration: 10000,
+                        });
+                    } catch (e) {
+                        console.debug('Failed to decode validation warning:', e);
+                        toast.error('Backend Communication Error', {
+                            description: 'Failed to decode validation warning from server. The response format may be incorrect.',
+                            duration: 8000,
+                        });
+                    }
                 }
-            }
 
-            const blob = new Blob([response.data], { type: 'application/xml' });
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            let filename = `resource-${resource.id}-datacite.xml`;
+                const blob = new Blob([response.data], { type: 'application/xml' });
+                const contentDisposition = response.headers['content-disposition'] as string | undefined;
+                let filename = `resource-${resource.id}-datacite.xml`;
 
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                if (filenameMatch) {
-                    filename = filenameMatch[1];
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch) {
+                        filename = filenameMatch[1];
+                    }
                 }
+
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+
+                toast.success(validationWarning ? 'DataCite XML exported with validation warnings' : 'DataCite XML exported successfully');
+            } catch (error) {
+                console.error('Failed to export DataCite XML:', error);
+
+                const errorMessage =
+                    isAxiosError(error) && error.response?.data
+                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite XML')
+                        : 'Failed to export DataCite XML';
+
+                toast.error(errorMessage);
             }
-
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
-
-            toast.success(validationWarning ? 'DataCite XML exported with validation warnings' : 'DataCite XML exported successfully');
-        } catch (error) {
-            console.error('Failed to export DataCite XML:', error);
-
-            const errorMessage =
-                isAxiosError(error) && error.response?.data
-                    ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite XML')
-                    : 'Failed to export DataCite XML';
-
-            toast.error(errorMessage);
-        }
-    }, []);
+        },
+        [profileQuery],
+    );
 
     const openResourceEditorTab = useCallback((resource: Resource): BlockedEditorTab | null => {
         if (typeof resource.id !== 'number') {
@@ -1822,7 +1838,11 @@ function ResourcesPage({
             const format = BATCH_EXPORT_FORMAT_BY_ACTION[action];
 
             try {
-                const response = await axios.post('/resources/batch-export', { ids: selectedResourceIds, format }, { responseType: 'blob' });
+                const response = await axios.post(
+                    '/resources/batch-export' + profileQuery,
+                    { ids: selectedResourceIds, format },
+                    { responseType: 'blob' },
+                );
                 const contentDisposition = response.headers['content-disposition'] as string | undefined;
                 const filename = getFilenameFromContentDisposition(contentDisposition, `resources-export-${format}.zip`);
 
@@ -1839,7 +1859,7 @@ function ResourcesPage({
                 toast.error(errorMessage);
             }
         },
-        [selectedResourceIds],
+        [selectedResourceIds, profileQuery],
     );
     const handleExportSelectedResources = useCallback(
         async (action: ResourceExportAction) => {
@@ -2432,6 +2452,7 @@ function ResourcesPage({
                                 onAction={handleResourceAction}
                                 onUnavailableAction={handleUnavailableAction}
                             />
+                            <DataCiteProfileSelect strict={strictProfile} onChange={setStrictProfile} />
                             {(canCreateResource || canUpdateDataCiteLandingPageUrls) && (
                                 <div className="ml-auto flex flex-wrap items-center gap-2">
                                     {canCreateResource && (

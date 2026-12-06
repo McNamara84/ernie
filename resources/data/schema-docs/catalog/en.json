@@ -22,13 +22,13 @@
             "title": "DataCite JSON",
             "format": "JSON",
             "kind": "JSON Schema · Draft 2020-12",
-            "description": "Check DataCite 4.7 metadata attributes, required fields, and allowed values. For a JSON API document, select data.attributes before validation."
+            "description": "Convert XML and JSON with the GFZ v2 field mapping. The offline validator checks both the JSON structure and the reconstructed XML against DataCite 4.7."
         },
         "datacite-jsonld": {
             "title": "DataCite JSON-LD",
             "format": "JSON-LD",
-            "kind": "JSON-LD 1.1 context",
-            "description": "Share DataCite metadata as Linked Data with the compact attrs/value profile. The context defines terms and their meaning. The guide explains the full validation workflow."
+            "kind": "JSON-LD 1.1 and JSON Schema",
+            "description": "Validate compact DataCite JSON-LD with its structural schema and the DataCite XSD. The fixed context defines terms, language literals and ordered RDF lists."
         }
     }
 }

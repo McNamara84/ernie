@@ -285,6 +285,13 @@ erDiagram
         timestamp updated_at
     }
 
+    resource_datacite_sources {
+        bigint_unsigned resource_id PK,FK "resources.id, ON DELETE CASCADE"
+        varchar(16) revision
+        longtext source_xml "retained DataCite XML"
+        longtext baseline_xml "last editor projection"
+    }
+
     data_embargo_notifications {
         bigint id PK
         bigint resource_id FK "unique with available_date"
@@ -1842,6 +1849,7 @@ erDiagram
     users ||--o{ resource_curation_notifications : "user_id"
 
     %% Resource core relationships
+    resources ||--o| resource_datacite_sources : "retains DataCite source"
     resources ||--o| resource_listing_projections : "has listing projection"
     resources ||--o{ resource_party_name_terms : "has searchable party names"
     resources ||--o{ resource_contact_points : "has contact variants"

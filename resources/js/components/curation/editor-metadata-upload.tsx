@@ -1,9 +1,11 @@
 import { AlertCircle, CheckCircle2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { Button } from '@/components/ui/button';
 import { buildCsrfHeaders } from '@/lib/csrf-token';
 import type { ImportedMetadata } from '@/lib/imported-metadata';
+import { editor as editorRoute } from '@/routes';
 
 interface EditorMetadataUploadProps {
     onImported: (metadata: ImportedMetadata) => void;
@@ -16,12 +18,15 @@ type UploadStatus = { kind: 'error' | 'success'; message: string } | null;
 
 export function EditorMetadataUpload({ onImported, onImportingChange, disabled = false, canStartImport = () => true }: EditorMetadataUploadProps) {
     const [open, setOpen] = useState(true);
+    const [strictProfile, setStrictProfile] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [dragging, setDragging] = useState(false);
     const [status, setStatus] = useState<UploadStatus>(null);
+    const [profileFile, setProfileFile] = useState<File | null>(null);
+    const [draftUrl, setDraftUrl] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
 
-    async function importFile(file: File) {
+    async function importFile(file: File, separateDraft = false) {
         if (uploading) return;
         if (disabled || !canStartImport()) {
             setStatus({ kind: 'error', message: 'Wait for the current save to finish before uploading metadata.' });
@@ -48,16 +53,36 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
         setUploading(true);
         onImportingChange(true);
         setStatus(null);
+        setProfileFile(null);
+        setDraftUrl(null);
         try {
             const body = new FormData();
             body.append('file', file);
-            const response = await fetch(route, {
+            if (strictProfile || separateDraft) body.append('revision', 'v2');
+            const endpoint = separateDraft ? route.replace('/editor/', '/dashboard/').replace('/preview', '?revision=v2') : route;
+            const response = await fetch(endpoint, {
                 method: 'POST',
                 body,
                 credentials: 'same-origin',
                 headers: { ...csrfHeaders, Accept: 'application/json' },
             });
-            const result = (await response.json().catch(() => null)) as { success?: boolean; metadata?: ImportedMetadata; message?: string } | null;
+            const result = (await response.json().catch(() => null)) as {
+                success?: boolean;
+                metadata?: ImportedMetadata;
+                message?: string;
+                profileDraft?: boolean;
+                resourceId?: number;
+            } | null;
+            if (response.status === 409 && result?.profileDraft) {
+                setProfileFile(file);
+                setStatus({ kind: 'success', message: result.message ?? 'This document supports a separate XSD-validated draft.' });
+                return;
+            }
+            if (separateDraft && response.ok && result?.resourceId) {
+                setDraftUrl(editorRoute({ query: { resourceId: result.resourceId } }).url);
+                setStatus({ kind: 'success', message: 'The complete DataCite document was saved as a separate draft.' });
+                return;
+            }
             if (response.status === 419) throw new Error('Your session has expired. Reload the page and try again.');
             if (!response.ok || !result?.success || !result.metadata)
                 throw new Error(result?.message || 'The file could not be imported. Try again.');
@@ -89,6 +114,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
             </h3>
             {open && (
                 <div id="editor-upload-content" className="space-y-3 pb-5">
+                    <DataCiteProfileSelect strict={strictProfile} onChange={setStrictProfile} />
                     <p className="text-sm text-muted-foreground">
                         Add XML, JSON, or JSON-LD metadata to this new resource. Entered values remain in place.
                     </p>
@@ -144,6 +170,16 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
                             )}
                             {status.message}
                         </p>
+                    )}
+                    {profileFile && (
+                        <Button type="button" variant="outline" disabled={disabled || uploading} onClick={() => void importFile(profileFile, true)}>
+                            Import as a separate draft
+                        </Button>
+                    )}
+                    {draftUrl && (
+                        <a className="underline" href={draftUrl} target="_blank" rel="noreferrer">
+                            Open imported draft
+                        </a>
                     )}
                 </div>
             )}

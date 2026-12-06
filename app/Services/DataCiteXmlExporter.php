@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\AccessLevel;
-use App\Models\ContributorType;
 use App\Models\IgsnMetadata;
 use App\Models\Institution;
 use App\Models\Person;
@@ -37,6 +36,8 @@ use Illuminate\Support\Facades\Log;
  * - relatedIdentifierType: RAiD, SWHID
  * - relationType: Other
  * - New sub-property: relationTypeInformation (12.g, 20.c)
+ *
+ * @phpstan-import-type Relationships from IgsnParentExportService
  */
 class DataCiteXmlExporter
 {
@@ -61,10 +62,11 @@ class DataCiteXmlExporter
      * Export a Resource to DataCite XML format
      *
      * @param  Resource  $resource  The resource to export
+     * @param  Relationships|null  $relationships
      * @return string The DataCite XML string
      */
     #[\NoDiscard('Exported XML string must be used')]
-    public function export(Resource $resource): string
+    public function export(Resource $resource, ?array $relationships = null): string
     {
         // Load only missing relationships to honor caller's eager-loading
         $resource->loadMissing($this->getRequiredRelations());
@@ -102,7 +104,7 @@ class DataCiteXmlExporter
         $this->buildDates($resource);
         $this->buildLanguage($resource);
         $this->buildAlternateIdentifiers($resource);
-        $this->buildRelatedIdentifiers($resource);
+        $this->buildRelatedIdentifiers($resource, $relationships ?? app(IgsnParentExportService::class)->relationships($resource));
         $this->buildSizes($resource);
         $this->buildFormats($resource);
         $this->buildVersion($resource);
@@ -338,19 +340,7 @@ class DataCiteXmlExporter
      */
     private function buildPublisher(Resource $resource): void
     {
-        $publisherModel = $resource->publisher ?? Publisher::getDefault();
-
-        if (! $publisherModel) {
-            // Ultimate fallback if no default publisher exists in database
-            $publisher = $this->dom->createElement('publisher', htmlspecialchars('GFZ Data Services'));
-            $publisher->setAttribute('publisherIdentifier', 'https://doi.org/10.17616/R3VQ0S');
-            $publisher->setAttribute('publisherIdentifierScheme', 're3data');
-            $publisher->setAttribute('schemeURI', 'https://re3data.org/');
-            $publisher->setAttributeNS(self::XML_NAMESPACE, 'xml:lang', 'en');
-            $this->root->appendChild($publisher);
-
-            return;
-        }
+        $publisherModel = $resource->publisher ?? Publisher::defaultForDataCite();
 
         $publisher = $this->dom->createElement('publisher', htmlspecialchars($publisherModel->name));
 
@@ -501,7 +491,6 @@ class DataCiteXmlExporter
 
         $contributors = $this->dom->createElement('contributors');
         $hasContributors = false;
-        $fallbackOtherType = ContributorType::where('slug', 'Other')->first();
 
         foreach ($resource->contributors as $contributor) {
             $contributorElement = null;
@@ -522,31 +511,13 @@ class DataCiteXmlExporter
             }
 
             // Regular contributor - emit one element per role (DataCite allows only one contributorType per element)
-            $types = $contributor->contributorTypes;
-            if ($types->isEmpty()) {
-                $types = $fallbackOtherType ? collect([$fallbackOtherType]) : collect();
+            $roles = $contributor->contributorTypes->pluck('slug');
+            if ($roles->isEmpty()) {
+                $roles->push('Other');
             }
 
-            // If still empty (no 'Other' type in DB), emit with hardcoded 'Other' fallback
-            if ($types->isEmpty()) {
+            foreach ($roles as $contributorType) {
                 $contributorElement = null;
-                $contributorType = 'Other';
-                if ($contributor->contributorable_type === Person::class) {
-                    $contributorElement = $this->buildPersonContributor($contributor, $contributorType);
-                } elseif ($contributor->contributorable_type === Institution::class) {
-                    $contributorElement = $this->buildInstitutionContributor($contributor, $contributorType);
-                }
-                if ($contributorElement) {
-                    $contributors->appendChild($contributorElement);
-                    $hasContributors = true;
-                }
-
-                continue;
-            }
-
-            foreach ($types as $type) {
-                $contributorElement = null;
-                $contributorType = $type->slug ?? 'Other';
 
                 if ($contributor->contributorable_type === Person::class) {
                     $contributorElement = $this->buildPersonContributor($contributor, $contributorType);
@@ -879,10 +850,11 @@ class DataCiteXmlExporter
      * Build relatedIdentifiers element (optional)
      *
      * Includes both explicit relatedIdentifiers and instrument PIDs (IsCollectedBy).
+     *
+     * @param  Relationships  $relationships
      */
-    private function buildRelatedIdentifiers(Resource $resource): void
+    private function buildRelatedIdentifiers(Resource $resource, array $relationships): void
     {
-        $relationships = app(IgsnParentExportService::class)->relationships($resource);
         $parent = $relationships['parent'];
         $hasRelatedIdentifiers = $parent !== null || $relationships['related']->isNotEmpty();
         $hasInstruments = $resource->instruments->isNotEmpty();

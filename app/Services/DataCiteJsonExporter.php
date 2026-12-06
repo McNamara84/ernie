@@ -973,9 +973,7 @@ class DataCiteJsonExporter
     private function buildRelatedIdentifiers(Resource $resource, bool $resolveIgsnParent, ?string $registrationParent, bool $registrationPreview): ?array
     {
         $relatedIdentifiers = [];
-        $relationships = $resolveIgsnParent
-            ? app(IgsnParentExportService::class)->relationships($resource, $registrationParent, $registrationPreview)
-            : ['parent' => null, 'related' => $resource->relatedIdentifiers];
+        $relationships = app(IgsnParentExportService::class)->relationships($resource, $registrationParent, $registrationPreview, $resolveIgsnParent);
         $parent = $relationships['parent'];
         if ($parent !== null) {
             $relatedIdentifiers[] = [

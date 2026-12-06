@@ -1,0 +1,193 @@
+{
+  "standard": "DataCite Metadata Schema",
+  "version": "4.7",
+  "revision": "v2",
+  "validator": "GFZ 4.7 v2",
+  "libraries": {
+    "opis/json-schema": {
+      "version": "2.6.3",
+      "commit": "fa37275e1604aee00d2868a22c432302e4455751",
+      "license": [
+        "Apache-2.0"
+      ]
+    },
+    "opis/string": {
+      "version": "2.2.0",
+      "commit": "56523d2610f4bf77b7400644b4cadf578b157a11",
+      "license": [
+        "Apache-2.0"
+      ]
+    },
+    "opis/uri": {
+      "version": "1.2.0",
+      "commit": "d3d5d7fd43acb178d5dc16d2e1b18b2ab8235c47",
+      "license": [
+        "Apache-2.0"
+      ]
+    }
+  },
+  "xsdSource": "https://schema.datacite.org/meta/kernel-4.7/",
+  "xsdPublication": "https://doi.org/10.14454/28a4-kd32",
+  "xsdRights": {
+    "source": "https://api.datacite.org/dois/10.14454/28a4-kd32",
+    "rightsList": [],
+    "checked": "2026-12-06"
+  },
+  "mappingReviewed": "2026-12-06",
+  "validatorLicense": "GPL-3.0-or-later",
+  "contextAttribution": "TIB DataCite Linked Data, @selgebali and contributors, CC BY 4.0; GFZ v2 terms and containers.",
+  "mappingSource": "https://support.datacite.org/docs/datacite-xml-to-json-mapping",
+  "contextSource": "https://github.com/TIBHannover/datacite/tree/6dccaf6acf220a6249644b12f8aef4210a999e8d",
+  "files": {
+    "README.md": {
+      "sha256": "e3a8471ea65e42056232260d7de0c3b03962523ee6fb0534d197cd81d05bb98e",
+      "bytes": 9637,
+      "mediaType": "text/plain"
+    },
+    "context.jsonld": {
+      "sha256": "4c15d34290c02cbfbb131a3ed1a0ed00caf19d6084339ec16e05a642900ca509",
+      "bytes": 8927,
+      "mediaType": "application/ld+json"
+    },
+    "datacite-4.7-v2.zip": {
+      "sha256": "6ed719e5edb02d2d91216c9c53f7aae9b5b5db8bd866138ddcb873e326adca64",
+      "bytes": 1484453,
+      "mediaType": "application/zip"
+    },
+    "examples/extended.expanded.jsonld": {
+      "sha256": "d503439aca63480c9bef2f41c00a34da7f7c79060c28d441e5fd8a6a03d6af5e",
+      "bytes": 13636,
+      "mediaType": "application/ld+json"
+    },
+    "examples/extended.json": {
+      "sha256": "aabb834c4a19881cea95266a32f889ab2e0e3aaaeac64f719fbe168d5a7a68bb",
+      "bytes": 2744,
+      "mediaType": "application/json"
+    },
+    "examples/extended.jsonld": {
+      "sha256": "a30a3c4e8a2895b055bee59fdeef19f01e7ee2172bf4ed97c5a716ead0a49d17",
+      "bytes": 3620,
+      "mediaType": "application/ld+json"
+    },
+    "examples/extended.xml": {
+      "sha256": "bc29de3deb74fdcf75f86de711a96b5d2dd3ea75f16c56674d0cc439422e071d",
+      "bytes": 1089,
+      "mediaType": "application/xml"
+    },
+    "examples/full.json": {
+      "sha256": "b01dff4a1c1d8143525e0f883da0f8519f199323ebfa0274b629dbfa144b77fe",
+      "bytes": 33888,
+      "mediaType": "application/json"
+    },
+    "examples/full.jsonld": {
+      "sha256": "6e915ab6b1b63080c7d5f831984f40153bf5370882f553923a977897de02b945",
+      "bytes": 54145,
+      "mediaType": "application/ld+json"
+    },
+    "examples/full.xml": {
+      "sha256": "cb3033e25d3ab259b00bde7ae6a5865aaa46e3884e19cc596509efaec591840d",
+      "bytes": 25766,
+      "mediaType": "application/xml"
+    },
+    "examples/invalid-publisher.json": {
+      "sha256": "88f609652c02735eb27fde2a5e068773d4f68b679e29a2db5d986c7226145486",
+      "bytes": 459,
+      "mediaType": "application/json"
+    },
+    "examples/minimal.json": {
+      "sha256": "b314aa9eea5b2ee030814351ae240acfe20a5e191a45a56323c226540f3fba4a",
+      "bytes": 470,
+      "mediaType": "application/json"
+    },
+    "examples/minimal.jsonld": {
+      "sha256": "a91279bfce9b7491713e5643b3c945797446bc17ccaaa84d3eb18653cb6a08ee",
+      "bytes": 940,
+      "mediaType": "application/ld+json"
+    },
+    "examples/minimal.xml": {
+      "sha256": "21aaf53ac927f78cce5e516652e3f6833ecc593dff44129ec216c77e284a710d",
+      "bytes": 395,
+      "mediaType": "application/xml"
+    },
+    "profile-map.json": {
+      "sha256": "44d4abb6012efa2229c563156281e16c9ca70d25efeb6a0cff4e8634245a7410",
+      "bytes": 109941,
+      "mediaType": "application/json"
+    },
+    "profile.json": {
+      "sha256": "c7a35dcb473e97610356ab019553f61a22314d793c75b75e37678643e75734bb",
+      "bytes": 28486,
+      "mediaType": "application/json"
+    },
+    "schema-jsonld.json": {
+      "sha256": "b2c191f16f7685f806ccaaeea8329e4f4b0545bdd177f5507cf234ba2a9c1770",
+      "bytes": 136332,
+      "mediaType": "application/schema+json"
+    },
+    "schema.json": {
+      "sha256": "45c2247b3076177a2d4f7bcb4ac2d3062dc90a129797b2d2f0510d640490a14e",
+      "bytes": 146158,
+      "mediaType": "application/schema+json"
+    },
+    "xsd/include/datacite-contributorType-v4.xsd": {
+      "sha256": "bf70f146ac4b1874877b8248b3f4cb2e1ba676ac90c52a8b862639cc7b2c8afa",
+      "bytes": 1845,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-dateType-v4.xsd": {
+      "sha256": "d6bf5a93077dccfb53aa73929e41c3d16d0b95920c64e76e655240367dc48812",
+      "bytes": 1496,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-descriptionType-v4.xsd": {
+      "sha256": "b69733e1cffe134eada14d604db17dcf913c21bc8552f6b7debcd3ce04eba3e9",
+      "bytes": 961,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-funderIdentifierType-v4.xsd": {
+      "sha256": "eab86e3c6fb0d24d3508559e667641862838b988fe14147dc187ebd79c9bcfe8",
+      "bytes": 752,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-nameType-v4.xsd": {
+      "sha256": "a841e852c1cf00e6301f489ce6b85d94017b6cffbdce991d2b7a5e7e27921e5a",
+      "bytes": 496,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-numberType-v4.xsd": {
+      "sha256": "e9f9e3c66b34a4476bab683058734f22922d167f76e642db0c05a50842b94241",
+      "bytes": 571,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-relatedIdentifierType-v4.xsd": {
+      "sha256": "1f838e3bc6a92e6f7fb419335664c258ee1864822e2af40fae5e4a65545079ad",
+      "bytes": 1783,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-relationType-v4.xsd": {
+      "sha256": "248255d472bdb792065520d79f966c6d55d0997cf709877b3b8ebbf634e0d3d9",
+      "bytes": 3021,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-resourceType-v4.xsd": {
+      "sha256": "57098b3aac1af97ddc0dce5b33a3b1db9fa8e45f84fbcaa8cf7598dd1f08787a",
+      "bytes": 2663,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/datacite-titleType-v4.xsd": {
+      "sha256": "03b4eb8c8b71ca2ef95b6a921be654f0dd18b4d89616a12708198d67f6fa463a",
+      "bytes": 699,
+      "mediaType": "application/xml"
+    },
+    "xsd/include/xml.xsd": {
+      "sha256": "cc701736c42cc64126fad063bb95f94484b5de3b5f808a86ea098b0957aff829",
+      "bytes": 8838,
+      "mediaType": "application/xml"
+    },
+    "xsd/metadata.xsd": {
+      "sha256": "be878f9afddeb677ec4cd274233de0c328246748305d9f58ee78352714412522",
+      "bytes": 42747,
+      "mediaType": "application/xml"
+    }
+  }
+}

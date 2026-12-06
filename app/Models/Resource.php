@@ -508,6 +508,12 @@ class Resource extends Model
         return $this->hasOne(ResourceDoiPublication::class)->latestOfMany();
     }
 
+    /** @return HasMany<ResourceDoiPublication, $this> */
+    public function successfulDoiPublications(): HasMany
+    {
+        return $this->hasMany(ResourceDoiPublication::class)->where('status', 'succeeded')->where('test_mode', false);
+    }
+
     /** @return HasOne<LandingPage, static> */
     public function landingPage(): HasOne
     {
@@ -636,9 +642,11 @@ class Resource extends Model
             return $doi;
         }
 
-        return ResourceDoiPublication::query()->where('resource_id', $this->id)
-            ->where('status', 'succeeded')->where('test_mode', false)
-            ->whereRaw('LOWER(doi) = ?', [strtolower($doi)])->exists() ? $doi : null;
+        $assigned = $this->relationLoaded('successfulDoiPublications')
+            ? $this->successfulDoiPublications->contains(fn (ResourceDoiPublication $publication): bool => strcasecmp((string) $publication->doi, $doi) === 0)
+            : $this->successfulDoiPublications()->whereRaw('LOWER(doi) = ?', [strtolower($doi)])->exists();
+
+        return $assigned ? $doi : null;
     }
 
     /**

@@ -67,7 +67,7 @@ export function DatacenterField({
                 <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
                     <Command>
                         <CommandInput placeholder="Search datacenters..." />
-                        <CommandList>
+                        <CommandList label="Datacenters">
                             <CommandEmpty>No datacenter found.</CommandEmpty>
                             {selected !== null && (
                                 <>

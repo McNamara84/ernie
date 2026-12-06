@@ -28,5 +28,5 @@ test('follows the configured published revision and falls back to English for th
         ->where('catalog.locale', 'en')
         ->where('catalog.entries.0.revision', 'v2')
         ->where('catalog.entries.0.fixedArtifactUrl', url('/schemas/igsn/2.0/v2/core.xsd'))
-        ->where('catalog.entries.1.revision', config('datacite.schemas.revision')));
+        ->where('catalog.entries.1.revision', config('datacite.schemas.recommended_revision')));
 });

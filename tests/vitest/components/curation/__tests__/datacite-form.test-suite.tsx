@@ -652,7 +652,7 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByRole('button', { name: 'Add format' }));
             await user.click(screen.getByTestId('format-select-0'));
             const csv = await screen.findByRole('option', { name: 'CSV (text/csv)' });
-            expect(screen.getAllByRole('option')[0]).toBe(csv);
+            expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toBe(csv);
             await user.click(csv);
             expect(screen.getByTestId('format-select-0')).toHaveTextContent('CSV');
             await user.click(screen.getByTestId('save-draft-button'));

@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Exceptions\DataCiteVerificationException;
 use App\Exceptions\JsonValidationException;
 use App\Models\Resource;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Support\DataCiteSchemaVersion;
 use App\Support\IgsnIdentifier;
 
@@ -14,7 +15,7 @@ final class DataCitePayloadService
 {
     public function __construct(
         private readonly ResourceDoiPublicationTargetService $targets,
-        private readonly DataCiteJsonExporter $exporter,
+        private readonly DataCiteProfileResourceService $profiles,
     ) {}
 
     /**
@@ -54,7 +55,7 @@ final class DataCitePayloadService
         }
 
         $target = $this->targets->target($resource);
-        $attributes = $this->exporter->export($resource, registrationParent: $registrationParent, registrationPreview: $registrationPreview)['data']['attributes'];
+        $attributes = $this->profiles->registrationAttributes($resource, registrationParent: $registrationParent, registrationPreview: $registrationPreview);
         if ($igsn) {
             $attributes['doi'] = $doi;
             $attributes['publicationYear'] = (string) now(config('app.timezone'))->year;
@@ -103,7 +104,7 @@ final class DataCitePayloadService
             $page = clone $page;
             $page->useRegistrationDoi($identifier, $doi);
         }
-        $attributes = $this->exporter->export($resource)['data']['attributes'];
+        $attributes = $this->profiles->registrationAttributes($resource);
         if ($resource->igsnMetadata !== null) {
             $attributes['doi'] = $doi;
             $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';
