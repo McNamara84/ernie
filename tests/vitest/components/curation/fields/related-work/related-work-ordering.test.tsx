@@ -19,6 +19,7 @@ function Editor({ initial, incoming = [], saved = true }: { initial: RelatedIden
             <button onClick={() => setOpen((value) => !value)}>Toggle section</button>
             <button onClick={() => editor.mergeImported(incoming)}>Import metadata</button>
             <output data-testid="stored-data">{JSON.stringify(editor.relatedWorks)}</output>
+            <output data-testid="pending-updates">{JSON.stringify(editor.pendingLabelUpdates)}</output>
             {open && <RelatedWorkField resourceId={1} entries={editor.entries} displayEntries={editor.displayEntries} onChange={editor.setEntries} />}
         </>
     );
@@ -142,7 +143,7 @@ describe('Related Work display and edit integration', () => {
                 <Editor
                     saved={false}
                     initial={[
-                        { ...work(url, 'First old'), identifier_type: 'URL', id: 7, citation_proof: 'previous' },
+                        { ...work(' ' + url + ' ', 'First old'), identifier_type: 'URL', id: 7, citation_proof: 'previous' },
                         { ...work(url, 'Second old'), identifier_type: 'URL', relation_type: 'References', id: 8 },
                     ]}
                 />,
@@ -162,7 +163,16 @@ describe('Related Work display and edit integration', () => {
             ]);
             fireEvent.click(screen.getByRole('button', { name: 'Toggle section' }));
             fireEvent.click(screen.getByRole('button', { name: 'Toggle section' }));
-            expect(screen.getByRole('button', { name: 'Review pending updates' })).toBeVisible();
+            lookup.mockResolvedValue({
+                data: { occurrences: [matches[0], { ...matches[1], label: 'Edited since import', token: 'refreshed' }], nextCursor: null },
+            });
+            fireEvent.click(screen.getByRole('button', { name: 'Review pending updates' }));
+            const reopened = within(await screen.findByRole('dialog'));
+            expect(lookup.mock.lastCall?.[1]).toEqual({ urls: [url], after: 0 });
+            expect(reopened.getByRole('radio', { name: /CSV.*CSV; label/ })).toBeChecked();
+            expect(reopened.getByRole('checkbox', { name: /Other record.*Edited since import/ })).toBeChecked();
+            fireEvent.click(reopened.getByRole('button', { name: /Import 1/ }));
+            expect(JSON.parse(screen.getByTestId('pending-updates').textContent!)).toEqual([{ sourceIndex: 0, token: 'refreshed' }]);
             fireEvent.change(screen.getAllByRole('textbox', { name: 'Citation label' })[0], { target: { value: 'Edited again' } });
             expect(screen.queryByRole('button', { name: 'Review pending updates' })).not.toBeInTheDocument();
         } finally {

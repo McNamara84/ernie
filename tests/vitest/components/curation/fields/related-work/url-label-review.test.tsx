@@ -21,11 +21,19 @@ const occurrence = (id: number, label: string | null): UrlLabelOccurrence => ({
     token: 'proof-' + id,
 });
 
-function setup(rows: RelatedIdentifierFormData[], matches: UrlLabelOccurrence[], entries: RelatedWorkEditorEntry[] = []) {
+function pendingEntry(relationType: RelatedIdentifierFormData['relationType'], label: string, ids: number[]): RelatedWorkEditorEntry {
+    return {
+        clientId: relationType,
+        data: { identifier: url, identifier_type: 'URL', relation_type: relationType, citation_label: label },
+        labelTargets: ids.map((id) => ({ id, token: 'previous-' + id })),
+    };
+}
+
+function setup(rows: RelatedIdentifierFormData[], matches: UrlLabelOccurrence[], entries: RelatedWorkEditorEntry[] = [], initiallyOpen = false) {
     const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { occurrences: matches, nextCursor: null } });
     const onImport = vi.fn();
     const onClose = vi.fn();
-    render(<UrlLabelReview rows={rows} entries={entries} resourceId={1} onImport={onImport} onClose={onClose} />);
+    render(<UrlLabelReview rows={rows} entries={entries} resourceId={1} initiallyOpen={initiallyOpen} onImport={onImport} onClose={onClose} />);
     return { user: userEvent.setup(), onImport, onClose, post };
 }
 
@@ -40,15 +48,56 @@ describe('URL label review', () => {
         expect(onImport).toHaveBeenCalledWith([{ ...row, citationLabel: 'Stored text' }]);
     });
 
-    it('requires an explicit choice even when one of several stored labels matches the CSV', async () => {
-        const { user, onImport } = setup([{ ...row, citationLabel: 'Matched' }], [occurrence(1, 'Matched'), occurrence(2, 'Other')]);
+    it('requires a fresh choice on a new import even when the pending label matches one of several stored labels', async () => {
+        const { user, onImport } = setup(
+            [{ ...row, citationLabel: 'Matched' }],
+            [occurrence(1, 'Matched'), occurrence(2, 'Other')],
+            [pendingEntry('Cites', 'Matched', [2])],
+        );
         const modal = within(await screen.findByRole('dialog'));
         expect(modal.getByRole('button', { name: /Import 1/ })).toBeDisabled();
         await user.click(modal.getByRole('radio', { name: /CSV.*Matched/ }));
         expect(modal.getByRole('checkbox', { name: /Catalogue 2/ })).not.toBeChecked();
         await user.click(modal.getByRole('checkbox', { name: /Catalogue 2/ }));
         await user.click(modal.getByRole('button', { name: /Import 1/ }));
-        expect(onImport).toHaveBeenCalledWith([{ ...row, citationLabel: 'Matched', review: { targets: [occurrence(2, 'Other')] } }]);
+        expect(onImport).toHaveBeenCalledWith([
+            { ...row, citationLabel: 'Matched', review: { clientId: 'Cites', targets: [occurrence(2, 'Other')] } },
+        ]);
+    });
+
+    it('reopens each relationship with its eligible pending targets and allows individual changes', async () => {
+        const rows: RelatedIdentifierFormData[] = [
+            { ...row, citationLabel: 'Cited text' },
+            { ...row, relationType: 'References', citationLabel: 'Reference text' },
+        ];
+        const matches = [
+            occurrence(1, 'Old'),
+            occurrence(2, 'Old'),
+            { ...occurrence(3, 'Read-only'), token: null },
+            occurrence(4, 'Cited text'),
+            occurrence(6, 'New occurrence'),
+        ];
+        // Occurrence 5 was removed after the first review.
+        const entries = [pendingEntry('Cites', 'Cited text', [1, 3, 4, 5]), pendingEntry('References', 'Reference text', [2])];
+        const { user, onImport } = setup(rows, matches, entries, true);
+        const dialog = within(await screen.findByRole('dialog'));
+        const cites = within(dialog.getByRole('group', { name: /\(Cites\)/ }));
+        const references = within(dialog.getByRole('group', { name: /\(References\)/ }));
+        expect(cites.getByRole('radio', { name: /Cited text/ })).toBeChecked();
+        expect(references.getByRole('radio', { name: /Reference text/ })).toBeChecked();
+        expect(cites.getByRole('checkbox', { name: /Catalogue 1/ })).toBeChecked();
+        expect(cites.getByRole('checkbox', { name: /Catalogue 2/ })).not.toBeChecked();
+        expect(cites.getByRole('checkbox', { name: /Catalogue 3/ })).toBeDisabled();
+        expect(cites.getByRole('checkbox', { name: /Catalogue 4/ })).toBeDisabled();
+        const previous = references.getByRole('checkbox', { name: /Catalogue 2/ });
+        expect(previous).toBeChecked();
+        await user.click(previous);
+        await user.click(references.getByRole('checkbox', { name: /Catalogue 6/ }));
+        await user.click(dialog.getByRole('button', { name: /Import 2/ }));
+        expect(onImport).toHaveBeenCalledWith([
+            { ...rows[0], review: { clientId: 'Cites', targets: [matches[0]] } },
+            { ...rows[1], review: { clientId: 'References', targets: [matches[4]] } },
+        ]);
     });
 
     it('retains the unsaved card as an option and collapses duplicate CSV relationships', async () => {

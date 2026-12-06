@@ -27,6 +27,10 @@ interface UrlGroup {
     matches: UrlLabelOccurrence[];
 }
 
+function urlGroupKey(identifier: string, relationType: string) {
+    return JSON.stringify([identifier.trim(), relationType]);
+}
+
 function OccurrenceList({
     matches,
     eligible,
@@ -82,11 +86,11 @@ function readGroups(rows: RelatedIdentifierFormData[], entries: RelatedWorkEdito
     const localEntries = new Map(
         entries
             .filter(({ data }) => data.identifier_type === 'URL')
-            .map((entry) => [JSON.stringify([entry.data.identifier.trim(), entry.data.relation_type]), entry]),
+            .map((entry) => [urlGroupKey(entry.data.identifier, entry.data.relation_type), entry]),
     );
     for (const row of rows) {
         if (row.identifierType !== 'URL') continue;
-        const key = JSON.stringify([row.identifier, row.relationType]);
+        const key = urlGroupKey(row.identifier, row.relationType);
         let group = groups.get(key);
         if (!group) {
             const local = localEntries.get(key);
@@ -128,8 +132,19 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
     const [lookup, setLookup] = useState<{ urls: string[]; matches: UrlLabelOccurrence[] | null } | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [reviewOpen, setReviewOpen] = useState(false);
-    const [choices, setChoices] = useState<Record<string, string>>({});
-    const [selected, setSelected] = useState<Record<number, string>>({});
+    const [{ choices, selected }, setSelection] = useState(() => {
+        const choices: Record<string, string> = {};
+        const selected: Record<number, string> = {};
+        if (initiallyOpen) {
+            for (const { data, labelTargets } of entries) {
+                if (!labelTargets?.length || data.identifier_type !== 'URL') continue;
+                const key = urlGroupKey(data.identifier, data.relation_type);
+                choices[key] = data.citation_label?.trim() ?? '';
+                for (const { id } of labelTargets) selected[id] = key;
+            }
+        }
+        return { choices, selected };
+    });
 
     useEffect(() => {
         if (!urls.length) return;
@@ -187,7 +202,7 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
                 result.push(row);
                 continue;
             }
-            const group = groups.get(JSON.stringify([row.identifier, row.relationType]))!;
+            const group = groups.get(urlGroupKey(row.identifier, row.relationType))!;
             if (group.row !== row) continue;
             const label = labelOf(group) ?? '';
             const targets = targetsFor(group, label).filter((item) => selected[item.id] === group.key);
@@ -202,16 +217,18 @@ export default function UrlLabelReview({ rows, entries, resourceId, initiallyOpe
     }
 
     function choose(group: UrlGroup, label: string) {
-        setChoices((current) => ({ ...current, [group.key]: label }));
-        setSelected((current) => Object.fromEntries(Object.entries(current).filter(([, key]) => key !== group.key)));
+        setSelection(({ choices, selected }) => ({
+            choices: { ...choices, [group.key]: label },
+            selected: Object.fromEntries(Object.entries(selected).filter(([, key]) => key !== group.key)),
+        }));
     }
 
     function selectTarget(id: number, groupKey: string, checked: boolean) {
-        setSelected((current) => {
-            const next = { ...current };
-            if (checked) next[id] = groupKey;
-            else delete next[id];
-            return next;
+        setSelection((current) => {
+            const selected = { ...current.selected };
+            if (checked) selected[id] = groupKey;
+            else delete selected[id];
+            return { ...current, selected };
         });
     }
 

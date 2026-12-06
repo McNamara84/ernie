@@ -116,7 +116,7 @@ export default function RelatedWorkField({
             entries
                 .filter((entry) => entry.labelTargets?.length)
                 .map(({ data }) => ({
-                    identifier: data.identifier,
+                    identifier: data.identifier.trim(),
                     identifierType: data.identifier_type,
                     relationType: data.relation_type,
                     citationLabel: data.citation_label,
