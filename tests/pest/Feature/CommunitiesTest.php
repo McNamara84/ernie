@@ -201,8 +201,9 @@ it('has complete reviewed editorial content for the captured production selectio
 });
 
 it('keeps catalogue bookmarks and independent page switches working', function (string $method, string $suffix, string $flag): void {
-    $old = '/data-centres'.$suffix.'?from=Find%20menu';
-    $new = '/communities'.$suffix.'?from=Find%20menu';
+    $query = '?from=Find%20menu&tag=one&tag=two';
+    $old = '/data-centres'.$suffix.$query;
+    $new = '/communities'.$suffix.$query;
     expect(route($suffix === '' ? 'data-centres.index' : 'data-centres.description', absolute: false))->toBe('/data-centres'.$suffix);
     $other = $suffix === '' ? 'community_description_enabled' : 'communities_enabled';
     config(['public_pages.'.$flag => true, 'public_pages.'.$other => false]);
@@ -235,11 +236,15 @@ it('resolves old and new filter names to the same scoped resources, facets and c
     $this->getJson($path.'/count?datacenter[]=Unknown')->assertOk()->assertJsonPath('total', 0);
 })->with(['doi', 'igsn']);
 
-it('redirects published catalogue image URLs to their relocated files', function (string $old, string $new): void {
-    $this->get($old)->assertMovedPermanently()->assertHeader('Location', $new);
+it('redirects published catalogue image URLs to their relocated files', function (string $old, string $new, string $method, string $query): void {
+    $this->call($method, $old.$query)->assertMovedPermanently()->assertHeader('Location', $new.$query);
     expect(is_file(public_path($new)))->toBeTrue();
 })->with([
     ['/images/data-centres/25_arbodat.png', '/images/communities/25_arbodat.png'],
     ['/images/data-centres/dome.webp', '/images/communities/dome.webp'],
     ['/images/find/data-centres.png', '/images/find/communities.png'],
+])->with([
+    'GET without a query' => ['GET', ''],
+    'GET with repeated and encoded query values' => ['GET', '?v=1&variant=dark&variant=light%20mode'],
+    'HEAD with a cache version' => ['HEAD', '?v=1'],
 ]);

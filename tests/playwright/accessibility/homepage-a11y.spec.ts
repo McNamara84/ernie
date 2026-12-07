@@ -223,7 +223,7 @@ test.describe('Homepage accessibility', () => {
         await page.keyboard.press('ArrowDown');
         const communities = page.getByRole('menuitem', { name: 'Communities', exact: true });
         await expect(communities).toBeFocused();
-        await expect(communities).toHaveAttribute('href', 'https://gfz-data-services.gfz.de/find/data-centres');
+        await expect(communities).toHaveAttribute('href', '/communities');
         await expectContrastingFocus(communities);
         await page.keyboard.press('ArrowDown');
         await expect(page.getByRole('menuitem', { name: 'IGSN Portal', exact: true })).toBeFocused();

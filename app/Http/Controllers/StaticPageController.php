@@ -56,10 +56,14 @@ final class StaticPageController extends Controller
         $description = $request->routeIs('data-centres.description');
         abort_unless(config()->boolean($description ? 'public_pages.community_description_enabled' : 'public_pages.communities_enabled'), 404);
 
-        $target = route($description ? 'communities.description' : 'communities.index', absolute: false);
-        $query = $request->getQueryString();
+        return $this->redirectWithQuery($request, route($description ? 'communities.description' : 'communities.index'));
+    }
 
-        return redirect()->to($target.($query === null ? '' : '?'.$query), 301);
+    public function redirectCommunityImage(Request $request, ?string $logo = null): RedirectResponse
+    {
+        $target = $logo === null ? '/images/find/communities.png' : '/images/communities/'.$logo;
+
+        return $this->redirectWithQuery($request, $target);
     }
 
     public function about(): Response
@@ -94,5 +98,12 @@ final class StaticPageController extends Controller
     public function changelog(): Response
     {
         return Inertia::render('changelog');
+    }
+
+    private function redirectWithQuery(Request $request, string $target): RedirectResponse
+    {
+        $query = $request->server->getString('QUERY_STRING');
+
+        return new RedirectResponse($query === '' ? $target : $target.'?'.$query, 301);
     }
 }

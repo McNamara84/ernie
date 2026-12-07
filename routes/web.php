@@ -142,8 +142,8 @@ Route::get('/find', [StaticPageController::class, 'find'])->name('find');
 Route::get('/communities', [StaticPageController::class, 'communities'])->name('communities.index');
 Route::get('/communities/description', [StaticPageController::class, 'communityDescription'])->name('communities.description');
 // The web server normally serves these images. Keep the same bookmarks under artisan serve.
-Route::permanentRedirect('/images/data-centres/{logo}', '/images/communities/{logo}')->where('logo', '[A-Za-z0-9_-]+\.(?:png|webp)');
-Route::permanentRedirect('/images/find/data-centres.png', '/images/find/communities.png');
+Route::any('/images/data-centres/{logo}', [StaticPageController::class, 'redirectCommunityImage'])->where('logo', '[A-Za-z0-9_-]+\.(?:png|webp)');
+Route::any('/images/find/data-centres.png', [StaticPageController::class, 'redirectCommunityImage']);
 Route::get('/data-centres', [StaticPageController::class, 'redirectDataCentres'])->name('data-centres.index');
 Route::get('/data-centres/description', [StaticPageController::class, 'redirectDataCentres'])->name('data-centres.description');
 
