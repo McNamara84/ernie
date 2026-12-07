@@ -150,30 +150,20 @@ test.describe('DOI Registration Workflow', () => {
         await expect(dialog).toContainText('DOI publication not confirmed. Retry to reconcile.');
     });
 
-    test('status badge is clickable for published resources', async ({ page }) => {
-        // Navigate to resources
+    test('the Published badge opens the resource DOI in a new tab from the keyboard', async ({ context, page }) => {
+        const doi = '10.1234/playwright-published';
+        const doiUrl = `https://doi.org/${doi}`;
+        await context.route(doiUrl, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Published resource</h1>' }));
         await page.goto('/resources');
+        const row = await findResourceByText(page, doi);
+        const badge = row.getByRole('button', { name: /^Published\b/i });
+        await expect(badge).toHaveCSS('cursor', 'pointer');
+        await expect(badge).toHaveJSProperty('tabIndex', 0);
 
-        // Wait for page to be fully loaded
-        const resourceTable = page.locator('table').first();
-        await expect(resourceTable).toBeVisible({ timeout: 10000 });
-        await expect(resourceTable.locator('tbody tr').first()).toBeVisible({ timeout: 10000 });
-
-        // Find published badge by role (it's a button span)
-        const publishedBadge = page.getByRole('button').filter({ hasText: 'Published' }).first();
-
-        if ((await publishedBadge.count()) > 0) {
-            await expect(publishedBadge).toBeVisible();
-
-            // Badge should have button role
-            await expect(publishedBadge).toHaveAttribute('role', 'button');
-
-            // Should have tabindex for keyboard accessibility
-            await expect(publishedBadge).toHaveAttribute('tabIndex', '0');
-
-            // Should have hover effect
-            await expect(publishedBadge).toHaveCSS('cursor', 'pointer');
-        }
+        const [landingPage] = await Promise.all([context.waitForEvent('page'), badge.press('Enter')]);
+        await expect(landingPage).toHaveURL(doiUrl);
+        await expect(landingPage.getByRole('heading', { name: 'Published resource' })).toBeVisible();
+        await landingPage.close();
     });
 
     test('review status opens the tokenized landing-page preview instead of the DOI', async ({ page }) => {
@@ -218,20 +208,11 @@ test.describe('DOI Registration Workflow', () => {
     });
 
     test('status badge is not clickable for curation resources', async ({ page }) => {
-        // Navigate to resources
         await page.goto('/resources');
-
-        // Find curation resource
-        const curationBadge = page.getByText('Curation').first();
-
-        if ((await curationBadge.count()) > 0) {
-            await expect(curationBadge).toBeVisible();
-
-            // Badge should NOT have button role
-            const badgeElement = curationBadge.locator('..');
-            const role = await badgeElement.getAttribute('role');
-            expect(role).not.toBe('button');
-        }
+        const row = await findResourceByText(page, 'Playwright: Curation Resource (no DOI)');
+        await expect(row.getByText('Curation', { exact: true })).toBeVisible();
+        await expect(row.getByRole('button', { name: /^Curation\b/i })).toHaveCount(0);
+        await expect(row.getByRole('link', { name: /^Curation\b/i })).toHaveCount(0);
     });
 
     test('resources list refreshes after doi registration', async ({ page }) => {

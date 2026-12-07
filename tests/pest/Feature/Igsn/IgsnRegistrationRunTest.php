@@ -456,7 +456,7 @@ test('keeps the selection blocked when an external registry is unavailable', fun
 });
 
 test('requires approval for a historical parent with a reserved DOI', function (): void {
-    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
+    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true]);
     $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
     fakeIgsnMemberApi([$parent->doi => 'draft']);
 
@@ -469,7 +469,7 @@ test('requires approval for a historical parent with a reserved DOI', function (
 
 test('submits the verified historical parent identity in the child publication', function (string $parentState, bool $reserveChild, bool $private): void {
     useIgsnRegistrationAdmissionClock();
-    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED, 'is_private' => $private]);
+    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true, 'is_private' => $private]);
     $parent->landingPage->publish();
     $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
     fakeIgsnMemberApi([$parent->doi => $parentState] + ($reserveChild ? [$child->doi => 'draft'] : []));
@@ -481,7 +481,7 @@ test('submits the verified historical parent identity in the child publication',
 
     $run = IgsnRegistrationRun::query()->findOrFail($runId);
     expect($run->registered)->toBe(1)
-        ->and($parent->igsnMetadata()->sole()->upload_status)->toBe(IgsnMetadata::STATUS_UNVERIFIED);
+        ->and($parent->igsnMetadata()->sole()->registration_needs_verification)->toBeTrue();
     $writes = Http::recorded(fn (Request $request): bool => in_array($request->method(), ['POST', 'PUT'], true));
     expect($writes)->toHaveCount(1);
     [$request] = $writes->sole();
@@ -501,7 +501,7 @@ test('submits the verified historical parent identity in the child publication',
 ]);
 
 test('blocks a production child if a historical parent found in search cannot be verified individually', function (): void {
-    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
+    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true]);
     $physicalObject = ResourceType::factory()->create(['name' => 'Physical Object', 'slug' => 'physical-object']);
     $child = createQueuedIgsn(['resource_type_id' => $physicalObject->id], ['parent_resource_id' => $parent->id]);
     Http::fake([
@@ -515,7 +515,7 @@ test('blocks a production child if a historical parent found in search cannot be
     expect($run->fresh()->failed)->toBe(1)
         ->and($child->igsnMetadata()->sole()->upload_status)->toBe(IgsnMetadata::STATUS_ERROR)
         ->and($child->igsnMetadata()->sole()->upload_error_message)->toBe($run->items()->sole()->error_message);
-    $this->actingAs($this->curator)->get('/igsns?status=error')->assertInertia(fn ($page) => $page
+    $this->actingAs($this->curator)->get('/igsns?search='.urlencode($child->doi))->assertInertia(fn ($page) => $page
         ->has('igsns', 1)->where('igsns.0.id', $child->id)
         ->where('igsns.0.upload_error_message', $run->items()->sole()->error_message));
     Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
@@ -901,7 +901,7 @@ test('plans 1000 historical samples within the admission budget and reuses looku
     $resources = createQueuedIgsnsInBulk(1000);
     $ids = $resources->modelKeys();
     IgsnMetadata::whereIn('resource_id', $ids)->update([
-        'upload_status' => IgsnMetadata::STATUS_UNVERIFIED, 'parent_resource_id' => $parent->id,
+        'upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true, 'parent_resource_id' => $parent->id,
     ]);
     fakeIgsnMemberApi(array_fill_keys($resources->pluck('doi')->all(), 'registered'));
 
@@ -918,7 +918,7 @@ test('plans 1000 historical samples within the admission budget and reuses looku
 });
 
 test('rejects a historical lookup response naming a different repository across planning requests', function (): void {
-    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
+    $parent = createQueuedIgsn(['doi' => '10.60510/historical-parent'], ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true]);
     $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
     fakeIgsnMemberApi([$parent->doi => 'registered']);
     $selection = ['ids' => [$child->id]];
@@ -1149,7 +1149,7 @@ test('job updates registered metadata without changing publication year', functi
 
 test('retrying a failed verify item classifies the DOI again before choosing its write', function (string $state): void {
     config(['datacite.transport_transient_attempts' => 1]);
-    $resource = createQueuedIgsn(['doi' => 'ICDP1001', 'publication_year' => 2018], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
+    $resource = createQueuedIgsn(['doi' => 'ICDP1001', 'publication_year' => 2018], ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true]);
     $resource->landingPage->publish();
     $run = app(IgsnRegistrationRunService::class)->start([$resource->id], $this->curator);
     $doi = '10.60510/icdp1001';

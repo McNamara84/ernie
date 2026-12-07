@@ -81,7 +81,17 @@ class ResourceDoiPublicationTargetService
             return $request;
         }
 
-        if ((parse_url($url, PHP_URL_PORT) ?? 443) !== 443 || ! extension_loaded('curl')) {
+        return $this->publicRequest($url);
+    }
+
+    /** Pin every anonymous redirect hop to a validated public address. */
+    public function publicRequest(string $url): PendingRequest
+    {
+        $parts = parse_url($url);
+        $port = is_array($parts) && ($parts['scheme'] ?? '') === 'http' ? 80 : 443;
+        if (! is_array($parts) || ! in_array($parts['scheme'] ?? '', ['https', 'http'], true)
+            || isset($parts['user']) || isset($parts['pass']) || ($parts['port'] ?? $port) !== $port
+            || ! extension_loaded('curl')) {
             throw $this->unreachable();
         }
         $destination = $this->resolver->resolve($url);
@@ -95,7 +105,7 @@ class ResourceDoiPublicationTargetService
         // address without changing TLS SNI or the Host header. Proxies and
         // pooled connections must not bypass this destination check.
         // Literal IP URLs already fix the destination and need no DNS entry.
-        return $request->setHandler(new CurlHandler)->withOptions([
+        return Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->setHandler(new CurlHandler)->withOptions([
             'proxy' => '',
             'verify' => true,
             'curl' => [

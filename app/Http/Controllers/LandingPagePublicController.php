@@ -513,6 +513,9 @@ class LandingPagePublicController extends Controller
         }
 
         $response = $inertiaResponse->toResponse($request);
+        if ($isPublished && ! $landingPage->is_tombstone && $landingPage->resource->isIgsn()) {
+            $response->headers->set('X-ERNIE-Resource-Id', (string) $landingPage->resource_id);
+        }
         $machineMetadata = is_array($viewData['landingPageMachineMetadata'] ?? null)
             ? $viewData['landingPageMachineMetadata']
             : [];

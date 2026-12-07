@@ -6,7 +6,7 @@ declare(strict_types=1);
  * IGSN Filter Feature Tests
  *
  * Tests for prefix and status filter functionality on the IGSN list page (/igsns).
- * Prefix filters on the DOI part before the slash, status filters on upload_status.
+ * Prefix filters on the DOI part before the slash, status filters on the projected workflow status.
  */
 
 use App\Models\Datacenter;
@@ -38,7 +38,7 @@ beforeEach(function () {
 function createFilterableIgsn(
     string $igsn,
     string $title = 'Untitled',
-    string $status = 'pending',
+    string $status = 'curation',
     string $sampleType = 'rock core',
     string $material = 'granite',
     ?int $datacenterId = null,
@@ -52,6 +52,7 @@ function createFilterableIgsn(
         'version' => '1.0',
         'resource_type_id' => $physicalObjectType->id,
         'datacenter_id' => $datacenterId,
+        'force_review_status' => $status === 'review',
     ]);
 
     $resource->titles()->create([
@@ -63,7 +64,7 @@ function createFilterableIgsn(
         'resource_id' => $resource->id,
         'sample_type' => $sampleType,
         'material' => $material,
-        'upload_status' => $status,
+        'upload_status' => 'uploaded',
     ]);
 
     return $resource;
@@ -144,9 +145,9 @@ describe('IGSN Pagination', function () {
 
 describe('IGSN Filter Options', function () {
     it('returns available prefixes and statuses', function () {
-        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'pending');
-        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'registered');
-        createFilterableIgsn('10.58052/SSH001', 'Sample C', 'pending');
+        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'curation');
+        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'review');
+        createFilterableIgsn('10.58052/SSH001', 'Sample C', 'curation');
 
         $response = $this->actingAs($this->user)->get('/igsns/filter-options');
 
@@ -154,7 +155,7 @@ describe('IGSN Filter Options', function () {
         $response->assertJsonCount(2, 'prefixes');
         $response->assertJsonFragment(['prefixes' => ['10.58052', '10.60516']]);
         $response->assertJsonCount(2, 'statuses');
-        $response->assertJson(['statuses' => ['pending', 'registered']]);
+        $response->assertJson(['statuses' => ['curation', 'review']]);
         $response->assertJson(['datacenters' => []]);
     });
 
@@ -276,23 +277,23 @@ describe('IGSN Prefix Filter', function () {
 
 describe('IGSN Status Filter', function () {
     it('filters IGSNs by status', function () {
-        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'pending');
-        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'registered');
-        createFilterableIgsn('10.58052/SSH001', 'Sample C', 'pending');
+        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'curation');
+        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'review');
+        createFilterableIgsn('10.58052/SSH001', 'Sample C', 'curation');
 
-        $response = $this->actingAs($this->user)->get('/igsns?status=pending');
+        $response = $this->actingAs($this->user)->get('/igsns?status=curation');
 
         $response->assertStatus(200);
         $response->assertInertia(fn ($page) => $page
             ->component('igsns/index')
             ->has('igsns', 2)
-            ->where('filters.status', 'pending')
+            ->where('filters.status', 'curation')
         );
     });
 
     it('returns all IGSNs when status is empty', function () {
-        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'pending');
-        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'registered');
+        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'curation');
+        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'review');
 
         $response = $this->actingAs($this->user)->get('/igsns?status=');
 
@@ -305,8 +306,8 @@ describe('IGSN Status Filter', function () {
     });
 
     it('ignores invalid status values', function () {
-        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'pending');
-        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'registered');
+        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'curation');
+        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'review');
 
         $response = $this->actingAs($this->user)->get('/igsns?status=invalid_status');
 
@@ -385,16 +386,16 @@ describe('IGSN Datacenter Filter', function () {
         $match = createFilterableIgsn(
             '10.60516/AU1101',
             'Granite Match',
-            'pending',
+            'curation',
             datacenterId: $selectedDatacenter->id,
         );
-        createFilterableIgsn('10.60516/AU1102', 'Basalt', 'pending', datacenterId: $selectedDatacenter->id);
-        createFilterableIgsn('10.60516/AU1103', 'Granite Registered', 'registered', datacenterId: $selectedDatacenter->id);
-        createFilterableIgsn('10.58052/SSH001', 'Granite Other Prefix', 'pending', datacenterId: $selectedDatacenter->id);
-        createFilterableIgsn('10.60516/AU1104', 'Granite Other Datacenter', 'pending', datacenterId: $otherDatacenter->id);
+        createFilterableIgsn('10.60516/AU1102', 'Basalt', 'curation', datacenterId: $selectedDatacenter->id);
+        createFilterableIgsn('10.60516/AU1103', 'Granite Registered', 'review', datacenterId: $selectedDatacenter->id);
+        createFilterableIgsn('10.58052/SSH001', 'Granite Other Prefix', 'curation', datacenterId: $selectedDatacenter->id);
+        createFilterableIgsn('10.60516/AU1104', 'Granite Other Datacenter', 'curation', datacenterId: $otherDatacenter->id);
 
         $this->actingAs($this->user)
-            ->get('/igsns?datacenter_id='.$selectedDatacenter->id.'&prefix=10.60516&status=pending&search=Granite')
+            ->get('/igsns?datacenter_id='.$selectedDatacenter->id.'&prefix=10.60516&status=curation&search=Granite')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('igsns/index')
@@ -402,14 +403,14 @@ describe('IGSN Datacenter Filter', function () {
                 ->where('igsns.0.id', $match->id)
                 ->where('filters.datacenter_id', $selectedDatacenter->id)
                 ->where('filters.prefix', '10.60516')
-                ->where('filters.status', 'pending')
+                ->where('filters.status', 'curation')
                 ->where('search', 'Granite')
                 ->where('pagination.total', null)
                 ->where('totalCount', null)
             );
 
         $this->actingAs($this->user)
-            ->getJson('/igsns/count?datacenter_id='.$selectedDatacenter->id.'&prefix=10.60516&status=pending&search=Granite')
+            ->getJson('/igsns/count?datacenter_id='.$selectedDatacenter->id.'&prefix=10.60516&status=curation&search=Granite')
             ->assertOk()
             ->assertJsonPath('filtered_total', 1)
             ->assertJsonPath('inventory_total', 5);
@@ -436,12 +437,12 @@ describe('IGSN Datacenter Filter', function () {
 
 describe('IGSN Combined Filters', function () {
     it('combines prefix and status filters', function () {
-        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'pending');
-        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'registered');
-        createFilterableIgsn('10.58052/SSH001', 'Sample C', 'pending');
-        createFilterableIgsn('10.58052/SSH002', 'Sample D', 'registered');
+        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'curation');
+        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'review');
+        createFilterableIgsn('10.58052/SSH001', 'Sample C', 'curation');
+        createFilterableIgsn('10.58052/SSH002', 'Sample D', 'review');
 
-        $response = $this->actingAs($this->user)->get('/igsns?prefix=10.60516&status=pending');
+        $response = $this->actingAs($this->user)->get('/igsns?prefix=10.60516&status=curation');
 
         $response->assertStatus(200);
         $response->assertInertia(fn ($page) => $page
@@ -449,14 +450,14 @@ describe('IGSN Combined Filters', function () {
             ->has('igsns', 1)
             ->where('igsns.0.igsn', '10.60516/AU1101')
             ->where('filters.prefix', '10.60516')
-            ->where('filters.status', 'pending')
+            ->where('filters.status', 'curation')
         );
     });
 
     it('combines prefix filter with search', function () {
-        createFilterableIgsn('10.60516/AU1101', 'Alpha Sample', 'pending');
-        createFilterableIgsn('10.60516/AU1102', 'Beta Sample', 'pending');
-        createFilterableIgsn('10.58052/SSH001', 'Alpha Sample SSH', 'pending');
+        createFilterableIgsn('10.60516/AU1101', 'Alpha Sample', 'curation');
+        createFilterableIgsn('10.60516/AU1102', 'Beta Sample', 'curation');
+        createFilterableIgsn('10.58052/SSH001', 'Alpha Sample SSH', 'curation');
 
         $response = $this->actingAs($this->user)->get('/igsns?prefix=10.60516&search=Alpha');
 
@@ -469,12 +470,12 @@ describe('IGSN Combined Filters', function () {
     });
 
     it('combines all filters together', function () {
-        createFilterableIgsn('10.60516/AU1101', 'Alpha Sample', 'pending');
-        createFilterableIgsn('10.60516/AU1102', 'Alpha Registered', 'registered');
-        createFilterableIgsn('10.58052/SSH001', 'Alpha SSH', 'pending');
-        createFilterableIgsn('10.60516/AU1103', 'Beta Sample', 'pending');
+        createFilterableIgsn('10.60516/AU1101', 'Alpha Sample', 'curation');
+        createFilterableIgsn('10.60516/AU1102', 'Alpha Registered', 'review');
+        createFilterableIgsn('10.58052/SSH001', 'Alpha SSH', 'curation');
+        createFilterableIgsn('10.60516/AU1103', 'Beta Sample', 'curation');
 
-        $response = $this->actingAs($this->user)->get('/igsns?prefix=10.60516&status=pending&search=Alpha');
+        $response = $this->actingAs($this->user)->get('/igsns?prefix=10.60516&status=curation&search=Alpha');
 
         $response->assertStatus(200);
         $response->assertInertia(fn ($page) => $page
@@ -485,9 +486,9 @@ describe('IGSN Combined Filters', function () {
     });
 
     it('returns correct totalCount with active filters', function () {
-        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'pending');
-        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'registered');
-        createFilterableIgsn('10.58052/SSH001', 'Sample C', 'pending');
+        createFilterableIgsn('10.60516/AU1101', 'Sample A', 'curation');
+        createFilterableIgsn('10.60516/AU1102', 'Sample B', 'review');
+        createFilterableIgsn('10.58052/SSH001', 'Sample C', 'curation');
 
         $response = $this->actingAs($this->user)->get('/igsns?prefix=10.60516');
 
@@ -500,7 +501,7 @@ describe('IGSN Combined Filters', function () {
         );
 
         $this->actingAs($this->user)
-            ->getJson('/igsns/count?status=pending')
+            ->getJson('/igsns/count?status=curation')
             ->assertOk()
             ->assertJsonPath('filtered_total', 2)
             ->assertJsonPath('inventory_total', 3);

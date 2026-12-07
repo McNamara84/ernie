@@ -72,13 +72,7 @@ class DataCiteJsonExporter
      */
     private function buildAttributes(Resource $resource, bool $serializeDescriptionsForDataCite, bool $resolveIgsnParent, ?string $registrationParent, bool $registrationPreview): array
     {
-        $attributes = [
-            'titles' => $this->buildTitles($resource),
-            'publisher' => $this->buildPublisher($resource),
-            'publicationYear' => (string) $resource->publication_year,
-            'types' => $this->buildTypes($resource),
-            'creators' => $this->buildCreators($resource),
-        ];
+        $attributes = $this->requiredAttributes($resource);
 
         // Add doi only if it has a value
         if ($resource->doi !== null) {
@@ -148,6 +142,18 @@ class DataCiteJsonExporter
         }
 
         return $attributes;
+    }
+
+    /** @return array<string, mixed> */
+    public function requiredAttributes(Resource $resource): array
+    {
+        return [
+            'titles' => $this->buildTitles($resource),
+            'publisher' => $this->buildPublisher($resource),
+            'publicationYear' => (string) $resource->publication_year,
+            'types' => $this->buildTypes($resource),
+            'creators' => $this->buildCreators($resource),
+        ];
     }
 
     /**

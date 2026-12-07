@@ -40,6 +40,7 @@ $defaultCrawlerUserAgents = [
     'DotBot',
     'DuckDuckBot',
     'ELB-HealthChecker',
+    'ERNIE IGSN publication verifier/',
     'Exabot',
     'facebookexternalhit',
     'Google-InspectionTool',

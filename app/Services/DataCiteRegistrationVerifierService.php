@@ -28,7 +28,7 @@ final class DataCiteRegistrationVerifierService
         return $this->fromRecord($client, $doi, $response->json('data'));
     }
 
-    public function fromRecord(DataCiteMemberApiClient $client, string $doi, mixed $record): DataCiteRegistrationEvidence
+    public function fromRecord(DataCiteMemberApiClient $client, string $doi, mixed $record, bool $requireOwnership = true): DataCiteRegistrationEvidence
     {
         $id = data_get($record, 'id');
         $attributeDoi = data_get($record, 'attributes.doi');
@@ -40,12 +40,11 @@ final class DataCiteRegistrationVerifierService
             || ! in_array($state, ['draft', 'registered', 'findable'], true) || ! is_string($owner)) {
             throw new DataCiteVerificationException('doi_verification_unavailable', 'DataCite did not confirm the DOI identity, repository and state. No publication can be inferred.', true);
         }
-        $repository = $client->repositoryClientId($doi);
-        if (strtolower(trim($owner)) !== $repository) {
+        if ($requireOwnership && strtolower(trim($owner)) !== $client->repositoryClientId($doi)) {
             throw new DataCiteVerificationException('doi_repository_mismatch', 'This DOI belongs to another DataCite repository.');
         }
 
-        return new DataCiteRegistrationEvidence(strtolower(trim($doi)), $state, $repository, $client->endpoint(), $client->isTestMode(), is_string($url) ? $url : null);
+        return new DataCiteRegistrationEvidence(strtolower(trim($doi)), $state, strtolower(trim($owner)), $client->endpoint(), $client->isTestMode(), is_string($url) ? $url : null);
     }
 
     public function requireRegistered(DataCiteRegistrationEvidence $evidence): void
