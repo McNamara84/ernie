@@ -51,7 +51,7 @@ it('returns filtered and inventory totals with matching IGSN semantics', functio
     createCountTestIgsn($this->physicalObjectType, '10.99999/OTHER', 'pending');
 
     $this->actingAs($this->user)
-        ->getJson('/igsns/count?prefix=10.60516&status=pending&per_page=10')
+        ->getJson('/igsns/count?prefix=10.60516&status=draft&per_page=10')
         ->assertOk()
         ->assertJsonPath('filtered_total', 1)
         ->assertJsonPath('inventory_total', 3)
@@ -140,6 +140,7 @@ function createCountTestIgsn(ResourceType $type, string $doi, string $status = '
 {
     $resource = Resource::factory()->create([
         'resource_type_id' => $type->id,
+        'force_review_status' => $status === 'uploaded',
         'doi' => $doi,
     ]);
 

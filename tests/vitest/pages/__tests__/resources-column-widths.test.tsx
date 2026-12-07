@@ -456,8 +456,8 @@ describe('ResourcesPage column resizing', () => {
             expect(screen.getByText('Familyonly')).toBeInTheDocument();
 
             const statusBadge = screen.getByRole('button', { name: /published - click to open doi/i });
-            fireEvent.keyDown(statusBadge, { key: 'Enter' });
-            fireEvent.keyDown(statusBadge, { key: ' ' });
+            statusBadge.focus();
+            await userEvent.keyboard('{Enter} ');
             await userEvent.click(statusBadge);
 
             await waitFor(() => expect(writeTextMock).toHaveBeenCalledTimes(3));

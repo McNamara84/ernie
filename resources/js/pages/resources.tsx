@@ -14,6 +14,8 @@ import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import SetupLandingPageModal from '@/components/landing-pages/modals/SetupLandingPageModal';
 import { type ResourcesActionKey, type ResourcesActionState, ResourcesBulkActionsToolbar } from '@/components/resources/bulk-actions-toolbar';
 import RegisterDoiModal from '@/components/resources/modals/RegisterDoiModal';
+import { ReviewLinkDialog, type ReviewLinkEmailKind } from '@/components/resources/review-link-dialog';
+import { WorkflowStatusBadge } from '@/components/resources/workflow-status-badge';
 import { ResourcesFilters } from '@/components/resources-filters';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -38,6 +40,7 @@ import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useCitationVocabularies } from '@/hooks/use-citation-vocabularies';
 import AppLayout from '@/layouts/app-layout';
 import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
+import { copyStatusUrl } from '@/lib/copy-status-url';
 import { publicationNeedsAttention } from '@/lib/datacite-registration';
 import { handleXmlFiles } from '@/lib/datacite-upload';
 import { openDetachedTab } from '@/lib/detached-tab';
@@ -256,16 +259,6 @@ interface BlockedEditorTab {
     label: string;
     url: string;
 }
-
-interface ReviewLinkBatchResponse {
-    message: string;
-    queued_messages: number;
-    successful_resources: Array<{ id: number; queued_recipients: number }>;
-    failed_resources: Array<{ id: number; reason: string }>;
-    skipped_recipients_count: number;
-}
-
-type ReviewLinkEmailKind = 'invitation' | 'migration';
 
 const BATCH_EXPORT_FORMAT_BY_ACTION: Record<ResourceExportAction, 'datacite-json' | 'datacite-xml' | 'jsonld'> = {
     'export-datacite-json': 'datacite-json',
@@ -1311,93 +1304,30 @@ function ResourcesPage({
             setIsUpdateMetadataDialogOpen(false);
         }
     }, [selectedResourceIds]);
-    /**
-     * Copy text to clipboard with toast notification
-     */
-    const copyToClipboard = useCallback(
-        async (
-            text: string,
-            successMessage: string,
-            successDescription?: string,
-            errorMessage = 'Failed to copy URL to clipboard',
-        ): Promise<boolean> => {
-            if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
-                toast.error(errorMessage);
+    const handleDoiCopy = useCallback(async (doi: string): Promise<void> => {
+        const normalizedDoi = doi.trim();
 
-                return false;
-            }
+        if (normalizedDoi === '') {
+            return;
+        }
 
-            try {
-                await navigator.clipboard.writeText(text);
-                toast.success(successMessage, {
-                    description: successDescription,
-                    duration: 3000,
-                });
+        const copied = await copyStatusUrl(normalizedDoi, 'DOI copied to clipboard', normalizedDoi, 'Failed to copy DOI to clipboard');
 
-                return true;
-            } catch {
-                toast.error(errorMessage);
+        if (!copied) {
+            return;
+        }
 
-                return false;
-            }
-        },
-        [],
-    );
+        setCopiedDoi(normalizedDoi);
 
-    const handleDoiCopy = useCallback(
-        async (doi: string): Promise<void> => {
-            const normalizedDoi = doi.trim();
+        if (doiCopyResetTimeoutRef.current !== null) {
+            clearTimeout(doiCopyResetTimeoutRef.current);
+        }
 
-            if (normalizedDoi === '') {
-                return;
-            }
-
-            const copied = await copyToClipboard(normalizedDoi, 'DOI copied to clipboard', normalizedDoi, 'Failed to copy DOI to clipboard');
-
-            if (!copied) {
-                return;
-            }
-
-            setCopiedDoi(normalizedDoi);
-
-            if (doiCopyResetTimeoutRef.current !== null) {
-                clearTimeout(doiCopyResetTimeoutRef.current);
-            }
-
-            doiCopyResetTimeoutRef.current = setTimeout(() => {
-                setCopiedDoi(null);
-                doiCopyResetTimeoutRef.current = null;
-            }, DOI_COPY_FEEDBACK_DURATION_MS);
-        },
-        [copyToClipboard],
-    );
-
-    const handleStatusBadgeClick = useCallback(
-        (resource: Resource, status: string) => {
-            if (status === 'embargo' && resource.landingPage?.is_published && resource.landingPage.public_url) {
-                const publicUrl = resource.landingPage.public_url;
-                void copyToClipboard(publicUrl, 'Landing page URL copied to clipboard', publicUrl);
-                window.open(publicUrl, '_blank', 'noopener,noreferrer');
-            } else if ((status === 'published' || status === 'dead') && resource.doi) {
-                // Published: Open DOI URL and copy to clipboard
-                const doiUrl = `https://doi.org/${resource.doi}`;
-
-                void copyToClipboard(doiUrl, 'DOI URL copied to clipboard', doiUrl);
-
-                // Open in new tab
-                window.open(doiUrl, '_blank', 'noopener,noreferrer');
-            } else if ((status === 'embargo' || (canSendReviewLinks && status === 'review')) && resource.landingPage?.preview_url) {
-                // Review: Open preview landing page and copy URL to clipboard
-                const previewUrl = resource.landingPage.preview_url;
-
-                void copyToClipboard(previewUrl, 'Preview URL copied to clipboard', 'URL with access token copied for sharing with reviewers');
-
-                // Open in new tab
-                window.open(previewUrl, '_blank', 'noopener,noreferrer');
-            }
-        },
-        [canSendReviewLinks, copyToClipboard],
-    );
+        doiCopyResetTimeoutRef.current = setTimeout(() => {
+            setCopiedDoi(null);
+            doiCopyResetTimeoutRef.current = null;
+        }, DOI_COPY_FEEDBACK_DURATION_MS);
+    }, []);
 
     const [selectedResourceForLandingPage, setSelectedResourceForLandingPage] = useState<Resource | null>(null);
     const [isLandingPageModalOpen, setIsLandingPageModalOpen] = useState(false);
@@ -1409,8 +1339,7 @@ function ResourcesPage({
     const [isUpdateMetadataDialogOpen, setIsUpdateMetadataDialogOpen] = useState(false);
     const [reviewLinkEmailKind, setReviewLinkEmailKind] = useState<ReviewLinkEmailKind | null>(null);
     const [isSendingReviewLinks, setIsSendingReviewLinks] = useState(false);
-    const isReviewLinkDialogOpen = reviewLinkEmailKind !== null;
-    const isReviewLinkMigration = reviewLinkEmailKind === 'migration';
+
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [isDeletingResource, setIsDeletingResource] = useState(false);
     const [selectedDeleteStatuses, setSelectedDeleteStatuses] = useState<Record<ResourceDeleteStatus, boolean>>(createDefaultDeleteStatusSelection);
@@ -1484,76 +1413,6 @@ function ResourcesPage({
             void executeUpdateMetadata();
         },
         [executeUpdateMetadata],
-    );
-
-    const handleReviewLinkDialogOpenChange = useCallback(
-        (open: boolean) => {
-            if (!open && !isSendingReviewLinks) {
-                setReviewLinkEmailKind(null);
-            }
-        },
-        [isSendingReviewLinks],
-    );
-
-    const handleConfirmSendReviewLinks = useCallback(
-        async (event: ReactMouseEvent<HTMLButtonElement>) => {
-            event.preventDefault();
-
-            if (isSendingReviewLinks || reviewLinkEmailKind === null || selectedResourceIds.length === 0) {
-                return;
-            }
-
-            setIsSendingReviewLinks(true);
-
-            try {
-                const endpoint = reviewLinkEmailKind === 'migration' ? '/resources/send-review-link-migrations' : '/resources/send-review-links';
-                const response = await axios.post<ReviewLinkBatchResponse>(endpoint, {
-                    ids: selectedResourceIds,
-                });
-                const result = response.data;
-                const queuedMessages = result.queued_messages ?? 0;
-                const successfulResources = result.successful_resources?.length ?? 0;
-                const failedResources = result.failed_resources?.length ?? 0;
-                const skippedRecipients = result.skipped_recipients_count ?? 0;
-                const singularEmail = reviewLinkEmailKind === 'migration' ? 'migration notice' : 'review invitation';
-                const emailLabel = queuedMessages === 1 ? singularEmail : `${singularEmail}s`;
-
-                if (failedResources > 0 || skippedRecipients > 0) {
-                    toast.warning(
-                        `${queuedMessages} ${emailLabel} queued for ${successfulResources} ${successfulResources === 1 ? 'resource' : 'resources'}; ${skippedRecipients} ${skippedRecipients === 1 ? 'recipient was' : 'recipients were'} skipped and ${failedResources} ${failedResources === 1 ? 'resource has' : 'resources have'} no queued email.`,
-                    );
-                } else {
-                    toast.success(
-                        `${queuedMessages} ${emailLabel} queued for ${successfulResources} ${successfulResources === 1 ? 'resource' : 'resources'}.`,
-                    );
-                }
-
-                if (queuedMessages > 0) {
-                    setSelectedIds(new Set());
-                }
-
-                setReviewLinkEmailKind(null);
-            } catch (error) {
-                console.error('Failed to queue review emails:', error);
-
-                let message = reviewLinkEmailKind === 'migration' ? 'Failed to send review-link migration notices.' : 'Failed to send review links.';
-                if (isAxiosError(error) && error.response?.data && typeof error.response.data === 'object') {
-                    const responseData = error.response.data as { message?: unknown; errors?: Record<string, unknown> };
-                    const idsError = normalizeValidationMessage(responseData.errors?.ids);
-
-                    if (idsError) {
-                        message = idsError;
-                    } else if (typeof responseData.message === 'string' && responseData.message.trim() !== '') {
-                        message = responseData.message;
-                    }
-                }
-
-                toast.error(message);
-            } finally {
-                setIsSendingReviewLinks(false);
-            }
-        },
-        [isSendingReviewLinks, reviewLinkEmailKind, selectedResourceIds],
     );
 
     const handleConfirmDelete = useCallback(
@@ -2255,67 +2114,15 @@ function ResourcesPage({
                 const curator = resource.curator ?? '-';
                 const status = resource.publicstatus ?? 'curation';
 
-                // Determine if badge is clickable
-                const isClickable =
-                    (status === 'embargo' && resource.landingPage?.is_published && resource.landingPage.public_url) ||
-                    ((status === 'published' || status === 'dead') && resource.doi) ||
-                    ((status === 'embargo' || (canSendReviewLinks && status === 'review')) && resource.landingPage?.preview_url);
-
-                // Determine badge style based on status
-                let statusClasses = 'text-sm px-2 py-0.5 rounded-md font-medium inline-flex items-center justify-center';
-                if (status === 'published') {
-                    statusClasses += ' bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400';
-                    if (isClickable) {
-                        statusClasses += ' cursor-pointer hover:bg-green-200 dark:hover:bg-green-900/50 transition-colors';
-                    }
-                } else if (status === 'dead') {
-                    statusClasses += ' bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400 cursor-pointer';
-                } else if (status === 'embargo') {
-                    statusClasses += ' bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400 cursor-pointer';
-                } else if (status === 'review') {
-                    statusClasses += ' bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400';
-                    if (isClickable) {
-                        statusClasses += ' cursor-pointer hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors';
-                    }
-                } else if (status === 'draft') {
-                    statusClasses += ' bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400';
-                } else {
-                    statusClasses += ' bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300';
-                }
-
-                const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
-                const ariaLabel = isClickable
-                    ? status === 'published' || status === 'dead'
-                        ? `${statusLabel} - Click to open DOI and copy URL to clipboard`
-                        : resource.landingPage?.is_published
-                          ? `${statusLabel} - Click to open public landing page and copy URL to clipboard`
-                          : `${statusLabel} - Click to open preview page and copy URL to clipboard`
-                    : statusLabel;
-
                 return (
                     <div className="flex min-w-0 flex-col gap-1 text-center text-gray-600 dark:text-gray-300">
                         <OverflowTooltipText value={curator} className="hidden text-sm lg:block" />
-                        <span
-                            className={cn(statusClasses, 'max-w-full')}
-                            onClick={isClickable ? () => handleStatusBadgeClick(resource, status) : undefined}
-                            role={isClickable ? 'button' : undefined}
-                            tabIndex={isClickable ? 0 : undefined}
-                            onKeyDown={
-                                isClickable
-                                    ? (e) => {
-                                          if (e.key === 'Enter' || e.key === ' ') {
-                                              e.preventDefault();
-                                              handleStatusBadgeClick(resource, status);
-                                          }
-                                      }
-                                    : undefined
-                            }
-                            aria-label={ariaLabel}
-                            title={ariaLabel}
-                            data-resource-row-action={isClickable ? 'true' : undefined}
-                        >
-                            <span className="truncate">{statusLabel}</span>
-                        </span>
+                        <WorkflowStatusBadge
+                            status={status}
+                            doi={resource.doi}
+                            publicUrl={resource.landingPage?.is_published ? resource.landingPage.public_url : null}
+                            previewUrl={status === 'embargo' || canSendReviewLinks ? resource.landingPage?.preview_url : null}
+                        />
                     </div>
                 );
             },
@@ -2768,43 +2575,14 @@ function ResourcesPage({
                 </AlertDialogContent>
             </AlertDialog>
 
-            <AlertDialog open={isReviewLinkDialogOpen} onOpenChange={handleReviewLinkDialogOpenChange}>
-                <AlertDialogContent
-                    data-testid={
-                        isReviewLinkMigration ? 'resources-review-link-migration-confirmation-dialog' : 'resources-review-link-confirmation-dialog'
-                    }
-                >
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{isReviewLinkMigration ? 'Send review-link migration notices?' : 'Send review links?'}</AlertDialogTitle>
-                        {isReviewLinkMigration ? (
-                            <AlertDialogDescription>
-                                Use this only when the ContactPerson previously received a review link that became invalid during the server
-                                migration. The email explicitly says that the old link no longer works and provides the replacement link for{' '}
-                                {selectedCount} {selectedCount === 1 ? 'resource' : 'resources'}.
-                            </AlertDialogDescription>
-                        ) : (
-                            <AlertDialogDescription>
-                                This will queue review invitations for {selectedCount} {selectedCount === 1 ? 'resource' : 'resources'}. Every
-                                ContactPerson contributor with a valid email address receives one separate invitation per resource. The GFZ Data
-                                Services contact address is included in Cc on every message.
-                            </AlertDialogDescription>
-                        )}
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <ResourceFeedbackButton resourceId={singleSelectedResource?.id} disabled={isSendingReviewLinks} />
-                        <AlertDialogCancel disabled={isSendingReviewLinks}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={(event) => void handleConfirmSendReviewLinks(event)}
-                            disabled={isSendingReviewLinks}
-                            data-testid={
-                                isReviewLinkMigration ? 'resources-confirm-send-review-link-migrations' : 'resources-confirm-send-review-links'
-                            }
-                        >
-                            {isSendingReviewLinks ? 'Queuing...' : isReviewLinkMigration ? 'Send migration notices' : 'Send review links'}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ReviewLinkDialog
+                reviewLinkEmailKind={reviewLinkEmailKind}
+                selectedResourceIds={selectedResourceIds}
+                isSendingReviewLinks={isSendingReviewLinks}
+                setIsSendingReviewLinks={setIsSendingReviewLinks}
+                onClose={() => setReviewLinkEmailKind(null)}
+                onQueued={() => setSelectedIds(new Set())}
+            />
 
             <AlertDialog open={isDeleteDialogOpen} onOpenChange={handleDeleteDialogOpenChange}>
                 <AlertDialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">

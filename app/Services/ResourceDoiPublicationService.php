@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\DataCiteVerificationException;
+use App\Jobs\VerifyIgsnPublicationJob;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\ResourceDoiPublication;
@@ -219,6 +220,9 @@ class ResourceDoiPublicationService
             $current->embargo_registration_access_level = null;
             $current->save();
             app(ResourceStorageService::class)->ensureSystemDate($current, 'Issued');
+            if ($publication->operation === 'igsn_publication' && ! $publication->test_mode) {
+                VerifyIgsnPublicationJob::schedule($current->id);
+            }
             $publication->update(['status' => 'succeeded', 'completed_at' => now(), 'last_error' => null, 'last_error_code' => null]);
         });
 

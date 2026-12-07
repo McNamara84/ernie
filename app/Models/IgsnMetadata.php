@@ -57,6 +57,9 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $sample_image_mime_type
  * @property int|null $sample_image_size
  * @property Carbon|null $simulated_registered_at
+ * @property bool $registration_needs_verification
+ * @property array<string, mixed>|null $publication_last_attempt
+ * @property array<string, mixed>|null $publication_check
  * @property string $upload_status
  * @property string|null $upload_error_message
  * @property string|null $csv_filename
@@ -76,12 +79,12 @@ use Illuminate\Support\Facades\Storage;
     'coordinate_system', 'user_code', 'description_json', 'collector',
     'sample_image_source_url', 'sample_image_external_url', 'sample_image_storage_path',
     'sample_image_mime_type', 'sample_image_size',
-    'simulated_registered_at', 'upload_status', 'upload_error_message', 'csv_filename', 'csv_row_number',
+    'registration_needs_verification', 'simulated_registered_at', 'upload_status', 'upload_error_message', 'csv_filename', 'csv_row_number',
 ])]
 #[Table('igsn_metadata')]
 class IgsnMetadata extends Model
 {
-    protected $hidden = ['collector'];
+    protected $hidden = ['collector', 'publication_check', 'publication_last_attempt', 'registration_needs_verification'];
 
     /**
      * The attributes that should be cast.
@@ -90,6 +93,9 @@ class IgsnMetadata extends Model
      */
     protected $casts = [
         'simulated_registered_at' => 'datetime',
+        'publication_check' => 'array',
+        'publication_last_attempt' => 'array',
+        'registration_needs_verification' => 'boolean',
         'is_private' => 'boolean',
         'depth_min' => 'decimal:2',
         'depth_max' => 'decimal:2',
@@ -113,8 +119,6 @@ class IgsnMetadata extends Model
     public const STATUS_REGISTERING = 'registering';
 
     public const STATUS_REGISTERED = 'registered';
-
-    public const STATUS_UNVERIFIED = 'unverified';
 
     public const STATUS_ERROR = 'error';
 
@@ -194,7 +198,25 @@ class IgsnMetadata extends Model
      */
     public function isRegistered(): bool
     {
-        return $this->upload_status === self::STATUS_REGISTERED;
+        return ! $this->registration_needs_verification && $this->upload_status === self::STATUS_REGISTERED;
+    }
+
+    /** @param array<string, mixed> $check */
+    public function recordPublicationCheck(array $check): void
+    {
+        $this->publication_last_attempt = $check;
+        if ($check['result'] === 'retry') {
+            return;
+        }
+
+        $this->publication_check = $check;
+        if ($check['owned'] ?? false) {
+            $registered = in_array($check['state'], ['registered', 'findable'], true);
+            if ($registered || $this->registration_needs_verification || $this->isRegistered()) {
+                $this->upload_status = $registered ? self::STATUS_REGISTERED : self::STATUS_UPLOADED;
+            }
+            $this->registration_needs_verification = false;
+        }
     }
 
     public function unresolvedCollectorName(): ?string
@@ -206,9 +228,9 @@ class IgsnMetadata extends Model
 
     public function registrationOperation(): string
     {
-        return match ($this->upload_status) {
-            self::STATUS_REGISTERED => 'update',
-            self::STATUS_UNVERIFIED => 'verify',
+        return match (true) {
+            $this->registration_needs_verification => 'verify',
+            $this->isRegistered() => 'update',
             default => 'register',
         };
     }
@@ -238,7 +260,6 @@ class IgsnMetadata extends Model
             self::STATUS_VALIDATED,
             self::STATUS_REGISTERING,
             self::STATUS_REGISTERED,
-            self::STATUS_UNVERIFIED,
             self::STATUS_ERROR,
         ];
     }
@@ -258,6 +279,7 @@ class IgsnMetadata extends Model
 
         $this->update([
             'upload_status' => $status,
+            'registration_needs_verification' => $status !== self::STATUS_REGISTERED && $this->registration_needs_verification,
             'upload_error_message' => null,
         ]);
     }

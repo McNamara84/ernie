@@ -6,6 +6,10 @@ use App\Models\IgsnMetadata;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\ResourceDoiPublication;
+use App\Models\ResourceListingProjection;
+use App\Models\ResourceType;
+use App\Models\Title;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 uses()->group('database', 'mysql-sensitive');
@@ -106,4 +110,19 @@ test('rolling back leaves unverified statuses assigned after the backfill intact
     }
     expect($sandbox->refresh()->simulated_registered_at)->not->toBeNull()
         ->and($sample->refresh()->simulated_registered_at)->toBeNull();
+});
+
+test('the publication audit migration replaces unverified with a registration check and rebuilds the listing locally', function (): void {
+    $migration = require database_path('migrations/2026_12_07_000001_verify_igsn_publications.php');
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object', 'is_active' => true]);
+    $resource = Resource::factory()->create(['resource_type_id' => $type->id, 'doi' => 'HISTORICAL']);
+    Title::factory()->for($resource)->create();
+    $sample = IgsnMetadata::create(['resource_id' => $resource->id, 'upload_status' => 'unverified']);
+    $migration->down();
+    Http::fake();
+    $migration->up();
+    $migration->up();
+    expect($sample->refresh()->upload_status)->toBe('uploaded')->and($sample->registrationOperation())->toBe('verify')
+        ->and(ResourceListingProjection::whereKey($resource->id)->value('workflow_status'))->toBe('curation');
+    Http::assertNothingSent();
 });

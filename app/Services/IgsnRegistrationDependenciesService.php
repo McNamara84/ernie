@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Enums\IgsnRegistrationItemStatus;
 use App\Exceptions\DataCiteVerificationException;
-use App\Models\IgsnMetadata;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Support\IgsnBulkOperation;
@@ -42,7 +41,7 @@ final class IgsnRegistrationDependenciesService
         if ($firstRegistrationsOnly) {
             $historicalUpdates = [];
             if (! $simulation) {
-                $historical = $resources->filter(fn (Resource $sample): bool => $sample->igsnMetadata?->upload_status === IgsnMetadata::STATUS_UNVERIFIED
+                $historical = $resources->filter(fn (Resource $sample): bool => $sample->igsnMetadata?->registration_needs_verification
                     && ($sample->igsnMetadata->parent_resource_id !== null || $this->declarations($sample) !== []));
                 $historicalUpdates = $this->registeredForPlanning($historical, simulation: false);
             }
@@ -140,7 +139,7 @@ final class IgsnRegistrationDependenciesService
         foreach ($samples as $sample) {
             if ($this->locallyRegistered($sample, $simulation)) {
                 $registered[$sample->id] = true;
-            } elseif (! $simulation && $sample->igsnMetadata?->upload_status === IgsnMetadata::STATUS_UNVERIFIED) {
+            } elseif (! $simulation && $sample->igsnMetadata?->registration_needs_verification) {
                 $historical[$sample->id] = $this->identifier($sample);
             }
         }
@@ -214,14 +213,14 @@ final class IgsnRegistrationDependenciesService
     {
         $metadata = $parent->igsnMetadata;
 
-        return $metadata !== null && (($metadata->isRegistered() && IgsnIdentifier::completeDoi($parent->doi) !== null)
+        return $metadata !== null && (($metadata->isRegistered() && $parent->assignedIgsnDoi() !== null)
             || ($simulation && $metadata->simulated_registered_at !== null));
     }
 
     private function localRegistrationExists(Resource $parent, bool $simulation): bool
     {
         return $this->locallyRegistered($parent, $simulation)
-            || (! $simulation && $parent->igsnMetadata?->upload_status === IgsnMetadata::STATUS_UNVERIFIED
+            || (! $simulation && $parent->igsnMetadata?->registration_needs_verification
                 && $this->historical->isRegistered($this->identifier($parent)));
     }
 

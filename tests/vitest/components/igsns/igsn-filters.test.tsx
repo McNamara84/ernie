@@ -50,7 +50,7 @@ describe('IgsnFilters Component', () => {
 
     const defaultFilterOptions: IgsnFilterOptions = {
         prefixes: ['10.58052', '10.58095', '10.60516'],
-        statuses: ['pending', 'registered', 'error'],
+        statuses: ['draft', 'published', 'review'],
         datacenters: [
             { id: 7, name: 'Alpha Samples' },
             { id: 11, name: 'Beta Samples' },
@@ -67,14 +67,13 @@ describe('IgsnFilters Component', () => {
         isLoading: false,
     };
 
-
     it('renders search input and filter dropdowns', () => {
         render(<IgsnFilters {...defaultProps} />);
 
         expect(screen.getByPlaceholderText(/search igsn or title/i)).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by IGSN prefix')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by datacenter')).toBeInTheDocument();
-        expect(screen.getByLabelText('Filter by upload status')).toBeInTheDocument();
+        expect(screen.getByLabelText('Filter by workflow status')).toBeInTheDocument();
     });
 
     it('passes pending search text to the view switch and cancels the old debounce', () => {
@@ -111,15 +110,15 @@ describe('IgsnFilters Component', () => {
     it('shows filter options in status dropdown', () => {
         render(<IgsnFilters {...defaultProps} />);
 
-        const statusSelect = screen.getByLabelText('Filter by upload status');
+        const statusSelect = screen.getByLabelText('Filter by workflow status');
         const options = statusSelect.querySelectorAll('option');
 
         // "All Statuses" + 3 status options
         expect(options).toHaveLength(4);
         expect(options[0]).toHaveTextContent('All Statuses');
-        expect(options[1]).toHaveTextContent('Pending');
-        expect(options[2]).toHaveTextContent('Registered');
-        expect(options[3]).toHaveTextContent('Error');
+        expect(options[1]).toHaveTextContent('Draft');
+        expect(options[2]).toHaveTextContent('Published');
+        expect(options[3]).toHaveTextContent('Review');
     });
 
     it('shows only the provided datacenter options after the all and unassigned choices', () => {
@@ -150,11 +149,11 @@ describe('IgsnFilters Component', () => {
         const user = userEvent.setup();
         render(<IgsnFilters {...defaultProps} />);
 
-        const statusSelect = screen.getByLabelText('Filter by upload status');
-        await user.selectOptions(statusSelect, 'registered');
+        const statusSelect = screen.getByLabelText('Filter by workflow status');
+        await user.selectOptions(statusSelect, 'published');
 
         expect(mockOnFilterChange).toHaveBeenCalledTimes(1);
-        expect(mockOnFilterChange).toHaveBeenCalledWith(expect.objectContaining({ status: 'registered' }));
+        expect(mockOnFilterChange).toHaveBeenCalledWith(expect.objectContaining({ status: 'published' }));
     });
 
     it('selects concrete and unassigned datacenters mutually exclusively', () => {
@@ -171,11 +170,11 @@ describe('IgsnFilters Component', () => {
     });
 
     it('clears the datacenter filter when All Datacenters is selected', () => {
-        render(<IgsnFilters {...defaultProps} filters={{ datacenter_id: 7, status: 'pending' }} />);
+        render(<IgsnFilters {...defaultProps} filters={{ datacenter_id: 7, status: 'draft' }} />);
 
         fireEvent.change(screen.getByLabelText('Filter by datacenter'), { target: { value: 'all' } });
 
-        expect(mockOnFilterChange).toHaveBeenCalledWith({ status: 'pending' });
+        expect(mockOnFilterChange).toHaveBeenCalledWith({ status: 'draft' });
     });
 
     it('clears prefix when "All Prefixes" is selected', async () => {
@@ -197,14 +196,14 @@ describe('IgsnFilters Component', () => {
     it('shows active filter badges when filters are active', () => {
         const props = {
             ...defaultProps,
-            filters: { prefix: '10.60516', status: 'pending' } as IgsnFilterState,
+            filters: { prefix: '10.60516', status: 'draft' } as IgsnFilterState,
             resultCount: 12,
             totalCount: 50,
         };
         render(<IgsnFilters {...props} />);
 
         expect(screen.getByText('Prefix: 10.60516')).toBeInTheDocument();
-        expect(screen.getByText('Status: Pending')).toBeInTheDocument();
+        expect(screen.getByText('Status: Draft')).toBeInTheDocument();
         expect(screen.getByText('Active filters:')).toBeInTheDocument();
     });
 
@@ -253,7 +252,7 @@ describe('IgsnFilters Component', () => {
         const user = userEvent.setup();
         const props = {
             ...defaultProps,
-            filters: { prefix: '10.60516', status: 'pending' } as IgsnFilterState,
+            filters: { prefix: '10.60516', status: 'draft' } as IgsnFilterState,
             resultCount: 12,
             totalCount: 50,
         };
@@ -265,14 +264,14 @@ describe('IgsnFilters Component', () => {
         expect(mockOnFilterChange).toHaveBeenCalledTimes(1);
         const calledWith = mockOnFilterChange.mock.calls[0][0] as IgsnFilterState;
         expect(calledWith.prefix).toBeUndefined();
-        expect(calledWith.status).toBe('pending');
+        expect(calledWith.status).toBe('draft');
     });
 
     it('clears all filters when Clear All is clicked', async () => {
         const user = userEvent.setup();
         const props = {
             ...defaultProps,
-            filters: { prefix: '10.60516', status: 'pending' } as IgsnFilterState,
+            filters: { prefix: '10.60516', status: 'draft' } as IgsnFilterState,
             resultCount: 12,
             totalCount: 50,
         };
@@ -298,7 +297,7 @@ describe('IgsnFilters Component', () => {
         expect(screen.getByPlaceholderText(/search igsn or title/i)).toBeDisabled();
         expect(screen.getByLabelText('Filter by IGSN prefix')).toBeDisabled();
         expect(screen.getByLabelText('Filter by datacenter')).toBeDisabled();
-        expect(screen.getByLabelText('Filter by upload status')).toBeDisabled();
+        expect(screen.getByLabelText('Filter by workflow status')).toBeDisabled();
     });
 
     it('debounces search input with 1000ms delay', async () => {
@@ -381,11 +380,11 @@ describe('IgsnFilters Component', () => {
         const searchInput = screen.getByPlaceholderText(/search igsn or title/i);
         fireEvent.change(searchInput, { target: { value: 'sample' } });
 
-        const statusSelect = screen.getByLabelText('Filter by upload status');
-        fireEvent.change(statusSelect, { target: { value: 'pending' } });
+        const statusSelect = screen.getByLabelText('Filter by workflow status');
+        fireEvent.change(statusSelect, { target: { value: 'draft' } });
 
         expect(mockOnFilterChange).toHaveBeenCalledTimes(1);
-        expect(mockOnFilterChange).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending', search: 'sample' }));
+        expect(mockOnFilterChange).toHaveBeenCalledWith(expect.objectContaining({ status: 'draft', search: 'sample' }));
 
         vi.useRealTimers();
     });
@@ -411,7 +410,7 @@ describe('IgsnFilters Component', () => {
         const user = userEvent.setup();
         const props = {
             ...defaultProps,
-            filters: { prefix: '10.60516', status: 'pending' } as IgsnFilterState,
+            filters: { prefix: '10.60516', status: 'draft' } as IgsnFilterState,
             resultCount: 12,
             totalCount: 50,
         };
@@ -429,7 +428,7 @@ describe('IgsnFilters Component', () => {
         const user = userEvent.setup();
         const props = {
             ...defaultProps,
-            filters: { prefix: '10.60516', status: 'pending' } as IgsnFilterState,
+            filters: { prefix: '10.60516', status: 'draft' } as IgsnFilterState,
             resultCount: 12,
             totalCount: 50,
         };
@@ -438,17 +437,17 @@ describe('IgsnFilters Component', () => {
         const removeStatusButton = screen.getByLabelText('Remove status filter');
         await user.click(removeStatusButton);
 
-        const statusSelect = screen.getByLabelText('Filter by upload status') as HTMLSelectElement;
+        const statusSelect = screen.getByLabelText('Filter by workflow status') as HTMLSelectElement;
         expect(statusSelect.value).toBe('all');
     });
 
     it('removes either datacenter badge and resets the shared select', async () => {
         const user = userEvent.setup();
-        render(<IgsnFilters {...defaultProps} filters={{ without_datacenter: true, status: 'pending' }} resultCount={12} />);
+        render(<IgsnFilters {...defaultProps} filters={{ without_datacenter: true, status: 'draft' }} resultCount={12} />);
 
         await user.click(screen.getByLabelText('Remove without_datacenter filter'));
 
-        expect(mockOnFilterChange).toHaveBeenCalledWith({ status: 'pending' });
+        expect(mockOnFilterChange).toHaveBeenCalledWith({ status: 'draft' });
         expect(screen.getByLabelText('Filter by datacenter')).toHaveValue('all');
     });
 
@@ -456,7 +455,7 @@ describe('IgsnFilters Component', () => {
         const user = userEvent.setup();
         const props = {
             ...defaultProps,
-            filters: { prefix: '10.60516', status: 'pending', search: 'rock', datacenter_id: 7 } as IgsnFilterState,
+            filters: { prefix: '10.60516', status: 'draft', search: 'rock', datacenter_id: 7 } as IgsnFilterState,
             resultCount: 5,
             totalCount: 50,
         };
@@ -467,7 +466,7 @@ describe('IgsnFilters Component', () => {
 
         const prefixSelect = screen.getByLabelText('Filter by IGSN prefix') as HTMLSelectElement;
         const datacenterSelect = screen.getByLabelText('Filter by datacenter') as HTMLSelectElement;
-        const statusSelect = screen.getByLabelText('Filter by upload status') as HTMLSelectElement;
+        const statusSelect = screen.getByLabelText('Filter by workflow status') as HTMLSelectElement;
         expect(prefixSelect.value).toBe('all');
         expect(datacenterSelect.value).toBe('all');
         expect(statusSelect.value).toBe('all');

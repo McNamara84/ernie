@@ -51,9 +51,6 @@ vi.mock('@/layouts/app-layout', () => ({
 }));
 
 // Mock child components
-vi.mock('@/components/igsns/status-badge', () => ({
-    IgsnStatusBadge: ({ status }: { status: string }) => <span data-testid="status-badge">{status}</span>,
-}));
 vi.mock('@/components/datacite-url-update-modal', () => ({
     DataCiteUrlUpdateModal: ({ open, scope }: { open: boolean; scope: string }) =>
         open ? <div data-testid="datacite-url-update-modal-mock">{scope}</div> : null,
@@ -167,6 +164,7 @@ function createIgsn(overrides: Partial<IgsnListRow> = {}): IgsnListRow {
         latitude: 52.3,
         longitude: 13.1,
         upload_status: 'pending',
+        publicstatus: 'curation',
         upload_error_message: null,
         parent_resource_id: null,
         collector: 'Dr. Smith',
@@ -499,8 +497,29 @@ describe('IgsnsPage', () => {
 
         it('renders status badges for each IGSN', () => {
             render(<IgsnsPage {...defaultProps} />);
-            const badges = screen.getAllByTestId('status-badge');
+            const badges = screen.getAllByText('Curation', { exact: true });
             expect(badges).toHaveLength(2);
+        });
+
+        it('uses the verified DOI for Published and only enables token links for authorized reviewers', async () => {
+            const user = userEvent.setup();
+            const open = vi.spyOn(window, 'open').mockReturnValue(null);
+            const igsns = [
+                createIgsn({ id: 1, igsn: 'SAMPLE-42', publicstatus: 'published', published_doi: '10.60510/sample-42' }),
+                createIgsn({ id: 2, publicstatus: 'review', review_url: '/samples/2?preview=known' }),
+            ];
+            try {
+                const { rerender } = render(<IgsnsPage {...defaultProps} igsns={igsns} canSendReviewLinks={false} />);
+                await user.click(screen.getByRole('button', { name: /Published - Click to open DOI/i }));
+                expect(open).toHaveBeenLastCalledWith('https://doi.org/10.60510/sample-42', '_blank', 'noopener,noreferrer');
+                expect(screen.queryByRole('button', { name: /Review - Click/i })).toBeNull();
+                rerender(<IgsnsPage {...defaultProps} igsns={igsns} canSendReviewLinks />);
+                await user.click(screen.getByRole('button', { name: /Review - Click/i }));
+                expect(open).toHaveBeenLastCalledWith('/samples/2?preview=known', '_blank', 'noopener,noreferrer');
+                expect(mockAxiosPost).not.toHaveBeenCalled();
+            } finally {
+                open.mockRestore();
+            }
         });
 
         it('does not offer retired legacy IGSN imports', () => {

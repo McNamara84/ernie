@@ -304,7 +304,7 @@ class DataCiteMemberApiClient
             $writtenRevision = $writeRevision;
 
             if ($response->status() === 429) {
-                $this->limiter->imposeCooldown($this->retryAfterSeconds($response));
+                $this->limiter->imposeCooldown(self::retryAfterSeconds($response));
 
                 return $response;
             }
@@ -439,7 +439,7 @@ class DataCiteMemberApiClient
         return app(InteractiveApiRequestContextService::class)->isInteractive() ? min(2, $attempts) : $attempts;
     }
 
-    private function retryAfterSeconds(Response $response): int
+    public static function retryAfterSeconds(Response $response): int
     {
         $header = trim((string) $response->header('Retry-After'));
         if ($header !== '' && ctype_digit($header)) {
@@ -469,7 +469,7 @@ class DataCiteMemberApiClient
 
         $interactive = app(InteractiveApiRequestContextService::class)->isInteractive();
 
-        return Http::withBasicAuth($username, $password)
+        return Http::withBasicAuth($username, $password)->withoutRedirecting()
             ->withHeaders([
                 'Content-Type' => 'application/vnd.api+json',
                 'Accept' => 'application/vnd.api+json',

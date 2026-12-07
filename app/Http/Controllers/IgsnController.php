@@ -21,6 +21,7 @@ use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
+use App\Models\ResourceListingProjection;
 use App\Models\TitleType;
 use App\Models\User;
 use App\Services\ContactPersons\ContactPersonFilterService;
@@ -83,7 +84,7 @@ class IgsnController extends Controller
         'sample_type',
         'material',
         'collection_date',
-        'upload_status',
+        'publicstatus',
         'created_at',
         'updated_at',
     ];
@@ -173,6 +174,7 @@ class IgsnController extends Controller
             'totalCount' => null,
             'canDelete' => $canDelete,
             'canRegister' => $canRegister,
+            'canSendReviewLinks' => $user?->can('send-review-links') ?? false,
             // Replace cached migration permissions and run data on partial reloads.
             'canUpdateDataCiteLandingPageUrls' => Inertia::always($canUpdateDataCiteLandingPageUrls),
             'dataCiteUrlUpdateRun' => Inertia::always($urlUpdateRun === null ? null : $this->dataCiteUrlUpdateRunPresenter->run($urlUpdateRun)),
@@ -229,6 +231,7 @@ class IgsnController extends Controller
 
     public function children(Request $request, Resource $resource): JsonResponse
     {
+        app(ResourceListingProjectionRefreshService::class)->flushPending();
         $base = $this->baseQuery();
         abort_unless((clone $base)->whereKey($resource->id)->exists(), 404);
         $this->hierarchyIndex->refreshPending();
@@ -250,10 +253,12 @@ class IgsnController extends Controller
      * Return available filter options for the IGSN list.
      *
      * Provides distinct IGSN prefixes (DOI part before the slash), distinct
-     * upload statuses, and Datacenters currently assigned to IGSNs.
+     * workflow statuses, and Datacenters currently assigned to IGSNs.
      */
     public function filterOptions(): JsonResponse
     {
+        app(ResourceListingProjectionRefreshService::class)->flushPending();
+
         return response()->json($this->getFilterOptionsData($this->baseQuery()));
     }
 
@@ -301,12 +306,12 @@ class IgsnController extends Controller
 
         try {
             /** @var list<string> $statuses */
-            $statuses = IgsnMetadata::query()
+            $statuses = ResourceListingProjection::query()
                 ->whereIn('resource_id', (clone $base)->select('id'))
-                ->selectRaw($this->listingStatusSql().' AS listing_status')
+                ->select('workflow_status')
                 ->distinct()
-                ->orderBy('listing_status')
-                ->pluck('listing_status')
+                ->orderBy('workflow_status')
+                ->pluck('workflow_status')
                 ->all();
         } catch (\Throwable $e) {
             Log::warning('Failed to load IGSN status filter options', [
@@ -699,15 +704,16 @@ class IgsnController extends Controller
      */
     private function buildQueryFrom(Builder $base): Builder
     {
-        return (clone $base)
-            ->with([
-                'titles',
-                'igsnMetadata' => fn ($metadata) => $metadata->select('igsn_metadata.*')->selectRaw($this->listingStatusSql().' AS listing_status'),
-                'geoLocations',
-                'creators.creatorable',
-                'dates.dateType',
-                'landingPage',
-            ]);
+        return (clone $base)->select('resources.*')->addSelect([
+            'publicstatus' => ResourceListingProjection::query()->select('workflow_status')->whereColumn('resource_id', 'resources.id'),
+        ])->with([
+            'titles',
+            'igsnMetadata',
+            'geoLocations',
+            'creators.creatorable',
+            'dates.dateType',
+            'landingPage',
+        ]);
     }
 
     /**
@@ -787,8 +793,15 @@ class IgsnController extends Controller
         $firstCreator = $resource->creators->first();
         $unresolvedCollector = $metadata?->unresolvedCollectorName();
 
+        $status = $resource->getAttribute('publicstatus') ?? $resource->publicStatus();
+        $reviewUrl = $status === 'review' && $resource->landingPage?->hasDraftPreview() && request()->user()?->can('send-review-links')
+            ? $resource->landingPage->preview_url : null;
+
         return [
             'id' => $resource->id,
+            'publicstatus' => $status,
+            'published_doi' => $status === 'published' ? ($metadata?->publication_check['doi'] ?? null) : null,
+            'review_url' => $reviewUrl,
             'igsn' => $resource->doi, // IGSN is stored in DOI field
             'title' => $mainTitle,
             'sample_type' => $metadata?->sample_type,
@@ -797,7 +810,7 @@ class IgsnController extends Controller
             'location' => $geoLocation->place ?? $this->formatCoordinates($geoLocation),
             'latitude' => $geoLocation?->point_latitude,
             'longitude' => $geoLocation?->point_longitude,
-            'upload_status' => $metadata?->getAttribute('listing_status') ?? IgsnMetadata::STATUS_PENDING,
+            'upload_status' => $metadata->upload_status ?? IgsnMetadata::STATUS_PENDING,
             'registration_operation' => $metadata?->registrationOperation(),
             'upload_error_message' => $metadata?->upload_error_message,
             'parent_resource_id' => $metadata?->parent_resource_id,
@@ -879,6 +892,9 @@ class IgsnController extends Controller
     private function resolveSortState(Request $request): array
     {
         $sortKey = $request->query('sort', self::DEFAULT_SORT_KEY);
+        if ($sortKey === 'upload_status') {
+            $sortKey = 'publicstatus';
+        }
         $sortDirection = $request->query('direction', self::DEFAULT_SORT_DIRECTION);
 
         if (! is_string($sortKey) || ! in_array($sortKey, self::ALLOWED_SORT_KEYS, true)) {
@@ -920,7 +936,7 @@ class IgsnController extends Controller
 
         $status = trim((string) $request->query('status', ''));
 
-        if ($status !== '' && ! in_array($status, [...IgsnMetadata::getValidStatuses(), 'simulated'], true)) {
+        if ($status !== '' && ! in_array($status, ['draft', 'curation', 'review', 'published'], true)) {
             $status = '';
         }
 
@@ -951,7 +967,6 @@ class IgsnController extends Controller
             'contact' => $criteria['contact'],
             'prefix' => $criteria['prefix'],
             'status' => $criteria['status'],
-            'simulation' => $criteria['status'] !== '' && app(DataCiteModeResolverService::class)->shouldUseTestMode(request()->user()),
             'datacenter_id' => $criteria['datacenter_id'],
             'without_datacenter' => $criteria['without_datacenter'],
         ];
@@ -1017,9 +1032,7 @@ class IgsnController extends Controller
         }
 
         if ($status !== '') {
-            $query->whereHas('igsnMetadata', function (Builder $q) use ($status): void {
-                $q->whereRaw($this->listingStatusSql().' = ?', [$status]);
-            });
+            $query->whereIn('resources.id', ResourceListingProjection::query()->select('resource_id')->where('workflow_status', $status));
         }
 
         if ($withoutDatacenter) {
@@ -1055,14 +1068,6 @@ class IgsnController extends Controller
         });
     }
 
-    /** @return literal-string */
-    private function listingStatusSql(): string
-    {
-        return app(DataCiteModeResolverService::class)->shouldUseTestMode(request()->user())
-            ? "CASE WHEN simulated_registered_at IS NOT NULL AND upload_status <> 'registered' THEN 'simulated' ELSE upload_status END"
-            : 'upload_status';
-    }
-
     /**
      * Apply sorting to the query.
      *
@@ -1089,11 +1094,14 @@ class IgsnController extends Controller
                 }, $direction);
                 break;
 
+            case 'publicstatus':
+                $query->orderBy(ResourceListingProjection::query()->select('workflow_status_rank')->whereColumn('resource_id', 'resources.id'), $direction);
+                break;
+
             case 'sample_type':
             case 'material':
-            case 'upload_status':
                 $query->orderBy(function ($q) use ($sortKey) {
-                    return $q->selectRaw($sortKey === 'upload_status' ? $this->listingStatusSql() : $sortKey)
+                    return $q->select($sortKey)
                         ->from('igsn_metadata')
                         ->whereColumn('igsn_metadata.resource_id', 'resources.id')
                         ->limit(1);

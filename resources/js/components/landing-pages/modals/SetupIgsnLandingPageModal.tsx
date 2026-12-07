@@ -14,6 +14,7 @@ import {
     getPreviewableExternalUrl,
     isLandingPageNotFoundError,
 } from '@/components/landing-pages/modals/landing-page-modal-helpers';
+import { ReviewStatusSwitch, useLandingPageReviewStatus } from '@/components/landing-pages/modals/review-status-switch';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -84,6 +85,13 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
         getHydratedLandingPageTemplateId(initialTemplate, existingConfig),
     );
 
+    const { isSavingReview, handleReviewStatusChange } = useLandingPageReviewStatus(
+        resource.id,
+        currentConfig,
+        setCurrentConfig,
+        setPreviewUrl,
+        onSuccess,
+    );
     const isExternal = template === 'external';
 
     const eligibleCustomTemplates = useMemo(
@@ -402,7 +410,7 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
     const displayTitle = resource.title ?? `IGSN #${resource.id}`;
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
+        <Dialog open={isOpen} onOpenChange={isSavingReview ? undefined : onClose}>
             <DialogContent data-testid="setup-igsn-lp-modal-content" className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
                 <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-4">
                     <DialogTitle className="flex items-center gap-2">
@@ -565,6 +573,13 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                                             <Copy className="size-4" />
                                         </Button>
                                     </div>
+                                    {currentConfig.review_status && (
+                                        <ReviewStatusSwitch
+                                            state={currentConfig.review_status}
+                                            saving={isSavingReview}
+                                            onChange={handleReviewStatusChange}
+                                        />
+                                    )}
                                     <p className="text-xs text-blue-700 dark:text-blue-300">
                                         Share this URL with authors for review (requires preview token)
                                     </p>
@@ -595,10 +610,16 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                 )}
 
                 <DialogFooter data-testid="setup-igsn-lp-modal-footer" className="shrink-0 flex-wrap gap-2 border-t px-6 py-4">
-                    <ResourceFeedbackButton resourceId={resource.id} disabled={isSaving} />
+                    <ResourceFeedbackButton resourceId={resource.id} disabled={isSaving || isSavingReview} />
                     {/* Only show Remove Preview for draft landing pages */}
                     {canDeleteLandingPages && currentConfig && currentConfig.status === 'draft' && (
-                        <Button type="button" variant="destructive" onClick={handleRemovePreview} disabled={isSaving} className="mr-auto">
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={handleRemovePreview}
+                            disabled={isSaving || isSavingReview}
+                            className="mr-auto"
+                        >
                             Remove Preview
                         </Button>
                     )}
@@ -608,11 +629,11 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                         Preview
                     </Button>
 
-                    <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
+                    <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving || isSavingReview}>
                         Cancel
                     </Button>
 
-                    <Button type="button" onClick={handleSave} disabled={isSaving || isLoading}>
+                    <Button type="button" onClick={handleSave} disabled={isSaving || isSavingReview || isLoading}>
                         {isSaving
                             ? 'Saving...'
                             : currentConfig

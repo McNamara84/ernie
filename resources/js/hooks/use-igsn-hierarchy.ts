@@ -15,6 +15,9 @@ export interface IgsnListRow {
     latitude: number | null;
     longitude: number | null;
     upload_status: string;
+    publicstatus: 'draft' | 'curation' | 'review' | 'published';
+    published_doi?: string | null;
+    review_url?: string | null;
     registration_operation?: 'register' | 'update' | 'verify';
     upload_error_message: string | null;
     parent_resource_id: number | null;

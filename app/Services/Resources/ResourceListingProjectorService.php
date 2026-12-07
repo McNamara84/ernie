@@ -127,12 +127,15 @@ final class ResourceListingProjectorService
         return Resource::query()->with([
             ...(app(CurationService::class)->available() ? ['curationState', 'checklistItems', 'curators', 'registrationEvidence', 'reviewDispatches', 'igsnMetadata', 'contributors.contributorTypes'] : []),
             'resourceType:id,name,slug',
+            'publisher',
+            'language:id,code',
             'createdBy:id,name',
             'updatedBy:id,name',
             'landingPage' => fn ($query) => $query
-                ->select(['id', 'resource_id', 'is_published', 'published_at', 'preview_token', $tombstoneColumn, $reviewColumn]),
+                ->select(['id', 'resource_id', 'is_published', 'published_at', 'preview_token', 'template', 'doi_prefix', 'slug', 'external_domain_id', 'external_path', $tombstoneColumn, $reviewColumn]),
+            'landingPage.externalDomain',
             'titles' => fn ($query) => $query
-                ->select(['id', 'resource_id', 'value', 'title_type_id'])
+                ->select(['id', 'resource_id', 'value', 'title_type_id', 'language'])
                 ->with('titleType:id,slug')
                 ->orderBy('id'),
             'rights:id,scheme_uri',

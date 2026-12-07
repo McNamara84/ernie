@@ -11,6 +11,8 @@ use App\Models\DateType;
 use App\Models\Description;
 use App\Models\DescriptionType;
 use App\Models\Institution;
+use App\Models\LandingPage;
+use App\Models\LandingPageDomain;
 use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceDate;
@@ -52,6 +54,7 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
         User::class,
         Person::class,
         Institution::class,
+        LandingPageDomain::class,
         TitleType::class,
         DescriptionType::class,
         DateType::class,
@@ -106,6 +109,11 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
         }
 
         $scheduler->scheduleMany($resourceIds);
+        if ($this->dependencyType === LandingPageDomain::class) {
+            foreach ($resourceIds as $resourceId) {
+                VerifyIgsnPublicationJob::schedule($resourceId);
+            }
+        }
 
         if ($this->dependencyType === Person::class || $this->dependencyType === Institution::class) {
             $portalCacheInvalidationService->scheduleForResourceIds($resourceIds, [
@@ -188,6 +196,10 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
     private function nextResourceIds(): Collection
     {
         $ids = match ($this->dependencyType) {
+            LandingPageDomain::class => LandingPage::query()->where('external_domain_id', $this->dependencyId)
+                ->where('is_published', true)->whereHas('resource.igsnMetadata')
+                ->where('resource_id', '>', $this->afterResourceId)->orderBy('resource_id')
+                ->limit(self::BATCH_SIZE)->pluck('resource_id'),
             ResourceType::class => ResourceListingProjection::query()
                 ->where('resource_type_id', $this->dependencyId)
                 ->where('resource_id', '>', $this->afterResourceId)

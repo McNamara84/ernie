@@ -357,9 +357,9 @@ it('keeps projected DOIs private while producing an authorized and versioned Cor
     $curator = auth()->user();
     $this->actingAs(User::factory()->curator()->create())->get("{$items}/{$id}/preview/core.xml")->assertForbidden();
     $this->actingAs($curator)->postJson("/igsns/batch-register/{$run}/confirm-preview")->assertOk();
-    $this->get('/igsns?status=simulated')->assertInertia(fn (Assert $props) => $props
-        ->where('igsns.0.upload_status', 'simulated')->where('igsns.0.landing_page_status', 'published'));
-    $this->getJson('/igsns/count?status=registered')->assertOk()->assertJsonPath('filtered_total', 0);
+    $this->get('/igsns?status=curation')->assertInertia(fn (Assert $props) => $props
+        ->where('igsns.0.publicstatus', 'curation')->where('igsns.0.landing_page_status', 'published'));
+    $this->getJson('/igsns/count?status=published')->assertOk()->assertJsonPath('filtered_total', 0);
     $this->getJson($publicCore)->assertUnprocessable();
     expect($sample->fresh()->doi)->toBe('SYNTH.PREVIEW');
 

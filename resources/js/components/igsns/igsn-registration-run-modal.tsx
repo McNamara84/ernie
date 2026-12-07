@@ -278,7 +278,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                     </div>
                     <DialogDescription>
                         {run?.is_simulation
-                            ? 'Close the finished preview to mark successful samples as Registered in test mode.'
+                            ? 'Close the finished preview to save the simulation results.'
                             : 'The registration continues on the DataCite queue when this dialog or browser is closed.'}
                     </DialogDescription>
                 </DialogHeader>

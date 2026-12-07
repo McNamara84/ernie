@@ -9,6 +9,7 @@ use App\Models\Datacenter;
 use App\Models\DateType;
 use App\Models\DescriptionType;
 use App\Models\Institution;
+use App\Models\LandingPageDomain;
 use App\Models\Person;
 use App\Models\ResourceRight;
 use App\Models\ResourceType;
@@ -77,6 +78,7 @@ final class ResourceListingProjectionDependencyObserver
     private function updatedChangeAffectsProjection(Model $model): bool
     {
         return match (true) {
+            $model instanceof LandingPageDomain => $model->wasChanged('domain'),
             $model instanceof ResourceType => $model->wasChanged(['name', 'slug']),
             $model instanceof User => $model->wasChanged(['name', 'role', 'is_active']),
             $model instanceof Person => $model->wasChanged(['family_name', 'given_name', 'name_identifier', 'name_identifier_scheme']),

@@ -232,6 +232,7 @@ class AppServiceProvider extends ServiceProvider
         IgsnGeologicalUnit::observe(PortalResourceDependencyObserver::class);
         LandingPageTemplate::observe(PortalSharedDependencyObserver::class);
         LandingPageDomain::observe(PortalSharedDependencyObserver::class);
+        LandingPageDomain::observe(ResourceListingProjectionDependencyObserver::class);
         Event::listen(MessageSent::class, MarkContactMessageAsSent::class);
 
         // Configure rate limiters
