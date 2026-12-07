@@ -18,6 +18,7 @@ body:
       multiple: true
       options:
         - Data Editor
+        - Editor Settings
         - Resources List
         - IGSN Curation & Registration
         - DOI Search Portal
@@ -51,6 +52,7 @@ body:
         - Data Curator A
         - Data Curator M
         - FAIR AIMS
+        - Quality Assurance
 
   - type: input
     id: affected-location
