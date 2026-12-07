@@ -16,8 +16,10 @@ return new class extends Migration
     {
         // MySQL commits DDL independently. Resume the local backfill after an interrupted deployment.
         Schema::table('igsn_metadata', function (Blueprint $table): void {
-            if (! Schema::hasColumn('igsn_metadata', 'registration_needs_verification')) {
-                $table->boolean('registration_needs_verification')->default(false);
+            foreach (['registration_needs_verification', 'legacy_unverified_pending'] as $name) {
+                if (! Schema::hasColumn('igsn_metadata', $name)) {
+                    $table->boolean($name)->default(false);
+                }
             }
             foreach (['publication_check', 'publication_last_attempt'] as $name) {
                 if (! Schema::hasColumn('igsn_metadata', $name)) {
@@ -37,8 +39,11 @@ return new class extends Migration
                 $table->primary(['run_id', 'resource_id']);
             });
         }
-        DB::table('igsn_metadata')->where('upload_status', 'unverified')
-            ->update(['upload_status' => 'uploaded', 'registration_needs_verification' => true]);
+        DB::table('igsn_metadata')->where('upload_status', 'unverified')->update([
+            'upload_status' => 'uploaded',
+            'registration_needs_verification' => true,
+            'legacy_unverified_pending' => true,
+        ]);
         Resource::igsns()->select('id')->chunkById(100,
             fn ($samples) => app(ResourceListingProjectorService::class)->refreshMany($samples->modelKeys()));
         app(ListingCountService::class)->scheduleInternalInvalidationAfterCommit();
@@ -46,8 +51,21 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::table('igsn_metadata')->where('registration_needs_verification', true)->update(['upload_status' => 'unverified']);
+        $columns = array_intersect(
+            ['legacy_unverified_pending', 'registration_needs_verification', 'publication_check', 'publication_last_attempt'],
+            Schema::getColumnListing('igsn_metadata'),
+        );
+        // Earlier revisions did not record which rows they converted.
+        if (in_array('legacy_unverified_pending', $columns, true) && in_array('registration_needs_verification', $columns, true)) {
+            DB::table('igsn_metadata')
+                ->where('legacy_unverified_pending', true)
+                ->where('registration_needs_verification', true)
+                ->where('upload_status', 'uploaded')
+                ->update(['upload_status' => 'unverified']);
+        }
         Schema::dropIfExists('igsn_publication_audit_items');
-        Schema::table('igsn_metadata', fn (Blueprint $table) => $table->dropColumn(['registration_needs_verification', 'publication_check', 'publication_last_attempt']));
+        if ($columns !== []) {
+            Schema::table('igsn_metadata', fn (Blueprint $table) => $table->dropColumn(array_values($columns)));
+        }
     }
 };

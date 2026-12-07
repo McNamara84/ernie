@@ -84,7 +84,7 @@ use Illuminate\Support\Facades\Storage;
 #[Table('igsn_metadata')]
 class IgsnMetadata extends Model
 {
-    protected $hidden = ['collector', 'publication_check', 'publication_last_attempt', 'registration_needs_verification'];
+    protected $hidden = ['collector', 'publication_check', 'publication_last_attempt', 'registration_needs_verification', 'legacy_unverified_pending'];
 
     /**
      * The attributes that should be cast.
@@ -199,6 +199,15 @@ class IgsnMetadata extends Model
     public function isRegistered(): bool
     {
         return ! $this->registration_needs_verification && $this->upload_status === self::STATUS_REGISTERED;
+    }
+
+    public function setRegistrationNeedsVerificationAttribute(bool $value): void
+    {
+        $this->attributes['registration_needs_verification'] = $value;
+        // A live decision supersedes the pending verification recorded by the legacy backfill.
+        if (! empty($this->attributes['legacy_unverified_pending'])) {
+            $this->attributes['legacy_unverified_pending'] = false;
+        }
     }
 
     /** @param array<string, mixed> $check */
