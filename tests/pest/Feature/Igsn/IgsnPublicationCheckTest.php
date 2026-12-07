@@ -7,12 +7,15 @@ use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\LandingPageDomain;
 use App\Models\Resource;
+use App\Models\ResourceContributor;
+use App\Models\ResourceCreator;
 use App\Models\ResourceType;
 use App\Models\Title;
 use App\Models\User;
 use App\Services\Igsn\IgsnDoiResolutionService;
 use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Services\IgsnRegistrationDependenciesService;
+use App\Services\Resources\ResourceListingProjectorService;
 use App\Services\SizeFormat\SizeFormatDownloadTargetResolverService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,6 +81,29 @@ test('published requires a findable DOI resolving through legacy redirects to th
     Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET' || (! str_starts_with($request->url(), 'https://api.datacite.org/') && $request->hasHeader('Authorization')));
 })->with([false, true]);
 
+test('resolution accepts DOI suffixes and encoded spaces on public landing pages', function (string $doi, string $target): void {
+    Http::fake([
+        'https://doi.org/'.$doi => Http::response('', 302, ['Location' => $target]),
+        $target => Http::response('<h1>Sample</h1>', 200, ['Content-Type' => 'text/html']),
+    ]);
+
+    $result = app(IgsnDoiResolutionService::class)->resolve($doi, $target);
+
+    expect($result['result'])->toBe('published');
+    Http::assertSentCount(2);
+})->with([
+    ['10.60510/preview', 'https://external.example/sample'],
+    ['10.60510/login', 'https://external.example/sample'],
+    ['10.60510/sample-42', 'https://external.example/Rock%20Sample?id=Core%2042'],
+]);
+
+test('resolution validates characters in the initial DOI before sending a request', function (string $doi): void {
+    Http::fake();
+
+    expect(app(IgsnDoiResolutionService::class)->resolve($doi, 'https://external.example/sample')['result'])->toBe('invalid_redirect');
+    Http::assertNothingSent();
+})->with(["10.60510/sample\t42", '10.60510/sample\\42']);
+
 test('resolution rejects the wrong sample, inaccessible pages and redirects to previews', function (string $location, int $status, string $body, string $type, string $expected): void {
     Http::fake([
         'https://doi.org/*' => Http::response('', 302, ['Location' => $location]),
@@ -88,6 +114,9 @@ test('resolution rejects the wrong sample, inaccessible pages and redirects to p
     if ($expected === 'retry') {
         expect($result['retry_after'])->toBe(180);
     }
+    if ($expected === 'invalid_redirect') {
+        Http::assertSentCount(1);
+    }
 })->with([
     ['https://external.example/item?id=24', 200, '<h1>Other sample</h1>', 'text/html', 'wrong_target'],
     ['https://external.example/item?id=42', 200, '<meta name="citation_doi" content="10.60510/other">', 'text/html', 'wrong_doi'],
@@ -97,8 +126,37 @@ test('resolution rejects the wrong sample, inaccessible pages and redirects to p
     ['https://external.example/item?id=42', 200, 'data', 'application/octet-stream', 'not_html'],
     ['https://external.example/item?id=42', 503, 'unavailable', 'text/plain', 'retry'],
     ['https://external.example/item?preview=secret', 200, 'a', 'text/html', 'invalid_redirect'],
+    ['https://external.example/login', 200, 'a', 'text/html', 'invalid_redirect'],
+    ['https://external.example/%70review/sample', 200, 'a', 'text/html', 'invalid_redirect'],
+    ['https://external.example/item%0A42', 200, 'a', 'text/html', 'invalid_redirect'],
+    ['https://external.example/item%5C42', 200, 'a', 'text/html', 'invalid_redirect'],
     ['https://doi.org/10.60510/sample-42', 200, 'a', 'text/html', 'invalid_redirect'],
 ]);
+
+test('sample status batches load affiliations once per author type', function (string $batch): void {
+    $samples = new Collection([auditSample('sample-1'), auditSample('sample-2')]);
+    foreach ($samples as $sample) {
+        ResourceCreator::factory()->for($sample)->create()->affiliations()->create(['name' => 'Creator Institute']);
+        ResourceContributor::factory()->for($sample)->create()->affiliations()->create(['name' => 'Contributor Institute']);
+    }
+
+    DB::enableQueryLog();
+    try {
+        if ($batch === 'projection') {
+            app(ResourceListingProjectorService::class)->refreshMany($samples->modelKeys());
+        } else {
+            Http::fake(['https://api.datacite.org/*' => Http::response([], 404)]);
+            $this->artisan('igsn:verify-publication', ['--dry-run' => true])->assertSuccessful();
+        }
+        $queries = collect(DB::getQueryLog())->pluck('query')
+            ->filter(fn (string $sql): bool => str_contains($sql, 'affiliations') && str_contains($sql, 'affiliatable_type'));
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($queries)->toHaveCount(2);
+})->with(['projection', 'audit']);
 
 test('the inventory resumes a dry run, preserves checkpoints and classifies non-findable production DOIs', function (): void {
     $sample = auditSample();
@@ -200,6 +258,9 @@ test('only authorized reviewers see tokenized sample previews in listings and se
         ->assertInertia(fn ($inertia) => $inertia->where('igsns.0.review_url', null)->where('canSendReviewLinks', false));
     $this->getJson("/igsns/{$parent->id}/children")->assertOk()->assertJsonPath('igsns.0.review_url', null);
     $this->getJson($url)->assertOk()->assertJsonMissingPath('landing_page.preview_url')->assertJsonMissingPath('landing_page.preview_token');
+    $this->postJson($url.'/preview', ['template' => 'default_gfz_igsn'])
+        ->assertCreated()->assertJsonPath('preview_url', route('landing-page.preview.show', $sample))
+        ->assertSessionHas("landing_page_preview.{$sample->id}.template", 'default_gfz_igsn');
     $this->putJson($url.'/review-status', ['landing_page_id' => $page->id, 'enabled' => false])->assertForbidden();
     $this->actingAs($user)->putJson($url.'/review-status', ['landing_page_id' => $page->id, 'enabled' => false])
         ->assertOk()->assertJsonPath('review_status.public_status', 'curation');

@@ -55,8 +55,18 @@ final class VerifyIgsnPublications extends Command
         $this->info("Run {$run}: ".$items->count().' samples. Resume with --resume='.$run.($apply ? ' --apply' : ' --dry-run'));
         $query = (clone $items)->where(fn ($q) => $q->whereNull('retry_at')->orWhere('retry_at', '<=', now()));
         $query->chunkById(100, function (Collection $rows) use ($checks, $items, $apply): void {
-            $samples = Resource::with(['igsnMetadata', 'landingPage.externalDomain', 'resourceType', 'titles.titleType', 'language', 'publisher', 'creators.creatorable', 'contributors.contributorable'])
-                ->whereKey($rows->pluck('resource_id')->all())->get()->keyBy('id');
+            $samples = Resource::with([
+                'igsnMetadata',
+                'landingPage.externalDomain',
+                'resourceType',
+                'titles.titleType',
+                'language',
+                'publisher',
+                'creators.creatorable',
+                'creators.affiliations',
+                'contributors.contributorable',
+                'contributors.affiliations',
+            ])->whereKey($rows->pluck('resource_id')->all())->get()->keyBy('id');
             foreach ($rows as $item) {
                 $sample = $samples->get($item->resource_id);
                 $previous = $item->observation === null ? null : json_decode($item->observation, true, flags: JSON_THROW_ON_ERROR);

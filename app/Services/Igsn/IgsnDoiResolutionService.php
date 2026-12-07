@@ -31,8 +31,10 @@ final class IgsnDoiResolutionService
         $url = 'https://doi.org/'.implode('/', array_map('rawurlencode', explode('/', $doi)));
         $visited = [];
         for ($hop = 0; $hop <= 8; $hop++) {
+            $decodedUrl = rawurldecode($url);
             if (isset($visited[$url]) || filter_var($url, FILTER_VALIDATE_URL) === false
-                || preg_match('~[\x00-\x20\x7f\\\\]|/(?:preview|login|sign-?in)(?:/|[?#]|$)|[?&](?:preview|token|preview_token)=~i', rawurldecode($url))) {
+                || preg_match('~[\x00-\x1f\x7f\\\\]~', $decodedUrl)
+                || ($hop > 0 && preg_match('~/(?:preview|login|sign-?in)(?:/|[?#]|$)|[?&](?:preview|token|preview_token)=~i', $decodedUrl))) {
                 return ['result' => 'invalid_redirect', 'reached' => null];
             }
             $visited[$url] = true;

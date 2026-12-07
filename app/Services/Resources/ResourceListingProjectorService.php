@@ -145,9 +145,9 @@ final class ResourceListingProjectorService
             'dates' => fn ($query) => $query
                 ->select(['id', 'resource_id', 'date_type_id', 'date_value', 'start_date', 'end_date'])
                 ->with('dateType:id,slug'),
-            'creators' => fn ($query) => $query->with('creatorable')->orderBy('position')->orderBy('id'),
+            'creators' => fn ($query) => $query->with(['creatorable', 'affiliations'])->orderBy('position')->orderBy('id'),
             'contributors' => fn ($query) => $query
-                ->with('contributorable')
+                ->with(['contributorable', 'affiliations'])
                 ->orderBy('position')
                 ->orderBy('id'),
         ]);

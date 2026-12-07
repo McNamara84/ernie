@@ -355,8 +355,7 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
             return;
         }
 
-        // If there are unsaved changes or no saved config, use session-based preview
-        if (hasUnsavedChanges || !currentConfig) {
+        if (hasUnsavedChanges || !currentConfig || (currentConfig.status === 'draft' && !previewUrl)) {
             if (!resource.id) {
                 toast.error('Unable to generate preview');
                 return;

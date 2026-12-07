@@ -429,8 +429,8 @@ export interface LandingPageConfig {
     /** Computed: public URL for landing page */
     public_url: string;
 
-    /** Computed: preview URL with token */
-    preview_url: string;
+    /** Tokenized preview URL, omitted when the user cannot share an IGSN review link */
+    preview_url?: string | null;
 
     /** Download file entries from landing_page_files table */
     files?: LandingPageFile[];
