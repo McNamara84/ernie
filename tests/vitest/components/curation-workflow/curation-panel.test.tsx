@@ -91,10 +91,82 @@ describe('Curation panel', () => {
         render(<CurationContent resourceId={1} />);
         expect(await screen.findByText('Read-only access to curation.')).toBeVisible();
         expect(screen.getByRole('checkbox', { name: 'Data received' })).toBeDisabled();
-        for (const name of ['Not applicable', 'Edit working state', 'Add data location', 'Add note', 'Hand over']) {
+        for (const name of ['Not applicable', 'Edit working state', 'Add data location', 'Add note', 'Hand over', 'Check all']) {
             expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
         }
         expect(axios.request).not.toHaveBeenCalled();
+    });
+
+    it('offers Check all only after curation starts', async () => {
+        data = panel({ started: false, state: null });
+        render(<CurationContent resourceId={1} />);
+        expect(await screen.findByRole('button', { name: 'Start curation' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Check all' })).not.toBeInTheDocument();
+    });
+
+    it('checks open manual steps in one click using the revisions of all manual steps', async () => {
+        const [open, automatic] = data.items;
+        const done = { ...open, key: 'metadata_curated', label: 'Metadata curated', state: 'done' as const, revision: 1 };
+        const exempt = {
+            ...open,
+            key: 'authors_informed',
+            label: 'Authors informed',
+            state: 'not_applicable' as const,
+            reason: 'Archived',
+            revision: 3,
+        };
+        data.items = [open, done, exempt, { ...automatic, state: 'open' }];
+        data.summary = { ...data.summary, progress: 2, manual_open: 1 };
+        let finish!: (response: { data: CurationPanelData }) => void;
+        vi.mocked(axios.request).mockImplementationOnce(
+            () => new Promise((resolve) => {
+                finish = resolve;
+            }),
+        );
+        render(<CurationContent resourceId={1} />);
+        const button = await screen.findByRole('button', { name: 'Check all' });
+        await userEvent.click(button);
+        expect(button).toBeDisabled();
+        expect(screen.getByRole('checkbox', { name: 'Data received' })).not.toBeChecked();
+        await userEvent.click(button);
+        expect(axios.request).toHaveBeenCalledTimes(1);
+        expect(axios.request).toHaveBeenCalledWith({
+            url: '/resources/1/curation/checklist/complete-all',
+            method: 'post',
+            data: { revisions: { data_received: 2, metadata_curated: 1, authors_informed: 3 } },
+        });
+
+        const saved: CurationPanelData = {
+            ...data,
+            items: [{ ...open, state: 'done', revision: 3 }, ...data.items.slice(1)],
+            summary: { ...data.summary, progress: 3, manual_open: 0 },
+        };
+        await act(async () => finish({ data: saved }));
+        expect(screen.getByText('3 of 13 done · Open curation')).toBeVisible();
+        expect(screen.getByRole('checkbox', { name: 'Data received' })).toBeChecked();
+        expect(screen.getByText('Archived').closest('p')).toHaveTextContent('Not applicable: Archived');
+        expect(screen.getByRole('checkbox', { name: /DOI assigned/ })).not.toBeChecked();
+        expect(button).toBeDisabled();
+    });
+
+    it('reloads a conflicting checklist before retrying Check all with the current revisions', async () => {
+        vi.mocked(axios.request).mockRejectedValueOnce({ response: { status: 409 } });
+        render(<CurationContent resourceId={1} />);
+        const button = await screen.findByRole('button', { name: 'Check all' });
+        await userEvent.click(button);
+        expect(await screen.findByRole('alert')).toHaveTextContent('changed in another session');
+        expect(screen.getByRole('checkbox', { name: 'Data received' })).not.toBeChecked();
+        data = panel();
+        data.items[0].revision = 4;
+        await userEvent.click(screen.getByRole('button', { name: 'Reload curation' }));
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        expect(axios.request).toHaveBeenCalledTimes(1);
+        await userEvent.click(button);
+        expect(axios.request).toHaveBeenLastCalledWith({
+            url: '/resources/1/curation/checklist/complete-all',
+            method: 'post',
+            data: { revisions: { data_received: 4 } },
+        });
     });
 
     it('writes the displayed revision and keeps conflicts actionable', async () => {
