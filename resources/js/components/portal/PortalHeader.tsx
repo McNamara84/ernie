@@ -10,7 +10,7 @@ import { legalNotice } from '@/routes';
 import type { SharedData } from '@/types';
 import type { PortalKind } from '@/types/portal';
 
-export type PublicContentPage = 'home' | 'find' | 'data-centres' | 'data-centres-description' | 'schemas' | 'usage-statistics';
+export type PublicContentPage = 'home' | 'find' | 'communities' | 'communities-description' | 'schemas' | 'usage-statistics';
 
 interface NavItem {
     label: string;
@@ -28,13 +28,6 @@ const NAV_ITEMS: NavItem[] = [
     { label: 'About Us', href: gfzDataServicesUrls.aboutUs, external: true },
     { label: 'Legal Notice', href: legalNotice().url, external: false },
     { label: 'Data Protection', href: gfzDataServicesUrls.dataProtection, external: true },
-];
-
-const FIND_ITEMS: Array<NavItem & { kind: PortalKind | 'find' | 'data-centres' }> = [
-    { kind: 'find', label: 'Overview', href: '/find', external: false },
-    { kind: 'doi', label: 'Data Portal', href: '/doi-search', external: false },
-    { kind: 'data-centres', label: 'Data Centres', href: gfzDataServicesUrls.dataCentres, external: true },
-    { kind: 'igsn', label: 'IGSN Portal', href: '/igsn-search', external: false },
 ];
 
 function NavLink({ item }: { item: NavItem }) {
@@ -94,7 +87,7 @@ function MobileNavLink({ item, onClick }: { item: NavItem; onClick: () => void }
 }
 
 export function PortalHeader({ portalKind = 'doi' }: { portalKind?: PortalKind | PublicContentPage }) {
-    const { publicHomeEnabled } = usePage<SharedData>().props;
+    const { publicHomeEnabled, publicCommunitiesEnabled } = usePage<SharedData>().props;
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [menuContainer, setMenuContainer] = useState<HTMLElement | null>(null);
     const mobileMenuId = useId();
@@ -109,9 +102,20 @@ export function PortalHeader({ portalKind = 'doi' }: { portalKind?: PortalKind |
         active: publicHomeEnabled && isHome,
         icon: <Home className="h-4 w-4" />,
     };
-    const findItems = FIND_ITEMS.map((item) => ({
+    const navigation: Array<NavItem & { kind: PortalKind | 'find' | 'communities' }> = [
+        { kind: 'find', label: 'Overview', href: '/find', external: false },
+        { kind: 'doi', label: 'Data Portal', href: '/doi-search', external: false },
+        {
+            kind: 'communities',
+            label: 'Communities',
+            href: publicCommunitiesEnabled ? '/communities' : gfzDataServicesUrls.communities,
+            external: !publicCommunitiesEnabled,
+        },
+        { kind: 'igsn', label: 'IGSN Portal', href: '/igsn-search', external: false },
+    ];
+    const findItems = navigation.map((item) => ({
         ...item,
-        active: portalKind === item.kind || (item.kind === 'data-centres' && portalKind === 'data-centres-description'),
+        active: portalKind === item.kind || (item.kind === 'communities' && portalKind === 'communities-description'),
         current: !item.external && portalKind === item.kind,
     }));
     const isFindActive = findItems.some((item) => item.active);

@@ -11,7 +11,7 @@ use App\Exceptions\DataCiteVerificationException;
 use App\Exceptions\JsonValidationException;
 use App\Http\Requests\IndexIgsnsRequest;
 use App\Http\Requests\RegisterIgsnRequest;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DataCiteUrlUpdateRun;
 use App\Models\DateType;
 use App\Models\GeoLocation;
@@ -108,8 +108,8 @@ class IgsnController extends Controller
         $search = $criteria['search'];
         $prefix = $criteria['prefix'];
         $status = $criteria['status'];
-        $datacenterId = $criteria['datacenter_id'];
-        $withoutDatacenter = $criteria['without_datacenter'];
+        $communityId = $criteria['community_id'];
+        $withoutCommunity = $criteria['without_community'];
         $sortKey = $criteria['sort'];
         $sortDirection = $criteria['direction'];
         $unit = $this->pageUnit($request, $criteria);
@@ -183,8 +183,8 @@ class IgsnController extends Controller
                 'contact' => $criteria['contact'],
                 'prefix' => $prefix,
                 'status' => $status,
-                'datacenter_id' => $datacenterId,
-                'without_datacenter' => $withoutDatacenter ?: null,
+                'community_id' => $communityId,
+                'without_community' => $withoutCommunity ?: null,
             ], static fn (mixed $value): bool => $value !== null),
             'filterOptions' => $this->getFilterOptionsData($base),
         ]);
@@ -253,7 +253,7 @@ class IgsnController extends Controller
      * Return available filter options for the IGSN list.
      *
      * Provides distinct IGSN prefixes (DOI part before the slash), distinct
-     * workflow statuses, and Datacenters currently assigned to IGSNs.
+     * workflow statuses, and Communities currently assigned to IGSNs.
      */
     public function filterOptions(): JsonResponse
     {
@@ -268,7 +268,7 @@ class IgsnController extends Controller
      * Shared between the JSON endpoint and the Inertia page props.
      *
      * @param  Builder<\App\Models\Resource>  $base
-     * @return array{prefixes: list<string>, statuses: list<string>, datacenters: list<array{id: int, name: string}>}
+     * @return array{prefixes: list<string>, statuses: list<string>, communities: list<array{id: int, name: string}>}
      */
     private function getFilterOptionsData(Builder $base): array
     {
@@ -276,8 +276,8 @@ class IgsnController extends Controller
         $prefixes = [];
         /** @var list<string> $statuses */
         $statuses = [];
-        /** @var list<array{id: int, name: string}> $datacenters */
-        $datacenters = [];
+        /** @var list<array{id: int, name: string}> $communities */
+        $communities = [];
 
         try {
             $driver = DB::getDriverName();
@@ -321,20 +321,20 @@ class IgsnController extends Controller
         }
 
         try {
-            /** @var list<array{id: int, name: string}> $datacenters */
-            $datacenters = Datacenter::query()
+            /** @var list<array{id: int, name: string}> $communities */
+            $communities = Community::query()
                 ->whereIn('id', (clone $base)
-                    ->whereNotNull('datacenter_id')
-                    ->select('datacenter_id'))
+                    ->whereNotNull('community_id')
+                    ->select('community_id'))
                 ->orderBy('name')
                 ->get(['id', 'name'])
-                ->map(static fn (Datacenter $datacenter): array => [
-                    'id' => $datacenter->id,
-                    'name' => $datacenter->name,
+                ->map(static fn (Community $community): array => [
+                    'id' => $community->id,
+                    'name' => $community->name,
                 ])
                 ->all();
         } catch (\Throwable $e) {
-            Log::warning('Failed to load IGSN datacenter filter options', [
+            Log::warning('Failed to load IGSN community filter options', [
                 'exception' => $e::class,
                 'message' => $e->getMessage(),
             ]);
@@ -343,7 +343,7 @@ class IgsnController extends Controller
         return [
             'prefixes' => $prefixes,
             'statuses' => $statuses,
-            'datacenters' => $datacenters,
+            'communities' => $communities,
         ];
     }
 
@@ -916,8 +916,8 @@ class IgsnController extends Controller
      *     contact:?string,
      *     prefix:string,
      *     status:string,
-     *     datacenter_id:int|null,
-     *     without_datacenter:bool,
+     *     community_id:int|null,
+     *     without_community:bool,
      *     sort:string,
      *     direction:string
      * }
@@ -949,8 +949,8 @@ class IgsnController extends Controller
             'search' => $search,
             'prefix' => trim((string) $request->query('prefix', '')),
             'status' => $status,
-            'datacenter_id' => $request->datacenterId(),
-            'without_datacenter' => $request->withoutDatacenter(),
+            'community_id' => $request->communityId(),
+            'without_community' => $request->withoutCommunity(),
             'sort' => $sortKey,
             'direction' => $sortDirection,
         ];
@@ -967,8 +967,8 @@ class IgsnController extends Controller
             'contact' => $criteria['contact'],
             'prefix' => $criteria['prefix'],
             'status' => $criteria['status'],
-            'datacenter_id' => $criteria['datacenter_id'],
-            'without_datacenter' => $criteria['without_datacenter'],
+            'community_id' => $criteria['community_id'],
+            'without_community' => $criteria['without_community'],
         ];
     }
 
@@ -979,8 +979,8 @@ class IgsnController extends Controller
             || $criteria['contact'] !== null
             || $criteria['prefix'] !== ''
             || $criteria['status'] !== ''
-            || $criteria['datacenter_id'] !== null
-            || $criteria['without_datacenter'];
+            || $criteria['community_id'] !== null
+            || $criteria['without_community'];
     }
 
     /**
@@ -1004,17 +1004,17 @@ class IgsnController extends Controller
 
     /**
      * @param  Builder<Resource>  $query
-     * @param  array{prefix: string, status: string, datacenter_id: ?int, without_datacenter: bool, search: string, contact: ?string}  $criteria
+     * @param  array{prefix: string, status: string, community_id: ?int, without_community: bool, search: string, contact: ?string}  $criteria
      */
     private function applyListingFilters(Builder $query, array $criteria): void
     {
-        $this->applyFilters($query, $criteria['prefix'], $criteria['status'], $criteria['datacenter_id'], $criteria['without_datacenter']);
+        $this->applyFilters($query, $criteria['prefix'], $criteria['status'], $criteria['community_id'], $criteria['without_community']);
         $this->applySearch($query, $criteria['search']);
         app(ContactPersonFilterService::class)->apply($query, $criteria['contact']);
     }
 
     /**
-     * Apply prefix, status, and Datacenter filters to the query.
+     * Apply prefix, status, and Community filters to the query.
      *
      * @param  Builder<Resource>  $query
      */
@@ -1022,8 +1022,8 @@ class IgsnController extends Controller
         Builder $query,
         string $prefix,
         string $status,
-        ?int $datacenterId,
-        bool $withoutDatacenter,
+        ?int $communityId,
+        bool $withoutCommunity,
     ): void {
         if ($prefix !== '') {
             // Escape SQL LIKE meta-characters in the prefix
@@ -1035,10 +1035,10 @@ class IgsnController extends Controller
             $query->whereIn('resources.id', ResourceListingProjection::query()->select('resource_id')->where('workflow_status', $status));
         }
 
-        if ($withoutDatacenter) {
-            $query->whereNull('datacenter_id');
-        } elseif ($datacenterId !== null) {
-            $query->where('datacenter_id', $datacenterId);
+        if ($withoutCommunity) {
+            $query->whereNull('community_id');
+        } elseif ($communityId !== null) {
+            $query->where('community_id', $communityId);
         }
     }
 

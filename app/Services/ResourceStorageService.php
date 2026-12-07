@@ -148,7 +148,7 @@ class ResourceStorageService
                 'version' => $data['version'] ?? null,
                 'language_id' => $languageId,
                 'publisher_id' => Publisher::getDefault()?->id,
-                'datacenter_id' => $data['datacenter_id'] ?? null,
+                'community_id' => $data['community_id'] ?? null,
             ];
 
             if (! $isUpdate || $hasDoiInput) {
@@ -265,7 +265,7 @@ class ResourceStorageService
                     'geoLocations',
                     'relatedIdentifiers',
                     'fundingReferences',
-                    'datacenter',
+                    'community',
                 ]),
                 $isUpdate,
                 $geoLocationChanges,

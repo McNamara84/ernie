@@ -16,11 +16,11 @@ use Illuminate\Support\Facades\Cache;
 enum CacheKey: string
 {
     // Resource-related cache keys
-    case RESOURCE_LIST = 'resources:list';
-    case RESOURCE_DETAIL = 'resources:detail';
+    case RESOURCE_LIST = 'resources:list:v2';
+    case RESOURCE_DETAIL = 'resources:detail:v2';
     case RESOURCE_COUNT = 'resources:count';
     case RESOURCE_LISTING_COUNT = 'resources:listing_count';
-    case RESOURCE_FILTER_OPTIONS = 'resources:filter_options';
+    case RESOURCE_FILTER_OPTIONS = 'resources:filter_options:v2';
     case IGSN_LISTING_COUNT = 'igsns:listing_count';
     case DASHBOARD_METRICS = 'dashboard:metrics';
 
@@ -61,9 +61,9 @@ enum CacheKey: string
     case PORTAL_THESAURUS_SUBJECT_INDEX = 'portal:thesaurus_subject_index:v2';
     case PORTAL_TEMPORAL_RANGE = 'portal:temporal_range';
     case PORTAL_RESOURCE_TYPE_FACETS = 'portal:resource_type_facets';
-    case PORTAL_DATACENTER_FACETS = 'portal:datacenter_facets';
-    case PORTAL_IGSN_FACETS = 'portal:igsn_facets';
-    case PORTAL_PAGE_PAYLOAD = 'portal:page_payload';
+    case PORTAL_COMMUNITY_FACETS = 'portal:community_facets';
+    case PORTAL_IGSN_FACETS = 'portal:igsn_facets:v2';
+    case PORTAL_PAGE_PAYLOAD = 'portal:page_payload:v2';
     case PORTAL_LISTING_COUNT = 'portal:listing_count';
     case PORTAL_MAP_PAYLOAD = 'portal:map_payload';
     case PORTAL_MAP_EXTENT = 'portal:map_extent';
@@ -93,7 +93,7 @@ enum CacheKey: string
 
     // Assistance suggestion counts and filter options
     case ASSISTANCE_TOTAL_PENDING_COUNT = 'assistance:total_pending_count';
-    case ASSISTANCE_DATACENTER_OPTIONS = 'assistance:datacenter_options';
+    case ASSISTANCE_COMMUNITY_OPTIONS = 'assistance:community_options';
 
     // Reduced award source payloads; provider locks and cooldowns remain independent.
     case FUNDING_AWARD_URI_SOURCE = 'award-uri:source:v1';
@@ -115,7 +115,7 @@ enum CacheKey: string
     case FUJI_ASSESSMENT_LIMITER_LOCK = 'fuji:assessment:request-limiter-lock';
 
     // Published landing page render payloads
-    case LANDING_PAGE_RENDER_DATA = 'landing_pages:render_data:v21';
+    case LANDING_PAGE_RENDER_DATA = 'landing_pages:render_data:v22';
     case LANDING_PAGE_SUBJECT_VOCABULARY_REVISION = 'landing_pages:subject_vocabulary_revision';
 
     // Landing page setup modal download URL suggestions
@@ -202,7 +202,7 @@ enum CacheKey: string
 
             // Portal resource type facets - 10 minutes
             self::PORTAL_RESOURCE_TYPE_FACETS,
-            self::PORTAL_DATACENTER_FACETS,
+            self::PORTAL_COMMUNITY_FACETS,
             self::PORTAL_IGSN_FACETS => 600,
 
             // Portal Inertia payloads - very short-lived to absorb crawler bursts
@@ -238,7 +238,7 @@ enum CacheKey: string
 
             // Assistance summaries - 2 minutes (invalidated after discovery/review actions)
             self::ASSISTANCE_TOTAL_PENDING_COUNT,
-            self::ASSISTANCE_DATACENTER_OPTIONS => 120,
+            self::ASSISTANCE_COMMUNITY_OPTIONS => 120,
 
             self::FUNDING_AWARD_URI_SOURCE => (int) config('funding_award_uri.positive_cache_seconds', 86400),
 
@@ -324,7 +324,7 @@ enum CacheKey: string
 
             self::PORTAL_RESOURCE_TYPE_FACETS => ['portal', 'resource_types'],
 
-            self::PORTAL_DATACENTER_FACETS => ['portal', 'datacenters'],
+            self::PORTAL_COMMUNITY_FACETS => ['portal', 'communities'],
 
             self::PORTAL_IGSN_FACETS => ['portal', 'igsn_facets'],
 
@@ -351,7 +351,7 @@ enum CacheKey: string
             self::PUBLIC_TRAFFIC_WARNING => [],
 
             self::ASSISTANCE_TOTAL_PENDING_COUNT,
-            self::ASSISTANCE_DATACENTER_OPTIONS => ['assistance'],
+            self::ASSISTANCE_COMMUNITY_OPTIONS => ['assistance'],
 
             self::FUNDING_AWARD_URI_SOURCE => ['assistance', 'funding_award_uri'],
 

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\LandingPageTemplate;
 use Illuminate\Database\Seeder;
 
@@ -20,11 +20,11 @@ class LandingPageTemplateSeeder extends Seeder
     {
         $templates = LandingPageTemplate::ensureSystemTemplatesExist();
 
-        Datacenter::query()
+        Community::query()
             ->whereNull('landing_page_template_id')
             ->update(['landing_page_template_id' => $templates[LandingPageTemplate::TEMPLATE_TYPE_RESOURCE]->id]);
 
-        Datacenter::query()
+        Community::query()
             ->whereNull('igsn_landing_page_template_id')
             ->update(['igsn_landing_page_template_id' => $templates[LandingPageTemplate::TEMPLATE_TYPE_IGSN]->id]);
     }

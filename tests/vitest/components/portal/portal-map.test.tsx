@@ -208,7 +208,7 @@ const filters: PortalFilters = {
     classifications: [],
     geologicalAges: [],
     geologicalUnits: [],
-    datacenter: [],
+    community: [],
     bounds: null,
     temporal: null,
 };

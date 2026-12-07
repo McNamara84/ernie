@@ -26,14 +26,14 @@ describe('Find overview', () => {
         const sections = within(screen.getByRole('main')).getAllByRole('region');
         expect(sections.map((section) => within(section).getByRole('heading', { level: 2 }).textContent)).toEqual([
             'Data Portal',
-            'Data Centres',
+            'Communities',
             'Research Infrastructures at GFZ',
             'IGSN Portal',
         ]);
     });
 
     it.each([
-        ['Data Portal', '/doi-search', /research data and scientific software/, /data centre, resource type, location or time period/],
+        ['Data Portal', '/doi-search', /research data and scientific software/, /community, resource type, location or time period/],
         ['IGSN Portal', '/igsn-search', /physical samples/, /sample type, material or geological classification/],
     ] as const)('describes %s and links its heading and call to action to the local portal', (name, href, content, filters) => {
         render(<Find />);
@@ -48,16 +48,16 @@ describe('Find overview', () => {
         expect(section.getByText(filters)).toBeVisible();
     });
 
-    it('preserves the Data Centres introduction and links to the local overview', () => {
+    it('preserves the Communities introduction and links to the local overview', () => {
         render(<Find />);
-        const region = screen.getByRole('region', { name: 'Data Centres' });
+        const region = screen.getByRole('region', { name: 'Communities' });
         // Source: https://dataservices.gfz-potsdam.de/web/find, captured 2026-09-28.
         expect(region.querySelector('p')).toHaveTextContent(
-            'During the past years we have developed several DOI minting services for larger projects and international services and networks. Our Data Centres organise data publications according to their projects, networks or services affinity and may have project-specific landing page designs.',
+            'GFZ Data Services provides DOI minting services for projects, networks and research institutions. Communities group their publications and samples in the search portals. Some communities also have their own landing page design.',
         );
-        expect(within(region).getByRole('link', { name: 'Data Centres' })).toHaveAttribute(
+        expect(within(region).getByRole('link', { name: 'Communities' })).toHaveAttribute(
             'href',
-            '/data-centres',
+            '/communities',
         );
         expect(within(region).getByRole('link', { name: 'DOI' })).toHaveAttribute('href', 'https://gfz-data-services.gfz.de/support/glossary');
     });
@@ -119,9 +119,9 @@ describe('Find overview', () => {
         const previews = [
             ['Data Portal', 'data-portal.png', '/doi-search', 1440, 900, /search interface with filters/],
             [
-                'Data Centres',
-                'data-centres.png',
-                '/data-centres',
+                'Communities',
+                'communities.png',
+                '/communities',
                 1440,
                 900,
                 /logos of participating projects/,

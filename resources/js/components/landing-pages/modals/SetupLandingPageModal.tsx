@@ -98,12 +98,12 @@ type PersistedLandingPageDraftState = {
 
 type ResourceTemplateOptions = {
     templates: LandingPageTemplateSummary[];
-    datacenter: { id: number; name: string } | null;
-    datacenter_template: { id: number; name: string; slug: string } | null;
+    community: { id: number; name: string } | null;
+    community_template: { id: number; name: string; slug: string } | null;
     system_default: { id: number; name: string; slug: string };
     automatic_template: { id: number; name: string; slug: string };
-    automatic_source: 'datacenter' | 'default';
-    supports_datacenter_inheritance: boolean;
+    automatic_source: 'community' | 'default';
+    supports_community_inheritance: boolean;
 };
 
 function isLandingPageLinkKind(value: unknown): value is NonNullable<LandingPageLink['kind']> {
@@ -530,8 +530,8 @@ export default function SetupLandingPageModal({
         [isPhysicalObject, resource.resourcetypegeneral],
     );
     const automaticTemplateDescription =
-        templateOptions?.automatic_source === 'datacenter' && templateOptions.automatic_template
-            ? `Datacenter template: ${templateOptions.automatic_template.name}`
+        templateOptions?.automatic_source === 'community' && templateOptions.automatic_template
+            ? `Community template: ${templateOptions.automatic_template.name}`
             : `Fallback template: ${templateOptions?.system_default?.name ?? 'Templates Resources'}`;
     const importedDownloadFiles = files;
     const hasImportedFiles = importedDownloadFiles.length > 0;
@@ -1189,7 +1189,7 @@ export default function SetupLandingPageModal({
                                                                 <span>{ct.name}</span>
                                                                 <span className="text-xs text-muted-foreground">
                                                                     {ct.is_default
-                                                                        ? 'Explicit copy template (overrides datacenter inheritance)'
+                                                                        ? 'Explicit copy template (overrides community inheritance)'
                                                                         : `Custom section order${ct.logo_url ? ' & logo' : ''}`}
                                                                 </span>
                                                             </div>

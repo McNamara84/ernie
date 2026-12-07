@@ -1053,7 +1053,7 @@ describe('ResourceStorageService', function () {
         expect($description->value)->toBe('Updated abstract.');
     });
 
-    it('invalidates Assistance Datacenter options when an update removes every creator', function () {
+    it('invalidates Assistance Community options when an update removes every creator', function () {
         $resourceType = ResourceType::firstOrFail();
         [$resource] = $this->service->store([
             'year' => 2024,
@@ -1066,7 +1066,7 @@ describe('ResourceStorageService', function () {
                 'position' => 0,
             ]],
         ], $this->user->id);
-        $cacheKey = CacheKey::ASSISTANCE_DATACENTER_OPTIONS;
+        $cacheKey = CacheKey::ASSISTANCE_COMMUNITY_OPTIONS;
         $cache = method_exists(Cache::getStore(), 'tags')
             ? Cache::tags($cacheKey->tags())
             : Cache::store();

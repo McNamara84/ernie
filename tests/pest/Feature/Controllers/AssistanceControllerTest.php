@@ -6,7 +6,7 @@ use App\Enums\CacheKey;
 use App\Http\Controllers\AssistanceController;
 use App\Http\Controllers\AssistanceDataController;
 use App\Models\AssistantSuggestion;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DismissedRelation;
 use App\Models\IdentifierType;
 use App\Models\Institution;
@@ -63,7 +63,7 @@ describe('index', function () {
                 ->missing('sections')
                 ->missing('allAssistantResources')
                 ->missing('pendingCounts')
-                ->missing('datacenterOptions')
+                ->missing('communityOptions')
                 ->where('assistanceCollapsedAssistantIds', null)
             );
     });
@@ -336,15 +336,15 @@ describe('index', function () {
             ->assertJsonPath('pendingCounts.size-format-suggestion', 1);
     });
 
-    it('filters suggestions by indirect ORCID impact and keeps counts and datacenter options consistent', function () {
+    it('filters suggestions by indirect ORCID impact and keeps counts and community options consistent', function () {
         $user = User::factory()->create(['role' => 'admin']);
-        $originDatacenter = Datacenter::factory()->create(['name' => 'Alpha Origin Center']);
-        $affectedDatacenter = Datacenter::factory()->create(['name' => 'Beta Affected Center']);
+        $originCommunity = Community::factory()->create(['name' => 'Alpha Origin Center']);
+        $affectedCommunity = Community::factory()->create(['name' => 'Beta Affected Center']);
         $origin = Resource::factory()->withDoi('10.5880/assistance.origin')->create([
-            'datacenter_id' => $originDatacenter->id,
+            'community_id' => $originCommunity->id,
         ]);
         $affected = Resource::factory()->withDoi('10.5880/assistance.affected')->create([
-            'datacenter_id' => $affectedDatacenter->id,
+            'community_id' => $affectedCommunity->id,
         ]);
         $person = Person::factory()->create();
 
@@ -381,14 +381,14 @@ describe('index', function () {
             'discovered_at' => now(),
         ]);
 
-        $affectedQuery = '?doi=https%3A%2F%2Fdoi.org%2F10.5880%2FASSISTANCE.AFFECTED&datacenter_id='.$affectedDatacenter->id;
+        $affectedQuery = '?doi=https%3A%2F%2Fdoi.org%2F10.5880%2FASSISTANCE.AFFECTED&community_id='.$affectedCommunity->id;
 
         $this->actingAs($user)
             ->get('/assistance'.$affectedQuery)
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('filters.doi', '10.5880/assistance.affected')
-                ->where('filters.datacenter_id', $affectedDatacenter->id)
+                ->where('filters.community_id', $affectedCommunity->id)
             );
 
         $summaryResponse = $this->actingAs($user)
@@ -396,13 +396,13 @@ describe('index', function () {
             ->assertOk()
             ->assertJsonPath('pendingCounts.orcid-suggestion', 1)
             ->assertJsonPath('pendingCounts.date-type-suggestion', 0)
-            ->assertJsonCount(2, 'datacenterOptions')
-            ->assertJsonPath('datacenterOptions.0.name', 'Alpha Origin Center')
-            ->assertJsonPath('datacenterOptions.1.name', 'Beta Affected Center');
+            ->assertJsonCount(2, 'communityOptions')
+            ->assertJsonPath('communityOptions.0.name', 'Alpha Origin Center')
+            ->assertJsonPath('communityOptions.1.name', 'Beta Affected Center');
 
         expect(Str::isUuid((string) $summaryResponse->headers->get('X-Assistance-Request-Id')))->toBeTrue();
-        $datacenterCache = CacheKey::ASSISTANCE_DATACENTER_OPTIONS;
-        expect(Cache::tags($datacenterCache->tags())->has($datacenterCache->key()))->toBeTrue();
+        $communityCache = CacheKey::ASSISTANCE_COMMUNITY_OPTIONS;
+        expect(Cache::tags($communityCache->tags())->has($communityCache->key()))->toBeTrue();
 
         $this->actingAs($user)
             ->getJson('/assistance/data/orcid-suggestion'.$affectedQuery)
@@ -425,7 +425,7 @@ describe('index', function () {
             ->assertJsonPath('total', 1)
             ->assertJsonCount(1, 'data.0.suggestions');
 
-        $originQuery = '?doi=https%3A%2F%2Fdoi.org%2F10.5880%2FASSISTANCE.ORIGIN&datacenter_id='.$originDatacenter->id;
+        $originQuery = '?doi=https%3A%2F%2Fdoi.org%2F10.5880%2FASSISTANCE.ORIGIN&community_id='.$originCommunity->id;
         $this->actingAs($user)
             ->getJson('/assistance/data/summary'.$originQuery)
             ->assertOk()
@@ -439,21 +439,21 @@ describe('index', function () {
             ->assertJsonCount(2, 'data.0.suggestions');
 
         $this->actingAs($user)
-            ->getJson('/assistance/data/summary?doi=10.5880%2Fassistance.affected&datacenter_id='.$originDatacenter->id)
+            ->getJson('/assistance/data/summary?doi=10.5880%2Fassistance.affected&community_id='.$originCommunity->id)
             ->assertOk()
             ->assertJsonPath('pendingCounts.orcid-suggestion', 0);
 
         $this->actingAs($user)
-            ->getJson('/assistance/data/all?doi=10.5880%2Fassistance.affected&datacenter_id='.$originDatacenter->id)
+            ->getJson('/assistance/data/all?doi=10.5880%2Fassistance.affected&community_id='.$originCommunity->id)
             ->assertOk()
             ->assertJsonPath('total', 0);
     });
 
     it('keeps shared-entity impact filtering database-side for a large backlog', function () {
         $user = User::factory()->create(['role' => 'admin']);
-        $datacenter = Datacenter::factory()->create();
+        $community = Community::factory()->create();
         $origin = Resource::factory()->withDoi('10.5880/backlog.origin')->create([
-            'datacenter_id' => $datacenter->id,
+            'community_id' => $community->id,
         ]);
         $person = Person::factory()->create();
 
@@ -517,11 +517,11 @@ describe('index', function () {
 
     it('keeps active filters in assistance pagination links', function () {
         $user = User::factory()->create(['role' => 'admin']);
-        $datacenter = Datacenter::factory()->create();
+        $community = Community::factory()->create();
 
         foreach (range(1, 2) as $index) {
             $resource = Resource::factory()->withDoi('10.5880/pagination.'.$index)->create([
-                'datacenter_id' => $datacenter->id,
+                'community_id' => $community->id,
             ]);
             AssistantSuggestion::create([
                 'assistant_id' => 'date-type-suggestion',
@@ -535,17 +535,17 @@ describe('index', function () {
         }
 
         $this->actingAs($user)
-            ->getJson('/assistance/data/date-type-suggestion?datacenter_id='.$datacenter->id.'&per_page=1')
+            ->getJson('/assistance/data/date-type-suggestion?community_id='.$community->id.'&per_page=1')
             ->assertOk()
             ->assertJsonPath('total', 2)
             ->assertJsonPath('per_page', 1)
-            ->assertJsonPath('next_page_url', fn (string $url): bool => str_contains($url, 'datacenter_id='.$datacenter->id)
+            ->assertJsonPath('next_page_url', fn (string $url): bool => str_contains($url, 'community_id='.$community->id)
                 && str_contains($url, 'per_page=1'));
 
         $this->actingAs($user)
-            ->getJson('/assistance/data/all?datacenter_id='.$datacenter->id.'&per_page=1')
+            ->getJson('/assistance/data/all?community_id='.$community->id.'&per_page=1')
             ->assertOk()
-            ->assertJsonPath('next_page_url', fn (string $url): bool => str_contains($url, 'datacenter_id='.$datacenter->id)
+            ->assertJsonPath('next_page_url', fn (string $url): bool => str_contains($url, 'community_id='.$community->id)
                 && str_contains($url, 'per_page=1'));
     });
 
@@ -593,12 +593,12 @@ describe('index', function () {
             ->assertJsonPath('pendingCounts.ror-suggestion', 1);
     });
 
-    it('includes ROR affiliation impacts in Datacenter options', function (string $relation) {
+    it('includes ROR affiliation impacts in Community options', function (string $relation) {
         $user = User::factory()->create(['role' => 'admin']);
-        $originDatacenter = Datacenter::factory()->create(['name' => 'Alpha Origin Center']);
-        $affectedDatacenter = Datacenter::factory()->create(['name' => 'Beta Affected Center']);
-        $origin = Resource::factory()->create(['datacenter_id' => $originDatacenter->id]);
-        $affected = Resource::factory()->create(['datacenter_id' => $affectedDatacenter->id]);
+        $originCommunity = Community::factory()->create(['name' => 'Alpha Origin Center']);
+        $affectedCommunity = Community::factory()->create(['name' => 'Beta Affected Center']);
+        $origin = Resource::factory()->create(['community_id' => $originCommunity->id]);
+        $affected = Resource::factory()->create(['community_id' => $affectedCommunity->id]);
 
         if ($relation === 'creator') {
             $owner = ResourceCreator::factory()->create(['resource_id' => $affected->id]);
@@ -625,9 +625,9 @@ describe('index', function () {
         $this->actingAs($user)
             ->getJson('/assistance/data/summary')
             ->assertOk()
-            ->assertJsonCount(2, 'datacenterOptions')
-            ->assertJsonPath('datacenterOptions.0.name', 'Alpha Origin Center')
-            ->assertJsonPath('datacenterOptions.1.name', 'Beta Affected Center');
+            ->assertJsonCount(2, 'communityOptions')
+            ->assertJsonPath('communityOptions.0.name', 'Alpha Origin Center')
+            ->assertJsonPath('communityOptions.1.name', 'Beta Affected Center');
     })->with(['creator', 'contributor']);
 
     it('rejects invalid assistance filter values', function () {
@@ -643,9 +643,9 @@ describe('index', function () {
 
         $this->actingAs($user)
             ->from('/assistance')
-            ->get('/assistance?datacenter_id=999999')
+            ->get('/assistance?community_id=999999')
             ->assertRedirect('/assistance')
-            ->assertSessionHasErrors('datacenter_id');
+            ->assertSessionHasErrors('community_id');
 
         $this->actingAs($user)
             ->getJson('/assistance/data/all?per_page=101')

@@ -790,7 +790,7 @@ Production uses separate Repository accounts for ordinary GFZ DOIs and IGSNs. Co
 
 ### GEOFON seismic-event landing-page repair
 
-Use the authenticated, dry-run-first repair command for existing `GEOFON Seismic Events` Resources whose external landing page still uses the retired `db/eqpage.php` route. It checks the local and DataCite URLs independently, requires the event ID in both URLs to match the DOI suffix, and accepts only the known GEOFON event DOI namespaces and hosts. It also reports a matching retired local URL assigned to any other datacenter as manual review and never updates that Resource.
+Use the authenticated, dry-run-first repair command for existing `GEOFON Seismic Events` Resources whose external landing page still uses the retired `db/eqpage.php` route. It checks the local and DataCite URLs independently, requires the event ID in both URLs to match the DOI suffix, and accepts only the known GEOFON event DOI namespaces and hosts. It also reports a matching retired local URL assigned to any other community as manual review and never updates that Resource.
 
 Start with a complete audit:
 
@@ -799,7 +799,7 @@ npm run artisan -- resources:repair-geofon-event-landing-page-urls \
     --report=storage/app/geofon-event-url-audit.csv
 ```
 
-The dry run performs authenticated DataCite GETs and bounded reachability checks against the canonical `https://geofon.gfz.de/eqinfo/event.php?id=...` target, but it sends no PUT and changes no local row. Review every wrong-datacenter, unknown URL, event-ID mismatch, unreachable target, and API error before applying anything.
+The dry run performs authenticated DataCite GETs and bounded reachability checks against the canonical `https://geofon.gfz.de/eqinfo/event.php?id=...` target, but it sends no PUT and changes no local row. Review every wrong-community, unknown URL, event-ID mismatch, unreachable target, and API error before applying anything.
 
 Apply and verify one representative DOI first:
 
@@ -1106,53 +1106,53 @@ Each of the four public pages has an independent switch in `.env.docker`.
 | --- | --- |
 | `PUBLIC_HOME_ENABLED` | `/` |
 | `PUBLIC_FIND_ENABLED` | `/find` |
-| `PUBLIC_DATA_CENTRES_ENABLED` | `/data-centres` |
-| `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` | `/data-centres/description` |
+| `PUBLIC_COMMUNITIES_ENABLED` | `/communities` |
+| `PUBLIC_COMMUNITY_DESCRIPTION_ENABLED` | `/communities/description` |
 
 Local development and Stage default all four switches to `true`. Set
 `PUBLIC_HOME_ENABLED=false` to preview the production default. Direct visits to
 `/` then return HTTP 302 to `https://gfz-data-services.gfz.de/`, and **Home** in
 the public menu links directly there. With `true`, both open the ERNIE homepage.
-The Find and data-centre switches return HTTP 404 for their own page when disabled.
+The Find and community switches return HTTP 404 for their own page when disabled.
 Run `npm run docker:dev:backend:d` after changing `.env.docker` to recreate the app
 container. The switches apply to guests and signed-in users.
 
 For route configuration and Portainer instructions, see [public page routing
 and feature switches](production-container-deployment.md#public-page-routing-and-feature-switches).
 
-## Maintaining the Public Data Centres Catalogue
+## Maintaining the Public Communities Catalogue
 
-The public `/data-centres` and `/data-centres/description` pages use
-`DataCentreCatalogService` to join the local DOI portal's published datacenter
-facets with `resources/data/data-centres.json`. Only centres with published DOI
-resources appear; IGSN-only, unpublished, or empty centres are omitted. New names
+The public `/communities` and `/communities/description` pages use
+`CommunityCatalogService` to join the local DOI portal's published community
+facets with `resources/data/communities.json`. The catalogue lists communities with published
+DOI resources. The IGSN portal offers its own community filter. New names
 automatically receive a neutral text tile and description. There are no runtime
 requests to the production portal or TYPO3.
 
 To update the editorial content:
 
-1. Compare the Datacenters facet at <https://dataservices.gfz.de/doi-search> with
-   `tests/fixtures/data-centres-production.json`. Update the dated snapshot when
+1. Compare the Communities facet at <https://dataservices.gfz.de/doi-search> with
+   `tests/fixtures/communities-production.json`. Update the dated snapshot when
    the production selection changes; do not copy resource counts.
-2. Keep `datacenterName` as the original portal name used to attach reviewed
+2. Keep `communityName` as the original portal name used to attach reviewed
    editorial content. The catalogue resolves that historical name to the current
-   Datacenter ID, and links use the current name as their DOI filter value. Use
+   Community ID, and links use the current name as their DOI filter value. Use
    `displayName` and `shortName` for curated public labels. Preserve existing
    `slug` values so shared description links continue to work.
-   The `datacenter-` slug prefix is reserved for automatic fallbacks.
+   Reserve the `community-` and `datacenter-` prefixes for generated entries and their bookmarked aliases.
 3. Write English plain-text description paragraphs and HTTPS links using official
    project or institution sources. Record `sources`, `reviewedAt`, and `logoSource`
    for review. These provenance fields are not sent to the browser. Use a null
    logo and a `logoNote` if no suitable official asset is available.
-4. Store original logo assets in `public/images/data-centres/`, preserving their
+4. Store original logo assets in `public/images/communities/`, preserving their
    proportions, and record their real pixel dimensions. Refresh the Find preview
-   at `public/images/find/data-centres.png` when the page appearance changes.
+   at `public/images/find/communities.png` when the page appearance changes.
 5. Run the focused checks below, then the normal frontend/backend validation.
 
 ```bash
-npm run test:php -- tests/pest/Feature/DataCentresTest.php
-npm run test:run -- tests/vitest/pages/__tests__/data-centres.test.tsx
-npm run test:e2e:devstack -- critical/data-centres.spec.ts accessibility/data-centres-a11y.spec.ts
+npm run test:php -- tests/pest/Feature/CommunitiesTest.php
+npm run test:run -- tests/vitest/pages/__tests__/communities.test.tsx
+npm run test:e2e:devstack -- critical/communities.spec.ts accessibility/communities-a11y.spec.ts
 ```
 
 Browser layout and accessibility tests inject the repository catalogue into the
@@ -1162,7 +1162,7 @@ backend integration tests cover publication visibility, exact filters, and facet
 cache invalidation.
 
 A later administration interface can replace the repository content source
-behind the service. Keep its public `DataCentre` contract, stable name resolution,
+behind the service. Keep its public `Community` contract, stable name resolution,
 stable slugs, and publication-based selection unchanged.
 
 ## MySQL-Sensitive Pest Slice
@@ -1280,7 +1280,7 @@ npm run test:e2e:devstack -- critical/tombstone-pages.spec.ts --project=chromium
 
 ### Editor date type usage ordering
 
-The Data Editor's **Dates** dropdown orders ERNIE-enabled date types by their repository-wide usage, descending, with alphabetical ties. Each saved entry in `dates` counts once, including multiple entries of the same type on one resource and date ranges. All resource types, datacenters, imports and publication states contribute except `PhysicalObject`, identified by the stable `physical-object` slug. Resources without an assigned type also contribute.
+The Data Editor's **Dates** dropdown orders ERNIE-enabled date types by their repository-wide usage, descending, with alphabetical ties. Each saved entry in `dates` counts once, including multiple entries of the same type on one resource and date ranges. All resource types, communities, imports and publication states contribute except `PhysicalObject`, identified by the stable `physical-object` slug. Resources without an assigned type also contribute.
 
 Only the usage counts are cached for seven days under `editor:date_type_usage:v1`. The next request after expiry refreshes the counts; changes to enabled types and display names take effect on the next editor load. The Dates section continues to exclude system-managed dates and Coverage. New date rows select the first editable option in this order, while saved or imported date selections are preserved.
 

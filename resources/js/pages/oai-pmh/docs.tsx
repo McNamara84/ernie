@@ -337,8 +337,7 @@ export default function OaiPmhDocs({
                             <p className="text-sm text-muted-foreground">{icgemSet.description}</p>
                             <p className="text-sm text-muted-foreground">
                                 A Model with DOI <code>10.5880/icgem.2026.004</code> and a Dataset with DOI <code>10.5880/ICGEM.2015.1</code> both
-                                qualify. The check uses the resource&apos;s own DOI, independently of its related identifiers, keywords and
-                                datacenter.
+                                qualify. The check uses the resource&apos;s own DOI, independently of its related identifiers, keywords and community.
                             </p>
                             <p className="text-sm text-muted-foreground">
                                 Records need a published landing page. Filtered lists, unfiltered lists and <code>GetRecord</code> show membership

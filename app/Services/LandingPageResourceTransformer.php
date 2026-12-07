@@ -95,7 +95,7 @@ final class LandingPageResourceTransformer
             'resourceType',
             'language',
             'publisher',
-            'datacenter',
+            'community',
             'igsnMetadata.parentResource.landingPage.externalDomain',
             'igsnClassifications',
             'igsnGeologicalAges',
@@ -119,9 +119,9 @@ final class LandingPageResourceTransformer
             $resourceData['doi'] = $resource->assignedIgsnDoi();
         }
 
-        $resourceData['datacenter'] = $resource->datacenter === null ? null : [
-            'id' => $resource->datacenter->id,
-            'name' => $resource->datacenter->name,
+        $resourceData['community'] = $resource->community === null ? null : [
+            'id' => $resource->community->id,
+            'name' => $resource->community->name,
         ];
 
         // Publisher metadata is used server-side for CSL formatting. Keep the

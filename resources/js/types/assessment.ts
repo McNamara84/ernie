@@ -1,4 +1,4 @@
-import type { ResourceImpactDatacenterOption, ResourceImpactFilterState } from '@/types/resource-impact-filters';
+import type { ResourceImpactCommunityOption, ResourceImpactFilterState } from '@/types/resource-impact-filters';
 
 export type AssessmentScope = 'resource' | 'igsn';
 
@@ -95,7 +95,7 @@ export interface AssessmentPageProps {
     includeExternalResources: boolean;
     includeDraftReviewResources: boolean;
     filters?: ResourceImpactFilterState;
-    datacenterOptions?: ResourceImpactDatacenterOption[];
+    communityOptions?: ResourceImpactCommunityOption[];
     resourcesNeedingAttention: AssessmentEntry[];
     igsnsNeedingAttention: AssessmentEntry[];
     resourceAssessmentSummary: AssessmentSummary;

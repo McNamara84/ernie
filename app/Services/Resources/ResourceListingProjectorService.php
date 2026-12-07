@@ -245,6 +245,8 @@ final class ResourceListingProjectorService
         if ($resource->relationLoaded('curationState') && ! $resource->isIgsn() && $resource->igsnMetadata === null) {
             $curator = $resource->curators->firstWhere('id', $resource->curationState?->lead_curator_id) ?? $curator;
         }
+        // Historical backfills run before the resources and projection columns are renamed together.
+        $communityColumn = array_key_exists('datacenter_id', $resource->getAttributes()) ? 'datacenter_id' : 'community_id';
         $resourceType = $resource->resourceType;
         $partyTerms = $this->partySearchTerms($resource);
 
@@ -267,7 +269,7 @@ final class ResourceListingProjectorService
             'resource_type_id' => $resource->resource_type_id,
             'resource_type_slug' => $resourceType?->slug,
             'resource_type_sort' => $resourceType === null ? '' : $resourceType->name,
-            'datacenter_id' => $resource->datacenter_id,
+            $communityColumn => $resource->getAttribute($communityColumn),
             'curator_user_id' => $curator?->id,
             'curator_name' => $curator === null ? '' : $curator->name,
             'publication_year' => $resource->publication_year,

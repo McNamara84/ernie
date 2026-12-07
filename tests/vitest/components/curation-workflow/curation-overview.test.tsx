@@ -22,7 +22,7 @@ const row: CurationRow = {
     id: 9,
     title: 'Dataset with handover',
     doi: null,
-    datacenter: 'GFZ',
+    community: 'GFZ',
     contact: 'Contact Person',
     created_at: '2026-10-21',
     status: 'draft',
@@ -43,7 +43,7 @@ const props = {
     filters: { tab: 'all', mine: 1, open: 1 },
     counts: { progress: 20, review: 10, embargo: 1, published: 20 },
     curators: row.curators,
-    datacenters: [{ id: 1, name: 'GFZ' }],
+    communities: [{ id: 1, name: 'GFZ' }],
 };
 
 it('preserves combined filters in navigation and CSV, including dashboard all-stage links', async () => {
@@ -131,11 +131,11 @@ it('restores confirmed filters if the current navigation fails', async () => {
     expect(router.get).toHaveBeenLastCalledWith('/tracking', { tab: 'all', mine: 1, open: 1, waiting: 1, page: 1 }, expect.any(Object));
 });
 
-it('selects and clears curator and data centre filters without sending sentinel values', async () => {
+it('selects and clears curator and community filters without sending sentinel values', async () => {
     render(<CurationOverview {...props} />);
     for (const [label, choice] of [
         ['Curator', 'Team Member'],
-        ['Data centre', 'GFZ'],
+        ['Community', 'GFZ'],
         ['Direction', 'Ascending'],
     ]) {
         await userEvent.click(screen.getByRole('combobox', { name: label }));
@@ -143,12 +143,12 @@ it('selects and clears curator and data centre filters without sending sentinel 
     }
     expect(router.get).toHaveBeenLastCalledWith(
         '/tracking',
-        { tab: 'all', mine: 1, open: 1, curator: '3', datacenter: '1', direction: 'asc', page: 1 },
+        { tab: 'all', mine: 1, open: 1, curator: '3', community: '1', direction: 'asc', page: 1 },
         expect.any(Object),
     );
     for (const [label, choice] of [
         ['Curator', 'All curators'],
-        ['Data centre', 'All data centres'],
+        ['Community', 'All communities'],
     ]) {
         await userEvent.click(screen.getByRole('combobox', { name: label }));
         await userEvent.click(screen.getByRole('option', { name: choice }));
@@ -156,7 +156,7 @@ it('selects and clears curator and data centre filters without sending sentinel 
     expect(router.get).toHaveBeenLastCalledWith('/tracking', { tab: 'all', mine: 1, open: 1, direction: 'asc', page: 1 }, expect.any(Object));
     const exportUrl = new URL(screen.getByRole('link', { name: 'Export CSV' }).getAttribute('href')!, 'https://example.test');
     expect(exportUrl.searchParams.has('curator')).toBe(false);
-    expect(exportUrl.searchParams.has('datacenter')).toBe(false);
+    expect(exportUrl.searchParams.has('community')).toBe(false);
 });
 
 it('supports keyboard selection and toggling with the shared controls', async () => {

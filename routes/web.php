@@ -10,6 +10,7 @@ use App\Http\Controllers\BatchResourceExportController;
 use App\Http\Controllers\BatchResourceRegistrationController;
 use App\Http\Controllers\ChangelogController;
 use App\Http\Controllers\CitationLabelReviewController;
+use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\ContactMessageController;
 use App\Http\Controllers\ContactPersonController;
 use App\Http\Controllers\CsrfCookieController;
@@ -17,7 +18,6 @@ use App\Http\Controllers\CurationOverviewController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardMetricsController;
 use App\Http\Controllers\DatabaseDumpController;
-use App\Http\Controllers\DatacenterController;
 use App\Http\Controllers\DataCiteDocumentationController;
 use App\Http\Controllers\DataCiteSchemaController;
 use App\Http\Controllers\DataCiteUrlUpdateController;
@@ -78,6 +78,7 @@ use App\Http\Controllers\UploadXmlController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserFeedbackController;
 use App\Http\Controllers\VocabularyController;
+use App\Http\Middleware\NormalizeCommunityFilters;
 use App\Http\Middleware\PrioritizeInteractiveApiRequests;
 use App\Models\Resource;
 use App\Models\User;
@@ -138,8 +139,13 @@ Route::get('/', [StaticPageController::class, 'home'])->middleware('cache.header
 
 Route::get('/find', [StaticPageController::class, 'find'])->name('find');
 
-Route::get('/data-centres', [StaticPageController::class, 'dataCentres'])->name('data-centres.index');
-Route::get('/data-centres/description', [StaticPageController::class, 'dataCentreDescription'])->name('data-centres.description');
+Route::get('/communities', [StaticPageController::class, 'communities'])->name('communities.index');
+Route::get('/communities/description', [StaticPageController::class, 'communityDescription'])->name('communities.description');
+// The web server normally serves these images. Keep the same bookmarks under artisan serve.
+Route::permanentRedirect('/images/data-centres/{logo}', '/images/communities/{logo}')->where('logo', '[A-Za-z0-9_-]+\.(?:png|webp)');
+Route::permanentRedirect('/images/find/data-centres.png', '/images/find/communities.png');
+Route::get('/data-centres', [StaticPageController::class, 'redirectDataCentres'])->name('data-centres.index');
+Route::get('/data-centres/description', [StaticPageController::class, 'redirectDataCentres'])->name('data-centres.description');
 
 Route::get('/about', [StaticPageController::class, 'about'])->name('about');
 
@@ -187,8 +193,10 @@ $registerPortalRoutes = static function (string $prefix, string $name, PortalSco
         ->name("portal.{$name}.search-analytics");
 };
 
-$registerPortalRoutes('/doi-search', 'doi', PortalScope::DOI);
-$registerPortalRoutes('/igsn-search', 'igsn', PortalScope::IGSN);
+Route::middleware(NormalizeCommunityFilters::class)->group(static function () use ($registerPortalRoutes): void {
+    $registerPortalRoutes('/doi-search', 'doi', PortalScope::DOI);
+    $registerPortalRoutes('/igsn-search', 'igsn', PortalScope::IGSN);
+});
 
 // OAI-PMH Harvesting Endpoint
 // ===========================================================
@@ -370,8 +378,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     Route::get('contact-persons', ContactPersonController::class)
         ->middleware('can:access-contact-persons')->name('contact-persons.index');
 
-    Route::get('tracking', [CurationOverviewController::class, 'index'])->name('curation.index');
-    Route::get('curation/export', [CurationOverviewController::class, 'export'])->name('curation.export');
+    Route::get('tracking', [CurationOverviewController::class, 'index'])->middleware(NormalizeCommunityFilters::class)->name('curation.index');
+    Route::get('curation/export', [CurationOverviewController::class, 'export'])->middleware(NormalizeCommunityFilters::class)->name('curation.export');
     Route::get('curation/users', [CurationOverviewController::class, 'users'])->name('curation.users');
     Route::get('resources/{resource}/curation', [ResourceCurationController::class, 'show'])->name('curation.resource.show');
     Route::get('resources/{resource}/curation/events', [ResourceCurationController::class, 'events'])->name('curation.resource.events');
@@ -401,7 +409,7 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
 
     Route::middleware(['can:access-assessment'])->group(function () {
         Route::get('assessment', [AssessmentController::class, 'index'])
-            ->name('assessment');
+            ->middleware(NormalizeCommunityFilters::class)->name('assessment');
 
         Route::middleware(['can:run-assessment'])->group(function () {
             Route::post('assessment/check-all', [AssessmentController::class, 'checkAll'])
@@ -533,10 +541,10 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->name('resources.filter-options');
 
     Route::get('resources/load-more', [ResourceFilterController::class, 'loadMore'])
-        ->name('resources.load-more');
+        ->middleware(NormalizeCommunityFilters::class)->name('resources.load-more');
 
     Route::get('resources/count', [ResourceController::class, 'count'])
-        ->name('resources.count');
+        ->middleware(NormalizeCommunityFilters::class)->name('resources.count');
 
     Route::get('resources/{resource}/export-datacite-json', [ResourceExportController::class, 'exportDataCiteJson'])
         ->name('resources.export-datacite-json');
@@ -617,7 +625,7 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->name('api.doi.validate');
 
     Route::get('resources', [ResourceController::class, 'index'])
-        ->name('resources');
+        ->middleware(NormalizeCommunityFilters::class)->name('resources');
 
     Route::delete('resources/all', [ResourceController::class, 'destroyAll'])
         ->middleware('can:delete-all-resources')
@@ -682,9 +690,10 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     Route::get('api/landing-page-download-url-suggestions', [LandingPageController::class, 'downloadUrlSuggestions'])
         ->name('landing-page-download-url-suggestions.index');
 
-    // Datacenters - read-only for all authenticated users (editor dropdown)
-    Route::get('api/datacenters', [DatacenterController::class, 'index'])
-        ->name('datacenters.index');
+    // Communities - read-only for all authenticated users (editor dropdown)
+    Route::get('api/communities', [CommunityController::class, 'index'])
+        ->name('api.communities.index');
+    Route::get('api/datacenters', [CommunityController::class, 'index'])->name('datacenters.index');
 
     // Landing Page Temporary Preview (Session-based)
     Route::post('resources/{resource}/landing-page/preview', [LandingPagePreviewController::class, 'store'])
@@ -717,17 +726,17 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
 
     // IGSNs (Physical Samples) routes
     Route::get('igsns', [IgsnController::class, 'index'])
-        ->name('igsns.index');
+        ->middleware(NormalizeCommunityFilters::class)->name('igsns.index');
     Route::get('igsns/filter-options', [IgsnController::class, 'filterOptions'])
         ->name('igsns.filter-options');
     Route::get('igsns/count', [IgsnController::class, 'count'])
-        ->name('igsns.count');
+        ->middleware(NormalizeCommunityFilters::class)->name('igsns.count');
     Route::get('igsns/{resource}/children', [IgsnController::class, 'children'])
         ->whereNumber('resource')
         ->name('igsns.children');
     // Batch operations must be defined before routes with {resource} parameter
     Route::delete('igsns/batch', [BatchIgsnController::class, 'destroy'])
-        ->name('igsns.batch.destroy');
+        ->middleware(NormalizeCommunityFilters::class)->name('igsns.batch.destroy');
     Route::post('igsns/registration-plan', [BatchIgsnRegistrationController::class, 'plan'])
         ->name('igsns.registration-plan');
     Route::post('igsns/batch-register', [BatchIgsnRegistrationController::class, 'register'])

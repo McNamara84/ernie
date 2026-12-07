@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\GeoLocation;
 use App\Models\Resource;
 use App\Models\ResourceType;
@@ -32,7 +32,7 @@ beforeEach(function () {
         'licenses' => [Right::factory()->create()->identifier],
         'authors' => [['type' => 'person', 'firstName' => 'Jane', 'lastName' => 'Doe', 'affiliations' => []]],
         'descriptions' => [['descriptionType' => 'abstract', 'description' => 'Review regression test.']],
-        'datacenter_id' => Datacenter::create(['name' => 'Review test centre'])->id,
+        'community_id' => Community::create(['name' => 'Review test centre'])->id,
     ];
     $this->coverage = ['type' => 'point', 'latMin' => '52.38', 'lonMin' => '13.06', 'description' => 'GFZ'];
 });

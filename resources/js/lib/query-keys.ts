@@ -32,9 +32,9 @@ export const queryKeys = {
     },
     assistance: {
         root: () => ['assistance', 'review'] as const,
-        summary: (doi: string | null, datacenterId: number | null) => [...queryKeys.assistance.root(), 'summary', doi, datacenterId] as const,
-        review: (scope: string, doi: string | null, datacenterId: number | null, page: number, perPage: number) =>
-            [...queryKeys.assistance.root(), scope, doi, datacenterId, page, perPage] as const,
+        summary: (doi: string | null, communityId: number | null) => [...queryKeys.assistance.root(), 'summary', doi, communityId] as const,
+        review: (scope: string, doi: string | null, communityId: number | null, page: number, perPage: number) =>
+            [...queryKeys.assistance.root(), scope, doi, communityId, page, perPage] as const,
     },
 } as const;
 

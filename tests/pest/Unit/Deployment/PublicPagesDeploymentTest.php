@@ -10,9 +10,9 @@ it('forwards independent public page switches with the correct deployment defaul
     $environment = $compose['services']['app']['environment'];
 
     expect($environment)->toContain('PUBLIC_HOME_ENABLED=${PUBLIC_HOME_ENABLED:-'.$homeDefault.'}');
-    foreach (['PUBLIC_FIND_ENABLED', 'PUBLIC_DATA_CENTRES_ENABLED', 'PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED'] as $name) {
-        expect($environment)->toContain($name.'=${'.$name.':-true}');
-    }
+    expect($environment)->toContain('PUBLIC_FIND_ENABLED=${PUBLIC_FIND_ENABLED:-true}',
+        'PUBLIC_COMMUNITIES_ENABLED=${PUBLIC_COMMUNITIES_ENABLED:-${PUBLIC_DATA_CENTRES_ENABLED:-true}}',
+        'PUBLIC_COMMUNITY_DESCRIPTION_ENABLED=${PUBLIC_COMMUNITY_DESCRIPTION_ENABLED:-${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}}');
 })->with([
     'development' => ['docker-compose.dev.yml', 'true'],
     'stage' => ['docker-compose.stage.yml', 'true'],
@@ -34,7 +34,7 @@ it('ships the external homepage in the production image', function (): void {
 });
 
 it('reads true and false environment values as public page booleans', function (string $value, bool $enabled): void {
-    $names = ['PUBLIC_HOME_ENABLED', 'PUBLIC_FIND_ENABLED', 'PUBLIC_DATA_CENTRES_ENABLED', 'PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED'];
+    $names = ['PUBLIC_HOME_ENABLED', 'PUBLIC_FIND_ENABLED', 'PUBLIC_COMMUNITIES_ENABLED', 'PUBLIC_COMMUNITY_DESCRIPTION_ENABLED'];
     $previous = [];
 
     foreach ($names as $name) {
@@ -48,8 +48,8 @@ it('reads true and false environment values as public page booleans', function (
         expect($config)->toBe([
             'home_enabled' => $enabled,
             'find_enabled' => $enabled,
-            'data_centres_enabled' => $enabled,
-            'data_centre_description_enabled' => $enabled,
+            'communities_enabled' => $enabled,
+            'community_description_enabled' => $enabled,
         ]);
     } finally {
         foreach ($previous as $name => $original) {
@@ -61,3 +61,17 @@ it('reads true and false environment values as public page booleans', function (
         }
     }
 })->with(['enabled' => ['true', true], 'disabled' => ['false', false]]);
+
+it('honours the old catalogue switches until the corresponding new switch is set', function (?string $current, string $expected): void {
+    $process = new Process(
+        [PHP_BINARY, '-d', 'memory_limit=2G', '-r', 'require "vendor/autoload.php"; $c = require "config/public_pages.php"; echo json_encode([$c["communities_enabled"], $c["community_description_enabled"]]);'],
+        base_path(),
+        [
+            'PUBLIC_COMMUNITIES_ENABLED' => $current ?? false,
+            'PUBLIC_COMMUNITY_DESCRIPTION_ENABLED' => false,
+            'PUBLIC_DATA_CENTRES_ENABLED' => 'false',
+            'PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED' => 'true',
+        ],
+    );
+    expect($process->mustRun()->getOutput())->toBe($expected);
+})->with([[null, '[false,true]'], ['true', '[true,true]']]);

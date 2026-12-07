@@ -155,7 +155,7 @@ final class WarmPortalCache extends Command
     private function warmFacets(PortalScope $scope, array $filters): void
     {
         $this->searchService->getTemporalRange($scope);
-        $this->searchService->getDatacenterFacets($scope);
+        $this->searchService->getCommunityFacets($scope);
 
         if ($scope === PortalScope::DOI) {
             $this->searchService->getResourceTypeFacets($scope);

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Observers;
 
 use App\Jobs\RefreshResourceListingProjectionsForDependencyJob;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\DescriptionType;
 use App\Models\Institution;
@@ -31,7 +31,7 @@ final class ResourceListingProjectionDependencyObserver
 
     public function updated(Model $model): void
     {
-        if ($model instanceof Datacenter) {
+        if ($model instanceof Community) {
             if ($model->wasChanged('name')) {
                 $this->filterOptionsCacheInvalidationService->scheduleAfterCommit();
             }

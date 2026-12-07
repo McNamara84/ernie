@@ -3,7 +3,7 @@
 use App\Enums\AccessLevel;
 use App\Enums\CacheKey;
 use App\Enums\ResourceWorkflowStatus;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\Description;
 use App\Models\DescriptionType;
 use App\Models\LandingPage;
@@ -402,95 +402,95 @@ describe('Status Filter', function (): void {
     });
 });
 
-describe('Datacenter Filter', function (): void {
-    it('filters resources by one datacenter', function (): void {
+describe('Community Filter', function (): void {
+    it('filters resources by one community', function (string $key): void {
         $resourceType = ResourceType::factory()->create(['slug' => 'dataset']);
         $language = Language::factory()->create();
-        $selectedDatacenter = Datacenter::factory()->create(['name' => 'Selected Datacenter']);
-        $otherDatacenter = Datacenter::factory()->create(['name' => 'Other Datacenter']);
+        $selectedCommunity = Community::factory()->create(['name' => 'Selected Community']);
+        $otherCommunity = Community::factory()->create(['name' => 'Other Community']);
 
         $selectedResource = Resource::factory()->create([
             'resource_type_id' => $resourceType->id,
             'language_id' => $language->id,
-            'datacenter_id' => $selectedDatacenter->id,
+            'community_id' => $selectedCommunity->id,
         ]);
         Resource::factory()->create([
             'resource_type_id' => $resourceType->id,
             'language_id' => $language->id,
-            'datacenter_id' => $otherDatacenter->id,
+            'community_id' => $otherCommunity->id,
         ]);
         Resource::factory()->create([
             'resource_type_id' => $resourceType->id,
             'language_id' => $language->id,
-            'datacenter_id' => null,
+            'community_id' => null,
         ]);
 
-        get(route('resources', ['datacenter_id' => $selectedDatacenter->id]))
+        get(route('resources', [$key => $selectedCommunity->id]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('resources')
                 ->has('resources', 1)
                 ->where('resources.0.id', $selectedResource->id)
-                ->where('filters.datacenter_id', $selectedDatacenter->id)
+                ->where('filters.community_id', $selectedCommunity->id)
             );
-    });
+    })->with(['community_id', 'datacenter_id']);
 
-    it('filters resources without a datacenter', function (): void {
+    it('filters resources without a community', function (string $key): void {
         $resourceType = ResourceType::factory()->create(['slug' => 'dataset']);
         $language = Language::factory()->create();
-        $datacenter = Datacenter::factory()->create();
+        $community = Community::factory()->create();
 
         Resource::factory()->create([
             'resource_type_id' => $resourceType->id,
             'language_id' => $language->id,
-            'datacenter_id' => $datacenter->id,
+            'community_id' => $community->id,
         ]);
-        $resourceWithoutDatacenter = Resource::factory()->create([
+        $resourceWithoutCommunity = Resource::factory()->create([
             'resource_type_id' => $resourceType->id,
             'language_id' => $language->id,
-            'datacenter_id' => null,
+            'community_id' => null,
         ]);
 
-        get(route('resources', ['without_datacenter' => 1]))
+        get(route('resources', [$key => 1]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('resources')
                 ->has('resources', 1)
-                ->where('resources.0.id', $resourceWithoutDatacenter->id)
-                ->where('filters.without_datacenter', true)
+                ->where('resources.0.id', $resourceWithoutCommunity->id)
+                ->where('filters.without_community', true)
             );
-    });
+    })->with(['without_community', 'without_datacenter']);
 
-    it('only exposes datacenters used by non-IGSN resources in filter options', function (): void {
+    it('only exposes communities used by non-IGSN resources in filter options', function (): void {
         $datasetType = ResourceType::factory()->create(['slug' => 'dataset']);
         $physicalObjectType = ResourceType::factory()->create(['slug' => 'physical-object']);
         $language = Language::factory()->create();
-        $alphaDatacenter = Datacenter::factory()->create(['name' => 'Alpha Datacenter']);
-        $betaDatacenter = Datacenter::factory()->create(['name' => 'Beta Datacenter']);
-        $igsnOnlyDatacenter = Datacenter::factory()->create(['name' => 'IGSN Only Datacenter']);
-        Datacenter::factory()->create(['name' => 'Unused Datacenter']);
+        $alphaCommunity = Community::factory()->create(['name' => 'Alpha Community']);
+        $betaCommunity = Community::factory()->create(['name' => 'Beta Community']);
+        $igsnOnlyCommunity = Community::factory()->create(['name' => 'IGSN Only Community']);
+        Community::factory()->create(['name' => 'Unused Community']);
 
         Resource::factory()->create([
             'resource_type_id' => $datasetType->id,
             'language_id' => $language->id,
-            'datacenter_id' => $betaDatacenter->id,
+            'community_id' => $betaCommunity->id,
         ]);
         Resource::factory()->create([
             'resource_type_id' => $datasetType->id,
             'language_id' => $language->id,
-            'datacenter_id' => $alphaDatacenter->id,
+            'community_id' => $alphaCommunity->id,
         ]);
         Resource::factory()->create([
             'resource_type_id' => $physicalObjectType->id,
             'language_id' => $language->id,
-            'datacenter_id' => $igsnOnlyDatacenter->id,
+            'community_id' => $igsnOnlyCommunity->id,
         ]);
 
         get(route('resources.filter-options'))
             ->assertOk()
-            ->assertJsonPath('datacenters', [
-                ['id' => $alphaDatacenter->id, 'name' => 'Alpha Datacenter'],
-                ['id' => $betaDatacenter->id, 'name' => 'Beta Datacenter'],
+            ->assertJsonPath('communities', [
+                ['id' => $alphaCommunity->id, 'name' => 'Alpha Community'],
+                ['id' => $betaCommunity->id, 'name' => 'Beta Community'],
             ]);
     });
 });
@@ -583,26 +583,26 @@ describe('Without SPDX License Filter', function (): void {
 
     it('combines the SPDX filter with existing resource filters', function (): void {
         $datasetType = ResourceType::factory()->create(['name' => 'Dataset', 'slug' => 'dataset']);
-        $selectedDatacenter = Datacenter::factory()->create(['name' => 'Selected SPDX Datacenter']);
-        $otherDatacenter = Datacenter::factory()->create(['name' => 'Other SPDX Datacenter']);
+        $selectedCommunity = Community::factory()->create(['name' => 'Selected SPDX Community']);
+        $otherCommunity = Community::factory()->create(['name' => 'Other SPDX Community']);
         $matching = Resource::factory()->create([
             'doi' => '10.5880/without-spdx.search-match',
             'resource_type_id' => $datasetType->id,
-            'datacenter_id' => $selectedDatacenter->id,
+            'community_id' => $selectedCommunity->id,
             'publication_year' => 2024,
             'workflow_status_override' => ResourceWorkflowStatus::DRAFT,
         ]);
         Resource::factory()->create([
-            'doi' => '10.5880/without-spdx.search-match-other-datacenter',
+            'doi' => '10.5880/without-spdx.search-match-other-community',
             'resource_type_id' => $datasetType->id,
-            'datacenter_id' => $otherDatacenter->id,
+            'community_id' => $otherCommunity->id,
             'publication_year' => 2024,
             'workflow_status_override' => ResourceWorkflowStatus::DRAFT,
         ]);
         Resource::factory()->create([
             'doi' => '10.5880/without-spdx.search-match-review',
             'resource_type_id' => $datasetType->id,
-            'datacenter_id' => $selectedDatacenter->id,
+            'community_id' => $selectedCommunity->id,
             'publication_year' => 2024,
             'workflow_status_override' => ResourceWorkflowStatus::REVIEW,
         ]);
@@ -611,7 +611,7 @@ describe('Without SPDX License Filter', function (): void {
             'without_spdx_license' => 1,
             'search' => 'search-match',
             'year_from' => 2024,
-            'datacenter_id' => $selectedDatacenter->id,
+            'community_id' => $selectedCommunity->id,
             'status' => ['draft'],
         ]))
             ->assertOk()
@@ -621,7 +621,7 @@ describe('Without SPDX License Filter', function (): void {
                 ->where('filters.without_spdx_license', true)
                 ->where('filters.search', 'search-match')
                 ->where('filters.year_from', 2024)
-                ->where('filters.datacenter_id', $selectedDatacenter->id)
+                ->where('filters.community_id', $selectedCommunity->id)
                 ->where('filters.status', ['draft'])
             );
     });

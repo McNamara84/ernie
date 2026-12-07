@@ -54,7 +54,7 @@ const RELOAD_KEYS = [
     'igsnsNeedingAttention',
     'resourceAssessmentSummary',
     'igsnAssessmentSummary',
-    'datacenterOptions',
+    'communityOptions',
     'resourceAssessmentRun',
     'igsnAssessmentRun',
 ] as const;
@@ -263,7 +263,7 @@ function AssessmentProvenance({ entry }: { entry: AssessmentEntry }) {
 
 function emptyStateMessage(summary: AssessmentSummary, scope: AssessmentScope, canRunAssessments: boolean, hasActiveFilters = false): string {
     if (hasActiveFilters && summary.total === 0) {
-        return `No ${scopeNoun(scope)} match the active DOI and Datacenter filters.`;
+        return `No ${scopeNoun(scope)} match the active DOI and Community filters.`;
     }
 
     if (summary.total === 0) {
@@ -376,8 +376,8 @@ export default function Assessment({
     showImprovementActorLabels,
     includeExternalResources,
     includeDraftReviewResources,
-    filters = { doi: null, datacenter_id: null },
-    datacenterOptions = [],
+    filters = { doi: null, community_id: null },
+    communityOptions = [],
     resourcesNeedingAttention,
     igsnsNeedingAttention,
     resourceAssessmentSummary,
@@ -582,7 +582,7 @@ export default function Assessment({
     function assessmentQuery(nextFilters: ResourceImpactFilterState, includeExternal: boolean, includeDraftReview: boolean) {
         return {
             ...(nextFilters.doi !== null ? { doi: nextFilters.doi } : {}),
-            ...(nextFilters.datacenter_id !== null ? { datacenter_id: nextFilters.datacenter_id } : {}),
+            ...(nextFilters.community_id !== null ? { community_id: nextFilters.community_id } : {}),
             ...(includeExternal ? { include_external_resources: true } : {}),
             ...(includeDraftReview ? { include_draft_review_resources: true } : {}),
         };
@@ -619,7 +619,7 @@ export default function Assessment({
         states.resource.status === 'paused' && states.resource.jobId
             ? `/assessment/check/resource/${states.resource.jobId}/resume`
             : '/assessment/check-resources';
-    const hasActiveFilters = filters.doi !== null || filters.datacenter_id !== null;
+    const hasActiveFilters = filters.doi !== null || filters.community_id !== null;
     const fujiAvailabilityMessage = !fujiConfigured
         ? 'The FAIR assessment service is not configured for this environment.'
         : !fujiHealthy
@@ -664,7 +664,7 @@ export default function Assessment({
                     )}
                 </div>
 
-                <ResourceImpactFilters filters={filters} datacenterOptions={datacenterOptions} onChange={handleFiltersChange} />
+                <ResourceImpactFilters filters={filters} communityOptions={communityOptions} onChange={handleFiltersChange} />
 
                 {fujiAvailabilityMessage !== null && (
                     <div className="rounded-lg border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground">

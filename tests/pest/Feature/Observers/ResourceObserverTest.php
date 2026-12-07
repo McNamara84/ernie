@@ -5,7 +5,7 @@ declare(strict_types=1);
 use App\Enums\CacheKey;
 use App\Enums\PortalCacheArea;
 use App\Enums\PortalScope;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\OaiPmhDeletedRecord;
@@ -13,7 +13,7 @@ use App\Models\Resource;
 use App\Models\ResourceAssessment;
 use App\Models\ResourceType;
 use App\Observers\ResourceObserver;
-use App\Services\Assistance\AssistanceDatacenterOptionsCacheInvalidationService;
+use App\Services\Assistance\AssistanceCommunityOptionsCacheInvalidationService;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\OaiPmh\OaiPmhSetService;
 use App\Services\PortalCacheInvalidationService;
@@ -30,7 +30,7 @@ beforeEach(function () {
     $this->cacheInvalidationService = Mockery::mock(PortalCacheInvalidationService::class); // @phpstan-ignore variable.undefined
     $this->oaiPmhSetService = Mockery::mock(OaiPmhSetService::class); // @phpstan-ignore variable.undefined
     $this->landingPageRenderDataCache = Mockery::mock(LandingPageRenderDataCacheService::class); // @phpstan-ignore variable.undefined
-    $this->assistanceCacheInvalidationService = Mockery::mock(AssistanceDatacenterOptionsCacheInvalidationService::class); // @phpstan-ignore variable.undefined
+    $this->assistanceCacheInvalidationService = Mockery::mock(AssistanceCommunityOptionsCacheInvalidationService::class); // @phpstan-ignore variable.undefined
     $this->observer = new ResourceObserver(
         $this->cacheService,
         $this->oaiPmhSetService,
@@ -213,12 +213,12 @@ describe('updated', function () {
         $this->observer->updated($resource);
     });
 
-    it('invalidates query-filtered IGSN facets when a published sample datacenter changes', function () {
-        $oldDatacenter = Datacenter::factory()->create();
-        $newDatacenter = Datacenter::factory()->create();
-        $resource = Resource::factory()->create(['datacenter_id' => $oldDatacenter->id]);
-        Resource::withoutEvents(function () use ($newDatacenter, $resource): void {
-            $resource->datacenter_id = $newDatacenter->id;
+    it('invalidates query-filtered IGSN facets when a published sample community changes', function () {
+        $oldCommunity = Community::factory()->create();
+        $newCommunity = Community::factory()->create();
+        $resource = Resource::factory()->create(['community_id' => $oldCommunity->id]);
+        Resource::withoutEvents(function () use ($newCommunity, $resource): void {
+            $resource->community_id = $newCommunity->id;
             $resource->save();
         });
         $this->cacheService->shouldReceive('invalidateResourceCache')->once()->with($resource->id);
@@ -229,7 +229,7 @@ describe('updated', function () {
             PortalCacheArea::COUNT,
             PortalCacheArea::MAP_PAYLOAD,
             PortalCacheArea::MAP_EXTENT,
-            PortalCacheArea::DATACENTER_FACETS,
+            PortalCacheArea::COMMUNITY_FACETS,
             PortalCacheArea::IGSN_FACETS,
         ]);
         $this->assistanceCacheInvalidationService->shouldReceive('scheduleAfterCommit')->once();

@@ -37,7 +37,7 @@ rectangle "ERNIE\n(Earth Research Notary for Information Editing)" {
   usecase "Manage ERNIE settings" as UC18
   usecase "Manage users" as UC19
   usecase "Import single Resource" as UC20
-  usecase "Import Resource\nof a Datacenter" as UC21
+  usecase "Import Resource\nof a Community" as UC21
   usecase "Import all Resources" as UC22
 }
 

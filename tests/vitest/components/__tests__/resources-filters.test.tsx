@@ -10,9 +10,9 @@ const defaultFilterOptions: ResourceFilterOptions = {
         { slug: 'dataset', name: 'Dataset' },
         { slug: 'text', name: 'Text' },
     ],
-    datacenters: [
-        { id: 7, name: 'Alpha Datacenter' },
-        { id: 9, name: 'Beta Datacenter' },
+    communities: [
+        { id: 7, name: 'Alpha Community' },
+        { id: 9, name: 'Beta Community' },
     ],
     statuses: ['draft', 'registered', 'findable'],
     curators: ['Alice', 'Bob'],
@@ -30,12 +30,12 @@ describe('ResourcesFilters', () => {
         render(<ResourcesFilters filters={{}} onFilterChange={vi.fn()} filterOptions={defaultFilterOptions} resultCount={10} totalCount={10} />);
 
         expect(screen.getByLabelText('Filter by resource type')).toBeInTheDocument();
-        expect(screen.getByLabelText('Filter by datacenter')).toBeInTheDocument();
+        expect(screen.getByLabelText('Filter by community')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by publication status')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by curator')).toBeInTheDocument();
     });
 
-    it('filters by a single datacenter', async () => {
+    it('filters by a single community', async () => {
         const user = userEvent.setup();
         const onFilterChange = vi.fn();
 
@@ -43,19 +43,19 @@ describe('ResourcesFilters', () => {
             <ResourcesFilters filters={{}} onFilterChange={onFilterChange} filterOptions={defaultFilterOptions} resultCount={10} totalCount={10} />,
         );
 
-        await user.click(screen.getByLabelText('Filter by datacenter'));
-        await user.click(screen.getByText('Alpha Datacenter'));
+        await user.click(screen.getByLabelText('Filter by community'));
+        await user.click(screen.getByText('Alpha Community'));
 
-        expect(onFilterChange).toHaveBeenCalledWith({ datacenter_id: 7 });
+        expect(onFilterChange).toHaveBeenCalledWith({ community_id: 7 });
     });
 
-    it('offers and labels resources without a datacenter', async () => {
+    it('offers and labels resources without a community', async () => {
         const user = userEvent.setup();
         const onFilterChange = vi.fn();
 
         render(
             <ResourcesFilters
-                filters={{ without_datacenter: true }}
+                filters={{ without_community: true }}
                 onFilterChange={onFilterChange}
                 filterOptions={defaultFilterOptions}
                 resultCount={2}
@@ -63,18 +63,18 @@ describe('ResourcesFilters', () => {
             />,
         );
 
-        expect(screen.getByText('Datacenter: Without Datacenter')).toBeInTheDocument();
+        expect(screen.getByText('Community: Without Community')).toBeInTheDocument();
 
-        await user.click(screen.getByLabelText('Filter by datacenter'));
-        await user.click(screen.getByText('All Datacenters'));
+        await user.click(screen.getByLabelText('Filter by community'));
+        await user.click(screen.getByText('All Communities'));
 
         expect(onFilterChange).toHaveBeenCalledWith({});
     });
 
-    it('shows the selected datacenter name in the active filter badge', () => {
+    it('shows the selected community name in the active filter badge', () => {
         render(
             <ResourcesFilters
-                filters={{ datacenter_id: 9 }}
+                filters={{ community_id: 9 }}
                 onFilterChange={vi.fn()}
                 filterOptions={defaultFilterOptions}
                 resultCount={4}
@@ -82,7 +82,7 @@ describe('ResourcesFilters', () => {
             />,
         );
 
-        expect(screen.getByText('Datacenter: Beta Datacenter')).toBeInTheDocument();
+        expect(screen.getByText('Community: Beta Community')).toBeInTheDocument();
     });
 
     it('shows total count when not filtered', () => {

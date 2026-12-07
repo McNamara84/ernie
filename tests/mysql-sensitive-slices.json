@@ -33,12 +33,14 @@
         "oai-schema",
         "oai-services",
         "curation",
+        "communities",
         "news"
     ],
     "aliases": {
         "oai-pmh": ["oai-schema", "oai-services"]
     },
     "slices": {
+        "communities": ["tests/pest/Feature/Database/CommunityRenameMigrationTest.php"],
         "news": [
             "tests/pest/Feature/News",
             "tests/pest/Feature/Database/NewsMigrationTest.php",

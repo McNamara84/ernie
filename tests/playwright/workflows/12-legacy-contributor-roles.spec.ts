@@ -5,7 +5,7 @@ import { loginAsTestUser } from '../helpers/test-helpers';
 const contributors = [
   { institutionName: 'Geological Survey of Estonia', role: 'Data Collector' },
   { institutionName: 'GFZ Helmholtz-Zentrum für Geoforschung', role: 'Hosting Institution' },
-  { institutionName: 'GEOFON Data Centre', role: 'Data Manager' },
+  { institutionName: 'GEOFON Community', role: 'Data Manager' },
 ] as const;
 
 const buildEditorUrl = () => {

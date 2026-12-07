@@ -333,7 +333,7 @@ describe('ResourceStorageService – Contributor Contact Person email/website', 
             'relatedIdentifiers.relationType',
             'fundingReferences.funderIdentifierType',
             'instruments',
-            'datacenter',
+            'community',
         ]));
 
         expect($editorData['authors'])->toHaveCount(1)

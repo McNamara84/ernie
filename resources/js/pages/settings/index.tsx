@@ -89,7 +89,7 @@ interface LandingPageDomainRow {
     domain: string;
 }
 
-interface DatacenterRow {
+interface CommunityRow {
     id: number;
     name: string;
     resources_count: number;
@@ -141,7 +141,7 @@ interface EditorSettingsProps {
     contributorBothRoles: ContributorRoleRow[];
     relationTypes: RelationTypeRow[];
     identifierTypes: IdentifierTypeRow[];
-    datacenters: DatacenterRow[];
+    communities: CommunityRow[];
 }
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Editor Settings', href: settings().url }];
@@ -165,7 +165,7 @@ export default function EditorSettings({
     contributorBothRoles,
     relationTypes,
     identifierTypes,
-    datacenters: initialDatacenters,
+    communities: initialCommunities,
 }: EditorSettingsProps) {
     // Landing page domains - managed separately via API (not part of main form)
     const [domains, setDomains] = useState<LandingPageDomainRow[]>(landingPageDomains);
@@ -175,14 +175,14 @@ export default function EditorSettings({
     const [openSections, setOpenSections] = useState<string[]>(focusSection === 'thesauri' ? ['thesauri'] : []);
     const [savedDownloadUrlSuggestionOrder, setSavedDownloadUrlSuggestionOrder] = useState(downloadUrlSuggestionOrder);
 
-    // Datacenter management - managed separately via API
-    const [datacenters, setDatacenters] = useState<DatacenterRow[]>(initialDatacenters);
-    const [newDatacenter, setNewDatacenter] = useState('');
-    const [isAddingDatacenter, setIsAddingDatacenter] = useState(false);
-    const [editingDatacenterId, setEditingDatacenterId] = useState<number | null>(null);
-    const [datacenterNameDraft, setDatacenterNameDraft] = useState('');
-    const [datacenterRenameError, setDatacenterRenameError] = useState('');
-    const [isRenamingDatacenter, setIsRenamingDatacenter] = useState(false);
+    // Community management - managed separately via API
+    const [communities, setCommunities] = useState<CommunityRow[]>(initialCommunities);
+    const [newCommunity, setNewCommunity] = useState('');
+    const [isAddingCommunity, setIsAddingCommunity] = useState(false);
+    const [editingCommunityId, setEditingCommunityId] = useState<number | null>(null);
+    const [communityNameDraft, setCommunityNameDraft] = useState('');
+    const [communityRenameError, setCommunityRenameError] = useState('');
+    const [isRenamingCommunity, setIsRenamingCommunity] = useState(false);
 
     const handleAddDomain = async () => {
         if (!newDomain.trim()) return;
@@ -224,16 +224,16 @@ export default function EditorSettings({
         }
     };
 
-    const handleAddDatacenter = async () => {
-        if (!newDatacenter.trim()) return;
+    const handleAddCommunity = async () => {
+        if (!newCommunity.trim()) return;
 
-        setIsAddingDatacenter(true);
+        setIsAddingCommunity(true);
         try {
-            const response = await axios.post<{ datacenter: DatacenterRow; message: string }>('/api/datacenters', {
-                name: newDatacenter.trim(),
+            const response = await axios.post<{ community: CommunityRow; message: string }>('/api/communities', {
+                name: newCommunity.trim(),
             });
-            setDatacenters((prev) => [...prev, response.data.datacenter].sort((a, b) => a.name.localeCompare(b.name)));
-            setNewDatacenter('');
+            setCommunities((prev) => [...prev, response.data.community].sort((a, b) => a.name.localeCompare(b.name)));
+            setNewCommunity('');
             toast.success(response.data.message);
         } catch (error) {
             if (isAxiosError(error) && error.response?.data?.errors?.name) {
@@ -241,62 +241,62 @@ export default function EditorSettings({
             } else if (isAxiosError(error) && error.response?.data?.message) {
                 toast.error(error.response.data.message);
             } else {
-                toast.error('Failed to add datacenter');
+                toast.error('Failed to add community');
             }
         } finally {
-            setIsAddingDatacenter(false);
+            setIsAddingCommunity(false);
         }
     };
 
-    const handleDeleteDatacenter = async (datacenterId: number) => {
-        if (!confirm('Are you sure you want to delete this datacenter? It cannot be deleted if it is assigned to any resource.')) return;
+    const handleDeleteCommunity = async (communityId: number) => {
+        if (!confirm('Are you sure you want to delete this community? It cannot be deleted if it is assigned to any resource.')) return;
 
         try {
-            const response = await axios.delete<{ message: string }>(`/api/datacenters/${datacenterId}`);
-            setDatacenters((prev) => prev.filter((d) => d.id !== datacenterId));
+            const response = await axios.delete<{ message: string }>(`/api/communities/${communityId}`);
+            setCommunities((prev) => prev.filter((d) => d.id !== communityId));
             toast.success(response.data.message);
         } catch (error) {
             if (isAxiosError(error) && error.response?.data?.message) {
                 toast.error(error.response.data.message);
             } else {
-                toast.error('Failed to delete datacenter');
+                toast.error('Failed to delete community');
             }
         }
     };
 
-    const cancelDatacenterRename = () => {
-        setEditingDatacenterId(null);
-        setDatacenterNameDraft('');
-        setDatacenterRenameError('');
+    const cancelCommunityRename = () => {
+        setEditingCommunityId(null);
+        setCommunityNameDraft('');
+        setCommunityRenameError('');
     };
 
-    const handleRenameDatacenter = async (datacenter: DatacenterRow) => {
-        const name = datacenterNameDraft.trim();
-        if (name === datacenter.name) {
-            cancelDatacenterRename();
+    const handleRenameCommunity = async (community: CommunityRow) => {
+        const name = communityNameDraft.trim();
+        if (name === community.name) {
+            cancelCommunityRename();
             return;
         }
         if (!name || Array.from(name).length > 255) {
-            setDatacenterRenameError(name ? 'Datacenter names must be at most 255 characters.' : 'Enter a datacenter name.');
+            setCommunityRenameError(name ? 'Community names must be at most 255 characters.' : 'Enter a community name.');
             return;
         }
 
-        setIsRenamingDatacenter(true);
-        setDatacenterRenameError('');
+        setIsRenamingCommunity(true);
+        setCommunityRenameError('');
         try {
-            const response = await axios.patch<{ datacenter: DatacenterRow; message: string }>(`/api/datacenters/${datacenter.id}`, { name });
-            setDatacenters((previous) =>
-                previous.map((item) => (item.id === datacenter.id ? response.data.datacenter : item)).sort((a, b) => a.name.localeCompare(b.name)),
+            const response = await axios.patch<{ community: CommunityRow; message: string }>(`/api/communities/${community.id}`, { name });
+            setCommunities((previous) =>
+                previous.map((item) => (item.id === community.id ? response.data.community : item)).sort((a, b) => a.name.localeCompare(b.name)),
             );
-            cancelDatacenterRename();
+            cancelCommunityRename();
             toast.success(response.data.message);
         } catch (error) {
             const message = isAxiosError(error)
-                ? (error.response?.data?.errors?.name?.[0] ?? error.response?.data?.message ?? 'Failed to rename datacenter')
-                : 'Failed to rename datacenter';
-            setDatacenterRenameError(message);
+                ? (error.response?.data?.errors?.name?.[0] ?? error.response?.data?.message ?? 'Failed to rename community')
+                : 'Failed to rename community';
+            setCommunityRenameError(message);
         } finally {
-            setIsRenamingDatacenter(false);
+            setIsRenamingCommunity(false);
         }
     };
 
@@ -959,18 +959,18 @@ export default function EditorSettings({
                         </div>
                     </EditorSettingsSection>
 
-                    {/* Datacenters */}
+                    {/* Communities */}
                     <EditorSettingsSection
-                        value="datacenters"
-                        title="Datacenters"
-                        description="Manage datacenters that can be assigned to resources. Each validated resource must be assigned to exactly one datacenter."
+                        value="communities"
+                        title="Communities"
+                        description="Manage communities that can be assigned to resources. Each validated resource must be assigned to exactly one community."
                         icon={<Database className="size-5" />}
                         summary={
                             <SettingsSectionSummary
                                 items={[
-                                    pluralizedCount(datacenters.length, 'datacenter'),
+                                    pluralizedCount(communities.length, 'community'),
                                     pluralizedCount(
-                                        datacenters.reduce((count, datacenter) => count + datacenter.resources_count, 0),
+                                        communities.reduce((count, community) => count + community.resources_count, 0),
                                         'assigned resource',
                                     ),
                                     'Saved immediately',
@@ -979,26 +979,26 @@ export default function EditorSettings({
                         }
                     >
                         <div className="space-y-4">
-                            {/* Add new datacenter */}
+                            {/* Add new community */}
                             <div className="flex gap-2">
                                 <Input
-                                    placeholder="Datacenter name"
-                                    value={newDatacenter}
-                                    onChange={(e) => setNewDatacenter(e.target.value)}
+                                    placeholder="Community name"
+                                    value={newCommunity}
+                                    onChange={(e) => setNewCommunity(e.target.value)}
                                     onKeyDown={(e) => {
                                         if (e.key === 'Enter') {
                                             e.preventDefault();
-                                            handleAddDatacenter();
+                                            handleAddCommunity();
                                         }
                                     }}
                                 />
-                                <Button type="button" onClick={handleAddDatacenter} disabled={isAddingDatacenter || !newDatacenter.trim()}>
-                                    {isAddingDatacenter ? 'Adding...' : 'Add'}
+                                <Button type="button" onClick={handleAddCommunity} disabled={isAddingCommunity || !newCommunity.trim()}>
+                                    {isAddingCommunity ? 'Adding...' : 'Add'}
                                 </Button>
                             </div>
 
-                            {/* Datacenter list */}
-                            {datacenters.length > 0 ? (
+                            {/* Community list */}
+                            {communities.length > 0 ? (
                                 <div className="overflow-x-auto">
                                     <Table>
                                         <TableHeader>
@@ -1009,39 +1009,39 @@ export default function EditorSettings({
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
-                                            {datacenters.map((dc) => (
+                                            {communities.map((dc) => (
                                                 <TableRow key={dc.id}>
                                                     <TableCell>
-                                                        {editingDatacenterId === dc.id ? (
+                                                        {editingCommunityId === dc.id ? (
                                                             <div className="space-y-1">
                                                                 <Input
-                                                                    aria-label={`Datacenter name for ${dc.name}`}
-                                                                    aria-invalid={Boolean(datacenterRenameError)}
+                                                                    aria-label={`Community name for ${dc.name}`}
+                                                                    aria-invalid={Boolean(communityRenameError)}
                                                                     aria-describedby={
-                                                                        datacenterRenameError ? `datacenter-rename-error-${dc.id}` : undefined
+                                                                        communityRenameError ? `community-rename-error-${dc.id}` : undefined
                                                                     }
-                                                                    value={datacenterNameDraft}
+                                                                    value={communityNameDraft}
                                                                     onChange={(event) => {
-                                                                        setDatacenterNameDraft(event.target.value);
-                                                                        setDatacenterRenameError('');
+                                                                        setCommunityNameDraft(event.target.value);
+                                                                        setCommunityRenameError('');
                                                                     }}
                                                                     onKeyDown={(event) => {
                                                                         if (event.key === 'Enter') {
                                                                             event.preventDefault();
-                                                                            void handleRenameDatacenter(dc);
-                                                                        } else if (event.key === 'Escape' && !isRenamingDatacenter) {
-                                                                            cancelDatacenterRename();
+                                                                            void handleRenameCommunity(dc);
+                                                                        } else if (event.key === 'Escape' && !isRenamingCommunity) {
+                                                                            cancelCommunityRename();
                                                                         }
                                                                     }}
-                                                                    disabled={isRenamingDatacenter}
+                                                                    disabled={isRenamingCommunity}
                                                                 />
-                                                                {datacenterRenameError ? (
+                                                                {communityRenameError ? (
                                                                     <p
-                                                                        id={`datacenter-rename-error-${dc.id}`}
+                                                                        id={`community-rename-error-${dc.id}`}
                                                                         role="alert"
                                                                         className="text-sm text-destructive"
                                                                     >
-                                                                        {datacenterRenameError}
+                                                                        {communityRenameError}
                                                                     </p>
                                                                 ) : null}
                                                             </div>
@@ -1051,13 +1051,13 @@ export default function EditorSettings({
                                                     </TableCell>
                                                     <TableCell className="text-center">{dc.resources_count}</TableCell>
                                                     <TableCell className="text-center">
-                                                        {editingDatacenterId === dc.id ? (
+                                                        {editingCommunityId === dc.id ? (
                                                             <div className="flex justify-center gap-1">
                                                                 <LoadingButton
                                                                     type="button"
                                                                     size="sm"
-                                                                    onClick={() => void handleRenameDatacenter(dc)}
-                                                                    loading={isRenamingDatacenter}
+                                                                    onClick={() => void handleRenameCommunity(dc)}
+                                                                    loading={isRenamingCommunity}
                                                                 >
                                                                     Save
                                                                 </LoadingButton>
@@ -1065,8 +1065,8 @@ export default function EditorSettings({
                                                                     type="button"
                                                                     size="sm"
                                                                     variant="ghost"
-                                                                    onClick={cancelDatacenterRename}
-                                                                    disabled={isRenamingDatacenter}
+                                                                    onClick={cancelCommunityRename}
+                                                                    disabled={isRenamingCommunity}
                                                                 >
                                                                     Cancel
                                                                 </Button>
@@ -1078,12 +1078,12 @@ export default function EditorSettings({
                                                                     variant="ghost"
                                                                     size="icon"
                                                                     onClick={() => {
-                                                                        setEditingDatacenterId(dc.id);
-                                                                        setDatacenterNameDraft(dc.name);
-                                                                        setDatacenterRenameError('');
+                                                                        setEditingCommunityId(dc.id);
+                                                                        setCommunityNameDraft(dc.name);
+                                                                        setCommunityRenameError('');
                                                                     }}
-                                                                    disabled={isRenamingDatacenter}
-                                                                    title="Rename datacenter"
+                                                                    disabled={isRenamingCommunity}
+                                                                    title="Rename community"
                                                                     aria-label={`Rename ${dc.name}`}
                                                                 >
                                                                     <Pencil className="size-4" aria-hidden="true" />
@@ -1092,14 +1092,14 @@ export default function EditorSettings({
                                                                     type="button"
                                                                     variant="ghost"
                                                                     size="icon"
-                                                                    onClick={() => handleDeleteDatacenter(dc.id)}
-                                                                    disabled={isRenamingDatacenter || dc.resources_count > 0}
+                                                                    onClick={() => handleDeleteCommunity(dc.id)}
+                                                                    disabled={isRenamingCommunity || dc.resources_count > 0}
                                                                     title={
                                                                         dc.resources_count > 0
-                                                                            ? 'Cannot delete: datacenter is assigned to resources'
-                                                                            : 'Delete datacenter'
+                                                                            ? 'Cannot delete: community is assigned to resources'
+                                                                            : 'Delete community'
                                                                     }
-                                                                    aria-label="Delete datacenter"
+                                                                    aria-label="Delete community"
                                                                 >
                                                                     <Trash2 className="size-4 text-destructive" aria-hidden="true" />
                                                                 </Button>
@@ -1113,7 +1113,7 @@ export default function EditorSettings({
                                 </div>
                             ) : (
                                 <p className="text-sm text-muted-foreground">
-                                    No datacenters configured yet. Add a datacenter name above to get started.
+                                    No communities configured yet. Add a community name above to get started.
                                 </p>
                             )}
                         </div>

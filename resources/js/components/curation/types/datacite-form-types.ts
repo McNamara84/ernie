@@ -291,10 +291,10 @@ export interface DataCiteFormProps {
     initialInstruments?: InstrumentSelection[];
     initialContentMetadata?: ContentMetadata;
     formatUsage?: Readonly<Record<string, number>>;
-    /** Initial datacenter assigned to this resource */
-    initialDatacenterId?: number | null;
-    /** Available datacenters for selection */
-    availableDatacenters?: { id: number; name: string }[];
+    /** Initial community assigned to this resource */
+    initialCommunityId?: number | null;
+    /** Available communities for selection */
+    availableCommunities?: { id: number; name: string }[];
     /** Optional: Whether the current user is an admin (used for DOI editing permissions) */
     isUserAdmin?: boolean;
     /** Whether the current user may change the DOI of this persisted resource */

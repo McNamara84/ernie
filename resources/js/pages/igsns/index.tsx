@@ -42,11 +42,11 @@ import { type IgsnListRow as Igsn, type IgsnPageUnit, type IgsnSampleRow, useIgs
 import AppLayout from '@/layouts/app-layout';
 import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
 import {
-    clearStoredIgsnDatacenterFilter,
-    persistIgsnDatacenterFilter,
-    readStoredIgsnDatacenterFilter,
-    storedIgsnDatacenterFilterToState,
-} from '@/lib/igsns-datacenter-filter-storage';
+    clearStoredIgsnCommunityFilter,
+    persistIgsnCommunityFilter,
+    readStoredIgsnCommunityFilter,
+    storedIgsnCommunityFilterToState,
+} from '@/lib/igsns-community-filter-storage';
 import { IGSNS_PAGE_SIZE_OPTIONS, isIgsnsPageSize, persistIgsnsPageSize, readStoredIgsnsPageSize } from '@/lib/igsns-page-size-storage';
 import { type IgsnsView, persistIgsnsView, readStoredIgsnsView } from '@/lib/igsns-view-storage';
 import { cn } from '@/lib/utils';
@@ -117,8 +117,8 @@ interface IgsnsPageProps {
         contact?: string;
         prefix: string;
         status: string;
-        datacenter_id?: number;
-        without_datacenter?: boolean;
+        community_id?: number;
+        without_community?: boolean;
     };
     filterOptions: IgsnFilterOptions;
 }
@@ -247,8 +247,8 @@ function IgsnsPage({
         search: initialSearch || undefined,
         prefix: initialFilters?.prefix || undefined,
         status: initialFilters?.status || undefined,
-        datacenter_id: initialFilters?.datacenter_id,
-        without_datacenter: initialFilters?.without_datacenter || undefined,
+        community_id: initialFilters?.community_id,
+        without_community: initialFilters?.without_community || undefined,
     });
     // Filter options are delivered as Inertia props to avoid extra network requests on remount
     const [filterOptions, setFilterOptions] = useState<IgsnFilterOptions>(initialFilterOptions);
@@ -289,8 +289,8 @@ function IgsnsPage({
             search: initialSearch || undefined,
             prefix: initialFilters?.prefix || undefined,
             status: initialFilters?.status || undefined,
-            datacenter_id: initialFilters?.datacenter_id,
-            without_datacenter: initialFilters?.without_datacenter || undefined,
+            community_id: initialFilters?.community_id,
+            without_community: initialFilters?.without_community || undefined,
         });
         setFilterOptions(initialFilterOptions);
         // Clear selection when data changes (e.g., after pagination or sorting)
@@ -455,10 +455,10 @@ function IgsnsPage({
             if (currentFilters.status) {
                 params.set('status', currentFilters.status);
             }
-            if (currentFilters.without_datacenter) {
-                params.set('without_datacenter', '1');
-            } else if (currentFilters.datacenter_id) {
-                params.set('datacenter_id', String(currentFilters.datacenter_id));
+            if (currentFilters.without_community) {
+                params.set('without_community', '1');
+            } else if (currentFilters.community_id) {
+                params.set('community_id', String(currentFilters.community_id));
             }
             if (overrides.page && overrides.page > 1) {
                 params.set('page', String(overrides.page));
@@ -484,10 +484,10 @@ function IgsnsPage({
         if (initialFilters.contact) params.set('contact', initialFilters.contact);
         if (initialFilters.prefix) params.set('prefix', initialFilters.prefix);
         if (initialFilters.status) params.set('status', initialFilters.status);
-        if (initialFilters.without_datacenter) {
-            params.set('without_datacenter', '1');
-        } else if (initialFilters.datacenter_id) {
-            params.set('datacenter_id', String(initialFilters.datacenter_id));
+        if (initialFilters.without_community) {
+            params.set('without_community', '1');
+        } else if (initialFilters.community_id) {
+            params.set('community_id', String(initialFilters.community_id));
         }
 
         void axios
@@ -520,10 +520,10 @@ function IgsnsPage({
         return () => controller.abort();
     }, [
         initialFilters.contact,
-        initialFilters.datacenter_id,
+        initialFilters.community_id,
         initialFilters.prefix,
         initialFilters.status,
-        initialFilters.without_datacenter,
+        initialFilters.without_community,
         initialPagination,
         initialSearch,
         view,
@@ -544,15 +544,15 @@ function IgsnsPage({
         let restoredFilters: IgsnFilterState | null = null;
 
         if (window.location.pathname === '/igsns' && window.location.search === '') {
-            const storedFilter = readStoredIgsnDatacenterFilter();
+            const storedFilter = readStoredIgsnCommunityFilter();
 
             if (
-                storedFilter?.type === 'datacenter' &&
-                !(filterOptions.datacenters ?? []).some((datacenter) => datacenter.id === storedFilter.datacenterId)
+                storedFilter?.type === 'community' &&
+                !(filterOptions.communities ?? []).some((community) => community.id === storedFilter.communityId)
             ) {
-                clearStoredIgsnDatacenterFilter();
+                clearStoredIgsnCommunityFilter();
             } else if (storedFilter) {
-                restoredFilters = storedIgsnDatacenterFilterToState(storedFilter);
+                restoredFilters = storedIgsnCommunityFilterToState(storedFilter);
                 setActiveFilters(restoredFilters);
             }
         }
@@ -572,7 +572,7 @@ function IgsnsPage({
             replace: true,
             onFinish: () => setIsNavigating(false),
         });
-    }, [buildParams, filterOptions.datacenters, pagination.per_page, view]);
+    }, [buildParams, filterOptions.communities, pagination.per_page, view]);
 
     const handleViewChange = (next: IgsnsView, search: string) => {
         persistIgsnsView(next);
@@ -641,7 +641,7 @@ function IgsnsPage({
         (newFilters: IgsnFilterState) => {
             setActiveFilters(newFilters);
             setSearchQuery(newFilters.search || '');
-            persistIgsnDatacenterFilter(newFilters);
+            persistIgsnCommunityFilter(newFilters);
 
             const params = buildParams({ filters: newFilters, search: newFilters.search || '' });
             setIsNavigating(true);

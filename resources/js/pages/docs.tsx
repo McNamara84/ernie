@@ -68,7 +68,7 @@ function formatConfiguredList(values: string[]): string {
 }
 
 export default function Docs({ userRole, editorSettings, dataCite, capabilities }: DocsProps) {
-    const { pathPrefix = '' } = usePage<SharedData>().props;
+    const { pathPrefix = '', publicCommunitiesEnabled } = usePage<SharedData>().props;
     const permissions = useMemo<DocsCapabilities>(
         () =>
             capabilities ?? {
@@ -616,7 +616,7 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <p>With reduced motion enabled on your device, settings sections open and close immediately.</p>
                         <p>
                             Changes to the editor tables and activation controls use the sticky <strong>Save changes</strong> action. Adding or
-                            deleting <strong>Landing Page Domains</strong> and <strong>Datacenters</strong> is saved immediately instead.
+                            deleting <strong>Landing Page Domains</strong> and <strong>Communities</strong> is saved immediately instead.
                         </p>
                         <p>
                             In <strong>Thesauri</strong> and <strong>Persistent Identifiers</strong>, <strong>Check for Updates</strong> shows the
@@ -665,17 +665,17 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                                 <strong>Landing Page Domains:</strong> Manage the domains available for external landing pages
                             </li>
                             <li>
-                                <strong>Datacenters:</strong> Manage the list of available datacenters for resource assignment
+                                <strong>Communities:</strong> Manage the list of available communities for resource assignment
                             </li>
                         </ul>
 
-                        <h4>Datacenter Management</h4>
-                        <p>The Datacenters section allows you to:</p>
+                        <h4>Community Management</h4>
+                        <p>The Communities section allows you to:</p>
                         <ul className="list-inside list-disc space-y-1">
-                            <li>Add new datacenters by entering a name and clicking &quot;Add&quot;</li>
-                            <li>View how many resources are assigned to each datacenter</li>
-                            <li>Rename any datacenter, including one already assigned to resources or IGSNs. The assignments stay with it.</li>
-                            <li>Delete datacenters that have no assigned resources (the delete button is disabled otherwise)</li>
+                            <li>Add new communities by entering a name and clicking &quot;Add&quot;</li>
+                            <li>View how many resources are assigned to each community</li>
+                            <li>Rename any community, including one already assigned to resources or IGSNs. The assignments stay with it.</li>
+                            <li>Delete communities that have no assigned resources (the delete button is disabled otherwise)</li>
                         </ul>
 
                         <h4>Bulk Selection</h4>
@@ -1167,8 +1167,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Filter Pending Suggestions</h4>
                         <p>
                             Use the <strong>DOI</strong> field to show only pending suggestions that would affect one exact resource. You may enter a
-                            bare DOI or a <code>doi.org</code> URL; ERNIE normalizes the value before matching it. The <strong>Datacenter</strong>{' '}
-                            dropdown lists only datacenters that have resources affected by at least one pending suggestion. When both filters are
+                            bare DOI or a <code>doi.org</code> URL; ERNIE normalizes the value before matching it. The <strong>Community</strong>{' '}
+                            dropdown lists only communities that have resources affected by at least one pending suggestion. When both filters are
                             selected, the same affected resource must match both. The filters apply to the <strong>All assistants</strong> and{' '}
                             <strong>By assistant</strong> views, their counts, and their pagination. Use <strong>Clear all</strong> to return to the
                             complete review backlog.
@@ -1176,7 +1176,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             ORCID and ROR suggestions can affect more than the resource on which they were discovered because a person or institution
                             may be shared by several resources. Such results remain grouped under the suggestion&apos;s origin resource and are marked{' '}
-                            <strong>Indirect match</strong>; the label identifies the DOI or Datacenter resource that would also be changed. Running
+                            <strong>Indirect match</strong>; the label identifies the DOI or Community resource that would also be changed. Running
                             checks and the Assistance sidebar badge continue to cover the complete backlog, independent of these display filters.
                         </p>
 
@@ -1433,14 +1433,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Filter Assessment Results</h4>
                         <p>
                             Use the <strong>DOI</strong> field to select one exact assessed resource. A bare DOI and a <code>doi.org</code> URL are
-                            treated as the same value. The <strong>Datacenter</strong> dropdown lists only datacenters represented by stored
-                            assessment results. If both filters are active, a result must match both. The filters apply to the Resource and IGSN
-                            attention cards and to their assessed, failed, skipped, and remaining summaries.
+                            treated as the same value. The <strong>Community</strong> dropdown lists only communities represented by stored assessment
+                            results. If both filters are active, a result must match both. The filters apply to the Resource and IGSN attention cards
+                            and to their assessed, failed, skipped, and remaining summaries.
                         </p>
                         <p>
-                            The DOI and Datacenter filters can be combined with the Resource-only ranking options{' '}
+                            The DOI and Community filters can be combined with the Resource-only ranking options{' '}
                             <strong>Include resources with external landing pages</strong> and{' '}
-                            <strong>Include resources with Draft or Review status</strong>. DOI and Datacenter change the displayed results and
+                            <strong>Include resources with Draft or Review status</strong>. DOI and Community change the displayed results and
                             summaries; the two Include options change only the Resource attention ranking. Starting a check still assesses its full
                             selected scope, and the FAIR averages shown in the sidebar remain global.
                         </p>
@@ -1834,7 +1834,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     </li>
                                     <li>
                                         <strong>"Validate"</strong> – Validate and save the complete dataset locally without contacting DataCite or
-                                        leaving the editor. All mandatory fields (title, year, resource type, datacenter, license, authors, abstract)
+                                        leaving the editor. All mandatory fields (title, year, resource type, community, license, authors, abstract)
                                         must be filled. Language of Data is optional.
                                     </li>
                                     <li>
@@ -2018,43 +2018,42 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                 ),
             },
             {
-                id: 'datacenters',
-                title: 'Datacenters',
+                id: 'communities',
+                title: 'Communities',
                 icon: Database,
                 minRole: 'beginner',
                 content: (
                     <>
-                        <h3>Assigning Datacenters</h3>
+                        <h3>Assigning Communities</h3>
                         <p>
-                            When saving a validated (non-draft) resource, exactly one datacenter must be selected. The datacenter indicates which GFZ
-                            data center or project database is responsible for storing or managing the dataset. Drafts can be saved without a
-                            datacenter assignment, but can have at most one.
+                            When saving a validated (non-draft) resource, exactly one community must be selected. A community groups records from a
+                            project, network, service or institution. Drafts can be saved without a community assignment, but can have at most one.
                         </p>
 
-                        <h4>How to Select a Datacenter</h4>
+                        <h4>How to Select a Community</h4>
                         <p>
-                            In the <strong>Resource Information</strong> section of the Data Editor, click the &quot;Select a datacenter...&quot;
+                            In the <strong>Resource Information</strong> section of the Data Editor, click the &quot;Select a community...&quot;
                             button next to Resource Type. A searchable dropdown appears where you can:
                         </p>
                         <ul className="list-inside list-disc space-y-1">
-                            <li>Search for a datacenter by typing in the search field</li>
-                            <li>Select one datacenter from the result list</li>
-                            <li>Change the assignment by selecting a different datacenter</li>
+                            <li>Search for a community by typing in the search field</li>
+                            <li>Select one community from the result list</li>
+                            <li>Change the assignment by selecting a different community</li>
                         </ul>
 
                         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950">
                             <p className="text-sm text-amber-900 dark:text-amber-100">
-                                <strong>Required:</strong> Exactly one datacenter must be selected before saving a validated resource. Drafts can be
-                                saved without a datacenter assignment.
+                                <strong>Required:</strong> Exactly one community must be selected before saving a validated resource. Drafts can be
+                                saved without a community assignment.
                             </p>
                         </div>
 
                         <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
                             <p className="text-sm text-blue-900 dark:text-blue-100">
-                                <strong>Note:</strong> Datacenters are for internal categorization only and are not included in DataCite metadata
+                                <strong>Note:</strong> Communities are for internal categorization only and are not included in DataCite metadata
                                 exports.
                                 {permissions.accessEditorSettings &&
-                                    ' Administrators and Group Leaders can manage the list of available datacenters in Editor Settings.'}
+                                    ' Administrators and Group Leaders can manage the list of available communities in Editor Settings.'}
                             </p>
                         </div>
                     </>
@@ -2937,39 +2936,40 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             The public Data Portal at <code>/doi-search</code> lets you explore published DOI resources, while the IGSN Portal at{' '}
                             <code>/igsn-search</code> is the supported search and map interface for published physical samples. Both support text,
-                            free-keyword, spatial, temporal, and datacenter filters. Each portal also offers filters tailored to its records. Every
+                            free-keyword, spatial, temporal, and community filters. Each portal also offers filters tailored to its records. Every
                             filter state is stored in the URL, so filtered views can be bookmarked and shared.
                         </p>
 
                         <h4>Finding the Right Service</h4>
                         <p>
                             The public <a href="/find">Find overview</a> at <code>/find</code> introduces the <a href="/doi-search">Data Portal</a>{' '}
-                            for research data and scientific software, the <a href="/igsn-search">IGSN Portal</a> for physical samples, Data Centres,
+                            for research data and scientific software, the <a href="/igsn-search">IGSN Portal</a> for physical samples, Communities,
                             and Research Infrastructures at GFZ. Follow the links on the overview to open the service you need. No sign-in is required
                             to use the overview or either portal.
                         </p>
                         <p>
                             On the public homepage and in either portal, open <strong>Find</strong> and select <strong>Overview</strong>. Overview is
-                            the first entry, followed by Data Portal, Data Centres, and IGSN Portal. On smaller screens, open the menu and select
+                            the first entry, followed by Data Portal, Communities, and IGSN Portal. On smaller screens, open the menu and select
                             Overview in the Find group. You can return to the overview from either portal using the same navigation.
                         </p>
 
-                        <h4>Exploring Data Centres</h4>
+                        <h4>Exploring Communities</h4>
                         <p>
-                            In the main menu, <a href={gfzDataServicesUrls.dataCentres}>Find → Data Centres</a> opens the Data Centres page on the GFZ
-                            Data Services website.
+                            In the main menu,{' '}
+                            <a href={publicCommunitiesEnabled ? '/communities' : gfzDataServicesUrls.communities}>Find → Communities</a>
+                            opens the catalogue. When the local catalogue is disabled, this link opens the GFZ Data Services website.
                         </p>
                         <p>
-                            To open the <a href="/data-centres">local Data Centres catalogue</a>, select <strong>Data Centres</strong> on the Find
-                            overview or under <strong>Services</strong> on the homepage. The catalogue includes centres with published DOI resources.
-                            Each hexagon opens the Data Portal with that data centre selected in the Datacenters filter. You can refine the search
-                            while keeping the selection, share its URL, or use Clear to reset the filters.
+                            To open the <a href="/communities">local Communities catalogue</a>, select <strong>Communities</strong> on the Find
+                            overview or under <strong>Services</strong> on the homepage. The catalogue lists communities with published DOI resources.
+                            Each hexagon opens the Data Portal with that community selected in the Communities filter. You can refine the search while
+                            keeping the selection, share its URL, or use Clear to reset the filters.
                         </p>
                         <p>
-                            Follow About this data centre or open the <a href="/data-centres/description">Data Centre Descriptions</a> to learn about
-                            the participating communities. Select a heading to open or close its description; several descriptions can stay open
-                            together. Use Direct link to bookmark or share an individual description. Following that link opens and focuses the
-                            corresponding heading automatically. These pages are public and require no sign-in.
+                            Follow About this community or open the <a href="/communities/description">Community Descriptions</a> to learn about the
+                            participating communities. Select a heading to open or close its description; several descriptions can stay open together.
+                            Use Direct link to bookmark or share an individual description. Following that link opens and focuses the corresponding
+                            heading automatically. These pages are public and require no sign-in.
                         </p>
 
                         <h4>Starting with a Science Topic</h4>
@@ -3001,8 +3001,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Filter Order and Active Selections</h4>
                         <p>
                             Filter groups without an active URL filter start collapsed. Below the <strong>Search</strong> field, the Data Portal
-                            orders them as <strong>Datacenter</strong>, <strong>Resource Type</strong>, <strong>Location</strong>,{' '}
-                            <strong>Thesaurus Keywords</strong>, and <strong>Time</strong>. The IGSN Portal uses <strong>Datacenter</strong>,{' '}
+                            orders them as <strong>Community</strong>, <strong>Resource Type</strong>, <strong>Location</strong>,{' '}
+                            <strong>Thesaurus Keywords</strong>, and <strong>Time</strong>. The IGSN Portal uses <strong>Community</strong>,{' '}
                             <strong>Sample Type</strong>, <strong>Material</strong>, <strong>Classification</strong>, <strong>Geological Age</strong>,{' '}
                             <strong>Geological Unit</strong>, <strong>Location</strong>, and <strong>Time</strong>. When you open a bookmarked or
                             shared URL, every group containing an active filter opens automatically so its applied selections remain visible.
@@ -3113,9 +3113,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <h4>Other Portal Filters</h4>
                         <p>
-                            Datacenter, temporal range, and spatial map filters work in both portals. Resource Type and Thesaurus Keywords are
+                            Community, temporal range, and spatial map filters work in both portals. Resource Type and Thesaurus Keywords are
                             DOI-specific; the IGSN scope is fixed to physical samples and uses the five sample-metadata filters instead. All controls
-                            work together with the unified search. Open the Datacenter section to browse its alphabetically ordered values and current
+                            work together with the unified search. Open the Community section to browse its alphabetically ordered values and current
                             resource counts directly, or narrow the list with the inline search. When the result set refreshes, the current results
                             stay visible until the new response arrives.
                         </p>
@@ -3551,12 +3551,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             Admins and Group Leaders can create custom landing page templates to control the layout, branding, and type visibility of
                             landing pages. Custom templates are cloned from the built-in <strong>Templates Resources</strong> or{' '}
                             <strong>Templates IGSN</strong> copy template and allow customization of section order, module visibility, header logo,
-                            displayed Date Types, and displayed Relation Types. Both template types can be assigned to any number of datacenters
-                            through independent assignment slots, including the GFZ datacenter. Custom templates may also remain unassigned. Every
-                            datacenter always has one persistent Resource assignment and one persistent IGSN assignment. New datacenters start on the
-                            matching copy templates; removing a datacenter from a custom template moves it back to that type's copy template
-                            automatically. A landing page in automatic mode inherits the compatible template assigned to its datacenter. An explicit
-                            landing-page selection always overrides datacenter inheritance. The two copy templates stay pinned at the top of template
+                            displayed Date Types, and displayed Relation Types. Both template types can be assigned to any number of communities
+                            through independent assignment slots, including the GFZ community. Custom templates may also remain unassigned. Every
+                            community always has one persistent Resource assignment and one persistent IGSN assignment. New communities start on the
+                            matching copy templates; removing a community from a custom template moves it back to that type's copy template
+                            automatically. A landing page in automatic mode inherits the compatible template assigned to its community. An explicit
+                            landing-page selection always overrides community inheritance. The two copy templates stay pinned at the top of template
                             management.
                         </p>
 
@@ -3678,9 +3678,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={6} title="Use in Landing Pages">
                                 <p>
-                                    Assign Resource or IGSN templates to datacenters in template management. In the landing-page setup modal, choose{' '}
+                                    Assign Resource or IGSN templates to communities in template management. In the landing-page setup modal, choose{' '}
                                     <strong>Use automatic template</strong> to inherit the assignment from the matching slot, or select an explicit
-                                    compatible template to override it. Selecting a datacenter moves only the matching Resource or IGSN assignment;
+                                    compatible template to override it. Selecting a community moves only the matching Resource or IGSN assignment;
                                     clearing it from a custom template restores the matching copy template automatically.
                                 </p>
                             </WorkflowSteps.Step>
@@ -3688,9 +3688,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950">
                             <p className="text-sm text-amber-900 dark:text-amber-100">
-                                <strong>Note:</strong> Built-in copy templates only allow display-limit and datacenter-assignment changes and cannot
-                                be deleted. Clone one to customize its layout or Hidden cards. A custom template cannot be deleted while a landing
-                                page uses it explicitly or a datacenter inherits it.
+                                <strong>Note:</strong> Built-in copy templates only allow display-limit and community-assignment changes and cannot be
+                                deleted. Clone one to customize its layout or Hidden cards. A custom template cannot be deleted while a landing page
+                                uses it explicitly or a community inherits it.
                             </p>
                         </div>
                     </>
@@ -3954,16 +3954,16 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             calculated exact result count.
                         </p>
 
-                        <h4>Filtering by Datacenter</h4>
+                        <h4>Filtering by Community</h4>
                         <p>
-                            Use the <strong>Datacenter</strong> dropdown to show resources assigned to one datacenter. The dropdown lists only
-                            datacenters assigned to at least one regular resource; datacenters used exclusively by physical-sample IGSNs and unused
-                            datacenters are omitted. Choose <strong>Without Datacenter</strong> to find resources that still need a datacenter
-                            assignment, or <strong>All Datacenters</strong> to remove the filter. The selected value appears with the other active
+                            Use the <strong>Community</strong> dropdown to show resources assigned to one community. The dropdown lists only
+                            communities assigned to at least one regular resource; communities used exclusively by physical-sample IGSNs and unused
+                            communities are omitted. Choose <strong>Without Community</strong> to find resources that still need a community
+                            assignment, or <strong>All Communities</strong> to remove the filter. The selected value appears with the other active
                             filter badges and remains applied when you change the sorting or load more results. ERNIE also remembers a selected
-                            datacenter or <strong>Without Datacenter</strong> in this browser and restores it the next time you open the unfiltered{' '}
-                            <code>/resources</code> page. A datacenter supplied in the URL takes precedence. Choosing <strong>All Datacenters</strong>{' '}
-                            or clearing the datacenter badge or all filters removes the saved selection; other filters remain URL-based and are not
+                            community or <strong>Without Community</strong> in this browser and restores it the next time you open the unfiltered{' '}
+                            <code>/resources</code> page. A community supplied in the URL takes precedence. Choosing <strong>All Communities</strong>{' '}
+                            or clearing the community badge or all filters removes the saved selection; other filters remain URL-based and are not
                             stored as this browser preference.
                         </p>
 
@@ -3978,7 +3978,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         </p>
                         <p>
                             The selection appears as a <strong>Without SPDX License</strong> active-filter badge and combines with the current search,
-                            Resource Type, Datacenter, Status, Curator, year, and date filters. Turn off the toggle or remove its badge to clear only
+                            Resource Type, Community, Status, Curator, year, and date filters. Turn off the toggle or remove its badge to clear only
                             this filter while keeping the others; <strong>Clear All</strong> removes every active filter. The selection remains
                             applied when you change sorting or load more results, and the displayed exact total uses the same criteria.
                         </p>
@@ -4256,7 +4256,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                 ),
             },
         ],
-        [userRole, editorSettings, dataCite, editorActions, resourceActions, permissions, pathPrefix],
+        [userRole, editorSettings, dataCite, editorActions, resourceActions, permissions, pathPrefix, publicCommunitiesEnabled],
     );
 
     // ===========================================
@@ -4462,7 +4462,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         </p>
                         <p>
                             With search or filters active, the hierarchy shows matching samples and their available parent paths. Parents added for
-                            context may belong to another datacenter or prefix. They are labeled <strong>Context</strong>, and the result count and
+                            context may belong to another community or prefix. They are labeled <strong>Context</strong>, and the result count and
                             bulk selection include matching samples only.
                         </p>
 
@@ -4479,17 +4479,17 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             are hidden.
                         </p>
 
-                        <h4>Filtering by Datacenter</h4>
+                        <h4>Filtering by Community</h4>
                         <p>
-                            Use the <strong>Datacenter</strong> dropdown to show IGSNs assigned to one Datacenter. The dropdown lists only Datacenters
-                            assigned to at least one IGSN; Datacenters used only by regular Resources and unused Datacenters are omitted. Choose{' '}
-                            <strong>Without Datacenter</strong> to find imported samples that still require an assignment. The Datacenter filter can
-                            be combined with search, IGSN prefix, workflow status, sorting, and pagination.
+                            Use the <strong>Community</strong> dropdown to show IGSNs assigned to one Community. The dropdown lists only Communities
+                            assigned to at least one IGSN; Communities used only by regular Resources and unused Communities are omitted. Choose{' '}
+                            <strong>Without Community</strong> to find imported samples that still require an assignment. The Community filter can be
+                            combined with search, IGSN prefix, workflow status, sorting, and pagination.
                         </p>
                         <p>
-                            ERNIE remembers the selected Datacenter or <strong>Without Datacenter</strong> in this browser and restores it the next
-                            time you open the unfiltered <code>/igsns</code> page. A Datacenter supplied in the URL takes precedence. Choosing
-                            <strong>All Datacenters</strong>, removing the Datacenter badge, or clearing all filters removes the saved selection;
+                            ERNIE remembers the selected Community or <strong>Without Community</strong> in this browser and restores it the next time
+                            you open the unfiltered <code>/igsns</code> page. A Community supplied in the URL takes precedence. Choosing
+                            <strong>All Communities</strong>, removing the Community badge, or clearing all filters removes the saved selection;
                             search, prefix, and status remain URL-based and are not stored.
                         </p>
 

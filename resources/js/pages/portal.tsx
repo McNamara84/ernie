@@ -35,7 +35,7 @@ export default function Portal({
     igsnFacets = null,
     temporalRange,
     resourceTypeFacets,
-    datacenterFacets,
+    communityFacets,
 }: PortalPageProps) {
     const { url } = usePage();
     const filters = useMemo(() => {
@@ -86,7 +86,7 @@ export default function Portal({
     const {
         setSearch,
         setType,
-        setDatacenter,
+        setCommunity,
         setKeywords,
         setFreeKeywords,
         setSearchAndKeywords,
@@ -248,7 +248,7 @@ export default function Portal({
         onSearchChange: setSearch,
         onKeywordSelect: handleKeywordSelect,
         onTypeChange: setType,
-        onDatacenterChange: setDatacenter,
+        onCommunityChange: setCommunity,
         onKeywordsChange: handleKeywordChange,
         onThesaurusKeywordsChange: setThesaurusKeywords,
         onSampleTypesChange: setSampleTypes,
@@ -270,7 +270,7 @@ export default function Portal({
         onTemporalFilterToggle: setTemporalFilterEnabled,
         onTemporalChange: handleTemporalChange,
         resourceTypeFacets,
-        datacenterFacets,
+        communityFacets,
         showResourceTypeFilter: portal.showResourceTypeFilter,
     };
 

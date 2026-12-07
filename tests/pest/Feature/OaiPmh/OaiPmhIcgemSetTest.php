@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\Description;
 use App\Models\DescriptionType;
 use App\Models\IdentifierType;
@@ -124,7 +124,7 @@ test('ICGEM is discoverable and documented even when empty', function () {
 test('ICGEM harvesting includes every published type available in the requested format', function (string $verb, string $format) {
     $model = createIcgemResource();
     $dataset = createIcgemResource('10.5880/ICGEM.2015.1', 'dataset');
-    $dataset->update(['datacenter_id' => Datacenter::factory()->create(['name' => 'Another datacenter'])->id]);
+    $dataset->update(['community_id' => Community::factory()->create(['name' => 'Another community'])->id]);
     Subject::factory()->create(['resource_id' => $dataset->id, 'value' => 'EPOS']);
     $software = createIcgemResource('10.5880/iCgEm2026', 'software');
     $text = createIcgemResource('10.5880/icgem', 'text');

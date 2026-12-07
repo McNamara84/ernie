@@ -138,16 +138,16 @@ the running worker. Verify that the next UTC day's log is writable by
 
 ## Public page routing and feature switches
 
-ERNIE handles the public `/`, `/find`, `/data-centres`, and
-`/data-centres/description` routes on `dataservices.gfz.de`. Each page has its own
+ERNIE handles the public `/`, `/find`, `/communities`, and
+`/communities/description` routes on `dataservices.gfz.de`. Each page has its own
 environment switch applied when the app container is deployed.
 
 | Portainer stack variable | ERNIE route | Production default |
 | --- | --- | --- |
 | `PUBLIC_HOME_ENABLED` | `/` | `false` |
 | `PUBLIC_FIND_ENABLED` | `/find` | `true` |
-| `PUBLIC_DATA_CENTRES_ENABLED` | `/data-centres` | `true` |
-| `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` | `/data-centres/description` | `true` |
+| `PUBLIC_COMMUNITIES_ENABLED` | `/communities` | `true` |
+| `PUBLIC_COMMUNITY_DESCRIPTION_ENABLED` | `/communities/description` | `true` |
 
 With `PUBLIC_HOME_ENABLED=false`, GET and HEAD requests to `/` return HTTP 302
 with `Location: https://gfz-data-services.gfz.de/`, including requests with query
@@ -155,6 +155,35 @@ parameters. The public **Home** menu item links directly to the same address.
 With `true`, both open the local ERNIE homepage. An explicit `true` in Portainer
 takes precedence over the production default. Each of the other three switches
 serves its local page when enabled and returns HTTP 404 when disabled.
+
+The two Community switches fall back to `PUBLIC_DATA_CENTRES_ENABLED` and
+`PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` respectively when their new value is
+absent. An explicit `false` is respected. GET and HEAD requests to
+`/data-centres` and `/data-centres/description` redirect permanently to the
+corresponding enabled page, preserving the query and browser fragment.
+When the catalogue is disabled, the Find menu links to the external GFZ catalogue.
+
+### Deploying the Communities schema change
+
+1. Rehearse the upgrade and rollback on a Stage copy. Record the Resource and IGSN
+   assignments by ID, both landing-page template IDs, alias rows and listing
+   projections and verify a restorable backup. Prepare the previous application
+   image to serve both new catalogue paths directly with its original catalogue
+   controllers. Map the incoming `community` query to `datacenter` before the
+   previous portal's list, count, map and cluster handlers run. Give the new key
+   precedence. On the description page resolve `community-<hash>` to the old
+   `datacenter-<hash>` panel. Check new bookmarks using a browser that already
+   cached the forward 301 redirects.
+2. Take the site into maintenance, drain writes and stop workers and the scheduler.
+   Deploy the matching application and assets and run the migrations. Compare the
+   recorded values, then restart workers and warm both portals with
+   `php artisan portal:cache-warm`. Verify an existing assignment, a template,
+   an old filtered URL in each portal and a bookmarked catalogue description.
+3. For rollback, stop writes and workers again, inspect the applied migrations,
+   and reverse the Communities migration with the new release before switching
+   to the prepared rollback application. Compare the assignments by ID again,
+   including edits made since the upgrade. Restore service after checking cached
+   redirects and both generations of search links.
 
 Configure overrides in the Portainer stack environment and redeploy the stack. Restarting an existing container does not apply changed stack variables. The entrypoint rebuilds configuration and route caches. Other public pages and the two search portals remain independently available.
 
@@ -172,7 +201,7 @@ separate stacks.
 After deployment, check the first GET to `/` for the expected 302 and exact
 destination, or HTTP 200 with local topic images when the ERNIE homepage is
 enabled. Open **Home** from `/doi-search` in the desktop and mobile menus.
-Check the individual Find and data-centre routes, both search portals and the
+Check the individual Find and community routes, both search portals and the
 legacy redirects.
 
 Verify the search redirects with GET requests, including both base paths,

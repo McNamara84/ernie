@@ -29,7 +29,7 @@ vi.mock('@inertiajs/react', () => ({
 // Mock axios
 vi.mock('axios', () => ({
     default: {
-        get: vi.fn().mockResolvedValue({ data: { datacenters: [], resource_types: [], curators: [], statuses: [], year_range: {} } }),
+        get: vi.fn().mockResolvedValue({ data: { communities: [], resource_types: [], curators: [], statuses: [], year_range: {} } }),
     },
     isAxiosError: vi.fn(),
 }));

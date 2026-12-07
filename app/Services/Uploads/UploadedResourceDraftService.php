@@ -103,7 +103,7 @@ final class UploadedResourceDraftService
             'fundingReferences' => $this->positionedList($payload['fundingReferences'] ?? []),
             'mslLaboratories' => $this->mslLaboratoryList($payload['mslLaboratories'] ?? []),
             'instruments' => $this->positionedList($payload['instruments'] ?? []),
-            'datacenter_id' => null,
+            'community_id' => null,
             'formats' => $this->arrayList($payload['formats'] ?? []),
             'sizes' => $this->arrayList($payload['sizes'] ?? []),
         ];

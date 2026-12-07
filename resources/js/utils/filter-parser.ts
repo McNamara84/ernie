@@ -150,15 +150,15 @@ function parseFiltersFromUrl(searchParams: string): ResourceFilterState {
 export function parseResourceFiltersFromUrl(search: string): ResourceFilterState {
     const filters = parseFiltersFromUrl(search);
     const params = new URLSearchParams(search);
-    const datacenterId = parsePositiveInt(params, 'datacenter_id');
+    const communityId = parsePositiveInt(params, params.has('community_id') ? 'community_id' : 'datacenter_id');
 
-    if (datacenterId !== undefined) {
-        filters.datacenter_id = datacenterId;
+    if (communityId !== undefined) {
+        filters.community_id = communityId;
     }
 
-    if (params.get('without_datacenter') === '1') {
-        filters.without_datacenter = true;
-        delete filters.datacenter_id;
+    if ((params.get('without_community') ?? params.get('without_datacenter')) === '1') {
+        filters.without_community = true;
+        delete filters.community_id;
     }
 
     if (params.get('without_spdx_license') === '1') {

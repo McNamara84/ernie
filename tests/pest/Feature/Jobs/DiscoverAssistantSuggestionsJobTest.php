@@ -244,8 +244,8 @@ describe('handle', function () {
         $totalCountKey = $cacheEnum->key();
         $tags = $cacheEnum->tags();
         Cache::tags($tags)->put($totalCountKey, 10, now()->addHour());
-        $datacenterCache = CacheKey::ASSISTANCE_DATACENTER_OPTIONS;
-        Cache::tags($datacenterCache->tags())->put($datacenterCache->key(), [['id' => 1, 'name' => 'Cached']], now()->addHour());
+        $communityCache = CacheKey::ASSISTANCE_COMMUNITY_OPTIONS;
+        Cache::tags($communityCache->tags())->put($communityCache->key(), [['id' => 1, 'name' => 'Cached']], now()->addHour());
 
         $mockAssistant = Mockery::mock(GenericTableAssistant::class);
         $mockAssistant->shouldReceive('getJobStatusCacheKey')
@@ -267,7 +267,7 @@ describe('handle', function () {
         $job->handle($registrar);
 
         expect(Cache::tags($tags)->has($totalCountKey))->toBeFalse()
-            ->and(Cache::tags($datacenterCache->tags())->has($datacenterCache->key()))->toBeFalse();
+            ->and(Cache::tags($communityCache->tags())->has($communityCache->key()))->toBeFalse();
     });
 
     it('preserves assistance summary caches when no new suggestions are found', function () {
@@ -279,8 +279,8 @@ describe('handle', function () {
         $totalCountKey = $cacheEnum->key();
         $tags = $cacheEnum->tags();
         Cache::tags($tags)->put($totalCountKey, 10, now()->addHour());
-        $datacenterCache = CacheKey::ASSISTANCE_DATACENTER_OPTIONS;
-        Cache::tags($datacenterCache->tags())->put($datacenterCache->key(), [['id' => 1, 'name' => 'Cached']], now()->addHour());
+        $communityCache = CacheKey::ASSISTANCE_COMMUNITY_OPTIONS;
+        Cache::tags($communityCache->tags())->put($communityCache->key(), [['id' => 1, 'name' => 'Cached']], now()->addHour());
 
         $mockAssistant = Mockery::mock(GenericTableAssistant::class);
         $mockAssistant->shouldReceive('getJobStatusCacheKey')
@@ -303,7 +303,7 @@ describe('handle', function () {
 
         expect(Cache::tags($tags)->has($totalCountKey))->toBeTrue();
         expect((int) Cache::tags($tags)->get($totalCountKey))->toBe(10);
-        expect(Cache::tags($datacenterCache->tags())->has($datacenterCache->key()))->toBeTrue();
+        expect(Cache::tags($communityCache->tags())->has($communityCache->key()))->toBeTrue();
     });
 });
 

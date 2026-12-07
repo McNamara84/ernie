@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Requests\Resource\IndexResourcesRequest;
 use App\Http\Requests\Resource\LoadMoreResourcesRequest;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -131,23 +131,23 @@ it('accepts a single status string and normalises it to an array filter', functi
         ->assertJsonPath('filters.status', ['draft']);
 });
 
-it('extracts a datacenter id filter', function (): void {
+it('extracts a community id filter', function (): void {
     $user = User::factory()->create();
-    $datacenter = Datacenter::factory()->create();
+    $community = Community::factory()->create();
 
     $this->actingAs($user)
-        ->getJson('/_test/index-resources?datacenter_id='.$datacenter->id)
+        ->getJson('/_test/index-resources?community_id='.$community->id)
         ->assertOk()
-        ->assertJsonPath('filters.datacenter_id', $datacenter->id);
+        ->assertJsonPath('filters.community_id', $community->id);
 });
 
-it('extracts the without datacenter filter', function (): void {
+it('extracts the without community filter', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->getJson('/_test/index-resources?without_datacenter=1')
+        ->getJson('/_test/index-resources?without_community=1')
         ->assertOk()
-        ->assertJsonPath('filters.without_datacenter', true);
+        ->assertJsonPath('filters.without_community', true);
 });
 
 it('extracts the without SPDX license filter for both listing requests', function (string $endpoint): void {
@@ -176,19 +176,19 @@ it('drops a disabled without SPDX license filter and rejects invalid boolean val
         ->assertJsonValidationErrors(['without_spdx_license']);
 });
 
-it('rejects unknown datacenters and mutually exclusive datacenter filters', function (): void {
+it('rejects unknown communities and mutually exclusive community filters', function (): void {
     $user = User::factory()->create();
-    $datacenter = Datacenter::factory()->create();
+    $community = Community::factory()->create();
 
     $this->actingAs($user)
-        ->getJson('/_test/index-resources?datacenter_id=999999')
+        ->getJson('/_test/index-resources?community_id=999999')
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['datacenter_id']);
+        ->assertJsonValidationErrors(['community_id']);
 
     $this->actingAs($user)
-        ->getJson('/_test/index-resources?datacenter_id='.$datacenter->id.'&without_datacenter=1')
+        ->getJson('/_test/index-resources?community_id='.$community->id.'&without_community=1')
         ->assertStatus(422)
-        ->assertJsonValidationErrors(['datacenter_id']);
+        ->assertJsonValidationErrors(['community_id']);
 });
 
 it('extracts year_from / year_to as integers and trims search', function (): void {

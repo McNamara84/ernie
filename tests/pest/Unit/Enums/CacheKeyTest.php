@@ -22,8 +22,8 @@ it('retains editor date type usage for seven days independently of resource cach
 });
 
 it('generates correct cache keys without suffix', function () {
-    expect(CacheKey::RESOURCE_LIST->key())->toBe('resources:list');
-    expect(CacheKey::RESOURCE_DETAIL->key())->toBe('resources:detail');
+    expect(CacheKey::RESOURCE_LIST->key())->toBe('resources:list:v2');
+    expect(CacheKey::RESOURCE_DETAIL->key())->toBe('resources:detail:v2');
     expect(CacheKey::RESOURCE_LISTING_COUNT->key())->toBe('resources:listing_count');
     expect(CacheKey::IGSN_LISTING_COUNT->key())->toBe('igsns:listing_count');
     expect(CacheKey::PORTAL_LISTING_COUNT->key())->toBe('portal:listing_count');
@@ -42,18 +42,18 @@ it('generates correct cache keys without suffix', function () {
 });
 
 it('generates correct cache keys with string suffix', function () {
-    expect(CacheKey::RESOURCE_DETAIL->key('123'))->toBe('resources:detail:123');
+    expect(CacheKey::RESOURCE_DETAIL->key('123'))->toBe('resources:detail:v2:123');
     expect(CacheKey::ORCID_PERSON->key('0000-0001-2345-6789'))->toBe('orcid:person:0000-0001-2345-6789');
 });
 
 it('generates correct cache keys with integer suffix', function () {
-    expect(CacheKey::RESOURCE_DETAIL->key(456))->toBe('resources:detail:456');
+    expect(CacheKey::RESOURCE_DETAIL->key(456))->toBe('resources:detail:v2:456');
     expect(CacheKey::RESOURCE_COUNT->key(100))->toBe('resources:count:100');
 });
 
 it('versions landing page render data cache keys', function () {
-    expect(CacheKey::LANDING_PAGE_RENDER_DATA->key())->toBe('landing_pages:render_data:v21')
-        ->and(CacheKey::LANDING_PAGE_RENDER_DATA->key(123))->toBe('landing_pages:render_data:v21:123');
+    expect(CacheKey::LANDING_PAGE_RENDER_DATA->key())->toBe('landing_pages:render_data:v22')
+        ->and(CacheKey::LANDING_PAGE_RENDER_DATA->key(123))->toBe('landing_pages:render_data:v22:123');
 });
 
 it('preserves the shared subject vocabulary revision key independently of vocabulary payloads', function () {

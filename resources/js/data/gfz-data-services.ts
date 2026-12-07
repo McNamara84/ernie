@@ -6,7 +6,7 @@ export const gfzDataServicesUrls = {
     home: website,
     aboutUs: `${website}/about-us`,
     copyrights: `${website}/about-us/copyrights`,
-    dataCentres: `${website}/find/data-centres`,
+    communities: `${website}/find/data-centres`,
     dataProtection: `${website}${site.dataProtectionPath}`,
     fairSamplesTemplate: `${website}/samples/fair-samples-template`,
     fileInstructions: `${website}/publish-data/data-file-instructions`,

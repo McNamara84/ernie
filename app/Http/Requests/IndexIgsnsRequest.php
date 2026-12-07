@@ -29,13 +29,13 @@ final class IndexIgsnsRequest extends FormRequest
             'contact' => ['nullable', 'string', 'regex:/^[a-f0-9]{64}$/D'],
             'view' => ['nullable', 'string', Rule::in(['list', 'hierarchy'])],
             'per_page' => ['nullable', 'integer', Rule::in([...self::PER_PAGE_OPTIONS, ...self::LEGACY_PER_PAGE_OPTIONS])],
-            'datacenter_id' => [
+            'community_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('datacenters', 'id'),
-                Rule::prohibitedIf(fn (): bool => $this->boolean('without_datacenter')),
+                Rule::exists('communities', 'id'),
+                Rule::prohibitedIf(fn (): bool => $this->boolean('without_community')),
             ],
-            'without_datacenter' => ['nullable', 'boolean'],
+            'without_community' => ['nullable', 'boolean'],
         ];
     }
 
@@ -53,17 +53,17 @@ final class IndexIgsnsRequest extends FormRequest
         return $this->validated('view') === 'hierarchy';
     }
 
-    public function datacenterId(): ?int
+    public function communityId(): ?int
     {
-        $datacenterId = $this->validated('datacenter_id');
+        $communityId = $this->validated('community_id');
 
-        return $datacenterId === null || $datacenterId === ''
+        return $communityId === null || $communityId === ''
             ? null
-            : (int) $datacenterId;
+            : (int) $communityId;
     }
 
-    public function withoutDatacenter(): bool
+    public function withoutCommunity(): bool
     {
-        return $this->boolean('without_datacenter');
+        return $this->boolean('without_community');
     }
 }

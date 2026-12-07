@@ -29,7 +29,7 @@ async function openPortal(page: Page, path = '/doi-search') {
     await expect(page.getByTestId('portal-workspace')).toBeVisible();
 }
 
-async function openFilterSection(page: Page, name: 'Resource Type' | 'Datacenter' | 'Location') {
+async function openFilterSection(page: Page, name: 'Resource Type' | 'Community' | 'Location') {
     const trigger = page.getByRole('button', { name: new RegExp(`^${name}(?: \\d+)?$`) });
     await trigger.scrollIntoViewIfNeeded();
 
@@ -70,7 +70,7 @@ test.describe('Portal Page', () => {
         });
 
         test('orders DOI filters and keeps every group collapsed by default', async ({ page }) => {
-            await expectFilterLayout(page, ['datacenter', 'resource-type', 'geographic', 'thesaurus', 'temporal']);
+            await expectFilterLayout(page, ['community', 'resource-type', 'geographic', 'thesaurus', 'temporal']);
         });
 
         test('displays map component', async ({ page }) => {
@@ -194,28 +194,31 @@ test.describe('Portal Page', () => {
         });
     });
 
-    test.describe('Datacenter Filter', () => {
+    test.describe('Community Filter', () => {
         test('scrolls only the sidebar and shows filtered results from the top', async ({ page }) => {
             await page.setViewportSize({ width: 1280, height: 500 });
 
             const sidebar = page.getByTestId('portal-filter-sidebar');
             const sidebarViewport = sidebar.locator(':scope > [data-slot="scroll-area"] > [data-slot="scroll-area-viewport"]');
 
-            await openFilterSection(page, 'Datacenter');
-            const search = sidebar.getByPlaceholder('Search datacenters...');
-            const checkbox = sidebar.getByRole('checkbox', { name: /Select Playwright: Portal Datacenter/ });
+            await openFilterSection(page, 'Community');
+            const search = sidebar.getByPlaceholder('Search communities...');
+            const checkbox = sidebar.locator('[data-accordion-value="community"]').getByRole('checkbox').first();
 
             await expect(search).toBeVisible();
-            await expect(page.getByRole('button', { name: 'All Datacenters' })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'All Communities' })).toHaveCount(0);
 
             await sidebarViewport.evaluate((element) => element.scrollTo(0, element.scrollHeight));
             await expect.poll(() => sidebarViewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
             expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
             await expect(checkbox).toBeVisible();
+            const selectedName = (await checkbox.getAttribute('aria-label'))!.replace(/^Select /, '');
             await checkbox.click();
 
-            await expect(page).toHaveURL(/datacenter/);
+            await expect(page).toHaveURL((url) =>
+                [...url.searchParams.entries()].some(([key, value]) => /^community\[\d*\]$/.test(key) && value === selectedName),
+            );
             await expect(page.getByTestId('portal-results-list').first()).toBeVisible();
             await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
         });
@@ -412,7 +415,9 @@ test.describe('Numbered result pages', () => {
 
             await select.click();
             await page.getByRole('option', { name: '100', exact: true }).click();
-            await expect(page).toHaveURL((url) => url.searchParams.get('q') === query && url.searchParams.get('per_page') === '100' && !url.searchParams.has('page'));
+            await expect(page).toHaveURL(
+                (url) => url.searchParams.get('q') === query && url.searchParams.get('per_page') === '100' && !url.searchParams.has('page'),
+            );
             await expect(results.getByText('Showing 1-100 of 121 results')).toBeVisible();
             await expect(results.getByTestId('portal-result-title')).toHaveCount(100);
             await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(0);
@@ -463,7 +468,9 @@ test.describe('Numbered result pages', () => {
             await expectPage(2, 21, 40);
             await expect(page).toHaveURL((url) => url.searchParams.get('map_filter') === '0' && url.searchParams.get('page') === '2');
             await page.getByRole('switch', { name: 'Filter by map area' }).click();
-            await expect(page).toHaveURL((url) => !url.searchParams.has('map_filter') && url.searchParams.get('q') === query && url.searchParams.get('page') === '2');
+            await expect(page).toHaveURL(
+                (url) => !url.searchParams.has('map_filter') && url.searchParams.get('q') === query && url.searchParams.get('page') === '2',
+            );
             await expectPage(2, 21, 40);
         });
 
@@ -501,9 +508,7 @@ test('keeps the restored page size when searching and filtering after Back', asy
     await select.click();
     await page.getByRole('option', { name: '100', exact: true }).click();
     await expect(select).toHaveText('100');
-    await expect
-        .poll(async () => (await page.context().cookies(page.url())).find((cookie) => cookie.name === 'portal_page_size')?.value)
-        .toBe('100');
+    await expect.poll(async () => (await page.context().cookies(page.url())).find((cookie) => cookie.name === 'portal_page_size')?.value).toBe('100');
 
     async function restoreInitialView() {
         await page.goBack();
@@ -555,12 +560,14 @@ test('remembers results per page independently in both portals on mobile', async
     await expect(select).toBeInViewport();
 
     const secure = new URL(page.url()).protocol === 'https:';
-    await expect.poll(async () => (await page.context().cookies()).filter((cookie) => cookie.name === 'portal_page_size')).toEqual(
-        expect.arrayContaining([
-            expect.objectContaining({ path: '/doi-search', value: '50', sameSite: 'Lax', secure }),
-            expect.objectContaining({ path: '/igsn-search', value: '100', sameSite: 'Lax', secure }),
-        ]),
-    );
+    await expect
+        .poll(async () => (await page.context().cookies()).filter((cookie) => cookie.name === 'portal_page_size'))
+        .toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ path: '/doi-search', value: '50', sameSite: 'Lax', secure }),
+                expect.objectContaining({ path: '/igsn-search', value: '100', sameSite: 'Lax', secure }),
+            ]),
+        );
 
     await openPortal(page, '/doi-search?per_page=20');
     await expect(select).toHaveText('20');
@@ -584,7 +591,7 @@ test.describe('IGSN Portal Page', () => {
 
     test('orders IGSN filters and keeps every group collapsed by default', async ({ page }) => {
         await expectFilterLayout(page, [
-            'datacenter',
+            'community',
             'sample-type',
             'material',
             'classification',
@@ -708,28 +715,25 @@ for (const portal of [
                         clusterId: 'z18:140812:37114',
                         total: 39,
                         members: Array.from({ length: 39 }, (_, index) => ({
-                                kind: 'resource',
-                                id: String(1263 + index),
-                                position: { lat: 78.3901, lng: 14.976 },
-                                bounds: { north: 78.3901, south: 78.3901, east: 14.976, west: 14.976 },
-                                geometry: { type: 'point', latitude: 78.3901, longitude: 14.976 },
-                                resource: {
-                                    id: 1263 + index,
-                                    identifier: `10.5880/issue-1263-${index + 1}`,
-                                    title: index === 0 ? 'Issue 1263 colocated record' : `Colocated record ${index + 1}`,
-                                    creators: [],
-                                    resourceType: { slug: portal.typeSlug, name: portal.typeName },
-                                    presentation:
-                                        portal.typeSlug === 'physical-object'
-                                            ? { dimension: 'material', key: 'rock', label: 'Rock', status: 'value' }
-                                            : { dimension: 'resource-type', key: 'dataset', label: 'Dataset', status: 'value' },
-                                    igsn:
-                                        portal.typeSlug === 'physical-object'
-                                            ? { sampleType: 'Core', material: 'Rock', materialLabel: 'Rock' }
-                                            : null,
-                                    landingPageUrl: '/landing/issue-1263',
-                                },
-                            })),
+                            kind: 'resource',
+                            id: String(1263 + index),
+                            position: { lat: 78.3901, lng: 14.976 },
+                            bounds: { north: 78.3901, south: 78.3901, east: 14.976, west: 14.976 },
+                            geometry: { type: 'point', latitude: 78.3901, longitude: 14.976 },
+                            resource: {
+                                id: 1263 + index,
+                                identifier: `10.5880/issue-1263-${index + 1}`,
+                                title: index === 0 ? 'Issue 1263 colocated record' : `Colocated record ${index + 1}`,
+                                creators: [],
+                                resourceType: { slug: portal.typeSlug, name: portal.typeName },
+                                presentation:
+                                    portal.typeSlug === 'physical-object'
+                                        ? { dimension: 'material', key: 'rock', label: 'Rock', status: 'value' }
+                                        : { dimension: 'resource-type', key: 'dataset', label: 'Dataset', status: 'value' },
+                                igsn: portal.typeSlug === 'physical-object' ? { sampleType: 'Core', material: 'Rock', materialLabel: 'Rock' } : null,
+                                landingPageUrl: '/landing/issue-1263',
+                            },
+                        })),
                         pagination: { currentPage: 1, lastPage: 1, perPage: 50 },
                     }),
                 });

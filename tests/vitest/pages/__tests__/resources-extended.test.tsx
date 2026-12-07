@@ -423,7 +423,7 @@ describe('ResourcesPage - extended', () => {
         it('does not offer retired legacy resource imports', async () => {
             await renderPage();
             expect(screen.queryByRole('button', { name: /import all old resources/i })).not.toBeInTheDocument();
-            expect(screen.queryByRole('button', { name: /import all resources from a datacenter/i })).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: /import all resources from a community/i })).not.toBeInTheDocument();
             expect(screen.queryByRole('button', { name: /import old single resource/i })).not.toBeInTheDocument();
         });
 

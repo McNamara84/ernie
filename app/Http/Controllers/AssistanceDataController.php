@@ -79,7 +79,7 @@ final class AssistanceDataController extends Controller
             'request_id' => $requestId,
             'scope' => $scope,
             'has_doi_filter' => $filter->doi !== null,
-            'datacenter_id' => $filter->datacenterId,
+            'community_id' => $filter->communityId,
             'page' => max(1, (int) $request->input('page', 1)),
             'per_page' => $request->perPage(),
         ];
