@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\IgsnRegistrationItemStatus;
 use App\Enums\IgsnRegistrationRunStatus;
 use App\Services\IgsnRegistrationDependenciesService;
 use Database\Factories\IgsnRegistrationRunFactory;
@@ -106,6 +107,11 @@ class IgsnRegistrationRun extends Model
     public function items(): HasMany
     {
         return $this->hasMany(IgsnRegistrationItem::class, 'run_id');
+    }
+
+    public function alreadyRegisteredCount(): int
+    {
+        return $this->items()->where('status', IgsnRegistrationItemStatus::ALREADY_REGISTERED)->count();
     }
 
     /** @return BelongsTo<User, $this> */

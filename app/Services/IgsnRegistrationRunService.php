@@ -41,7 +41,9 @@ final class IgsnRegistrationRunService
         }
         $plan = $this->plans->prepare($ids, $user, hasApproval: $approval !== null);
         $this->plans->requireApproval($plan, $user, $approval);
-        $this->ensurePersistentQueue();
+        if ($plan->orderedIds !== []) {
+            $this->ensurePersistentQueue();
+        }
 
         $lock = Cache::lock(self::START_LOCK_KEY, 30);
         if (! $lock->get()) {
@@ -60,11 +62,18 @@ final class IgsnRegistrationRunService
                     return $accepted;
                 }
             }
-            $ids = $plan->orderedIds;
-            $resourceLocks = $this->acquireResourceLocks($ids);
+            $ids = [...$plan->orderedIds, ...$plan->alreadyRegisteredIds];
+            $resourceLocks = $this->acquireResourceLocks($plan->orderedIds);
             $resources = $this->loadResources($ids);
-            $this->validateResources($ids, $resources);
-            $this->ensureNoActiveOverlap($ids);
+            $skipped = array_fill_keys($plan->alreadyRegisteredIds, true);
+            foreach ($resources as $resource) {
+                if ($resource->hasConfirmedIgsnRegistration()) {
+                    $skipped[$resource->id] = true;
+                }
+            }
+            $eligibleIds = array_values(array_diff($ids, array_keys($skipped)));
+            $this->validateResources($ids, $resources, $skipped);
+            $this->ensureNoActiveOverlap($eligibleIds);
 
             $testMode = $plan->simulation;
             $configuration = $this->modeResolver->dataCiteConfig($user);
@@ -75,7 +84,7 @@ final class IgsnRegistrationRunService
                 ]);
             }
 
-            $run = DB::transaction(function () use ($ids, $resources, $user, $testMode, $endpoint, $plan, $approvalHash): IgsnRegistrationRun {
+            $run = DB::transaction(function () use ($ids, $skipped, $resources, $user, $testMode, $endpoint, $plan, $approvalHash): IgsnRegistrationRun {
                 $run = IgsnRegistrationRun::query()->create([
                     'initiated_by_user_id' => $user->id,
                     'activity_actor' => app(UserActivityService::class)->actor($user),
@@ -87,6 +96,7 @@ final class IgsnRegistrationRunService
                     'parent_dependencies' => $plan->parents,
                     'parent_approval_hash' => $approvalHash,
                     'total' => count($ids),
+                    'processed' => count($skipped),
                 ]);
 
                 $resourcesById = $resources->keyBy('id');
@@ -106,11 +116,12 @@ final class IgsnRegistrationRunService
                         'run_id' => $run->id,
                         'resource_id' => $resource->id,
                         'identifier' => trim((string) $resource->doi),
-                        'status' => IgsnRegistrationItemStatus::PENDING->value,
-                        'operation' => $metadata->registrationOperation(),
-                        'approval_fingerprint' => $plan->fingerprints[$id] ?? ($testMode
+                        'status' => isset($skipped[$id]) ? IgsnRegistrationItemStatus::ALREADY_REGISTERED->value : IgsnRegistrationItemStatus::PENDING->value,
+                        'operation' => $metadata->registration_needs_verification ? 'verify' : 'register',
+                        'processed_at' => isset($skipped[$id]) ? $now : null,
+                        'approval_fingerprint' => isset($skipped[$id]) ? null : ($plan->fingerprints[$id] ?? ($testMode
                             ? app(IgsnRegistrationPreviewService::class)->fingerprint($resource, planned: true)
-                            : ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: true)),
+                            : ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: true))),
                         'attempts' => 0,
                         'created_at' => $now,
                         'updated_at' => $now,
@@ -126,6 +137,11 @@ final class IgsnRegistrationRunService
                     IgsnRegistrationItem::query()->insert($rows);
                 }
 
+                if (count($skipped) === count($ids)) {
+                    $run->update(['status' => IgsnRegistrationRunStatus::COMPLETED, 'completed_at' => $now]);
+
+                    return $run;
+                }
                 $run->status = IgsnRegistrationRunStatus::QUEUED;
                 $run->save();
 
@@ -277,7 +293,7 @@ final class IgsnRegistrationRunService
 
         foreach (array_chunk($ids, IgsnBulkOperation::DATABASE_CHUNK_SIZE) as $chunk) {
             $resources->push(...Resource::query()
-                ->with(Resource::DATACITE_EXPORT_RELATIONS)
+                ->with([...Resource::DATACITE_EXPORT_RELATIONS, 'successfulDoiPublications:id,resource_id,doi', 'latestDoiPublication:id,resource_id,operation,status'])
                 ->whereIn('id', $chunk)
                 ->get());
         }
@@ -288,8 +304,9 @@ final class IgsnRegistrationRunService
     /**
      * @param  list<int>  $ids
      * @param  Collection<int, Resource>  $resources
+     * @param  array<int, true>  $skipped
      */
-    private function validateResources(array $ids, Collection $resources): void
+    private function validateResources(array $ids, Collection $resources, array $skipped): void
     {
         $resourcesById = $resources->keyBy('id');
 
@@ -301,7 +318,7 @@ final class IgsnRegistrationRunService
                 ]);
             }
 
-            if ($resource->landingPage === null) {
+            if (! isset($skipped[$id]) && $resource->landingPage === null) {
                 throw ValidationException::withMessages([
                     "ids.{$index}" => ['The selected IGSN must have a landing page before registration.'],
                 ]);
@@ -315,7 +332,7 @@ final class IgsnRegistrationRunService
         foreach (array_chunk($ids, IgsnBulkOperation::DATABASE_CHUNK_SIZE) as $chunk) {
             $overlap = IgsnRegistrationItem::query()
                 ->whereIn('resource_id', $chunk)
-                ->whereHas('run', fn ($query) => $query->whereIn('status', IgsnRegistrationRunStatus::activeValues()))
+                ->reservingResource()
                 ->pluck('identifier')
                 ->all();
 

@@ -34,7 +34,7 @@ vi.mock('axios', () => ({
 }));
 
 // Mock sonner
-const { mockToast } = vi.hoisted(() => ({ mockToast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+const { mockToast } = vi.hoisted(() => ({ mockToast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 vi.mock('sonner', () => ({
     toast: Object.assign(vi.fn(), mockToast),
 }));
@@ -848,9 +848,7 @@ describe('IgsnsPage', () => {
 
             fireEvent.click(screen.getByTestId('select-community'));
 
-            expect(localStorage.getItem('ernie.igsns.community-filter.v1')).toBe(
-                JSON.stringify({ version: 1, type: 'community', communityId: 7 }),
-            );
+            expect(localStorage.getItem('ernie.igsns.community-filter.v1')).toBe(JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
             expect(mockRouterVisit).toHaveBeenCalledWith(
                 '/igsns?sort=updated_at&direction=desc&community_id=7&per_page=100',
                 expect.objectContaining({ preserveState: false, replace: true }),
@@ -1144,7 +1142,7 @@ describe('IgsnsPage', () => {
         });
 
         it('shows update toast for already-registered IGSN', async () => {
-            mockRegistrationPlan().mockResolvedValueOnce({
+            mockAxiosPost.mockResolvedValueOnce({
                 data: { success: true, doi: '10.83279/TEST-001', mode: 'test', updated: true, message: 'OK' },
             });
 
@@ -1158,6 +1156,7 @@ describe('IgsnsPage', () => {
 
             await userEvent.click(screen.getByRole('button', { name: /update metadata at datacite/i }));
 
+            expect(mockAxiosPost).toHaveBeenCalledExactlyOnceWith('/igsns/1/update-metadata', {});
             await vi.waitFor(() => {
                 expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('Metadata updated'));
             });
@@ -1282,9 +1281,18 @@ describe('IgsnsPage', () => {
             });
         }, 60_000);
 
-        it('queues selected IDs and opens the persistent progress modal', async () => {
-            mockRegistrationPlan({ total: 2 }).mockResolvedValueOnce({
-                data: { run: createRegistrationRun() },
+        it('reports an entirely registered selection before creating a run', async () => {
+            mockRegistrationPlan({ total: 0, already_registered: 1 });
+            render(<IgsnsPage {...defaultProps} igsns={[createIgsn({ id: 1, upload_status: 'registered' })]} />);
+            await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+            await userEvent.click(screen.getByText('Register Selected'));
+            expect(mockToast.info).toHaveBeenCalledWith('0 to register. 1 already registered.');
+            expect(mockAxiosPost).toHaveBeenCalledExactlyOnceWith('/igsns/registration-plan', { ids: [1] });
+        });
+
+        it('queues a mixed selection and reports the skipped count', async () => {
+            mockRegistrationPlan({ total: 1, already_registered: 1 }).mockResolvedValueOnce({
+                data: { run: createRegistrationRun({ already_registered: 1 }) },
             });
 
             render(
@@ -1307,7 +1315,7 @@ describe('IgsnsPage', () => {
             });
 
             await vi.waitFor(() => {
-                expect(mockToast.success).toHaveBeenCalledWith(expect.stringContaining('2 IGSN(s) queued'));
+                expect(mockToast.success).toHaveBeenCalledWith('1 IGSN(s) queued for DataCite registration. 1 already registered.');
             });
 
             expect(screen.getByTestId('igsn-registration-run-modal-mock')).toHaveTextContent('registration-run-1');

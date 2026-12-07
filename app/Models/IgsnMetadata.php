@@ -247,10 +247,10 @@ class IgsnMetadata extends Model
     /**
      * Mark the upload as having an error.
      */
-    public function markAsError(string $message): void
+    public function markAsError(string $message, bool $metadataUpdate = false): void
     {
         $this->update([
-            'upload_status' => self::STATUS_ERROR,
+            'upload_status' => $metadataUpdate ? self::STATUS_REGISTERED : self::STATUS_ERROR,
             'upload_error_message' => $message,
         ]);
     }

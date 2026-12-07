@@ -653,11 +653,38 @@ class Resource extends Model
             return $doi;
         }
 
-        $assigned = $this->relationLoaded('successfulDoiPublications')
+        return $this->hasSuccessfulPublicationFor($doi) ? $doi : null;
+    }
+
+    public function hasSuccessfulPublicationFor(string $doi): bool
+    {
+        return $this->relationLoaded('successfulDoiPublications')
             ? $this->successfulDoiPublications->contains(fn (ResourceDoiPublication $publication): bool => strcasecmp((string) $publication->doi, $doi) === 0)
             : $this->successfulDoiPublications()->whereRaw('LOWER(doi) = ?', [strtolower($doi)])->exists();
+    }
 
-        return $assigned ? $doi : null;
+    public function needsIgsnReconciliation(): bool
+    {
+        $attempt = $this->latestDoiPublication;
+
+        return $attempt?->operation === 'igsn_publication' && in_array($attempt->status, ['remote_write_started', 'pending_reconciliation'], true);
+    }
+
+    public function hasConfirmedIgsnRegistration(): bool
+    {
+        $metadata = $this->igsnMetadata;
+        if ($metadata === null || $this->needsIgsnReconciliation()) {
+            return false;
+        }
+        if ($metadata->isRegistered()) {
+            return true;
+        }
+        $doi = IgsnIdentifier::forRegistration((string) $this->doi);
+        $check = $metadata->publication_check;
+
+        return (($check['environment'] ?? null) === 'production' && strcasecmp((string) ($check['doi'] ?? ''), $doi) === 0
+                && in_array($check['state'] ?? '', ['registered', 'findable'], true))
+            || $this->hasSuccessfulPublicationFor($doi);
     }
 
     /**

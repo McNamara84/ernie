@@ -51,6 +51,8 @@ CSV);
         ->and($single->publication_year)->toBeNull();
     $exporter = app(DataCiteJsonExporter::class);
     $open = Resource::where('doi', 'SYNTH.DATE.B')->sole();
+    expect(Resource::whereIn('doi', ['SYNTH.DATE.A', 'SYNTH.DATE.B', 'SYNTH.DATE.C', 'SYNTH.DATE.D', 'SYNTH.DATE.E'])
+        ->whereNotNull('publication_year')->exists())->toBeFalse();
     expect(data_get($exporter->export($single), 'data.attributes.dates.0'))->toBe([
         'dateType' => 'Collected', 'date' => '2032-04-08T11:24:00+03:00',
     ])->and(data_get($exporter->export($open), 'data.attributes.dates.0'))->toBe([
@@ -168,7 +170,7 @@ CSV);
     $this->get('/igsns')->assertInertia(fn (Assert $props) => $props
         ->where('igsns.0.collector_review.name', 'Example Committee, Test Division')
         ->where('igsns.0.landing_page_status', 'published'));
-    $run = $this->postJson("/igsns/{$sample->id}/register")->assertOk()->json('run.id');
+    $run = $this->postJson("/igsns/{$sample->id}/update-metadata")->assertOk()->json('run.id');
     $items = "/igsns/batch-register/{$run}/items";
     $item = $this->getJson($items)->assertOk()->json('items.0.id');
     $this->getJson("{$items}/{$item}/preview/core.xml")->assertUnprocessable()->assertJsonPath('fields.0', 'collector_type');
@@ -341,7 +343,7 @@ it('keeps projected DOIs private while producing an authorized and versioned Cor
     $publicCore = $page->getPublicPath().'/metadata/igsn-core-2.0.xml';
     $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
         ->where('resource.doi', null)->where('resource.igsn_metadata.igsn', 'SYNTH.PREVIEW')
-        ->where('igsnCoreMissingFields', ['identifier']));
+        ->where('igsnCoreMissingFields', ['identifier', 'publication_year']));
     expect(app(LandingPageCslItemMapperService::class)->map($sample))->not->toHaveKey('DOI');
     $this->getJson($publicCore)->assertUnprocessable()->assertJsonPath('fields.0', 'identifier');
     $this->getJson($page->getPublicPath().'/jsonld')->assertNotFound();
@@ -361,11 +363,11 @@ it('keeps projected DOIs private while producing an authorized and versioned Cor
         ->where('igsns.0.publicstatus', 'curation')->where('igsns.0.landing_page_status', 'published'));
     $this->getJson('/igsns/count?status=published')->assertOk()->assertJsonPath('filtered_total', 0);
     $this->getJson($publicCore)->assertUnprocessable();
-    expect($sample->fresh()->doi)->toBe('SYNTH.PREVIEW');
+    expect($sample->fresh()->doi)->toBe('SYNTH.PREVIEW')->and($sample->fresh()->publication_year)->toBeNull();
 
     $sample->igsnMetadata->update(['platform_description' => 'Changed engineering platform']);
     $this->getJson("{$items}/{$id}/preview/core.xml")->assertConflict();
-    $sample->update(['doi' => $doi]);
+    $sample->update(['doi' => $doi, 'publication_year' => now()->year]);
     $sample->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
     $this->get($publicCore)->assertOk()->assertSee($doi);
     $this->getJson($page->getPublicPath().'/metadata/datacite.json')->assertOk()->assertJsonPath('data.attributes.doi', $doi);

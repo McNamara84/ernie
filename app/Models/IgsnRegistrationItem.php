@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\IgsnRegistrationItemStatus;
+use App\Enums\IgsnRegistrationRunStatus;
 use Database\Factories\IgsnRegistrationItemFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -60,6 +62,13 @@ class IgsnRegistrationItem extends Model
             'last_http_status' => 'integer',
             'processed_at' => 'datetime',
         ];
+    }
+
+    /** @param Builder<static> $query */
+    public function scopeReservingResource(Builder $query): void
+    {
+        $query->where('status', '!=', IgsnRegistrationItemStatus::ALREADY_REGISTERED)
+            ->whereHas('run', fn ($run) => $run->whereIn('status', IgsnRegistrationRunStatus::activeValues()));
     }
 
     /** @return BelongsTo<IgsnRegistrationRun, $this> */

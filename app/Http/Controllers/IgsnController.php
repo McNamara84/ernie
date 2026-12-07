@@ -32,7 +32,6 @@ use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
 use App\Services\DataCiteUrlUpdateRunPresenter;
-use App\Services\EmbargoService;
 use App\Services\IgsnRegistrationExclusionService;
 use App\Services\IgsnRegistrationPlanService;
 use App\Services\IgsnRegistrationPreviewService;
@@ -40,11 +39,11 @@ use App\Services\IgsnRegistrationRunPresenterService;
 use App\Services\IgsnRegistrationRunService;
 use App\Services\JsonSchemaValidator;
 use App\Services\ListingCountService;
+use App\Services\ResourceDoiPublicationService;
 use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\IgsnListingHierarchyQueryService;
 use App\Services\Resources\IgsnListingQueryService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
-use App\Support\IgsnRegistrationPlan;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\RequestException;
@@ -53,6 +52,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -454,13 +454,6 @@ class IgsnController extends Controller
         ]);
     }
 
-    /**
-     * Register or update an IGSN at DataCite.
-     *
-     * For new registrations, sends a POST with the IGSN preserved as DOI.
-     * For already-registered IGSNs, sends a PUT to update metadata.
-     * Sets publicationYear to the current year (Issue #438).
-     */
     public function registerAtDataCite(
         RegisterIgsnRequest $request,
         Resource $resource,
@@ -470,18 +463,32 @@ class IgsnController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        // Verify this is an IGSN resource
-        $metadata = $resource->igsnMetadata;
-        if ($metadata === null) {
-            abort(404, 'IGSN not found.');
-        }
+        abort_if($resource->igsnMetadata === null, 404, 'IGSN not found.');
         $approval = $request->parentApproval();
         if ($approval !== null) {
+            if ($resource->hasConfirmedIgsnRegistration()) {
+                return $this->alreadyRegisteredResponse();
+            }
             $run = $runs->start([$resource->id], $user, $approval);
 
             return response()->json(['run' => $this->igsnRegistrationRunPresenter->run($run)], 202);
         }
 
+        return $this->runSingleDataCiteAction($resource, $user, $plans);
+    }
+
+    public function updateMetadataAtDataCite(RegisterIgsnRequest $request, Resource $resource): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_if($resource->igsnMetadata === null, 404, 'IGSN not found.');
+
+        return $this->runSingleDataCiteAction($resource, $user);
+    }
+
+    private function runSingleDataCiteAction(Resource $resource, User $user, ?IgsnRegistrationPlanService $firstRegistration = null): JsonResponse
+    {
+        $update = $firstRegistration === null;
         $registrationLock = $this->igsnRegistrationExclusion->resourceLock($resource->id);
         if (! $registrationLock->get()) {
             return response()->json([
@@ -500,22 +507,58 @@ class IgsnController extends Controller
 
             $resource->refresh();
             $resource->loadMissing('landingPage');
-            if ($resource->landingPage === null) {
+            $registered = $resource->hasConfirmedIgsnRegistration();
+            if (! $update && $registered) {
+                return $this->alreadyRegisteredResponse();
+            }
+            if ($update && ! $registered) {
+                return response()->json(['error' => 'igsn_registration_required', 'message' => 'Register this IGSN before updating its metadata.'], 409);
+            }
+            $productionRegistration = ! $update && ! app(DataCiteModeResolverService::class)->shouldUseTestMode($user);
+            if ($productionRegistration && $resource->needsIgsnReconciliation()) {
+                return $this->performDataCiteRegistration($resource, $user, false);
+            }
+            if ($resource->landingPage === null && ! ($productionRegistration && $resource->igsnMetadata?->registration_needs_verification)) {
+                if ($productionRegistration) {
+                    ResourceDoiPublicationService::clearImportedIgsnYear($resource);
+                }
+
                 return response()->json([
                     'error' => 'Landing page required',
                     'message' => 'A landing page must be set up before registering at DataCite.',
                 ], 422);
             }
-            $plan = $plans->prepare([$resource->id], $user);
-            $plans->requireApproval($plan, $user, null);
+            $plan = null;
+            if ($firstRegistration !== null) {
+                try {
+                    $plan = $firstRegistration->prepare([$resource->id], $user);
+                } catch (ValidationException $exception) {
+                    if ($productionRegistration) {
+                        ResourceDoiPublicationService::clearImportedIgsnYear($resource);
+                    }
+                    throw $exception;
+                }
+                $firstRegistration->requireApproval($plan, $user, null);
+                if ($productionRegistration) {
+                    ResourceDoiPublicationService::clearImportedIgsnYear($resource);
+                }
+            }
 
-            return $this->performDataCiteRegistration($resource, $user, $plan);
+            return $this->performDataCiteRegistration($resource, $user, $update, $plan->parents ?? []);
         } finally {
             $registrationLock->release();
         }
     }
 
-    private function performDataCiteRegistration(Resource $resource, User $user, IgsnRegistrationPlan $plan): JsonResponse
+    private function alreadyRegisteredResponse(): JsonResponse
+    {
+        $error = DataCiteVerificationException::igsnAlreadyRegistered();
+
+        return response()->json(['error' => $error->reason, 'message' => $error->getMessage()], 409);
+    }
+
+    /** @param array<int, array{resource_id: ?int, identifier: string}> $parents */
+    private function performDataCiteRegistration(Resource $resource, User $user, bool $update, array $parents = []): JsonResponse
     {
         $metadata = $resource->igsnMetadata;
         if ($metadata === null) {
@@ -524,7 +567,7 @@ class IgsnController extends Controller
 
         if (app(DataCiteModeResolverService::class)->shouldUseTestMode($user)) {
             try {
-                $run = app(IgsnRegistrationPreviewService::class)->single($resource, $user, $plan->parents);
+                $run = app(IgsnRegistrationPreviewService::class)->single($resource, $user, $parents, $update);
             } catch (\InvalidArgumentException|DataCiteVerificationException $exception) {
                 return response()->json(['message' => $exception->getMessage()], 422);
             }
@@ -535,10 +578,7 @@ class IgsnController extends Controller
         $previousUploadState = $metadata->only(['upload_status', 'upload_error_message']);
         try {
             $service = app(DataCiteRegistrationFactoryService::class)->forMode(false);
-            $wasAlreadyRegistered = $service->shouldUpdateIgsn($resource, $metadata->registrationOperation());
-            $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERING);
-
-            if ($wasAlreadyRegistered) {
+            if ($update) {
                 // Already registered → update metadata
                 $response = $service->updateMetadata($resource);
                 $doi = $response['data']['id'] ?? $resource->doi;
@@ -561,7 +601,8 @@ class IgsnController extends Controller
             }
 
             // New registration
-            app(EmbargoService::class)->assertCanRegister($resource);
+            $service->verifyHistoricalIgsn($resource);
+            $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERING);
             $response = $service->registerIgsn($resource);
             if (($response['complete'] ?? true) !== true) {
                 $metadata->markAsError('DOI publication needs reconciliation.');
@@ -590,11 +631,14 @@ class IgsnController extends Controller
                 'updated' => false,
             ]);
         } catch (DataCiteVerificationException $e) {
+            if ($e->reason === DataCiteVerificationException::IGSN_ALREADY_REGISTERED) {
+                return $this->alreadyRegisteredResponse();
+            }
             if ($e->retryable) {
                 // A retry must preserve the choice between registration and metadata update.
                 $metadata->update($previousUploadState);
             } else {
-                $metadata->markAsError($e->getMessage());
+                $metadata->markAsError($e->getMessage(), $update);
             }
 
             Log::warning('IGSN registration verification failed', [
@@ -610,7 +654,7 @@ class IgsnController extends Controller
             ], $e->retryable ? 503 : 422);
 
         } catch (\InvalidArgumentException $e) {
-            $metadata->markAsError($e->getMessage());
+            $metadata->markAsError($e->getMessage(), $update);
 
             Log::warning('IGSN registration invalid request', [
                 'resource_id' => $resource->id,
@@ -623,7 +667,7 @@ class IgsnController extends Controller
             ], 422);
 
         } catch (\RuntimeException $e) {
-            $metadata->markAsError($e->getMessage());
+            $metadata->markAsError($e->getMessage(), $update);
 
             Log::warning('IGSN registration runtime error', [
                 'resource_id' => $resource->id,
@@ -649,7 +693,7 @@ class IgsnController extends Controller
                 $errorMessage = $firstError['title'] ?? $firstError['detail'] ?? $errorMessage;
             }
 
-            $metadata->markAsError($errorMessage);
+            $metadata->markAsError($errorMessage, $update);
 
             Log::error('DataCite API error during IGSN registration', [
                 'resource_id' => $resource->id,
@@ -666,7 +710,7 @@ class IgsnController extends Controller
 
         } catch (\Exception $e) {
             $safeMessage = 'An unexpected error occurred during IGSN registration. Please contact support.';
-            $metadata->markAsError($safeMessage);
+            $metadata->markAsError($safeMessage, $update);
 
             Log::error('Unexpected error during IGSN registration', [
                 'resource_id' => $resource->id,
@@ -710,6 +754,8 @@ class IgsnController extends Controller
             'titles',
             'igsnMetadata',
             'geoLocations',
+            'successfulDoiPublications:id,resource_id,doi',
+            'latestDoiPublication:id,resource_id,operation,status',
             'creators.creatorable',
             'dates.dateType',
             'landingPage',
@@ -811,7 +857,7 @@ class IgsnController extends Controller
             'latitude' => $geoLocation?->point_latitude,
             'longitude' => $geoLocation?->point_longitude,
             'upload_status' => $metadata->upload_status ?? IgsnMetadata::STATUS_PENDING,
-            'registration_operation' => $metadata?->registrationOperation(),
+            'registration_operation' => $resource->hasConfirmedIgsnRegistration() ? 'update' : ($metadata?->registration_needs_verification ? 'verify' : 'register'),
             'upload_error_message' => $metadata?->upload_error_message,
             'parent_resource_id' => $metadata?->parent_resource_id,
             'collector' => $unresolvedCollector ?? $this->formatCreator($firstCreator),

@@ -32,7 +32,7 @@ final class IgsnRegistrationPreviewService
         return hash('sha256', json_encode([
             ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: $planned),
             $resource->access_level, $resource->landingPage?->is_published, $resource->landingPage?->tombstone_revision,
-            $resource->igsnMetadata?->isRegistered(), $this->prefix(), now(config('app.timezone'))->year,
+            $resource->hasConfirmedIgsnRegistration(), $this->prefix(), now(config('app.timezone'))->year,
             $resource->igsnMetadata?->only([
                 'collector', 'description_json', 'collection_method_description', 'platform_description',
                 'collection_date_precision', 'coordinate_system', 'sample_type', 'material',
@@ -72,10 +72,10 @@ final class IgsnRegistrationPreviewService
     }
 
     /** @return array<string, mixed> */
-    public function payload(Resource $resource, ?string $registrationParent = null): array
+    public function payload(Resource $resource, ?string $registrationParent = null, bool $update = false): array
     {
         $resource->loadMissing(Resource::DATACITE_EXPORT_RELATIONS);
-        if ($resource->igsnMetadata?->isRegistered()) {
+        if ($update) {
             $payload = $this->payloads->metadataUpdate($resource, $this->prefix());
 
             // Metadata-only updates have no publish event and need no remote lifecycle read.
@@ -87,13 +87,13 @@ final class IgsnRegistrationPreviewService
     }
 
     /** @param ParentLinks $parents */
-    public function single(Resource $resource, User $user, array $parents): IgsnRegistrationRun
+    public function single(Resource $resource, User $user, array $parents, bool $update = false): IgsnRegistrationRun
     {
-        $parent = $resource->igsnMetadata?->isRegistered() ? null : $this->dependencies->assertReady($resource, simulation: true);
-        $payload = $this->payload($resource, $parent);
+        $parent = $update ? null : $this->dependencies->assertReady($resource, simulation: true);
+        $payload = $this->payload($resource, $parent, $update);
         $fingerprint = $this->fingerprint($resource, planned: true);
 
-        return DB::transaction(function () use ($resource, $user, $payload, $fingerprint, $parents): IgsnRegistrationRun {
+        return DB::transaction(function () use ($resource, $user, $payload, $fingerprint, $parents, $update): IgsnRegistrationRun {
             $run = IgsnRegistrationRun::create([
                 'initiated_by_user_id' => $user->id, 'activity_actor' => app(UserActivityService::class)->actor($user),
                 'status' => IgsnRegistrationRunStatus::COMPLETED, 'is_simulation' => true, 'test_mode' => true,
@@ -102,7 +102,7 @@ final class IgsnRegistrationPreviewService
             ]);
             $run->items()->create([
                 'resource_id' => $resource->id, 'identifier' => $resource->doi,
-                'operation' => $resource->igsnMetadata?->isRegistered() ? 'update' : 'register',
+                'operation' => $update ? 'update' : 'register',
                 'status' => IgsnRegistrationItemStatus::PREVIEW_READY,
                 'approval_fingerprint' => $fingerprint, 'preview_payload' => $payload, 'processed_at' => now(),
             ]);
@@ -156,7 +156,7 @@ final class IgsnRegistrationPreviewService
             DB::afterCommit(function () use ($run, $user): void {
                 $activities = app(UserActivityService::class);
                 $activities->summary($activities->actor($user), 'IGSN registration simulation', $run->id,
-                    ['simulated' => $run->processed - $run->failed - $run->cancelled, 'failed' => $run->failed], true);
+                    ['simulated' => $run->items()->whereNotNull('preview_confirmed_at')->count(), 'failed' => $run->failed], true);
             });
 
             return $run;

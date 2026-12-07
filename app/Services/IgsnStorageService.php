@@ -120,7 +120,6 @@ class IgsnStorageService
         // Create the base Resource
         $resource = Resource::create([
             'doi' => $data['igsn'],
-            'publication_year' => $this->extractYear($data['collection_start_date'] ?? ''),
             'resource_type_id' => $this->physicalObjectTypeId,
             'publisher_id' => $this->defaultPublisherId,
             'created_by_user_id' => $userId,
@@ -629,22 +628,5 @@ class IgsnStorageService
                 }
             }
         }
-    }
-
-    /**
-     * Extract year from date string.
-     */
-    private function extractYear(string $date): ?int
-    {
-        if ($date === '') {
-            return null;
-        }
-
-        // Try to extract year from YYYY-MM-DD or similar format
-        if (preg_match('/^(\d{4})/', $date, $matches)) {
-            return (int) $matches[1];
-        }
-
-        return null;
     }
 }

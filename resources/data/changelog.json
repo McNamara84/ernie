@@ -66,6 +66,10 @@
         ],
         "fixes": [
             {
+                "title": "Set the IGSN Publication Year on First Registration",
+                "description": "New CSV imports leave the publication year empty until DataCite confirms the first registration. An unsuccessful first attempt leaves the year empty. Register Selected reports how many already registered samples it skipped. Use Update Metadata at DataCite to edit a registered sample while retaining its publication year."
+            },
+            {
                 "title": "Explain GEMET Service Outages in Editor Settings",
                 "description": "When GEMET returns HTTP 503 during an update check, Editor Settings shows a single message explaining that the service is temporarily unavailable. You can retry the check later using the same button."
             },

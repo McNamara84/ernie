@@ -60,7 +60,7 @@ function isMetadataUpdate(igsn: Igsn): boolean {
     return igsn.registration_operation ? igsn.registration_operation === 'update' : igsn.upload_status === 'registered';
 }
 
-type IgsnRegistrationAction = { type: 'single'; ids: [number] } | { type: 'batch'; ids: number[] };
+type IgsnRegistrationAction = { type: 'single' | 'update'; ids: [number] } | { type: 'batch'; ids: number[] };
 
 interface IgsnRegistrationResponse {
     success?: boolean;
@@ -72,6 +72,7 @@ interface IgsnRegistrationResponse {
 }
 
 interface IgsnRegistrationError {
+    error?: string;
     message?: string;
     errors?: { parents?: string[] };
     plan?: IgsnRegistrationPlan;
@@ -713,15 +714,23 @@ function IgsnsPage({
             setRegistrationAction(action);
             const batch = action.type === 'batch';
             try {
-                if (!parentApproval) {
+                if (!parentApproval && action.type !== 'update') {
                     const { data } = await axios.post<{ plan: IgsnRegistrationPlan }>('/igsns/registration-plan', { ids: action.ids });
+                    if (batch && data.plan.total === 0 && data.plan.already_registered) {
+                        toast.info(`0 to register. ${data.plan.already_registered} already registered.`);
+                        setSelectedIds(new Set());
+                        return;
+                    }
                     if (data.plan.approval) {
                         setParentRegistration({ plan: data.plan, action });
                         return;
                     }
                 }
 
-                const response = await axios.post<IgsnRegistrationResponse>(batch ? '/igsns/batch-register' : `/igsns/${action.ids[0]}/register`, {
+                const endpoint = batch
+                    ? '/igsns/batch-register'
+                    : `/igsns/${action.ids[0]}/${action.type === 'update' ? 'update-metadata' : 'register'}`;
+                const response = await axios.post<IgsnRegistrationResponse>(endpoint, {
                     ...(batch ? { ids: action.ids } : {}),
                     ...(parentApproval ? { parent_approval: parentApproval } : {}),
                 });
@@ -732,11 +741,11 @@ function IgsnsPage({
                     setIsIgsnRegistrationRunModalOpen(true);
                     if (batch) setSelectedIds(new Set());
                     if (batch || parentApproval) {
-                        toast.success(
-                            response.data.run.is_simulation
-                                ? 'Preparing IGSN previews.'
-                                : `${response.data.run.total} IGSN(s) queued for DataCite registration.`,
-                        );
+                        const skipped = response.data.run.already_registered ?? 0;
+                        const message = response.data.run.is_simulation
+                            ? 'Preparing IGSN previews.'
+                            : `${response.data.run.total - skipped} IGSN(s) queued for DataCite registration.`;
+                        toast.success(skipped ? `${message} ${skipped} already registered.` : message);
                     }
                     return;
                 }
@@ -757,6 +766,7 @@ function IgsnsPage({
                 } else {
                     setParentRegistration(null);
                     toast.error(data?.message || (batch ? 'Batch registration failed.' : 'Failed to register IGSN at DataCite'));
+                    if (data?.error === 'igsn_already_registered') router.reload();
                 }
             } finally {
                 registrationInProgress.current = false;
@@ -1082,7 +1092,10 @@ function IgsnsPage({
                                                                                     size="icon"
                                                                                     className="size-8"
                                                                                     onClick={() =>
-                                                                                        void registerIgsns({ type: 'single', ids: [igsn.id] })
+                                                                                        void registerIgsns({
+                                                                                            type: isMetadataUpdate(igsn) ? 'update' : 'single',
+                                                                                            ids: [igsn.id],
+                                                                                        })
                                                                                     }
                                                                                     disabled={!igsn.has_landing_page || registrationAction !== null}
                                                                                     aria-label={
@@ -1091,7 +1104,8 @@ function IgsnsPage({
                                                                                             : 'Register at DataCite'
                                                                                     }
                                                                                 >
-                                                                                    {registrationAction?.type === 'single' &&
+                                                                                    {registrationAction &&
+                                                                                    registrationAction.type !== 'batch' &&
                                                                                     registrationAction.ids[0] === igsn.id ? (
                                                                                         <Spinner size="sm" />
                                                                                     ) : isMetadataUpdate(igsn) ? (

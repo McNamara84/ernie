@@ -16,6 +16,7 @@ final readonly class IgsnRegistrationPlan
     /**
      * @param  list<int>  $selectedIds
      * @param  list<int>  $orderedIds
+     * @param  list<int>  $alreadyRegisteredIds
      * @param  ParentLinks  $parents
      * @param  list<AdditionalParent>  $additionalParents
      * @param  array<int, string>  $fingerprints
@@ -28,5 +29,6 @@ final readonly class IgsnRegistrationPlan
         public array $fingerprints,
         public bool $simulation,
         public string $context,
+        public array $alreadyRegisteredIds = [],
     ) {}
 }

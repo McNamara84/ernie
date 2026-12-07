@@ -21,6 +21,7 @@ final class IgsnRegistrationDependenciesService
 {
     private const RELATIONS = [
         'igsnMetadata', 'relatedIdentifiers.identifierType', 'relatedIdentifiers.relationType', 'landingPage',
+        'successfulDoiPublications:id,resource_id,doi', 'latestDoiPublication:id,resource_id,operation,status',
     ];
 
     public function __construct(
@@ -32,21 +33,26 @@ final class IgsnRegistrationDependenciesService
      * Read the stored relationships before visibility filtering or cycle removal.
      *
      * @param  list<int>  $ids
-     * @return array{parents: ParentLinks, resources: Collection<int, Resource>}
+     * @return array{parents: ParentLinks, resources: Collection<int, Resource>, already_registered: list<int>}
      */
     public function graph(array $ids, bool $firstRegistrationsOnly = false, bool $simulation = false): array
     {
         $resources = $this->load($ids);
         $frontier = $ids;
+        $alreadyRegistered = [];
         if ($firstRegistrationsOnly) {
-            $historicalUpdates = [];
+            $historicalRegistrations = [];
             if (! $simulation) {
                 $historical = $resources->filter(fn (Resource $sample): bool => $sample->igsnMetadata?->registration_needs_verification
-                    && ($sample->igsnMetadata->parent_resource_id !== null || $this->declarations($sample) !== []));
-                $historicalUpdates = $this->registeredForPlanning($historical, simulation: false);
+                    && ! $sample->needsIgsnReconciliation());
+                $historicalRegistrations = $this->registeredForPlanning($historical, simulation: false);
             }
-            $frontier = $resources->reject(fn (Resource $sample): bool => $sample->igsnMetadata?->isRegistered()
-                || isset($historicalUpdates[$sample->id]))->keys()->all();
+            foreach ($resources as $sample) {
+                if ($sample->hasConfirmedIgsnRegistration() || isset($historicalRegistrations[$sample->id])) {
+                    $alreadyRegistered[] = $sample->id;
+                }
+            }
+            $frontier = array_values(array_diff($ids, $alreadyRegistered));
         }
         $visited = [];
         $parents = [];
@@ -103,7 +109,7 @@ final class IgsnRegistrationDependenciesService
 
         ksort($parents);
 
-        return ['parents' => $parents, 'resources' => $resources];
+        return ['parents' => $parents, 'resources' => $resources, 'already_registered' => $alreadyRegistered];
     }
 
     /**
@@ -213,7 +219,7 @@ final class IgsnRegistrationDependenciesService
     {
         $metadata = $parent->igsnMetadata;
 
-        return $metadata !== null && (($metadata->isRegistered() && $parent->assignedIgsnDoi() !== null)
+        return $metadata !== null && ($parent->hasConfirmedIgsnRegistration()
             || ($simulation && $metadata->simulated_registered_at !== null));
     }
 

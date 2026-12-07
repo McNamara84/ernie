@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Enums\IgsnRegistrationRunStatus;
 use App\Exceptions\DataCiteVerificationException;
 use App\Models\IgsnRegistrationItem;
 use App\Models\Resource;
@@ -50,9 +49,10 @@ final class IgsnRegistrationPlanService
             }
 
             $parents = $graph['parents'];
+            $eligibleIds = array_diff($ids, $graph['already_registered']);
             $this->dependencies->assertExternalRegistrations($parents);
-            $ordered = $this->dependencies->parentFirst($ids, $parents);
-            $selected = array_fill_keys($ids, true);
+            $ordered = $this->dependencies->parentFirst(array_values($eligibleIds), $parents);
+            $selected = array_fill_keys($eligibleIds, true);
             $localParents = $resources->only(array_filter(array_column($parents, 'resource_id')));
             $registered = $this->dependencies->registeredForPlanning($localParents, $simulation);
             $required = [];
@@ -63,7 +63,7 @@ final class IgsnRegistrationPlanService
             }
 
             $this->validateRequiredParents($required, $client->igsnPrefix());
-            foreach ($ids as $index => $id) {
+            foreach ($eligibleIds as $index => $id) {
                 if ($resources->get($id)?->landingPage === null) {
                     throw ValidationException::withMessages([
                         "ids.{$index}" => ['The selected IGSN must have a landing page before registration.'],
@@ -97,7 +97,7 @@ final class IgsnRegistrationPlanService
             throw ValidationException::withMessages(['parents' => [$exception->getMessage()]]);
         }
 
-        return new IgsnRegistrationPlan($ids, $ordered, $parents, $additionalParents, $fingerprints, $simulation, $client->contextFingerprint());
+        return new IgsnRegistrationPlan($ids, $ordered, $parents, $additionalParents, $fingerprints, $simulation, $client->contextFingerprint(), $graph['already_registered']);
     }
 
     /** @param array<int, Resource> $required */
@@ -106,7 +106,7 @@ final class IgsnRegistrationPlanService
         $issues = [];
         foreach (array_chunk(array_keys($required), IgsnBulkOperation::DATABASE_CHUNK_SIZE) as $chunk) {
             $activeIds = IgsnRegistrationItem::query()->whereIn('resource_id', $chunk)
-                ->whereHas('run', fn ($query) => $query->whereIn('status', IgsnRegistrationRunStatus::activeValues()))
+                ->reservingResource()
                 ->pluck('resource_id')->all();
             foreach ($activeIds as $id) {
                 if ($id !== null) {
@@ -132,7 +132,7 @@ final class IgsnRegistrationPlanService
     }
 
     /**
-     * @return array{parents: list<AdditionalParent>, total: int, is_simulation: bool, approval: ?string}
+     * @return array{parents: list<AdditionalParent>, total: int, already_registered: int, is_simulation: bool, approval: ?string}
      */
     public function preview(IgsnRegistrationPlan $plan, User $user): array
     {
@@ -153,6 +153,7 @@ final class IgsnRegistrationPlanService
         return [
             'parents' => $plan->additionalParents,
             'total' => count($plan->orderedIds),
+            'already_registered' => count($plan->alreadyRegisteredIds),
             'is_simulation' => $plan->simulation,
             'approval' => $approval,
         ];

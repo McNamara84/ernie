@@ -22,6 +22,7 @@ export interface IgsnRegistrationRun {
     total: number;
     processed: number;
     registered: number;
+    already_registered?: number;
     updated: number;
     failed: number;
     cancelled: number;
@@ -228,7 +229,12 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
 
     const close = async () => {
         if (isActing) return;
-        if (run?.is_simulation && terminalStatuses.has(run.status) && !run.preview_confirmed_at && run.processed > run.failed + run.cancelled) {
+        if (
+            run?.is_simulation &&
+            terminalStatuses.has(run.status) &&
+            !run.preview_confirmed_at &&
+            run.processed > run.failed + run.cancelled + (run.already_registered ?? 0)
+        ) {
             setIsActing(true);
             setError(null);
             try {
@@ -262,7 +268,8 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
 
     const progress = useMemo(() => (run && run.total > 0 ? Math.round((run.processed / run.total) * 100) : 0), [run]);
 
-    const showProgress = run && !(run.is_simulation && run.total === 1 && terminalStatuses.has(run.status));
+    const allAlreadyRegistered = run && run.total > 0 && run.already_registered === run.total;
+    const showProgress = run && (allAlreadyRegistered || !(run.is_simulation && run.total === 1 && terminalStatuses.has(run.status)));
 
     return (
         <Dialog open={open} onOpenChange={(nextOpen) => (nextOpen ? onOpenChange(true) : void close())}>
@@ -322,11 +329,12 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                                         {(
                                             [
                                                 ...(run.is_simulation
-                                                    ? [['Previews', run.processed - run.failed - run.cancelled]]
+                                                    ? [['Previews', run.processed - run.failed - run.cancelled - (run.already_registered ?? 0)]]
                                                     : [
                                                           ['Registered', run.registered],
                                                           ['Updated', run.updated],
                                                       ]),
+                                                ...(run.already_registered ? [['Already registered', run.already_registered]] : []),
                                                 ['Failed', run.failed],
                                                 ['Cancelled', run.cancelled],
                                                 ['Remaining', Math.max(0, run.total - run.processed)],
@@ -349,7 +357,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                                 </Alert>
                             )}
 
-                            {run.is_simulation && terminalStatuses.has(run.status) && (
+                            {run.is_simulation && !allAlreadyRegistered && terminalStatuses.has(run.status) && (
                                 <IgsnRegistrationPreview key={`${run.id}-${run.failed}`} runId={run.id} />
                             )}
                             {!run.is_simulation && run.status === 'completed' && run.failed === 0 && (
@@ -357,7 +365,8 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                                     <CheckCircle2 className="text-green-600" />
                                     <AlertTitle>IGSN registration completed</AlertTitle>
                                     <AlertDescription>
-                                        {run.registered} registered and {run.updated} updated successfully.
+                                        {run.registered} registered{run.updated ? ` and ${run.updated} updated` : ''} successfully.
+                                        {run.already_registered ? ` ${run.already_registered} already registered.` : ''}
                                     </AlertDescription>
                                 </Alert>
                             )}
