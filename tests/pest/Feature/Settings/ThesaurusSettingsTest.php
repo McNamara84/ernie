@@ -13,6 +13,7 @@ use App\Services\ThesaurusStatusService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -41,6 +42,15 @@ beforeEach(function () {
 });
 
 describe('ThesaurusSettingsController', function () {
+    test('a NASA KMS outage returns the GCMD check error', function () {
+        Http::fake(fn () => Http::response('', 503));
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->postJson('/thesauri/science_keywords/check')
+            ->assertStatus(503)
+            ->assertExactJson(['error' => 'Failed to check remote status: Failed to fetch from NASA KMS API: HTTP 503']);
+    });
+
     test('guests cannot access thesaurus settings', function () {
         $this->get('/thesauri')
             ->assertRedirect('/login');

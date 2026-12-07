@@ -68,13 +68,46 @@ it('returns a friendly JSON 503 for persistent failures at any GEMET phase', fun
         ->post('/thesauri/gemet/check')
         ->assertStatus(503)
         ->assertHeader('Content-Type', 'application/json')
-        ->assertExactJson(['error' => 'Failed to check remote status: GEMET could not be reached. Please try again later.']);
+        ->assertExactJson(['error' => 'GEMET could not be reached. Please try again later.']);
     expect($attempts)->toBe(2);
 })->with([
     'supergroups' => 'http://www.eionet.europa.eu/gemet/supergroup/',
     'groups' => Gemet::GROUP,
     'members' => Gemet::GROUP.'96',
 ]);
+
+it('allows a group leader to retry after a GEMET service outage without changing the local vocabulary', function (): void {
+    Queue::fake();
+    $snapshot = json_encode(['lastUpdated' => '2026-10-01T00:00:00Z', 'data' => [['text' => 'local']]], JSON_THROW_ON_ERROR);
+    Storage::put('gemet-thesaurus.json', $snapshot);
+    $outage = true;
+    Http::fake(function (Request $request) use (&$outage) {
+        if ($outage) {
+            expect($request['thesaurus_uri'])->toBe('http://www.eionet.europa.eu/gemet/supergroup/');
+
+            return Http::response('<html><title>Temporary service disruption</title></html>', 503, ['Content-Type' => 'text/html']);
+        }
+
+        return Gemet::response($request);
+    });
+
+    $this->actingAs(User::factory()->create(['role' => UserRole::GROUP_LEADER]))
+        ->post('/thesauri/gemet/check')
+        ->assertStatus(503)
+        ->assertHeader('Content-Type', 'application/json')
+        ->assertExactJson(['error' => 'GEMET update status is temporarily unavailable (HTTP 503). Please try again later.']);
+    Http::assertSentCount(2);
+    expect(Storage::get('gemet-thesaurus.json'))->toBe($snapshot);
+    Queue::assertNothingPushed();
+
+    $outage = false;
+    $this->postJson('/thesauri/gemet/check')->assertOk()->assertJson([
+        'localCount' => 1, 'remoteCount' => 5, 'updateAvailable' => true, 'lastUpdated' => '2026-10-01T00:00:00Z',
+    ]);
+    Http::assertSentCount(6);
+    $this->postJson('/thesauri/gemet/check')->assertOk()->assertJsonPath('remoteCount', 5);
+    Http::assertSentCount(6);
+});
 
 it('returns a JSON 503 when the common budget expires', function (): void {
     Http::fake(function (Request $request) {
@@ -86,7 +119,7 @@ it('returns a JSON 503 when the common budget expires', function (): void {
     $this->actingAs(User::factory()->admin()->create())
         ->post('/thesauri/gemet/check')
         ->assertStatus(503)
-        ->assertJsonPath('error', 'Failed to check remote status: GEMET update check exceeded its time limit. Please try again later.');
+        ->assertJsonPath('error', 'GEMET update check exceeded its time limit. Please try again later.');
     Http::assertSentCount(1);
 });
 
