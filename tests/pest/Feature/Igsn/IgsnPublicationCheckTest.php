@@ -81,6 +81,28 @@ test('published requires a findable DOI resolving through legacy redirects to th
     Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET' || (! str_starts_with($request->url(), 'https://api.datacite.org/') && $request->hasHeader('Authorization')));
 })->with([false, true]);
 
+test('the inventory reads external DOIs anonymously as a single DataCite path segment', function (string $doi, string $encodedDoi): void {
+    $sample = auditSample($doi);
+    LandingPage::factory()->published()->for($sample)->create();
+    $target = $sample->refresh()->igsnPublicationTarget();
+    $recordUrl = 'https://api.datacite.org/dois/'.$encodedDoi;
+    Http::fake([
+        $recordUrl => Http::response(dataCiteRecord($doi, 'findable', 'external.repo', ['url' => $target])),
+        'https://doi.org/*' => Http::response('', 302, ['Location' => $target]),
+        $target => Http::response('<h1>Sample</h1>', 200, ['Content-Type' => 'text/html', 'X-ERNIE-Resource-Id' => (string) $sample->id]),
+    ]);
+
+    $this->artisan('igsn:verify-publication', ['--apply' => true])->assertSuccessful();
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === $recordUrl
+        && $request->method() === 'GET' && ! $request->hasHeader('Authorization'));
+    expect($sample->refresh()->publicStatus())->toBe('published')
+        ->and($sample->igsnMetadata->publication_check['owned'])->toBeFalse();
+})->with([
+    ['10.1234/abc', '10.1234%2Fabc'],
+    ['10.1234/collection/Core+42', '10.1234%2Fcollection%2FCore%2B42'],
+]);
+
 test('resolution accepts DOI suffixes and encoded spaces on public landing pages', function (string $doi, string $target): void {
     Http::fake([
         'https://doi.org/'.$doi => Http::response('', 302, ['Location' => $target]),

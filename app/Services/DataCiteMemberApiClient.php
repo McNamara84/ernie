@@ -53,6 +53,11 @@ class DataCiteMemberApiClient
         return $this->endpoint;
     }
 
+    public function doiUrl(string $identifier): string
+    {
+        return "{$this->endpoint}/dois/".rawurlencode(trim($identifier));
+    }
+
     public function contextFingerprint(): string
     {
         return hash('sha256', json_encode([
@@ -527,10 +532,5 @@ class DataCiteMemberApiClient
             ?? data_get($payload, 'data.attributes.prefix');
 
         return is_string($identifier) ? $identifier : null;
-    }
-
-    private function doiUrl(string $identifier): string
-    {
-        return "{$this->endpoint}/dois/".rawurlencode(trim($identifier));
     }
 }

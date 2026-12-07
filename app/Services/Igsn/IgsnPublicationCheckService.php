@@ -72,7 +72,7 @@ final class IgsnPublicationCheckService
                 app(DataCiteRequestLimiter::class)->waitForSlot($deferWhenLimited);
                 $response = Http::acceptJson()->connectTimeout(3)->timeout(10)->withoutRedirecting()
                     ->withUserAgent('ERNIE IGSN publication verifier/1.0 ('.config('app.url').')')
-                    ->get($client->endpoint().'/dois/'.implode('/', array_map('rawurlencode', explode('/', $doi))));
+                    ->get($client->doiUrl($doi));
             }
             if (! $ownPrefix && $response->status() === 429) {
                 app(DataCiteRequestLimiter::class)->imposeCooldown(DataCiteMemberApiClient::retryAfterSeconds($response));
