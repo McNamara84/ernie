@@ -50,24 +50,24 @@ describe('parseResourceFiltersFromUrl', () => {
         });
     });
 
-    it('should parse a datacenter id', () => {
-        const result = parseResourceFiltersFromUrl('?datacenter_id=12');
+    it('should parse a community id', () => {
+        const result = parseResourceFiltersFromUrl('?community_id=12');
         expect(result).toEqual({
-            datacenter_id: 12,
+            community_id: 12,
         });
     });
 
-    it('should parse the without datacenter option', () => {
-        const result = parseResourceFiltersFromUrl('?without_datacenter=1');
+    it('should parse the without community option', () => {
+        const result = parseResourceFiltersFromUrl('?without_community=1');
         expect(result).toEqual({
-            without_datacenter: true,
+            without_community: true,
         });
     });
 
-    it('should prefer the without datacenter option over a datacenter id', () => {
-        const result = parseResourceFiltersFromUrl('?datacenter_id=12&without_datacenter=1');
+    it('should prefer the without community option over a community id', () => {
+        const result = parseResourceFiltersFromUrl('?community_id=12&without_community=1');
         expect(result).toEqual({
-            without_datacenter: true,
+            without_community: true,
         });
     });
 

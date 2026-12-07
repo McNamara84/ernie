@@ -22,7 +22,7 @@ export const EDITOR_SETTINGS_SECTION_ORDER = [
     'persistent-identifiers',
     'landing-page-domains',
     'download-url-suggestions',
-    'datacenters',
+    'communities',
 ] as const;
 
 interface EditorSettingsAccordionProps {

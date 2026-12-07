@@ -19,10 +19,10 @@ function recorder(version = '9.7.2', failSlice) {
     };
 }
 
-test('complete MySQL inventory retains 34 reset boundaries including IGSN hierarchy and news checks', () => {
+test('complete MySQL inventory retains 35 reset boundaries including the community migration', () => {
     const slices = resolveMysqlSlices();
-    assert.equal(slices.length, 34);
-    assert.equal(new Set(slices.map(({ name }) => name)).size, 34);
+    assert.equal(slices.length, 35);
+    assert.equal(new Set(slices.map(({ name }) => name)).size, 35);
     assert.deepEqual(
         slices.find(({ name }) => name === 'editor-background'),
         resolveMysqlSlices('editor-background')[0],
@@ -31,6 +31,7 @@ test('complete MySQL inventory retains 34 reset boundaries including IGSN hierar
     assert.deepEqual(slices.find(({ name }) => name === 'data-embargo'), resolveMysqlSlices('data-embargo')[0]);
     assert.deepEqual(slices.find(({ name }) => name === 'igsn-hierarchy')?.paths, ['tests/pest/Feature/IgsnHierarchyTest.php']);
     for (const { paths } of slices) for (const path of paths) assert.ok(existsSync(path), path);
+    assert.deepEqual(resolveMysqlSlices('communities')[0].paths, ['tests/pest/Feature/Database/CommunityRenameMigrationTest.php']);
     assert.deepEqual(slices.at(-1), resolveMysqlSlices('news')[0]);
     assert.ok(resolveMysqlSlices('news')[0].paths.includes('tests/pest/Feature/Database/NewsConcurrencyTest.php'));
     assert.ok(resolveMysqlSlices('curation')[0].paths.includes('tests/pest/Feature/Database/CurationConcurrencyTest.php'));
@@ -61,7 +62,7 @@ test('starts services once and preserves isolated reset-before-test ordering and
     runMysqlTests({ execute: recording.execute });
     assert.equal(recording.calls.filter((args) => args[0] === 'up').length, 1);
     const tests = recording.calls.filter((args) => args.includes('./vendor/bin/pest'));
-    assert.equal(tests.length, 34);
+    assert.equal(tests.length, 35);
     for (const args of tests) {
         const reset = recording.calls[recording.calls.indexOf(args) - 1];
         assert.ok(reset.at(-1).startsWith('DROP DATABASE IF EXISTS ernie_test; CREATE DATABASE ernie_test;'));

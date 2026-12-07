@@ -8,22 +8,22 @@ final readonly class ResourceImpactFilter
 {
     public function __construct(
         public ?string $doi = null,
-        public ?int $datacenterId = null,
+        public ?int $communityId = null,
     ) {}
 
     public function isActive(): bool
     {
-        return $this->doi !== null || $this->datacenterId !== null;
+        return $this->doi !== null || $this->communityId !== null;
     }
 
     /**
-     * @return array{doi: string|null, datacenter_id: int|null}
+     * @return array{doi: string|null, community_id: int|null}
      */
     public function toArray(): array
     {
         return [
             'doi' => $this->doi,
-            'datacenter_id' => $this->datacenterId,
+            'community_id' => $this->communityId,
         ];
     }
 }

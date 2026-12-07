@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
 use App\Models\LandingPageTemplate;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -29,7 +28,7 @@ return new class extends Migration
 
         if ($defaultIgsnTemplateId !== null) {
             DB::table('datacenters')
-                ->where('name', Datacenter::GFZ_NAME)
+                ->where('name', 'GFZ German Research Centre for Geosciences')
                 ->update(['igsn_landing_page_template_id' => $defaultIgsnTemplateId]);
         }
     }

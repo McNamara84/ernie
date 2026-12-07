@@ -73,6 +73,8 @@ it('keeps the SPDX column and index owned by only the additive migration', funct
     $additiveMigration = resourceListingProjectionSpdxLicenseMigration();
     $createMigration = createResourceListingProjectionMigration();
 
+    // Replay the August and September projections against the schema they were built for.
+    communityRenameMigration()->down();
     $additiveMigration->down();
     $createMigration->down();
 
@@ -97,5 +99,6 @@ it('keeps the SPDX column and index owned by only the additive migration', funct
             ->and(Schema::hasIndex('resource_listing_projections', 'rlp_spdx_license_idx'))->toBeFalse();
     } finally {
         $additiveMigration->up();
+        communityRenameMigration()->up();
     }
 });

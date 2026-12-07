@@ -263,7 +263,7 @@ erDiagram
         varchar doi UK "DataCite #1"
         varchar identifier_type
         bigint publisher_id FK
-        bigint datacenter_id FK "nullable"
+        bigint community_id FK "nullable"
         smallint publication_year "DataCite #5"
         bigint resource_type_id FK "nullable"
         varchar access_level "32, nullable, indexed"
@@ -316,7 +316,7 @@ erDiagram
         bigint resource_type_id "nullable, indexed"
         varchar resource_type_slug "nullable"
         varchar resource_type_sort "indexed sort"
-        bigint datacenter_id "nullable, indexed"
+        bigint community_id "nullable, indexed"
         bigint curator_user_id "nullable, indexed"
         varchar curator_name "indexed sort"
         smallint publication_year "nullable, indexed"
@@ -1261,10 +1261,10 @@ erDiagram
     }
 
     %% =========================================================================
-    %% DATACENTER TABLES
+    %% COMMUNITY TABLES
     %% =========================================================================
 
-    datacenters {
+    communities {
         bigint id PK
         varchar name UK
         bigint landing_page_template_id FK "nullable"
@@ -1273,9 +1273,9 @@ erDiagram
         timestamp updated_at
     }
 
-    datacenter_name_aliases {
+    community_name_aliases {
         bigint id PK
-        bigint datacenter_id FK
+        bigint community_id FK
         varchar name
         varchar name_key UK
     }
@@ -1928,11 +1928,11 @@ erDiagram
     %% PID4INST instrument relationships
     resources ||--o{ resource_instruments : "has"
 
-    %% Datacenter relationships
-    resources }o--o| datacenters : "assigned to"
-    datacenters ||--o{ datacenter_name_aliases : "has names"
-    datacenters }o--o| landing_page_templates : "inherits resource template"
-    datacenters }o--o| landing_page_templates : "inherits IGSN template"
+    %% Community relationships
+    resources }o--o| communities : "assigned to"
+    communities ||--o{ community_name_aliases : "has names"
+    communities }o--o| landing_page_templates : "inherits resource template"
+    communities }o--o| landing_page_templates : "inherits IGSN template"
 
     %% Landing page relationships
     landing_pages }o--o| landing_page_domains : "external domain"

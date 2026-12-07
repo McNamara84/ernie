@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\TombstoneReason;
 use App\Enums\UserRole;
 use App\Jobs\SyncResourceTombstoneWithDataCiteJob;
+use App\Models\Community;
 use App\Models\Description;
 use App\Models\DescriptionType;
 use App\Models\LandingPage;
@@ -80,6 +81,7 @@ it('seeds complete Playwright fixtures with the expected public statuses', funct
     $noLandingPage = loadPlaywrightResourceByTitle('Playwright: Curation Resource (no landing page)');
     $curation = loadPlaywrightResourceByTitle('Playwright: Curation Resource (no DOI)');
 
+    expect($published->community->name)->toBe('Playwright: Portal Community');
     expectPlaywrightFixtureToBeComplete($published, 'published');
     expectPlaywrightFixtureToBeComplete($review, 'review');
     expectPlaywrightFixtureToBeComplete($noLandingPage, 'curation');
@@ -227,8 +229,11 @@ it('repairs legacy and incomplete Playwright fixtures idempotently', function ()
         'preview_token' => Str::random(64),
     ]);
 
+    $existing = Community::factory()->create(['name' => 'Playwright: Portal Datacenter']);
     test()->seed(PlaywrightTestSeeder::class);
     test()->seed(PlaywrightTestSeeder::class);
+    expect(loadPlaywrightResourceByDoi(PLAYWRIGHT_PUBLISHED_DOI)->community_id)->toBe($existing->id);
+    test()->assertDatabaseMissing('communities', ['name' => 'Playwright: Portal Community']);
 
     $repairedPublished = loadPlaywrightResourceByDoi(PLAYWRIGHT_PUBLISHED_DOI);
     $repairedReview = loadPlaywrightResourceByDoi(PLAYWRIGHT_REVIEW_DOI);

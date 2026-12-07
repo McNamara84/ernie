@@ -344,7 +344,7 @@ test.describe('DataCite Form Validation UX', () => {
             const payload = submitted.postDataJSON();
             expect(payload).toMatchObject({ year: 2024, accessLevel: 'open', authors: [expect.objectContaining({ lastName: 'Testauthor' })] });
             expect(payload.titles).toContainEqual(expect.objectContaining({ title: 'Test Dataset for Validation E2E' }));
-            expect(payload.datacenter_id).toBeGreaterThan(0);
+            expect(payload.community_id).toBeGreaterThan(0);
             expect(payload.resourceType).toBeGreaterThan(0);
             expect(payload.licenses).toHaveLength(1);
             await expect(page.getByTestId('global-validation-alert')).not.toBeVisible();

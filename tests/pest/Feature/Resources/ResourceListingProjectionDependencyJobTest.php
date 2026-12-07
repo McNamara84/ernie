@@ -6,7 +6,7 @@ use App\Enums\AccessLevel;
 use App\Enums\CacheKey;
 use App\Enums\PortalScope;
 use App\Jobs\RefreshResourceListingProjectionsForDependencyJob;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\Description;
 use App\Models\LandingPage;
 use App\Models\Person;
@@ -193,18 +193,18 @@ it('invalidates DOI portal caches only after removing a deleted contributor from
     }
 });
 
-it('invalidates only the filter-options cache when a datacenter name changes', function (): void {
+it('invalidates only the filter-options cache when a community name changes', function (): void {
     Queue::fake();
     $cacheInvalidationService = Mockery::mock(ResourceFilterOptionsCacheInvalidationService::class);
     $cacheInvalidationService->shouldReceive('scheduleAfterCommit')->once();
     $observer = new ResourceListingProjectionDependencyObserver($cacheInvalidationService);
-    $datacenter = Datacenter::factory()->create(['name' => 'Original Datacenter']);
+    $community = Community::factory()->create(['name' => 'Original Community']);
 
-    $datacenter->updateQuietly(['name' => 'Renamed Datacenter']);
-    $observer->updated($datacenter);
+    $community->updateQuietly(['name' => 'Renamed Community']);
+    $observer->updated($community);
 
-    $datacenter->syncChanges();
-    $observer->updated($datacenter);
+    $community->syncChanges();
+    $observer->updated($community);
 
     Queue::assertNotPushed(RefreshResourceListingProjectionsForDependencyJob::class);
 });
@@ -455,4 +455,22 @@ it('refreshes at most 500 mixed creator and contributor dependencies without dup
 
     expect(ResourceListingProjection::query()->count())
         ->toBe(RefreshResourceListingProjectionsForDependencyJob::BATCH_SIZE + 1);
+});
+
+it('restores a queued datacenter dependency as a community before running or dispatching a continuation', function (): void {
+    $community = Community::factory()->create();
+    $resource = Resource::factory()->create(['community_id' => $community->id]);
+    $scheduler = app(ResourceListingProjectionRefreshService::class);
+    $scheduler->flushPending();
+    $current = new RefreshResourceListingProjectionsForDependencyJob(Community::class, $community->id, 'updated');
+    $values = $current->__serialize();
+    $values['dependencyType'] = 'App\\Models\\Datacenter';
+    $job = (new ReflectionClass($current))->newInstanceWithoutConstructor();
+    $job->__unserialize($values);
+    expect($job->dependencyType)->toBe(Community::class);
+    Resource::whereKey($resource->id)->update(['community_id' => null]);
+    expect(ResourceListingProjection::findOrFail($resource->id)->community_id)->toBe($community->id);
+    runResourceListingProjectionDependencyJob($job);
+    $scheduler->flushPending();
+    expect(ResourceListingProjection::findOrFail($resource->id)->community_id)->toBeNull();
 });

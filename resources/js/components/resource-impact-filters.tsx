@@ -6,22 +6,22 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { ResourceImpactDatacenterOption, ResourceImpactFilterState } from '@/types/resource-impact-filters';
+import type { ResourceImpactCommunityOption, ResourceImpactFilterState } from '@/types/resource-impact-filters';
 import { validateDOIFormat } from '@/utils/validation-rules';
 
 interface ResourceImpactFiltersProps {
     filters: ResourceImpactFilterState;
-    datacenterOptions: ResourceImpactDatacenterOption[];
+    communityOptions: ResourceImpactCommunityOption[];
     onChange: (filters: ResourceImpactFilterState) => void;
     disabled?: boolean;
 }
 
-export function ResourceImpactFilters({ filters, datacenterOptions, onChange, disabled = false }: ResourceImpactFiltersProps) {
+export function ResourceImpactFilters({ filters, communityOptions, onChange, disabled = false }: ResourceImpactFiltersProps) {
     const [doiInput, setDoiInput] = useState(filters.doi ?? '');
     const [doiError, setDoiError] = useState<string | null>(null);
-    const selectedDatacenter = useMemo(
-        () => datacenterOptions.find((datacenter) => datacenter.id === filters.datacenter_id),
-        [datacenterOptions, filters.datacenter_id],
+    const selectedCommunity = useMemo(
+        () => communityOptions.find((community) => community.id === filters.community_id),
+        [communityOptions, filters.community_id],
     );
 
     useEffect(() => {
@@ -56,20 +56,20 @@ export function ResourceImpactFilters({ filters, datacenterOptions, onChange, di
         onChange({ ...filters, doi: null });
     }
 
-    function changeDatacenter(value: string) {
+    function changeCommunity(value: string) {
         onChange({
             ...filters,
-            datacenter_id: value === 'all' ? null : Number(value),
+            community_id: value === 'all' ? null : Number(value),
         });
     }
 
     function clearAll() {
         setDoiInput('');
         setDoiError(null);
-        onChange({ doi: null, datacenter_id: null });
+        onChange({ doi: null, community_id: null });
     }
 
-    const hasActiveFilters = filters.doi !== null || filters.datacenter_id !== null;
+    const hasActiveFilters = filters.doi !== null || filters.community_id !== null;
 
     return (
         <div className="space-y-3 rounded-lg border bg-card p-4" data-testid="resource-impact-filters">
@@ -119,20 +119,20 @@ export function ResourceImpactFilters({ filters, datacenterOptions, onChange, di
                 </form>
 
                 <div className="space-y-1.5 lg:w-72">
-                    <Label htmlFor="resource-impact-datacenter">Datacenter</Label>
+                    <Label htmlFor="resource-impact-community">Community</Label>
                     <Select
-                        value={filters.datacenter_id === null ? 'all' : String(filters.datacenter_id)}
-                        onValueChange={changeDatacenter}
+                        value={filters.community_id === null ? 'all' : String(filters.community_id)}
+                        onValueChange={changeCommunity}
                         disabled={disabled}
                     >
-                        <SelectTrigger id="resource-impact-datacenter" className="w-full" aria-label="Filter by datacenter">
-                            <SelectValue placeholder="All Datacenters" />
+                        <SelectTrigger id="resource-impact-community" className="w-full" aria-label="Filter by community">
+                            <SelectValue placeholder="All Communities" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="all">All Datacenters</SelectItem>
-                            {datacenterOptions.map((datacenter) => (
-                                <SelectItem key={datacenter.id} value={String(datacenter.id)}>
-                                    {datacenter.name}
+                            <SelectItem value="all">All Communities</SelectItem>
+                            {communityOptions.map((community) => (
+                                <SelectItem key={community.id} value={String(community.id)}>
+                                    {community.name}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -150,8 +150,8 @@ export function ResourceImpactFilters({ filters, datacenterOptions, onChange, di
                 <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
                     <span className="text-sm text-muted-foreground">Active filters:</span>
                     {filters.doi !== null && <Badge variant="secondary">DOI: {filters.doi}</Badge>}
-                    {filters.datacenter_id !== null && (
-                        <Badge variant="secondary">Datacenter: {selectedDatacenter?.name ?? `#${filters.datacenter_id}`}</Badge>
+                    {filters.community_id !== null && (
+                        <Badge variant="secondary">Community: {selectedCommunity?.name ?? `#${filters.community_id}`}</Badge>
                     )}
                 </div>
             )}

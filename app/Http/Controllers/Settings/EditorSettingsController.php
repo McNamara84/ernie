@@ -8,8 +8,8 @@ use App\Enums\ContributorCategory;
 use App\Enums\EditorContext;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdateSettingsRequest;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DateType;
 use App\Models\DescriptionType;
 use App\Models\IdentifierType;
@@ -206,10 +206,10 @@ class EditorSettingsController extends Controller
             'contributorBothRoles' => $contributorBothRoles,
             'relationTypes' => $relationTypes,
             'identifierTypes' => $identifierTypes,
-            'datacenters' => Datacenter::orderBy('name')
+            'communities' => Community::orderBy('name')
                 ->withCount('resources')
                 ->get()
-                ->map(fn (Datacenter $dc) => [
+                ->map(fn (Community $dc) => [
                     'id' => $dc->id,
                     'name' => $dc->name,
                     'resources_count' => $dc->resources_count,

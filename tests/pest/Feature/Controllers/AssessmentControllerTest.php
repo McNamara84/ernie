@@ -14,7 +14,7 @@ use App\Jobs\RunResourceAssessmentsJob;
 use App\Models\AssessmentRun;
 use App\Models\AssessmentRunItem;
 use App\Models\AssistantSuggestion;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Resource;
@@ -448,17 +448,17 @@ describe('index', function () {
             );
     });
 
-    it('filters lists and summaries by normalized DOI and datacenter while exposing only assessment datacenters', function () {
+    it('filters lists and summaries by normalized DOI and community while exposing only assessment communities', function () {
         $physicalObjectType = ResourceType::factory()->create([
             'name' => 'Physical Object',
             'slug' => 'physical-object',
         ]);
-        $matchingDatacenter = Datacenter::factory()->create(['name' => 'Alpha Assessment Center']);
-        $otherDatacenter = Datacenter::factory()->create(['name' => 'Beta Assessment Center']);
-        Datacenter::factory()->create(['name' => 'Unused Center']);
+        $matchingCommunity = Community::factory()->create(['name' => 'Alpha Assessment Center']);
+        $otherCommunity = Community::factory()->create(['name' => 'Beta Assessment Center']);
+        Community::factory()->create(['name' => 'Unused Center']);
 
         $matching = Resource::factory()->withDoi('10.5880/filter.one')->create([
-            'datacenter_id' => $matchingDatacenter->id,
+            'community_id' => $matchingCommunity->id,
         ]);
         Title::factory()->for($matching)->create(['value' => 'Matching assessment']);
         ResourceAssessment::query()->create([
@@ -470,7 +470,7 @@ describe('index', function () {
         ]);
 
         $failed = Resource::factory()->withDoi('10.5880/filter.failed')->create([
-            'datacenter_id' => $matchingDatacenter->id,
+            'community_id' => $matchingCommunity->id,
         ]);
         ResourceAssessment::query()->create([
             'resource_id' => $failed->id,
@@ -481,7 +481,7 @@ describe('index', function () {
         ]);
 
         $other = Resource::factory()->withDoi('10.5880/filter.other')->create([
-            'datacenter_id' => $otherDatacenter->id,
+            'community_id' => $otherCommunity->id,
         ]);
         Title::factory()->for($other)->create(['value' => 'Other assessment']);
         ResourceAssessment::query()->create([
@@ -493,7 +493,7 @@ describe('index', function () {
         ]);
 
         $matchingIgsn = Resource::factory()->withDoi('10.5880/filter.igsn')->create([
-            'datacenter_id' => $matchingDatacenter->id,
+            'community_id' => $matchingCommunity->id,
             'resource_type_id' => $physicalObjectType->id,
         ]);
         Title::factory()->for($matchingIgsn)->create(['value' => 'Matching IGSN assessment']);
@@ -516,23 +516,23 @@ describe('index', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('filters.doi', '10.5880/filter.one')
-                ->where('filters.datacenter_id', null)
+                ->where('filters.community_id', null)
                 ->where('resourceAssessmentSummary.total', 1)
                 ->where('resourceAssessmentSummary.assessed', 1)
                 ->where('resourceAssessmentSummary.failed', 0)
                 ->has('resourcesNeedingAttention', 1)
                 ->where('resourcesNeedingAttention.0.id', $matching->id)
                 ->has('igsnsNeedingAttention', 0)
-                ->has('datacenterOptions', 2)
-                ->where('datacenterOptions.0.name', 'Alpha Assessment Center')
-                ->where('datacenterOptions.1.name', 'Beta Assessment Center')
+                ->has('communityOptions', 2)
+                ->where('communityOptions.0.name', 'Alpha Assessment Center')
+                ->where('communityOptions.1.name', 'Beta Assessment Center')
             );
 
         $this->actingAs($user)
-            ->get('/assessment?datacenter_id='.$matchingDatacenter->id.'&include_draft_review_resources=1')
+            ->get('/assessment?community_id='.$matchingCommunity->id.'&include_draft_review_resources=1')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('filters.datacenter_id', $matchingDatacenter->id)
+                ->where('filters.community_id', $matchingCommunity->id)
                 ->where('resourceAssessmentSummary.total', 2)
                 ->where('resourceAssessmentSummary.assessed', 1)
                 ->where('resourceAssessmentSummary.failed', 1)
@@ -545,7 +545,7 @@ describe('index', function () {
             );
 
         $this->actingAs($user)
-            ->get('/assessment?doi=https%3A%2F%2Fdoi.org%2F10.5880%2FFILTER.IGSN&datacenter_id='.$matchingDatacenter->id.'&include_draft_review_resources=1')
+            ->get('/assessment?doi=https%3A%2F%2Fdoi.org%2F10.5880%2FFILTER.IGSN&community_id='.$matchingCommunity->id.'&include_draft_review_resources=1')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('filters.doi', '10.5880/filter.igsn')
@@ -558,7 +558,7 @@ describe('index', function () {
             );
 
         $this->actingAs($user)
-            ->get('/assessment?doi=10.5880%2Ffilter.one&datacenter_id='.$otherDatacenter->id.'&include_draft_review_resources=1')
+            ->get('/assessment?doi=10.5880%2Ffilter.one&community_id='.$otherCommunity->id.'&include_draft_review_resources=1')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('resourceAssessmentSummary.total', 0)
@@ -579,9 +579,9 @@ describe('index', function () {
 
         $this->actingAs($user)
             ->from('/assessment')
-            ->get('/assessment?datacenter_id=999999')
+            ->get('/assessment?community_id=999999')
             ->assertRedirect('/assessment')
-            ->assertSessionHasErrors('datacenter_id');
+            ->assertSessionHasErrors('community_id');
     });
 
     it('filters external landing pages before limiting the resource ranking without changing IGSNs or summaries', function () {

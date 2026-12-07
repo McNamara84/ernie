@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\HandleInertiaRequests;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\RelationType;
 use App\Services\Assistance\AssistanceReviewService;
 use App\Services\RelationTypeCorrection\RelationCorrectionReviewService;
@@ -41,7 +41,7 @@ function withRelationAssistanceCache(string $driver, Closure $callback): void
     }
 }
 
-/** @return array{total: int, datacenters: list<array{id: int, name: string}>} */
+/** @return array{total: int, communities: list<array{id: int, name: string}>} */
 function relationAssistanceSummary(): array
 {
     $request = Request::create('/assistance');
@@ -49,20 +49,20 @@ function relationAssistanceSummary(): array
     $shared = app(HandleInertiaRequests::class)->share($request);
     $summary = app(AssistanceReviewService::class)->summary();
 
-    return ['total' => $shared['pendingAssistanceTotalCount'], 'datacenters' => $summary['datacenterOptions']];
+    return ['total' => $shared['pendingAssistanceTotalCount'], 'communities' => $summary['communityOptions']];
 }
 
-it('refreshes the sidebar count and datacenter options when discovery creates proposals', function (string $driver): void {
+it('refreshes the sidebar count and community options when discovery creates proposals', function (string $driver): void {
     withRelationAssistanceCache($driver, function (): void {
         $target = F::target();
-        $datacenter = Datacenter::factory()->create();
-        $target->resource->update(['datacenter_id' => $datacenter->id]);
-        expect(relationAssistanceSummary())->toBe(['total' => 0, 'datacenters' => []]);
+        $community = Community::factory()->create();
+        $target->resource->update(['community_id' => $community->id]);
+        expect(relationAssistanceSummary())->toBe(['total' => 0, 'communities' => []]);
 
         expect(app(Assistant::class)->runDiscovery(fn () => null))->toBe(1)
             ->and(relationAssistanceSummary())->toBe([
                 'total' => 1,
-                'datacenters' => [['id' => $datacenter->id, 'name' => $datacenter->name]],
+                'communities' => [['id' => $community->id, 'name' => $community->name]],
             ]);
     });
 })->with(['array', 'file']);
@@ -70,12 +70,12 @@ it('refreshes the sidebar count and datacenter options when discovery creates pr
 it('refreshes assistance summaries when discovery only removes obsolete or orphaned proposals', function (string $driver, string $state): void {
     withRelationAssistanceCache($driver, function () use ($state): void {
         $target = F::target();
-        $datacenter = Datacenter::factory()->create();
-        $target->resource->update(['datacenter_id' => $datacenter->id]);
+        $community = Community::factory()->create();
+        $target->resource->update(['community_id' => $community->id]);
         F::discover();
         expect(relationAssistanceSummary())->toBe([
             'total' => 1,
-            'datacenters' => [['id' => $datacenter->id, 'name' => $datacenter->name]],
+            'communities' => [['id' => $community->id, 'name' => $community->name]],
         ]);
 
         if ($state === 'orphaned') {
@@ -86,7 +86,7 @@ it('refreshes assistance summaries when discovery only removes obsolete or orpha
         $assistant = app(Assistant::class);
         expect($assistant->runDiscovery(fn () => null))->toBe(0)
             ->and($assistant->discoveryDetails()['stale_suggestions_removed'])->toBe(1)
-            ->and(relationAssistanceSummary())->toBe(['total' => 0, 'datacenters' => []]);
+            ->and(relationAssistanceSummary())->toBe(['total' => 0, 'communities' => []]);
     });
 })->with([
     ['array', 'obsolete'], ['array', 'orphaned'],
@@ -96,12 +96,12 @@ it('refreshes assistance summaries when discovery only removes obsolete or orpha
 it('refreshes assistance summaries after accepting or declining a relation correction', function (string $driver, string $decision): void {
     withRelationAssistanceCache($driver, function () use ($decision): void {
         $target = F::target();
-        $datacenter = Datacenter::factory()->create();
-        $target->resource->update(['datacenter_id' => $datacenter->id]);
+        $community = Community::factory()->create();
+        $target->resource->update(['community_id' => $community->id]);
         $suggestion = F::discover();
         expect(relationAssistanceSummary())->toBe([
             'total' => 1,
-            'datacenters' => [['id' => $datacenter->id, 'name' => $datacenter->name]],
+            'communities' => [['id' => $community->id, 'name' => $community->name]],
         ]);
 
         // Exercise the review service itself; the generic acceptance wrapper
@@ -111,7 +111,7 @@ it('refreshes assistance summaries after accepting or declining a relation corre
             [...F::input($suggestion), 'defer_datacite_sync' => true], 'Reviewed original metadata',
         );
         expect($result['success'])->toBeTrue()
-            ->and(relationAssistanceSummary())->toBe(['total' => 0, 'datacenters' => []]);
+            ->and(relationAssistanceSummary())->toBe(['total' => 0, 'communities' => []]);
     });
 })->with([
     ['array', 'accepted'], ['array', 'declined'],

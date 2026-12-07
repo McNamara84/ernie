@@ -56,7 +56,7 @@ vi.mock('@/hooks/use-portal-filters', () => ({
     usePortalFilters: () => ({
         setSearch: setSearchMock,
         setType: setTypeMock,
-        setDatacenter: vi.fn(),
+        setCommunity: vi.fn(),
         setKeywords: setKeywordsMock,
         addKeyword: vi.fn(),
         removeKeyword: vi.fn(),
@@ -340,7 +340,7 @@ const defaultProps: PortalPageProps = {
         classifications: [],
         geologicalAges: [],
         geologicalUnits: [],
-        datacenter: [],
+        community: [],
         bounds: null,
         temporal: null,
     },
@@ -350,7 +350,7 @@ const defaultProps: PortalPageProps = {
         { slug: 'software', name: 'Software', count: 15 },
         { slug: 'physical-object', name: 'IGSN Samples', count: 5 },
     ],
-    datacenterFacets: [],
+    communityFacets: [],
 };
 
 const pendingPagination: PortalPagination = {
@@ -718,7 +718,7 @@ describe('Portal', () => {
         const user = userEvent.setup();
         const propsWithQuery = {
             ...defaultProps,
-            filters: { ...defaultProps.filters, query: 'climate', type: [] as string[], keywords: [], datacenter: [], bounds: null, temporal: null },
+            filters: { ...defaultProps.filters, query: 'climate', type: [] as string[], keywords: [], community: [], bounds: null, temporal: null },
         };
         render(<Portal {...propsWithQuery} />);
 
@@ -732,7 +732,7 @@ describe('Portal', () => {
         const user = userEvent.setup();
         const propsWithType = {
             ...defaultProps,
-            filters: { ...defaultProps.filters, query: '', type: ['dataset'], keywords: [], datacenter: [], bounds: null, temporal: null },
+            filters: { ...defaultProps.filters, query: '', type: ['dataset'], keywords: [], community: [], bounds: null, temporal: null },
         };
         render(<Portal {...propsWithType} />);
 
@@ -813,7 +813,7 @@ describe('Portal', () => {
                 keywords: [],
                 freeKeywords: ['Seismology'],
                 thesaurusKeywords: ['earth-science'],
-                datacenter: [],
+                community: [],
                 bounds: null,
                 temporal: null,
             },
@@ -839,7 +839,7 @@ describe('Portal', () => {
                 keywords: ['Legacy Keyword'],
                 freeKeywords: ['Seismology'],
                 thesaurusKeywords: ['earth-science'],
-                datacenter: [],
+                community: [],
                 bounds: null,
                 temporal: null,
             },
@@ -1014,7 +1014,7 @@ describe('Portal', () => {
                     query: '',
                     type: [] as string[],
                     keywords: [],
-                    datacenter: [],
+                    community: [],
                     bounds: { north: 53, south: 51, east: 14, west: 12 },
                     temporal: null,
                 },
@@ -1260,7 +1260,7 @@ describe('Portal', () => {
                     query: '',
                     type: [] as string[],
                     keywords: ['Seismology', 'Geology'],
-                    datacenter: [],
+                    community: [],
                     bounds: null,
                     temporal: null,
                 },
@@ -1364,7 +1364,7 @@ describe('Portal', () => {
                     query: '',
                     type: [] as string[],
                     keywords: [],
-                    datacenter: [],
+                    community: [],
                     bounds: null,
                     temporal: { dateType: 'Created' as const, yearFrom: 2010, yearTo: 2020 },
                 },

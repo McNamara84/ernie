@@ -12,7 +12,7 @@ import {
     IGSN_RIGHT_COLUMN_SECTIONS,
     RESOURCE_SECTIONS,
 } from '@/pages/LandingPages/lib/section-catalog';
-import type { LandingPageTemplateConfig, LandingPageTemplateDatacenter, LandingPageTypeOption } from '@/types/landing-page';
+import type { LandingPageTemplateCommunity, LandingPageTemplateConfig, LandingPageTypeOption } from '@/types/landing-page';
 
 const defaultRightOrder: LandingPageTemplateConfig['right_column_order'] = [
     'abstract',
@@ -99,7 +99,7 @@ vi.mock('@inertiajs/react', () => ({
         props: {
             auth: { user: { can_manage_landing_page_templates: true } },
             templates: mockTemplates,
-            datacenters: mockDatacenters,
+            communities: mockCommunities,
             dateTypes: mockDateTypes,
             relationTypes: mockRelationTypes,
             logoUploadConstraints: mockLogoUploadConstraints,
@@ -251,7 +251,7 @@ const defaultIgsnTemplate: LandingPageTemplateConfig = {
 };
 
 let mockTemplates: LandingPageTemplateConfig[] = [];
-let mockDatacenters: LandingPageTemplateDatacenter[] = [];
+let mockCommunities: LandingPageTemplateCommunity[] = [];
 let mockDateTypes: LandingPageTypeOption[] = [];
 let mockRelationTypes: LandingPageTypeOption[] = [];
 const mockLogoUploadConstraints = {
@@ -277,7 +277,7 @@ describe('LandingPageTemplatesPage', () => {
         dndContextMock.startHandlers.length = 0;
         dndContextMock.overHandlers.length = 0;
         mockTemplates = [defaultTemplate, customTemplate, customTemplateNoLogo];
-        mockDatacenters = [];
+        mockCommunities = [];
         mockDateTypes = [
             { id: 1, name: 'Created', slug: 'Created', is_active: true },
             { id: 2, name: 'Available', slug: 'Available', is_active: false },
@@ -456,16 +456,16 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'My New Template',
                     template_type: 'resource',
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
 
-        it('assigns GFZ and another datacenter while cloning a Resource template', async () => {
-            mockDatacenters = [
+        it('assigns GFZ and another community while cloning a Resource template', async () => {
+            mockCommunities = [
                 {
                     id: 10,
-                    name: 'Specialized Datacenter',
+                    name: 'Specialized Community',
                     landing_page_template_id: defaultTemplate.id,
                     landing_page_template_name: defaultTemplate.name,
                     igsn_landing_page_template_id: defaultIgsnTemplate.id,
@@ -487,7 +487,7 @@ describe('LandingPageTemplatesPage', () => {
 
             await user.click(screen.getByRole('button', { name: /New Template/i }));
 
-            const specialized = screen.getByRole('checkbox', { name: /Specialized Datacenter/i });
+            const specialized = screen.getByRole('checkbox', { name: /Specialized Community/i });
             const canonicalGfz = screen.getByRole('checkbox', {
                 name: /GFZ German Research Centre for Geosciences/i,
             });
@@ -505,15 +505,15 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'Assigned Template',
                     template_type: 'resource',
-                    datacenter_ids: expect.arrayContaining([10, 11]),
+                    community_ids: expect.arrayContaining([10, 11]),
                 });
-                expect(mockedAxiosPost.mock.calls.at(-1)?.[1]?.datacenter_ids).toHaveLength(2);
-                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'datacenters'] });
+                expect(mockedAxiosPost.mock.calls.at(-1)?.[1]?.community_ids).toHaveLength(2);
+                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'communities'] });
             });
         });
 
-        it('clears selected datacenters when the clone template type changes', async () => {
-            mockDatacenters = [
+        it('clears selected communities when the clone template type changes', async () => {
+            mockCommunities = [
                 {
                     id: 11,
                     name: 'GFZ German Research Centre for Geosciences',
@@ -527,9 +527,9 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /New Template/i }));
-            const datacenter = screen.getByRole('checkbox', { name: /GFZ German Research Centre/i });
-            await user.click(datacenter);
-            expect(datacenter).toBeChecked();
+            const community = screen.getByRole('checkbox', { name: /GFZ German Research Centre/i });
+            await user.click(community);
+            expect(community).toBeChecked();
 
             await user.click(screen.getByRole('combobox'));
             await user.click(screen.getByRole('option', { name: /IGSN.*Templates IGSN/i }));
@@ -594,7 +594,7 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'Enter Template',
                     template_type: 'resource',
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
@@ -627,15 +627,15 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'IGSN Clone',
                     template_type: 'igsn',
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
 
-        it('assigns GFZ and another datacenter while cloning an IGSN template', async () => {
+        it('assigns GFZ and another community while cloning an IGSN template', async () => {
             mockedAxiosPost.mockResolvedValue({ data: { message: 'Created', template: {} } });
             mockTemplates = [defaultIgsnTemplate];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 20,
                     name: 'ICDP',
@@ -670,7 +670,7 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'ICDP IGSN Template',
                     template_type: 'igsn',
-                    datacenter_ids: [21, 20],
+                    community_ids: [21, 20],
                 });
             });
         });
@@ -781,7 +781,7 @@ describe('LandingPageTemplatesPage', () => {
                     `/landing-pages/${customTemplate.id}`,
                     expect.objectContaining({ name: 'Updated Template' }),
                 );
-                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'datacenters'] });
+                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'communities'] });
             });
         });
 
@@ -896,7 +896,7 @@ describe('LandingPageTemplatesPage', () => {
                     creator_display_limit: 35,
                     contributor_display_limit: 45,
                     citation_author_display_limit: 15,
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
@@ -916,7 +916,7 @@ describe('LandingPageTemplatesPage', () => {
                     creator_display_limit: 50,
                     contributor_display_limit: 50,
                     citation_author_display_limit: 50,
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
@@ -931,11 +931,11 @@ describe('LandingPageTemplatesPage', () => {
                 is_default: false,
                 created_by: 1,
                 creator: { id: 1, name: 'Admin User' },
-                datacenters: [],
-                datacenters_count: 0,
+                communities: [],
+                communities_count: 0,
             };
             mockTemplates = [customIgsnTemplate];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 21,
                     name: 'GFZ German Research Centre for Geosciences',
@@ -957,14 +957,14 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/5', expect.objectContaining({ datacenter_ids: [21] }));
+                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/5', expect.objectContaining({ community_ids: [21] }));
             });
         });
 
         it('allows GFZ to be moved to a custom Resource template while editing', async () => {
             mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
             mockTemplates = [customTemplate];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 21,
                     name: 'GFZ German Research Centre for Geosciences',
@@ -986,7 +986,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(`/landing-pages/${customTemplate.id}`, expect.objectContaining({ datacenter_ids: [21] }));
+                expect(mockedAxiosPut).toHaveBeenCalledWith(`/landing-pages/${customTemplate.id}`, expect.objectContaining({ community_ids: [21] }));
             });
         });
 
@@ -994,11 +994,11 @@ describe('LandingPageTemplatesPage', () => {
             mockTemplates = [
                 {
                     ...defaultIgsnTemplate,
-                    datacenters: [{ id: 21, name: 'GFZ German Research Centre for Geosciences' }],
-                    datacenters_count: 1,
+                    communities: [{ id: 21, name: 'GFZ German Research Centre for Geosciences' }],
+                    communities_count: 1,
                 },
             ];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 21,
                     name: 'GFZ German Research Centre for Geosciences',
@@ -1016,16 +1016,16 @@ describe('LandingPageTemplatesPage', () => {
 
             expect(canonicalGfz).toBeChecked();
             expect(canonicalGfz).toBeDisabled();
-            expect(screen.getByText(/Default assignment; select this datacenter on another IGSN template to move it/i)).toBeInTheDocument();
+            expect(screen.getByText(/Default assignment; select this community on another IGSN template to move it/i)).toBeInTheDocument();
         });
 
-        it('allows a copy template to reclaim a datacenter assigned to a custom template', async () => {
+        it('allows a copy template to reclaim a community assigned to a custom template', async () => {
             mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
             mockTemplates = [defaultTemplate];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 31,
-                    name: 'Custom-assigned Datacenter',
+                    name: 'Custom-assigned Community',
                     landing_page_template_id: customTemplate.id,
                     landing_page_template_name: customTemplate.name,
                     igsn_landing_page_template_id: defaultIgsnTemplate.id,
@@ -1036,14 +1036,14 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Limits/i }));
-            const datacenter = screen.getByRole('checkbox', { name: /Custom-assigned Datacenter/i });
-            expect(datacenter).toBeEnabled();
+            const community = screen.getByRole('checkbox', { name: /Custom-assigned Community/i });
+            expect(community).toBeEnabled();
             expect(screen.getByText(/Currently assigned to Geophysics Template; saving will move it/i)).toBeInTheDocument();
-            await user.click(datacenter);
+            await user.click(community);
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/1', expect.objectContaining({ datacenter_ids: [31] }));
+                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/1', expect.objectContaining({ community_ids: [31] }));
             });
         });
 

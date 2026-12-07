@@ -8,7 +8,7 @@ import Docs from '@/pages/docs';
 import type { UserRole } from '@/types';
 import type { DataCiteDocsSettings, EditorSettings } from '@/types/docs';
 
-const pageProps = vi.hoisted(() => ({ pathPrefix: '' }));
+const pageProps = vi.hoisted(() => ({ pathPrefix: '', publicCommunitiesEnabled: true }));
 
 vi.mock('@inertiajs/react', () => ({
     Head: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
@@ -324,7 +324,7 @@ describe('Docs page', () => {
         expect(screen.queryByText('Keep broader tagging with a reason')).not.toBeInTheDocument();
     });
 
-    it('documents DOI, Datacenter, and indirect Assistance filtering for group leaders', () => {
+    it('documents DOI, Community, and indirect Assistance filtering for group leaders', () => {
         render(<Docs userRole="group_leader" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
 
         expect(screen.getByText('Filter Pending Suggestions')).toBeInTheDocument();
@@ -334,7 +334,7 @@ describe('Docs page', () => {
 
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-                return text.includes('The Datacenter dropdown lists only datacenters that have resources affected');
+                return text.includes('The Community dropdown lists only communities that have resources affected');
             }),
         ).toBeInTheDocument();
         expect(
@@ -492,11 +492,11 @@ describe('Docs page', () => {
         ).toBeInTheDocument();
     });
 
-    it('documents persistent IGSN datacenter filtering for all physical-sample users', async () => {
+    it('documents persistent IGSN community filtering for all physical-sample users', async () => {
         const { user } = renderDocsPage('beginner');
         await openPhysicalSamplesTab(user);
 
-        expect(screen.getByRole('heading', { name: 'Filtering by Datacenter', level: 4 })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Filtering by Community', level: 4 })).toBeInTheDocument();
         expect(
             screen.getByText((_, element) => {
                 if (element?.tagName !== 'P') return false;
@@ -504,8 +504,8 @@ describe('Docs page', () => {
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
                 return (
-                    text.includes('dropdown lists only Datacenters assigned to at least one IGSN') &&
-                    text.includes('Without Datacenter') &&
+                    text.includes('dropdown lists only Communities assigned to at least one IGSN') &&
+                    text.includes('Without Community') &&
                     text.includes('search, IGSN prefix, workflow status, sorting, and pagination')
                 );
             }),
@@ -517,15 +517,15 @@ describe('Docs page', () => {
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
                 return (
-                    text.includes('remembers the selected Datacenter or Without Datacenter in this browser') &&
-                    text.includes('A Datacenter supplied in the URL takes precedence') &&
+                    text.includes('remembers the selected Community or Without Community in this browser') &&
+                    text.includes('A Community supplied in the URL takes precedence') &&
                     text.includes('clearing all filters removes the saved selection')
                 );
             }),
         ).toBeInTheDocument();
     });
 
-    it('documents composable DOI and Datacenter Assessment filters for curators', () => {
+    it('documents composable DOI and Community Assessment filters for curators', () => {
         render(<Docs userRole="curator" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
 
         expect(screen.getByText('Filter Assessment Results')).toBeInTheDocument();
@@ -535,7 +535,7 @@ describe('Docs page', () => {
 
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-                return text.includes('The Datacenter dropdown lists only datacenters represented by stored assessment results');
+                return text.includes('The Community dropdown lists only communities represented by stored assessment results');
             }),
         ).toBeInTheDocument();
         expect(screen.getByText(/starting a check still assesses its full selected scope/i)).toBeInTheDocument();
@@ -636,7 +636,7 @@ describe('Docs page', () => {
 
         await openDatasetsTab(user);
         expect(screen.queryByText(/Administrators can configure which resource types/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Administrators and Group Leaders can manage the list of available datacenters/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Administrators and Group Leaders can manage the list of available communities/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Curators and above can also delete draft landing pages/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Selecting the badge opens and copies the tokenized landing-page preview link/)).not.toBeInTheDocument();
 
@@ -858,7 +858,7 @@ describe('Docs page', () => {
         expect(screen.getByText(/Unsaved values remain intact when you switch sections/i)).toBeInTheDocument();
         expect(screen.getByText(/editor tables and activation controls use the sticky/i)).toHaveTextContent('Save changes');
         expect(screen.getByText(/Adding or deleting/i)).toHaveTextContent('Landing Page Domains');
-        expect(screen.getByText(/Adding or deleting/i)).toHaveTextContent('Datacenters');
+        expect(screen.getByText(/Adding or deleting/i)).toHaveTextContent('Communities');
         expect(settings).toHaveTextContent('Update Now starts a background download immediately');
         expect(settings).toHaveTextContent('A completed download or a saved version change updates only the affected row');
         expect(settings).toHaveTextContent('You keep your open sections, scroll position, and unsaved activation settings');
@@ -1102,21 +1102,21 @@ describe('Docs page', () => {
         ).toBeInTheDocument();
     });
 
-    it('documents datacenter-filter persistence for beginners', async () => {
+    it('documents community-filter persistence for beginners', async () => {
         const { user } = renderDocsPage('beginner');
 
         await openDatasetsTab(user);
 
-        expect(screen.getByRole('heading', { name: 'Filtering by Datacenter', level: 4 })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Filtering by Community', level: 4 })).toBeInTheDocument();
         expect(
             screen.getByText((_, element) => {
                 const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
                 return (
                     element?.tagName === 'P' &&
-                    text.includes('remembers a selected datacenter or Without Datacenter in this browser') &&
-                    text.includes('A datacenter supplied in the URL takes precedence') &&
-                    text.includes('clearing the datacenter badge or all filters removes the saved selection')
+                    text.includes('remembers a selected community or Without Community in this browser') &&
+                    text.includes('A community supplied in the URL takes precedence') &&
+                    text.includes('clearing the community badge or all filters removes the saved selection')
                 );
             }),
         ).toBeInTheDocument();
@@ -1658,8 +1658,8 @@ describe('Docs page', () => {
 
                 return (
                     text.includes('Filter groups without an active URL filter start collapsed') &&
-                    text.includes('Datacenter, Resource Type, Location, Thesaurus Keywords, and Time') &&
-                    text.includes('Datacenter, Sample Type, Material, Classification, Geological Age, Geological Unit, Location, and Time') &&
+                    text.includes('Community, Resource Type, Location, Thesaurus Keywords, and Time') &&
+                    text.includes('Community, Sample Type, Material, Classification, Geological Age, Geological Unit, Location, and Time') &&
                     text.includes('every group containing an active filter opens automatically')
                 );
             }),
@@ -1683,22 +1683,19 @@ describe('Docs page', () => {
         expect(screen.getByRole('link', { name: 'Find overview' })).toHaveAttribute('href', '/find');
         expect(screen.getByRole('link', { name: 'Data Portal' })).toHaveAttribute('href', '/doi-search');
         expect(screen.getByRole('link', { name: 'IGSN Portal' })).toHaveAttribute('href', '/igsn-search');
-        expect(screen.getByRole('heading', { name: 'Exploring Data Centres', level: 4 })).toBeVisible();
-        expect(screen.getByRole('link', { name: 'Find → Data Centres' })).toHaveAttribute(
-            'href',
-            'https://gfz-data-services.gfz.de/find/data-centres',
-        );
-        const catalogue = screen.getByRole('link', { name: 'local Data Centres catalogue' });
-        expect(catalogue).toHaveAttribute('href', '/data-centres');
-        expect(catalogue.closest('p')).toHaveTextContent('select Data Centres on the Find overview or under Services on the homepage');
-        expect(screen.getByRole('link', { name: 'Data Centre Descriptions' })).toHaveAttribute('href', '/data-centres/description');
+        expect(screen.getByRole('heading', { name: 'Exploring Communities', level: 4 })).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Find → Communities' })).toHaveAttribute('href', '/communities');
+        const catalogue = screen.getByRole('link', { name: 'local Communities catalogue' });
+        expect(catalogue).toHaveAttribute('href', '/communities');
+        expect(catalogue.closest('p')).toHaveTextContent('select Communities on the Find overview or under Services on the homepage');
+        expect(screen.getByRole('link', { name: 'Community Descriptions' })).toHaveAttribute('href', '/communities/description');
         const heading = screen.getByRole('heading', { name: 'Starting with a Science Topic', level: 4 });
         expect(screen.getByRole('link', { name: 'GFZ Data Services homepage' })).toHaveAttribute('href', '/');
         expect(screen.getByRole('link', { name: 'Volcanism' })).toHaveAttribute('href', '/doi-search?topic=volcanism');
         const content = heading.parentElement?.textContent?.replace(/\s+/g, ' ');
         expect(content).toContain('open Find and select Overview');
-        expect(content).toContain('Data Portal, Data Centres, and IGSN Portal');
-        expect(content).toContain('Each hexagon opens the Data Portal with that data centre selected');
+        expect(content).toContain('Data Portal, Communities, and IGSN Portal');
+        expect(content).toContain('Each hexagon opens the Data Portal with that community selected');
         expect(content).toContain('several descriptions can stay open together');
         expect(content).toContain('opens and focuses the corresponding heading automatically');
         expect(content).toContain('On smaller screens, open the menu and select Overview in the Find group');

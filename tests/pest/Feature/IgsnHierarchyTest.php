@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\IgsnController;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\IdentifierType;
 use App\Models\IgsnMetadata;
 use App\Models\RelationType;
@@ -32,12 +32,12 @@ beforeEach(function (): void {
     $this->user = User::factory()->admin()->create();
 });
 
-function hierarchySample(ResourceType $type, string $igsn, ?Resource $parent = null, ?Datacenter $datacenter = null): Resource
+function hierarchySample(ResourceType $type, string $igsn, ?Resource $parent = null, ?Community $community = null): Resource
 {
     $resource = Resource::factory()->create([
         'resource_type_id' => $type->id,
         'doi' => $igsn,
-        'datacenter_id' => $datacenter?->id,
+        'community_id' => $community?->id,
     ]);
     IgsnMetadata::query()->create(['resource_id' => $resource->id, 'parent_resource_id' => $parent?->id]);
 
@@ -107,9 +107,9 @@ it('limits large branches to one page and keeps tied sibling order stable', func
     expect(array_merge(array_column($first->json('igsns'), 'id'), array_column($next->json('igsns'), 'id')))->toBe($children);
 });
 
-it('keeps ancestors across datacenter and prefix filters as context and orders families by the first match', function (): void {
-    $target = Datacenter::factory()->create();
-    $other = Datacenter::factory()->create();
+it('keeps ancestors across community and prefix filters as context and orders families by the first match', function (): void {
+    $target = Community::factory()->create();
+    $other = Community::factory()->create();
     $firstRoot = hierarchySample($this->type, '10.70000/A', null, $other);
     $section = hierarchySample($this->type, '10.70000/SECTION', $firstRoot, $other);
     $thirdMatch = hierarchySample($this->type, '10.60510/LEAF-C', $section, $target);
@@ -121,7 +121,7 @@ it('keeps ancestors across datacenter and prefix filters as context and orders f
         $resource->titles()->create(['title_type_id' => $this->titleType->id, 'value' => $title]);
     }
 
-    $filter = "?view=hierarchy&search=Match&prefix=10.60510&datacenter_id={$target->id}&sort=title&direction=asc";
+    $filter = "?view=hierarchy&search=Match&prefix=10.60510&community_id={$target->id}&sort=title&direction=asc";
     $this->actingAs($this->user)->get('/igsns'.$filter)->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('igsns', 6)->where('pagination.unit', 'matches')
             ->where('pagination.from', 1)->where('pagination.to', 3)

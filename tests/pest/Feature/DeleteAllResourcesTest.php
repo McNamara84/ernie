@@ -37,7 +37,7 @@ beforeEach(function (): void {
 it('allows admin to delete all resources', function () {
     $admin = User::factory()->create(['role' => UserRole::ADMIN]);
     Resource::factory()->count(3)->create();
-    $assistanceCacheKey = CacheKey::ASSISTANCE_DATACENTER_OPTIONS;
+    $assistanceCacheKey = CacheKey::ASSISTANCE_COMMUNITY_OPTIONS;
     $assistanceCache = method_exists(Cache::getStore(), 'tags')
         ? Cache::tags($assistanceCacheKey->tags())
         : Cache::store();

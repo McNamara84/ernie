@@ -35,8 +35,8 @@ final readonly class ResourceImpactFilterService
             );
         }
 
-        if ($filter->datacenterId !== null) {
-            $query->where($resourceTable.'.datacenter_id', $filter->datacenterId);
+        if ($filter->communityId !== null) {
+            $query->where($resourceTable.'.community_id', $filter->communityId);
         }
     }
 

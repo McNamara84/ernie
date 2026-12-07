@@ -47,7 +47,7 @@ const defaultFilters: PortalFilterValues = {
     classifications: [],
     geologicalAges: [],
     geologicalUnits: [],
-    datacenter: [],
+    community: [],
     bounds: null,
     temporal: null,
 };
@@ -93,7 +93,7 @@ const defaultProps = {
     onSearchChange: vi.fn(),
     onKeywordSelect: vi.fn(),
     onTypeChange: vi.fn(),
-    onDatacenterChange: vi.fn(),
+    onCommunityChange: vi.fn(),
     onKeywordsChange: vi.fn(),
     onThesaurusKeywordsChange: vi.fn(),
     onSampleTypesChange: vi.fn(),
@@ -114,7 +114,7 @@ const defaultProps = {
     onTemporalFilterToggle: vi.fn(),
     onTemporalChange: vi.fn(),
     resourceTypeFacets: [{ slug: 'dataset', name: 'Dataset', count: 42 }],
-    datacenterFacets: [{ name: 'GFZ', count: 42 }],
+    communityFacets: [{ name: 'GFZ', count: 42 }],
 };
 
 function filterSectionItems(): HTMLElement[] {
@@ -159,7 +159,7 @@ describe('PortalFilters', () => {
     it('renders DOI filter groups in the requested order and keeps them collapsed by default', () => {
         render(<PortalFilters {...defaultProps} />);
 
-        expectClosedFilterSections(['datacenter', 'resource-type', 'geographic', 'thesaurus', 'temporal']);
+        expectClosedFilterSections(['community', 'resource-type', 'geographic', 'thesaurus', 'temporal']);
 
         expect(screen.queryByText('Science Keywords')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /sample type/i })).not.toBeInTheDocument();
@@ -168,14 +168,14 @@ describe('PortalFilters', () => {
         expect(screen.queryByRole('button', { name: /geological age/i })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /geological unit/i })).not.toBeInTheDocument();
         expect(screen.queryByText('All Resource Types')).not.toBeInTheDocument();
-        expect(screen.queryByText('All Datacenters')).not.toBeInTheDocument();
+        expect(screen.queryByText('All Communities')).not.toBeInTheDocument();
     });
 
     it('renders IGSN filter groups in the requested order and keeps them collapsed by default', () => {
         render(<PortalFilters {...defaultProps} basePath="/igsn-search" igsnFacets={igsnFacets} showResourceTypeFilter={false} />);
 
         expectClosedFilterSections([
-            'datacenter',
+            'community',
             'sample-type',
             'material',
             'classification',
@@ -187,7 +187,7 @@ describe('PortalFilters', () => {
 
         expect(screen.queryByText('Core')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /resource type/i })).not.toBeInTheDocument();
-        expect(screen.queryByText('All Datacenters')).not.toBeInTheDocument();
+        expect(screen.queryByText('All Communities')).not.toBeInTheDocument();
     });
 
     it('opens a compact filter group on demand', async () => {
@@ -199,42 +199,42 @@ describe('PortalFilters', () => {
         expect(screen.getByText('All Resource Types')).toBeInTheDocument();
     });
 
-    it('shows and operates the inline datacenter list after one accordion action', async () => {
+    it('shows and operates the inline community list after one accordion action', async () => {
         const user = userEvent.setup();
         render(<PortalFilters {...defaultProps} />);
 
-        expect(screen.queryByPlaceholderText('Search datacenters...')).not.toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('Search communities...')).not.toBeInTheDocument();
 
-        await user.click(screen.getByRole('button', { name: /^datacenter$/i }));
+        await user.click(screen.getByRole('button', { name: /^community$/i }));
 
-        expect(screen.getByPlaceholderText('Search datacenters...')).toBeVisible();
+        expect(screen.getByPlaceholderText('Search communities...')).toBeVisible();
         expect(screen.getByRole('checkbox', { name: 'Select GFZ' })).toBeVisible();
         expect(screen.getByText('42')).toBeVisible();
-        expect(screen.queryByText('All Datacenters')).not.toBeInTheDocument();
+        expect(screen.queryByText('All Communities')).not.toBeInTheDocument();
 
         await user.click(screen.getByRole('checkbox', { name: 'Select GFZ' }));
 
-        expect(defaultProps.onDatacenterChange).toHaveBeenCalledWith(['GFZ']);
+        expect(defaultProps.onCommunityChange).toHaveBeenCalledWith(['GFZ']);
     });
 
-    it('automatically opens an active datacenter group and shows its selected-value count', () => {
-        render(<PortalFilters {...defaultProps} filters={{ ...defaultFilters, datacenter: ['GFZ'] }} hasActiveFilters />);
+    it('automatically opens an active community group and shows its selected-value count', () => {
+        render(<PortalFilters {...defaultProps} filters={{ ...defaultFilters, community: ['GFZ'] }} hasActiveFilters />);
 
-        expect(screen.getByPlaceholderText('Search datacenters...')).toBeVisible();
+        expect(screen.getByPlaceholderText('Search communities...')).toBeVisible();
         expect(screen.getByRole('checkbox', { name: 'Select GFZ' })).toBeChecked();
-        expect(screen.getByRole('button', { name: /^datacenter1$/i })).toHaveAttribute('data-state', 'open');
+        expect(screen.getByRole('button', { name: /^community1$/i })).toHaveAttribute('data-state', 'open');
         expect(screen.getByRole('button', { name: 'Remove GFZ' })).toBeVisible();
     });
 
-    it('uses the same inline datacenter interaction in the IGSN portal', async () => {
+    it('uses the same inline community interaction in the IGSN portal', async () => {
         const user = userEvent.setup();
         render(<PortalFilters {...defaultProps} basePath="/igsn-search" igsnFacets={igsnFacets} showResourceTypeFilter={false} />);
 
-        await user.click(screen.getByRole('button', { name: /^datacenter$/i }));
+        await user.click(screen.getByRole('button', { name: /^community$/i }));
 
-        expect(screen.getByPlaceholderText('Search datacenters...')).toBeVisible();
+        expect(screen.getByPlaceholderText('Search communities...')).toBeVisible();
         expect(screen.getByRole('checkbox', { name: 'Select GFZ' })).toBeVisible();
-        expect(screen.queryByText('All Datacenters')).not.toBeInTheDocument();
+        expect(screen.queryByText('All Communities')).not.toBeInTheDocument();
     });
 
     it('removes the complete resource type section in the IGSN portal', () => {
@@ -325,9 +325,9 @@ describe('PortalFilters', () => {
         expect(screen.getByRole('button', { name: 'Remove Legacy keyword' })).toBeInTheDocument();
     });
 
-    it('clears filter values while preserving the open datacenter panel', async () => {
+    it('clears filter values while preserving the open community panel', async () => {
         const user = userEvent.setup();
-        const view = render(<PortalFilters {...defaultProps} filters={{ ...defaultFilters, datacenter: ['GFZ'] }} hasActiveFilters />);
+        const view = render(<PortalFilters {...defaultProps} filters={{ ...defaultFilters, community: ['GFZ'] }} hasActiveFilters />);
 
         expect(screen.getByRole('checkbox', { name: 'Select GFZ' })).toBeChecked();
 
@@ -337,7 +337,7 @@ describe('PortalFilters', () => {
 
         view.rerender(<PortalFilters {...defaultProps} />);
 
-        expect(screen.getByRole('button', { name: /^datacenter$/i })).toHaveAttribute('aria-expanded', 'true');
+        expect(screen.getByRole('button', { name: /^community$/i })).toHaveAttribute('aria-expanded', 'true');
         expect(screen.getByRole('checkbox', { name: 'Select GFZ' })).not.toBeChecked();
         expect(screen.queryByRole('button', { name: 'Clear all filters' })).not.toBeInTheDocument();
     });

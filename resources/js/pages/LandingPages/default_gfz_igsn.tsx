@@ -103,7 +103,7 @@ export default function DefaultGfzIgsnTemplate() {
     const mainTitle = templateData.mainTitle.trim().toLowerCase() === ':tba' && localName ? localName : templateData.mainTitle;
     const { citation, citationPresentation } = templateData;
     const { status, subtitle } = templateData;
-    const isIcdp = resource.datacenter?.name === 'ICDP';
+    const isIcdp = resource.community?.name === 'ICDP';
 
     const orders = sectionOrder
         ? normalizeIgsnColumnOrders(sectionOrder.leftColumn, sectionOrder.rightColumn, sectionOrder.hiddenSections)

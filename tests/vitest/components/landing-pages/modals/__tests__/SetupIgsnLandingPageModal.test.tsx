@@ -97,10 +97,10 @@ describe('SetupIgsnLandingPageModal', () => {
             if (url === '/api/landing-page-domains/list') return Promise.resolve({ data: { domains: [] } });
             if (url.endsWith('/landing-page/template-options')) {
                 return inheritanceError ? Promise.reject(inheritanceError) : Promise.resolve({ data: {
-                    templates: [], datacenter: null, datacenter_template: null,
+                    templates: [], community: null, community_template: null,
                     system_default: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
                     automatic_template: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
-                    automatic_source: 'system_default', supports_datacenter_inheritance: true,
+                    automatic_source: 'system_default', supports_community_inheritance: true,
                 } });
             }
             return Promise.reject({ isAxiosError: true, response: { status: 404 } });
@@ -188,18 +188,18 @@ describe('SetupIgsnLandingPageModal', () => {
             });
         });
 
-        it('shows the automatic IGSN template inherited from the datacenter', async () => {
+        it('shows the automatic IGSN template inherited from the community', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
                 if (url.endsWith('/landing-page/template-options')) {
                     return Promise.resolve({
                         data: {
                             templates: [],
-                            datacenter: { id: 9, name: 'ICDP' },
-                            datacenter_template: { id: 12, name: 'ICDP Samples', slug: 'icdp-samples' },
+                            community: { id: 9, name: 'ICDP' },
+                            community_template: { id: 12, name: 'ICDP Samples', slug: 'icdp-samples' },
                             system_default: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
                             automatic_template: { id: 12, name: 'ICDP Samples', slug: 'icdp-samples' },
-                            automatic_source: 'datacenter',
-                            supports_datacenter_inheritance: true,
+                            automatic_source: 'community',
+                            supports_community_inheritance: true,
                         },
                     });
                 }
@@ -220,7 +220,7 @@ describe('SetupIgsnLandingPageModal', () => {
 
             render(<SetupIgsnLandingPageModal resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
-            expect(await screen.findByText(/Automatic layout: Datacenter template: ICDP Samples/i)).toBeInTheDocument();
+            expect(await screen.findByText(/Automatic layout: Community template: ICDP Samples/i)).toBeInTheDocument();
             expect(mockedAxiosGet).toHaveBeenCalledWith('/resources/456/landing-page/template-options');
         });
 

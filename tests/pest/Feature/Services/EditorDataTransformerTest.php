@@ -55,7 +55,7 @@ describe('transformResource', function (): void {
             'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes',
             'descriptions.descriptionType', 'dates.dateType', 'subjects', 'geoLocations',
             'relatedIdentifiers.identifierType', 'relatedIdentifiers.relationType',
-            'fundingReferences.funderIdentifierType', 'instruments', 'datacenter', 'landingPage.externalDomain',
+            'fundingReferences.funderIdentifierType', 'instruments', 'community', 'landingPage.externalDomain',
         ]);
 
         $phases = [];

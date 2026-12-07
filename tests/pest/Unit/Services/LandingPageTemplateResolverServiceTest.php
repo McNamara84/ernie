@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
 use App\Models\Resource;
@@ -25,27 +25,27 @@ beforeEach(function (): void {
     $this->defaults = LandingPageTemplate::ensureSystemTemplatesExist();
 });
 
-it('inherits a regular template from the resource datacenter', function (): void {
+it('inherits a regular template from the resource community', function (): void {
     $template = LandingPageTemplate::factory()->create();
-    $datacenter = Datacenter::factory()->create(['landing_page_template_id' => $template->id]);
+    $community = Community::factory()->create(['landing_page_template_id' => $template->id]);
     $resource = Resource::factory()->create([
         'resource_type_id' => $this->datasetType->id,
-        'datacenter_id' => $datacenter->id,
+        'community_id' => $community->id,
     ]);
 
     $resolved = $this->resolver->automatic($resource);
 
     expect($resolved['template']->is($template))->toBeTrue()
-        ->and($resolved['source'])->toBe(LandingPageTemplateResolverService::SOURCE_DATACENTER);
+        ->and($resolved['source'])->toBe(LandingPageTemplateResolverService::SOURCE_COMMUNITY);
 });
 
-it('prefers an explicit custom template over the datacenter template', function (): void {
+it('prefers an explicit custom template over the community template', function (): void {
     $inherited = LandingPageTemplate::factory()->create();
     $explicit = LandingPageTemplate::factory()->create();
-    $datacenter = Datacenter::factory()->create(['landing_page_template_id' => $inherited->id]);
+    $community = Community::factory()->create(['landing_page_template_id' => $inherited->id]);
     $resource = Resource::factory()->create([
         'resource_type_id' => $this->datasetType->id,
-        'datacenter_id' => $datacenter->id,
+        'community_id' => $community->id,
     ]);
     $landingPage = LandingPage::factory()->for($resource)->create([
         'template' => LandingPageTemplate::DEFAULT_TEMPLATE_SLUG,
@@ -58,12 +58,12 @@ it('prefers an explicit custom template over the datacenter template', function 
         ->and($resolved['source'])->toBe(LandingPageTemplateResolverService::SOURCE_EXPLICIT);
 });
 
-it('allows the explicit resource system default to override datacenter inheritance', function (): void {
+it('allows the explicit resource system default to override community inheritance', function (): void {
     $inherited = LandingPageTemplate::factory()->create();
-    $datacenter = Datacenter::factory()->create(['landing_page_template_id' => $inherited->id]);
+    $community = Community::factory()->create(['landing_page_template_id' => $inherited->id]);
     $resource = Resource::factory()->create([
         'resource_type_id' => $this->datasetType->id,
-        'datacenter_id' => $datacenter->id,
+        'community_id' => $community->id,
     ]);
 
     $resolved = $this->resolver->resolve(
@@ -75,39 +75,39 @@ it('allows the explicit resource system default to override datacenter inheritan
         ->and($resolved['source'])->toBe(LandingPageTemplateResolverService::SOURCE_EXPLICIT);
 });
 
-it('inherits the persisted resource system default from the datacenter', function (): void {
-    $datacenter = Datacenter::factory()->create();
+it('inherits the persisted resource system default from the community', function (): void {
+    $community = Community::factory()->create();
     $resource = Resource::factory()->create([
         'resource_type_id' => $this->datasetType->id,
-        'datacenter_id' => $datacenter->id,
+        'community_id' => $community->id,
     ]);
 
     $resolved = $this->resolver->automatic($resource);
 
     expect($resolved['template']->is($this->defaults[LandingPageTemplate::TEMPLATE_TYPE_RESOURCE]))->toBeTrue()
-        ->and($resolved['source'])->toBe(LandingPageTemplateResolverService::SOURCE_DATACENTER);
+        ->and($resolved['source'])->toBe(LandingPageTemplateResolverService::SOURCE_COMMUNITY);
 });
 
 it('ignores the resource assignment and inherits the persisted IGSN default for physical objects', function (): void {
     $resourceTemplate = LandingPageTemplate::factory()->create();
-    $datacenter = Datacenter::factory()->create(['landing_page_template_id' => $resourceTemplate->id]);
+    $community = Community::factory()->create(['landing_page_template_id' => $resourceTemplate->id]);
     $resource = Resource::factory()->create([
         'resource_type_id' => $this->physicalObjectType->id,
-        'datacenter_id' => $datacenter->id,
+        'community_id' => $community->id,
     ]);
 
     $resolved = $this->resolver->automatic($resource);
 
     expect($resolved['template']->is($this->defaults[LandingPageTemplate::TEMPLATE_TYPE_IGSN]))->toBeTrue()
-        ->and($resolved['source'])->toBe(LandingPageTemplateResolverService::SOURCE_DATACENTER);
+        ->and($resolved['source'])->toBe(LandingPageTemplateResolverService::SOURCE_COMMUNITY);
 });
 
 it('retains the defensive resource fallback for an inconsistent null assignment', function (): void {
-    $datacenter = Datacenter::factory()->create();
-    DB::table('datacenters')->where('id', $datacenter->id)->update(['landing_page_template_id' => null]);
+    $community = Community::factory()->create();
+    DB::table('communities')->where('id', $community->id)->update(['landing_page_template_id' => null]);
     $resource = Resource::factory()->create([
         'resource_type_id' => $this->datasetType->id,
-        'datacenter_id' => $datacenter->id,
+        'community_id' => $community->id,
     ]);
 
     $resolved = $this->resolver->automatic($resource);
@@ -117,11 +117,11 @@ it('retains the defensive resource fallback for an inconsistent null assignment'
 });
 
 it('retains the defensive IGSN fallback for an inconsistent null assignment', function (): void {
-    $datacenter = Datacenter::factory()->create();
-    DB::table('datacenters')->where('id', $datacenter->id)->update(['igsn_landing_page_template_id' => null]);
+    $community = Community::factory()->create();
+    DB::table('communities')->where('id', $community->id)->update(['igsn_landing_page_template_id' => null]);
     $resource = Resource::factory()->create([
         'resource_type_id' => $this->physicalObjectType->id,
-        'datacenter_id' => $datacenter->id,
+        'community_id' => $community->id,
     ]);
 
     $resolved = $this->resolver->automatic($resource);

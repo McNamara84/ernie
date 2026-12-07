@@ -23,7 +23,7 @@ test('restores saved sorting and scrolls through real cursor pages without dupli
     await loginAsTestUser(page);
     await page.evaluate(() => {
         localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'desc' }));
-        localStorage.removeItem('ernie.resources.datacenter-filter.v1');
+        localStorage.removeItem('ernie.resources.community-filter.v1');
     });
     const responses: Response[] = [];
     page.on('response', (response) => {
@@ -61,7 +61,7 @@ test('honors explicit sorting and pauses a rejected cursor until the user reload
     await loginAsTestUser(page);
     await page.evaluate(() => {
         localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'asc' }));
-        localStorage.removeItem('ernie.resources.datacenter-filter.v1');
+        localStorage.removeItem('ernie.resources.community-filter.v1');
     });
     let attempts = 0;
     let rejectCursor = true;

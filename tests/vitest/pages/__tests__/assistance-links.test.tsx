@@ -529,7 +529,7 @@ describe('Assistance resource filters', () => {
         };
         mockedAxiosGet.mockImplementation((url: string) => {
             if (url === '/assistance/data/summary') {
-                return Promise.resolve({ data: { pendingCounts: { [SIZE_FORMAT_ASSISTANT_ID]: 0 }, datacenterOptions: [] } });
+                return Promise.resolve({ data: { pendingCounts: { [SIZE_FORMAT_ASSISTANT_ID]: 0 }, communityOptions: [] } });
             }
 
             return Promise.resolve({ data: emptyPage });
@@ -569,7 +569,7 @@ describe('Assistance resource filters', () => {
                 doi: '10.5880/filter.one',
             },
             {
-                only: ['filters', 'datacenterOptions', 'sections', 'allAssistantResources', 'pendingCounts'],
+                only: ['filters', 'communityOptions', 'sections', 'allAssistantResources', 'pendingCounts'],
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
@@ -1273,7 +1273,7 @@ describe('SpdxRightsSuggestionCard - SPDX preview', () => {
             expect(mockedToastWarning).toHaveBeenCalledWith('Suggestion not found.');
             expect(mockedToastInfo).not.toHaveBeenCalled();
             expect(mockedRouterReload).toHaveBeenCalledWith({
-                only: ['sections', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
+                only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
         });
     });
@@ -2007,7 +2007,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await waitFor(() => {
             expect(mockedAxiosPost).toHaveBeenNthCalledWith(1, '/assistance/rors/954/accept');
             expect(mockedRouterReload).toHaveBeenCalledWith({
-                only: ['sections', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
+                only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
@@ -2068,7 +2068,7 @@ describe('RorSuggestionCard – ROR link', () => {
                 bulk_token: BULK_TOKEN_MATCH,
             });
             expect(mockedRouterReload).toHaveBeenCalledWith({
-                only: ['sections', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
+                only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
         });
     });
@@ -2177,7 +2177,7 @@ describe('RorSuggestionCard – ROR link', () => {
                 bulk_token: BULK_TOKEN_RETRY,
             });
             expect(mockedRouterReload).toHaveBeenCalledWith({
-                only: ['sections', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
+                only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
@@ -2230,7 +2230,7 @@ describe('RorSuggestionCard – ROR link', () => {
             });
             expect(mockedToastWarning).toHaveBeenCalledWith('Bulk ROR acceptance token is invalid or has expired.');
             expect(mockedRouterReload).toHaveBeenCalledWith({
-                only: ['sections', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
+                only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
@@ -2270,7 +2270,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await waitFor(() => {
             expect(mockedAxiosPost).toHaveBeenCalledTimes(1);
             expect(mockedRouterReload).toHaveBeenCalledWith({
-                only: ['sections', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
+                only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
             expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
         });
@@ -2367,7 +2367,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Decline' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         expect(mockedRouterReload).toHaveBeenCalledWith({
-            only: ['sections', 'allAssistantResources', 'pendingCounts', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
+            only: ['sections', 'allAssistantResources', 'pendingCounts', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
         });
     });
 });

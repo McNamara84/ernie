@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Api\RelatedIdentifierCitationLabelController;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\IdentifierType;
 use App\Models\LandingPage;
@@ -103,7 +103,7 @@ it('applies only selected occurrences with the manual source save and accepts a 
             'licenses' => [Right::factory()->create()->identifier], 'language' => 'en',
             'authors' => [['type' => 'person', 'firstName' => 'Jane', 'lastName' => 'Doe', 'position' => 0]],
             'descriptions' => [['descriptionType' => 'abstract', 'description' => 'Test abstract']],
-            'datacenter_id' => Datacenter::create(['name' => 'Test centre'])->id];
+            'community_id' => Community::create(['name' => 'Test centre'])->id];
     }
     $path = $draft ? '/editor/resources/draft' : '/editor/resources';
     $result = $this->postJson($path, $payload)->assertCreated();

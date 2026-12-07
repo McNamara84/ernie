@@ -151,16 +151,16 @@ class LandingPageRenderDataCacheService
                 });
             }
         } else {
-            $datacenterTemplateColumn = $template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN
+            $communityTemplateColumn = $template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN
                 ? 'igsn_landing_page_template_id'
                 : 'landing_page_template_id';
 
-            $query->where(function (Builder $query) use ($template, $datacenterTemplateColumn): void {
+            $query->where(function (Builder $query) use ($template, $communityTemplateColumn): void {
                 $query->where('landing_page_template_id', $template->id)
-                    ->orWhere(function (Builder $query) use ($template, $datacenterTemplateColumn): void {
+                    ->orWhere(function (Builder $query) use ($template, $communityTemplateColumn): void {
                         $query->whereNull('landing_page_template_id')
-                            ->whereHas('resource.datacenter', function (Builder $query) use ($template, $datacenterTemplateColumn): void {
-                                $query->where($datacenterTemplateColumn, $template->id);
+                            ->whereHas('resource.community', function (Builder $query) use ($template, $communityTemplateColumn): void {
+                                $query->where($communityTemplateColumn, $template->id);
                             });
                     });
             });
@@ -174,21 +174,21 @@ class LandingPageRenderDataCacheService
     }
 
     /**
-     * Forget published landing pages whose resources belong to the given datacenters.
+     * Forget published landing pages whose resources belong to the given communities.
      *
-     * @param  list<int>  $datacenterIds
+     * @param  list<int>  $communityIds
      */
-    public function forgetForDatacenters(array $datacenterIds): void
+    public function forgetForCommunities(array $communityIds): void
     {
-        $datacenterIds = array_values(array_unique(array_map('intval', $datacenterIds)));
-        if ($datacenterIds === []) {
+        $communityIds = array_values(array_unique(array_map('intval', $communityIds)));
+        if ($communityIds === []) {
             return;
         }
 
         LandingPage::query()
             ->select('landing_pages.id')
             ->where('is_published', true)
-            ->whereHas('resource', fn (Builder $query) => $query->whereIn('datacenter_id', $datacenterIds))
+            ->whereHas('resource', fn (Builder $query) => $query->whereIn('community_id', $communityIds))
             ->chunkById(500, function (Collection $landingPages): void {
                 foreach ($landingPages as $landingPage) {
                     $this->forgetById((int) $landingPage->id);

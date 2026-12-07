@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Requests\StoreResourceRequest;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DateType;
 use App\Models\DescriptionType;
 use App\Models\IdentifierType;
@@ -48,7 +48,7 @@ function validResourcePayload(int $resourceTypeId, string $licenseIdentifier): a
         'descriptions' => [
             ['descriptionType' => 'abstract', 'description' => 'Test abstract.'],
         ],
-        'datacenter_id' => Datacenter::first()->id,
+        'community_id' => Community::first()->id,
     ];
 }
 
@@ -79,7 +79,7 @@ beforeEach(function () {
         ['name' => 'Contact Person', 'category' => 'person'],
     );
 
-    Datacenter::create(['name' => 'Test Datacenter']);
+    Community::create(['name' => 'Test Community']);
 });
 
 // =========================================================================
@@ -114,7 +114,7 @@ describe('required fields', function () {
             ->postJson('/editor/resources', []);
 
         $response->assertStatus(422)
-            ->assertJsonValidationErrors(['year', 'resourceType', 'accessLevel', 'titles', 'licenses', 'authors', 'datacenter_id']);
+            ->assertJsonValidationErrors(['year', 'resourceType', 'accessLevel', 'titles', 'licenses', 'authors', 'community_id']);
     });
 
     it('accepts valid minimal payload', function () {
@@ -124,7 +124,7 @@ describe('required fields', function () {
             ->postJson('/editor/resources', $data);
 
         // Should not fail on validation (may fail on other things like missing publisher)
-        $response->assertJsonMissingValidationErrors(['year', 'resourceType', 'accessLevel', 'titles', 'licenses', 'authors', 'datacenter_id']);
+        $response->assertJsonMissingValidationErrors(['year', 'resourceType', 'accessLevel', 'titles', 'licenses', 'authors', 'community_id']);
     });
 
     it('rejects an unknown access level', function () {
@@ -181,73 +181,73 @@ describe('required fields', function () {
             ->assertJsonValidationErrors(['accessLevel']);
     });
 
-    it('accepts one datacenter through the legacy array', function () {
+    it('accepts one community through the legacy array', function () {
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
-        $datacenterId = $data['datacenter_id'];
-        unset($data['datacenter_id']);
-        $data['datacenters'] = [$datacenterId];
+        $communityId = $data['community_id'];
+        unset($data['community_id']);
+        $data['communities'] = [$communityId];
 
         $response = $this->actingAs($this->user)
             ->postJson('/editor/resources', $data);
 
-        $response->assertJsonMissingValidationErrors(['datacenter_id', 'datacenters']);
+        $response->assertJsonMissingValidationErrors(['community_id', 'communities']);
     });
 
-    it('accepts a canonical datacenter with an empty legacy array', function () {
+    it('accepts a canonical community with an empty legacy array', function () {
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
-        $data['datacenters'] = [];
+        $data['communities'] = [];
 
         $response = $this->actingAs($this->user)
             ->postJson('/editor/resources', $data);
 
-        $response->assertJsonMissingValidationErrors(['datacenter_id', 'datacenters']);
+        $response->assertJsonMissingValidationErrors(['community_id', 'communities']);
     });
 
-    it('rejects more than one datacenter through the legacy array', function () {
-        $secondDatacenter = Datacenter::factory()->create();
+    it('rejects more than one community through the legacy array', function () {
+        $secondCommunity = Community::factory()->create();
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
-        unset($data['datacenter_id']);
-        $data['datacenters'] = [
-            Datacenter::first()->id,
-            $secondDatacenter->id,
+        unset($data['community_id']);
+        $data['communities'] = [
+            Community::first()->id,
+            $secondCommunity->id,
         ];
 
         $response = $this->actingAs($this->user)
             ->postJson('/editor/resources', $data);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['datacenters']);
+            ->assertJsonValidationErrors(['communities']);
     });
 
-    it('prefixes duplicate legacy datacenter errors with the resource section', function () {
+    it('prefixes duplicate legacy community errors with the resource section', function () {
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
-        $datacenterId = $data['datacenter_id'];
-        unset($data['datacenter_id']);
-        $data['datacenters'] = [$datacenterId, $datacenterId];
+        $communityId = $data['community_id'];
+        unset($data['community_id']);
+        $data['communities'] = [$communityId, $communityId];
 
         $response = $this->actingAs($this->user)
             ->postJson('/editor/resources', $data);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['datacenters.0']);
+            ->assertJsonValidationErrors(['communities.0']);
 
         $errors = $response->json('errors');
         expect($errors)->toBeArray()
-            ->and($errors['datacenters.0'][0] ?? null)
+            ->and($errors['communities.0'][0] ?? null)
             ->toBeString()
             ->toStartWith('[Resource Information]');
     });
 
-    it('rejects conflicting canonical and legacy datacenter values', function () {
-        $secondDatacenter = Datacenter::factory()->create();
+    it('rejects conflicting canonical and legacy community values', function () {
+        $secondCommunity = Community::factory()->create();
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
-        $data['datacenters'] = [$secondDatacenter->id];
+        $data['communities'] = [$secondCommunity->id];
 
         $response = $this->actingAs($this->user)
             ->postJson('/editor/resources', $data);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['datacenter_id']);
+            ->assertJsonValidationErrors(['community_id']);
     });
 });
 

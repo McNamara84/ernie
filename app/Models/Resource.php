@@ -33,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $version
  * @property int|null $language_id
  * @property int|null $publisher_id
- * @property int|null $datacenter_id
+ * @property int|null $community_id
  * @property int|null $created_by_user_id
  * @property int|null $updated_by_user_id
  * @property string|null $legacy_source
@@ -80,7 +80,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, IgsnMetadataValue> $igsnMetadataValues
  * @property-read Collection<int, AlternateIdentifier> $alternateIdentifiers
  * @property-read Collection<int, ResourceInstrument> $instruments
- * @property-read Datacenter|null $datacenter
+ * @property-read Community|null $community
  * @property-read ResourceCurationState|null $curationState
  * @property-read Collection<int, ResourceChecklistItem> $checklistItems
  * @property-read Collection<int, User> $curators
@@ -89,7 +89,7 @@ use Illuminate\Support\Carbon;
  *
  * @see https://datacite-metadata-schema.readthedocs.io/en/4.7/
  */
-#[Fillable(['doi', 'publication_year', 'resource_type_id', 'version', 'language_id', 'publisher_id', 'datacenter_id', 'created_by_user_id', 'updated_by_user_id', 'legacy_source', 'legacy_source_id', 'legacy_source_status', 'legacy_description_breaks_normalized_at', 'force_review_status', 'workflow_status_override', 'access_level'])]
+#[Fillable(['doi', 'publication_year', 'resource_type_id', 'version', 'language_id', 'publisher_id', 'community_id', 'created_by_user_id', 'updated_by_user_id', 'legacy_source', 'legacy_source_id', 'legacy_source_status', 'legacy_description_breaks_normalized_at', 'force_review_status', 'workflow_status_override', 'access_level'])]
 class Resource extends Model
 {
     protected $hidden = ['curationState', 'curation_state', 'checklistItems', 'checklist_items', 'curators', 'registrationEvidence', 'registration_evidence', 'reviewDispatches', 'review_dispatches'];
@@ -359,11 +359,11 @@ class Resource extends Model
         return $relation;
     }
 
-    /** @return BelongsTo<Datacenter, static> */
-    public function datacenter(): BelongsTo
+    /** @return BelongsTo<Community, static> */
+    public function community(): BelongsTo
     {
-        /** @var BelongsTo<Datacenter, static> $relation */
-        $relation = $this->belongsTo(Datacenter::class);
+        /** @var BelongsTo<Community, static> $relation */
+        $relation = $this->belongsTo(Community::class);
 
         return $relation;
     }

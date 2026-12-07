@@ -294,7 +294,7 @@ entity "resources" as resources {
     doi : VARCHAR <<UK>> //DataCite #1//
     * identifier_type : VARCHAR(50) = 'DOI'
     publisher_id : BIGINT <<FK>>
-    datacenter_id : BIGINT <<FK>> <<nullable>>
+    community_id : BIGINT <<FK>> <<nullable>>
     publication_year : SMALLINT //DataCite #5//
     resource_type_id : BIGINT <<FK>> //nullable//
     access_level : VARCHAR(32) <<nullable>> //indexed//
@@ -351,7 +351,7 @@ entity "resource_listing_projections" as resource_listing_projections {
     resource_type_id : BIGINT <<nullable>> //indexed//
     resource_type_slug : VARCHAR <<nullable>>
     * resource_type_sort : VARCHAR //indexed sort//
-    datacenter_id : BIGINT <<nullable>> //indexed//
+    community_id : BIGINT <<nullable>> //indexed//
     curator_user_id : BIGINT <<nullable>> //indexed//
     * curator_name : VARCHAR //indexed sort//
     publication_year : SMALLINT <<nullable>> //indexed//
@@ -1364,10 +1364,10 @@ entity "system_metric_samples" as system_metric_samples {
 }
 
 ' ==========================================================================
-' DATACENTER TABLES
+' COMMUNITY TABLES
 ' ==========================================================================
 
-entity "datacenters" as datacenters {
+entity "communities" as communities {
     * **id** : BIGINT <<PK>>
     --
     * name : VARCHAR <<UK>>
@@ -1377,10 +1377,10 @@ entity "datacenters" as datacenters {
     updated_at : TIMESTAMP
 }
 
-entity "datacenter_name_aliases" as datacenter_name_aliases {
+entity "community_name_aliases" as community_name_aliases {
     * **id** : BIGINT <<PK>>
     --
-    * datacenter_id : BIGINT <<FK>>
+    * community_id : BIGINT <<FK>>
     * name : VARCHAR
     * name_key : VARCHAR <<UK>>
 }
@@ -2021,10 +2021,10 @@ users |o--o{ resource_tombstone_transitions : "user_id"
 users |o--o{ landing_pages : "tombstoned_by_user_id"
 resources ||--o{ alternate_identifiers
 resources ||--o{ resource_instruments
-resources }o--o| datacenters
-datacenters ||--o{ datacenter_name_aliases : "has names"
-datacenters }o--o| landing_page_templates : "inherits resource template"
-datacenters }o--o| landing_page_templates : "inherits IGSN template"
+resources }o--o| communities
+communities ||--o{ community_name_aliases : "has names"
+communities }o--o| landing_page_templates : "inherits resource template"
+communities }o--o| landing_page_templates : "inherits IGSN template"
 
 ' Lookup table relationships
 resources }o--o| resource_types

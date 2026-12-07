@@ -7,8 +7,8 @@ use App\Enums\EditorDraftSaveIntent;
 use App\Enums\ResourceWorkflowStatus;
 use App\Http\Controllers\EditorController;
 use App\Http\Controllers\ResourceController;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DescriptionType;
 use App\Models\Institution;
 use App\Models\LandingPage;
@@ -29,7 +29,7 @@ covers(ResourceController::class);
 
 beforeEach(function () {
     $this->user = User::factory()->create();
-    $this->datacenter = Datacenter::factory()->create();
+    $this->community = Community::factory()->create();
     $this->resourceType = ResourceType::create([
         'name' => 'Dataset',
         'slug' => 'dataset',
@@ -75,7 +75,7 @@ beforeEach(function () {
         'descriptions' => [
             ['descriptionType' => 'abstract', 'description' => 'A complete abstract.'],
         ],
-        'datacenter_id' => $this->datacenter->id,
+        'community_id' => $this->community->id,
     ], $overrides);
 });
 
@@ -349,7 +349,7 @@ describe('Draft save (Issue #548)', function () {
             ->and($resource->publication_year)->toBeNull()
             ->and($resource->resource_type_id)->toBeNull()
             ->and($resource->created_by_user_id)->toBe($this->user->id)
-            ->and($resource->datacenter_id)->toBeNull()
+            ->and($resource->community_id)->toBeNull()
             ->and($resource->workflow_status_override)->toBe(ResourceWorkflowStatus::DRAFT);
     });
 
@@ -408,12 +408,12 @@ describe('Draft save (Issue #548)', function () {
         expect($resource->fresh()->access_level)->toBeNull();
     });
 
-    it('saves a draft with one datacenter', function () {
+    it('saves a draft with one community', function () {
         $payload = [
             'titles' => [
-                ['title' => 'Draft with Datacenter', 'titleType' => 'main-title'],
+                ['title' => 'Draft with Community', 'titleType' => 'main-title'],
             ],
-            'datacenter_id' => $this->datacenter->id,
+            'community_id' => $this->community->id,
         ];
 
         $response = $this->actingAs($this->user)
@@ -423,35 +423,35 @@ describe('Draft save (Issue #548)', function () {
 
         $resource = Resource::latest('id')->first();
         expect($resource)->not->toBeNull()
-            ->and($resource->datacenter_id)->toBe($this->datacenter->id);
+            ->and($resource->community_id)->toBe($this->community->id);
     });
 
-    it('accepts a canonical datacenter with an empty legacy array for a draft', function () {
+    it('accepts a canonical community with an empty legacy array for a draft', function () {
         $payload = [
             'titles' => [
-                ['title' => 'Draft with Empty Legacy Datacenters', 'titleType' => 'main-title'],
+                ['title' => 'Draft with Empty Legacy Communities', 'titleType' => 'main-title'],
             ],
-            'datacenter_id' => $this->datacenter->id,
-            'datacenters' => [],
+            'community_id' => $this->community->id,
+            'communities' => [],
         ];
 
         $response = $this->actingAs($this->user)
             ->postJson('/editor/resources/draft', $payload);
 
         $response->assertCreated()
-            ->assertJsonMissingValidationErrors(['datacenter_id', 'datacenters']);
+            ->assertJsonMissingValidationErrors(['community_id', 'communities']);
 
         $resource = Resource::latest('id')->first();
         expect($resource)->not->toBeNull()
-            ->and($resource->datacenter_id)->toBe($this->datacenter->id);
+            ->and($resource->community_id)->toBe($this->community->id);
     });
 
-    it('accepts one datacenter through the legacy array for a draft', function () {
+    it('accepts one community through the legacy array for a draft', function () {
         $payload = [
             'titles' => [
-                ['title' => 'Legacy Draft Datacenter', 'titleType' => 'main-title'],
+                ['title' => 'Legacy Draft Community', 'titleType' => 'main-title'],
             ],
-            'datacenters' => [$this->datacenter->id],
+            'communities' => [$this->community->id],
         ];
 
         $response = $this->actingAs($this->user)
@@ -461,53 +461,35 @@ describe('Draft save (Issue #548)', function () {
 
         $resource = Resource::latest('id')->first();
         expect($resource)->not->toBeNull()
-            ->and($resource->datacenter_id)->toBe($this->datacenter->id);
+            ->and($resource->community_id)->toBe($this->community->id);
     });
 
-    it('rejects conflicting canonical and legacy datacenter values for a draft', function () {
-        $secondDatacenter = Datacenter::factory()->create();
+    it('rejects conflicting canonical and legacy community values for a draft', function () {
+        $secondCommunity = Community::factory()->create();
         $payload = [
             'titles' => [
-                ['title' => 'Draft with Conflicting Datacenters', 'titleType' => 'main-title'],
+                ['title' => 'Draft with Conflicting Communities', 'titleType' => 'main-title'],
             ],
-            'datacenter_id' => $this->datacenter->id,
-            'datacenters' => [$secondDatacenter->id],
+            'community_id' => $this->community->id,
+            'communities' => [$secondCommunity->id],
         ];
 
         $response = $this->actingAs($this->user)
             ->postJson('/editor/resources/draft', $payload);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['datacenter_id']);
+            ->assertJsonValidationErrors(['community_id']);
     });
 
-    it('rejects more than one datacenter through the legacy array for a draft', function () {
-        $secondDatacenter = Datacenter::factory()->create();
+    it('rejects more than one community through the legacy array for a draft', function () {
+        $secondCommunity = Community::factory()->create();
         $payload = [
             'titles' => [
-                ['title' => 'Draft with Multiple Datacenters', 'titleType' => 'main-title'],
+                ['title' => 'Draft with Multiple Communities', 'titleType' => 'main-title'],
             ],
-            'datacenters' => [
-                $this->datacenter->id,
-                $secondDatacenter->id,
-            ],
-        ];
-
-        $response = $this->actingAs($this->user)
-            ->postJson('/editor/resources/draft', $payload);
-
-        $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['datacenters']);
-    });
-
-    it('prefixes duplicate legacy datacenter errors with the resource section for a draft', function () {
-        $payload = [
-            'titles' => [
-                ['title' => 'Draft with Duplicate Datacenter', 'titleType' => 'main-title'],
-            ],
-            'datacenters' => [
-                $this->datacenter->id,
-                $this->datacenter->id,
+            'communities' => [
+                $this->community->id,
+                $secondCommunity->id,
             ],
         ];
 
@@ -515,11 +497,29 @@ describe('Draft save (Issue #548)', function () {
             ->postJson('/editor/resources/draft', $payload);
 
         $response->assertUnprocessable()
-            ->assertJsonValidationErrors(['datacenters.0']);
+            ->assertJsonValidationErrors(['communities']);
+    });
+
+    it('prefixes duplicate legacy community errors with the resource section for a draft', function () {
+        $payload = [
+            'titles' => [
+                ['title' => 'Draft with Duplicate Community', 'titleType' => 'main-title'],
+            ],
+            'communities' => [
+                $this->community->id,
+                $this->community->id,
+            ],
+        ];
+
+        $response = $this->actingAs($this->user)
+            ->postJson('/editor/resources/draft', $payload);
+
+        $response->assertUnprocessable()
+            ->assertJsonValidationErrors(['communities.0']);
 
         $errors = $response->json('errors');
         expect($errors)->toBeArray()
-            ->and($errors['datacenters.0'][0] ?? null)
+            ->and($errors['communities.0'][0] ?? null)
             ->toBeString()
             ->toStartWith('[Resource Information]');
     });
@@ -807,3 +807,16 @@ describe('Draft filter in resource list (Issue #548)', function () {
             ->and(collect($resources)->pluck('id')->toArray())->not->toContain($complete->id);
     });
 });
+
+it('persists previous editor community fields and rejects conflicting assignments', function (string $endpoint, string $key): void {
+    $payload = ($this->validEditorPayload)();
+    unset($payload['community_id']);
+    if ($endpoint === '/editor/resources/draft') {
+        $payload['intent'] = EditorDraftSaveIntent::SAVE_DRAFT->value;
+    }
+    $payload[$key] = $key === 'datacenter_id' ? $this->community->id : [$this->community->id];
+    $response = $this->actingAs($this->user)->postJson($endpoint, $payload)->assertCreated();
+    $this->assertDatabaseHas('resources', ['id' => $response->json('resource.id'), 'community_id' => $this->community->id]);
+    $payload['community_id'] = Community::factory()->create()->id;
+    $this->postJson($endpoint, $payload)->assertUnprocessable()->assertJsonValidationErrors(['community_id']);
+})->with(['/editor/resources', '/editor/resources/draft'])->with(['datacenter_id', 'datacenters']);

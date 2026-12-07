@@ -38,7 +38,7 @@ final class PortalFilterService
      *     classifications: list<string>,
      *     geological_ages: list<string>,
      *     geological_units: list<string>,
-     *     datacenter: list<string>,
+     *     community: list<string>,
      *     bounds: array{north: float, south: float, east: float, west: float}|null,
      *     temporal: array{dateType: string, yearFrom: int, yearTo: int}|null,
      *     page: int,
@@ -100,7 +100,7 @@ final class PortalFilterService
             'geological_units' => $scope === PortalScope::IGSN
                 ? $this->normalizeStringFilters($request->query('geological_units', []))
                 : [],
-            'datacenter' => $this->normalizeStringFilters($request->query('datacenter', [])),
+            'community' => $this->normalizeStringFilters($request->query('community', [])),
             'bounds' => $this->mapFilterEnabled($request) ? $this->parseBounds($request) : null,
             'temporal' => $this->parseTemporal($request, $temporalRange),
             'page' => max(1, (int) $request->query('page', 1)),
@@ -140,7 +140,7 @@ final class PortalFilterService
             'classifications' => array_values($filters['classifications']),
             'geologicalAges' => array_values($filters['geological_ages']),
             'geologicalUnits' => array_values($filters['geological_units']),
-            'datacenter' => array_values($filters['datacenter']),
+            'community' => array_values($filters['community']),
             'mapFilterEnabled' => $mapFilterEnabled,
             'bounds' => $filters['bounds'],
             'temporal' => $filters['temporal'],

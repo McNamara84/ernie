@@ -64,7 +64,7 @@ final class CurationRequest extends FormRequest
                 'mine' => ['sometimes', 'boolean'], 'open' => ['sometimes', 'boolean'],
                 'waiting' => ['sometimes', 'boolean'], 'waiting_overdue' => ['sometimes', 'boolean'],
                 'help' => ['sometimes', 'boolean'], 'overdue' => ['sometimes', 'boolean'], 'unassigned' => ['sometimes', 'boolean'],
-                'curator' => ['sometimes', 'nullable', 'integer', 'exists:users,id'], 'datacenter' => ['sometimes', 'nullable', 'integer', 'exists:datacenters,id'],
+                'curator' => ['sometimes', 'nullable', 'integer', 'exists:users,id'], 'community' => ['sometimes', 'nullable', 'integer', 'exists:communities,id'],
                 'sort' => ['sometimes', Rule::in(['activity', 'created', 'deadline', 'progress'])],
                 'direction' => ['sometimes', Rule::in(['asc', 'desc'])], 'page' => ['sometimes', 'integer', 'min:1'],
                 'cursor' => ['sometimes', 'nullable', 'integer', 'min:1'], 'notes_only' => ['sometimes', 'boolean'],

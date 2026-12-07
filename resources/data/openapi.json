@@ -2260,9 +2260,9 @@
                         }
                     },
                     {
-                        "name": "datacenter[]",
+                        "name": "community[]",
                         "in": "query",
-                        "description": "Selected datacenter names.",
+                        "description": "Selected community names.",
                         "schema": {
                             "$ref": "#/components/schemas/PortalFilterValues"
                         }
@@ -2434,6 +2434,15 @@
                         "description": "The asset version from the current Inertia page, when present.",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "datacenter[]",
+                        "in": "query",
+                        "deprecated": true,
+                        "description": "Legacy alias for community[]. When both are present, community[] takes precedence.",
+                        "schema": {
+                            "$ref": "#/components/schemas/PortalFilterValues"
                         }
                     }
                 ],
@@ -2658,10 +2667,10 @@
                         "explode": true
                     },
                     {
-                        "name": "datacenter[]",
+                        "name": "community[]",
                         "in": "query",
                         "required": false,
-                        "description": "Selected datacenter names.",
+                        "description": "Selected community names.",
                         "schema": {
                             "type": "array",
                             "maxItems": 20,
@@ -2889,6 +2898,23 @@
                     },
                     {
                         "$ref": "#/components/parameters/PortalMapFilter"
+                    },
+                    {
+                        "name": "datacenter[]",
+                        "in": "query",
+                        "required": false,
+                        "deprecated": true,
+                        "description": "Legacy alias for community[]. When both are present, community[] takes precedence.",
+                        "schema": {
+                            "type": "array",
+                            "maxItems": 20,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 255
+                            }
+                        },
+                        "style": "form",
+                        "explode": true
                     }
                 ],
                 "responses": {
@@ -3218,10 +3244,10 @@
                         "explode": true
                     },
                     {
-                        "name": "datacenter[]",
+                        "name": "community[]",
                         "in": "query",
                         "required": false,
-                        "description": "Selected datacenter names.",
+                        "description": "Selected community names.",
                         "schema": {
                             "type": "array",
                             "maxItems": 20,
@@ -3449,6 +3475,23 @@
                     },
                     {
                         "$ref": "#/components/parameters/PortalMapFilter"
+                    },
+                    {
+                        "name": "datacenter[]",
+                        "in": "query",
+                        "required": false,
+                        "deprecated": true,
+                        "description": "Legacy alias for community[]. When both are present, community[] takes precedence.",
+                        "schema": {
+                            "type": "array",
+                            "maxItems": 20,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 255
+                            }
+                        },
+                        "style": "form",
+                        "explode": true
                     }
                 ],
                 "responses": {
@@ -3665,10 +3708,10 @@
                         "explode": true
                     },
                     {
-                        "name": "datacenter[]",
+                        "name": "community[]",
                         "in": "query",
                         "required": false,
-                        "description": "Selected datacenter names.",
+                        "description": "Selected community names.",
                         "schema": {
                             "type": "array",
                             "maxItems": 20,
@@ -3896,6 +3939,23 @@
                     },
                     {
                         "$ref": "#/components/parameters/PortalMapFilter"
+                    },
+                    {
+                        "name": "datacenter[]",
+                        "in": "query",
+                        "required": false,
+                        "deprecated": true,
+                        "description": "Legacy alias for community[]. When both are present, community[] takes precedence.",
+                        "schema": {
+                            "type": "array",
+                            "maxItems": 20,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 255
+                            }
+                        },
+                        "style": "form",
+                        "explode": true
                     }
                 ],
                 "responses": {

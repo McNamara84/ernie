@@ -681,7 +681,7 @@ describe('DefaultGfzIgsnTemplate', () => {
                 props: {
                     resource: {
                         ...mockResource,
-                        datacenter: { id: 7, name: 'ICDP' },
+                        community: { id: 7, name: 'ICDP' },
                         igsn_metadata: {
                             igsn: 'ICDP5052ECZI101',
                             name: '5052_2_B_23_Z',
@@ -753,7 +753,7 @@ describe('DefaultGfzIgsnTemplate', () => {
                 props: {
                     resource: {
                         ...mockResource,
-                        datacenter: { id: 7, name: 'ICDP' },
+                        community: { id: 7, name: 'ICDP' },
                         igsn_metadata: {
                             igsn: 'ICDP-HIDDEN-DRILLING',
                             sample_type: 'Core',
@@ -780,7 +780,7 @@ describe('DefaultGfzIgsnTemplate', () => {
                 props: {
                     resource: {
                         ...mockResource,
-                        datacenter: { id: 8, name: 'Marine Samples' },
+                        community: { id: 8, name: 'Marine Samples' },
                         igsn_metadata: {
                             igsn: 'MARINE-DRILLING',
                             sample_type: 'Core',

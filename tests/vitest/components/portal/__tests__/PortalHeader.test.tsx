@@ -5,7 +5,7 @@ import { fireEvent, render, screen, within } from '@tests/vitest/utils/render';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const pageProps = vi.hoisted(() => ({ publicHomeEnabled: true }));
+const pageProps = vi.hoisted(() => ({ publicHomeEnabled: true, publicCommunitiesEnabled: true }));
 
 vi.mock('@inertiajs/react', () => ({
     usePage: () => ({ props: pageProps }),
@@ -34,13 +34,14 @@ import { PortalHeader } from '@/components/portal/PortalHeader';
 describe('PortalHeader', () => {
     beforeEach(() => {
         pageProps.publicHomeEnabled = true;
+        pageProps.publicCommunitiesEnabled = true;
     });
 
     it.each([
         ['home', 'Home'],
         ['find', 'Overview'],
-        ['data-centres', null],
-        ['data-centres-description', null],
+        ['communities', 'Communities'],
+        ['communities-description', null],
         ['schemas', null],
         ['doi', 'Data Portal'],
         ['igsn', 'IGSN Portal'],
@@ -50,7 +51,7 @@ describe('PortalHeader', () => {
         const entries = [
             ['Overview', '/find'],
             ['Data Portal', '/doi-search'],
-            ['Data Centres', 'https://gfz-data-services.gfz.de/find/data-centres'],
+            ['Communities', '/communities'],
             ['IGSN Portal', '/igsn-search'],
         ];
 
@@ -83,7 +84,7 @@ describe('PortalHeader', () => {
         expect(screen.getByRole('button', { name: 'Open menu' })).toHaveAttribute('aria-expanded', 'false');
     });
 
-    it.each(['find', 'data-centres', 'data-centres-description', 'schemas'] as const)(
+    it.each(['find', 'communities', 'communities-description', 'schemas'] as const)(
         'keeps the %s wordmark visible without adding a second main heading',
         (kind) => {
             render(<PortalHeader portalKind={kind} />);
@@ -101,16 +102,24 @@ describe('PortalHeader', () => {
         },
     );
 
-    it('highlights the Data Centres section on its description page without marking the overview as the current page', async () => {
+    it('links to the existing GFZ catalogue when the local overview is disabled', async () => {
+        pageProps.publicCommunitiesEnabled = false;
         const user = userEvent.setup();
-        render(<PortalHeader portalKind="data-centres-description" />);
+        render(<PortalHeader />);
         await user.click(screen.getByRole('button', { name: 'Find' }));
-        const desktop = await screen.findByRole('menuitem', { name: 'Data Centres' });
+        expect(await screen.findByRole('menuitem', { name: 'Communities' })).toHaveAttribute('href', 'https://gfz-data-services.gfz.de/find/data-centres');
+    });
+
+    it('highlights the Communities section on its description page without marking the overview as the current page', async () => {
+        const user = userEvent.setup();
+        render(<PortalHeader portalKind="communities-description" />);
+        await user.click(screen.getByRole('button', { name: 'Find' }));
+        const desktop = await screen.findByRole('menuitem', { name: 'Communities' });
         expect(desktop).toHaveClass('bg-portal-nav-active');
         expect(desktop).not.toHaveAttribute('aria-current');
         await user.keyboard('{Escape}');
         await user.click(screen.getByRole('button', { name: 'Open menu' }));
-        const mobile = within(screen.getByTestId('mobile-menu')).getByRole('link', { name: 'Data Centres' });
+        const mobile = within(screen.getByTestId('mobile-menu')).getByRole('link', { name: 'Communities' });
         expect(mobile).toHaveClass('bg-portal-nav-active');
         expect(mobile).not.toHaveAttribute('aria-current');
     });

@@ -9,7 +9,7 @@ use App\Enums\PortalScope;
 use App\Http\Requests\LandingPageTemplate\UploadLandingPageTemplateLogoRequest;
 use App\Http\Requests\StoreLandingPageTemplateRequest;
 use App\Http\Requests\UpdateLandingPageTemplateRequest;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\LandingPageTemplate;
 use App\Models\RelationType;
@@ -43,31 +43,31 @@ class LandingPageTemplateController extends Controller
             ->orderedForDisplay()
             ->with([
                 'creator:id,name',
-                'datacenters:id,name,landing_page_template_id',
-                'igsnDatacenters:id,name,igsn_landing_page_template_id',
+                'communities:id,name,landing_page_template_id',
+                'igsnCommunities:id,name,igsn_landing_page_template_id',
                 'excludedDateTypes:id,name,slug',
                 'excludedRelationTypes:id,name,slug',
             ])
-            ->withCount(['landingPages', 'datacenters', 'igsnDatacenters'])
+            ->withCount(['landingPages', 'communities', 'igsnCommunities'])
             ->get();
 
         return Inertia::render('landing-page-templates', [
             'templates' => $this->serializeTemplates($templates),
             'logoUploadConstraints' => UploadLandingPageTemplateLogoRequest::uploadConstraints(),
-            'datacenters' => Datacenter::query()
+            'communities' => Community::query()
                 ->orderBy('name')
                 ->with([
                     'landingPageTemplate:id,name',
                     'igsnLandingPageTemplate:id,name',
                 ])
                 ->get(['id', 'name', 'landing_page_template_id', 'igsn_landing_page_template_id'])
-                ->map(fn (Datacenter $datacenter): array => [
-                    'id' => $datacenter->id,
-                    'name' => $datacenter->name,
-                    'landing_page_template_id' => $datacenter->landing_page_template_id,
-                    'landing_page_template_name' => $datacenter->landingPageTemplate?->name,
-                    'igsn_landing_page_template_id' => $datacenter->igsn_landing_page_template_id,
-                    'igsn_landing_page_template_name' => $datacenter->igsnLandingPageTemplate?->name,
+                ->map(fn (Community $community): array => [
+                    'id' => $community->id,
+                    'name' => $community->name,
+                    'landing_page_template_id' => $community->landing_page_template_id,
+                    'landing_page_template_name' => $community->landingPageTemplate?->name,
+                    'igsn_landing_page_template_id' => $community->igsn_landing_page_template_id,
+                    'igsn_landing_page_template_name' => $community->igsnLandingPageTemplate?->name,
                 ]),
             'dateTypes' => DateType::query()
                 ->orderByName()
@@ -107,7 +107,7 @@ class LandingPageTemplateController extends Controller
                 'created_by' => $request->user()?->id,
             ]);
 
-            $this->syncDatacenters($template, $validated['datacenter_ids'] ?? []);
+            $this->syncCommunities($template, $validated['community_ids'] ?? []);
 
             return $template;
         });
@@ -130,12 +130,12 @@ class LandingPageTemplateController extends Controller
         $validated = $request->validated();
 
         if ($landingPageTemplate->isDefault()) {
-            $editableDefaultFields = ['creator_display_limit', 'contributor_display_limit', 'citation_author_display_limit', 'datacenter_ids'];
+            $editableDefaultFields = ['creator_display_limit', 'contributor_display_limit', 'citation_author_display_limit', 'community_ids'];
             $unsupportedFields = array_diff(array_keys($validated), $editableDefaultFields);
 
             if ($unsupportedFields !== []) {
                 return response()->json([
-                    'message' => 'Only display settings and datacenter assignments can be updated on built-in copy templates.',
+                    'message' => 'Only display settings and community assignments can be updated on built-in copy templates.',
                     'error' => 'default_template_immutable',
                 ], 403);
             }
@@ -196,8 +196,8 @@ class LandingPageTemplateController extends Controller
                     || $changes['updated'] !== [];
             }
 
-            if (array_key_exists('datacenter_ids', $validated)) {
-                $this->syncDatacenters($landingPageTemplate, $validated['datacenter_ids']);
+            if (array_key_exists('community_ids', $validated)) {
+                $this->syncCommunities($landingPageTemplate, $validated['community_ids']);
             }
 
             if ($renderConfigurationChanged) {
@@ -237,11 +237,11 @@ class LandingPageTemplateController extends Controller
             ], 422);
         }
 
-        $datacenterUsage = $landingPageTemplate->getDatacenterUsageCount();
-        if ($datacenterUsage > 0) {
+        $communityUsage = $landingPageTemplate->getCommunityUsageCount();
+        if ($communityUsage > 0) {
             return response()->json([
-                'message' => 'This template is assigned to '.$datacenterUsage.' datacenter(s) and cannot be deleted.',
-                'error' => 'template_assigned_to_datacenters',
+                'message' => 'This template is assigned to '.$communityUsage.' community(s) and cannot be deleted.',
+                'error' => 'template_assigned_to_communities',
             ], 422);
         }
 
@@ -351,8 +351,8 @@ class LandingPageTemplateController extends Controller
         $templates = LandingPageTemplate::query()
             ->orderedForDisplay()
             ->with([
-                'datacenters:id,name,landing_page_template_id',
-                'igsnDatacenters:id,name,igsn_landing_page_template_id',
+                'communities:id,name,landing_page_template_id',
+                'igsnCommunities:id,name,igsn_landing_page_template_id',
                 'excludedDateTypes:id,name,slug',
                 'excludedRelationTypes:id,name,slug',
             ])
@@ -388,18 +388,18 @@ class LandingPageTemplateController extends Controller
         LandingPageTemplate::ensureSystemTemplatesExist();
         $resource->loadMissing([
             'resourceType:id,slug',
-            'datacenter.landingPageTemplate',
-            'datacenter.igsnLandingPageTemplate',
+            'community.landingPageTemplate',
+            'community.igsnLandingPageTemplate',
         ]);
         $expectedType = LandingPageTemplate::expectedTemplateTypeForResource($resource->resourceType?->slug);
-        $supportsDatacenterInheritance = true;
+        $supportsCommunityInheritance = true;
         $automatic = $resolver->automatic($resource);
         $systemDefault = LandingPageTemplate::defaultForType($expectedType);
-        $candidateDatacenterTemplate = $expectedType === LandingPageTemplate::TEMPLATE_TYPE_IGSN
-            ? $resource->datacenter?->igsnLandingPageTemplate
-            : $resource->datacenter?->landingPageTemplate;
-        $datacenterTemplate = $candidateDatacenterTemplate?->template_type === $expectedType
-            ? $candidateDatacenterTemplate
+        $candidateCommunityTemplate = $expectedType === LandingPageTemplate::TEMPLATE_TYPE_IGSN
+            ? $resource->community?->igsnLandingPageTemplate
+            : $resource->community?->landingPageTemplate;
+        $communityTemplate = $candidateCommunityTemplate?->template_type === $expectedType
+            ? $candidateCommunityTemplate
             : null;
 
         $templates = LandingPageTemplate::query()
@@ -418,12 +418,12 @@ class LandingPageTemplateController extends Controller
 
         return response()->json([
             'templates' => $templates,
-            'datacenter' => $resource->datacenter?->only(['id', 'name']),
-            'datacenter_template' => $datacenterTemplate?->only(['id', 'name', 'slug']),
+            'community' => $resource->community?->only(['id', 'name']),
+            'community_template' => $communityTemplate?->only(['id', 'name', 'slug']),
             'system_default' => $systemDefault->only(['id', 'name', 'slug']),
             'automatic_template' => $automatic['template']->only(['id', 'name', 'slug']),
             'automatic_source' => $automatic['source'],
-            'supports_datacenter_inheritance' => $supportsDatacenterInheritance,
+            'supports_community_inheritance' => $supportsCommunityInheritance,
         ]);
     }
 
@@ -449,16 +449,16 @@ class LandingPageTemplateController extends Controller
     {
         $payload = $template->toArray();
         $relation = $template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN
-            ? 'igsnDatacenters'
-            : 'datacenters';
-        $payload['datacenters'] = $template->relationLoaded($relation)
-            ? $template->{$relation}->map(fn (Datacenter $datacenter): array => [
-                'id' => $datacenter->id,
-                'name' => $datacenter->name,
+            ? 'igsnCommunities'
+            : 'communities';
+        $payload['communities'] = $template->relationLoaded($relation)
+            ? $template->{$relation}->map(fn (Community $community): array => [
+                'id' => $community->id,
+                'name' => $community->name,
             ])->values()->all()
             : [];
-        unset($payload['igsn_datacenters']);
-        $payload['datacenters_count'] = count($payload['datacenters']);
+        unset($payload['igsn_communities']);
+        $payload['communities_count'] = count($payload['communities']);
         if ($template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN) {
             $orders = LandingPageTemplate::normalizeIgsnSectionOrders(
                 $template->left_column_order,
@@ -486,23 +486,23 @@ class LandingPageTemplateController extends Controller
     }
 
     /**
-     * Assign any number of datacenters through the slot for this template's type.
+     * Assign any number of communities through the slot for this template's type.
      *
-     * Assigning a datacenter already used by another template moves it. Removing
-     * a datacenter from a custom template restores the built-in template for the
-     * same type, so a datacenter never loses its persisted default assignment.
+     * Assigning a community already used by another template moves it. Removing
+     * a community from a custom template restores the built-in template for the
+     * same type, so a community never loses its persisted default assignment.
      *
-     * @param  list<int>  $datacenterIds
+     * @param  list<int>  $communityIds
      */
-    private function syncDatacenters(LandingPageTemplate $template, array $datacenterIds): void
+    private function syncCommunities(LandingPageTemplate $template, array $communityIds): void
     {
-        $selectedIds = array_values(array_unique(array_map('intval', $datacenterIds)));
-        $foreignKey = LandingPageTemplate::datacenterAssignmentColumnForType($template->template_type);
+        $selectedIds = array_values(array_unique(array_map('intval', $communityIds)));
+        $foreignKey = LandingPageTemplate::communityAssignmentColumnForType($template->template_type);
         $defaultTemplate = LandingPageTemplate::defaultForType($template->template_type);
 
         sort($selectedIds);
 
-        $currentIds = Datacenter::query()
+        $currentIds = Community::query()
             ->where($foreignKey, $template->id)
             ->pluck('id')
             ->map(fn (mixed $id): int => (int) $id)
@@ -515,14 +515,14 @@ class LandingPageTemplateController extends Controller
             return;
         }
 
-        $lockedDatacenters = Datacenter::query()
+        $lockedCommunities = Community::query()
             ->whereKey($affectedIds)
             ->orderBy('id')
             ->lockForUpdate()
             ->get(['id', $foreignKey]);
 
-        $currentIds = $lockedDatacenters
-            ->filter(fn (Datacenter $datacenter): bool => (int) $datacenter->getAttribute($foreignKey) === $template->id)
+        $currentIds = $lockedCommunities
+            ->filter(fn (Community $community): bool => (int) $community->getAttribute($foreignKey) === $template->id)
             ->pluck('id')
             ->map(fn (mixed $id): int => (int) $id)
             ->all();
@@ -533,9 +533,9 @@ class LandingPageTemplateController extends Controller
         }
 
         $removedIds = array_values(array_diff($currentIds, $selectedIds));
-        $selectedChanges = $lockedDatacenters
-            ->filter(fn (Datacenter $datacenter): bool => in_array((int) $datacenter->id, $selectedIds, true)
-                && (int) $datacenter->getAttribute($foreignKey) !== $template->id)
+        $selectedChanges = $lockedCommunities
+            ->filter(fn (Community $community): bool => in_array((int) $community->id, $selectedIds, true)
+                && (int) $community->getAttribute($foreignKey) !== $template->id)
             ->pluck('id')
             ->map(fn (mixed $id): int => (int) $id)
             ->all();
@@ -546,15 +546,15 @@ class LandingPageTemplateController extends Controller
         }
 
         if ($removedIds !== []) {
-            Datacenter::query()->whereKey($removedIds)->update([$foreignKey => $defaultTemplate->id]);
+            Community::query()->whereKey($removedIds)->update([$foreignKey => $defaultTemplate->id]);
         }
 
         if ($selectedChanges !== []) {
-            Datacenter::query()->whereKey($selectedChanges)->update([$foreignKey => $template->id]);
+            Community::query()->whereKey($selectedChanges)->update([$foreignKey => $template->id]);
         }
 
         DB::afterCommit(function () use ($changedIds): void {
-            app(LandingPageRenderDataCacheService::class)->forgetForDatacenters($changedIds);
+            app(LandingPageRenderDataCacheService::class)->forgetForCommunities($changedIds);
             app(PortalCacheInvalidationService::class)->schedule(
                 PortalScope::cases(),
                 [PortalCacheArea::PAGE],
@@ -565,14 +565,14 @@ class LandingPageTemplateController extends Controller
     private function loadTemplateUsage(LandingPageTemplate $template): void
     {
         $template->load([
-            'datacenters:id,name,landing_page_template_id',
-            'igsnDatacenters:id,name,igsn_landing_page_template_id',
+            'communities:id,name,landing_page_template_id',
+            'igsnCommunities:id,name,igsn_landing_page_template_id',
             'excludedDateTypes:id,name,slug',
             'excludedRelationTypes:id,name,slug',
         ])->loadCount([
             'landingPages',
-            'datacenters',
-            'igsnDatacenters',
+            'communities',
+            'igsnCommunities',
         ]);
     }
 }

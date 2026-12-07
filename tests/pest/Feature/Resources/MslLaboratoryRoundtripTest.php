@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use App\Enums\ContributorCategory;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DescriptionType;
 use App\Models\IdentifierType;
 use App\Models\RelationType;
@@ -23,7 +23,7 @@ beforeEach(function (): void {
     $this->roundtripUser = User::factory()->create();
     $this->roundtripResourceType = ResourceType::factory()->create();
     $this->roundtripRight = Right::factory()->create();
-    $this->roundtripDatacenter = Datacenter::factory()->create();
+    $this->roundtripCommunity = Community::factory()->create();
 
     TitleType::firstOrCreate(['slug' => 'MainTitle'], ['name' => 'MainTitle']);
     DescriptionType::firstOrCreate(['slug' => 'Abstract'], ['name' => 'Abstract']);
@@ -50,7 +50,7 @@ it('keeps MSL laboratories in their editor group after a real save and reload', 
     $user = $this->roundtripUser;
     $resourceType = $this->roundtripResourceType;
     $right = $this->roundtripRight;
-    $datacenter = $this->roundtripDatacenter;
+    $community = $this->roundtripCommunity;
     ContributorType::firstOrCreate(
         ['slug' => 'HostingInstitution'],
         [
@@ -82,7 +82,7 @@ it('keeps MSL laboratories in their editor group after a real save and reload', 
         'descriptions' => [
             ['descriptionType' => 'abstract', 'description' => 'Roundtrip test abstract.'],
         ],
-        'datacenters' => [$datacenter->id],
+        'communities' => [$community->id],
         'mslLaboratories' => [
             [
                 'identifier' => 'lab-first',

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PortalScope;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\GeoLocation;
 use App\Models\LandingPage;
@@ -364,26 +364,26 @@ describe('Portal Type Filter', function () {
         expect($doiCount->json('filter_fingerprint'))->not->toBe($igsnCount->json('filter_fingerprint'));
     });
 
-    it('scopes datacenter facets and counts to each portal', function () {
-        $doiDatacenter = Datacenter::create(['name' => 'DOI Datacenter']);
-        $igsnDatacenter = Datacenter::create(['name' => 'IGSN Datacenter']);
-        createPublishedResource($this->datasetType, 'Dataset')->update(['datacenter_id' => $doiDatacenter->id]);
-        createPublishedResource($this->physicalObjectType, 'Sample')->update(['datacenter_id' => $igsnDatacenter->id]);
+    it('scopes community facets and counts to each portal', function () {
+        $doiCommunity = Community::create(['name' => 'DOI Community']);
+        $igsnCommunity = Community::create(['name' => 'IGSN Community']);
+        createPublishedResource($this->datasetType, 'Dataset')->update(['community_id' => $doiCommunity->id]);
+        createPublishedResource($this->physicalObjectType, 'Sample')->update(['community_id' => $igsnCommunity->id]);
 
         $this->get(route('portal.doi'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('datacenterFacets', 1)
-                ->where('datacenterFacets.0.name', 'DOI Datacenter')
-                ->where('datacenterFacets.0.count', 1)
+                ->has('communityFacets', 1)
+                ->where('communityFacets.0.name', 'DOI Community')
+                ->where('communityFacets.0.count', 1)
             );
 
         $this->get(route('portal.igsn'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('datacenterFacets', 1)
-                ->where('datacenterFacets.0.name', 'IGSN Datacenter')
-                ->where('datacenterFacets.0.count', 1)
+                ->has('communityFacets', 1)
+                ->where('communityFacets.0.name', 'IGSN Community')
+                ->where('communityFacets.0.count', 1)
             );
     });
 });
