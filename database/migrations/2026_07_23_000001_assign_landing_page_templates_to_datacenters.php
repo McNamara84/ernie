@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
 use App\Models\LandingPageTemplate;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -25,15 +25,11 @@ return new class extends Migration
         }
 
         $defaultTemplate = LandingPageTemplate::ensureDefaultTemplateExists();
-        $gfzDatacenter = Datacenter::query()
+        DB::table('datacenters')
             ->where('name', self::GFZ_DATACENTER_NAME)
-            ->first();
-
-        if ($gfzDatacenter !== null && $gfzDatacenter->landing_page_template_id !== $defaultTemplate->id) {
-            $gfzDatacenter->forceFill([
-                'landing_page_template_id' => $defaultTemplate->id,
-            ])->save();
-        }
+            ->where(fn ($query) => $query->whereNull('landing_page_template_id')
+                ->orWhere('landing_page_template_id', '!=', $defaultTemplate->id))
+            ->update(['landing_page_template_id' => $defaultTemplate->id, 'updated_at' => now()]);
     }
 
     public function down(): void

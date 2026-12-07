@@ -48,12 +48,12 @@ beforeEach(function (): void {
     $this->igsnDefaultTemplate = $systemTemplates[LandingPageTemplate::TEMPLATE_TYPE_IGSN];
 });
 
-it('maps each template type to its datacenter assignment column', function (): void {
-    expect(LandingPageTemplate::datacenterAssignmentColumnForType(LandingPageTemplate::TEMPLATE_TYPE_RESOURCE))
+it('maps each template type to its community assignment column', function (): void {
+    expect(LandingPageTemplate::communityAssignmentColumnForType(LandingPageTemplate::TEMPLATE_TYPE_RESOURCE))
         ->toBe('landing_page_template_id')
-        ->and(LandingPageTemplate::datacenterAssignmentColumnForType(LandingPageTemplate::TEMPLATE_TYPE_IGSN))
+        ->and(LandingPageTemplate::communityAssignmentColumnForType(LandingPageTemplate::TEMPLATE_TYPE_IGSN))
         ->toBe('igsn_landing_page_template_id')
-        ->and(fn () => LandingPageTemplate::datacenterAssignmentColumnForType('unsupported'))
+        ->and(fn () => LandingPageTemplate::communityAssignmentColumnForType('unsupported'))
         ->toThrow(InvalidArgumentException::class, 'Unsupported landing-page template type [unsupported].');
 });
 
@@ -809,7 +809,7 @@ describe('Update', function (): void {
             ->putJson("/landing-pages/{$this->defaultTemplate->id}", ['name' => 'Hacked'])
             ->assertForbidden()
             ->assertJson([
-                'message' => 'Only display settings and datacenter assignments can be updated on built-in copy templates.',
+                'message' => 'Only display settings and community assignments can be updated on built-in copy templates.',
                 'error' => 'default_template_immutable',
             ]);
     });

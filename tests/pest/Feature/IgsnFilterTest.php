@@ -9,7 +9,7 @@ declare(strict_types=1);
  * Prefix filters on the DOI part before the slash, status filters on the projected workflow status.
  */
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\IgsnMetadata;
 use App\Models\Resource;
 use App\Models\ResourceType;
@@ -41,7 +41,7 @@ function createFilterableIgsn(
     string $status = 'curation',
     string $sampleType = 'rock core',
     string $material = 'granite',
-    ?int $datacenterId = null,
+    ?int $communityId = null,
 ): Resource {
     $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
     $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -51,7 +51,7 @@ function createFilterableIgsn(
         'publication_year' => '2025',
         'version' => '1.0',
         'resource_type_id' => $physicalObjectType->id,
-        'datacenter_id' => $datacenterId,
+        'community_id' => $communityId,
         'force_review_status' => $status === 'review',
     ]);
 
@@ -156,7 +156,7 @@ describe('IGSN Filter Options', function () {
         $response->assertJsonFragment(['prefixes' => ['10.58052', '10.60516']]);
         $response->assertJsonCount(2, 'statuses');
         $response->assertJson(['statuses' => ['curation', 'review']]);
-        $response->assertJson(['datacenters' => []]);
+        $response->assertJson(['communities' => []]);
     });
 
     it('returns empty arrays when no IGSNs exist', function () {
@@ -166,7 +166,7 @@ describe('IGSN Filter Options', function () {
         $response->assertJson([
             'prefixes' => [],
             'statuses' => [],
-            'datacenters' => [],
+            'communities' => [],
         ]);
     });
 
@@ -193,27 +193,27 @@ describe('IGSN Filter Options', function () {
         expect($prefixes)->toBe(['10.58052', '10.58095', '10.60516']);
     });
 
-    it('returns only sorted datacenters assigned to IGSNs', function () {
-        $alphaDatacenter = Datacenter::factory()->create(['name' => 'Alpha Samples']);
-        $betaDatacenter = Datacenter::factory()->create(['name' => 'Beta Samples']);
-        $regularResourceDatacenter = Datacenter::factory()->create(['name' => 'Regular Resources']);
-        Datacenter::factory()->create(['name' => 'Unused Datacenter']);
+    it('returns only sorted communities assigned to IGSNs', function () {
+        $alphaCommunity = Community::factory()->create(['name' => 'Alpha Samples']);
+        $betaCommunity = Community::factory()->create(['name' => 'Beta Samples']);
+        $regularResourceCommunity = Community::factory()->create(['name' => 'Regular Resources']);
+        Community::factory()->create(['name' => 'Unused Community']);
 
-        createFilterableIgsn('10.60516/AU1101', 'Beta Sample', datacenterId: $betaDatacenter->id);
-        createFilterableIgsn('10.60516/AU1102', 'Alpha Sample', datacenterId: $alphaDatacenter->id);
+        createFilterableIgsn('10.60516/AU1101', 'Beta Sample', communityId: $betaCommunity->id);
+        createFilterableIgsn('10.60516/AU1102', 'Alpha Sample', communityId: $alphaCommunity->id);
 
         $datasetType = ResourceType::where('slug', 'dataset')->firstOrFail();
         Resource::factory()->create([
             'resource_type_id' => $datasetType->id,
-            'datacenter_id' => $regularResourceDatacenter->id,
+            'community_id' => $regularResourceCommunity->id,
         ]);
 
         $this->actingAs($this->user)
             ->get('/igsns/filter-options')
             ->assertOk()
-            ->assertJsonPath('datacenters', [
-                ['id' => $alphaDatacenter->id, 'name' => 'Alpha Samples'],
-                ['id' => $betaDatacenter->id, 'name' => 'Beta Samples'],
+            ->assertJsonPath('communities', [
+                ['id' => $alphaCommunity->id, 'name' => 'Alpha Samples'],
+                ['id' => $betaCommunity->id, 'name' => 'Beta Samples'],
             ]);
     });
 
@@ -321,87 +321,87 @@ describe('IGSN Status Filter', function () {
 });
 
 // ============================================================================
-// Datacenter Filter
+// Community Filter
 // ============================================================================
 
-describe('IGSN Datacenter Filter', function () {
-    it('filters IGSNs by one datacenter', function () {
-        $selectedDatacenter = Datacenter::factory()->create();
-        $otherDatacenter = Datacenter::factory()->create();
+describe('IGSN Community Filter', function () {
+    it('filters IGSNs by one community', function (string $key): void {
+        $selectedCommunity = Community::factory()->create();
+        $otherCommunity = Community::factory()->create();
 
-        $selectedIgsn = createFilterableIgsn('10.60516/AU1101', 'Selected Sample', datacenterId: $selectedDatacenter->id);
-        createFilterableIgsn('10.60516/AU1102', 'Other Sample', datacenterId: $otherDatacenter->id);
+        $selectedIgsn = createFilterableIgsn('10.60516/AU1101', 'Selected Sample', communityId: $selectedCommunity->id);
+        createFilterableIgsn('10.60516/AU1102', 'Other Sample', communityId: $otherCommunity->id);
         createFilterableIgsn('10.60516/AU1103', 'Unassigned Sample');
 
         $this->actingAs($this->user)
-            ->get('/igsns?datacenter_id='.$selectedDatacenter->id)
+            ->get('/igsns?'.$key.'='.$selectedCommunity->id)
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('igsns/index')
                 ->has('igsns', 1)
                 ->where('igsns.0.id', $selectedIgsn->id)
-                ->where('filters.datacenter_id', $selectedDatacenter->id)
-                ->missing('filters.without_datacenter')
+                ->where('filters.community_id', $selectedCommunity->id)
+                ->missing('filters.without_community')
                 ->where('pagination.total', null)
                 ->where('totalCount', null)
             );
 
         $this->actingAs($this->user)
-            ->getJson('/igsns/count?datacenter_id='.$selectedDatacenter->id)
+            ->getJson('/igsns/count?'.$key.'='.$selectedCommunity->id)
             ->assertOk()
             ->assertJsonPath('filtered_total', 1)
             ->assertJsonPath('inventory_total', 3);
-    });
+    })->with(['community_id', 'datacenter_id']);
 
-    it('filters IGSNs without a datacenter', function () {
-        $datacenter = Datacenter::factory()->create();
+    it('filters IGSNs without a community', function (string $key): void {
+        $community = Community::factory()->create();
 
-        createFilterableIgsn('10.60516/AU1101', 'Assigned Sample', datacenterId: $datacenter->id);
+        createFilterableIgsn('10.60516/AU1101', 'Assigned Sample', communityId: $community->id);
         $unassignedIgsn = createFilterableIgsn('10.60516/AU1102', 'Unassigned Sample');
 
         $this->actingAs($this->user)
-            ->get('/igsns?without_datacenter=1')
+            ->get('/igsns?'.$key.'=1')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('igsns/index')
                 ->has('igsns', 1)
                 ->where('igsns.0.id', $unassignedIgsn->id)
-                ->where('filters.without_datacenter', true)
-                ->missing('filters.datacenter_id')
+                ->where('filters.without_community', true)
+                ->missing('filters.community_id')
                 ->where('pagination.total', null)
                 ->where('totalCount', null)
             );
 
         $this->actingAs($this->user)
-            ->getJson('/igsns/count?without_datacenter=1')
+            ->getJson('/igsns/count?'.$key.'=1')
             ->assertOk()
             ->assertJsonPath('filtered_total', 1)
             ->assertJsonPath('inventory_total', 2);
-    });
+    })->with(['without_community', 'without_datacenter']);
 
-    it('combines datacenter, prefix, status, and search filters', function () {
-        $selectedDatacenter = Datacenter::factory()->create();
-        $otherDatacenter = Datacenter::factory()->create();
+    it('combines community, prefix, status, and search filters', function () {
+        $selectedCommunity = Community::factory()->create();
+        $otherCommunity = Community::factory()->create();
 
         $match = createFilterableIgsn(
             '10.60516/AU1101',
             'Granite Match',
             'curation',
-            datacenterId: $selectedDatacenter->id,
+            communityId: $selectedCommunity->id,
         );
-        createFilterableIgsn('10.60516/AU1102', 'Basalt', 'curation', datacenterId: $selectedDatacenter->id);
-        createFilterableIgsn('10.60516/AU1103', 'Granite Registered', 'review', datacenterId: $selectedDatacenter->id);
-        createFilterableIgsn('10.58052/SSH001', 'Granite Other Prefix', 'curation', datacenterId: $selectedDatacenter->id);
-        createFilterableIgsn('10.60516/AU1104', 'Granite Other Datacenter', 'curation', datacenterId: $otherDatacenter->id);
+        createFilterableIgsn('10.60516/AU1102', 'Basalt', 'curation', communityId: $selectedCommunity->id);
+        createFilterableIgsn('10.60516/AU1103', 'Granite Registered', 'review', communityId: $selectedCommunity->id);
+        createFilterableIgsn('10.58052/SSH001', 'Granite Other Prefix', 'curation', communityId: $selectedCommunity->id);
+        createFilterableIgsn('10.60516/AU1104', 'Granite Other Community', 'curation', communityId: $otherCommunity->id);
 
         $this->actingAs($this->user)
-            ->get('/igsns?datacenter_id='.$selectedDatacenter->id.'&prefix=10.60516&status=curation&search=Granite')
+            ->get('/igsns?community_id='.$selectedCommunity->id.'&prefix=10.60516&status=curation&search=Granite')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('igsns/index')
                 ->has('igsns', 1)
                 ->where('igsns.0.id', $match->id)
-                ->where('filters.datacenter_id', $selectedDatacenter->id)
+                ->where('filters.community_id', $selectedCommunity->id)
                 ->where('filters.prefix', '10.60516')
                 ->where('filters.status', 'curation')
                 ->where('search', 'Granite')
@@ -410,24 +410,24 @@ describe('IGSN Datacenter Filter', function () {
             );
 
         $this->actingAs($this->user)
-            ->getJson('/igsns/count?datacenter_id='.$selectedDatacenter->id.'&prefix=10.60516&status=curation&search=Granite')
+            ->getJson('/igsns/count?community_id='.$selectedCommunity->id.'&prefix=10.60516&status=curation&search=Granite')
             ->assertOk()
             ->assertJsonPath('filtered_total', 1)
             ->assertJsonPath('inventory_total', 5);
     });
 
-    it('rejects unknown and mutually exclusive datacenter filters', function () {
-        $datacenter = Datacenter::factory()->create();
+    it('rejects unknown and mutually exclusive community filters', function () {
+        $community = Community::factory()->create();
 
         $this->actingAs($this->user)
-            ->getJson('/igsns?datacenter_id=999999')
+            ->getJson('/igsns?community_id=999999')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['datacenter_id']);
+            ->assertJsonValidationErrors(['community_id']);
 
         $this->actingAs($this->user)
-            ->getJson('/igsns?datacenter_id='.$datacenter->id.'&without_datacenter=1')
+            ->getJson('/igsns?community_id='.$community->id.'&without_community=1')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['datacenter_id']);
+            ->assertJsonValidationErrors(['community_id']);
     });
 });
 

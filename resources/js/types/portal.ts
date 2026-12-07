@@ -131,7 +131,7 @@ export interface PortalFilters {
     classifications: string[];
     geologicalAges: string[];
     geologicalUnits: string[];
-    datacenter: string[];
+    community: string[];
     /** Absent from page history created before the map toggle was persisted. */
     mapFilterEnabled?: boolean;
     bounds: GeoBounds | null;
@@ -195,7 +195,7 @@ export interface PortalPageProps {
     igsnFacets?: PortalIgsnFacets | null;
     temporalRange: TemporalRange;
     resourceTypeFacets: ResourceTypeFacet[];
-    datacenterFacets: DatacenterFacet[];
+    communityFacets: CommunityFacet[];
 }
 
 /** A counted exact-value option for an IGSN metadata facet. */
@@ -332,9 +332,9 @@ export interface ResourceTypeFacet {
 }
 
 /**
- * Datacenter facet for filtering.
+ * Community facet for filtering.
  */
-export interface DatacenterFacet {
+export interface CommunityFacet {
     name: string;
     count: number;
 }

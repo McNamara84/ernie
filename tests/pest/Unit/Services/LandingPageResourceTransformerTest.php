@@ -6,8 +6,8 @@ use App\Enums\Igsn\IgsnClassificationType;
 use App\Enums\Igsn\IgsnMeasurementType;
 use App\Enums\Igsn\IgsnMetadataValueType;
 use App\Models\AlternateIdentifier;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DateType;
 use App\Models\Description;
 use App\Models\DescriptionType;
@@ -319,24 +319,24 @@ test('transformation is null-safe for optional relationships', function () {
         ->and($data['contributors'][0]['contributor_types'])->toBeArray();
 });
 
-test('exposes the canonical resource datacenter without leaking the full relation', function () {
+test('exposes the canonical resource community without leaking the full relation', function () {
     $transformer = new LandingPageResourceTransformer;
-    $datacenter = Datacenter::factory()->create(['name' => Datacenter::ICDP_NAME]);
-    $resource = Resource::factory()->create(['datacenter_id' => $datacenter->id]);
+    $community = Community::factory()->create(['name' => Community::ICDP_NAME]);
+    $resource = Resource::factory()->create(['community_id' => $community->id]);
     $resource->load($transformer->requiredRelations());
 
     $data = $transformer->transform($resource);
 
-    expect($transformer->requiredRelations())->toContain('datacenter')
-        ->and($data['datacenter'])->toBe([
-            'id' => $datacenter->id,
-            'name' => Datacenter::ICDP_NAME,
+    expect($transformer->requiredRelations())->toContain('community')
+        ->and($data['community'])->toBe([
+            'id' => $community->id,
+            'name' => Community::ICDP_NAME,
         ]);
 
-    $resourceWithoutDatacenter = Resource::factory()->create(['datacenter_id' => null]);
-    $resourceWithoutDatacenter->load($transformer->requiredRelations());
+    $resourceWithoutCommunity = Resource::factory()->create(['community_id' => null]);
+    $resourceWithoutCommunity->load($transformer->requiredRelations());
 
-    expect($transformer->transform($resourceWithoutDatacenter)['datacenter'])->toBeNull();
+    expect($transformer->transform($resourceWithoutCommunity)['community'])->toBeNull();
 });
 
 test('transforms landing page html alongside plain text descriptions', function () {

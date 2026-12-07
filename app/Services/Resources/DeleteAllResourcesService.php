@@ -190,7 +190,7 @@ final class DeleteAllResourcesService
     private function invalidateCaches(): void
     {
         $this->resourceCacheService->invalidateAllResourceCaches();
-        CacheKey::ASSISTANCE_DATACENTER_OPTIONS->forget();
+        CacheKey::ASSISTANCE_COMMUNITY_OPTIONS->forget();
         $this->portalCacheInvalidationService->schedule(
             PortalScope::cases(),
             PortalCacheArea::all(),

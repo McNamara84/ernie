@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\ResourceController;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\FunderIdentifierType;
 use App\Models\FundingReference;
@@ -102,7 +102,7 @@ function getValidPayload(array $overrides = []): array
             ['title' => 'Test Resource', 'titleType' => 'main-title'],
         ],
         'licenses' => ['cc-by-4'],
-        'datacenters' => [test()->datacenter->id],
+        'communities' => [test()->community->id],
         'authors' => [
             [
                 'type' => 'person',
@@ -145,7 +145,7 @@ beforeEach(function () {
         'name' => 'Abstract',
         'slug' => 'Abstract',
     ]);
-    $this->datacenter = Datacenter::create(['name' => 'Test Datacenter']);
+    $this->community = Community::create(['name' => 'Test Community']);
 });
 
 describe('Creating funding references', function () {

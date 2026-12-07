@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\CacheKey;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\LandingPage;
 use App\Models\Resource;
 use App\Models\ResourceType;
@@ -32,11 +32,11 @@ beforeEach(function (): void {
     ]);
     $this->user = User::factory()->create();
     $right = Right::factory()->create();
-    $datacenter = Datacenter::create(['name' => 'SWHID test datacenter']);
+    $community = Community::create(['name' => 'SWHID test community']);
     $this->payload = [
         'year' => 2026, 'resourceType' => ResourceType::where('slug', 'dataset')->firstOrFail()->id,
         'accessLevel' => 'open', 'titles' => [['title' => 'SWHID test', 'titleType' => 'MainTitle']],
-        'licenses' => [$right->identifier], 'datacenter_id' => $datacenter->id,
+        'licenses' => [$right->identifier], 'community_id' => $community->id,
         'authors' => [['type' => 'person', 'firstName' => 'Ada', 'lastName' => 'Lovelace', 'isContact' => false, 'affiliations' => [], 'position' => 0]],
         'descriptions' => [['descriptionType' => 'Abstract', 'description' => 'Archived software test.']],
     ];

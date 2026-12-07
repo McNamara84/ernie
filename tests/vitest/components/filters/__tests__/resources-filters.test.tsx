@@ -40,9 +40,9 @@ describe('ResourcesFilters Component', () => {
                 { slug: 'dataset', name: 'Dataset' },
                 { slug: 'collection', name: 'Collection' },
             ],
-            datacenters: [
-                { id: 1, name: 'Alpha Datacenter' },
-                { id: 2, name: 'Beta Datacenter' },
+            communities: [
+                { id: 1, name: 'Alpha Community' },
+                { id: 2, name: 'Beta Community' },
             ],
             statuses: ['curation', 'review', 'published'],
             curators: ['Alice', 'Bob'],

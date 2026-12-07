@@ -197,7 +197,7 @@ class PortalCacheInvalidationService
             PortalCacheArea::PAGE => $this->pageCache->flush($scope),
             PortalCacheArea::COUNT => $this->versionService->invalidate(CacheKey::PORTAL_LISTING_COUNT, $scope),
             PortalCacheArea::RESOURCE_TYPE_FACETS => $this->invalidateFacet(CacheKey::PORTAL_RESOURCE_TYPE_FACETS, $scope),
-            PortalCacheArea::DATACENTER_FACETS => $this->invalidateFacet(CacheKey::PORTAL_DATACENTER_FACETS, $scope),
+            PortalCacheArea::COMMUNITY_FACETS => $this->invalidateFacet(CacheKey::PORTAL_COMMUNITY_FACETS, $scope),
             PortalCacheArea::IGSN_FACETS => $this->versionService->invalidate(CacheKey::PORTAL_IGSN_FACETS, $scope),
             PortalCacheArea::TEMPORAL_RANGE => $this->invalidateFacet(CacheKey::PORTAL_TEMPORAL_RANGE, $scope),
             PortalCacheArea::KEYWORDS => $this->keywordSuggestionService->invalidateCache($scope),

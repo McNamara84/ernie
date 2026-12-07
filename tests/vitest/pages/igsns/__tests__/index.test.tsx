@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IgsnRegistrationPlan } from '@/components/igsns/igsn-parent-registration-dialog';
 import type { IgsnRegistrationRun } from '@/components/igsns/igsn-registration-run-modal';
 import type { IgsnListRow, IgsnPageUnit } from '@/hooks/use-igsn-hierarchy';
-import { IGSNS_DATACENTER_FILTER_STORAGE_KEY } from '@/lib/igsns-datacenter-filter-storage';
+import { IGSNS_COMMUNITY_FILTER_STORAGE_KEY } from '@/lib/igsns-community-filter-storage';
 import { IGSNS_PAGE_SIZE_STORAGE_KEY } from '@/lib/igsns-page-size-storage';
 import { IGSNS_VIEW_STORAGE_KEY, type IgsnsView } from '@/lib/igsns-view-storage';
 
@@ -109,29 +109,29 @@ vi.mock('@/components/igsns/igsn-filters', () => ({
             />
             <button
                 type="button"
-                data-testid="select-datacenter"
-                onClick={() => onFilterChange({ ...filters, datacenter_id: 7, without_datacenter: undefined })}
+                data-testid="select-community"
+                onClick={() => onFilterChange({ ...filters, community_id: 7, without_community: undefined })}
             >
-                Select datacenter
+                Select community
             </button>
             <button
                 type="button"
-                data-testid="select-without-datacenter"
-                onClick={() => onFilterChange({ ...filters, datacenter_id: undefined, without_datacenter: true })}
+                data-testid="select-without-community"
+                onClick={() => onFilterChange({ ...filters, community_id: undefined, without_community: true })}
             >
-                Select without datacenter
+                Select without community
             </button>
             <button
                 type="button"
-                data-testid="clear-datacenter"
+                data-testid="clear-community"
                 onClick={() => {
                     const nextFilters = { ...filters };
-                    delete nextFilters.datacenter_id;
-                    delete nextFilters.without_datacenter;
+                    delete nextFilters.community_id;
+                    delete nextFilters.without_community;
                     onFilterChange(nextFilters);
                 }}
             >
-                Clear datacenter
+                Clear community
             </button>
             <output data-testid="igsn-filter-state">{JSON.stringify(filters)}</output>
             <span data-testid="search-counts">
@@ -251,7 +251,7 @@ const defaultProps = {
     search: '',
     totalCount: 2,
     filters: { prefix: '', status: '' },
-    filterOptions: { prefixes: [], statuses: [], datacenters: [] },
+    filterOptions: { prefixes: [], statuses: [], communities: [] },
 };
 
 function hierarchyRow(id: number, label: string, parent: number | null, children = 0, context = false): IgsnListRow {
@@ -294,7 +294,7 @@ describe('IgsnsPage', () => {
                 <IgsnsPage
                     {...defaultProps}
                     search="Core"
-                    filters={{ prefix: '10.60510', status: '', datacenter_id: 7 }}
+                    filters={{ prefix: '10.60510', status: '', community_id: 7 }}
                     pagination={createPagination({ current_page: 2, per_page: 10 })}
                 />,
             );
@@ -304,24 +304,24 @@ describe('IgsnsPage', () => {
             expect(query.get('view')).toBe('hierarchy');
             expect(query.get('search')).toBe('Core');
             expect(query.get('prefix')).toBe('10.60510');
-            expect(query.get('datacenter_id')).toBe('7');
+            expect(query.get('community_id')).toBe('7');
             expect(query.get('sort')).toBe('updated_at');
             expect(query.get('per_page')).toBe('10');
             expect(query.has('page')).toBe(false);
             expect(localStorage.getItem(IGSNS_VIEW_STORAGE_KEY)).toBe('hierarchy');
         });
 
-        it('restores the view preference together with page size and datacenter', () => {
+        it('restores the view preference together with page size and community', () => {
             Object.assign(window.location, { pathname: '/igsns', search: '' });
             localStorage.setItem(IGSNS_VIEW_STORAGE_KEY, 'hierarchy');
             localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '10');
-            localStorage.setItem(IGSNS_DATACENTER_FILTER_STORAGE_KEY, JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
-            render(<IgsnsPage {...defaultProps} filterOptions={{ ...defaultProps.filterOptions, datacenters: [{ id: 7, name: 'Example' }] }} />);
+            localStorage.setItem(IGSNS_COMMUNITY_FILTER_STORAGE_KEY, JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
+            render(<IgsnsPage {...defaultProps} filterOptions={{ ...defaultProps.filterOptions, communities: [{ id: 7, name: 'Example' }] }} />);
 
             const query = new URL(String(mockRouterVisit.mock.lastCall?.[0]), 'https://ernie.example').searchParams;
             expect(query.get('view')).toBe('hierarchy');
             expect(query.get('per_page')).toBe('10');
-            expect(query.get('datacenter_id')).toBe('7');
+            expect(query.get('community_id')).toBe('7');
             expect(mockRouterVisit).toHaveBeenCalledTimes(1);
         });
 
@@ -468,7 +468,7 @@ describe('IgsnsPage', () => {
         await waitFor(() => expect(mockAxiosGet).toHaveBeenCalled());
         const call = mockAxiosGet.mock.calls.find(([url]) => url === '/igsns/count');
         expect(call?.[1].params.get('contact')).toBe(contact);
-        fireEvent.click(screen.getByTestId('select-datacenter'));
+        fireEvent.click(screen.getByTestId('select-community'));
         expect(new URL(mockRouterVisit.mock.calls.at(-1)![0], 'https://example.test').searchParams.get('contact')).toBe(contact);
     });
 
@@ -527,7 +527,7 @@ describe('IgsnsPage', () => {
 
             expect(screen.queryByRole('button', { name: /import all igsns/i })).not.toBeInTheDocument();
             expect(screen.queryByRole('button', { name: /import single igsn/i })).not.toBeInTheDocument();
-            expect(screen.queryByRole('button', { name: /import by datacenter/i })).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: /import by community/i })).not.toBeInTheDocument();
         });
 
         it('shows and opens the URL migration only when the admin capability prop is true', async () => {
@@ -836,23 +836,23 @@ describe('IgsnsPage', () => {
         });
     });
 
-    describe('datacenter filter persistence and URL handling', () => {
+    describe('community filter persistence and URL handling', () => {
         const filterOptions = {
             prefixes: [],
             statuses: [],
-            datacenters: [{ id: 7, name: 'GFZ Samples' }],
+            communities: [{ id: 7, name: 'GFZ Samples' }],
         };
 
         it('persists a concrete selection and serializes it into the filter URL', () => {
             render(<IgsnsPage {...defaultProps} filterOptions={filterOptions} />);
 
-            fireEvent.click(screen.getByTestId('select-datacenter'));
+            fireEvent.click(screen.getByTestId('select-community'));
 
-            expect(localStorage.getItem('ernie.igsns.datacenter-filter.v1')).toBe(
-                JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }),
+            expect(localStorage.getItem('ernie.igsns.community-filter.v1')).toBe(
+                JSON.stringify({ version: 1, type: 'community', communityId: 7 }),
             );
             expect(mockRouterVisit).toHaveBeenCalledWith(
-                '/igsns?sort=updated_at&direction=desc&datacenter_id=7&per_page=100',
+                '/igsns?sort=updated_at&direction=desc&community_id=7&per_page=100',
                 expect.objectContaining({ preserveState: false, replace: true }),
             );
         });
@@ -860,41 +860,41 @@ describe('IgsnsPage', () => {
         it('persists the unassigned selection and clears either saved choice', () => {
             render(<IgsnsPage {...defaultProps} filterOptions={filterOptions} />);
 
-            fireEvent.click(screen.getByTestId('select-without-datacenter'));
-            expect(localStorage.getItem('ernie.igsns.datacenter-filter.v1')).toBe(JSON.stringify({ version: 1, type: 'without_datacenter' }));
+            fireEvent.click(screen.getByTestId('select-without-community'));
+            expect(localStorage.getItem('ernie.igsns.community-filter.v1')).toBe(JSON.stringify({ version: 1, type: 'without_community' }));
             expect(mockRouterVisit).toHaveBeenLastCalledWith(
-                '/igsns?sort=updated_at&direction=desc&without_datacenter=1&per_page=100',
+                '/igsns?sort=updated_at&direction=desc&without_community=1&per_page=100',
                 expect.anything(),
             );
 
-            fireEvent.click(screen.getByTestId('clear-datacenter'));
-            expect(localStorage.getItem('ernie.igsns.datacenter-filter.v1')).toBeNull();
+            fireEvent.click(screen.getByTestId('clear-community'));
+            expect(localStorage.getItem('ernie.igsns.community-filter.v1')).toBeNull();
         });
 
-        it('restores a valid stored datacenter only on a clean IGSN URL', async () => {
+        it('restores a valid stored community only on a clean IGSN URL', async () => {
             window.location.pathname = '/igsns';
-            localStorage.setItem('ernie.igsns.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
+            localStorage.setItem('ernie.igsns.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
 
             render(<IgsnsPage {...defaultProps} filterOptions={filterOptions} />);
 
             await waitFor(() => {
                 expect(mockRouterVisit).toHaveBeenCalledWith(
-                    '/igsns?sort=updated_at&direction=desc&datacenter_id=7&per_page=100',
+                    '/igsns?sort=updated_at&direction=desc&community_id=7&per_page=100',
                     expect.objectContaining({ preserveState: false, replace: true }),
                 );
             });
-            expect(screen.getByTestId('igsn-filter-state')).toHaveTextContent('"datacenter_id":7');
+            expect(screen.getByTestId('igsn-filter-state')).toHaveTextContent('"community_id":7');
         });
 
-        it('restores the saved without-datacenter selection', async () => {
+        it('restores the saved without-community selection', async () => {
             window.location.pathname = '/igsns';
-            localStorage.setItem('ernie.igsns.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'without_datacenter' }));
+            localStorage.setItem('ernie.igsns.community-filter.v1', JSON.stringify({ version: 1, type: 'without_community' }));
 
             render(<IgsnsPage {...defaultProps} filterOptions={filterOptions} />);
 
             await waitFor(() => {
                 expect(mockRouterVisit).toHaveBeenCalledWith(
-                    '/igsns?sort=updated_at&direction=desc&without_datacenter=1&per_page=100',
+                    '/igsns?sort=updated_at&direction=desc&without_community=1&per_page=100',
                     expect.objectContaining({ preserveState: false, replace: true }),
                 );
             });
@@ -903,7 +903,7 @@ describe('IgsnsPage', () => {
         it('does not restore over an explicit filtered URL', () => {
             window.location.pathname = '/igsns';
             window.location.search = '?status=pending';
-            localStorage.setItem('ernie.igsns.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
+            localStorage.setItem('ernie.igsns.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
 
             render(<IgsnsPage {...defaultProps} filters={{ prefix: '', status: 'pending' }} filterOptions={filterOptions} />);
 
@@ -911,21 +911,21 @@ describe('IgsnsPage', () => {
             expect(screen.getByTestId('igsn-filter-state')).toHaveTextContent('"status":"pending"');
         });
 
-        it('discards a stored datacenter that is unavailable for IGSNs', async () => {
+        it('discards a stored community that is unavailable for IGSNs', async () => {
             window.location.pathname = '/igsns';
-            localStorage.setItem('ernie.igsns.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 99 }));
+            localStorage.setItem('ernie.igsns.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 99 }));
 
             render(<IgsnsPage {...defaultProps} filterOptions={filterOptions} />);
 
-            await waitFor(() => expect(localStorage.getItem('ernie.igsns.datacenter-filter.v1')).toBeNull());
+            await waitFor(() => expect(localStorage.getItem('ernie.igsns.community-filter.v1')).toBeNull());
             expect(mockRouterVisit).not.toHaveBeenCalled();
         });
 
-        it('preserves an active datacenter while changing pages', async () => {
+        it('preserves an active community while changing pages', async () => {
             render(
                 <IgsnsPage
                     {...defaultProps}
-                    filters={{ prefix: '', status: '', datacenter_id: 7 }}
+                    filters={{ prefix: '', status: '', community_id: 7 }}
                     filterOptions={filterOptions}
                     pagination={createPagination({ has_more: true, current_page: 1, last_page: 2 })}
                 />,
@@ -933,7 +933,7 @@ describe('IgsnsPage', () => {
 
             await userEvent.click(screen.getByRole('button', { name: 'Go to next page' }));
 
-            expect(mockRouterVisit).toHaveBeenCalledWith(expect.stringMatching(/datacenter_id=7.*page=2/), expect.anything());
+            expect(mockRouterVisit).toHaveBeenCalledWith(expect.stringMatching(/community_id=7.*page=2/), expect.anything());
         });
     });
 

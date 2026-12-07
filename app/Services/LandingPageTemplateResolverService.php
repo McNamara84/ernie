@@ -12,13 +12,13 @@ use App\Models\Resource;
  * Resolves the effective database-backed landing-page template.
  *
  * A null explicit template means "automatic": regular resources inherit from
- * their datacenter and all other resources fall back to their system default.
+ * their community and all other resources fall back to their system default.
  */
 final class LandingPageTemplateResolverService
 {
     public const SOURCE_EXPLICIT = 'explicit';
 
-    public const SOURCE_DATACENTER = 'datacenter';
+    public const SOURCE_COMMUNITY = 'community';
 
     public const SOURCE_DEFAULT = 'default';
 
@@ -26,7 +26,7 @@ final class LandingPageTemplateResolverService
     private array $resolvedDefaults = [];
 
     /**
-     * @return array{template: LandingPageTemplate, source: 'explicit'|'datacenter'|'default'}
+     * @return array{template: LandingPageTemplate, source: 'explicit'|'community'|'default'}
      */
     public function forLandingPage(Resource $resource, LandingPage $landingPage): array
     {
@@ -38,7 +38,7 @@ final class LandingPageTemplateResolverService
     }
 
     /**
-     * @return array{template: LandingPageTemplate, source: 'explicit'|'datacenter'|'default'}
+     * @return array{template: LandingPageTemplate, source: 'explicit'|'community'|'default'}
      */
     public function automatic(Resource $resource): array
     {
@@ -46,14 +46,14 @@ final class LandingPageTemplateResolverService
     }
 
     /**
-     * @return array{template: LandingPageTemplate, source: 'explicit'|'datacenter'|'default'}
+     * @return array{template: LandingPageTemplate, source: 'explicit'|'community'|'default'}
      */
     public function resolve(Resource $resource, LandingPageTemplate|int|null $explicitTemplate): array
     {
         $resource->loadMissing([
             'resourceType:id,slug',
-            'datacenter.landingPageTemplate',
-            'datacenter.igsnLandingPageTemplate',
+            'community.landingPageTemplate',
+            'community.igsnLandingPageTemplate',
         ]);
         $expectedType = LandingPageTemplate::expectedTemplateTypeForResource($resource->resourceType?->slug);
 
@@ -63,11 +63,11 @@ final class LandingPageTemplateResolverService
         }
 
         $inherited = $expectedType === LandingPageTemplate::TEMPLATE_TYPE_IGSN
-            ? $resource->datacenter?->igsnLandingPageTemplate
-            : $resource->datacenter?->landingPageTemplate;
+            ? $resource->community?->igsnLandingPageTemplate
+            : $resource->community?->landingPageTemplate;
 
         if ($inherited !== null && $inherited->template_type === $expectedType) {
-            return ['template' => $inherited, 'source' => self::SOURCE_DATACENTER];
+            return ['template' => $inherited, 'source' => self::SOURCE_COMMUNITY];
         }
 
         $defaultTemplate = $this->resolvedDefaults[$expectedType]

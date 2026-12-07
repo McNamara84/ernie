@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    buildDataCentreSearchUrl,
+    buildCommunitySearchUrl,
     buildPortalCountUrl,
     buildPortalFilterUrl,
     buildPortalMapClusterMembersUrl,
@@ -22,12 +22,25 @@ const filters: PortalFilters = {
     classifications: ['Igneous', 'Metamorphic'],
     geologicalAges: ['Jurassic'],
     geologicalUnits: ['Upper Rhine Graben'],
-    datacenter: ['GFZ Data Services'],
+    community: ['GFZ Data Services'],
     bounds: { north: 54, south: 50, east: 15, west: 11 },
     temporal: { dateType: 'Created', yearFrom: 2020, yearTo: 2025 },
 };
 
 describe('portal filter URL builders', () => {
+    it.each(['/doi-search', '/igsn-search'] as const)('canonicalizes bookmarked community filters for counts in %s', (path) => {
+        const legacy = new URL(buildPortalCountUrl('?datacenter[0]=FID+GEO&datacenter[1]=ICDP&q=rock', path, 20), 'https://ernie.test');
+        expect([...legacy.searchParams.entries()]).toEqual([
+            ['community[0]', 'FID GEO'],
+            ['community[1]', 'ICDP'],
+            ['q', 'rock'],
+            ['per_page', '20'],
+        ]);
+        const mixed = new URL(buildPortalCountUrl('?datacenter[]=old&community[]=new', path, 20), 'https://ernie.test');
+        expect(mixed.searchParams.getAll('community[]')).toEqual(['new']);
+        expect(mixed.searchParams.has('datacenter[]')).toBe(false);
+    });
+
     it.each(['/doi-search', '/igsn-search'] as const)('preserves the map mode across list and data requests on %s', (path) => {
         const world = { north: 90, south: -90, east: 180, west: -180 };
         const selected = { ...filters, mapFilterEnabled: false };
@@ -48,12 +61,15 @@ describe('portal filter URL builders', () => {
         expect(cluster.searchParams.has('per_page')).toBe(false);
         expect(buildPortalFilterUrl({ ...filters, bounds: world }, path)).toBe(buildPortalFilterUrl({ ...filters, bounds: null }, path));
     });
-    it.each(['FID GEO', 'GFZ German Research Centre for Geosciences', 'A+B & <rocks> / 地球', 'Centre?query=#1'])('starts a clean DOI search for the exact datacenter %s', (name) => {
-        const url = new URL(buildDataCentreSearchUrl(name), 'https://ernie.test');
-        expect(url.pathname).toBe('/doi-search');
-        expect([...url.searchParams.entries()]).toEqual([['datacenter[]', name]]);
-        expect(url.hash).toBe('');
-    });
+    it.each(['FID GEO', 'GFZ German Research Centre for Geosciences', 'A+B & <rocks> / 地球', 'Centre?query=#1'])(
+        'starts a clean DOI search for the exact community %s',
+        (name) => {
+            const url = new URL(buildCommunitySearchUrl(name), 'https://ernie.test');
+            expect(url.pathname).toBe('/doi-search');
+            expect([...url.searchParams.entries()]).toEqual([['community[]', name]]);
+            expect(url.hash).toBe('');
+        },
+    );
     it('retains the science topic for pagination, counts, maps and cluster members', () => {
         const selected = { ...filters, topic: { slug: 'scientific-drilling', label: 'Scientific Drilling' } };
         const viewport = { north: 54, south: 50, east: 15, west: 11, width: 800, height: 600, zoom: 18 };
@@ -219,10 +235,7 @@ describe('portal filter URL builders', () => {
     it('clamps map requests while member requests rely on the cluster ID zoom', () => {
         const viewport = { north: 54, south: 50, east: 15, west: 11, width: 800, height: 600, zoom: 18 };
         const mapUrl = new URL(buildPortalMapUrl(filters, viewport, false, '/doi-search', 7), 'https://ernie.test');
-        const minimumMapUrl = new URL(
-            buildPortalMapUrl(filters, { ...viewport, zoom: 0 }, false, '/doi-search', 0),
-            'https://ernie.test',
-        );
+        const minimumMapUrl = new URL(buildPortalMapUrl(filters, { ...viewport, zoom: 0 }, false, '/doi-search', 0), 'https://ernie.test');
         const membersUrl = new URL(buildPortalMapClusterMembersUrl(filters, viewport, 'z7:1:2', 1, '/doi-search'), 'https://ernie.test');
 
         expect(mapUrl.searchParams.get('zoom')).toBe('7');

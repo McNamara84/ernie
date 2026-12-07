@@ -1190,7 +1190,7 @@ describe('ResourcesPage - bulk selection', () => {
 
         expect(within(screen.getByTestId('app-layout')).queryByRole('button', { name: /import all old resources/i })).not.toBeInTheDocument();
         expect(
-            within(screen.getByTestId('app-layout')).queryByRole('button', { name: /import all resources from a datacenter/i }),
+            within(screen.getByTestId('app-layout')).queryByRole('button', { name: /import all resources from a community/i }),
         ).not.toBeInTheDocument();
         expect(within(screen.getByTestId('app-layout')).queryByRole('button', { name: /import old single resource/i })).not.toBeInTheDocument();
     });

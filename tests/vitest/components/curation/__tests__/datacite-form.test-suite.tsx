@@ -602,7 +602,7 @@ describe('DataCiteForm', () => {
         { id: 6, name: 'Other', slug: 'Other' },
     ];
 
-    const availableDatacenters = [{ id: 1, name: 'Test Datacenter' }];
+    const availableCommunities = [{ id: 1, name: 'Test Community' }];
 
     const renderDataCiteForm = async (props: Partial<DataCiteFormProps> = {}) =>
         await render(
@@ -880,8 +880,8 @@ describe('DataCiteForm', () => {
                     initialLicenses: ['MIT'],
                     initialAuthors: [{ type: 'person', firstName: 'Jane', lastName: 'Doe', isContact: true, email: 'jane@example.org' }],
                     initialDescriptions: [{ type: 'Abstract', description: 'A complete abstract describing this dataset for validation.' }],
-                    availableDatacenters,
-                    initialDatacenterId: 1,
+                    availableCommunities,
+                    initialCommunityId: 1,
                     initialLandingPage: {
                         id: 7,
                         is_published: false,
@@ -1787,8 +1787,8 @@ describe('DataCiteForm', () => {
                 initialYear: '2024',
                 initialResourceType: '1',
                 initialTitles: [{ title: 'Dataset without language metadata', titleType: 'main-title' }],
-                availableDatacenters,
-                initialDatacenterId: 1,
+                availableCommunities,
+                initialCommunityId: 1,
             });
 
             const resourceSection = getResourceInfoSection();
@@ -2292,8 +2292,8 @@ describe('DataCiteForm', () => {
         expect(screen.getAllByRole('textbox', { name: /Title/ })).toHaveLength(1);
     });
 
-    it('uses complete responsive resource information rows and keeps long selected datacenter badges wrapped', async () => {
-        const longDatacenterName = 'DEKORP - German Continental Seismic Reflection Program';
+    it('uses complete responsive resource information rows and keeps long selected community badges wrapped', async () => {
+        const longCommunityName = 'DEKORP - German Continental Seismic Reflection Program';
 
         await render(
             <DataCiteForm
@@ -2306,8 +2306,8 @@ describe('DataCiteForm', () => {
                 contributorInstitutionRoles={contributorInstitutionRoles}
                 authorRoles={authorRoles}
                 descriptionTypes={descriptionTypes}
-                availableDatacenters={[{ id: 1, name: longDatacenterName }]}
-                initialDatacenterId={1}
+                availableCommunities={[{ id: 1, name: longCommunityName }]}
+                initialCommunityId={1}
                 googleMapsApiKey="test-api-key"
             />,
         );
@@ -2319,7 +2319,7 @@ describe('DataCiteForm', () => {
             { field: screen.getByLabelText('Year', { exact: false }).parentElement, medium: 2, wide: 1 },
             { field: screen.getByTestId('resource-type-select').parentElement, medium: 3, wide: 2 },
             { field: screen.getByTestId('access-level-select').parentElement, medium: 3, wide: 2 },
-            { field: screen.getByTestId('datacenter-select').parentElement, medium: 6, wide: 3 },
+            { field: screen.getByTestId('community-select').parentElement, medium: 6, wide: 3 },
             { field: screen.getByLabelText('Version').parentElement, medium: 2, wide: 1 },
             { field: screen.getByTestId('language-select').parentElement, medium: 4, wide: 2 },
         ];
@@ -2334,18 +2334,18 @@ describe('DataCiteForm', () => {
 
         const resourceTypeField = screen.getByTestId('resource-type-select').parentElement;
         const accessLevelField = screen.getByTestId('access-level-select').parentElement;
-        const datacenterField = screen.getByTestId('datacenter-select').parentElement;
+        const communityField = screen.getByTestId('community-select').parentElement;
         const versionField = screen.getByLabelText('Version').parentElement;
         const languageField = screen.getByTestId('language-select').parentElement;
         expect(resourceTypeField).toHaveClass('min-w-0');
         expect(accessLevelField).toHaveClass('min-w-0');
-        expect(datacenterField).toHaveClass('min-w-0');
+        expect(communityField).toHaveClass('min-w-0');
         expect(versionField).toHaveClass('min-w-0');
         expect(languageField).toHaveClass('min-w-0');
 
-        const selectedDatacenter = screen.getByText(longDatacenterName);
-        expect(selectedDatacenter).toHaveClass('whitespace-normal');
-        expect(selectedDatacenter).toHaveClass('wrap-break-word');
+        const selectedCommunity = screen.getByText(longCommunityName);
+        expect(selectedCommunity).toHaveClass('whitespace-normal');
+        expect(selectedCommunity).toHaveClass('wrap-break-word');
     });
 
     it('announces available author roles for accessible guidance', async () => {
@@ -2457,8 +2457,8 @@ describe('DataCiteForm', () => {
                 type === 'person'
                     ? [{ type: 'person', firstName: 'Ada', lastName: 'Lovelace', roles: ['Researcher'] }]
                     : [{ type: 'institution', institutionName: 'Example Institute', roles: ['HostingInstitution'] }],
-            availableDatacenters,
-            initialDatacenterId: 1,
+            availableCommunities,
+            initialCommunityId: 1,
         };
         const view = await renderDataCiteForm(props);
         await ensureContributorsOpen(user);
@@ -4610,8 +4610,8 @@ describe('DataCiteForm', () => {
                 initialResourceType="1"
                 initialTitles={[{ title: 'First Title', titleType: 'main-title' }]}
                 initialLicenses={['MIT']}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -4723,8 +4723,8 @@ describe('DataCiteForm', () => {
                 initialResourceType="1"
                 initialTitles={[{ title: 'Historical MSL Dataset', titleType: 'main-title' }]}
                 initialLicenses={['MIT']}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 initialMslLaboratories={historicalLaboratories}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
@@ -4765,8 +4765,8 @@ describe('DataCiteForm', () => {
                 initialYear="2024"
                 initialResourceType="1"
                 initialTitles={[{ title: 'Custom License Dataset', titleType: 'main-title' }]}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -4822,8 +4822,8 @@ describe('DataCiteForm', () => {
                 initialResourceType="1"
                 initialTitles={[{ title: 'Catalog License Dataset', titleType: 'main-title' }]}
                 initialLicenses={['MIT']}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -4878,8 +4878,8 @@ describe('DataCiteForm', () => {
                         source: 'xml-upload',
                     },
                 ]}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -4913,8 +4913,8 @@ describe('DataCiteForm', () => {
                 initialResourceType="1"
                 initialTitles={[{ title: 'Later License Dataset', titleType: 'main-title' }]}
                 initialLicenses={['', 'MIT']}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -4955,8 +4955,8 @@ describe('DataCiteForm', () => {
                         source: 'legacy-sumario',
                     },
                 ]}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5017,8 +5017,8 @@ describe('DataCiteForm', () => {
                         source: 'xml-upload',
                     },
                 ]}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5074,8 +5074,8 @@ describe('DataCiteForm', () => {
                 initialTitles={[{ title: 'Existing Title', titleType: 'main-title' }]}
                 initialLicenses={['MIT']}
                 initialResourceId=" 7 "
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5162,8 +5162,8 @@ describe('DataCiteForm', () => {
                         ],
                     },
                 ]}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5241,8 +5241,8 @@ describe('DataCiteForm', () => {
                         nameSnapshot: 'The Artist',
                     },
                 ]}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5296,8 +5296,8 @@ describe('DataCiteForm', () => {
                         nameSnapshot: 'Philipp Sommer',
                     },
                 ]}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5359,8 +5359,8 @@ describe('DataCiteForm', () => {
                     { title: 'Only Subtitle', titleType: 'subtitle' },
                 ]}
                 initialLicenses={['MIT']}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5431,11 +5431,11 @@ describe('DataCiteForm', () => {
         }
     });
 
-    it('marks the datacenter field invalid for backend datacenter element errors', { timeout: 20000 }, async () => {
+    it('marks the community field invalid for backend community element errors', { timeout: 20000 }, async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
-        const backendErrorDatacenters = [
-            { id: 1, name: 'Invalid Datacenter' },
-            { id: 2, name: 'Replacement Datacenter' },
+        const backendErrorCommunities = [
+            { id: 1, name: 'Invalid Community' },
+            { id: 2, name: 'Replacement Community' },
         ];
 
         const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
@@ -5445,7 +5445,7 @@ describe('DataCiteForm', () => {
                 data: {
                     message: 'Validation failed',
                     errors: {
-                        'datacenters.0': ['Selected datacenter is invalid.'],
+                        'communities.0': ['Selected community is invalid.'],
                     },
                 },
             },
@@ -5466,8 +5466,8 @@ describe('DataCiteForm', () => {
                 initialResourceType="1"
                 initialTitles={[{ title: 'Primary Dataset', titleType: 'main-title' }]}
                 initialLicenses={['MIT']}
-                availableDatacenters={backendErrorDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={backendErrorCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5479,25 +5479,25 @@ describe('DataCiteForm', () => {
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
         await waitFor(() => {
-            expect(screen.getByRole('button', { name: /^Selected datacenter is invalid\.$/i })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /^Selected community is invalid\.$/i })).toBeInTheDocument();
         });
 
-        const datacenterSelect = screen.getByTestId('datacenter-select');
-        expect(datacenterSelect).toHaveAttribute('aria-invalid', 'true');
-        expect(datacenterSelect.parentElement).not.toBeNull();
-        expect(within(datacenterSelect.parentElement!).getByText('Selected datacenter is invalid.')).toBeInTheDocument();
+        const communitySelect = screen.getByTestId('community-select');
+        expect(communitySelect).toHaveAttribute('aria-invalid', 'true');
+        expect(communitySelect.parentElement).not.toBeNull();
+        expect(within(communitySelect.parentElement!).getByText('Selected community is invalid.')).toBeInTheDocument();
 
-        await user.click(datacenterSelect);
-        await user.click(screen.getByText('Replacement Datacenter'));
+        await user.click(communitySelect);
+        await user.click(screen.getByText('Replacement Community'));
 
         await waitFor(() => {
-            expect(datacenterSelect).toHaveAttribute('aria-invalid', 'false');
-            expect(within(datacenterSelect.parentElement!).queryByText('Selected datacenter is invalid.')).not.toBeInTheDocument();
-            expect(screen.queryByRole('button', { name: /^Selected datacenter is invalid\.$/i })).not.toBeInTheDocument();
+            expect(communitySelect).toHaveAttribute('aria-invalid', 'false');
+            expect(within(communitySelect.parentElement!).queryByText('Selected community is invalid.')).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: /^Selected community is invalid\.$/i })).not.toBeInTheDocument();
         });
     });
 
-    it('renders client-side submit blockers as clickable navigation errors for datacenter selection', { timeout: 20000 }, async () => {
+    it('renders client-side submit blockers as clickable navigation errors for community selection', { timeout: 20000 }, async () => {
         vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
             cb(performance.now());
             return 1;
@@ -5521,33 +5521,33 @@ describe('DataCiteForm', () => {
                 initialLicenses={['MIT']}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
-                availableDatacenters={availableDatacenters}
+                availableCommunities={availableCommunities}
             />,
         );
 
         await fillRequiredAuthor(user);
         await fillRequiredAbstract(user, 'This is a sufficiently long abstract for client-side validation coverage.');
 
-        const datacenterSelect = screen.getByTestId('datacenter-select');
-        const datacenterScrollSpy = vi.spyOn(datacenterSelect, 'scrollIntoView');
+        const communitySelect = screen.getByTestId('community-select');
+        const communityScrollSpy = vi.spyOn(communitySelect, 'scrollIntoView');
 
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
         await waitFor(() => {
-            expect(screen.getByRole('button', { name: /^A datacenter is required\.$/i })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /^A community is required\.$/i })).toBeInTheDocument();
         });
         expect(axios.post).not.toHaveBeenCalled();
         expect(screen.getByText('Please complete all required fields before saving.')).toBeInTheDocument();
         await waitFor(() => {
-            expect(datacenterScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+            expect(communityScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
         });
 
-        datacenterScrollSpy.mockClear();
+        communityScrollSpy.mockClear();
 
-        await user.click(screen.getByRole('button', { name: /^A datacenter is required\.$/i }));
+        await user.click(screen.getByRole('button', { name: /^A community is required\.$/i }));
 
         await waitFor(() => {
-            expect(datacenterScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+            expect(communityScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
         });
         expect(getResourceInfoSection()).toBeVisible();
         expect(getResourceInfoSection().querySelector('[data-slot="accordion-trigger"]')).toBeNull();
@@ -5555,7 +5555,7 @@ describe('DataCiteForm', () => {
         expect(mockRouterPut).not.toHaveBeenCalled();
     });
 
-    it('clears the inline required datacenter error after a datacenter is selected', { timeout: 20000 }, async () => {
+    it('clears the inline required community error after a community is selected', { timeout: 20000 }, async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
 
         await render(
@@ -5574,29 +5574,29 @@ describe('DataCiteForm', () => {
                 initialLicenses={['MIT']}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
-                availableDatacenters={availableDatacenters}
+                availableCommunities={availableCommunities}
             />,
         );
 
         await fillRequiredAuthor(user);
-        await fillRequiredAbstract(user, 'This is a sufficiently long abstract for datacenter inline error clearing.');
+        await fillRequiredAbstract(user, 'This is a sufficiently long abstract for community inline error clearing.');
 
-        const datacenterSelect = screen.getByTestId('datacenter-select');
+        const communitySelect = screen.getByTestId('community-select');
 
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
         await waitFor(() => {
-            expect(datacenterSelect).toHaveAttribute('aria-invalid', 'true');
+            expect(communitySelect).toHaveAttribute('aria-invalid', 'true');
         });
-        expect(datacenterSelect.parentElement).not.toBeNull();
-        expect(within(datacenterSelect.parentElement!).getByText('A datacenter is required.')).toBeInTheDocument();
+        expect(communitySelect.parentElement).not.toBeNull();
+        expect(within(communitySelect.parentElement!).getByText('A community is required.')).toBeInTheDocument();
 
-        await user.click(datacenterSelect);
-        await user.click(screen.getByText('Test Datacenter'));
+        await user.click(communitySelect);
+        await user.click(screen.getByText('Test Community'));
 
         await waitFor(() => {
-            expect(datacenterSelect).toHaveAttribute('aria-invalid', 'false');
-            expect(within(datacenterSelect.parentElement!).queryByText('A datacenter is required.')).not.toBeInTheDocument();
+            expect(communitySelect).toHaveAttribute('aria-invalid', 'false');
+            expect(within(communitySelect.parentElement!).queryByText('A community is required.')).not.toBeInTheDocument();
         });
     });
 
@@ -5622,10 +5622,10 @@ describe('DataCiteForm', () => {
                 initialResourceType="1"
                 initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                 initialLicenses={['MIT']}
-                initialDatacenterId={1}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
-                availableDatacenters={availableDatacenters}
+                availableCommunities={availableCommunities}
             />,
         );
 
@@ -5689,7 +5689,7 @@ describe('DataCiteForm', () => {
                         description: 'This is a sufficiently long abstract for funding validation coverage.',
                     },
                 ]}
-                initialDatacenterId={1}
+                initialCommunityId={1}
                 initialFundingReferences={[
                     {
                         id: 'funding-1',
@@ -5704,7 +5704,7 @@ describe('DataCiteForm', () => {
                 ]}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
-                availableDatacenters={availableDatacenters}
+                availableCommunities={availableCommunities}
             />,
         );
 
@@ -5779,8 +5779,8 @@ describe('DataCiteForm', () => {
                 initialResourceType="1"
                 initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                 initialLicenses={['MIT']}
-                availableDatacenters={availableDatacenters}
-                initialDatacenterId={1}
+                availableCommunities={availableCommunities}
+                initialCommunityId={1}
                 descriptionTypes={descriptionTypes}
                 googleMapsApiKey="test-api-key"
             />,
@@ -5880,8 +5880,8 @@ describe('DataCiteForm', () => {
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
                     initialAuthors={[{ type: 'person', lastName: 'Curator' }]}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     initialDescriptions={[
                         { type: 'Methods', description: 'Methods remain optional.' },
                         { type: 'Abstract', description: '' },
@@ -5917,8 +5917,8 @@ describe('DataCiteForm', () => {
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
                     initialAuthors={[{ type: 'person', lastName: 'Curator' }]}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     initialDescriptions={[{ type: 'Methods', description: 'Methods remain optional.' }]}
                     descriptionTypes={descriptionTypes}
                     googleMapsApiKey="test-api-key"
@@ -5965,8 +5965,8 @@ describe('DataCiteForm', () => {
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
                     initialAuthors={[{ type: 'person', lastName: 'Curator' }]}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     initialDescriptions={[
                         { type: 'Methods', description: '' },
                         {
@@ -6025,8 +6025,8 @@ describe('DataCiteForm', () => {
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
                     initialAuthors={[{ type: 'person', lastName: 'Curator' }]}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     initialDescriptions={[
                         {
                             type: 'Abstract',
@@ -6103,8 +6103,8 @@ describe('DataCiteForm', () => {
                     initialResourceType="1"
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     initialAuthors={[
                         {
                             type: 'person',
@@ -6199,8 +6199,8 @@ describe('DataCiteForm', () => {
                     initialResourceType="1"
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     initialAuthors={[{ type: 'person', lastName: 'Curator' }]}
                     initialDescriptions={[{ type: 'Abstract', description: 'x'.repeat(17_501) }]}
                     descriptionTypes={descriptionTypes}
@@ -6236,8 +6236,8 @@ describe('DataCiteForm', () => {
                     initialResourceType="1"
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     initialDescriptions={[
                         {
                             type: 'Abstract',
@@ -6344,8 +6344,8 @@ describe('DataCiteForm', () => {
                     initialResourceType="1"
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     descriptionTypes={descriptionTypes}
                     googleMapsApiKey="test-api-key"
                 />,
@@ -6400,8 +6400,8 @@ describe('DataCiteForm', () => {
                     initialResourceType="1"
                     initialTitles={[{ title: 'Primary Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     descriptionTypes={descriptionTypes}
                     googleMapsApiKey="test-api-key"
                 />,
@@ -6443,8 +6443,8 @@ describe('DataCiteForm', () => {
             initialDescriptions: [
                 { type: 'Abstract', description: 'A complete abstract describing historical observations and projected model results.' },
             ],
-            availableDatacenters,
-            initialDatacenterId: 1,
+            availableCommunities,
+            initialCommunityId: 1,
         };
 
         const dateRow = (rowNumber: number) => within(screen.getByRole('group', { name: `Date entry ${rowNumber}` }));
@@ -6844,8 +6844,8 @@ describe('DataCiteForm', () => {
                 initialResourceType: '1',
                 initialTitles: [{ title: 'Embargo Dataset', titleType: 'main-title' }],
                 initialLicenses: ['MIT'],
-                availableDatacenters,
-                initialDatacenterId: 1,
+                availableCommunities,
+                initialCommunityId: 1,
                 initialAccessLevel: 'embargoed',
             });
             await ensureDatesOpen(user);
@@ -6900,8 +6900,8 @@ describe('DataCiteForm', () => {
                 initialResourceType: '1',
                 initialTitles: [{ title: 'Open Dataset', titleType: 'main-title' }],
                 initialLicenses: ['MIT'],
-                availableDatacenters,
-                initialDatacenterId: 1,
+                availableCommunities,
+                initialCommunityId: 1,
                 initialAccessLevel: 'open',
                 initialDates: [{ dateType: 'Available', startDate: `${futureYear}-10-12`, endDate: '' }],
             });
@@ -8583,7 +8583,7 @@ describe('DataCiteForm', () => {
                     },
                     {
                         type: 'institution',
-                        institutionName: 'GEOFON Data Centre',
+                        institutionName: 'GEOFON Community',
                         roles: ['Data Manager'],
                     },
                 ],
@@ -8609,7 +8609,7 @@ describe('DataCiteForm', () => {
                 }),
                 expect.objectContaining({
                     type: 'institution',
-                    institutionName: 'GEOFON Data Centre',
+                    institutionName: 'GEOFON Community',
                     roles: ['Data Manager'],
                 }),
             ]);
@@ -8677,7 +8677,7 @@ describe('DataCiteForm', () => {
             });
         });
 
-        it('shows collection-level datacenter validation errors inline when saving a draft', { timeout: 60000 }, async () => {
+        it('shows collection-level community validation errors inline when saving a draft', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
 
@@ -8687,7 +8687,7 @@ describe('DataCiteForm', () => {
                     data: {
                         message: 'Draft validation failed.',
                         errors: {
-                            datacenters: ['The selected datacenter is invalid.'],
+                            communities: ['The selected community is invalid.'],
                         },
                     },
                 },
@@ -8696,15 +8696,15 @@ describe('DataCiteForm', () => {
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Draft Dataset', titleType: 'main-title' }],
-                availableDatacenters,
+                availableCommunities,
             });
 
             await user.click(screen.getByTestId('save-draft-button'));
 
-            const datacenterSelect = screen.getByTestId('datacenter-select');
+            const communitySelect = screen.getByTestId('community-select');
             await waitFor(() => {
-                expect(datacenterSelect).toHaveAttribute('aria-invalid', 'true');
-                expect(within(datacenterSelect.parentElement!).getByText('The selected datacenter is invalid.')).toBeInTheDocument();
+                expect(communitySelect).toHaveAttribute('aria-invalid', 'true');
+                expect(within(communitySelect.parentElement!).getByText('The selected community is invalid.')).toBeInTheDocument();
             });
             expect(window.location.pathname + window.location.search).toBe('/editor');
             expect(mockRouterReplace).not.toHaveBeenCalled();
@@ -9276,8 +9276,8 @@ describe('DataCiteForm', () => {
                     initialResourceType="1"
                     initialTitles={[{ title: 'Test Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     descriptionTypes={descriptionTypes}
                     googleMapsApiKey="test-api-key"
                     {...overrides}
@@ -9755,8 +9755,8 @@ describe('DataCiteForm', () => {
                 initialResourceType: '1',
                 initialTitles: [{ title: 'Registration Dataset', titleType: 'main-title' }],
                 initialLicenses: ['MIT'],
-                availableDatacenters,
-                initialDatacenterId: 1,
+                availableCommunities,
+                initialCommunityId: 1,
             });
 
             await fillRequiredAuthor(user);
@@ -9900,8 +9900,8 @@ describe('DataCiteForm', () => {
                 initialResourceType: '1',
                 initialTitles: [{ title: 'Imported legacy dataset', titleType: 'main-title' }],
                 initialLicenses: ['MIT'],
-                availableDatacenters,
-                initialDatacenterId: 1,
+                availableCommunities,
+                initialCommunityId: 1,
                 initialLandingPage: {
                     id: 7,
                     is_published: false,
@@ -10015,8 +10015,8 @@ describe('DataCiteForm', () => {
                     initialTitles: [{ title: 'Published Dataset', titleType: 'main-title' }],
                     initialRelatedWorks: [{ identifier: '10.1234/related', identifier_type: 'DOI', relation_type: 'Cites' }],
                     initialLicenses: ['MIT'],
-                    availableDatacenters,
-                    initialDatacenterId: 1,
+                    availableCommunities,
+                    initialCommunityId: 1,
                     initialLandingPage: {
                         id: 7,
                         is_published: true,
@@ -10115,8 +10115,8 @@ describe('DataCiteForm', () => {
                 initialResourceType: '1',
                 initialTitles: [{ title: 'Test', titleType: 'main-title' }],
                 initialLicenses: ['MIT'],
-                availableDatacenters,
-                initialDatacenterId: 1,
+                availableCommunities,
+                initialCommunityId: 1,
             });
 
             const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -10145,8 +10145,8 @@ describe('DataCiteForm', () => {
                 initialResourceType: '1',
                 initialTitles: [{ title: 'Test', titleType: 'main-title' }],
                 initialLicenses: ['MIT'],
-                availableDatacenters,
-                initialDatacenterId: 1,
+                availableCommunities,
+                initialCommunityId: 1,
             });
 
             const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -10373,8 +10373,8 @@ describe('DataCiteForm', () => {
                     initialResourceType="1"
                     initialTitles={[{ title: 'First Title', titleType: 'main-title' }]}
                     initialLicenses={['MIT']}
-                    availableDatacenters={availableDatacenters}
-                    initialDatacenterId={1}
+                    availableCommunities={availableCommunities}
+                    initialCommunityId={1}
                     initialRelatedWorks={[
                         {
                             id: 12,

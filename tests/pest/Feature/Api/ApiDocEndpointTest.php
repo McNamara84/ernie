@@ -355,7 +355,7 @@ it('returns the OpenAPI documentation as JSON', function () {
             'topic',
             'type',
             'type[]',
-            'datacenter[]',
+            'community[]',
             'keywords[]',
             'free_keywords[]',
             'thesaurus_keywords[]',
@@ -538,4 +538,13 @@ it('dynamically replaces URLs with current APP_URL', function () {
         ->assertOk()
         ->assertJsonPath('servers.0.url', $appUrl)
         ->assertJsonPath('info.termsOfService', $appUrl.'/legal-notice');
+});
+
+it('documents the canonical and deprecated community query keys with the same constraints', function (): void {
+    $paths = getJson('/api/v1/doc')->assertOk()->json('paths');
+    foreach (['/{portal}-search', '/{portal}-search/count', '/{portal}-search/map', '/{portal}-search/map/clusters/{clusterId}'] as $endpoint) {
+        $parameters = collect($paths[$endpoint]['get']['parameters'])->keyBy('name');
+        expect($parameters['datacenter[]']['deprecated'])->toBeTrue()
+            ->and($parameters['datacenter[]']['schema'])->toBe($parameters['community[]']['schema']);
+    }
 });

@@ -6,7 +6,7 @@ namespace App\Jobs;
 
 use App\Enums\CacheKey;
 use App\Enums\PortalCacheArea;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\Description;
 use App\Models\DescriptionType;
@@ -38,7 +38,10 @@ use InvalidArgumentException;
 
 final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable;
+    use SerializesModels {
+        __unserialize as private restoreQueuedProperties;
+    }
 
     public const EVENT_UPDATED = 'updated';
 
@@ -49,7 +52,7 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
     /** @var list<class-string> */
     private const SUPPORTED_DEPENDENCIES = [
         ResourceType::class,
-        Datacenter::class,
+        Community::class,
         Right::class,
         User::class,
         Person::class,
@@ -82,6 +85,15 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
         if (! in_array($event, [self::EVENT_UPDATED, self::EVENT_DELETED], true)) {
             throw new InvalidArgumentException('Unsupported resource listing projection dependency event.');
         }
+    }
+
+    /** @param array<string, mixed> $values */
+    public function __unserialize(array $values): void
+    {
+        if (($values['dependencyType'] ?? null) === 'App\\Models\\Datacenter') {
+            $values['dependencyType'] = Community::class;
+        }
+        $this->restoreQueuedProperties($values);
     }
 
     public function handle(
@@ -206,8 +218,8 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
                 ->orderBy('resource_id')
                 ->limit(self::BATCH_SIZE)
                 ->pluck('resource_id'),
-            Datacenter::class => ResourceListingProjection::query()
-                ->where('datacenter_id', $this->dependencyId)
+            Community::class => ResourceListingProjection::query()
+                ->where('community_id', $this->dependencyId)
                 ->where('resource_id', '>', $this->afterResourceId)
                 ->orderBy('resource_id')
                 ->limit(self::BATCH_SIZE)

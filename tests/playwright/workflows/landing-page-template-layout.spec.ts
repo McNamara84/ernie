@@ -28,8 +28,8 @@ for (const width of [390, 768, 1024, 1440]) {
                                 name: 'Responsive layout test',
                                 is_default: false,
                                 hidden_sections: [],
-                                datacenters: [],
-                                datacenters_count: 0,
+                                communities: [],
+                                communities_count: 0,
                                 landing_pages_count: 0,
                             },
                         ];

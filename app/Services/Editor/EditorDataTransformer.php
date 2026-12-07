@@ -6,8 +6,8 @@ namespace App\Services\Editor;
 
 use App\Enums\AccessLevel;
 use App\Models\Affiliation;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\FundingReference;
 use App\Models\IdentifierType;
 use App\Models\Institution;
@@ -127,7 +127,7 @@ class EditorDataTransformer
             'mslLaboratories' => $mslLaboratories,
             'instruments' => $instruments,
             'contentMetadata' => app(ResourceContentMetadataService::class)->state($resource),
-            'initialDatacenterId' => $resource->datacenter_id,
+            'initialCommunityId' => $resource->community_id,
             'landingPage' => $resource->landingPage ? [
                 'id' => $resource->landingPage->id,
                 'is_published' => $resource->landingPage->is_published,
@@ -151,7 +151,7 @@ class EditorDataTransformer
             'googleMapsApiKey' => config('services.google_maps.api_key'),
             'activeRelationTypes' => RelationType::active()->orderByName()->pluck('slug')->values()->all(),
             'activeIdentifierTypes' => IdentifierType::active()->orderByName()->pluck('slug')->values()->all(),
-            'availableDatacenters' => Datacenter::orderBy('name')->get(['id', 'name'])->toArray(),
+            'availableCommunities' => Community::orderBy('name')->get(['id', 'name'])->toArray(),
             'formatUsage' => (object) app(ResourceFormatUsageService::class)->counts(),
         ];
     }

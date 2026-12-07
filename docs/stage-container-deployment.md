@@ -164,12 +164,12 @@ exact validated manifests.
 Save and redeploy the stack, then re-enable automatic polling if changing the
 Git reference did not already enable it.
 
-Stage enables the ERNIE homepage, Find overview and both data-centre pages by
+Stage enables the ERNIE homepage, Find overview and both community pages by
 default. To preview the production homepage behavior, set `PUBLIC_HOME_ENABLED=false`
 in the Portainer stack environment and redeploy. Direct visits to `/` then return
 HTTP 302 to `https://gfz-data-services.gfz.de/`, and **Home** in the public menu
 opens that site directly. Set the switch to `true` and redeploy to preview the
-ERNIE homepage again. The three Find and data-centre switches each return HTTP
+ERNIE homepage again. The three Find and community switches each return HTTP
 404 for their own page when disabled. [Public page routing and feature switches](production-container-deployment.md#public-page-routing-and-feature-switches)
 
 The portal basemap uses the keyless OpenFreeMap public instance by default. No account, API key, or additional Stage variable is required. To use a compatible self-hosted instance instead, configure its style URL in the Stage stack environment:

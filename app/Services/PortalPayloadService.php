@@ -87,8 +87,8 @@ final class PortalPayloadService
             'resourceTypeFacets' => $scope->showsResourceTypeFilter()
                 ? $this->searchService->getResourceTypeFacets($scope)
                 : [],
-            'datacenterFacets' => $igsnFacets['datacenters']
-                ?? $this->searchService->getDatacenterFacets($scope),
+            'communityFacets' => $igsnFacets['communities']
+                ?? $this->searchService->getCommunityFacets($scope),
         ];
     }
 

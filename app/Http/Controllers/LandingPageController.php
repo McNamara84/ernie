@@ -891,11 +891,11 @@ class LandingPageController extends Controller
     }
 
     /**
-     * Invalidate portal facet caches (datacenter + resource type).
+     * Invalidate portal facet caches (community + resource type).
      */
     private function invalidatePortalFacets(): void
     {
-        foreach ([CacheKey::PORTAL_DATACENTER_FACETS, CacheKey::PORTAL_RESOURCE_TYPE_FACETS, CacheKey::PORTAL_TEMPORAL_RANGE] as $cacheKey) {
+        foreach ([CacheKey::PORTAL_COMMUNITY_FACETS, CacheKey::PORTAL_RESOURCE_TYPE_FACETS, CacheKey::PORTAL_TEMPORAL_RANGE] as $cacheKey) {
             $cacheKey->forgetPortalVariants();
         }
     }

@@ -51,7 +51,7 @@ test.describe('Find overview', () => {
             await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Data Portal and IGSN Portal/);
             await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
                 'Data Portal',
-                'Data Centres',
+                'Communities',
                 'Research Infrastructures at GFZ',
                 'IGSN Portal',
             ]);
@@ -86,9 +86,9 @@ test.describe('Find overview', () => {
                 }
             }
             await page.getByRole('navigation', { name: 'Footer navigation' }).scrollIntoViewIfNeeded();
-            await expect(page.getByRole('link', { name: 'Data Centres', exact: true })).toHaveAttribute(
+            await expect(page.getByRole('link', { name: 'Communities', exact: true })).toHaveAttribute(
                 'href',
-                '/data-centres',
+                '/communities',
             );
             await expect(page.getByRole('link', { name: 'MESI', exact: true })).toHaveAttribute(
                 'href',

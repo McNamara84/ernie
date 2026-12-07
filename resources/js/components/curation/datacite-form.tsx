@@ -89,9 +89,9 @@ import {
 import { AccessLevelField } from './fields/access-level-field';
 import AuthorField, { type AuthorEntry } from './fields/author';
 import { CitationsField } from './fields/citations-field';
+import { CommunityField } from './fields/community-field';
 import ContributorField, { type ContributorEntry } from './fields/contributor';
 import ControlledVocabulariesField from './fields/controlled-vocabularies-field';
-import { DatacenterField } from './fields/datacenter-field';
 import DateField from './fields/date-field';
 import DescriptionField, { type DescriptionEntry } from './fields/description-field';
 import { FormatSizeField } from './fields/format-size-field';
@@ -304,12 +304,12 @@ function serializeRawRightsPayloadEntry(entry: CustomLicenseEntry): RawRightsInp
     };
 }
 
-function isDatacenterErrorKey(backendKey: string): boolean {
-    return backendKey === 'datacenter_id' || backendKey === 'datacenters' || backendKey.startsWith('datacenters.');
+function isCommunityErrorKey(backendKey: string): boolean {
+    return backendKey === 'community_id' || backendKey === 'communities' || backendKey.startsWith('communities.');
 }
 
-function isDatacenterElementErrorKey(backendKey: string): boolean {
-    return backendKey === 'datacenter_id' || backendKey.startsWith('datacenters.');
+function isCommunityElementErrorKey(backendKey: string): boolean {
+    return backendKey === 'community_id' || backendKey.startsWith('communities.');
 }
 
 export default function DataCiteForm({
@@ -353,8 +353,8 @@ export default function DataCiteForm({
     initialRelatedWorks = [],
     initialRelatedItems = [],
     initialFundingReferences = [],
-    initialDatacenterId = null,
-    availableDatacenters = [],
+    initialCommunityId = null,
+    availableCommunities = [],
     isUserAdmin,
     canEditDoi,
     activeRelationTypes,
@@ -801,8 +801,8 @@ export default function DataCiteForm({
         },
         [languages, licenses, mergeImportedRelatedWorks, setAuthors, setContributors, setFormats, setSizes],
     );
-    const [selectedDatacenterId, setSelectedDatacenterId] = useState<number | null>(initialDatacenterId);
-    const [datacenterTouched, setDatacenterTouched] = useState(false);
+    const [selectedCommunityId, setSelectedCommunityId] = useState<number | null>(initialCommunityId);
+    const [communityTouched, setCommunityTouched] = useState(false);
     const [openAccordionItems, setOpenAccordionItems] = useState<CurationAccordionItemValue[]>(() =>
         normalizeAccordionItems(curationAccordionOpenItems ?? DEFAULT_OPEN_ACCORDION_ITEMS),
     );
@@ -1814,8 +1814,8 @@ export default function DataCiteForm({
             });
         }
 
-        if (selectedDatacenterId === null) {
-            appendValidationMessage(errors, 'datacenter_id', 'A datacenter is required.');
+        if (selectedCommunityId === null) {
+            appendValidationMessage(errors, 'community_id', 'A community is required.');
         }
 
         dateValidationIssues.forEach((issue) => appendValidationMessage(errors, 'dates', issue));
@@ -1829,7 +1829,7 @@ export default function DataCiteForm({
         form.resourceType,
         form.year,
         licenseEntries,
-        selectedDatacenterId,
+        selectedCommunityId,
         titles,
         dateValidationIssues,
     ]);
@@ -1858,7 +1858,7 @@ export default function DataCiteForm({
         const hasYear = Boolean(form.year?.trim());
         const hasResourceType = Boolean(form.resourceType);
         const hasAccessLevel = Boolean(form.accessLevel);
-        const hasDatacenter = selectedDatacenterId !== null;
+        const hasCommunity = selectedCommunityId !== null;
 
         // Check if DOI has validation errors (if present)
         const doiMessages = getFieldState('doi').messages;
@@ -1872,14 +1872,14 @@ export default function DataCiteForm({
         const versionMessages = getFieldState('version').messages;
         const hasVersionError = versionMessages.some((msg) => msg.severity === 'error');
 
-        const allRequiredPresent = hasMainTitle && hasYear && hasResourceType && hasAccessLevel && hasDatacenter;
+        const allRequiredPresent = hasMainTitle && hasYear && hasResourceType && hasAccessLevel && hasCommunity;
         const hasErrors = hasDoiError || hasYearError || hasVersionError;
 
         if (!allRequiredPresent || hasErrors) {
             return 'invalid';
         }
         return 'valid';
-    }, [titles, form.year, form.resourceType, form.accessLevel, selectedDatacenterId, getFieldState]);
+    }, [titles, form.year, form.resourceType, form.accessLevel, selectedCommunityId, getFieldState]);
 
     const licensesStatus = useMemo(() => {
         const hasCompleteLicense = licenseEntries.some(hasLicenseEntryEvidence);
@@ -2382,7 +2382,7 @@ export default function DataCiteForm({
                 fundingReferences,
                 mslLaboratories,
                 instruments,
-                selectedDatacenterId,
+                selectedCommunityId,
                 contentMetadata: contentMetadata.snapshot,
             }),
         [
@@ -2401,7 +2401,7 @@ export default function DataCiteForm({
             fundingReferences,
             mslLaboratories,
             instruments,
-            selectedDatacenterId,
+            selectedCommunityId,
             contentMetadata.snapshot,
         ],
     );
@@ -2628,7 +2628,7 @@ export default function DataCiteForm({
                 pidType: string;
                 name: string;
             }[];
-            datacenter_id: number | null;
+            community_id: number | null;
             resourceId?: number;
             relatedItems?: Array<Record<string, unknown>>;
             rawRights: DataCiteFormProps['initialRawRights'];
@@ -2752,7 +2752,7 @@ export default function DataCiteForm({
                 pidType: inst.pidType,
                 name: inst.name,
             })),
-            datacenter_id: selectedDatacenterId,
+            community_id: selectedCommunityId,
         };
 
         if (resolvedResourceId !== null) {
@@ -2782,7 +2782,7 @@ export default function DataCiteForm({
         mslLaboratories,
         relatedWorks,
         resolvedResourceId,
-        selectedDatacenterId,
+        selectedCommunityId,
         spatialTemporalCoverages,
         titles,
     ]);
@@ -3055,8 +3055,8 @@ export default function DataCiteForm({
             setMappedValidationErrors(mapped);
             setValidationAlertHeader(headerMessage);
 
-            if (Object.keys(errors).some(isDatacenterErrorKey)) {
-                setDatacenterTouched(true);
+            if (Object.keys(errors).some(isCommunityErrorKey)) {
+                setCommunityTouched(true);
             }
 
             // Inject errors into individual field states for inline display
@@ -3081,32 +3081,32 @@ export default function DataCiteForm({
         [dates, descriptionEntryIds, setFieldErrors, updateOpenAccordionItems],
     );
 
-    const datacenterErrorMessage = useMemo(() => {
-        if (!datacenterTouched) {
+    const communityErrorMessage = useMemo(() => {
+        if (!communityTouched) {
             return null;
         }
 
-        const mappedDatacenterElementError = mappedValidationErrors.find((error) => isDatacenterElementErrorKey(error.backendKey));
-        if (mappedDatacenterElementError) {
-            return mappedDatacenterElementError.message;
+        const mappedCommunityElementError = mappedValidationErrors.find((error) => isCommunityElementErrorKey(error.backendKey));
+        if (mappedCommunityElementError) {
+            return mappedCommunityElementError.message;
         }
 
-        if (selectedDatacenterId === null) {
-            const mappedDatacenterCollectionError = mappedValidationErrors.find(
-                (error) => error.backendKey === 'datacenter_id' || error.backendKey === 'datacenters',
+        if (selectedCommunityId === null) {
+            const mappedCommunityCollectionError = mappedValidationErrors.find(
+                (error) => error.backendKey === 'community_id' || error.backendKey === 'communities',
             );
-            if (mappedDatacenterCollectionError) {
-                return mappedDatacenterCollectionError.message;
+            if (mappedCommunityCollectionError) {
+                return mappedCommunityCollectionError.message;
             }
 
-            return 'A datacenter is required.';
+            return 'A community is required.';
         }
 
         return null;
-    }, [datacenterTouched, mappedValidationErrors, selectedDatacenterId]);
+    }, [communityTouched, mappedValidationErrors, selectedCommunityId]);
 
-    const clearDatacenterValidationErrors = useCallback(() => {
-        const nextMappedValidationErrors = mappedValidationErrors.filter((error) => !isDatacenterErrorKey(error.backendKey));
+    const clearCommunityValidationErrors = useCallback(() => {
+        const nextMappedValidationErrors = mappedValidationErrors.filter((error) => !isCommunityErrorKey(error.backendKey));
 
         if (nextMappedValidationErrors.length === mappedValidationErrors.length) {
             return;
@@ -4003,7 +4003,7 @@ export default function DataCiteForm({
                         />
                     </div>
                     <div data-slot="accordion-actions" className="flex shrink-0 items-center gap-1 py-4">
-                        {renderSectionActions('Resource Information', 'Required fields: Year, Resource Type, Main Title, Datacenter')}
+                        {renderSectionActions('Resource Information', 'Required fields: Year, Resource Type, Main Title, Community')}
                     </div>
                 </div>
                 <div className="space-y-6 pb-4">
@@ -4110,20 +4110,20 @@ export default function DataCiteForm({
                                     }}
                                 />
                             )}
-                        <DatacenterField
-                            id="datacenter"
-                            label="Datacenter"
-                            options={availableDatacenters}
-                            selected={selectedDatacenterId}
+                        <CommunityField
+                            id="community"
+                            label="Community"
+                            options={availableCommunities}
+                            selected={selectedCommunityId}
                             onChange={(id) => {
-                                setSelectedDatacenterId(id);
-                                setDatacenterTouched(true);
-                                clearDatacenterValidationErrors();
+                                setSelectedCommunityId(id);
+                                setCommunityTouched(true);
+                                clearCommunityValidationErrors();
                             }}
                             className="min-w-0 md:col-span-6 2xl:col-span-3"
                             required
-                            hasError={datacenterErrorMessage !== null}
-                            errorMessage={datacenterErrorMessage ?? undefined}
+                            hasError={communityErrorMessage !== null}
+                            errorMessage={communityErrorMessage ?? undefined}
                         />
                         <InputField
                             id="version"

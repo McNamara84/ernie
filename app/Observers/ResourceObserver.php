@@ -11,7 +11,7 @@ use App\Models\LandingPage;
 use App\Models\OaiPmhDeletedRecord;
 use App\Models\Resource;
 use App\Services\Assessment\AssessmentAverageSummaryVersionService;
-use App\Services\Assistance\AssistanceDatacenterOptionsCacheInvalidationService;
+use App\Services\Assistance\AssistanceCommunityOptionsCacheInvalidationService;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\OaiPmh\OaiPmhHarvestService;
 use App\Services\OaiPmh\OaiPmhSetService;
@@ -39,7 +39,7 @@ class ResourceObserver
         private readonly OaiPmhSetService $oaiPmhSetService,
         private readonly LandingPageRenderDataCacheService $landingPageRenderDataCache,
         private readonly PortalCacheInvalidationService $portalCacheInvalidationService,
-        private readonly AssistanceDatacenterOptionsCacheInvalidationService $assistanceCacheInvalidationService,
+        private readonly AssistanceCommunityOptionsCacheInvalidationService $assistanceCacheInvalidationService,
     ) {}
 
     /**
@@ -94,7 +94,7 @@ class ResourceObserver
         $this->schedulePortalUpdateInvalidation($resource);
         $this->invalidateLandingPageRenderCache($resource, $doiChanged);
 
-        if ($resource->wasChanged('datacenter_id')) {
+        if ($resource->wasChanged('community_id')) {
             $this->assistanceCacheInvalidationService->scheduleAfterCommit();
         }
 
@@ -332,7 +332,7 @@ class ResourceObserver
             return;
         }
 
-        $visibleFields = ['doi', 'publication_year', 'resource_type_id', 'language_id', 'datacenter_id'];
+        $visibleFields = ['doi', 'publication_year', 'resource_type_id', 'language_id', 'community_id'];
         if (! $resource->wasChanged($visibleFields)) {
             return;
         }
@@ -341,7 +341,7 @@ class ResourceObserver
         $scopes = [$currentScope];
         $areas = [PortalCacheArea::PAGE];
 
-        if ($resource->wasChanged(['doi', 'publication_year', 'resource_type_id', 'datacenter_id'])) {
+        if ($resource->wasChanged(['doi', 'publication_year', 'resource_type_id', 'community_id'])) {
             $areas = [
                 ...$areas,
                 PortalCacheArea::COUNT,
@@ -354,11 +354,11 @@ class ResourceObserver
             $areas[] = PortalCacheArea::TEMPORAL_RANGE;
         }
 
-        if ($resource->wasChanged('datacenter_id')) {
-            $areas[] = PortalCacheArea::DATACENTER_FACETS;
+        if ($resource->wasChanged('community_id')) {
+            $areas[] = PortalCacheArea::COMMUNITY_FACETS;
         }
 
-        if ($currentScope === PortalScope::IGSN && $resource->wasChanged(['doi', 'datacenter_id'])) {
+        if ($currentScope === PortalScope::IGSN && $resource->wasChanged(['doi', 'community_id'])) {
             $areas[] = PortalCacheArea::IGSN_FACETS;
         }
 

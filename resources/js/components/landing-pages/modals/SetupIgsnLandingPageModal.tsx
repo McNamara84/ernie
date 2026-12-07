@@ -40,12 +40,12 @@ interface IgsnResource {
 }
 
 interface IgsnTemplateOptions {
-    datacenter: { id: number; name: string } | null;
-    datacenter_template: { id: number; name: string; slug: string } | null;
+    community: { id: number; name: string } | null;
+    community_template: { id: number; name: string; slug: string } | null;
     system_default: { id: number; name: string; slug: string };
     automatic_template: { id: number; name: string; slug: string };
-    automatic_source: 'datacenter' | 'default';
-    supports_datacenter_inheritance: boolean;
+    automatic_source: 'community' | 'default';
+    supports_community_inheritance: boolean;
 }
 
 interface SetupIgsnLandingPageModalProps {
@@ -402,8 +402,8 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
     // Get IGSN-specific template options
     const templateOptions = getIgsnTemplateOptions();
     const automaticTemplateDescription =
-        templateInheritance?.automatic_source === 'datacenter'
-            ? `Datacenter template: ${templateInheritance.automatic_template.name}`
+        templateInheritance?.automatic_source === 'community'
+            ? `Community template: ${templateInheritance.automatic_template.name}`
             : `Fallback template: ${templateInheritance?.system_default?.name ?? 'Templates IGSN'}`;
 
     const displayTitle = resource.title ?? `IGSN #${resource.id}`;

@@ -237,8 +237,8 @@ function indirectMatchDescription(match: NonNullable<SuggestionReviewMetadata['f
     if (match.matched_doi) return `Affects ${match.matched_doi}`;
 
     const resourceLabel = match.matched_resource_count === 1 ? 'resource' : 'resources';
-    if (match.matched_datacenter_name) {
-        return `Affects ${match.matched_resource_count} ${resourceLabel} in ${match.matched_datacenter_name}`;
+    if (match.matched_community_name) {
+        return `Affects ${match.matched_resource_count} ${resourceLabel} in ${match.matched_community_name}`;
     }
 
     return `Affects ${match.matched_resource_count} matching ${resourceLabel}`;
@@ -271,7 +271,7 @@ export function ResourceReview({
     renderSuggestion,
     acceptanceInputs = {},
     hasActiveFilters = false,
-    filters = { doi: null, datacenter_id: null },
+    filters = { doi: null, community_id: null },
     perPage = 25,
 }: ResourceReviewProps) {
     const usesRemoteData = sections === undefined && allAssistantResources === undefined;
@@ -348,7 +348,7 @@ export function ResourceReview({
     useEffect(() => {
         setAllPage(1);
         setAssistantPages({});
-    }, [filters.datacenter_id, filters.doi, perPage]);
+    }, [filters.community_id, filters.doi, perPage]);
 
     const persistCollapsedAssistantIds = useCallback((ids: readonly string[], immediate = false) => {
         const persist = () => {
@@ -743,7 +743,7 @@ export function ResourceReview({
                             <p className="mt-2 text-lg font-medium">{hasActiveFilters ? 'No matching suggestions' : 'No pending suggestions'}</p>
                             <p className="text-sm text-muted-foreground">
                                 {hasActiveFilters
-                                    ? 'No pending suggestions affect resources matching the active DOI and Datacenter filters.'
+                                    ? 'No pending suggestions affect resources matching the active DOI and Community filters.'
                                     : 'All resources have been reviewed.'}
                             </p>
                         </div>
@@ -804,7 +804,7 @@ export function ResourceReview({
                                 <p className="mt-2 text-lg font-medium">{hasActiveFilters ? 'No matching suggestions' : manifest.emptyState.title}</p>
                                 <p className="text-sm text-muted-foreground">
                                     {hasActiveFilters
-                                        ? `No pending ${manifest.name} suggestions affect resources matching the active DOI and Datacenter filters.`
+                                        ? `No pending ${manifest.name} suggestions affect resources matching the active DOI and Community filters.`
                                         : manifest.emptyState.description}
                                 </p>
                             </div>

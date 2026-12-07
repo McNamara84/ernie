@@ -330,12 +330,12 @@ test.describe('Editor Form', () => {
         const grid = page.getByTestId('resource-information-fields-grid');
         await expect(grid).toBeVisible({ timeout: 30_000 });
 
-        const datacenterSelect = page.getByTestId('datacenter-select');
-        await datacenterSelect.click();
-        const datacenterMenu = page.locator('[data-slot="popover-content"]').filter({ has: page.getByRole('listbox') });
-        await expect(datacenterMenu).toHaveCSS('width', await datacenterSelect.evaluate((element) => getComputedStyle(element).width));
+        const communitySelect = page.getByTestId('community-select');
+        await communitySelect.click();
+        const communityMenu = page.locator('[data-slot="popover-content"]').filter({ has: page.getByRole('listbox') });
+        await expect(communityMenu).toHaveCSS('width', await communitySelect.evaluate((element) => getComputedStyle(element).width));
         await page.getByRole('option', { name: 'DEKORP - German Continental Seismic Reflection Program', exact: true }).click();
-        await expect(datacenterSelect).toContainText('DEKORP - German Continental Seismic Reflection Program');
+        await expect(communitySelect).toContainText('DEKORP - German Continental Seismic Reflection Program');
 
         const readLayout = () =>
             grid.evaluate((element) => {
@@ -344,7 +344,7 @@ test.describe('Editor Form', () => {
                     year: '#year',
                     resourceType: '[data-testid="resource-type-select"]',
                     accessLevel: '[data-testid="access-level-select"]',
-                    datacenter: '[data-testid="datacenter-select"]',
+                    community: '[data-testid="community-select"]',
                     version: '#version',
                     language: '[data-testid="language-select"]',
                 } as const;
@@ -403,7 +403,7 @@ test.describe('Editor Form', () => {
             expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
         };
 
-        const fieldOrder: FieldName[] = ['doi', 'year', 'resourceType', 'accessLevel', 'datacenter', 'version', 'language'];
+        const fieldOrder: FieldName[] = ['doi', 'year', 'resourceType', 'accessLevel', 'community', 'version', 'language'];
 
         const wideLayout = await readLayout();
         expectSameRow(wideLayout, fieldOrder);
@@ -416,10 +416,10 @@ test.describe('Editor Form', () => {
         await page.setViewportSize({ width: 1280, height: 900 });
         const mediumLayout = await readLayout();
         expectSameRow(mediumLayout, ['doi', 'year', 'resourceType', 'accessLevel']);
-        expectSameRow(mediumLayout, ['datacenter', 'version', 'language']);
-        expect(mediumLayout.fields.datacenter.top).toBeGreaterThan(mediumLayout.fields.doi.bottom);
+        expectSameRow(mediumLayout, ['community', 'version', 'language']);
+        expect(mediumLayout.fields.community.top).toBeGreaterThan(mediumLayout.fields.doi.bottom);
         expectTouchesGridEdges(mediumLayout, 'doi', 'accessLevel');
-        expectTouchesGridEdges(mediumLayout, 'datacenter', 'language');
+        expectTouchesGridEdges(mediumLayout, 'community', 'language');
         expectNoHorizontalOverflow(mediumLayout);
 
         await page.setViewportSize({ width: 393, height: 852 });
@@ -692,7 +692,7 @@ test.describe('Editor Form', () => {
                 ids.push((await response.json()).resource.id);
             }
             const [types, centers, rights] = await Promise.all(
-                ['/api/v1/resource-types/ernie', '/api/datacenters', '/api/v1/licenses/ernie'].map(async (path) =>
+                ['/api/v1/resource-types/ernie', '/api/communities', '/api/v1/licenses/ernie'].map(async (path) =>
                     (await page.request.get(path)).json(),
                 ),
             );
@@ -704,7 +704,7 @@ test.describe('Editor Form', () => {
                     language: 'en',
                     accessLevel: 'open',
                     resourceType: types.find((type: { name: string }) => type.name === 'Dataset').id,
-                    datacenter_id: centers[0].id,
+                    community_id: centers[0].id,
                     licenses: [rights[0].identifier],
                     authors: [{ type: 'person', position: 0, firstName: 'Ada', lastName: 'Curator' }],
                     descriptions: [{ descriptionType: 'abstract', description: 'CSV label workflow test.' }],

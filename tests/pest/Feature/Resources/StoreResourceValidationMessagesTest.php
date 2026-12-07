@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use App\Enums\ContributorCategory;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DescriptionType;
 use App\Models\Language;
 use App\Models\Resource;
@@ -81,7 +81,7 @@ function seedValidationLookupTables(): int
         ]
     );
 
-    Datacenter::create(['name' => 'Test Datacenter']);
+    Community::create(['name' => 'Test Community']);
 
     return $resourceType->id;
 }
@@ -120,7 +120,7 @@ function validationMsgPayload(int $resourceTypeId, array $overrides = []): array
                 'description' => 'Test abstract',
             ],
         ],
-        'datacenters' => [Datacenter::first()->id],
+        'communities' => [Community::first()->id],
     ], $overrides);
 }
 
@@ -192,19 +192,19 @@ describe('Store Resource – Section-Prefixed Validation Messages (Issue #605)',
         expect($titleErrors[0])->toStartWith('[Resource Information]');
     });
 
-    test('missing datacenter returns [Resource Information] prefix', function () {
+    test('missing community returns [Resource Information] prefix', function () {
         $user = User::factory()->create();
         $resourceTypeId = seedValidationLookupTables();
 
-        $payload = validationMsgPayload($resourceTypeId, ['datacenters' => []]);
+        $payload = validationMsgPayload($resourceTypeId, ['communities' => []]);
 
         $response = $this->actingAs($user)
             ->postJson(route('editor.resources.store'), $payload);
 
         $response->assertStatus(422);
-        $response->assertJsonValidationErrors(['datacenter_id']);
+        $response->assertJsonValidationErrors(['community_id']);
 
-        $errors = $response->json('errors.datacenter_id');
+        $errors = $response->json('errors.community_id');
         expect($errors[0])->toStartWith('[Resource Information]');
     });
 
@@ -448,7 +448,7 @@ describe('Store Resource – Section-Prefixed Validation Messages (Issue #605)',
             'licenses' => [],
             'authors' => [],
             'descriptions' => [],
-            'datacenters' => [],
+            'communities' => [],
         ];
 
         $response = $this->actingAs($user)
@@ -463,7 +463,7 @@ describe('Store Resource – Section-Prefixed Validation Messages (Issue #605)',
         expect($errors['resourceType'][0])->toStartWith('[Resource Information]');
         expect($errors['titles'][0])->toStartWith('[Resource Information]');
         expect($errors['licenses'][0])->toStartWith('[Licenses & Rights]');
-        expect($errors['datacenter_id'][0])->toStartWith('[Resource Information]');
+        expect($errors['community_id'][0])->toStartWith('[Resource Information]');
     });
 
     test('second author position is numbered correctly as Author #2', function () {
@@ -515,7 +515,7 @@ describe('Store Draft Resource – Section-Prefixed Validation Messages (Issue #
             'titles' => [],
             'authors' => [],
             'descriptions' => [],
-            'datacenters' => [],
+            'communities' => [],
         ];
 
         $response = $this->actingAs($user)

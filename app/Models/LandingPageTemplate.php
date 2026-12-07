@@ -46,8 +46,8 @@ use Illuminate\Support\Str;
  * @property-read string|null $logo_url Full URL for the logo file
  * @property-read User|null $creator The user who created this template
  * @property-read Collection<int, LandingPage> $landingPages
- * @property-read Collection<int, Datacenter> $datacenters
- * @property-read Collection<int, Datacenter> $igsnDatacenters
+ * @property-read Collection<int, Community> $communities
+ * @property-read Collection<int, Community> $igsnCommunities
  * @property-read Collection<int, DateType> $excludedDateTypes
  * @property-read Collection<int, RelationType> $excludedRelationTypes
  */
@@ -295,23 +295,23 @@ class LandingPageTemplate extends Model
     }
 
     /**
-     * Get the datacenters that inherit this template.
+     * Get the communities that inherit this template.
      *
-     * @return HasMany<Datacenter, $this>
+     * @return HasMany<Community, $this>
      */
-    public function datacenters(): HasMany
+    public function communities(): HasMany
     {
-        return $this->hasMany(Datacenter::class);
+        return $this->hasMany(Community::class);
     }
 
     /**
-     * Get the datacenters that inherit this IGSN template.
+     * Get the communities that inherit this IGSN template.
      *
-     * @return HasMany<Datacenter, $this>
+     * @return HasMany<Community, $this>
      */
-    public function igsnDatacenters(): HasMany
+    public function igsnCommunities(): HasMany
     {
-        return $this->hasMany(Datacenter::class, 'igsn_landing_page_template_id');
+        return $this->hasMany(Community::class, 'igsn_landing_page_template_id');
     }
 
     /**
@@ -384,8 +384,8 @@ class LandingPageTemplate extends Model
     public function isInUse(): bool
     {
         return $this->landingPages()->exists()
-            || $this->datacenters()->exists()
-            || $this->igsnDatacenters()->exists();
+            || $this->communities()->exists()
+            || $this->igsnCommunities()->exists();
     }
 
     /**
@@ -397,13 +397,13 @@ class LandingPageTemplate extends Model
     }
 
     /**
-     * Get the number of datacenters inheriting this template.
+     * Get the number of communities inheriting this template.
      */
-    public function getDatacenterUsageCount(): int
+    public function getCommunityUsageCount(): int
     {
         return $this->template_type === self::TEMPLATE_TYPE_IGSN
-            ? $this->igsnDatacenters()->count()
-            : $this->datacenters()->count();
+            ? $this->igsnCommunities()->count()
+            : $this->communities()->count();
     }
 
     /**
@@ -940,9 +940,9 @@ class LandingPageTemplate extends Model
     }
 
     /**
-     * Resolve the Datacenter foreign key used by a landing-page template type.
+     * Resolve the Community foreign key used by a landing-page template type.
      */
-    public static function datacenterAssignmentColumnForType(string $templateType): string
+    public static function communityAssignmentColumnForType(string $templateType): string
     {
         return match ($templateType) {
             self::TEMPLATE_TYPE_RESOURCE => 'landing_page_template_id',

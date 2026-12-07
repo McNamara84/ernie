@@ -14,7 +14,7 @@ describe.each(['resources', 'igsns'])('%s contact filter', (target) => {
         const onFilterChange = vi.fn();
         const shared = {
             contactSelection: unknown ? { ...selection, name: null } : selection,
-            filters: { contact: selection.key, datacenter_id: 7 },
+            filters: { contact: selection.key, community_id: 7 },
             onFilterChange,
             resultCount: 1,
             totalCount: 2,
@@ -36,7 +36,7 @@ describe.each(['resources', 'igsns'])('%s contact filter', (target) => {
         fireEvent.click(
             screen.getByRole('button', { name: target === 'igsns' ? 'Remove contact filter' : `Remove ${contactSelectionLabel(selection)} filter` }),
         );
-        expect(change).toHaveBeenCalledWith({ datacenter_id: 7 });
+        expect(change).toHaveBeenCalledWith({ community_id: 7 });
     });
 
     it('keeps unavailable selections removable', () => {

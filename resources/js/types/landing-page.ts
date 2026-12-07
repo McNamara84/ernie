@@ -169,11 +169,11 @@ export interface LandingPageTemplateConfig {
     /** Number of landing pages using this template */
     landing_pages_count?: number;
 
-    /** Datacenters inheriting this template */
-    datacenters?: Array<{ id: number; name: string }>;
+    /** Communities inheriting this template */
+    communities?: Array<{ id: number; name: string }>;
 
-    /** Number of datacenters inheriting this template */
-    datacenters_count?: number;
+    /** Number of communities inheriting this template */
+    communities_count?: number;
 
     /** Timestamps */
     created_at: string;
@@ -187,7 +187,7 @@ export interface LandingPageTypeOption {
     is_active: boolean;
 }
 
-export interface LandingPageTemplateDatacenter {
+export interface LandingPageTemplateCommunity {
     id: number;
     name: string;
     landing_page_template_id: number | null;
@@ -940,7 +940,7 @@ export interface LandingPageResource {
     version: string | null;
     language: string | null;
     resource_type?: LandingPageResourceType | null;
-    datacenter?: { id: number; name: string } | null;
+    community?: { id: number; name: string } | null;
     titles?: LandingPageTitle[];
     descriptions?: LandingPageDescription[];
     creators?: LandingPageCreator[];

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\LandingPage;
 use App\Models\Resource;
@@ -110,7 +110,7 @@ it('validates and exports the same resource metadata through the complete editor
     DescriptionType::firstOrCreate(['slug' => 'Abstract'], ['name' => 'Abstract']);
     $response = $this->postJson('/editor/resources', [
         'year' => 2026, 'resourceType' => $this->datasetType->id, 'accessLevel' => 'open',
-        'datacenter_id' => Datacenter::factory()->create()->id,
+        'community_id' => Community::factory()->create()->id,
         'titles' => $this->draft['titles'], 'licenses' => [$right->identifier],
         'authors' => [['type' => 'person', 'firstName' => 'Jane', 'lastName' => 'Editor', 'position' => 0]],
         'descriptions' => [['descriptionType' => 'abstract', 'description' => 'Resource formats and size metadata.']],

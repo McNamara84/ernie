@@ -39,8 +39,8 @@ import {
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import type {
     IgsnSection,
+    LandingPageTemplateCommunity,
     LandingPageTemplateConfig,
-    LandingPageTemplateDatacenter,
     LandingPageTypeOption,
     ResourceSection,
     TemplateSection,
@@ -67,7 +67,7 @@ interface LogoUploadConstraints {
 
 interface PageProps extends SharedData {
     templates: LandingPageTemplateConfig[];
-    datacenters: LandingPageTemplateDatacenter[];
+    communities: LandingPageTemplateCommunity[];
     dateTypes: LandingPageTypeOption[];
     relationTypes: LandingPageTypeOption[];
     logoUploadConstraints: LogoUploadConstraints;
@@ -388,7 +388,7 @@ function ZonedSectionOrderEditor({
     );
 }
 
-function DatacenterAssignmentField({
+function CommunityAssignmentField({
     options,
     selected,
     onChange,
@@ -396,7 +396,7 @@ function DatacenterAssignmentField({
     isCopyTemplate,
     templateType,
 }: {
-    options: LandingPageTemplateDatacenter[];
+    options: LandingPageTemplateCommunity[];
     selected: number[];
     onChange: (ids: number[]) => void;
     currentTemplateId: number | null;
@@ -415,20 +415,20 @@ function DatacenterAssignmentField({
 
     return (
         <div className="space-y-2">
-            <Label htmlFor="datacenter-template-search">Assigned datacenters</Label>
+            <Label htmlFor="community-template-search">Assigned communities</Label>
             <p className="text-xs text-muted-foreground">
-                Saving moves selected datacenters within this template type. Resources without an explicit override inherit this assignment
-                immediately. Removing a datacenter from a custom template returns it to the matching copy template.
+                Saving moves selected communities within this template type. Resources without an explicit override inherit this assignment
+                immediately. Removing a community from a custom template returns it to the matching copy template.
             </p>
             <Input
-                id="datacenter-template-search"
+                id="community-template-search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search datacenters..."
+                placeholder="Search communities..."
             />
             <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">
                 {visibleOptions.map((option) => {
-                    const checkboxId = `datacenter-template-${templateType}-${option.id}`;
+                    const checkboxId = `community-template-${templateType}-${option.id}`;
                     const assignedTemplateId = templateType === 'igsn' ? option.igsn_landing_page_template_id : option.landing_page_template_id;
                     const assignedTemplateName = templateType === 'igsn' ? option.igsn_landing_page_template_name : option.landing_page_template_name;
                     const assignedElsewhere = assignedTemplateId !== null && assignedTemplateId !== currentTemplateId;
@@ -448,7 +448,7 @@ function DatacenterAssignmentField({
                                     <span className="block">{option.name}</span>
                                     {isCurrentCopyTemplateAssignment && (
                                         <span className="block text-xs text-muted-foreground">
-                                            Default assignment; select this datacenter on another {templateType === 'igsn' ? 'IGSN' : 'Resource'}{' '}
+                                            Default assignment; select this community on another {templateType === 'igsn' ? 'IGSN' : 'Resource'}{' '}
                                             template to move it.
                                         </span>
                                     )}
@@ -462,7 +462,7 @@ function DatacenterAssignmentField({
                         </div>
                     );
                 })}
-                {visibleOptions.length === 0 && <p className="p-2 text-sm text-muted-foreground">No datacenters found.</p>}
+                {visibleOptions.length === 0 && <p className="p-2 text-sm text-muted-foreground">No communities found.</p>}
             </div>
         </div>
     );
@@ -550,14 +550,14 @@ function TypeVisibilityField({
 }
 
 export default function LandingPageTemplatesPage() {
-    const { templates, datacenters, logoUploadConstraints, dateTypes = [], relationTypes = [] } = usePage<PageProps>().props;
+    const { templates, communities, logoUploadConstraints, dateTypes = [], relationTypes = [] } = usePage<PageProps>().props;
     const maxLogoSizeMb = logoFileSizeFormatter.format(logoUploadConstraints.maxSizeKb / 1024);
 
     // Clone dialog
     const [cloneOpen, setCloneOpen] = useState(false);
     const [cloneName, setCloneName] = useState('');
     const [cloneType, setCloneType] = useState<'resource' | 'igsn'>('resource');
-    const [cloneDatacenterIds, setCloneDatacenterIds] = useState<number[]>([]);
+    const [cloneCommunityIds, setCloneCommunityIds] = useState<number[]>([]);
     const [cloning, setCloning] = useState(false);
 
     // Edit dialog
@@ -570,7 +570,7 @@ export default function LandingPageTemplatesPage() {
     const [editCreatorDisplayLimit, setEditCreatorDisplayLimit] = useState(String(DISPLAY_LIMIT_DEFAULT));
     const [editContributorDisplayLimit, setEditContributorDisplayLimit] = useState(String(DISPLAY_LIMIT_DEFAULT));
     const [editCitationAuthorDisplayLimit, setEditCitationAuthorDisplayLimit] = useState(String(DISPLAY_LIMIT_DEFAULT));
-    const [editDatacenterIds, setEditDatacenterIds] = useState<number[]>([]);
+    const [editCommunityIds, setEditCommunityIds] = useState<number[]>([]);
     const [editExcludedDateTypeIds, setEditExcludedDateTypeIds] = useState<number[]>([]);
     const [editExcludedRelationTypeIds, setEditExcludedRelationTypeIds] = useState<number[]>([]);
     const [saving, setSaving] = useState(false);
@@ -589,7 +589,7 @@ export default function LandingPageTemplatesPage() {
     const openClone = (templateType: 'resource' | 'igsn' = 'resource') => {
         setCloneType(templateType);
         setCloneName('');
-        setCloneDatacenterIds([]);
+        setCloneCommunityIds([]);
         setCloneOpen(true);
     };
 
@@ -600,12 +600,12 @@ export default function LandingPageTemplatesPage() {
             await axios.post('/landing-pages', {
                 name: cloneName.trim(),
                 template_type: cloneType,
-                datacenter_ids: cloneDatacenterIds,
+                community_ids: cloneCommunityIds,
             });
             toast.success('Template cloned successfully');
             setCloneOpen(false);
             setCloneName('');
-            router.reload({ only: ['templates', 'datacenters'] });
+            router.reload({ only: ['templates', 'communities'] });
         } catch (error) {
             if (isAxiosError(error) && error.response?.data?.errors) {
                 const errors = error.response.data.errors;
@@ -636,7 +636,7 @@ export default function LandingPageTemplatesPage() {
         setEditCreatorDisplayLimit(String(tmpl.creator_display_limit ?? DISPLAY_LIMIT_DEFAULT));
         setEditContributorDisplayLimit(String(tmpl.contributor_display_limit ?? DISPLAY_LIMIT_DEFAULT));
         setEditCitationAuthorDisplayLimit(String(tmpl.citation_author_display_limit ?? DISPLAY_LIMIT_DEFAULT));
-        setEditDatacenterIds(tmpl.datacenters?.map((datacenter) => datacenter.id) ?? []);
+        setEditCommunityIds(tmpl.communities?.map((community) => community.id) ?? []);
         setEditExcludedDateTypeIds(tmpl.excluded_date_type_ids ?? []);
         setEditExcludedRelationTypeIds(tmpl.excluded_relation_type_ids ?? []);
         setEditOpen(true);
@@ -669,7 +669,7 @@ export default function LandingPageTemplatesPage() {
                       creator_display_limit: Number.parseInt(editCreatorDisplayLimit, 10),
                       contributor_display_limit: Number.parseInt(editContributorDisplayLimit, 10),
                       citation_author_display_limit: Number.parseInt(editCitationAuthorDisplayLimit, 10),
-                      datacenter_ids: editDatacenterIds,
+                      community_ids: editCommunityIds,
                   }
                 : {
                       name: editName.trim(),
@@ -681,13 +681,13 @@ export default function LandingPageTemplatesPage() {
                       citation_author_display_limit: Number.parseInt(editCitationAuthorDisplayLimit, 10),
                       excluded_date_type_ids: editExcludedDateTypeIds,
                       excluded_relation_type_ids: editExcludedRelationTypeIds,
-                      datacenter_ids: editDatacenterIds,
+                      community_ids: editCommunityIds,
                   };
 
             await axios.put(`/landing-pages/${editTemplate.id}`, payload);
             toast.success('Template updated successfully');
             setEditOpen(false);
-            router.reload({ only: ['templates', 'datacenters'] });
+            router.reload({ only: ['templates', 'communities'] });
         } catch (error) {
             if (isAxiosError(error) && error.response?.data?.errors) {
                 const errors = error.response.data.errors;
@@ -827,9 +827,9 @@ export default function LandingPageTemplatesPage() {
                                                 {tmpl.landing_pages_count} {tmpl.landing_pages_count === 1 ? 'page' : 'pages'}
                                             </Badge>
                                         )}
-                                        {(tmpl.datacenters_count ?? 0) > 0 && (
+                                        {(tmpl.communities_count ?? 0) > 0 && (
                                             <Badge variant="outline" className="text-xs">
-                                                {tmpl.datacenters_count} {tmpl.datacenters_count === 1 ? 'datacenter' : 'datacenters'}
+                                                {tmpl.communities_count} {tmpl.communities_count === 1 ? 'community' : 'communities'}
                                             </Badge>
                                         )}
                                     </div>
@@ -864,12 +864,12 @@ export default function LandingPageTemplatesPage() {
                                     </div>
                                 </div>
 
-                                {(tmpl.datacenters?.length ?? 0) > 0 && (
+                                {(tmpl.communities?.length ?? 0) > 0 && (
                                     <div className="rounded-md border bg-muted/20 p-2 text-xs">
-                                        <span className="font-medium text-foreground">Assigned datacenters:</span>
+                                        <span className="font-medium text-foreground">Assigned communities:</span>
                                         <ul className="mt-1 list-inside list-disc text-muted-foreground">
-                                            {tmpl.datacenters?.map((datacenter) => (
-                                                <li key={datacenter.id}>{datacenter.name}</li>
+                                            {tmpl.communities?.map((community) => (
+                                                <li key={community.id}>{community.name}</li>
                                             ))}
                                         </ul>
                                     </div>
@@ -1002,7 +1002,7 @@ export default function LandingPageTemplatesPage() {
                                 value={cloneType}
                                 onValueChange={(value) => {
                                     setCloneType(value as 'resource' | 'igsn');
-                                    setCloneDatacenterIds([]);
+                                    setCloneCommunityIds([]);
                                 }}
                             >
                                 <SelectTrigger id="clone-type">
@@ -1025,10 +1025,10 @@ export default function LandingPageTemplatesPage() {
                                 autoFocus
                             />
                         </div>
-                        <DatacenterAssignmentField
-                            options={datacenters}
-                            selected={cloneDatacenterIds}
-                            onChange={setCloneDatacenterIds}
+                        <CommunityAssignmentField
+                            options={communities}
+                            selected={cloneCommunityIds}
+                            onChange={setCloneCommunityIds}
                             currentTemplateId={null}
                             isCopyTemplate={false}
                             templateType={cloneType}
@@ -1056,7 +1056,7 @@ export default function LandingPageTemplatesPage() {
                         </DialogTitle>
                         <DialogDescription>
                             {editTemplate?.is_default
-                                ? 'Customize display settings and datacenter assignments for this built-in copy template.'
+                                ? 'Customize display settings and community assignments for this built-in copy template.'
                                 : 'Customize the template name, section order, and creator/contributor/citation display limits.'}
                         </DialogDescription>
                     </DialogHeader>
@@ -1118,10 +1118,10 @@ export default function LandingPageTemplatesPage() {
                         {editTemplate && (
                             <>
                                 <Separator />
-                                <DatacenterAssignmentField
-                                    options={datacenters}
-                                    selected={editDatacenterIds}
-                                    onChange={setEditDatacenterIds}
+                                <CommunityAssignmentField
+                                    options={communities}
+                                    selected={editCommunityIds}
+                                    onChange={setEditCommunityIds}
                                     currentTemplateId={editTemplate.id}
                                     isCopyTemplate={editTemplate.is_default}
                                     templateType={editTemplate.template_type}
@@ -1205,7 +1205,7 @@ export default function LandingPageTemplatesPage() {
                         <AlertDialogAction
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                             onClick={handleDelete}
-                            disabled={deleting || (deleteTemplate?.landing_pages_count ?? 0) > 0 || (deleteTemplate?.datacenters_count ?? 0) > 0}
+                            disabled={deleting || (deleteTemplate?.landing_pages_count ?? 0) > 0 || (deleteTemplate?.communities_count ?? 0) > 0}
                         >
                             {deleting ? 'Deleting...' : 'Delete'}
                         </AlertDialogAction>

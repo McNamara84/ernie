@@ -46,11 +46,11 @@ import { handleXmlFiles } from '@/lib/datacite-upload';
 import { openDetachedTab } from '@/lib/detached-tab';
 import { validateDOIFormat } from '@/lib/doi-validation';
 import {
-    clearStoredResourceDatacenterFilter,
-    persistResourceDatacenterFilter,
-    readStoredResourceDatacenterFilter,
-    storedResourceDatacenterFilterToState,
-} from '@/lib/resources-datacenter-filter-storage';
+    clearStoredResourceCommunityFilter,
+    persistResourceCommunityFilter,
+    readStoredResourceCommunityFilter,
+    storedResourceCommunityFilterToState,
+} from '@/lib/resources-community-filter-storage';
 import { cn } from '@/lib/utils';
 import {
     areResourceColumnWidthsDefault,
@@ -933,15 +933,15 @@ function ResourcesPage({
 
         const serverFilters = initialFilters ?? {};
         let restoredFilters = serverFilters;
-        const storedFilter = window.location.pathname === '/resources' && window.location.search === '' ? readStoredResourceDatacenterFilter() : null;
-        if (storedFilter?.type === 'datacenter' && !filterOptionsLoaded) return;
-        if (storedFilter?.type === 'without_datacenter') {
-            restoredFilters = storedResourceDatacenterFilterToState(storedFilter);
-        } else if (storedFilter?.type === 'datacenter' && filterOptions) {
-            if ((filterOptions.datacenters ?? []).some((datacenter) => datacenter.id === storedFilter.datacenterId)) {
-                restoredFilters = storedResourceDatacenterFilterToState(storedFilter);
+        const storedFilter = window.location.pathname === '/resources' && window.location.search === '' ? readStoredResourceCommunityFilter() : null;
+        if (storedFilter?.type === 'community' && !filterOptionsLoaded) return;
+        if (storedFilter?.type === 'without_community') {
+            restoredFilters = storedResourceCommunityFilterToState(storedFilter);
+        } else if (storedFilter?.type === 'community' && filterOptions) {
+            if ((filterOptions.communities ?? []).some((community) => community.id === storedFilter.communityId)) {
+                restoredFilters = storedResourceCommunityFilterToState(storedFilter);
             } else {
-                clearStoredResourceDatacenterFilter();
+                clearStoredResourceCommunityFilter();
             }
         }
 
@@ -1117,7 +1117,7 @@ function ResourcesPage({
 
     const handleFilterChange = useCallback(
         (newFilters: ResourceFilterState) => {
-            persistResourceDatacenterFilter(newFilters);
+            persistResourceCommunityFilter(newFilters);
             visitListing(sortState, newFilters);
         },
         [sortState, visitListing],

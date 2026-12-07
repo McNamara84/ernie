@@ -243,7 +243,7 @@ test.describe('IGSN Workflow', () => {
         await expect(igsnCell).toBeVisible({ timeout: 10000 });
         await expect(page.getByRole('button', { name: 'Import all IGSNs', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Import single IGSN', exact: true })).toHaveCount(0);
-        await expect(page.getByRole('button', { name: 'Import by datacenter', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Import by community', exact: true })).toHaveCount(0);
 
         // Verify sample type (appears only once per row in its column)
         await expect(page.getByRole('cell', { name: DOVE_CSV_DATA.sampleType }).first()).toBeVisible();

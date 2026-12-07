@@ -80,7 +80,7 @@ final class RelationCorrectionDiscoveryService
         });
         if ($created > 0 || $this->details['stale_suggestions_removed'] > 0) {
             CacheKey::ASSISTANCE_TOTAL_PENDING_COUNT->forget();
-            CacheKey::ASSISTANCE_DATACENTER_OPTIONS->forget();
+            CacheKey::ASSISTANCE_COMMUNITY_OPTIONS->forget();
         }
 
         return $created;

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\CacheKey;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
@@ -247,18 +247,18 @@ it('forgets cached render data only for landing pages using a custom template', 
         ->and(Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags())->has($unaffectedRenderKey))->toBeTrue();
 });
 
-it('forgets inherited IGSN render data through the datacenter IGSN template slot', function (): void {
+it('forgets inherited IGSN render data through the community IGSN template slot', function (): void {
     $service = new LandingPageRenderDataCacheService;
     $template = LandingPageTemplate::factory()->igsn()->create();
     $otherTemplate = LandingPageTemplate::factory()->igsn()->create();
-    $affectedDatacenter = Datacenter::factory()->create(['igsn_landing_page_template_id' => $template->id]);
-    $unaffectedDatacenter = Datacenter::factory()->create(['igsn_landing_page_template_id' => $otherTemplate->id]);
+    $affectedCommunity = Community::factory()->create(['igsn_landing_page_template_id' => $template->id]);
+    $unaffectedCommunity = Community::factory()->create(['igsn_landing_page_template_id' => $otherTemplate->id]);
     $affectedLandingPage = LandingPage::factory()->published()->create([
-        'resource_id' => Resource::factory()->create(['datacenter_id' => $affectedDatacenter->id])->id,
+        'resource_id' => Resource::factory()->create(['community_id' => $affectedCommunity->id])->id,
         'landing_page_template_id' => null,
     ]);
     $unaffectedLandingPage = LandingPage::factory()->published()->create([
-        'resource_id' => Resource::factory()->create(['datacenter_id' => $unaffectedDatacenter->id])->id,
+        'resource_id' => Resource::factory()->create(['community_id' => $unaffectedCommunity->id])->id,
         'landing_page_template_id' => null,
     ]);
     $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());

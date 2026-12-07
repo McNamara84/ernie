@@ -50,6 +50,10 @@
         ],
         "improvements": [
             {
+                "title": "Browse and manage Communities",
+                "description": "The editor, resource and IGSN lists, and both public search portals now call these groups Communities. Browse the catalogue at /communities or filter either portal by community. Existing assignments, saved filters and old Data Centres links continue to work."
+            },
+            {
                 "title": "Use a Consistent DataCite Profile Selector",
                 "description": "The editor upload form and the Resources and IGSNs pages use the same labelled dropdown to switch between Default and the validated DataCite 4.7 profile.",
                 "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
