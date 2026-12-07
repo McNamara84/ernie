@@ -6,6 +6,7 @@ namespace App\Observers;
 
 use App\Enums\PortalCacheArea;
 use App\Enums\PortalScope;
+use App\Jobs\VerifyIgsnPublicationJob;
 use App\Models\LandingPage;
 use App\Models\OaiPmhDeletedRecord;
 use App\Models\Resource;
@@ -16,6 +17,7 @@ use App\Services\OaiPmh\OaiPmhHarvestService;
 use App\Services\OaiPmh\OaiPmhSetService;
 use App\Services\PortalCacheInvalidationService;
 use App\Services\ResourceCacheService;
+use App\Support\IgsnIdentifier;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -77,6 +79,15 @@ class ResourceObserver
         $doiChanged = $resource->wasChanged('doi');
         if ($doiChanged) {
             $this->trackOaiPmhIdentityChange($resource);
+            if ($resource->isIgsn() && $resource->igsnMetadata !== null) {
+                $previousDoi = IgsnIdentifier::forRegistration((string) $resource->getOriginal('doi'));
+                $currentDoi = IgsnIdentifier::forRegistration((string) $resource->doi);
+                $metadata = $resource->igsnMetadata;
+                if (strcasecmp($previousDoi, $currentDoi) !== 0 && ($metadata->isRegistered() || $metadata->publication_check !== null)) {
+                    $metadata->update(['registration_needs_verification' => true]);
+                }
+                VerifyIgsnPublicationJob::schedule($resource->id);
+            }
         }
 
         $this->cacheService->invalidateResourceCache($resource->id);

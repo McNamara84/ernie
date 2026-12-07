@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\BotProtection;
 
 use App\Models\LandingPage;
+use App\Services\Igsn\IgsnDoiResolutionService;
 use App\Services\Statistics\LandingPageAnalyticsService;
 use App\Services\Usage\CounterTrackingStateService;
 use Illuminate\Http\Request;
@@ -19,6 +20,9 @@ class LandingPageViewCounterService
 
     public function record(Request $request, LandingPage $landingPage): void
     {
+        if ($request->userAgent() === IgsnDoiResolutionService::USER_AGENT) {
+            return;
+        }
         if (! (bool) config('bot_protection.enabled', true)) {
             $this->recordView($landingPage);
 

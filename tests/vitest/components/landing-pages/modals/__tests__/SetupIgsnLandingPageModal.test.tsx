@@ -68,19 +68,23 @@ describe('SetupIgsnLandingPageModal', () => {
         title: 'Rock Sample Core XYZ',
     };
 
-    const mockExistingConfig: LandingPageConfig = {
+    const mockRedactedConfig: LandingPageConfig = {
         id: 1,
         resource_id: 456,
         template: 'default_gfz_igsn',
         ftp_url: null, // No FTP URL for IGSN
         status: 'draft',
-        preview_token: 'test-preview-token-for-vitest-unit-tests-only-not-a-real-secret',
         view_count: 5,
         created_at: '2025-01-01T00:00:00Z',
         updated_at: '2025-01-02T00:00:00Z',
         public_url: 'http://localhost/draft-456/rock-sample-core-xyz',
-        preview_url: 'http://localhost/draft-456/rock-sample-core-xyz?preview=token',
         contact_url: 'http://localhost/draft-456/rock-sample-core-xyz/contact',
+    };
+
+    const mockExistingConfig: LandingPageConfig = {
+        ...mockRedactedConfig,
+        preview_token: 'test-preview-token-for-vitest-unit-tests-only-not-a-real-secret',
+        preview_url: 'http://localhost/draft-456/rock-sample-core-xyz?preview=token',
     };
 
     const mockOnClose = vi.fn();
@@ -717,6 +721,39 @@ describe('SetupIgsnLandingPageModal', () => {
     });
 
     describe('Preview Functionality', () => {
+        it('opens a session preview for a Beginner viewing an unchanged internal draft', async () => {
+            mockNewLandingPageRequests();
+            mockUsePage.mockReturnValue({ props: { auth: { user: { can_delete_landing_pages: false } } } });
+            const sessionUrl = 'http://localhost/resources/456/landing-page/preview';
+            mockedAxiosPost.mockResolvedValue({ data: { preview_url: sessionUrl } });
+            using open = vi.spyOn(window, 'open').mockImplementation(() => null);
+            const user = userEvent.setup();
+
+            render(<SetupIgsnLandingPageModal resource={mockResource} isOpen onClose={mockOnClose} existingConfig={mockRedactedConfig} />);
+            expect(screen.queryByTitle('Copy preview URL')).not.toBeInTheDocument();
+            expect(screen.queryByText(/You have unsaved changes/i)).not.toBeInTheDocument();
+            await user.click(screen.getByRole('button', { name: /^Preview$/i }));
+
+            expect(mockedAxiosPost).toHaveBeenCalledExactlyOnceWith(
+                '/resources/456/landing-page/preview',
+                expect.objectContaining({ template: 'default_gfz_igsn' }),
+            );
+            expect(open).toHaveBeenCalledExactlyOnceWith(sessionUrl, '_blank', 'noopener,noreferrer');
+        });
+
+        it('opens the public URL of a published sample when the review link is redacted', async () => {
+            mockNewLandingPageRequests();
+            using open = vi.spyOn(window, 'open').mockImplementation(() => null);
+            const user = userEvent.setup();
+            const config: LandingPageConfig = { ...mockRedactedConfig, status: 'published' };
+
+            render(<SetupIgsnLandingPageModal resource={mockResource} isOpen onClose={mockOnClose} existingConfig={config} />);
+            await user.click(screen.getByRole('button', { name: /^Preview$/i }));
+
+            expect(open).toHaveBeenCalledExactlyOnceWith(config.public_url, '_blank', 'noopener,noreferrer');
+            expect(mockedAxiosPost).not.toHaveBeenCalled();
+        });
+
         it('opens preview without ftp_url in payload', async () => {
             mockNewLandingPageRequests();
             mockedAxiosPost.mockResolvedValue({

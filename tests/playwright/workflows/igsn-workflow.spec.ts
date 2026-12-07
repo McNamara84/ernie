@@ -254,8 +254,8 @@ test.describe('IGSN Workflow', () => {
         // Verify collection date (shown in Date column)
         await expect(page.getByText(DOVE_CSV_DATA.collectionStartDate).first()).toBeVisible();
 
-        // Verify status is 'uploaded'
-        await expect(page.getByRole('cell', { name: 'uploaded' }).first()).toBeVisible();
+        // A complete imported sample starts in curation.
+        await expect(page.getByRole('cell', { name: 'Curation' }).first()).toBeVisible();
     });
 
     test('can upload DIVE CSV file and see data in /igsns table', async ({ page, diveCsv }) => {
@@ -402,7 +402,7 @@ test.describe('IGSN Workflow', () => {
         await findImportedSample(page, doveCsv);
     });
 
-    test('previews a CSV sample with a draft page and persists the simulated badge', async ({ page, doveCsv }) => {
+    test('previews a CSV sample with a draft page and preserves its workflow status', async ({ page, doveCsv }) => {
         expect((await (await page.request.get('/api/datacite/prefixes')).json()).test_mode).toBe(true);
         const row = await prepareRegistrationSample(page, doveCsv);
         await row.getByRole('button', { name: 'Register at DataCite' }).click();
@@ -418,9 +418,60 @@ test.describe('IGSN Workflow', () => {
         await dialog.getByRole('button', { name: 'Download IGSN Core XML preview' }).click();
         expect((await downloaded).suggestedFilename()).toBe('igsn-core-preview.xml');
         await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
-        await expect(row.getByText('Registration simulated', { exact: true })).toBeVisible();
+        await expect(row.getByText('Curation', { exact: true })).toBeVisible();
         await page.reload();
-        await expect(row.getByText('Registration simulated', { exact: true })).toBeVisible();
+        await expect(row.getByText('Curation', { exact: true })).toBeVisible();
+    });
+
+    test('opens the verified DOI in a new tab for Published', async ({ context, page, doveCsv }) => {
+        await uploadCsvThroughUi(page, doveCsv.file);
+        await openIgsnListAfterDashboardUpload(page);
+        const doi = '10.60510/' + doveCsv.igsn.toLowerCase();
+        // The browser stack uses simulated registrations. Supply the verified list response at the HTTP boundary.
+        await page.route(
+            (url) => url.pathname === '/igsns' && url.searchParams.has('search'),
+            async (route) => {
+                const response = await route.fetch();
+                if (!route.request().headers()['x-inertia']) return route.fulfill({ response });
+                const payload = await response.json();
+                for (const sample of payload.props.igsns ?? []) {
+                    if (sample.igsn === doveCsv.igsn) Object.assign(sample, { publicstatus: 'published', published_doi: doi });
+                }
+                await route.fulfill({ response, json: payload });
+            },
+        );
+        const row = await findImportedSample(page, doveCsv);
+        await context.route('https://doi.org/' + doi, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Sample landing page</h1>' }));
+        const popup = context.waitForEvent('page');
+        await row.getByRole('button', { name: /Published - Click to open DOI/i }).click();
+        const tab = await popup;
+        await expect(tab).toHaveURL('https://doi.org/' + doi);
+        await expect(tab.getByRole('heading', { name: 'Sample landing page' })).toBeVisible();
+        await tab.close();
+    });
+
+    test('starts review on a saved preview, opens the status link and confirms a review invitation', async ({ page, doveCsv }) => {
+        const row = await prepareRegistrationSample(page, doveCsv);
+        await row.getByRole('button', { name: 'Setup Landing Page' }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('switch', { name: 'Resource in review' }).click();
+        await expect(dialog.getByRole('switch', { name: 'Resource in review' })).toBeChecked();
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        const link = row.getByRole('button', { name: /Review - Click to open preview page/i });
+        const popup = page.context().waitForEvent('page');
+        await link.click();
+        const preview = await popup;
+        await expect(preview).toHaveURL(/[?&]preview=/);
+        await preview.close();
+        await row.getByRole('checkbox').check();
+        await page.getByRole('button', { name: 'Send review link', exact: true }).click();
+        const confirmation = page.getByRole('alertdialog');
+        await expect(confirmation).toContainText('ContactPerson');
+        const result = page.waitForResponse(
+            (response) => response.url().endsWith('/resources/send-review-links') && response.request().method() === 'POST',
+        );
+        await confirmation.getByRole('button', { name: 'Send review links', exact: true }).click();
+        expect([200, 207]).toContain((await result).status());
     });
 
     test('asks before adding a sample family and keeps the selected child on cancel', async ({ page, sampleSuffix }, info) => {
@@ -463,7 +514,7 @@ test.describe('IGSN Workflow', () => {
         await expect(approval.getByRole('listitem').nth(1)).toContainText(parent.toLowerCase());
         await approval.getByRole('button', { name: 'Cancel' }).click();
         await expect(selection).toBeChecked();
-        await expect(row(child).getByText('Uploaded', { exact: true })).toBeVisible();
+        await expect(row(child).getByText('Curation', { exact: true })).toBeVisible();
 
         await row(child).getByRole('button', { name: 'Register at DataCite' }).click();
         const started = page.waitForResponse(
@@ -481,7 +532,7 @@ test.describe('IGSN Workflow', () => {
         await expect(preview.getByRole('combobox', { name: 'IGSN' })).toBeVisible({ timeout: 60_000 });
         await preview.getByRole('button', { name: 'Close preview', exact: true }).click();
         for (const identifier of [root, parent, child]) {
-            await expect(row(identifier).getByText('Registration simulated', { exact: true })).toBeVisible();
+            await expect(row(identifier).getByText('Curation', { exact: true })).toBeVisible();
         }
     });
 
@@ -502,8 +553,8 @@ test.describe('IGSN Workflow', () => {
             const message = 'A persistent queue connection is required for IGSN batch registration.';
             expect((await response.json()).errors.queue).toContain(message);
             await expect(page.getByText(message, { exact: true })).toBeVisible();
-            await expect(first.getByText('Uploaded', { exact: true })).toBeVisible();
-            await expect(second.getByText('Uploaded', { exact: true })).toBeVisible();
+            await expect(first.getByText('Curation', { exact: true })).toBeVisible();
+            await expect(second.getByText('Curation', { exact: true })).toBeVisible();
             return;
         }
         expect(response.status()).toBe(202);
@@ -522,8 +573,8 @@ test.describe('IGSN Workflow', () => {
             await expect(dialog.getByLabel('DataCite JSON request')).toContainText(sample.igsn.toLowerCase());
         }
         await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
-        await expect(first.getByText('Registration simulated', { exact: true })).toBeVisible();
-        await expect(second.getByText('Registration simulated', { exact: true })).toBeVisible();
+        await expect(first.getByText('Curation', { exact: true })).toBeVisible();
+        await expect(second.getByText('Curation', { exact: true })).toBeVisible();
     });
 
     test('rejects duplicate IGSN upload with clear error message', async ({ page, doveCsv }) => {

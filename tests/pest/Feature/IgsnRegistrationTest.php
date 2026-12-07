@@ -113,15 +113,15 @@ test('a team preview of a draft persists only on dismissal and matches the produ
         ->and($resource->fresh()->igsnMetadata->upload_status)->toBe('uploaded')
         ->and($resource->fresh()->doi)->toBe($identifier)->and($resource->fresh()->publication_year)->toBe(2024)
         ->and($page->fresh()->is_published)->toBeFalse();
-    $this->actingAs($colleague)->get('/igsns?status=simulated&sort=upload_status')->assertInertia(fn ($page) => $page
-        ->where('igsns.0.upload_status', 'simulated')->where('igsns.0.registration_operation', 'register')
-        ->where('filterOptions.statuses', ['simulated']));
-    $this->getJson('/igsns/count?status=simulated')->assertOk()->assertJsonPath('filtered_total', 1);
-    $this->getJson('/igsns/count?status=registered')->assertOk()->assertJsonPath('filtered_total', 0);
+    $this->actingAs($colleague)->get('/igsns?status=curation&sort=upload_status')->assertInertia(fn ($page) => $page
+        ->where('igsns.0.publicstatus', 'curation')->where('igsns.0.registration_operation', 'register')
+        ->where('filterOptions.statuses', ['curation']));
+    $this->getJson('/igsns/count?status=curation')->assertOk()->assertJsonPath('filtered_total', 1);
+    $this->getJson('/igsns/count?status=published')->assertOk()->assertJsonPath('filtered_total', 0);
     Http::assertNothingSent();
 
     config(['datacite.test_mode' => false]);
-    $this->getJson('/igsns/count?status=simulated')->assertOk()->assertJsonPath('filtered_total', 0);
+    $this->getJson('/igsns/count?status=curation')->assertOk()->assertJsonPath('filtered_total', 1);
     $this->get('/igsns')->assertInertia(fn ($page) => $page->where('igsns.0.upload_status', 'uploaded'));
     $this->postJson("/igsns/{$resource->id}/register")->assertOk()->assertJsonPath('updated', false);
     Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request->data() == $payload);
@@ -166,7 +166,7 @@ test('an existing IGSN previews the update with its original publication year an
 })->with([false, true]);
 
 test('production checks the IGSN repository before choosing a write for a historical badge', function (bool $alreadyRegistered) {
-    $resource = createIgsnWithMetadata(['doi' => 'ICDP1001'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
+    $resource = createIgsnWithMetadata(['doi' => 'ICDP1001'], ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true]);
     $doi = '10.60510/icdp1001';
     LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => $alreadyRegistered]);
     fakeIgsnMemberApi($alreadyRegistered ? [$doi => 'findable'] : []);

@@ -506,7 +506,7 @@ describe('Docs page', () => {
                 return (
                     text.includes('dropdown lists only Datacenters assigned to at least one IGSN') &&
                     text.includes('Without Datacenter') &&
-                    text.includes('search, IGSN prefix, upload status, sorting, and pagination')
+                    text.includes('search, IGSN prefix, workflow status, sorting, and pagination')
                 );
             }),
         ).toBeInTheDocument();
@@ -900,8 +900,8 @@ describe('Docs page', () => {
             screen.getByText(/registers each parent before its children, and the limit of 1,000 applies to manually selected samples/i),
         ).toBeInTheDocument();
         expect(screen.getByText(/close the progress dialog, navigate away, or close the browser without stopping the run/i)).toBeInTheDocument();
-        expect(screen.getByText(/Closing the finished preview marks successful samples/i)).toBeInTheDocument();
-        expect(screen.getByText(/Draft landing pages stay private/i)).toBeInTheDocument();
+        expect(screen.getByText(/Closing the finished preview saves the simulation result/i)).toBeInTheDocument();
+        expect(screen.getByText(/send review links to invite their ContactPerson contributors/i)).toBeInTheDocument();
     });
 
     it('shows landing pages documentation for beginner training', async () => {

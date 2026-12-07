@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Jobs\VerifyIgsnPublicationJob;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Support\IgsnIdentifier;
@@ -183,6 +184,9 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
                 });
             }
 
+            if ($igsnPrefix !== null) {
+                VerifyIgsnPublicationJob::schedule($resource->id);
+            }
             Log::info('DOI metadata updated successfully', ['resource_id' => $resource->id, 'doi' => $doi]);
 
             return $responseData;

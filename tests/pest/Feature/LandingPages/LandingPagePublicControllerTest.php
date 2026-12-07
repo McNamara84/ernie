@@ -150,6 +150,7 @@ describe('Public Landing Page Access', function () {
 
         $this->get(landingPageUrl($landingPage))
             ->assertOk()
+            ->assertHeader('X-ERNIE-Resource-Id', (string) $resource->id)
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz_igsn')
                 ->where('documentTitle', 'Local sample GFZ-001 | GFZ Data Services')

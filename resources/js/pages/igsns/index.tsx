@@ -14,8 +14,9 @@ import { type IgsnFilterOptions, IgsnFilters, type IgsnFilterState } from '@/com
 import { IgsnBranchIndent, IgsnHierarchyCell } from '@/components/igsns/igsn-hierarchy-cell';
 import { IgsnParentRegistrationDialog, type IgsnRegistrationPlan } from '@/components/igsns/igsn-parent-registration-dialog';
 import { type IgsnRegistrationRun, IgsnRegistrationRunModal } from '@/components/igsns/igsn-registration-run-modal';
-import { IgsnStatusBadge } from '@/components/igsns/status-badge';
 import SetupIgsnLandingPageModal from '@/components/landing-pages/modals/SetupIgsnLandingPageModal';
+import { ReviewLinkDialog } from '@/components/resources/review-link-dialog';
+import { WorkflowStatusBadge } from '@/components/resources/workflow-status-badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
     AlertDialog,
@@ -27,7 +28,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -107,6 +107,7 @@ interface IgsnsPageProps {
     sort: SortState<SortKey>;
     canDelete: boolean;
     canRegister: boolean;
+    canSendReviewLinks?: boolean;
     canUpdateDataCiteLandingPageUrls?: boolean;
     dataCiteUrlUpdateRun?: DataCiteUrlUpdateRun | null;
     igsnRegistrationRun?: IgsnRegistrationRun | null;
@@ -133,7 +134,7 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-type SortKey = 'id' | 'igsn' | 'title' | 'sample_type' | 'material' | 'collection_date' | 'upload_status' | 'created_at' | 'updated_at';
+type SortKey = 'id' | 'igsn' | 'title' | 'sample_type' | 'material' | 'collection_date' | 'publicstatus' | 'created_at' | 'updated_at';
 
 const DEFAULT_SORT: SortState<SortKey> = { key: 'updated_at', direction: 'desc' };
 
@@ -167,7 +168,7 @@ const DEFAULT_DIRECTION_BY_KEY: Record<SortKey, SortDirection> = {
     sample_type: 'asc',
     material: 'asc',
     collection_date: 'desc',
-    upload_status: 'asc',
+    publicstatus: 'asc',
     created_at: 'desc',
     updated_at: 'desc',
 };
@@ -208,6 +209,7 @@ function IgsnsPage({
     sort: initialSort,
     canDelete,
     canRegister,
+    canSendReviewLinks,
     canUpdateDataCiteLandingPageUrls,
     dataCiteUrlUpdateRun,
     igsnRegistrationRun: initialIgsnRegistrationRun,
@@ -255,6 +257,8 @@ function IgsnsPage({
     // Selection state for bulk actions
     const [citationReviewIds, setCitationReviewIds] = useState<number[] | null>(null);
     const [selection, setSelectedIds] = useState<Set<number>>(new Set());
+    const [reviewLinkDialogOpen, setReviewLinkDialogOpen] = useState(false);
+    const [sendingReviewLinks, setSendingReviewLinks] = useState(false);
     const unit = initialPagination.unit ?? 'samples';
     const { rows, toggleBranch, loadChildren } = useIgsnHierarchy(igsns, unit, sortState, isNavigating);
     const { selectable, contextCount } = useMemo(() => {
@@ -268,6 +272,13 @@ function IgsnsPage({
         return { selectable, contextCount };
     }, [rows]);
     const selectedIds = useMemo(() => new Set([...selection].filter((id) => selectable.has(id))), [selection, selectable]);
+
+    const reviewLinkUnavailable =
+        selectedIds.size > 100
+            ? 'Select at most 100 samples to send review links.'
+            : [...selectedIds].some((id) => selectable.get(id)?.publicstatus !== 'review' || !selectable.get(id)?.review_url)
+              ? 'Every selected sample needs to be in Review with a saved preview link.'
+              : undefined;
 
     // Update state when props change (after navigation)
     useEffect(() => {
@@ -885,6 +896,8 @@ function IgsnsPage({
                                 onDelete={handleBulkDeleteClick}
                                 onReviewCitations={() => setCitationReviewIds([...selectedIds])}
                                 onRegister={canRegister ? handleBulkRegister : undefined}
+                                onSendReviewLinks={canSendReviewLinks ? () => setReviewLinkDialogOpen(true) : undefined}
+                                reviewLinkUnavailable={reviewLinkUnavailable}
                                 canDelete={canDelete}
                                 isDeleting={isDeleting}
                                 isRegistering={registrationAction !== null}
@@ -946,7 +959,7 @@ function IgsnsPage({
                                             />
                                             <SortableTableHeader<SortKey>
                                                 label="Status"
-                                                sortKey="upload_status"
+                                                sortKey="publicstatus"
                                                 sortState={sortState}
                                                 onSort={handleSortChange}
                                                 className="w-28"
@@ -1132,24 +1145,13 @@ function IgsnsPage({
                                                     </TableCell>
                                                     <TableCell>
                                                         <div className="flex flex-col items-start gap-1">
-                                                            <Tooltip>
-                                                                <TooltipTrigger asChild>
-                                                                    <span>
-                                                                        <IgsnStatusBadge status={igsn.upload_status} />
-                                                                    </span>
-                                                                </TooltipTrigger>
-                                                                {igsn.upload_error_message && (
-                                                                    <TooltipContent className="max-w-xs">
-                                                                        <p className="text-destructive">{igsn.upload_error_message}</p>
-                                                                    </TooltipContent>
-                                                                )}
-                                                            </Tooltip>
-                                                            {igsn.landing_page_status && (
-                                                                <Badge variant="outline">
-                                                                    {igsn.landing_page_status === 'published'
-                                                                        ? 'Landing page published'
-                                                                        : 'Landing page draft'}
-                                                                </Badge>
+                                                            <WorkflowStatusBadge
+                                                                status={igsn.publicstatus}
+                                                                doi={igsn.published_doi}
+                                                                previewUrl={canSendReviewLinks ? igsn.review_url : null}
+                                                            />
+                                                            {igsn.upload_error_message && (
+                                                                <span className="text-xs text-destructive">{igsn.upload_error_message}</span>
                                                             )}
                                                             {igsn.collector_review && (
                                                                 <CollectorReviewDialog
@@ -1291,7 +1293,7 @@ function IgsnsPage({
                     }}
                     isOpen={isLandingPageModalOpen}
                     onClose={handleCloseLandingPageModal}
-                    onSuccess={() => router.reload({ only: ['igsns'] })}
+                    onSuccess={handleRegistrationTerminal}
                 />
             )}
 
@@ -1320,6 +1322,16 @@ function IgsnsPage({
                     initialRun={igsnRegistrationRun}
                     onRunChange={setIgsnRegistrationRun}
                     onTerminal={handleRegistrationTerminal}
+                />
+            )}
+            {canSendReviewLinks && (
+                <ReviewLinkDialog
+                    reviewLinkEmailKind={reviewLinkDialogOpen && !reviewLinkUnavailable ? 'invitation' : null}
+                    selectedResourceIds={[...selectedIds]}
+                    isSendingReviewLinks={sendingReviewLinks}
+                    setIsSendingReviewLinks={setSendingReviewLinks}
+                    onClose={() => setReviewLinkDialogOpen(false)}
+                    onQueued={() => setSelectedIds(new Set())}
                 />
             )}
             {citationReviewIds && <CitationLabelReviewDialog ids={citationReviewIds} onClose={() => setCitationReviewIds(null)} />}

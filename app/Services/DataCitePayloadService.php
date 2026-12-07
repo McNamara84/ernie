@@ -57,9 +57,7 @@ final class DataCitePayloadService
         $target = $this->targets->target($resource);
         $attributes = $this->profiles->registrationAttributes($resource, registrationParent: $registrationParent, registrationPreview: $registrationPreview);
         if ($igsn) {
-            $attributes['doi'] = $doi;
-            $attributes['publicationYear'] = (string) now(config('app.timezone'))->year;
-            $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';
+            $attributes = $this->igsnAttributes($attributes, $doi);
         }
         $this->validateAttributes($attributes, $doi !== '');
         if ($doi === '') {
@@ -68,6 +66,32 @@ final class DataCitePayloadService
         }
 
         return ['data' => ['type' => 'dois', 'attributes' => [...$attributes, 'url' => $target, 'event' => 'publish']]];
+    }
+
+    public function completeIgsnMetadata(Resource $resource): bool
+    {
+        $resource->loadMissing('titles.titleType');
+        $doi = IgsnIdentifier::completeDoi(IgsnIdentifier::forRegistration((string) $resource->doi));
+        if ($doi === null || ! $resource->titles->contains(fn ($title): bool => $title->isMainTitle() && trim($title->value) !== '')) {
+            return false;
+        }
+
+        $attributes = app(DataCiteJsonExporter::class)->requiredAttributes($resource);
+
+        return app(JsonSchemaValidator::class)->isValid($this->igsnAttributes($attributes, $doi), strictMode: true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    private function igsnAttributes(array $attributes, string $doi): array
+    {
+        $attributes['doi'] = $doi;
+        $attributes['publicationYear'] = (string) now(config('app.timezone'))->year;
+        $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';
+
+        return $attributes;
     }
 
     /** @param array<string, mixed> $attributes */

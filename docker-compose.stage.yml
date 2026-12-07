@@ -7,7 +7,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - backend
+      - backend-v2
     depends_on:
       db:
         condition: service_healthy
@@ -190,7 +190,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage:ro
     networks:
-      - backend
+      - backend-v2
       - traefik
     depends_on:
       - app
@@ -220,7 +220,7 @@ services:
     volumes:
       - dockerized-laravel-data:/var/lib/mysql
     networks:
-      - backend
+      - backend-v2
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
       interval: 10s
@@ -233,7 +233,7 @@ services:
     container_name: dockerized-laravel-redis
     restart: unless-stopped
     networks:
-      - backend
+      - backend-v2
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -256,7 +256,7 @@ services:
       - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}
     networks:
-      - backend
+      - backend-v2
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1071/fuji/api/v1/ui/')"]
       interval: 30s
@@ -273,7 +273,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - backend
+      - backend-v2
     depends_on:
       app:
         condition: service_healthy
@@ -422,7 +422,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - backend
+      - backend-v2
     depends_on:
       app:
         condition: service_healthy
@@ -538,7 +538,7 @@ services:
         bind:
           create_host_path: false
     networks:
-      - backend
+      - backend-v2
     depends_on:
       app:
         condition: service_healthy
@@ -619,7 +619,7 @@ services:
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
 
 networks:
-  backend:
+  backend-v2:
     driver: bridge
   traefik:
     external: true

@@ -377,14 +377,14 @@ export function IgsnFilters({
 
                 {/* Status Select */}
                 <Select value={statusValue} onValueChange={handleStatusChange} disabled={isLoading || !filterOptions}>
-                    <SelectTrigger size="sm" className="w-full sm:w-[180px]" aria-label="Filter by upload status">
+                    <SelectTrigger size="sm" className="w-full sm:w-[180px]" aria-label="Filter by workflow status">
                         <SelectValue placeholder="All Statuses" />
                     </SelectTrigger>
                     <SelectContent>
                         <SelectItem value="all">All Statuses</SelectItem>
                         {filterOptions?.statuses?.map((status) => (
                             <SelectItem key={status} value={status}>
-                                {status === 'simulated' ? 'Registration simulated' : status.charAt(0).toUpperCase() + status.slice(1)}
+                                {status.charAt(0).toUpperCase() + status.slice(1)}
                             </SelectItem>
                         ))}
                     </SelectContent>

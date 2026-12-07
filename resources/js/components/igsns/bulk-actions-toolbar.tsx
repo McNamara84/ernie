@@ -9,6 +9,8 @@ interface BulkActionsToolbarProps {
     onRegister?: () => void;
     onReviewCitations?: () => void;
     canDelete: boolean;
+    onSendReviewLinks?: () => void;
+    reviewLinkUnavailable?: string;
     isDeleting?: boolean;
     isRegistering?: boolean;
 }
@@ -23,6 +25,8 @@ export function BulkActionsToolbar({
     onDelete,
     onRegister,
     onReviewCitations,
+    onSendReviewLinks,
+    reviewLinkUnavailable,
     canDelete,
     isDeleting = false,
     isRegistering = false,
@@ -37,6 +41,18 @@ export function BulkActionsToolbar({
                 {selectedCount} {selectedCount === 1 ? 'item' : 'items'} selected
             </span>
             <div className="flex items-center gap-2">
+                {onSendReviewLinks && (
+                    <span title={reviewLinkUnavailable}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={onSendReviewLinks}
+                            disabled={!!reviewLinkUnavailable || isDeleting || isRegistering}
+                        >
+                            {selectedCount === 1 ? 'Send review link' : 'Send review links'}
+                        </Button>
+                    </span>
+                )}
                 {onReviewCitations && (
                     <Button variant="outline" size="sm" onClick={onReviewCitations} disabled={isDeleting || isRegistering}>
                         Review citation labels

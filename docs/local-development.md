@@ -966,13 +966,25 @@ After a new test DOI is registered, the success dialog displays the number of lo
 
 On `/igsns`, `DATACITE_TEST_MODE=true` prepares the DataCite request locally. Beginners also use this mode when the global setting is off. Set up a landing page, select the row's registration action or check up to 1000 samples and choose **Register Selected**. Local previews work without DataCite credentials and can use a draft landing page.
 
-The preview shows the color-coded JSON that ERNIE prepares for each sample. Choose an IGSN and use **Copy JSON** to copy it. Closing a finished preview marks its successful entries **Registered** for everyone using test mode. A second login or reload shows the same result. A draft landing page stays private. In production, a sample with only a simulated registration offers **Register at DataCite**.
+The preview shows the color-coded JSON that ERNIE prepares for each sample. Choose an IGSN and use **Copy JSON** to copy it. Closing a finished preview saves the simulation result. The sample keeps its workflow status. A draft landing page stays private. In production, a sample with only a simulated registration offers **Register at DataCite**.
 
 When a selected IGSN needs additional parent registrations, the confirmation dialog lists the required ancestors. Confirm to process them before their children, or cancel to keep the selection and return to the list. The 1,000-sample limit applies to the manual selection. An unavailable prerequisite stops the selection before the run starts. ERNIE accepts a verified external parent from the DataCite IGSN Catalog or the legacy Handle registry. [DataCite IGSN Catalog](https://support.datacite.org/docs/how-can-i-set-up-an-api-query-to-retrieve-igsn-ids) · [Handle REST API](https://www.handle.net/proxy_servlet.html)
 
 A single preview with all prerequisites fulfilled is prepared immediately. A batch or a single action with added parents uses the persistent `DATACITE_QUEUE` worker (default `datacite`). Closing a running batch lets preparation continue. Select **View registration progress** to return to the results. Errors identify individual samples. If a sample changes before confirmation, start a fresh preview for that sample.
 
-Production registration uses the configured IGSN repository and confirms DataCite's Findable state. The production queue supports cancellation, retries and reconciliation. An **Unverified** status identifies an older registration whose production origin needs checking. ERNIE verifies it with the repository on the next production action.
+Production registration uses the configured IGSN repository and confirms DataCite's Findable state. The production queue supports cancellation, retries and reconciliation. For imported samples whose registration is uncertain, ERNIE checks the responsible repository before choosing a registration or metadata update.
+
+### Verify IGSN publications after deployment
+
+After applying the migrations, start the **one-time production inventory check** from the application directory. Set `DATACITE_TEST_MODE=false`, configure the production IGSN repository credentials and set `APP_URL` to the canonical public application URL.
+
+```sh
+php artisan igsn:verify-publication --apply --report=storage/logs/igsn-publication.csv
+```
+
+The command snapshots the sample IDs, prints a run UUID, checks production DataCite and follows each findable DOI to its configured published landing page. It reads the remote services and applies results locally. Run it in a persistent terminal. To sample the first 25 records without applying results, use `php artisan igsn:verify-publication --dry-run --limit=25`. Start a fresh run without a limit to cover the full inventory.
+
+After an interruption or an **Open** count above zero, wait for the reported retries to become due and run the same command with `--resume=<run-uuid>` and `--apply`. Resuming also checks samples whose DOI or published landing page has changed since their previous result. The CSV contains a result for each sample. A temporary outage preserves the last definitive result for the same DOI and target. New production registrations and changes to a sample's published target enqueue individual checks on the existing persistent `DATACITE_QUEUE` worker (default `datacite`). The historical inventory check starts manually.
 
 ### Migrated IGSN metadata and images
 

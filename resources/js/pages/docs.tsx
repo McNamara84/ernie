@@ -4438,7 +4438,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>Title</li>
                             <li>Sample Type and Material</li>
                             <li>Collection Date range</li>
-                            <li>Upload Status</li>
+                            <li>Workflow status: Draft, Curation, Review, or Published</li>
                         </ul>
 
                         <h4>Features</h4>
@@ -4446,7 +4446,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>Click column headers to sort</li>
                             <li>Search by IGSN identifier or title</li>
                             <li>
-                                Filter by IGSN prefix or upload status using the dropdown menus — active filters are shown as badges that can be
+                                Filter by IGSN prefix or workflow status using the dropdown menus — active filters are shown as badges that can be
                                 individually removed
                             </li>
                             <li>Export individual IGSNs as DataCite JSON</li>
@@ -4484,7 +4484,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             Use the <strong>Datacenter</strong> dropdown to show IGSNs assigned to one Datacenter. The dropdown lists only Datacenters
                             assigned to at least one IGSN; Datacenters used only by regular Resources and unused Datacenters are omitted. Choose{' '}
                             <strong>Without Datacenter</strong> to find imported samples that still require an assignment. The Datacenter filter can
-                            be combined with search, IGSN prefix, upload status, sorting, and pagination.
+                            be combined with search, IGSN prefix, workflow status, sorting, and pagination.
                         </p>
                         <p>
                             ERNIE remembers the selected Datacenter or <strong>Without Datacenter</strong> in this browser and restores it the next
@@ -4503,6 +4503,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>The table header remains fixed while scrolling, so actions are always visible</li>
                         </ul>
 
+                        <p>
+                            Published means production DataCite lists the DOI as findable and the DOI resolves to this sample’s published landing
+                            page. Select Published to open the DOI in a new tab and copy its URL. For a saved draft preview, enable Resource in review
+                            in landing page setup. Admins, Group Leaders and Curators can open and copy its Review link, or select up to 100 samples
+                            in Review and choose Send review links to invite their ContactPerson contributors.
+                        </p>
                         <h4>Bulk Actions for up to 1000 IGSNs</h4>
                         <p>A complete 1000-row page can be selected and processed at once.</p>
                         {userRole === 'admin' && (
@@ -4516,10 +4522,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             need registration, review them and confirm the selection. ERNIE registers each parent before its children, and the limit
                             of 1,000 applies to manually selected samples. If a parent cannot be registered, ERNIE reports the issue before starting
                             the run. You can close the progress dialog, navigate away, or close the browser without stopping the run. In test mode,
-                            choose a sample to inspect or copy its DataCite JSON. Closing the finished preview marks successful samples as{' '}
-                            <strong>Registered</strong> for the testing team. Draft landing pages stay private. In production, a sample with only a
-                            simulated registration can be registered at DataCite. Use <strong>View registration progress</strong> to reopen a batch or
-                            review individual errors.
+                            choose a sample to inspect or copy its DataCite JSON. Closing the finished preview saves the simulation result. A complete
+                            imported sample stays in Curation until it enters review or its publication is verified. Use{' '}
+                            <strong>View registration progress</strong> to reopen a batch or review individual errors.
                         </p>
                     </>
                 ),

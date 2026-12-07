@@ -771,6 +771,9 @@ class LandingPageController extends Controller
     public static function serializeSetupPayload(Resource $resource, LandingPage $page): array
     {
         $payload = self::serializeLandingPagePayload($resource, $page);
+        if ($resource->isIgsn() && ! Gate::allows('send-review-links')) {
+            unset($payload['preview_token'], $payload['preview_url']);
+        }
         if ($page->hasDraftPreview() && Gate::allows('send-review-links')) {
             $payload['review_status'] = app(ResourceReviewStatusService::class)->state($resource, $page);
         }
