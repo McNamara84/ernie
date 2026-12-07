@@ -259,14 +259,41 @@ final class CurationService
         $this->mutate($resource, function (Resource $locked) use ($user, $key, $value, $reason, $revision): void {
             $item = ResourceChecklistItem::firstOrNew(['resource_id' => $locked->id, 'item_key' => $key]);
             $this->checkRevision($item->revision ?? 0, $revision);
-            $nextReason = $value === 'not_applicable' ? $reason : null;
-            if (($item->state ?? 'open') === $value && $item->reason === $nextReason) {
-                return;
-            }
-            $before = ['state' => $item->state ?? 'open', 'reason' => $item->reason];
-            $item->fill(['state' => $value, 'reason' => $nextReason, 'changed_by' => $user->id, 'changed_by_name' => $user->name, 'changed_at' => now(), 'revision' => $revision + 1])->save();
-            $this->event($locked, 'checklist.changed', $user, ['key' => $key, 'before' => $before, 'state' => $value, 'reason' => $nextReason]);
+            $this->saveChecklistItem($locked, $user, $item, $value, $value === 'not_applicable' ? $reason : null);
         });
+    }
+
+    /** @param array<string, int> $revisions */
+    public function completeChecklist(Resource $resource, User $user, array $revisions): void
+    {
+        $this->mutate($resource, function (Resource $locked) use ($user, $revisions): void {
+            $keys = CurationChecklist::manualKeys();
+            $saved = $locked->checklistItems()->whereIn('item_key', $keys)->get()->keyBy('item_key');
+            $openItems = [];
+            foreach ($keys as $key) {
+                $item = $saved->get($key) ?? new ResourceChecklistItem(['resource_id' => $locked->id, 'item_key' => $key]);
+                $this->checkRevision($item->revision ?? 0, $revisions[$key]);
+                if (($item->state ?? 'open') === 'open') {
+                    $openItems[] = $item;
+                }
+            }
+            foreach ($openItems as $item) {
+                $this->saveChecklistItem($locked, $user, $item, 'done', null);
+            }
+        });
+    }
+
+    private function saveChecklistItem(Resource $resource, User $user, ResourceChecklistItem $item, string $state, ?string $reason): void
+    {
+        $before = ['state' => $item->state ?? 'open', 'reason' => $item->reason];
+        if ($before['state'] === $state && $before['reason'] === $reason) {
+            return;
+        }
+        $item->fill([
+            'state' => $state, 'reason' => $reason, 'changed_by' => $user->id, 'changed_by_name' => $user->name,
+            'changed_at' => now(), 'revision' => ($item->revision ?? 0) + 1,
+        ])->save();
+        $this->event($resource, 'checklist.changed', $user, ['key' => $item->item_key, 'before' => $before, 'state' => $state, 'reason' => $reason]);
     }
 
     /** @param array<string, mixed> $data */

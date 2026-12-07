@@ -39,4 +39,10 @@ final class CurationChecklist
 
         return $items;
     }
+
+    /** @return list<string> */
+    public static function manualKeys(): array
+    {
+        return array_keys(array_filter(self::items(), static fn (array $item): bool => ! $item['automatic']));
+    }
 }

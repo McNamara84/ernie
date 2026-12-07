@@ -37,6 +37,11 @@
                 "title": "Preview IGSN Core XML in Test Mode",
                 "description": "Download validated IGSN Core XML from the registration preview using the proposed DOI. The public download requires an assigned DOI. If the file cannot be downloaded, the page identifies missing metadata or reports an XML generation or schema error.",
                 "references": [{ "type": "issue", "number": 1637, "url": "https://github.com/McNamara84/ernie/issues/1637" }]
+            },
+            {
+                "title": "Complete Open Curation Steps in One Click",
+                "description": "Choose Check all in the Data Editor's Curation panel to immediately mark every open manual step for the current resource as done. Each change appears in the activity history. Steps marked Not applicable keep their reasons, and automatic checks follow the saved evidence.",
+                "references": [{ "type": "issue", "number": 1601, "url": "https://github.com/McNamara84/ernie/issues/1601" }]
             }
         ],
         "improvements": [

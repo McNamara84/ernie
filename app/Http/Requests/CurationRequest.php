@@ -7,6 +7,7 @@ namespace App\Http\Requests;
 use App\Models\Resource;
 use App\Policies\ResourceCurationPolicy;
 use App\Services\Curation\CurationService;
+use App\Support\Curation\CurationChecklist;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -42,6 +43,15 @@ final class CurationRequest extends FormRequest
         $revision = ['required', 'integer', 'min:0'];
         $text = ['nullable', 'string', 'max:2000'];
         $operation = $this->route('operation');
+
+        if ($operation === 'completeChecklist') {
+            $keys = CurationChecklist::manualKeys();
+
+            return [
+                'revisions' => ['required', Rule::array($keys), 'required_array_keys:'.implode(',', $keys)],
+                'revisions.*' => ['required', 'integer:strict', 'min:0'],
+            ];
+        }
 
         return match ($operation) {
             'checklist' => ['revision' => $revision, 'state' => ['required', Rule::in(['open', 'done', 'not_applicable'])], 'reason' => $text],

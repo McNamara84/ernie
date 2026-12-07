@@ -45,6 +45,11 @@ test.describe('Curation tracking', () => {
             await panel.getByRole('checkbox', { name: 'Data received', exact: true }).click();
             expect((await saved).status()).toBe(200);
             await expect(panel.getByRole('checkbox', { name: 'Data received', exact: true })).toBeChecked();
+            const checkAll = panel.getByRole('button', { name: 'Check all', exact: true });
+            await checkAll.click();
+            await expect(panel.getByRole('checkbox', { name: 'Approval by the authors received', exact: true })).toBeChecked();
+            await expect(checkAll).toBeDisabled();
+            await expect(panel.getByText('Approval by the authors received: done', { exact: true })).toBeVisible();
             await panel.getByRole('button', { name: 'Hand over', exact: true }).click();
             await panel.getByRole('combobox', { name: 'New lead curator' }).click();
             await page.getByRole('option', { name: `Browser Handover (next-${data.tag}@example.test)`, exact: true }).click();
@@ -57,12 +62,15 @@ test.describe('Curation tracking', () => {
             await expect(panel.getByText('Data is ready for review.', { exact: true })).toBeVisible();
             await page.keyboard.press('Escape');
             await expect(titleInput).toHaveValue(`${data.title} unsaved`);
-            await titleInput.fill(data.title);
-            await page.unroute('**/editor/resources/draft');
-            await page.goto('/tracking?mine=1');
-            await expect(page.getByRole('link', { name: data.title, exact: true })).toBeVisible();
-            await page.getByRole('button', { name: 'Show details' }).click();
-            await expect(page.getByText('Data is ready for review.', { exact: true })).toBeVisible();
+            await trigger.click();
+            await expect(panel.getByRole('checkbox', { name: 'Approval by the authors received', exact: true })).toBeChecked();
+            await expect(checkAll).toBeDisabled();
+            const tracking = await page.context().newPage();
+            await tracking.goto('/tracking?mine=1');
+            await expect(tracking.getByRole('link', { name: data.title, exact: true })).toBeVisible();
+            await tracking.getByRole('button', { name: 'Show details' }).click();
+            await expect(tracking.getByText('Data is ready for review.', { exact: true })).toBeVisible();
+            await tracking.close();
         } finally {
             fixture(testInfo, 'clean', data);
         }
@@ -83,6 +91,7 @@ test.describe('Curation tracking', () => {
             await expect(panel.getByText('Read-only access to curation.')).toBeVisible();
             await expect(panel.getByRole('checkbox', { name: 'Data received', exact: true })).toBeDisabled();
             await expect(panel.getByRole('button', { name: 'Add note', exact: true })).toHaveCount(0);
+            await expect(panel.getByRole('button', { name: 'Check all', exact: true })).toHaveCount(0);
             await expect(panel).toBeInViewport();
             await page.keyboard.press('Escape');
             await expect(trigger).toBeFocused();
