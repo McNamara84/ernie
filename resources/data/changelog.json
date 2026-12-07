@@ -53,6 +53,10 @@
         ],
         "fixes": [
             {
+                "title": "Explain GEMET Service Outages in Editor Settings",
+                "description": "When GEMET returns HTTP 503 during an update check, Editor Settings shows a single message explaining that the service is temporarily unavailable. You can retry the check later using the same button."
+            },
+            {
                 "title": "Stay on the Editor Settings Page After Saving",
                 "description": "When you save a change such as enabling the Text resource type, you stay on the Editor Settings page and see the confirmation. If validation fails, your edits remain on that page for correction."
             },

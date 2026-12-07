@@ -93,7 +93,7 @@ it('enforces the real shared 90 second budget across pools and recovers without 
     $this->actingAs(User::factory()->admin()->create());
     $started = hrtime(true);
     $this->post('/thesauri/gemet/check')->assertStatus(503)->assertHeader('Content-Type', 'application/json')
-        ->assertJsonPath('error', 'Failed to check remote status: GEMET update check exceeded its time limit. Please try again later.');
+        ->assertJsonPath('error', 'GEMET update check exceeded its time limit. Please try again later.');
     $elapsed = (hrtime(true) - $started) / 1e9;
     $metrics = $this->server->metrics();
     expect($elapsed)->toBeGreaterThanOrEqual(89.5)->toBeLessThan(95)

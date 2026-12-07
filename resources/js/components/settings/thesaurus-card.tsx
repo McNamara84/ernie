@@ -100,18 +100,24 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                 credentials: 'include',
             });
 
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || `HTTP ${response.status}`);
+            if (response.ok) {
+                const data: UpdateCheckResult = await response.json();
+                setUpdateInfo(data);
+                setCheckStatus('done');
+                return;
             }
 
-            const data: UpdateCheckResult = await response.json();
-            setUpdateInfo(data);
-            setCheckStatus('done');
-        } catch (error) {
-            setCheckError(error instanceof Error ? error.message : 'Unknown error');
-            setCheckStatus('error');
+            const body = await response.json().catch(() => null);
+            const message = body?.error;
+            setCheckError(
+                typeof message === 'string' && message.trim()
+                    ? message
+                    : `Could not check for updates (HTTP ${response.status}). Please try again later.`,
+            );
+        } catch {
+            setCheckError('Could not check for updates. Please try again later.');
         }
+        setCheckStatus('error');
     }, [thesaurus.type]);
 
     const saveVersion = async () => {
@@ -356,9 +362,12 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
 
                     {/* Check error message */}
                     {checkStatus === 'error' && checkError && (
-                        <div className="mt-3 flex items-start gap-2 rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-400">
+                        <div
+                            role="alert"
+                            className="mt-3 flex items-start gap-2 rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-400"
+                        >
                             <XCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
-                            <span>Failed to check for updates: {checkError}</span>
+                            <span>{checkError}</span>
                         </div>
                     )}
 
