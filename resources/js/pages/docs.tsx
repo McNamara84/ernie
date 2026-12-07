@@ -396,6 +396,11 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             confirmation.
                         </p>
                         <p>
+                            Choose <strong>Check all</strong> beside <strong>Hand over</strong> to immediately mark every open manual step as done.
+                            Each completed step records who checked it and when. Steps marked Not applicable keep their reasons, and automatic checks
+                            follow the saved evidence.
+                        </p>
+                        <p>
                             Beginners have read-only access to every curation function. Active Curators, Group Leaders and Admins can change the
                             checklist, assign a lead and colleagues, hand over responsibility, add notes and record data locations. Not applicable
                             requires a reason and is available only for the designated checklist items. Curation does not block publication.

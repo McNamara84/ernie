@@ -376,7 +376,7 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     Route::get('resources/{resource}/curation', [ResourceCurationController::class, 'show'])->name('curation.resource.show');
     Route::get('resources/{resource}/curation/events', [ResourceCurationController::class, 'events'])->name('curation.resource.events');
     foreach ([
-        ['post', 'start', 'start'], ['patch', 'checklist/{key}', 'checklist'],
+        ['post', 'start', 'start'], ['patch', 'checklist/{key}', 'checklist'], ['post', 'checklist/complete-all', 'completeChecklist'],
         ['put', 'curators', 'assign'], ['post', 'handover', 'handover'], ['patch', 'state', 'state'],
         ['post', 'notes', 'note'], ['patch', 'notes/{event}', 'note'], ['delete', 'notes/{event}', 'note'],
         ['post', 'locations', 'location'], ['patch', 'locations/{location}', 'location'], ['delete', 'locations/{location}', 'location'],

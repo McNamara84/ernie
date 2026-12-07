@@ -19,6 +19,7 @@ use App\Services\Curation\CurationOverviewService;
 use App\Services\Curation\CurationService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourceListingProjectorService;
+use App\Support\Curation\CurationChecklist;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -163,6 +164,7 @@ it('gates workflow endpoints while preserving legacy review mail until the schem
                     ->assertJsonPath('message', 'Curation is temporarily unavailable. Please try again later.');
             }
             $this->postJson($base.'/start')->assertStatus(503);
+            $this->postJson($base.'/checklist/complete-all', ['revisions' => array_fill_keys(CurationChecklist::manualKeys(), 0)])->assertStatus(503);
             $this->patchJson($base.'/state', ['revision' => 0, 'needs_help_text' => 'Please help'])->assertStatus(503);
             expect(fn () => $service->panel($resource->fresh(), $actor))->toThrow(HttpException::class);
 
