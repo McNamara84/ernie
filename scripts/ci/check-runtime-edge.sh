@@ -49,6 +49,12 @@ headers=$("${trusted[@]}" -D - -o /dev/null -e "https://ernie.example/welcome/?s
 grep -iq '^Referrer-Policy: no-referrer' <<< "$headers"
 [[ "$(docker exec "$web" curl -s -o /dev/null -w '%{http_code}' -H 'Host: ernie.example' http://127.0.0.1/health)" = 403 ]]
 [[ "$(docker exec "$peer" curl -s -o /dev/null -w '%{http_code}' -X PROPFIND -H "Host: $marker.example.test" http://web/health)" = 421 ]]
+# One visitor can browse both portals in a short burst. The PHP stub always
+# returns 200, so a subsequent 429 can only come from the shared Nginx zone.
+pages=$("${trusted[@]}" --retry 0 -w '%{http_code}\n' -o /dev/null 'http://web/doi-search?page=[1-8]' -o /dev/null 'http://web/igsn-search?page=[1-8]')
+[[ "$(grep -cx 200 <<< "$pages")" = 16 ]]
+overflow=$("${trusted[@]}" --retry 0 -w '%{http_code}\n' -o /dev/null 'http://web/igsn-search?page=[1-12]')
+grep -qx 429 <<< "$overflow"
 docker exec "$web" logger -p local7.crit -t ernie "Unclassified diagnostic containing $marker"
 docker stop "$app" >/dev/null
 [[ "$("${trusted[@]}" --retry 0 -o /dev/null -w '%{http_code}' -e "https://ernie.example/$marker" "http://web/welcome/$marker?signature=$marker")" = 502 ]]
@@ -64,10 +70,11 @@ for _ in {1..10}; do
     sleep 0.5
 done
 grep -Fxq 'nginx error upstream_connect_failed' <<< "$errors" || { echo 'Missing sanitized Nginx upstream error on stderr.' >&2; exit 1; }
+grep -Fxq 'nginx error rate_limited' <<< "$errors" || { echo 'Missing portal rate-limit diagnostic.' >&2; exit 1; }
 grep -Fxq 'nginx crit runtime_error' <<< "$errors" || { echo 'Missing sanitized diagnostic for an unclassified critical error.' >&2; exit 1; }
 fpm=$(docker logs "$app" 2>&1)
 if grep -Fq "$marker" <<< "$access$errors$fpm"; then
     echo 'A synthetic credential reached an access or error log.' >&2
     exit 1
 fi
-echo 'Canonical origin, client address, peer, host, referrer and sanitized access and error logs verified.'
+echo 'Canonical origin, client address, peer, host, referrer, portal limits and sanitized logs verified.'

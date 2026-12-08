@@ -395,6 +395,62 @@ test.describe('Numbered result pages', () => {
     }
 
     for (const path of ['/doi-search', '/igsn-search'] as const) {
+        test(`retains the current results and retries a rate-limited visit on ${path}`, async ({ page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await openPortal(page, path);
+            await provideResults(page, path);
+            await searchInput(page).fill(query);
+            await page.getByRole('button', { name: 'Search', exact: true }).click();
+            const results = page.getByTestId('portal-results-list');
+            await expect(results).toContainText('Showing 1-20 of 45 results');
+            const previousUrl = page.url();
+            const pageTurn = path === '/doi-search';
+            if (pageTurn) await page.clock.install();
+            const target = (url: URL) => url.pathname === path && url.searchParams.get(pageTurn ? 'page' : 'map_filter') === (pageTurn ? '2' : '0');
+            await page.route(
+                target,
+                (route) => route.fulfill({
+                    status: 429,
+                    contentType: 'text/html',
+                    headers: pageTurn ? { 'Retry-After': '60' } : {},
+                    body: '<h1>Too Many Requests</h1>',
+                }),
+                { times: 1 },
+            );
+            if (pageTurn) {
+                await results.getByRole('button', { name: 'Next', exact: true }).click();
+            } else {
+                await openFilterSection(page, 'Location');
+                await page.getByRole('switch', { name: 'Filter by map area' }).click();
+            }
+            const rateLimitAlert = page.getByRole('alert').filter({ hasText: 'Too many requests' });
+            await expect(rateLimitAlert).toBeVisible();
+            await expect(page).toHaveURL(previousUrl);
+            await expect(results.locator('[aria-current="page"]')).toHaveText('1');
+            await expect(results.getByTestId('portal-result-title').first()).toHaveText('Result 1');
+            const retry = page.getByRole('button', { name: 'Try again' });
+            if (pageTurn) {
+                await expect(retry).toBeDisabled();
+                await page.clock.fastForward(60_000);
+            }
+            await expect(retry).toBeEnabled();
+            if (pageTurn) {
+                // The minute-long wait also expires the cached count. Let its
+                // real refresh finish before tearing down the fixture routes.
+                const [count] = await Promise.all([
+                    page.waitForResponse((response) => new URL(response.url()).pathname === `${path}/count`),
+                    retry.click(),
+                ]);
+                expect(count.status()).toBe(200);
+            } else {
+                await retry.click();
+            }
+            await expect(page).toHaveURL(target);
+            await expect(results.getByTestId('portal-result-title').first()).toHaveText(pageTurn ? 'Result 21' : 'Result 1');
+            await expect(rateLimitAlert).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+        });
+
         test(`changes results per page and returns to the first result on ${path}`, async ({ page }) => {
             await page.setViewportSize({ width: 1440, height: 900 });
             await openPortal(page, path);
@@ -673,6 +729,37 @@ for (const portal of [
 
         await input.press('Escape');
         await expect(drawer).toBeHidden();
+    });
+
+    test(`${portal.path} retries a rate-limited pan from the mobile map`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openPortal(page, `${portal.path}?north=53&south=52&east=14&west=13`);
+        const mapView = page.getByTestId('portal-mobile-map-view');
+        await Promise.all([
+            page.waitForRequest((request) => new URL(request.url()).pathname === `${portal.path}/map`),
+            page.getByTestId('portal-mobile-map-tab').click(),
+        ]);
+        const previousUrl = new URL(page.url());
+        const previousWest = Number(previousUrl.searchParams.get('west'));
+        const movedBounds = (url: URL) => url.pathname === portal.path && url.searchParams.has('west') && Number(url.searchParams.get('west')) !== previousWest;
+        await page.route(movedBounds, (route) => route.fulfill({ status: 429, contentType: 'text/html', body: 'Too Many Requests' }), { times: 1 });
+        const [blocked] = await Promise.all([
+            page.waitForResponse((response) => movedBounds(new URL(response.url()))),
+            mapView.locator('.leaflet-container').press('ArrowRight'),
+        ]);
+        expect(blocked.status()).toBe(429);
+        await expect(page).toHaveURL(previousUrl.href);
+        const notice = page.getByRole('alert').filter({ hasText: 'Too many requests' });
+        const retry = page.getByRole('button', { name: 'Try again', description: /Too many requests/ });
+        await expect(notice).toBeInViewport();
+        await expect(retry).toBeInViewport();
+        const [retried] = await Promise.all([page.waitForResponse((response) => response.url() === blocked.url()), retry.click()]);
+        expect(retried.status()).toBe(200);
+        const requestedParams = Object.fromEntries(new URL(blocked.url()).searchParams);
+        await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual(requestedParams);
+        expect(new URL(page.url()).pathname).toBe(portal.path);
+        await expect(mapView).toBeVisible();
+        await expect(notice).toHaveCount(0);
     });
 
     test(`${portal.path} opens a saved regional map from the mobile results tab`, async ({ page }) => {

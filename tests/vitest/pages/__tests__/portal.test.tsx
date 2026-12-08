@@ -776,14 +776,95 @@ describe('Portal', () => {
                 year_to: '2020',
             });
             expect(data).toEqual({ per_page: 100 });
-            expect(options).toEqual({ preserveState: true, preserveScroll: false, onSuccess: expect.any(Function) });
+            expect(options).toMatchObject({ preserveState: true, preserveScroll: false, onSuccess: expect.any(Function) });
             expect(cookie).not.toHaveBeenCalled();
 
-            options.onSuccess();
-            expect(cookie).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('portal_page_size=100; Path=/igsn-search; Max-Age=31536000; SameSite=Lax'));
+            act(() => options.onHttpException({ status: 429, headers: {} }));
+            await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+            expect(routerMock.get.mock.lastCall!.slice(0, 2)).toEqual([href, data]);
+            expect(cookie).not.toHaveBeenCalled();
+            routerMock.get.mock.lastCall![2].onSuccess();
+            expect(cookie).toHaveBeenCalledExactlyOnceWith(
+                expect.stringContaining('portal_page_size=100; Path=/igsn-search; Max-Age=31536000; SameSite=Lax'),
+            );
         } finally {
             cookie.mockRestore();
         }
+    });
+
+    it.each([
+        ['delay in seconds', '2', 2],
+        ['HTTP date', 'Tue, 08 Dec 2026 10:00:02 GMT', 2],
+        ['elapsed HTTP date', 'Tue, 08 Dec 2026 09:59:59 GMT', 0],
+        ['zero', '0', 0],
+        ['missing header', undefined, 0],
+        ['invalid header', 'later', 0],
+        ['invalid number', '-1', 0],
+        ['out-of-range number', '999999999999999999999', 0],
+    ] as const)('keeps the active page and retries manually for a 429 with %s', (_case, header, waitSeconds) => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(new Date('2026-12-08T10:00:00Z'));
+            render(<Portal {...defaultProps} />);
+            fireEvent.click(screen.getByTestId('next-page'));
+            const [href, data, options] = routerMock.get.mock.lastCall!;
+            const headers = header === undefined ? {} : { 'retry-after': header };
+            act(() => expect(options.onHttpException({ status: 429, headers })).toBe(false));
+            const button = screen.getByRole('button', { name: 'Try again' });
+            expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+            expect(screen.getByTestId('result-count')).toHaveTextContent('2');
+            expect(screen.getByTestId('current-page')).toHaveTextContent('1');
+            expect(window.location.pathname).toBe('/doi-search');
+            if (waitSeconds) {
+                expect(button).toBeDisabled();
+                expect(screen.getByText('Try again in 2 seconds.')).toBeVisible();
+                act(() => vi.advanceTimersByTime(1000));
+                expect(screen.getByText('Try again in 1 second.')).toBeVisible();
+                act(() => vi.advanceTimersByTime(1000));
+            }
+            expect(routerMock.get).toHaveBeenCalledTimes(1);
+            expect(button).toBeEnabled();
+            fireEvent.click(button);
+            expect(routerMock.get.mock.lastCall!.slice(0, 2)).toEqual([href, data]);
+            expect(screen.queryByRole('alert')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps a pending retry available across the mobile Results and Map tabs', () => {
+        isDesktopMock.mockReturnValue(false);
+        render(<Portal {...defaultProps} />);
+        fireEvent.click(screen.getByTestId('next-page'));
+        const [href, data, options] = routerMock.get.mock.lastCall!;
+        fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+        act(() => options.onHttpException({ status: 429, headers: {} }));
+
+        const retry = screen.getByRole('button', { name: 'Try again' });
+        expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+        expect(retry).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Results' }));
+        expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+        expect(routerMock.get).toHaveBeenCalledTimes(2);
+        expect(routerMock.get.mock.lastCall!.slice(0, 2)).toEqual([href, data]);
+        expect(screen.getByTestId('portal-mobile-map-view')).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('leaves other errors to Inertia and discards a pending retry on browser navigation', () => {
+        const view = render(<Portal {...defaultProps} />);
+        fireEvent.click(screen.getByTestId('next-page'));
+        const onHttpException = routerMock.get.mock.lastCall![2].onHttpException;
+        expect(onHttpException({ status: 503, headers: {} })).toBeUndefined();
+        expect(screen.queryByRole('alert')).toBeNull();
+        act(() => onHttpException({ status: 429, headers: { 'retry-after': '5' } }));
+        usePageMock.mockReturnValue({ url: '/doi-search?q=core', props: defaultProps });
+        view.rerender(<Portal {...defaultProps} />);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     });
 
     it('keeps the explicit URL size usable when a browser rejects writing the preference', async () => {

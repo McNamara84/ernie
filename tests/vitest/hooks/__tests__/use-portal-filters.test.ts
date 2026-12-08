@@ -14,6 +14,7 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 import { usePortalFilters } from '@/hooks/use-portal-filters';
+import { usePortalNavigation } from '@/hooks/use-portal-navigation';
 
 describe('usePortalFilters', () => {
     const defaultFilters: PortalFilters = {
@@ -34,6 +35,30 @@ describe('usePortalFilters', () => {
 
     beforeEach(() => {
         window.history.replaceState({}, '', '/');
+    });
+
+    it('retries the same submitted search with its intent header, filters and page size', () => {
+        const { result } = renderHook(() => {
+            const { navigate, retry } = usePortalNavigation('/igsn-search');
+            const { setSearch } = usePortalFilters({
+                filters: { ...defaultFilters, materials: ['Rock'] },
+                currentPage: 3,
+                basePath: '/igsn-search',
+                perPage: 50,
+                navigate,
+            });
+            return { setSearch, retry };
+        });
+        act(() => result.current.setSearch('granite'));
+        const [url, data, options] = routerMock.get.mock.lastCall!;
+        expect(url).toContain('q=granite');
+        expect(url).toContain('materials%5B%5D=Rock');
+        expect(url).toContain('per_page=50');
+        expect(options.headers).toEqual({ 'X-Ernie-Search-Intent': 'submit' });
+        act(() => options.onHttpException({ status: 429, headers: {} }));
+        act(() => result.current.retry!());
+        expect(routerMock.get).toHaveBeenLastCalledWith(url, data, expect.objectContaining({ headers: options.headers }));
+        expect(result.current.retry).toBeUndefined();
     });
 
     it('keeps a topic through search changes and can remove it without dropping the search', () => {
