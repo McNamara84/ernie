@@ -1204,15 +1204,18 @@ describe('ISO 8601 Datetime Collection Dates (Issue #508)', function () {
         $this->actingAs($this->user)
             ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
 
-        $resource = Resource::where('doi', 'TEST-DT-CORE-001')->first();
-
-        $response = $this->actingAs($this->user)
-            ->get("/igsns/{$resource->id}/export/json");
+        $resource = Resource::where('doi', 'TEST-DT-CORE-001')->sole();
+        $export = "/igsns/{$resource->id}/export/json";
+        $this->getJson($export)->assertUnprocessable()->assertJsonPath('errors.0.path', '/publicationYear');
+        $resource->update(['publication_year' => 2031]);
+        $resource->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+        $response = $this->get($export);
 
         $response->assertOk();
         $json = json_decode($response->streamedContent(), true);
         $attributes = $json['data']['attributes'];
 
+        expect($attributes['publicationYear'])->toBe('2031');
         expect($attributes)->toHaveKey('dates');
         expect($attributes['dates'][0]['dateType'])->toBe('Collected');
         expect($attributes['dates'][0]['date'])

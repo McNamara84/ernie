@@ -119,10 +119,10 @@ final class IgsnParentExportService
     }
 
     /** @return Builder<IgsnMetadata> */
-    public function declaredChildren(?string $parentIdentifier, ?string $previousIdentifier = null): Builder
+    public function declaredChildren(?string ...$parentIdentifiers): Builder
     {
         $declarations = [];
-        foreach ([$parentIdentifier, $previousIdentifier] as $identifier) {
+        foreach ($parentIdentifiers as $identifier) {
             $parentKey = $this->key((string) $identifier, 'IGSN');
             if ($parentKey !== null) {
                 array_push($declarations, ...$this->declarationForms($parentKey));

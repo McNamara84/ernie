@@ -4518,13 +4518,18 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </p>
                         )}
                         <p>
-                            <strong>Register Selected</strong> starts a persistent background run for the selected samples. If additional parent IGSNs
-                            need registration, review them and confirm the selection. ERNIE registers each parent before its children, and the limit
-                            of 1,000 applies to manually selected samples. If a parent cannot be registered, ERNIE reports the issue before starting
-                            the run. You can close the progress dialog, navigate away, or close the browser without stopping the run. In test mode,
-                            choose a sample to inspect or copy its DataCite JSON. Closing the finished preview saves the simulation result. A complete
-                            imported sample stays in Curation until it enters review or its publication is verified. Use{' '}
-                            <strong>View registration progress</strong> to reopen a batch or review individual errors.
+                            CSV imports leave the publication year empty. A successful DataCite registration sets it to the current year. Use{' '}
+                            <strong>Update Metadata at DataCite</strong> to correct a registered sample’s metadata and retain its publication year.
+                        </p>
+                        <p>
+                            <strong>Register Selected</strong> starts a persistent background run for new samples and reports how many selected
+                            samples were already registered. If additional parent IGSNs need registration, review them and confirm the selection.
+                            ERNIE registers each parent before its children, and the limit of 1,000 applies to manually selected samples. If a parent
+                            cannot be registered, ERNIE reports the issue before starting the run. You can close the progress dialog, navigate away,
+                            or close the browser without stopping the run. In test mode, choose a sample to inspect or copy its DataCite JSON. Closing
+                            the finished preview saves the simulation result. A complete imported sample stays in Curation until it enters review or
+                            its publication is verified. Use <strong>View registration progress</strong> to reopen a batch or review individual
+                            errors.
                         </p>
                     </>
                 ),

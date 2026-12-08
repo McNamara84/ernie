@@ -22,6 +22,7 @@ use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
 use App\Services\DataCiteRequestLimiter;
+use App\Services\IgsnRegistrationDependenciesService;
 use App\Services\IgsnRegistrationExclusionService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunService;
@@ -646,18 +647,22 @@ test('stops a child when its approved parent changes after starting the run', fu
     expect(Http::recorded(fn (Request $request) => $request->method() === 'POST'))->toHaveCount(1);
 });
 
-test('holds the child until an uncertain parent registration is reconciled without a second create', function (): void {
-    $parent = createQueuedIgsn(['doi' => '10.60510/UNCERTAIN-PARENT']);
+test('holds the child until an uncertain parent registration is reconciled without a second create', function (bool $omitYear): void {
+    $this->travelTo(Carbon::parse('2031-06-15 12:00:00'));
+    $parent = createQueuedIgsn(['doi' => '10.60510/UNCERTAIN-PARENT', 'publication_year' => null], ['registration_needs_verification' => $omitYear]);
     $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
-    $run = app(IgsnRegistrationRunService::class)->start([$parent->id, $child->id], $this->curator);
 
     $parentRecord = null;
-    Http::fake(function (Request $request) use (&$parentRecord, $parent) {
+    Http::fake(function (Request $request) use (&$parentRecord, $parent, $omitYear) {
         if ($request->method() === 'HEAD') {
             return Http::response('', 200);
         }
         if ($request->method() === 'GET') {
-            return $parentRecord !== null && str_ends_with(rawurldecode($request->url()), $parent->doi)
+            if (str_contains($request->url(), '/dois?')) {
+                return Http::response(['data' => $parentRecord === null ? [] : [$parentRecord['data']]]);
+            }
+
+            return $parentRecord !== null && str_ends_with(strtolower(rawurldecode($request->url())), strtolower($parent->doi))
                 ? Http::response($parentRecord)
                 : Http::response([], 404);
         }
@@ -665,6 +670,11 @@ test('holds the child until an uncertain parent registration is reconciled witho
         $record = dataCiteRecord($attributes['doi'], repository: 'igsn.repo', attributes: $attributes);
         if ($attributes['doi'] === $parent->doi && $parentRecord === null) {
             $parentRecord = $record;
+            if ($omitYear) {
+                unset($parentRecord['data']['attributes']['publicationYear']);
+
+                return Http::response($parentRecord, 201);
+            }
 
             return Http::response([], 502);
         }
@@ -672,18 +682,27 @@ test('holds the child until an uncertain parent registration is reconciled witho
         return Http::response($record, 201);
     });
 
+    $run = app(IgsnRegistrationRunService::class)->start([$parent->id, $child->id], $this->curator);
     runQueuedIgsnRegistrationStep($run->id);
     runQueuedIgsnRegistrationStep($run->id);
     expect($run->fresh()->failed)->toBe(2)
+        ->and($parent->fresh()->publication_year)->toBeNull()
         ->and($run->items()->where('resource_id', $parent->id)->sole()->error_message)->toContain('needs reconciliation');
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && $request['data']['attributes']['doi'] === $child->doi);
 
-    $this->actingAs($this->curator)->postJson(route('igsns.batch-register.retry-failed', $run))->assertOk();
+    $this->travel(3)->minutes();
+    $this->actingAs($this->curator)->postJson('/igsns/registration-plan', ['ids' => [$child->id]])->assertOk()
+        ->assertJsonPath('plan.parents.0.id', $parent->id);
+    expect(fn () => app(IgsnRegistrationDependenciesService::class)->assertReady($child, simulation: false))
+        ->toThrow(DataCiteVerificationException::class, 'must be successfully registered first');
+
+    $parentRecord['data']['attributes']['publicationYear'] = 2031;
+    $this->postJson(route('igsns.batch-register.retry-failed', $run))->assertOk();
     runQueuedIgsnRegistrationStep($run->id);
     runQueuedIgsnRegistrationStep($run->id);
-    expect($run->fresh()->registered)->toBe(2)
+    expect($run->fresh()->registered)->toBe(2)->and($parent->fresh()->publication_year)->toBe(now()->year)
         ->and(Http::recorded(fn (Request $request): bool => $request->method() === 'POST'))->toHaveCount(2);
-});
+})->with(['gateway error' => false, 'accepted without a publication year' => true]);
 
 test('pauses an older run before it can first publish a child with an unregistered parent', function (): void {
     $parent = createQueuedIgsn();
@@ -854,7 +873,8 @@ test('batch registration creates a persistent run and queues it', function (): v
     $this->assertDatabaseHas('igsn_registration_items', [
         'run_id' => $runId,
         'resource_id' => $second->id,
-        'operation' => 'update',
+        'status' => IgsnRegistrationItemStatus::ALREADY_REGISTERED->value,
+        'attempts' => 0,
     ]);
     Queue::assertPushedOn('datacite', ProcessIgsnRegistrationRunJob::class);
     Http::assertNothingSent();
@@ -895,6 +915,59 @@ test('batch registration accepts and persists exactly 1000 ordered items', funct
     Http::assertNothingSent();
 });
 
+test('a submitted batch locks selected historical registrations before reconciling its cached member lookup', function (bool $mixed): void {
+    $doi = '10.60510/sample123';
+    $new = $mixed ? createQueuedIgsn() : null;
+    $legacy = createQueuedIgsn(['doi' => 'SAMPLE123', 'publication_year' => 1984], ['csv_filename' => 'legacy.csv', 'registration_needs_verification' => true]);
+    $legacy->landingPage->publish();
+    $ids = $new === null ? [$legacy->id] : [$legacy->id, $new->id];
+    $record = dataCiteRecord($doi, 'registered', 'igsn.repo', ['publicationYear' => 2017]);
+    Http::fake(fn (Request $request) => Http::response(str_contains($request->url(), '?') ? ['data' => [$record['data']]] : $record));
+
+    $this->actingAs($this->curator)->postJson('/igsns/registration-plan', ['ids' => $ids])
+        ->assertOk()->assertJsonPath('plan.already_registered', 1)->assertJsonPath('plan.total', (int) $mixed)->assertJsonPath('plan.requires_submission', true);
+    expect($legacy->fresh()->hasConfirmedIgsnRegistration())->toBeFalse()->and($legacy->fresh()->publication_year)->toBe(1984);
+    $lock = app(IgsnRegistrationExclusionService::class)->resourceLock($legacy->id);
+    expect($lock->get())->toBeTrue();
+    try {
+        $this->postJson('/igsns/batch-register', ['ids' => $ids])->assertUnprocessable()->assertJsonValidationErrors('ids');
+        $legacy->refresh();
+        expect($legacy->igsnMetadata->registration_needs_verification)->toBeTrue()
+            ->and($legacy->igsnMetadata->publication_check)->toBeNull()->and($legacy->publication_year)->toBe(1984)
+            ->and(IgsnRegistrationRun::count())->toBe(0);
+        Queue::assertNotPushed(ProcessIgsnRegistrationRunJob::class);
+    } finally {
+        $lock->release();
+    }
+
+    $this->postJson('/igsns/batch-register', ['ids' => $ids])->assertAccepted()
+        ->assertJsonPath('run.already_registered', 1)->assertJsonPath('run.status', $mixed ? 'queued' : 'completed');
+    Http::assertSentCount(1);
+    $legacy->refresh();
+    expect($legacy->hasConfirmedIgsnRegistration())->toBeTrue()->and($legacy->igsnMetadata->registration_needs_verification)->toBeFalse()
+        ->and($legacy->igsnMetadata->registrationOperation())->toBe('update')->and($legacy->assignedIgsnDoi())->toBe($doi)
+        ->and($legacy->publication_year)->toBe(2017);
+    $this->postJson('/igsns/registration-plan', ['ids' => [$legacy->id]])->assertOk()->assertJsonPath('plan.requires_submission', false);
+    $this->postJson("/igsns/{$legacy->id}/register")->assertConflict()->assertJsonPath('error', 'igsn_already_registered');
+    $this->postJson("/igsns/{$legacy->id}/update-metadata")->assertOk()->assertJsonPath('updated', true);
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request['data']['attributes']['publicationYear'] === '2017');
+})->with(['all selected samples already registered' => false, 'mixed selection' => true]);
+
+test('a historical skip cannot apply evidence after the selected sample changes identity', function (): void {
+    $sample = createQueuedIgsn(['doi' => 'SAMPLE123', 'publication_year' => 1984], ['csv_filename' => 'legacy.csv', 'registration_needs_verification' => true]);
+    Http::fake(function () use ($sample) {
+        $sample->update(['doi' => 'REPLACEMENT']);
+
+        return Http::response(['data' => [dataCiteRecord('10.60510/sample123', 'findable', 'igsn.repo', ['publicationYear' => 2017])['data']]]);
+    });
+
+    $this->actingAs($this->curator)->postJson('/igsns/batch-register', ['ids' => [$sample->id]])
+        ->assertUnprocessable()->assertJsonValidationErrors('ids');
+    expect($sample->fresh()->assignedIgsnDoi())->toBeNull()->and($sample->fresh()->publication_year)->toBe(1984)
+        ->and($sample->fresh()->igsnMetadata->publication_check)->toBeNull()->and(IgsnRegistrationRun::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
 test('plans 1000 historical samples within the admission budget and reuses lookups at start', function (): void {
     $clock = useIgsnRegistrationAdmissionClock();
     $parent = createQueuedIgsn();
@@ -907,14 +980,15 @@ test('plans 1000 historical samples within the admission budget and reuses looku
 
     $selection = ['ids' => $ids];
     $this->actingAs($this->curator)->postJson('/igsns/registration-plan', $selection)
-        ->assertOk()->assertJsonPath('plan.total', 1000)->assertJsonCount(0, 'plan.parents');
+        ->assertOk()->assertJsonPath('plan.total', 0)->assertJsonPath('plan.already_registered', 1000)->assertJsonCount(0, 'plan.parents');
     expect($clock->waitedMilliseconds)->toBeLessThan(90_000);
     Http::assertSentCount(40);
     $this->postJson('/igsns/batch-register', $selection)->assertAccepted()->assertJsonPath('run.total', 1000);
+    expect(IgsnMetadata::whereIn('resource_id', $ids)->where('registration_needs_verification', true)->count())->toBe(0);
     Http::assertSentCount(40);
     Http::assertNotSent(fn (Request $request): bool => ! str_starts_with($request->url(), 'https://api.datacite.org/dois?client-id=igsn.repo')
         || ! $request->hasHeader('Authorization'));
-    Queue::assertPushed(ProcessIgsnRegistrationRunJob::class, 1);
+    Queue::assertNotPushed(ProcessIgsnRegistrationRunJob::class);
 });
 
 test('rejects a historical lookup response naming a different repository across planning requests', function (): void {
@@ -1129,7 +1203,67 @@ test('job locks out concurrent resource registration and defers an untouched ite
     Http::assertNothingSent();
 });
 
-test('job updates registered metadata without changing publication year', function (): void {
+test('a mixed selection registers only new samples and retains the skip count on reload', function (): void {
+    $parent = createQueuedIgsn(metadataOverrides: ['upload_status' => IgsnMetadata::STATUS_REGISTERED], withLandingPage: false);
+    $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
+    $other = createQueuedIgsn();
+    $selection = ['ids' => [$child->id, $parent->id, $other->id]];
+    $this->actingAs($this->curator)->postJson('/igsns/registration-plan', $selection)->assertOk()
+        ->assertJsonPath('plan.total', 2)->assertJsonPath('plan.already_registered', 1)->assertJsonCount(0, 'plan.parents');
+    $id = $this->postJson('/igsns/batch-register', $selection)->assertAccepted()->json('run.id');
+    $this->postJson("/igsns/{$parent->id}/register")->assertConflict()->assertJsonPath('error', 'igsn_already_registered');
+    fakeIgsnMemberApi();
+    runQueuedIgsnRegistrationStep($id);
+    runQueuedIgsnRegistrationStep($id);
+    $this->getJson("/igsns/batch-register/{$id}")->assertOk()
+        ->assertJsonPath('run.processed', 3)->assertJsonPath('run.registered', 2)
+        ->assertJsonPath('run.already_registered', 1)->assertJsonPath('run.failed', 0);
+    expect(Http::recorded(fn (Request $r): bool => $r->method() === 'POST'))->toHaveCount(2);
+    Http::assertNotSent(fn (Request $r): bool => $r->method() === 'PUT' || ($r['data']['attributes']['doi'] ?? null) === $parent->doi);
+});
+
+test('a retry counts a sample that was registered after selection exactly once', function (bool $legacyUpdate): void {
+    $sample = createQueuedIgsn();
+    $run = app(IgsnRegistrationRunService::class)->start([$sample->id], $this->curator);
+    if ($legacyUpdate) {
+        $run->items()->sole()->update(['operation' => 'update']);
+    } else {
+        $sample->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    }
+    Http::fake();
+    runQueuedIgsnRegistrationStep($run->id);
+    runQueuedIgsnRegistrationStep($run->id);
+    $this->actingAs($this->curator)->postJson("/igsns/batch-register/{$run->id}/retry-failed")->assertUnprocessable();
+    expect($run->fresh()->processed)->toBe(1)->and($run->alreadyRegisteredCount())->toBe(1)
+        ->and($run->items()->sole()->attempts)->toBe(1);
+    Http::assertNothingSent();
+})->with([false, true]);
+
+test('an older CSV year is cleared per queued item and its approved retry still succeeds', function (): void {
+    $sample = createQueuedIgsn(['publication_year' => 1995], ['csv_filename' => 'old.csv']);
+    $run = app(IgsnRegistrationRunService::class)->start([$sample->id], $this->curator);
+    expect($sample->fresh()->publication_year)->toBe(1995);
+    $reject = true;
+    Http::fake(function (Request $r) use (&$reject, $sample) {
+        if ($r->method() === 'GET') {
+            return Http::response([], 404);
+        }
+        if ($r->method() === 'HEAD') {
+            return Http::response();
+        }
+        expect($sample->fresh()->publication_year)->toBeNull();
+
+        return $reject ? Http::response([], 422) : Http::response(dataCiteRecord($sample->doi, 'findable', 'igsn.repo', $r['data']['attributes']));
+    });
+    runQueuedIgsnRegistrationStep($run->id);
+    expect($sample->fresh()->publication_year)->toBeNull()->and($run->fresh()->failed)->toBe(1);
+    $reject = false;
+    $this->actingAs($this->curator)->postJson("/igsns/batch-register/{$run->id}/retry-failed")->assertOk();
+    runQueuedIgsnRegistrationStep($run->id);
+    expect($sample->fresh()->publication_year)->toBe(now()->year)->and($run->fresh()->registered)->toBe(1);
+});
+
+test('a selection containing only registered samples completes without queuing a write', function (): void {
     $resource = createQueuedIgsn(
         ['doi' => '10.60510/JOB-UPDATE', 'publication_year' => 2018],
         ['upload_status' => IgsnMetadata::STATUS_REGISTERED],
@@ -1141,16 +1275,20 @@ test('job updates registered metadata without changing publication year', functi
     runQueuedIgsnRegistrationStep($run->id);
 
     $run->refresh();
-    expect($run->updated)->toBe(1)
+    expect($run->updated)->toBe(0)
+        ->and($run->alreadyRegisteredCount())->toBe(1)
+        ->and($run->status)->toBe(IgsnRegistrationRunStatus::COMPLETED)
         ->and($run->registered)->toBe(0)
         ->and($resource->fresh()->publication_year)->toBe(2018);
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT');
+    Http::assertNothingSent();
+    Queue::assertNotPushed(ProcessIgsnRegistrationRunJob::class);
 });
 
 test('retrying a failed verify item classifies the DOI again before choosing its write', function (string $state): void {
     config(['datacite.transport_transient_attempts' => 1]);
     $resource = createQueuedIgsn(['doi' => 'ICDP1001', 'publication_year' => 2018], ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true]);
     $resource->landingPage->publish();
+    Http::fake(['*?*' => Http::response(['data' => []])]);
     $run = app(IgsnRegistrationRunService::class)->start([$resource->id], $this->curator);
     $doi = '10.60510/icdp1001';
     $available = false;
@@ -1177,7 +1315,7 @@ test('retrying a failed verify item classifies the DOI again before choosing its
     expect($item->status)->toBe(IgsnRegistrationItemStatus::FAILED)
         ->and($item->operation)->toBe('verify')
         ->and($resource->fresh()->igsnMetadata->upload_status)->toBe(IgsnMetadata::STATUS_ERROR);
-    Http::assertSentCount(1);
+    expect(Http::recorded(fn (Request $request): bool => ! str_contains($request->url(), '?')))->toHaveCount(1);
 
     $available = true;
     $this->actingAs($this->curator)->postJson(route('igsns.batch-register.retry-failed', $run))->assertOk();
@@ -1185,15 +1323,17 @@ test('retrying a failed verify item classifies the DOI again before choosing its
 
     $existing = in_array($state, ['registered', 'findable'], true);
     $writes = Http::recorded(fn (Request $request): bool => in_array($request->method(), ['POST', 'PUT'], true));
-    expect($writes)->toHaveCount(1);
-    $write = $writes->sole()[0];
-    expect($item->fresh()->operation)->toBe($existing ? 'update' : 'register')
-        ->and($item->fresh()->attempts)->toBe(2)
+    expect($item->fresh()->attempts)->toBe(2)
         ->and($run->fresh()->failed)->toBe(0)
-        ->and($write->method())->toBe($state === 'missing' ? 'POST' : 'PUT')
-        ->and($write['data']['attributes']['event'] ?? null)->toBe($existing ? null : 'publish')
-        ->and($write['data']['attributes']['publicationYear'])->toBe($existing ? '2018' : (string) now()->year)
         ->and($resource->fresh()->publication_year)->toBe($existing ? 2018 : now()->year);
+    if ($existing) {
+        expect($writes)->toBeEmpty()->and($item->fresh()->status)->toBe(IgsnRegistrationItemStatus::ALREADY_REGISTERED);
+    } else {
+        $write = $writes->sole()[0];
+        expect($write->method())->toBe($state === 'missing' ? 'POST' : 'PUT')
+            ->and($write['data']['attributes']['event'])->toBe('publish')
+            ->and($write['data']['attributes']['publicationYear'])->toBe((string) now()->year);
+    }
 })->with(['registered', 'findable', 'draft', 'missing']);
 
 test('job isolates item failures and continues with later registrations', function (): void {
@@ -1249,7 +1389,7 @@ test('job pauses before writing when the configured DataCite endpoint changed', 
     Http::assertNothingSent();
 });
 
-test('resumed processing reconciles a remotely created IGSN without a duplicate create request', function (): void {
+test('resumed processing skips a remote registration without an owned publication attempt', function (): void {
     $resource = createQueuedIgsn(['doi' => '10.60510/RECOVERED-REMOTE', 'publication_year' => 2017]);
     $run = app(IgsnRegistrationRunService::class)->start([$resource->id], $this->curator);
     $item = $run->items()->firstOrFail();
@@ -1269,13 +1409,12 @@ test('resumed processing reconciles a remotely created IGSN without a duplicate 
     runQueuedIgsnRegistrationStep($run->id);
 
     expect($run->fresh()->status)->toBe(IgsnRegistrationRunStatus::COMPLETED)
-        ->and($run->fresh()->registered)->toBe(1)
-        ->and($item->fresh()->status)->toBe(IgsnRegistrationItemStatus::REGISTERED)
+        ->and($run->fresh()->alreadyRegisteredCount())->toBe(1)
+        ->and($item->fresh()->status)->toBe(IgsnRegistrationItemStatus::ALREADY_REGISTERED)
         ->and($item->fresh()->attempts)->toBe(2)
-        ->and($resource->fresh()->publication_year)->toBe((int) date('Y'));
+        ->and($resource->fresh()->publication_year)->toBe(2017);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'GET');
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT');
-    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
+    Http::assertNotSent(fn (Request $request): bool => in_array($request->method(), ['POST', 'PUT'], true));
 });
 
 test('retry failed resets only failed items and recalculates run counters', function (): void {
@@ -1420,7 +1559,7 @@ test('a queued update cannot publish a registered IGSN with an embargo draft', f
 
     runQueuedIgsnRegistrationStep($run->id);
 
-    expect($run->fresh()->failed)->toBe(1)
+    expect($run->fresh()->alreadyRegisteredCount())->toBe(1)
         ->and($resource->fresh()->landingPage->is_published)->toBeFalse();
     Http::assertNothingSent();
 });

@@ -174,6 +174,9 @@ test('exports imported titles and descriptions without language annotations', fu
     expect($import['errors'])->toBe([])->and($import['created'])->toBe(1);
     $resource = Resource::where('doi', '10.58052/IEIMPORTED001')->firstOrFail();
     expect($resource->language_id)->toBeNull()->and($resource->titles()->first()->language)->toBeNull();
+    expect($resource->publication_year)->toBeNull();
+    $resource->update(['publication_year' => 2031]);
+    $resource->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
 
     $result = app(IgsnCoreXmlExporter::class)->export($resource);
     $xpath = coreXpath($result->xml);

@@ -35,7 +35,7 @@ final class IgsnMetadataObserver
             $this->listingCountService->scheduleInternalInvalidationAfterCommit();
         }
 
-        if ($metadata->wasChanged(['is_private', 'upload_status', 'simulated_registered_at', 'csv_filename'])) {
+        if ($metadata->wasChanged(['is_private', 'upload_status', 'registration_needs_verification', 'simulated_registered_at', 'csv_filename'])) {
             $this->landingPageCache->forgetForIgsnParentAfterCommit($metadata->resource);
         }
 

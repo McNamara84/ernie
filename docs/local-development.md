@@ -972,7 +972,9 @@ When a selected IGSN needs additional parent registrations, the confirmation dia
 
 A single preview with all prerequisites fulfilled is prepared immediately. A batch or a single action with added parents uses the persistent `DATACITE_QUEUE` worker (default `datacite`). Closing a running batch lets preparation continue. Select **View registration progress** to return to the results. Errors identify individual samples. If a sample changes before confirmation, start a fresh preview for that sample.
 
-Production registration uses the configured IGSN repository and confirms DataCite's Findable state. The production queue supports cancellation, retries and reconciliation. For imported samples whose registration is uncertain, ERNIE checks the responsible repository before choosing a registration or metadata update.
+New CSV imports have an empty publication year. During the first production registration, ERNIE sends the current year to the configured IGSN repository and stores it when DataCite confirms the Findable state. An older CSV sample keeps its imported year until a real attempt starts. If registration fails, its year is empty. If a response is lost, reconciliation can still confirm the year of the original request.
+
+The production queue supports cancellation, retries and reconciliation. **Register Selected** skips already registered samples and reports their count. ERNIE checks the responsible repository when a historical registration is uncertain. Use **Update Metadata at DataCite** on a registered sample to send corrections with its confirmed publication year.
 
 ### Verify IGSN publications after deployment
 

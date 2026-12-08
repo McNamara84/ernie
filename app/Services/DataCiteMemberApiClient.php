@@ -12,6 +12,7 @@ use App\Models\Resource;
 use App\Models\ResourceDoiPublication;
 use App\Models\ResourceTombstoneTransition;
 use App\Models\User;
+use App\Support\DataCiteRegistrationEvidence;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * Authenticated DataCite REST API transport shared by all write paths.
+ *
+ * @phpstan-type BeforeWrite Closure(array<string, mixed> &$payload, ?DataCiteRegistrationEvidence $evidence): void
  */
 class DataCiteMemberApiClient
 {
@@ -168,7 +171,10 @@ class DataCiteMemberApiClient
         );
     }
 
-    /** @param array<string, mixed> $payload */
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  BeforeWrite|null  $beforeWrite
+     */
     public function createDoi(array $payload, bool $allowRetry = false, ?Closure $beforeWrite = null): Response
     {
         // An embargo create uses a durable reconciliation marker. A timed-out
@@ -186,7 +192,7 @@ class DataCiteMemberApiClient
     /**
      * @param  array<string, mixed>  $payload
      * @param  string|null  $writtenRevision  Receives this call's last PUT revision; verify under the DOI lock before acknowledging it later.
-     * @param  (Closure(): void)|null  $beforeWrite  Recheck local state under the DOI lock on every attempt, after admission waits.
+     * @param  BeforeWrite|null  $beforeWrite  Recheck local state under the DOI lock on every attempt, after admission waits.
      */
     public function updateDoi(string $identifier, array $payload, ?int $tombstoneTransitionId = null, ?string $expectedWriteRevision = null, ?string &$writtenRevision = null, ?Closure $beforeWrite = null, ?int $publicationId = null): Response
     {
@@ -254,7 +260,7 @@ class DataCiteMemberApiClient
 
     /**
      * @param  array<string, mixed>|null  $payload
-     * @param  (Closure(): void)|null  $beforeWrite
+     * @param  BeforeWrite|null  $beforeWrite
      */
     private function send(
         string $method,
@@ -293,7 +299,9 @@ class DataCiteMemberApiClient
                             return $delay;
                         }
 
-                        $beforeWrite?->__invoke();
+                        if ($payload !== null && $beforeWrite !== null) {
+                            $beforeWrite($payload, null);
+                        }
 
                         return $this->request($credentialIdentifier)->send($method, $url, $payload === null ? [] : ['json' => $payload]);
                     }, $deferWhenLimited);
@@ -324,7 +332,7 @@ class DataCiteMemberApiClient
 
     /**
      * @param  array<string, mixed>  $payload
-     * @param  (Closure(): void)|null  $beforeWrite
+     * @param  BeforeWrite|null  $beforeWrite
      */
     private function sendWrite(string $identifier, string $url, array $payload, string &$revision, bool $deferWhenLimited, ?int $tombstoneTransitionId, ?Closure $beforeWrite, ?int $publicationId): Response
     {
@@ -359,7 +367,7 @@ class DataCiteMemberApiClient
                     if ($delay > 0) {
                         return $delay;
                     }
-                    $beforeWrite?->__invoke();
+                    $beforeWrite?->__invoke($prepared, $evidence);
                     $revision = DataCiteDoiWriteLockService::beginWrite($identifier, $this->testMode);
                     $response = $this->request($identifier)->put($url, $prepared);
                     if ($response->successful()) {

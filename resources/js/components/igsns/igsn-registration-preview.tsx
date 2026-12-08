@@ -121,7 +121,7 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
                             {items.map((item) => (
                                 <SelectItem key={item.id} value={String(item.id)}>
                                     {item.identifier}
-                                    {item.status === 'preview_ready' ? '' : ` (${item.status})`}
+                                    {item.status === 'preview_ready' ? '' : ` (${item.status.replaceAll('_', ' ')})`}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -150,6 +150,7 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
                 </div>
             )}
             {selected?.error_message && <p role="alert">{selected.error_message}</p>}
+            {selected?.status === 'already_registered' && <p>This IGSN is already registered.</p>}
             {json && (
                 <>
                     <p>
