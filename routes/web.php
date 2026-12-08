@@ -33,6 +33,7 @@ use App\Http\Controllers\IgsnCollectorController;
 use App\Http\Controllers\IgsnController;
 use App\Http\Controllers\IgsnCoreDocumentationController;
 use App\Http\Controllers\IgsnCoreSchemaController;
+use App\Http\Controllers\IgsnLandingPageSetupController;
 use App\Http\Controllers\JsonLdContextController;
 use App\Http\Controllers\LandingPageController;
 use App\Http\Controllers\LandingPageDomainController;
@@ -735,6 +736,9 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->whereNumber('resource')
         ->name('igsns.children');
     // Batch operations must be defined before routes with {resource} parameter
+    Route::post('igsns/landing-page-setup/preview', [IgsnLandingPageSetupController::class, 'preview'])->name('igsns.landing-page-setup.preview');
+    Route::post('igsns/landing-page-setup/runs', [IgsnLandingPageSetupController::class, 'start'])->name('igsns.landing-page-setup.start');
+    Route::get('igsns/landing-page-setup/runs/{run}', [IgsnLandingPageSetupController::class, 'show'])->whereUuid('run')->name('igsns.landing-page-setup.show');
     Route::delete('igsns/batch', [BatchIgsnController::class, 'destroy'])
         ->middleware(NormalizeCommunityFilters::class)->name('igsns.batch.destroy');
     Route::post('igsns/registration-plan', [BatchIgsnRegistrationController::class, 'plan'])

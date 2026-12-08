@@ -3,7 +3,7 @@ import type { DocsCapabilities } from '@/types/docs';
 export interface DocsAction {
     id: string;
     label: string;
-    area: 'editor' | 'resources';
+    area: 'editor' | 'resources' | 'igsns';
     requirements: string;
     onClick: string;
     afterConfirmation: string;
@@ -15,6 +15,21 @@ export interface DocsAction {
 }
 
 export const DOCS_ACTIONS: DocsAction[] = [
+    {
+        id: 'igsns-setup-landing-pages',
+        label: 'Set up landing pages',
+        area: 'igsns',
+        capability: 'manageLandingPages',
+        requirements: 'Select up to 1,000 samples in the IGSN list or hierarchy.',
+        onClick:
+            'Counts missing pages. Automatic per IGSN uses each sample’s community template or the IGSN default. You can also choose one custom IGSN template for all new pages.',
+        afterConfirmation: 'Starts a background run for missing pages. Publishing in ERNIE requires a separate confirmation.',
+        localEffect: 'Creates one landing page per eligible sample and skips existing pages, including drafts.',
+        externalEffect: 'DOI registration uses Register Selected. Publishing a page can schedule a read-only DOI verification.',
+        publicEffect:
+            'New pages are drafts by default. Choose Publish in ERNIE and confirm the number of new pages to make them publicly accessible.',
+        failure: 'Open View setup progress for the affected IGSNs and reasons. Correct the problem and review the selection again.',
+    },
     {
         id: 'editor-curation',
         label: 'Curation',

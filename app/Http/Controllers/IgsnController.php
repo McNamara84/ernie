@@ -15,6 +15,7 @@ use App\Models\Community;
 use App\Models\DataCiteUrlUpdateRun;
 use App\Models\DateType;
 use App\Models\GeoLocation;
+use App\Models\IgsnLandingPageSetupRun;
 use App\Models\IgsnMetadata;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Person;
@@ -174,6 +175,7 @@ class IgsnController extends Controller
             'totalCount' => null,
             'canDelete' => $canDelete,
             'canRegister' => $canRegister,
+            'landingPageSetupRunId' => Inertia::always($user === null ? null : IgsnLandingPageSetupRun::latestFor($user)),
             'canSendReviewLinks' => $user?->can('send-review-links') ?? false,
             // Replace cached migration permissions and run data on partial reloads.
             'canUpdateDataCiteLandingPageUrls' => Inertia::always($canUpdateDataCiteLandingPageUrls),
