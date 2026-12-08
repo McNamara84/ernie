@@ -111,6 +111,7 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
     const visibleActions = useMemo(() => DOCS_ACTIONS.filter((action) => !action.capability || permissions[action.capability]), [permissions]);
     const editorActions = useMemo(() => visibleActions.filter((action) => action.area === 'editor'), [visibleActions]);
     const resourceActions = useMemo(() => visibleActions.filter((action) => action.area === 'resources'), [visibleActions]);
+    const igsnActions = useMemo(() => visibleActions.filter((action) => action.area === 'igsns'), [visibleActions]);
 
     // ===========================================
     // TAB 1: Getting Started Sections
@@ -4531,6 +4532,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             its publication is verified. Use <strong>View registration progress</strong> to reopen a batch or review individual
                             errors.
                         </p>
+                        {igsnActions.length > 0 && <DocsActionReference actions={igsnActions} mode={dataCite.currentMode} />}
                     </>
                 ),
             },
@@ -4609,7 +4611,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                 ),
             },
         ],
-        [userRole],
+        [userRole, igsnActions, dataCite.currentMode],
     );
 
     // ===========================================
@@ -4647,21 +4649,19 @@ DATACITE_TEST_PASSWORD=your_test_password`}
     }, [activeTab, filteredGettingStarted, filteredDatasets, filteredPhysicalSamples]);
 
     // Navigation and search share the same permission-filtered section list.
-    const sidebarItems: DocsSidebarItem[] = useMemo(
-        () =>
-            currentSections.map((section) => ({
-                id: section.id,
-                label: section.title,
-                icon: section.icon,
-                children:
-                    section.id === 'editor-actions'
-                        ? editorActions.map((action) => ({ id: action.id, label: action.label }))
-                        : section.id === 'resources-actions'
-                          ? resourceActions.map((action) => ({ id: action.id, label: action.label }))
-                          : undefined,
-            })),
-        [currentSections, editorActions, resourceActions],
-    );
+    const sidebarItems: DocsSidebarItem[] = useMemo(() => {
+        const actionsBySection = new Map([
+            ['editor-actions', editorActions],
+            ['resources-actions', resourceActions],
+            ['igsn-list', igsnActions],
+        ]);
+        return currentSections.map((section) => ({
+            id: section.id,
+            label: section.title,
+            icon: section.icon,
+            children: actionsBySection.get(section.id)?.map((action) => ({ id: action.id, label: action.label })),
+        }));
+    }, [currentSections, editorActions, resourceActions, igsnActions]);
 
     const sectionIds = useMemo(() => sidebarItems.flatMap((item) => [item.id, ...(item.children?.map((child) => child.id) ?? [])]), [sidebarItems]);
     const activeId = useScrollSpy(sectionIds);
@@ -4739,7 +4739,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
             ...visibleActions.map((action) => ({
                 id: action.id,
                 label: action.label,
-                tab: 'datasets' as const,
+                tab: action.area === 'igsns' ? ('physical-samples' as const) : ('datasets' as const),
                 text: [action.label, action.requirements, action.onClick, action.afterConfirmation, action.externalEffect].join(' '),
             })),
         ];

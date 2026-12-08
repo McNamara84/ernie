@@ -4,6 +4,10 @@
         "date": "2026-12-02",
         "features": [
             {
+                "title": "Set up landing pages for selected IGSNs",
+                "description": "Select up to 1,000 samples in the IGSN list or hierarchy to create their missing landing pages. Use each sample’s community template or choose one shared IGSN template. Pages start as drafts unless you confirm publication in ERNIE. Follow progress and review errors while your selection stays available for DOI registration."
+            },
+            {
                 "title": "Verify published IGSNs and share sample review links",
                 "description": "The IGSN list shows Draft, Curation, Review and Published. Published opens the DOI after production DataCite and the sample landing page have been verified. Curators can enable review, copy a preview link and send invitations to sample contacts. A resumable inventory check covers previously imported samples."
             },

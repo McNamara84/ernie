@@ -121,55 +121,78 @@ function treeRows(samples: IgsnListRow[], unit: IgsnPageUnit, branches: Readonly
     return result;
 }
 
-export function useIgsnHierarchy(samples: IgsnListRow[], unit: IgsnPageUnit, sort: SortState<string>, navigating: boolean) {
+export function useIgsnHierarchy(samples: IgsnListRow[], unit: IgsnPageUnit, sort: SortState<string>, navigating: boolean, scope: string) {
     const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
     const [branches, setBranches] = useState<Map<number, Branch>>(() => new Map());
+    const [refreshVersion, setRefreshVersion] = useState(0);
     const requests = useRef(new Map<number, AbortController>());
+    const restore = useRef<{ scope: string; expanded: Set<number>; branches: Map<number, Branch> } | null>(null);
     const { key, direction } = sort;
     const enabled = unit === 'roots' && !navigating;
 
+    const fetchPages = useCallback(
+        async (id: number, pages: number, previous?: Branch) => {
+            if (!enabled || requests.current.has(id)) return;
+            const controller = new AbortController();
+            requests.current.set(id, controller);
+            let branch: Branch = previous ?? { children: [], nextPage: 1, hasMore: true, state: 'ready' };
+            const setBranch = (value: Branch) => setBranches((all) => new Map(all).set(id, value));
+            setBranch({ ...branch, state: 'loading' });
+            try {
+                for (let count = 0; count < pages && branch.hasMore; count++) {
+                    const { data } = await axios.get<{ igsns: IgsnListRow[]; has_more: boolean }>(`/igsns/${id}/children`, {
+                        params: { sort: key, direction, page: branch.nextPage },
+                        signal: controller.signal,
+                    });
+                    if (controller.signal.aborted) return;
+                    const seen = new Set(branch.children.map((sample) => sample.id));
+                    branch = {
+                        children: branch.children.concat(data.igsns.filter((sample) => !seen.has(sample.id))),
+                        nextPage: branch.nextPage + 1,
+                        state: 'ready',
+                        hasMore: data.has_more,
+                    };
+                }
+                setBranch(branch);
+            } catch {
+                if (!controller.signal.aborted) setBranch({ ...branch, state: 'error' });
+            } finally {
+                if (requests.current.get(id) === controller) requests.current.delete(id);
+            }
+        },
+        [enabled, key, direction],
+    );
+
     useEffect(() => {
         const activeRequests = requests.current;
-        setExpanded(new Set());
+        const snapshot = restore.current;
+        restore.current = null;
         setBranches(new Map());
+        if (enabled && snapshot?.scope === scope) {
+            setExpanded(snapshot.expanded);
+            for (const id of snapshot.expanded) void fetchPages(id, Math.max(1, (snapshot.branches.get(id)?.nextPage ?? 2) - 1));
+        } else {
+            setExpanded(new Set());
+        }
         return () => {
             for (const controller of activeRequests.values()) controller.abort();
             activeRequests.clear();
         };
-    }, [samples, unit, key, direction, enabled]);
+    }, [samples, scope, enabled, fetchPages, refreshVersion]);
 
+    const rememberBranches = () => {
+        restore.current = { scope, expanded, branches };
+    };
+    const cancelBranchRestore = () => {
+        restore.current = null;
+    };
+    const refreshRememberedBranches = () => {
+        if (restore.current) setRefreshVersion((version) => version + 1);
+    };
     const rows = useMemo(() => treeRows(samples, unit, branches, expanded), [samples, unit, branches, expanded]);
-
-    const loadChildren = useCallback(
-        (id: number) => {
-            if (!enabled || requests.current.has(id)) return;
-            const branch: Branch = branches.get(id) ?? { children: [], nextPage: 1, state: 'ready', hasMore: true };
-            const controller = new AbortController();
-            requests.current.set(id, controller);
-            setBranches((previous) => new Map(previous).set(id, { ...branch, state: 'loading' }));
-            void axios
-                .get<{ igsns: IgsnListRow[]; has_more: boolean }>(`/igsns/${id}/children`, {
-                    params: { sort: key, direction, page: branch.nextPage },
-                    signal: controller.signal,
-                })
-                .then(({ data }) => {
-                    if (controller.signal.aborted) return;
-                    const seen = new Set(branch.children.map((sample) => sample.id));
-                    const children = branch.children.concat(data.igsns.filter((sample) => !seen.has(sample.id)));
-                    setBranches((previous) =>
-                        new Map(previous).set(id, { children, nextPage: branch.nextPage + 1, state: 'ready', hasMore: data.has_more }),
-                    );
-                })
-                .catch(() => {
-                    if (controller.signal.aborted) return;
-                    setBranches((previous) => new Map(previous).set(id, { ...branch, state: 'error' }));
-                })
-                .finally(() => {
-                    if (requests.current.get(id) === controller) requests.current.delete(id);
-                });
-        },
-        [branches, enabled, key, direction],
-    );
+    const loadChildren = (id: number) => {
+        void fetchPages(id, 1, branches.get(id));
+    };
 
     const toggleBranch = (row: IgsnSampleRow) => {
         if (!enabled) return;
@@ -183,5 +206,5 @@ export function useIgsnHierarchy(samples: IgsnListRow[], unit: IgsnPageUnit, sor
         if (!row.open && !branches.has(id)) loadChildren(id);
     };
 
-    return { rows, toggleBranch, loadChildren };
+    return { rows, toggleBranch, loadChildren, rememberBranches, cancelBranchRestore, refreshRememberedBranches };
 }
