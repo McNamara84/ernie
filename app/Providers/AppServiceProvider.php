@@ -76,6 +76,7 @@ use App\Observers\SubjectObserver;
 use App\Services\Assistance\AssistanceCommunityOptionsCacheInvalidationService;
 use App\Services\B2inst\B2instClient;
 use App\Services\BotProtection\BotClassifierService;
+use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\DashboardMetricsCacheInvalidationService;
 use App\Services\DatabaseDumps\DatabaseDumpProcessRunner;
 use App\Services\DatabaseDumps\DatabaseServerInfoProvider;
@@ -124,6 +125,7 @@ class AppServiceProvider extends ServiceProvider
         // This binding is overridden by TestingServiceProvider in testing environment
         $this->app->bind(DataCiteServiceInterface::class, DataCiteRegistrationService::class);
         $this->app->scoped(DataCiteProfile::class, DataCiteProfile::installed(...));
+        $this->app->scoped(LandingPageRenderDataCacheService::class);
 
         // RorLookupService is a singleton so the ROR JSON file is loaded at most once per request
         $this->app->singleton(RorLookupService::class);

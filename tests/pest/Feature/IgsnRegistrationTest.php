@@ -14,7 +14,9 @@ use App\Models\ResourceCreator;
 use App\Models\ResourceTombstoneTransition;
 use App\Models\ResourceType;
 use App\Models\User;
+use App\Services\Citations\LandingPageCslItemMapperService;
 use App\Services\DataCiteRegistrationService;
+use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Services\IgsnRegistrationExclusionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -583,6 +585,97 @@ describe('IgsnController@registerAtDataCite', function () {
         $this->postJson("/igsns/{$sample->id}/register")->assertConflict();
         expect($sample->fresh()->publication_year)->toBe(2017)->and($sample->fresh()->igsnMetadata->isRegistered())->toBeTrue();
     });
+
+    test('an offline legacy metadata preview rejects an unconfirmed publication year', function (array $overrides) {
+        config(['datacite.test_mode' => true]);
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv', 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        if ($overrides !== []) {
+            $sample->igsnMetadata->publication_check = array_replace([
+                'doi' => $sample->doi, 'state' => 'registered', 'environment' => 'production', 'owned' => true, 'publication_year' => 2017,
+            ], $overrides);
+            $sample->igsnMetadata->save();
+        }
+        Http::fake();
+
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/update-metadata")
+            ->assertUnprocessable()->assertJsonPath('error', 'igsn_publication_year_unconfirmed');
+        expect(IgsnRegistrationRun::count())->toBe(0)->and($sample->fresh()->publication_year)->toBe(1984);
+        Http::assertNothingSent();
+    })->with([
+        'no observation' => [[]], 'older inventory without year' => [['publication_year' => null]],
+        'another DOI' => [['doi' => '10.60510/other']], 'another repository' => [['owned' => false]],
+        'test environment' => [['environment' => 'test']], 'draft DOI' => [['state' => 'draft']],
+    ]);
+
+    test('the offline legacy metadata preview and subsequent PUT use the publication year verified by the inventory', function () {
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv']);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        $record = dataCiteRecord($sample->doi, 'registered', 'igsn.repo', ['publicationYear' => 2017]);
+        Http::fake(fn () => Http::response($record));
+        $inventory = app(IgsnPublicationCheckService::class);
+        $check = $inventory->observe($sample);
+        expect($inventory->apply($sample->id, $check))->toBeTrue();
+        Http::assertSentCount(1);
+
+        config(['datacite.test_mode' => true]);
+        $endpoint = "/igsns/{$sample->id}/update-metadata";
+        $id = $this->actingAs($this->user)->postJson($endpoint)->assertOk()->json('run.id');
+        $item = IgsnRegistrationRun::findOrFail($id)->items()->sole();
+        $payload = $this->getJson("/igsns/batch-register/{$id}/items/{$item->id}/preview")->assertOk()
+            ->assertJsonPath('payload.data.attributes.publicationYear', '2017')->json('payload');
+        expect($sample->fresh()->publication_year)->toBe(1984);
+        Http::assertSentCount(1);
+
+        config(['datacite.test_mode' => false]);
+        $this->postJson($endpoint)->assertOk()->assertJsonPath('updated', true);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request->data() == $payload);
+        $sample->refresh();
+        expect($sample->publication_year)->toBe(2017)->and($sample->igsnMetadata->publication_check['result'])->toBe($check['result'])
+            ->and($sample->igsnMetadata->publication_check['checked_at'])->toBe($check['checked_at']);
+    });
+
+    test('a changed DataCite year invalidates stored legacy metadata previews before display or confirmation', function () {
+        config(['datacite.test_mode' => true]);
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv']);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        $check = ['doi' => $sample->doi, 'state' => 'registered', 'owned' => true, 'environment' => 'production', 'result' => 'not_findable'];
+        $sample->igsnMetadata->recordPublicationCheck($check + ['publication_year' => 2017]);
+        $sample->igsnMetadata->save();
+        Http::fake();
+        $id = $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/update-metadata")->assertOk()->json('run.id');
+        $item = IgsnRegistrationRun::findOrFail($id)->items()->sole();
+        $base = "/igsns/batch-register/{$id}";
+        $sample->igsnMetadata->recordPublicationCheck($check + ['publication_year' => 2018]);
+        $sample->igsnMetadata->save();
+
+        $this->getJson("{$base}/items/{$item->id}/preview")->assertConflict();
+        $this->getJson("{$base}/items/{$item->id}/preview/core.xml")->assertConflict();
+        $this->postJson("{$base}/confirm-preview")->assertOk()->assertJsonPath('run.failed', 1);
+        expect($sample->fresh()->publication_year)->toBe(1984);
+        Http::assertNothingSent();
+    });
+
+    test('discovering an assigned CSV handle exposes its verified DOI and public metadata on reload', function (string $storedPageIdentifier) {
+        $doi = '10.60510/sample123';
+        $sample = createIgsnWithMetadata(['doi' => 'SAMPLE123', 'publication_year' => 1984], ['csv_filename' => 'legacy.csv']);
+        $page = LandingPage::factory()->published()->withDoi($storedPageIdentifier)->create(['resource_id' => $sample->id]);
+        Http::fake(fn () => Http::response(dataCiteRecord($doi, 'findable', 'igsn.repo', ['publicationYear' => 2017])));
+        expect($sample->assignedIgsnDoi())->toBeNull();
+
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/register")
+            ->assertConflict()->assertJsonPath('error', 'igsn_already_registered');
+        $sample->refresh();
+        expect($sample->assignedIgsnDoi())->toBe($doi)->and($sample->publication_year)->toBe(2017)
+            ->and($sample->publicStatus())->not->toBe('published')
+            ->and(app(LandingPageCslItemMapperService::class)->map($sample)['DOI'])->toBe($doi);
+        $path = $page->fresh()->getPublicPath();
+        $this->get($path)->assertOk()->assertInertia(fn ($props) => $props->where('resource.doi', $doi));
+        $this->getJson($path.'/metadata/datacite.json')->assertOk()->assertJsonPath('data.attributes.doi', $doi);
+        $this->get($path.'/metadata/igsn-core-2.0.xml')->assertOk()->assertSee($doi);
+        $this->get('/igsns')->assertInertia(fn ($props) => $props->where('igsns.0.registration_operation', 'update'));
+        Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
+    })->with(['SAMPLE123', '10.60510/sample123']);
 
     test('a draft registered by another writer before the publish PUT is skipped', function () {
         $sample = createIgsnWithMetadata(['publication_year' => null]);

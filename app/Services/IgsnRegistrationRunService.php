@@ -6,11 +6,13 @@ namespace App\Services;
 
 use App\Enums\IgsnRegistrationItemStatus;
 use App\Enums\IgsnRegistrationRunStatus;
+use App\Exceptions\DataCiteVerificationException;
 use App\Jobs\ProcessIgsnRegistrationRunJob;
 use App\Models\IgsnRegistrationItem;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\User;
+use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Support\IgsnBulkOperation;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\Eloquent\Collection;
@@ -85,6 +87,11 @@ final class IgsnRegistrationRunService
             }
 
             $run = DB::transaction(function () use ($ids, $skipped, $resources, $user, $testMode, $endpoint, $plan, $approvalHash): IgsnRegistrationRun {
+                try {
+                    app(IgsnPublicationCheckService::class)->confirmRegistrations($plan->registrationChecks);
+                } catch (DataCiteVerificationException $error) {
+                    throw ValidationException::withMessages(['ids' => [$error->getMessage()]]);
+                }
                 $run = IgsnRegistrationRun::query()->create([
                     'initiated_by_user_id' => $user->id,
                     'activity_actor' => app(UserActivityService::class)->actor($user),

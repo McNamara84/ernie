@@ -6,12 +6,12 @@ namespace App\Services;
 
 use App\Exceptions\DataCiteVerificationException;
 use App\Jobs\VerifyIgsnPublicationJob;
-use App\Models\IgsnMetadata;
 use App\Models\IgsnRegistrationItem;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\ResourceDoiPublication;
 use App\Services\DataCite\DataCiteProfileResourceService;
+use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Support\DataCiteRegistrationEvidence;
 use App\Support\IgsnIdentifier;
 use Illuminate\Http\Client\RequestException;
@@ -63,16 +63,7 @@ class ResourceDoiPublicationService
         if (! $evidence->isRegistered()) {
             return;
         }
-        DB::transaction(function () use ($resource, $evidence): void {
-            $current = Resource::whereKey($resource->id)->lockForUpdate()->firstOrFail();
-            if (strcasecmp(IgsnIdentifier::forRegistration((string) $current->doi, $this->client->igsnPrefix()), $evidence->doi) !== 0) {
-                throw new DataCiteVerificationException('igsn_identifier_changed', 'The IGSN changed during verification. Review the sample before retrying.');
-            }
-            if ($evidence->publicationYear !== null) {
-                $current->update(['publication_year' => $evidence->publicationYear]);
-            }
-            $current->igsnMetadata?->updateStatus(IgsnMetadata::STATUS_REGISTERED);
-        });
+        app(IgsnPublicationCheckService::class)->confirmRegistrations([$resource->id => IgsnPublicationCheckService::registrationCheck($evidence)]);
         throw DataCiteVerificationException::igsnAlreadyRegistered();
     }
 

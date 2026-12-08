@@ -8,12 +8,15 @@ use App\Enums\IgsnRegistrationItemStatus;
 use App\Exceptions\DataCiteVerificationException;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
+use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Support\IgsnBulkOperation;
 use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
+ * @phpstan-import-type RegistrationCheck from IgsnPublicationCheckService
+ *
  * @phpstan-type ParentReference array{resource_id: ?int, identifier: string}
  * @phpstan-type ParentLinks array<int, ParentReference>
  */
@@ -33,15 +36,15 @@ final class IgsnRegistrationDependenciesService
      * Read the stored relationships before visibility filtering or cycle removal.
      *
      * @param  list<int>  $ids
-     * @return array{parents: ParentLinks, resources: Collection<int, Resource>, already_registered: list<int>}
+     * @return array{parents: ParentLinks, resources: Collection<int, Resource>, already_registered: list<int>, registration_checks: array<int, RegistrationCheck>}
      */
     public function graph(array $ids, bool $firstRegistrationsOnly = false, bool $simulation = false): array
     {
         $resources = $this->load($ids);
         $frontier = $ids;
         $alreadyRegistered = [];
+        $historicalRegistrations = [];
         if ($firstRegistrationsOnly) {
-            $historicalRegistrations = [];
             if (! $simulation) {
                 $historical = $resources->filter(fn (Resource $sample): bool => $sample->igsnMetadata?->registration_needs_verification
                     && ! $sample->needsIgsnReconciliation());
@@ -109,7 +112,8 @@ final class IgsnRegistrationDependenciesService
 
         ksort($parents);
 
-        return ['parents' => $parents, 'resources' => $resources, 'already_registered' => $alreadyRegistered];
+        return ['parents' => $parents, 'resources' => $resources, 'already_registered' => $alreadyRegistered,
+            'registration_checks' => array_filter($historicalRegistrations, 'is_array')];
     }
 
     /**
@@ -136,7 +140,7 @@ final class IgsnRegistrationDependenciesService
 
     /**
      * @param  Collection<int, Resource>  $samples
-     * @return array<int, true>
+     * @return array<int, RegistrationCheck|true>
      */
     public function registeredForPlanning(Collection $samples, bool $simulation): array
     {
@@ -153,7 +157,7 @@ final class IgsnRegistrationDependenciesService
         $verified = $this->historical->registeredForPlanning(array_values(array_unique($historical)));
         foreach ($historical as $id => $doi) {
             if (isset($verified[$doi])) {
-                $registered[$id] = true;
+                $registered[$id] = $verified[$doi];
             }
         }
 

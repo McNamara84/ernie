@@ -568,7 +568,9 @@ class IgsnController extends Controller
         if (app(DataCiteModeResolverService::class)->shouldUseTestMode($user)) {
             try {
                 $run = app(IgsnRegistrationPreviewService::class)->single($resource, $user, $parents, $update);
-            } catch (\InvalidArgumentException|DataCiteVerificationException $exception) {
+            } catch (DataCiteVerificationException $exception) {
+                return response()->json(['error' => $exception->reason, 'message' => $exception->getMessage()], 422);
+            } catch (\InvalidArgumentException $exception) {
                 return response()->json(['message' => $exception->getMessage()], 422);
             }
 

@@ -154,7 +154,11 @@ CSV);
     $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()->assertJsonPath('created', 1);
     $sample = Resource::where('doi', 'SYNTH.PARTY')->sole();
     $sample->update(['doi' => '10.60510/synth.party', 'publication_year' => 2032]);
-    $sample->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    $sample->igsnMetadata->recordPublicationCheck([
+        'result' => 'not_findable', 'doi' => $sample->doi, 'environment' => 'production',
+        'owned' => true, 'state' => 'registered', 'publication_year' => 2032,
+    ]);
+    $sample->igsnMetadata->save();
     $page = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
     $core = $page->getPublicPath().'/metadata/igsn-core-2.0.xml';
     expect(data_get(app(DataCiteJsonExporter::class)->export($sample), 'data.attributes.creators'))->toBe([['name' => 'Example Committee, Test Division']])

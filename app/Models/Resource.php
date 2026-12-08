@@ -663,6 +663,11 @@ class Resource extends Model
             : $this->successfulDoiPublications()->whereRaw('LOWER(doi) = ?', [strtolower($doi)])->exists();
     }
 
+    public function needsVerifiedIgsnPublicationYear(string $doi): bool
+    {
+        return $this->igsnMetadata?->csv_filename !== null && ! $this->hasSuccessfulPublicationFor($doi);
+    }
+
     public function needsIgsnReconciliation(): bool
     {
         $attempt = $this->latestDoiPublication;

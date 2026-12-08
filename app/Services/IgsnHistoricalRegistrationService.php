@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\DataCiteVerificationException;
+use App\Services\Igsn\IgsnPublicationCheckService;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Cache;
 
+/** @phpstan-import-type RegistrationCheck from IgsnPublicationCheckService */
 final class IgsnHistoricalRegistrationService
 {
     private const LOOKUP_BATCH_SIZE = 25;
@@ -20,7 +22,7 @@ final class IgsnHistoricalRegistrationService
 
     /**
      * @param  list<string>  $identifiers
-     * @return array<string, true>
+     * @return array<string, RegistrationCheck|true> Authenticated registrations carry evidence. External parents carry only a presence flag.
      */
     public function registeredForPlanning(array $identifiers): array
     {
@@ -33,19 +35,20 @@ final class IgsnHistoricalRegistrationService
         $external = [];
         foreach ($identifiers as $identifier) {
             if (str_starts_with($identifier, $client->igsnPrefix().'/')) {
-                $keys[$identifier] = $this->cacheKey($client, 'plan', $identifier);
+                $keys[$identifier] = $this->cacheKey($client, 'plan-evidence', $identifier);
             } else {
                 $external[] = $identifier;
             }
         }
 
         $registered = $this->external->verified($external);
+        /** @var array<string, RegistrationCheck|false|null> $cached */
         $cached = Cache::many(array_values($keys));
         $remaining = [];
         foreach ($keys as $doi => $key) {
             $known = $cached[$key] ?? null;
-            if ($known === true) {
-                $registered[$doi] = true;
+            if (is_array($known)) {
+                $registered[$doi] = $known;
             } elseif ($known !== false) {
                 $remaining[$doi] = $key;
             }
@@ -55,7 +58,7 @@ final class IgsnHistoricalRegistrationService
             $matches = $this->lookup($client, array_keys($batch));
             $results = [];
             foreach ($batch as $doi => $key) {
-                $results[$key] = isset($matches[$doi]);
+                $results[$key] = $matches[$doi] ?? false;
             }
             // Search results can lag. Writes use individual DOI evidence.
             Cache::putMany($results, now()->addMinutes(2));
@@ -94,7 +97,7 @@ final class IgsnHistoricalRegistrationService
 
     /**
      * @param  non-empty-list<string>  $dois
-     * @return array<string, true>
+     * @return array<string, RegistrationCheck>
      */
     private function lookup(DataCiteMemberApiClient $client, array $dois): array
     {
@@ -112,7 +115,8 @@ final class IgsnHistoricalRegistrationService
                 if (! in_array($doi, $dois, true) || array_key_exists($doi, $matched)) {
                     throw new DataCiteVerificationException('igsn_historical_lookup_invalid', 'DataCite returned unexpected DOI identities.');
                 }
-                $matched[$doi] = $this->verifier->fromRecord($client, $doi, $record)->isRegistered();
+                $evidence = $this->verifier->fromRecord($client, $doi, $record);
+                $matched[$doi] = $evidence->isRegistered() ? IgsnPublicationCheckService::registrationCheck($evidence) : null;
             }
 
             return array_filter($matched);

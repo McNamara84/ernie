@@ -201,6 +201,19 @@ class IgsnMetadata extends Model
         return ! $this->registration_needs_verification && $this->upload_status === self::STATUS_REGISTERED;
     }
 
+    public function verifiedPublicationYearFor(string $doi): ?int
+    {
+        $check = $this->publication_check;
+        if (($check['environment'] ?? null) !== 'production' || ($check['owned'] ?? false) !== true
+            || strcasecmp((string) ($check['doi'] ?? ''), $doi) !== 0 || ! in_array($check['state'] ?? null, ['registered', 'findable'], true)) {
+            return null;
+        }
+
+        $year = $check['publication_year'] ?? null;
+
+        return is_int($year) && $year >= 1000 && $year <= 9999 ? $year : null;
+    }
+
     public function setRegistrationNeedsVerificationAttribute(bool $value): void
     {
         $this->attributes['registration_needs_verification'] = $value;

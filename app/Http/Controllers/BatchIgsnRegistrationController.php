@@ -91,6 +91,9 @@ final class BatchIgsnRegistrationController extends Controller
     {
         $preview = $this->previewItem($registrationRun, $item);
         $resource = $preview->resource;
+        if ($preview->operation === 'update' && $resource?->igsnMetadata?->csv_filename !== null) {
+            $previews->assertCurrent($preview, $resource);
+        }
         $parent = $previews->previewedParent($preview);
 
         return response()->json([

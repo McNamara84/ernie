@@ -97,7 +97,8 @@ final class IgsnRegistrationPlanService
             throw ValidationException::withMessages(['parents' => [$exception->getMessage()]]);
         }
 
-        return new IgsnRegistrationPlan($ids, $ordered, $parents, $additionalParents, $fingerprints, $simulation, $client->contextFingerprint(), $graph['already_registered']);
+        return new IgsnRegistrationPlan($ids, $ordered, $parents, $additionalParents, $fingerprints, $simulation,
+            $client->contextFingerprint(), $graph['already_registered'], $graph['registration_checks']);
     }
 
     /** @param array<int, Resource> $required */
@@ -132,7 +133,7 @@ final class IgsnRegistrationPlanService
     }
 
     /**
-     * @return array{parents: list<AdditionalParent>, total: int, already_registered: int, is_simulation: bool, approval: ?string}
+     * @return array{parents: list<AdditionalParent>, total: int, already_registered: int, requires_submission: bool, is_simulation: bool, approval: ?string}
      */
     public function preview(IgsnRegistrationPlan $plan, User $user): array
     {
@@ -154,6 +155,7 @@ final class IgsnRegistrationPlanService
             'parents' => $plan->additionalParents,
             'total' => count($plan->orderedIds),
             'already_registered' => count($plan->alreadyRegisteredIds),
+            'requires_submission' => $plan->orderedIds !== [] || $plan->registrationChecks !== [],
             'is_simulation' => $plan->simulation,
             'approval' => $approval,
         ];

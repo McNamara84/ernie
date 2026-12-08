@@ -716,9 +716,10 @@ function IgsnsPage({
             try {
                 if (!parentApproval && action.type !== 'update') {
                     const { data } = await axios.post<{ plan: IgsnRegistrationPlan }>('/igsns/registration-plan', { ids: action.ids });
-                    if (batch && data.plan.total === 0 && data.plan.already_registered) {
+                    if (batch && data.plan.requires_submission === false && data.plan.already_registered) {
                         toast.info(`0 to register. ${data.plan.already_registered} already registered.`);
                         setSelectedIds(new Set());
+                        router.reload();
                         return;
                     }
                     if (data.plan.approval) {
@@ -737,11 +738,18 @@ function IgsnsPage({
                 setParentRegistration(null);
 
                 if (response.data.run) {
+                    const skipped = response.data.run.already_registered ?? 0;
+                    if (batch) {
+                        setSelectedIds(new Set());
+                        if (skipped > 0) router.reload();
+                        if (skipped === response.data.run.total && skipped > 0) {
+                            toast.info(`0 to register. ${skipped} already registered.`);
+                            return;
+                        }
+                    }
                     setIgsnRegistrationRun(response.data.run);
                     setIsIgsnRegistrationRunModalOpen(true);
-                    if (batch) setSelectedIds(new Set());
                     if (batch || parentApproval) {
-                        const skipped = response.data.run.already_registered ?? 0;
                         const message = response.data.run.is_simulation
                             ? 'Preparing IGSN previews.'
                             : `${response.data.run.total - skipped} IGSN(s) queued for DataCite registration.`;

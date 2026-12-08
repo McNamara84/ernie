@@ -1281,13 +1281,27 @@ describe('IgsnsPage', () => {
             });
         }, 60_000);
 
-        it('reports an entirely registered selection before creating a run', async () => {
-            mockRegistrationPlan({ total: 0, already_registered: 1 });
+        it('reports an entirely locally confirmed selection without starting a run', async () => {
+            mockRegistrationPlan({ total: 0, already_registered: 1, requires_submission: false });
             render(<IgsnsPage {...defaultProps} igsns={[createIgsn({ id: 1, upload_status: 'registered' })]} />);
             await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
             await userEvent.click(screen.getByText('Register Selected'));
             expect(mockToast.info).toHaveBeenCalledWith('0 to register. 1 already registered.');
             expect(mockAxiosPost).toHaveBeenCalledExactlyOnceWith('/igsns/registration-plan', { ids: [1] });
+            expect(mockRouterReload).toHaveBeenCalledOnce();
+        });
+
+        it('submits an entirely registered selection and reloads the reconciled registration state', async () => {
+            mockRegistrationPlan({ total: 0, already_registered: 1, requires_submission: true }).mockResolvedValueOnce({
+                data: { run: createRegistrationRun({ total: 1, already_registered: 1, status: 'completed' }) },
+            });
+            render(<IgsnsPage {...defaultProps} igsns={[createIgsn({ id: 1, registration_operation: 'verify' })]} />);
+            await userEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
+            await userEvent.click(screen.getByText('Register Selected'));
+            expect(mockToast.info).toHaveBeenCalledWith('0 to register. 1 already registered.');
+            expect(mockAxiosPost).toHaveBeenNthCalledWith(2, '/igsns/batch-register', { ids: [1] });
+            expect(mockRouterReload).toHaveBeenCalledOnce();
+            expect(screen.queryByTestId('igsn-registration-run-modal-mock')).not.toBeInTheDocument();
         });
 
         it('queues a mixed selection and reports the skipped count', async () => {
@@ -1317,6 +1331,7 @@ describe('IgsnsPage', () => {
             await vi.waitFor(() => {
                 expect(mockToast.success).toHaveBeenCalledWith('1 IGSN(s) queued for DataCite registration. 1 already registered.');
             });
+            expect(mockRouterReload).toHaveBeenCalledOnce();
 
             expect(screen.getByTestId('igsn-registration-run-modal-mock')).toHaveTextContent('registration-run-1');
         });

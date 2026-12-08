@@ -14,6 +14,7 @@ export interface IgsnRegistrationPlan {
     parents: { id: number; identifier: string; title: string | null }[];
     total: number;
     already_registered?: number;
+    requires_submission?: boolean;
     is_simulation: boolean;
     approval: string | null;
 }

@@ -29,23 +29,35 @@ final class IgsnRegistrationPreviewService
     {
         $resource->loadMissing('igsnMetadataValues');
 
-        return hash('sha256', json_encode([
+        $registered = $resource->hasConfirmedIgsnRegistration();
+        $inputs = [
             ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: $planned),
             $resource->access_level, $resource->landingPage?->is_published, $resource->landingPage?->tombstone_revision,
-            $resource->hasConfirmedIgsnRegistration(), $this->prefix(), now(config('app.timezone'))->year,
+            $registered, $this->prefix(), now(config('app.timezone'))->year,
             $resource->igsnMetadata?->only([
                 'collector', 'description_json', 'collection_method_description', 'platform_description',
                 'collection_date_precision', 'coordinate_system', 'sample_type', 'material',
             ]),
             $resource->igsnMetadataValues->sortBy('id')->map(fn ($value): array => $value->only(['type', 'value']))->values()->all(),
-        ], JSON_THROW_ON_ERROR));
+        ];
+        $doi = IgsnIdentifier::forRegistration((string) $resource->doi, $this->prefix());
+        if ($registered && $resource->needsVerifiedIgsnPublicationYear($doi)) {
+            $inputs[] = $resource->igsnMetadata?->verifiedPublicationYearFor($doi);
+        }
+
+        return hash('sha256', json_encode($inputs, JSON_THROW_ON_ERROR));
+    }
+
+    public function assertCurrent(IgsnRegistrationItem $item, Resource $resource): void
+    {
+        abort_unless($item->approval_fingerprint === $this->fingerprint($resource, planned: $item->run->parent_dependencies !== null),
+            409, 'The sample metadata has changed. Start a new registration preview.');
     }
 
     public function coreResource(IgsnRegistrationItem $item): Resource
     {
         $resource = Resource::query()->with(Resource::DATACITE_EXPORT_RELATIONS)->findOrFail($item->resource_id);
-        abort_unless($item->approval_fingerprint === $this->fingerprint($resource, planned: $item->run->parent_dependencies !== null),
-            409, 'The sample metadata has changed. Start a new registration preview.');
+        $this->assertCurrent($item, $resource);
 
         $doi = data_get($item->preview_payload, 'data.attributes.doi');
         $year = data_get($item->preview_payload, 'data.attributes.publicationYear');

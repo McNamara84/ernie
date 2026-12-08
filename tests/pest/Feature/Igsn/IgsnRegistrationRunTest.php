@@ -896,6 +896,45 @@ test('batch registration accepts and persists exactly 1000 ordered items', funct
     Http::assertNothingSent();
 });
 
+test('a submitted batch reconciles selected historical registrations from its cached member lookup', function (bool $mixed): void {
+    $doi = '10.60510/sample123';
+    $legacy = createQueuedIgsn(['doi' => 'SAMPLE123', 'publication_year' => 1984], ['csv_filename' => 'legacy.csv', 'registration_needs_verification' => true]);
+    $legacy->landingPage->publish();
+    $ids = $mixed ? [$legacy->id, createQueuedIgsn()->id] : [$legacy->id];
+    $record = dataCiteRecord($doi, 'registered', 'igsn.repo', ['publicationYear' => 2017]);
+    Http::fake(fn (Request $request) => Http::response(str_contains($request->url(), '?') ? ['data' => [$record['data']]] : $record));
+
+    $this->actingAs($this->curator)->postJson('/igsns/registration-plan', ['ids' => $ids])
+        ->assertOk()->assertJsonPath('plan.already_registered', 1)->assertJsonPath('plan.total', (int) $mixed)->assertJsonPath('plan.requires_submission', true);
+    expect($legacy->fresh()->hasConfirmedIgsnRegistration())->toBeFalse()->and($legacy->fresh()->publication_year)->toBe(1984);
+    $this->postJson('/igsns/batch-register', ['ids' => $ids])->assertAccepted()
+        ->assertJsonPath('run.already_registered', 1)->assertJsonPath('run.status', $mixed ? 'queued' : 'completed');
+    Http::assertSentCount(1);
+    $legacy->refresh();
+    expect($legacy->hasConfirmedIgsnRegistration())->toBeTrue()->and($legacy->igsnMetadata->registration_needs_verification)->toBeFalse()
+        ->and($legacy->igsnMetadata->registrationOperation())->toBe('update')->and($legacy->assignedIgsnDoi())->toBe($doi)
+        ->and($legacy->publication_year)->toBe(2017);
+    $this->postJson('/igsns/registration-plan', ['ids' => [$legacy->id]])->assertOk()->assertJsonPath('plan.requires_submission', false);
+    $this->postJson("/igsns/{$legacy->id}/register")->assertConflict()->assertJsonPath('error', 'igsn_already_registered');
+    $this->postJson("/igsns/{$legacy->id}/update-metadata")->assertOk()->assertJsonPath('updated', true);
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request['data']['attributes']['publicationYear'] === '2017');
+})->with(['all selected samples already registered' => false, 'mixed selection' => true]);
+
+test('a historical skip cannot apply evidence after the selected sample changes identity', function (): void {
+    $sample = createQueuedIgsn(['doi' => 'SAMPLE123', 'publication_year' => 1984], ['csv_filename' => 'legacy.csv', 'registration_needs_verification' => true]);
+    Http::fake(function () use ($sample) {
+        $sample->update(['doi' => 'REPLACEMENT']);
+
+        return Http::response(['data' => [dataCiteRecord('10.60510/sample123', 'findable', 'igsn.repo', ['publicationYear' => 2017])['data']]]);
+    });
+
+    $this->actingAs($this->curator)->postJson('/igsns/batch-register', ['ids' => [$sample->id]])
+        ->assertUnprocessable()->assertJsonValidationErrors('ids');
+    expect($sample->fresh()->assignedIgsnDoi())->toBeNull()->and($sample->fresh()->publication_year)->toBe(1984)
+        ->and($sample->fresh()->igsnMetadata->publication_check)->toBeNull()->and(IgsnRegistrationRun::count())->toBe(0);
+    Queue::assertNothingPushed();
+});
+
 test('plans 1000 historical samples within the admission budget and reuses lookups at start', function (): void {
     $clock = useIgsnRegistrationAdmissionClock();
     $parent = createQueuedIgsn();
@@ -912,6 +951,7 @@ test('plans 1000 historical samples within the admission budget and reuses looku
     expect($clock->waitedMilliseconds)->toBeLessThan(90_000);
     Http::assertSentCount(40);
     $this->postJson('/igsns/batch-register', $selection)->assertAccepted()->assertJsonPath('run.total', 1000);
+    expect(IgsnMetadata::whereIn('resource_id', $ids)->where('registration_needs_verification', true)->count())->toBe(0);
     Http::assertSentCount(40);
     Http::assertNotSent(fn (Request $request): bool => ! str_starts_with($request->url(), 'https://api.datacite.org/dois?client-id=igsn.repo')
         || ! $request->hasHeader('Authorization'));
