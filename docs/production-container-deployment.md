@@ -136,6 +136,19 @@ without `--user` still reports the image's setup identity and does not inspect
 the running worker. Verify that the next UTC day's log is writable by
 `www-data` and that both web and background activity reach it.
 
+## Search portal rate limits
+
+Stage and Production share the search portal limits. Deploy the application and
+Nginx images from the same build. Check the Portainer stack environment for an
+explicit `BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE=20` before upgrading to 1.3.0.
+Remove that override or set it to `90` to enable the new browsing allowance.
+`BOT_PROTECTION_PUBLIC_PORTAL_AUX_PER_MINUTE` defaults to `20` for each of two
+independent quotas, one for result counts and one for previews and analytics.
+Both portals share each quota per IP. Nginx allows 120 list visits per minute
+with a burst of 20. Redeploy after changing stack variables. On Stage, compare
+the list response codes and p95 latency for the same browsing sequence before
+and after the rollout. For rollback, restore the previous images and stack values.
+
 ## Public page routing and feature switches
 
 ERNIE handles the public `/`, `/find`, `/communities`, and

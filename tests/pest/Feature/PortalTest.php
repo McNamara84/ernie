@@ -169,26 +169,48 @@ describe('Portal Page Display', function () {
             );
     });
 
-    it('strongly throttles known ai bots without throttling normal visitors on the same ip', function () {
+    it('shares each public quota across portals and isolates browsing from counts, previews and analytics', function () {
+        config([
+            'bot_protection.enabled' => true,
+            'bot_protection.limits.public_portal_per_minute' => 2,
+            'bot_protection.limits.public_portal_aux_per_minute' => 1,
+        ]);
+        $this->freezeTime();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.114', 'HTTP_USER_AGENT' => 'Mozilla/5.0']);
+
+        $this->get('/doi-search')->assertOk()->assertHeader('X-RateLimit-Remaining', '1');
+        $this->getJson('/igsn-search/count')->assertOk()->assertHeader('X-RateLimit-Remaining', '0');
+        $this->getJson('/doi-search/count?q=core')->assertTooManyRequests()->assertHeader('Retry-After', '60');
+
+        $this->post('/igsn-search/search-analytics', ['search_term' => 'core'])->assertNoContent();
+        $this->getJson('/doi-search/resources/1/preview')->assertTooManyRequests();
+
+        $this->get('/igsn-search?page=2')->assertOk()->assertHeader('X-RateLimit-Remaining', '0');
+        $this->get('/doi-search?q=core')->assertTooManyRequests()->assertHeader('Retry-After', '60');
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.115'])->get('/doi-search')->assertOk();
+        $this->travel(61)->seconds();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.114'])->get('/igsn-search?page=2')->assertOk();
+        $this->getJson('/doi-search/count')->assertOk();
+        $this->post('/doi-search/search-analytics', ['search_term' => 'core'])->assertNoContent();
+    });
+
+    it('shares one quota for known ai bots across portal activities without throttling normal visitors on the same ip', function () {
         config([
             'bot_protection.enabled' => true,
             'bot_protection.ai_user_agents' => ['GPTBot'],
-            'bot_protection.limits.ai_bot_public_per_minute' => 1,
+            'bot_protection.limits.ai_bot_public_per_minute' => 3,
             'bot_protection.limits.public_portal_per_minute' => 10,
         ]);
 
-        RateLimiter::clear('portal:ai-bot:203.0.113.10');
-        RateLimiter::clear('portal:public:203.0.113.10');
-
         $this->withServerVariables([
             'REMOTE_ADDR' => '203.0.113.10',
             'HTTP_USER_AGENT' => 'GPTBot',
-        ])->get(route('portal.doi'))->assertOk();
-
-        $this->withServerVariables([
-            'REMOTE_ADDR' => '203.0.113.10',
-            'HTTP_USER_AGENT' => 'GPTBot',
-        ])->get(route('portal.doi'))->assertTooManyRequests();
+        ])->get('/doi-search')->assertOk()->assertHeader('X-RateLimit-Remaining', '2');
+        $this->getJson('/igsn-search/count')->assertOk()->assertHeader('X-RateLimit-Remaining', '1');
+        $this->post('/doi-search/search-analytics', ['search_term' => 'core'])->assertNoContent()->assertHeader('X-RateLimit-Remaining', '0');
+        $this->getJson('/igsn-search/resources/1/preview')->assertTooManyRequests();
+        $this->get('/igsn-search')->assertTooManyRequests();
 
         $this->withServerVariables([
             'REMOTE_ADDR' => '203.0.113.10',

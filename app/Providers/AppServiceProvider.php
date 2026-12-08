@@ -343,7 +343,13 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('public-portal', function (Request $request) {
-            return $this->publicDiscoveryLimit($request, 'portal', 'public_portal_per_minute', 20);
+            if ($request->routeIs('portal.doi', 'portal.igsn')) {
+                return $this->publicDiscoveryLimit($request, 'portal', 'public_portal_per_minute', 90);
+            }
+
+            $surface = $request->routeIs('portal.*.count') ? 'portal-count' : 'portal-aux';
+
+            return $this->publicDiscoveryLimit($request, $surface, 'public_portal_aux_per_minute', 20, aiSurface: 'portal');
         });
 
         RateLimiter::for('public-portal-map', function (Request $request) {
@@ -363,16 +369,19 @@ class AppServiceProvider extends ServiceProvider
         });
     }
 
-    private function publicDiscoveryLimit(Request $request, string $surface, string $publicLimitKey, int $defaultAttempts): Limit|Unlimited
+    private function publicDiscoveryLimit(Request $request, string $surface, string $publicLimitKey, int $defaultAttempts, ?string $aiSurface = null): Limit|Unlimited
     {
         if (! (bool) config('bot_protection.enabled', true) || $this->isLocalPlaywrightRequest($request)) {
             return Limit::none();
         }
 
         $classifier = $this->app->make(BotClassifierService::class);
-        $limit = $classifier->isKnownAiBot($request)
-            ? (int) config('bot_protection.limits.ai_bot_public_per_minute', 6)
-            : (int) config("bot_protection.limits.{$publicLimitKey}", $defaultAttempts);
+        if ($classifier->isKnownAiBot($request)) {
+            $surface = $aiSurface ?? $surface;
+            $limit = (int) config('bot_protection.limits.ai_bot_public_per_minute', 6);
+        } else {
+            $limit = (int) config("bot_protection.limits.{$publicLimitKey}", $defaultAttempts);
+        }
 
         return Limit::perMinute(max(1, $limit))->by($classifier->rateLimitKey($request, $surface));
     }

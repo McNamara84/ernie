@@ -526,6 +526,35 @@ CI formatter jobs are non-mutating and check the complete frontend and PHP codeb
 
 ## Browser Validation
 
+### Public portal pagination and rate limits
+
+The Firefox acceptance test needs a dedicated loopback stack with the deployment
+Nginx configuration, built frontend assets, a persistent Laravel rate-limit cache,
+and the MySQL 9.7 image pinned in `docker-compose.dev.yml`. Use the default limits
+and an empty, migrated database named `portal_rate_limit_test`. In the test app
+container, with the checkout and Composer development dependencies available, run
+`php -d memory_limit=2G tests/playwright/fixtures/portal-rate-limit.php` from the
+project root. This creates 240 published records in each portal with predictable
+page order. The search term `Basalt` matches 120 records in each.
+
+Set `PLAYWRIGHT_BASE_URL` to the loopback origin of that stack. Allow one minute
+after any previous portal visit from the same IP, then run from the host:
+
+```powershell
+$env:ERNIE_PORTAL_RATE_LIMIT_ACCEPTANCE = '1'
+npm.cmd run test:e2e:docker '--' workflows/portal-rate-limiting.spec.ts --project=firefox --workers=1
+Remove-Item Env:ERNIE_PORTAL_RATE_LIMIT_ACCEPTANCE
+```
+
+The test verifies the active Laravel limit on the first response, browses all
+twelve pages in each direction and checks every subsequent page turn at one click
+per second for a minute. It then verifies the filtered count and result titles.
+For the recovery scenario, configure the isolated app with
+`BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE=2` and rerun the same command with
+`ERNIE_PORTAL_RATE_LIMIT_ACCEPTANCE=retry` and a fresh minute window. Firefox
+waits out a real Laravel 429 and repeats the failed filtered page visit.
+The regular portal browser suite exercises retry with and without a wait header.
+
 ### Landing page geometry clicks
 
 The geolocation browser suite clicks actual SVG strokes as well as testing

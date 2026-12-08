@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useNavigationStatus } from '@/hooks/use-navigation-status';
 import { usePortalFilters } from '@/hooks/use-portal-filters';
+import { usePortalNavigation } from '@/hooks/use-portal-navigation';
 import { usePortalPagination } from '@/hooks/use-portal-pagination';
 import PortalLayout from '@/layouts/portal-layout';
 import { buildPortalFilterUrl } from '@/lib/portal-filter-url';
@@ -38,6 +39,7 @@ export default function Portal({
     communityFacets,
 }: PortalPageProps) {
     const { url } = usePage();
+    const { navigate, retry, remaining } = usePortalNavigation(url);
     const filters = useMemo(() => {
         if (serverFilters.mapFilterEnabled !== undefined) return serverFilters;
         const enabled = new URL(url, 'http://localhost').searchParams.get('map_filter') !== '0';
@@ -102,7 +104,7 @@ export default function Portal({
         clearFilters,
         clearTopic,
         hasActiveFilters,
-    } = usePortalFilters({ filters, currentPage: pagination.current_page, basePath: portal.basePath, perPage: pagination.per_page });
+    } = usePortalFilters({ filters, currentPage: pagination.current_page, basePath: portal.basePath, perPage: pagination.per_page, navigate });
     const hasLegacyKeywordFilters =
         filters.keywords.length > 0 && (filters.freeKeywords?.length ?? 0) === 0 && (filters.thesaurusKeywords?.length ?? 0) === 0;
     const selectedKeywordValues = useMemo(
@@ -213,16 +215,16 @@ export default function Portal({
 
     const handlePageChange = useCallback(
         (page: number) =>
-            router.get(
+            navigate(
                 buildPortalFilterUrl(filters, portal.basePath),
                 { page, per_page: pagination.per_page },
                 { preserveState: true, preserveScroll: false },
             ),
-        [filters, pagination.per_page, portal.basePath],
+        [filters, pagination.per_page, portal.basePath, navigate],
     );
 
     const handlePageSizeChange = (perPage: number) => {
-        router.get(
+        navigate(
             buildPortalFilterUrl(filters, portal.basePath),
             { per_page: perPage },
             {
@@ -307,6 +309,28 @@ export default function Portal({
         <PortalLayout portalKind={portal.kind}>
             <Head title={portal.title} />
 
+            {retry && (
+                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm">
+                    <p id="portal-navigation-error" role="alert">
+                        Too many requests. The portal could not update your search results.
+                    </p>
+                    {remaining > 0 && (
+                        <span>
+                            Try again in {remaining} {remaining === 1 ? 'second' : 'seconds'}.
+                        </span>
+                    )}
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-describedby="portal-navigation-error"
+                        disabled={remaining > 0}
+                        onClick={retry}
+                    >
+                        Try again
+                    </Button>
+                </div>
+            )}
             <div className="flex min-h-0 flex-1 overflow-hidden" data-testid="portal-workspace">
                 {isDesktop ? (
                     <>

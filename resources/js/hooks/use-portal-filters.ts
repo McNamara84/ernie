@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useCallback, useMemo } from 'react';
 
+import type { PortalVisit } from '@/hooks/use-portal-navigation';
 import { buildPortalFilterUrl, mergePortalFilters } from '@/lib/portal-filter-url';
 import type { GeoBounds, PortalBasePath, PortalFilters, TemporalFilterValue } from '@/types/portal';
 
@@ -9,7 +10,10 @@ interface UsePortalFiltersOptions {
     currentPage: number;
     basePath?: PortalBasePath;
     perPage?: number | null;
+    navigate?: PortalVisit;
 }
+
+const defaultVisit: PortalVisit = (url, data, options) => router.get(url, data, options);
 
 interface UsePortalFiltersReturn {
     filters: PortalFilters;
@@ -46,15 +50,16 @@ export function usePortalFilters({
     currentPage,
     basePath = '/doi-search',
     perPage = null,
+    navigate = defaultVisit,
 }: UsePortalFiltersOptions): UsePortalFiltersReturn {
     const updateFilters = useCallback(
         (newFilters: Partial<PortalFilters>, resetPage = true, preserveScroll = true, searchSubmit = false) => {
             const resolvedFilters = mergePortalFilters(filters, newFilters);
             const url = buildPortalFilterUrl(resolvedFilters, basePath, !resetPage && currentPage > 1 ? currentPage : null, perPage);
 
-            router.get(url, {}, { preserveState: true, preserveScroll, ...(searchSubmit ? { headers: { 'X-Ernie-Search-Intent': 'submit' } } : {}) });
+            navigate(url, {}, { preserveState: true, preserveScroll, ...(searchSubmit ? { headers: { 'X-Ernie-Search-Intent': 'submit' } } : {}) });
         },
-        [basePath, filters, currentPage, perPage],
+        [basePath, filters, currentPage, perPage, navigate],
     );
 
     const setSearch = useCallback(
@@ -154,8 +159,8 @@ export function usePortalFilters({
     );
 
     const clearFilters = useCallback(() => {
-        router.get(basePath, perPage === null ? {} : { per_page: perPage }, { preserveState: true, preserveScroll: true });
-    }, [basePath, perPage]);
+        navigate(basePath, perPage === null ? {} : { per_page: perPage }, { preserveState: true, preserveScroll: true });
+    }, [basePath, perPage, navigate]);
 
     const clearTopic = useCallback(() => {
         // Inertia updates the URL before React commits new props. Read that URL
@@ -167,8 +172,8 @@ export function usePortalFilters({
             params.set('per_page', String(perPage));
         }
         const query = params.toString();
-        router.get(`${basePath}${query ? `?${query}` : ''}`, {}, { preserveState: true, preserveScroll: true });
-    }, [basePath, perPage]);
+        navigate(`${basePath}${query ? `?${query}` : ''}`, {}, { preserveState: true, preserveScroll: true });
+    }, [basePath, perPage, navigate]);
 
     const hasActiveFilters = useMemo(() => {
         return (

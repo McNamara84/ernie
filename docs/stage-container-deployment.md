@@ -214,6 +214,9 @@ Verify that:
 
 ## Normal operation
 
+For the 1.3.0 search portal rollout, check the existing Portainer override for
+list visits and deploy the matching app and Nginx images. [Portal rate-limit settings](production-container-deployment.md#search-portal-rate-limits)
+
 If `Scan exact published image digests` fails, inspect the findings for each
 image before retrying. A repeat run against the same pinned dependencies will
 not remove a finding. The failed runs on 26 and 28 September 2026 both reported
