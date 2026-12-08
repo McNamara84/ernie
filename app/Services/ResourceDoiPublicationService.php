@@ -47,7 +47,7 @@ class ResourceDoiPublicationService
             $planned = $item?->run->parent_dependencies !== null;
             $approvedItem = $item !== null && $item->approval_fingerprint === self::approvalFingerprint($current, $planned);
             $current->update(['publication_year' => null]);
-            // Rebase only a matching approval across this one field change, including pre-deployment attempts.
+            // Only the local approval changes. The journal keeps the year sent in the original request.
             if ($approvedPublication) {
                 $pending->update(['metadata_hash' => self::metadataHash($current)]);
             }
@@ -241,6 +241,7 @@ class ResourceDoiPublicationService
                 $response->throw();
                 $records = $response->json('data');
             }
+            $sentAttributes = $publication->payload['data']['attributes'];
             $matches = [];
             foreach (is_array($records) ? $records : [] as $record) {
                 if (! is_array($record) || ! is_string($record['id'] ?? null)
@@ -251,8 +252,12 @@ class ResourceDoiPublicationService
                 $candidate = $this->client->getDoi($record['id']);
                 $candidate->throw();
                 $evidence = $this->verifier->fromResponse($this->client, $record['id'], $candidate);
+                if ($publication->operation === 'igsn_publication' && ($evidence->publicationYear === null
+                    || (string) $evidence->publicationYear !== (string) ($sentAttributes['publicationYear'] ?? ''))) {
+                    continue;
+                }
                 if ($evidence->state === 'findable' && $evidence->url === $publication->target_url
-                    && $this->matchesMetadata($publication->payload['data']['attributes'], $candidate->json('data.attributes'))) {
+                    && $this->matchesMetadata($sentAttributes, $candidate->json('data.attributes'))) {
                     $matches[] = $record['id'];
                 }
             }

@@ -65,7 +65,7 @@ final class IgsnRegistrationRunService
                 }
             }
             $ids = [...$plan->orderedIds, ...$plan->alreadyRegisteredIds];
-            $resourceLocks = $this->acquireResourceLocks($plan->orderedIds);
+            $resourceLocks = $this->acquireResourceLocks($ids);
             $resources = $this->loadResources($ids);
             $skipped = array_fill_keys($plan->alreadyRegisteredIds, true);
             foreach ($resources as $resource) {

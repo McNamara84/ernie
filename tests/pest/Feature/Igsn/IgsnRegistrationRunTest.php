@@ -896,17 +896,31 @@ test('batch registration accepts and persists exactly 1000 ordered items', funct
     Http::assertNothingSent();
 });
 
-test('a submitted batch reconciles selected historical registrations from its cached member lookup', function (bool $mixed): void {
+test('a submitted batch locks selected historical registrations before reconciling its cached member lookup', function (bool $mixed): void {
     $doi = '10.60510/sample123';
+    $new = $mixed ? createQueuedIgsn() : null;
     $legacy = createQueuedIgsn(['doi' => 'SAMPLE123', 'publication_year' => 1984], ['csv_filename' => 'legacy.csv', 'registration_needs_verification' => true]);
     $legacy->landingPage->publish();
-    $ids = $mixed ? [$legacy->id, createQueuedIgsn()->id] : [$legacy->id];
+    $ids = $new === null ? [$legacy->id] : [$legacy->id, $new->id];
     $record = dataCiteRecord($doi, 'registered', 'igsn.repo', ['publicationYear' => 2017]);
     Http::fake(fn (Request $request) => Http::response(str_contains($request->url(), '?') ? ['data' => [$record['data']]] : $record));
 
     $this->actingAs($this->curator)->postJson('/igsns/registration-plan', ['ids' => $ids])
         ->assertOk()->assertJsonPath('plan.already_registered', 1)->assertJsonPath('plan.total', (int) $mixed)->assertJsonPath('plan.requires_submission', true);
     expect($legacy->fresh()->hasConfirmedIgsnRegistration())->toBeFalse()->and($legacy->fresh()->publication_year)->toBe(1984);
+    $lock = app(IgsnRegistrationExclusionService::class)->resourceLock($legacy->id);
+    expect($lock->get())->toBeTrue();
+    try {
+        $this->postJson('/igsns/batch-register', ['ids' => $ids])->assertUnprocessable()->assertJsonValidationErrors('ids');
+        $legacy->refresh();
+        expect($legacy->igsnMetadata->registration_needs_verification)->toBeTrue()
+            ->and($legacy->igsnMetadata->publication_check)->toBeNull()->and($legacy->publication_year)->toBe(1984)
+            ->and(IgsnRegistrationRun::count())->toBe(0);
+        Queue::assertNotPushed(ProcessIgsnRegistrationRunJob::class);
+    } finally {
+        $lock->release();
+    }
+
     $this->postJson('/igsns/batch-register', ['ids' => $ids])->assertAccepted()
         ->assertJsonPath('run.already_registered', 1)->assertJsonPath('run.status', $mixed ? 'queued' : 'completed');
     Http::assertSentCount(1);
