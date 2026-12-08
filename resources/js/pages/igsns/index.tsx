@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import axios, { isAxiosError } from 'axios';
 import { Braces, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CloudUpload, FileJson, Globe, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,6 +12,7 @@ import { BulkActionsToolbar } from '@/components/igsns/bulk-actions-toolbar';
 import { CollectorReviewDialog } from '@/components/igsns/collector-review-dialog';
 import { type IgsnFilterOptions, IgsnFilters, type IgsnFilterState } from '@/components/igsns/igsn-filters';
 import { IgsnBranchIndent, IgsnHierarchyCell } from '@/components/igsns/igsn-hierarchy-cell';
+import { IgsnLandingPageSetupDialog, IgsnLandingPageSetupProgress } from '@/components/igsns/igsn-landing-page-setup';
 import { IgsnParentRegistrationDialog, type IgsnRegistrationPlan } from '@/components/igsns/igsn-parent-registration-dialog';
 import { type IgsnRegistrationRun, IgsnRegistrationRunModal } from '@/components/igsns/igsn-registration-run-modal';
 import SetupIgsnLandingPageModal from '@/components/landing-pages/modals/SetupIgsnLandingPageModal';
@@ -50,7 +51,7 @@ import {
 import { IGSNS_PAGE_SIZE_OPTIONS, isIgsnsPageSize, persistIgsnsPageSize, readStoredIgsnsPageSize } from '@/lib/igsns-page-size-storage';
 import { type IgsnsView, persistIgsnsView, readStoredIgsnsView } from '@/lib/igsns-view-storage';
 import { cn } from '@/lib/utils';
-import { type BreadcrumbItem } from '@/types';
+import { type BreadcrumbItem, type SharedData } from '@/types';
 
 // ============================================================================
 // Types
@@ -112,6 +113,7 @@ interface IgsnsPageProps {
     canUpdateDataCiteLandingPageUrls?: boolean;
     dataCiteUrlUpdateRun?: DataCiteUrlUpdateRun | null;
     igsnRegistrationRun?: IgsnRegistrationRun | null;
+    landingPageSetupRunId?: string | null;
     search: string;
     totalCount: number | null;
     filters: {
@@ -214,11 +216,18 @@ function IgsnsPage({
     canUpdateDataCiteLandingPageUrls,
     dataCiteUrlUpdateRun,
     igsnRegistrationRun: initialIgsnRegistrationRun,
+    landingPageSetupRunId: initialSetupRunId,
     search: initialSearch,
     totalCount: initialTotalCount,
     filters: initialFilters,
     filterOptions: initialFilterOptions,
 }: IgsnsPageProps) {
+    const canSetup = usePage<SharedData>().props.auth.user?.can_manage_landing_pages === true;
+    const [setupIds, setSetupIds] = useState<number[] | null>(null);
+    const [lastSetupRun, setLastSetupRun] = useState(initialSetupRunId);
+    const [watchedSetupRun, setWatchedSetupRun] = useState<string | null>(null);
+    const [showSetupProgress, setShowSetupProgress] = useState(false);
+    const preserveSelection = useRef<string | null>(null);
     const [pagination, setPagination] = useState<PaginationInfo>(initialPagination);
     const [totalCount, setTotalCount] = useState<number | null>(initialTotalCount);
     const [sortState, setSortState] = useState<SortState<SortKey>>(initialSort || DEFAULT_SORT);
@@ -261,7 +270,42 @@ function IgsnsPage({
     const [reviewLinkDialogOpen, setReviewLinkDialogOpen] = useState(false);
     const [sendingReviewLinks, setSendingReviewLinks] = useState(false);
     const unit = initialPagination.unit ?? 'samples';
-    const { rows, toggleBranch, loadChildren } = useIgsnHierarchy(igsns, unit, sortState, isNavigating);
+    const listScope = [
+        view,
+        unit,
+        initialPagination.filter_fingerprint,
+        initialPagination.current_page,
+        initialPagination.per_page,
+        initialSort?.key,
+        initialSort?.direction,
+    ].join('/');
+    const { rows, toggleBranch, loadChildren, rememberBranches, cancelBranchRestore, refreshRememberedBranches } = useIgsnHierarchy(
+        igsns,
+        unit,
+        sortState,
+        isNavigating,
+        listScope,
+    );
+    const refreshAfterSetup = () => {
+        preserveSelection.current = listScope;
+        rememberBranches();
+        const cancel = () => {
+            preserveSelection.current = null;
+            cancelBranchRestore();
+        };
+        router.reload({
+            only: ['igsns', 'pagination', 'landingPageSetupRunId'],
+            onSuccess: (page) => {
+                // Inertia reuses equal props when only a child changed. The roots will not trigger the hierarchy effect.
+                if (page.props.igsns === igsns) {
+                    preserveSelection.current = null;
+                    refreshRememberedBranches();
+                }
+            },
+            onCancel: cancel,
+            onError: cancel,
+        });
+    };
     const { selectable, contextCount } = useMemo(() => {
         const selectable = new Map<number, Igsn>();
         let contextCount = 0;
@@ -294,9 +338,13 @@ function IgsnsPage({
             without_community: initialFilters?.without_community || undefined,
         });
         setFilterOptions(initialFilterOptions);
-        // Clear selection when data changes (e.g., after pagination or sorting)
-        setSelectedIds(new Set());
-    }, [igsns, initialSort, initialSearch, initialFilters, initialFilterOptions, view]);
+        if (preserveSelection.current !== listScope) setSelectedIds(new Set());
+        preserveSelection.current = null;
+    }, [igsns, initialSort, initialSearch, initialFilters, initialFilterOptions, listScope]);
+
+    useEffect(() => {
+        setLastSetupRun(initialSetupRunId);
+    }, [initialSetupRunId]);
 
     useEffect(() => {
         setPagination(initialPagination);
@@ -856,7 +904,7 @@ function IgsnsPage({
                                 <CardTitle>Physical Samples (IGSNs)</CardTitle>
                                 <CardDescription>Manage physical sample metadata with International Generic Sample Numbers.</CardDescription>
                             </div>
-                            {(canUpdateDataCiteLandingPageUrls || (canRegister && igsnRegistrationRun)) && (
+                            {(canUpdateDataCiteLandingPageUrls || (canRegister && igsnRegistrationRun) || (canSetup && lastSetupRun)) && (
                                 <div className="flex flex-wrap items-center gap-2">
                                     {canUpdateDataCiteLandingPageUrls && (
                                         <Button
@@ -876,6 +924,17 @@ function IgsnsPage({
                                         >
                                             <CloudUpload className="mr-2 size-4" />
                                             View registration progress
+                                        </Button>
+                                    )}
+                                    {canSetup && lastSetupRun && (
+                                        <Button
+                                            variant="outline"
+                                            onClick={() => {
+                                                setWatchedSetupRun(lastSetupRun);
+                                                setShowSetupProgress(true);
+                                            }}
+                                        >
+                                            View setup progress
                                         </Button>
                                     )}
                                 </div>
@@ -914,6 +973,7 @@ function IgsnsPage({
                                 onDelete={handleBulkDeleteClick}
                                 onReviewCitations={() => setCitationReviewIds([...selectedIds])}
                                 onRegister={canRegister ? handleBulkRegister : undefined}
+                                onSetupLandingPages={canSetup ? () => setSetupIds([...selectedIds]) : undefined}
                                 onSendReviewLinks={canSendReviewLinks ? () => setReviewLinkDialogOpen(true) : undefined}
                                 reviewLinkUnavailable={reviewLinkUnavailable}
                                 canDelete={canDelete}
@@ -1305,6 +1365,27 @@ function IgsnsPage({
                 />
             )}
 
+            {canSetup && setupIds && (
+                <IgsnLandingPageSetupDialog
+                    ids={setupIds}
+                    onClose={() => setSetupIds(null)}
+                    onStarted={(id) => {
+                        setLastSetupRun(id);
+                        setWatchedSetupRun(id);
+                        setSetupIds(null);
+                        setShowSetupProgress(true);
+                    }}
+                />
+            )}
+            {canSetup && watchedSetupRun && (
+                <IgsnLandingPageSetupProgress
+                    key={watchedSetupRun}
+                    runId={watchedSetupRun}
+                    open={showSetupProgress}
+                    onClose={() => setShowSetupProgress(false)}
+                    onTerminal={refreshAfterSetup}
+                />
+            )}
             {/* IGSN Landing Page Setup Modal */}
             {selectedIgsnForLandingPage && (
                 <SetupIgsnLandingPageModal

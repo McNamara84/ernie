@@ -22,6 +22,7 @@ enum CacheKey: string
     case RESOURCE_LISTING_COUNT = 'resources:listing_count';
     case RESOURCE_FILTER_OPTIONS = 'resources:filter_options:v2';
     case IGSN_LISTING_COUNT = 'igsns:listing_count';
+    case IGSN_LANDING_PAGE_SETUP_PREVIEW = 'igsn:lp-setup';
     case DASHBOARD_METRICS = 'dashboard:metrics';
 
     // Vocabulary cache keys
@@ -155,8 +156,9 @@ enum CacheKey: string
             self::RESOURCE_FILTER_OPTIONS => 300,
             self::DASHBOARD_METRICS => 300,
 
-            // Individual resources - 15 minutes
-            self::RESOURCE_DETAIL => 900,
+            // Resource details and IGSN landing page setup previews - 15 minutes
+            self::RESOURCE_DETAIL,
+            self::IGSN_LANDING_PAGE_SETUP_PREVIEW => 900,
 
             // Vocabularies rarely change - 24 hours
             self::GCMD_SCIENCE_KEYWORDS,
@@ -286,6 +288,7 @@ enum CacheKey: string
             self::IGSN_LISTING_COUNT => ['resources', 'internal_listing_counts'],
             self::RESOURCE_FILTER_OPTIONS => ['resources', 'resource_filter_options'],
             self::DASHBOARD_METRICS => ['resources', 'dashboard_metrics'],
+            self::IGSN_LANDING_PAGE_SETUP_PREVIEW => [],
 
             self::GCMD_SCIENCE_KEYWORDS,
             self::GCMD_INSTRUMENTS,

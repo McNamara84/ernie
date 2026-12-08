@@ -544,6 +544,79 @@ test.describe('IGSN Workflow', () => {
         }
     });
 
+    for (const publish of [false, true]) {
+        test(`bulk landing page setup ${publish ? 'publishes confirmed pages' : 'creates drafts'} and preserves selected children`, async ({ page, request, sampleSuffix }, info) => {
+            test.setTimeout(150_000);
+            const parent = `BORE-${sampleSuffix}`;
+            const existing = `CORE-A-${sampleSuffix}`;
+            const missing = `CORE-B-${sampleSuffix}`;
+            await page.getByTestId('unified-file-input').setInputFiles({
+                name: 'landing-page-setup-family.csv',
+                mimeType: 'text/csv',
+                buffer: Buffer.from(
+                    [
+                        'igsn|name|title|parent_igsn|material|collector',
+                        `${parent}|BORE|Borehole||Rock|Fixture, Jo`,
+                        `${existing}|CORE-A|First core|${parent}|Rock|Fixture, Jo`,
+                        `${missing}|CORE-B|Second core|${parent}|Rock|Fixture, Jo`,
+                    ].join('\n'),
+                ),
+            });
+            await openIgsnListAfterDashboardUpload(page);
+            const row = (identifier: string) =>
+                page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `Select ${identifier}`, exact: true }) });
+            await page.goto(`/igsns?view=list&search=${sampleSuffix}`);
+            await createRegistrationLandingPage(page, row(existing));
+            await page.goto('/igsns?view=hierarchy&sort=id&direction=desc&per_page=10');
+            await row(parent).getByRole('button', { name: `Expand children of ${parent}` }).click();
+            await row(existing).getByRole('checkbox').check();
+            await row(missing).getByRole('checkbox').check();
+            const check = page.waitForRequest((req) => req.url().endsWith('/igsns/landing-page-setup/preview'));
+            await page.getByRole('button', { name: 'Set up landing pages' }).click();
+            const { ids } = (await check).postDataJSON() as { ids: number[] };
+            const dialog = page.getByRole('dialog');
+            await expect(dialog).toContainText('2 selected · 1 to create · 1 already set up');
+            if (publish) {
+                await dialog.getByRole('switch', { name: 'Publish in ERNIE' }).click();
+                await dialog.getByRole('button', { name: 'Review publication' }).click();
+                await expect(dialog).toContainText('publicly accessible in ERNIE');
+            }
+            const [accepted] = await Promise.all([
+                page.waitForResponse((response) => response.url().endsWith('/igsns/landing-page-setup/runs')),
+                dialog.getByRole('button', { name: publish ? 'Create and publish 1 landing page' : 'Create 1 draft' }).click(),
+            ]);
+            if (accepted.status() === 422 && !info.config.configFile?.endsWith('playwright.docker.config.ts')) {
+                await expect(dialog.getByRole('alert')).toContainText('A persistent queue connection is required');
+                await dialog.getByRole('button', { name: 'Cancel' }).click();
+                await expect(row(missing).getByRole('checkbox')).toBeChecked();
+                return;
+            }
+            expect(accepted.status()).toBe(202);
+            await expect(dialog).toContainText('1 created · 1 skipped · 0 failed · 0 pending', { timeout: 60_000 });
+            await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+            for (const name of [missing, existing]) {
+                await expect(row(name).getByRole('checkbox')).toBeChecked();
+                await expect(row(name).getByRole('button', { name: 'Register at DataCite' })).toBeEnabled();
+            }
+            await expect(row(parent).getByRole('button', { name: 'Register at DataCite' })).toBeDisabled();
+            for (const [index, id] of ids.entries()) {
+                const config = await page.request.get(`/resources/${id}/landing-page`);
+                expect(config.ok()).toBe(true);
+                const { landing_page: landingPage } = await config.json();
+                const isPublic = publish && index === 1;
+                expect(landingPage.status).toBe(isPublic ? 'published' : 'draft');
+                const publicPage = await request.get(new URL(landingPage.public_url).pathname);
+                expect(publicPage.status()).toBe(isPublic ? 200 : 404);
+            }
+            await page.getByRole('button', { name: 'View setup progress' }).click();
+            await expect(dialog).toContainText('Setup finished');
+            await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+            const registration = page.waitForRequest((req) => req.url().endsWith('/igsns/registration-plan'));
+            await page.getByRole('button', { name: 'Register Selected' }).click();
+            expect((await registration).postDataJSON().ids).toEqual(ids);
+        });
+    }
+
     test('confirms both checkbox-selected samples with the persistent Docker worker', async ({ page, doveCsv, diveCsv }, info) => {
         test.setTimeout(150_000);
         expect((await (await page.request.get('/api/datacite/prefixes')).json()).test_mode).toBe(true);

@@ -1752,6 +1752,29 @@ entity "datacite_url_update_items" as datacite_url_update_items {
     updated_at : TIMESTAMP
 }
 
+entity "igsn_landing_page_setup_runs" as igsn_landing_page_setup_runs {
+    * **id** : UUID <<PK>>
+    --
+    user_id : BIGINT UNSIGNED <<FK>> <<nullable>> //set null on user deletion//
+    * publish : BOOLEAN
+    landing_page_template_id : BIGINT UNSIGNED <<nullable>> //explicit template ID snapshot//
+    created_at : TIMESTAMP <<nullable>>
+    updated_at : TIMESTAMP <<nullable>>
+}
+' igsn_lp_setup_user_created: index(user_id, created_at)
+
+entity "igsn_landing_page_setup_items" as igsn_landing_page_setup_items {
+    * **id** : BIGINT UNSIGNED <<PK>>
+    --
+    * run_id : UUID <<FK>> //cascade on run deletion//
+    * resource_id : BIGINT UNSIGNED //resource ID snapshot, unique per run//
+    * identifier : VARCHAR(255) //selected IGSN//
+    * status : VARCHAR(10)
+    error : VARCHAR(255) <<nullable>>
+}
+' igsn_lp_setup_resource: unique(run_id, resource_id)
+' igsn_lp_setup_progress: index(run_id, status, id)
+
 entity "igsn_registration_runs" as igsn_registration_runs {
     * **id** : UUID <<PK>>
     --
@@ -1961,6 +1984,10 @@ users |o--o{ datacite_url_update_runs : "initiated_by_user_id"
 users |o--o{ datacite_url_update_runs : "last_controlled_by_user_id"
 datacite_url_update_runs ||--o{ datacite_url_update_items
 resources |o--o{ datacite_url_update_items
+
+' IGSN landing page setup relationships
+users |o--o{ igsn_landing_page_setup_runs : "user_id"
+igsn_landing_page_setup_runs ||--o{ igsn_landing_page_setup_items : "run_id"
 
 ' IGSN registration relationships
 users |o--o{ igsn_registration_runs : "initiated_by_user_id"

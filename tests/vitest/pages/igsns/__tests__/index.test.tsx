@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
-import { fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
+import { act, fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { IgsnRegistrationPlan } from '@/components/igsns/igsn-parent-registration-dialog';
@@ -18,7 +18,7 @@ const { mockRouterDelete, mockRouterVisit, mockRouterReload } = vi.hoisted(() =>
     mockRouterReload: vi.fn(),
 }));
 vi.mock('@inertiajs/react', () => ({
-    usePage: () => ({ props: { auth: { user: null } } }),
+    usePage: () => ({ props: { auth: { user: { can_manage_landing_pages: true } } } }),
     Head: ({ title }: { title: string }) => <title>{title}</title>,
     router: { delete: mockRouterDelete, visit: mockRouterVisit, reload: mockRouterReload },
 }));
@@ -64,16 +64,19 @@ vi.mock('@/components/igsns/bulk-actions-toolbar', () => ({
         selectedCount,
         onDelete,
         onRegister,
+        onSetupLandingPages,
         isRegistering,
     }: {
         selectedCount: number;
         onDelete: () => void;
         onRegister?: () => void;
+        onSetupLandingPages?: () => void;
         isRegistering?: boolean;
     }) => (
         <div data-testid="bulk-toolbar">
             <span>{selectedCount} selected</span>
             <button onClick={onDelete}>Delete</button>
+            {onSetupLandingPages && <button onClick={onSetupLandingPages}>Set up landing pages</button>}
             {onRegister && (
                 <button onClick={onRegister} disabled={isRegistering}>
                     Register Selected
@@ -413,6 +416,47 @@ describe('IgsnsPage', () => {
             await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith(message));
             expect(mockAxiosPost).toHaveBeenCalledExactlyOnceWith('/igsns/registration-plan', { ids: [section.id] });
             expect(screen.getByRole('checkbox', { name: 'Select SECTION' })).toBeChecked();
+        });
+
+        it.each([true, false])('refreshes children and registers the same selection when Inertia reuses root props: %s', async (reuseRoots) => {
+            const user = userEvent.setup();
+            mockAxiosGet
+                .mockResolvedValueOnce({ data: { igsns: [section], has_more: true } })
+                .mockResolvedValueOnce({ data: { igsns: [sibling], has_more: false } })
+                .mockResolvedValueOnce({ data: { templates: [] } })
+                .mockResolvedValueOnce({
+                    data: {
+                        run: { id: 'setup-run', pending: 0, total: 1, created: 1, failed: 0, skipped: 0 },
+                        errors: [],
+                        current_page: 1,
+                        last_page: 1,
+                    },
+                });
+            mockAxiosPost
+                .mockResolvedValueOnce({ data: { total: 1, missing: 1, skipped: 0, preview_id: 'p' } })
+                .mockResolvedValueOnce({ data: { run: { id: 'setup-run' } } });
+            const { rerender } = render(<IgsnsPage {...browsing} />);
+            await user.click(screen.getByRole('button', { name: 'Expand children of BOREHOLE' }));
+            await user.click(await screen.findByRole('button', { name: /load more children/i }));
+            await user.click(await screen.findByRole('checkbox', { name: 'Select SIBLING' }));
+            await user.click(screen.getByRole('button', { name: 'Set up landing pages' }));
+            await user.click(await screen.findByRole('button', { name: 'Create 1 draft' }));
+            await waitFor(() =>
+                expect(mockRouterReload).toHaveBeenCalledWith(expect.objectContaining({ only: expect.arrayContaining(['igsns', 'pagination']) })),
+            );
+            mockAxiosGet
+                .mockResolvedValueOnce({ data: { igsns: [section], has_more: true } })
+                .mockResolvedValueOnce({ data: { igsns: [{ ...sibling, has_landing_page: true }], has_more: false } });
+            const roots = reuseRoots ? browsing.igsns : [{ ...root, title: 'Updated borehole' }];
+            rerender(<IgsnsPage {...browsing} igsns={roots} />);
+            await act(() => mockRouterReload.mock.lastCall?.[0].onSuccess({ props: { igsns: roots } }));
+            await user.click(screen.getByRole('button', { name: 'Close' }));
+            const selected = await screen.findByRole('checkbox', { name: 'Select SIBLING' });
+            expect(selected).toBeChecked();
+            await waitFor(() => expect(within(selected.closest('tr')!).getByRole('button', { name: 'Register at DataCite' })).toBeEnabled());
+            mockRegistrationPlan({ requires_submission: false, already_registered: 1 });
+            await user.click(screen.getByRole('button', { name: 'Register Selected' }));
+            expect(mockAxiosPost).toHaveBeenLastCalledWith('/igsns/registration-plan', { ids: [sibling.id] });
         });
 
         it('aborts old branch requests when the view changes', async () => {

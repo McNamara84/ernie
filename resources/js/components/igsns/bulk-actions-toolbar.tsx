@@ -1,4 +1,4 @@
-import { CloudUpload, Trash2 } from 'lucide-react';
+import { CloudUpload, Globe, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -7,6 +7,7 @@ interface BulkActionsToolbarProps {
     selectedCount: number;
     onDelete: () => void;
     onRegister?: () => void;
+    onSetupLandingPages?: () => void;
     onReviewCitations?: () => void;
     canDelete: boolean;
     onSendReviewLinks?: () => void;
@@ -24,6 +25,7 @@ export function BulkActionsToolbar({
     selectedCount,
     onDelete,
     onRegister,
+    onSetupLandingPages,
     onReviewCitations,
     onSendReviewLinks,
     reviewLinkUnavailable,
@@ -36,11 +38,11 @@ export function BulkActionsToolbar({
     }
 
     return (
-        <div className="flex items-center justify-between rounded-lg border bg-muted/50 px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/50 px-4 py-2">
             <span className="text-sm text-muted-foreground">
                 {selectedCount} {selectedCount === 1 ? 'item' : 'items'} selected
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
                 {onSendReviewLinks && (
                     <span title={reviewLinkUnavailable}>
                         <Button
@@ -56,6 +58,12 @@ export function BulkActionsToolbar({
                 {onReviewCitations && (
                     <Button variant="outline" size="sm" onClick={onReviewCitations} disabled={isDeleting || isRegistering}>
                         Review citation labels
+                    </Button>
+                )}
+                {onSetupLandingPages && (
+                    <Button variant="outline" size="sm" onClick={onSetupLandingPages} disabled={isDeleting || isRegistering}>
+                        <Globe className="mr-2 size-4" />
+                        Set up landing pages
                     </Button>
                 )}
                 {onRegister && (

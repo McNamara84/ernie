@@ -1812,6 +1812,16 @@ describe('Docs page', () => {
         expect(screen.queryByRole('link', { name: 'Notify changed review link' })).not.toBeInTheDocument();
     });
 
+    it('opens the bulk landing page action in the physical samples tab for a beginner', async () => {
+        window.history.replaceState(null, '', '/docs?tab=physical-samples&section=igsns-setup-landing-pages');
+        renderDocsPage('beginner');
+
+        const heading = screen.getByRole('heading', { name: 'Set up landing pages' });
+        await waitFor(() => expect(heading).toHaveFocus());
+        expect(screen.getByRole('tab', { name: /Physical Samples/i })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText(/New pages are drafts by default/)).toBeInTheDocument();
+    });
+
     it('opens a permitted action deep link in its tab and focuses its heading', async () => {
         window.history.replaceState(null, '', '/docs?tab=datasets&section=resources-update-metadata');
         renderDocsPage('curator');

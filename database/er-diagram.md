@@ -1621,6 +1621,27 @@ erDiagram
         timestamp updated_at
     }
 
+    igsn_landing_page_setup_runs {
+        uuid id PK
+        bigint_unsigned user_id FK "nullable, set null on user deletion"
+        boolean publish
+        bigint_unsigned landing_page_template_id "nullable, explicit template ID snapshot"
+        timestamp created_at "nullable"
+        timestamp updated_at "nullable"
+    }
+    %% igsn_lp_setup_user_created: index(user_id, created_at)
+
+    igsn_landing_page_setup_items {
+        bigint_unsigned id PK
+        uuid run_id FK "cascade on run deletion"
+        bigint_unsigned resource_id "resource ID snapshot, unique per run"
+        varchar identifier "255, selected IGSN"
+        varchar status "10"
+        varchar error "255, nullable"
+    }
+    %% igsn_lp_setup_resource: unique(run_id, resource_id)
+    %% igsn_lp_setup_progress: index(run_id, status, id)
+
     igsn_registration_runs {
         uuid id PK
         bigint initiated_by_user_id FK "nullable"
@@ -1814,6 +1835,10 @@ erDiagram
     users |o--o{ datacite_url_update_runs : "last controls"
     datacite_url_update_runs ||--o{ datacite_url_update_items : "contains"
     resources |o--o{ datacite_url_update_items : "migration candidate"
+
+    %% IGSN landing page setup relationships
+    users |o--o{ igsn_landing_page_setup_runs : "initiates"
+    igsn_landing_page_setup_runs ||--o{ igsn_landing_page_setup_items : "contains"
 
     %% IGSN registration relationships
     users |o--o{ igsn_registration_runs : "initiates"
