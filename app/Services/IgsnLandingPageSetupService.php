@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\CacheKey;
 use App\Jobs\ProcessIgsnLandingPageSetupJob;
 use App\Models\IgsnLandingPageSetupRun;
 use App\Models\User;
@@ -48,9 +49,9 @@ final class IgsnLandingPageSetupService
         $previewId = null;
         if ($missing > 0) {
             $previewId = (string) Str::uuid7();
-            Cache::put('igsn:lp-setup:'.$previewId, [
+            Cache::put(CacheKey::IGSN_LANDING_PAGE_SETUP_PREVIEW->key($previewId), [
                 'user_id' => $user->id, 'publish' => $publish, 'template_id' => $templateId, 'items' => $items,
-            ], now()->addMinutes(15));
+            ], CacheKey::IGSN_LANDING_PAGE_SETUP_PREVIEW->ttl());
         }
 
         return ['total' => count($ids), 'missing' => $missing, 'skipped' => $skipped, 'preview_id' => $previewId];
@@ -66,7 +67,7 @@ final class IgsnLandingPageSetupService
                 return $accepted;
             }
             /** @var SetupPlan|null $plan */
-            $plan = Cache::get('igsn:lp-setup:'.$previewId);
+            $plan = Cache::get(CacheKey::IGSN_LANDING_PAGE_SETUP_PREVIEW->key($previewId));
             if ($plan === null || $plan['user_id'] !== $user->id) {
                 throw ValidationException::withMessages(['preview_id' => 'This preview is no longer available. Review the selection again.']);
             }

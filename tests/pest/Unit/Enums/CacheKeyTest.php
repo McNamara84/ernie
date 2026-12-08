@@ -51,6 +51,14 @@ it('generates correct cache keys with integer suffix', function () {
     expect(CacheKey::RESOURCE_COUNT->key(100))->toBe('resources:count:100');
 });
 
+it('preserves the untagged fifteen-minute IGSN landing page preview key', function (): void {
+    $preview = CacheKey::IGSN_LANDING_PAGE_SETUP_PREVIEW;
+
+    expect($preview->key('preview-id'))->toBe('igsn:lp-setup:preview-id')
+        ->and($preview->ttl())->toBe(900)
+        ->and($preview->tags())->toBe([]);
+});
+
 it('versions landing page render data cache keys', function () {
     expect(CacheKey::LANDING_PAGE_RENDER_DATA->key())->toBe('landing_pages:render_data:v22')
         ->and(CacheKey::LANDING_PAGE_RENDER_DATA->key(123))->toBe('landing_pages:render_data:v22:123');
