@@ -277,32 +277,17 @@ export default function Portal({
     };
 
     const results = (
-        <>
-            {retry && (
-                <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm">
-                    <p role="alert">Too many requests. Your current results are still displayed.</p>
-                    {remaining > 0 && (
-                        <span>
-                            Try again in {remaining} {remaining === 1 ? 'second' : 'seconds'}.
-                        </span>
-                    )}
-                    <Button type="button" size="sm" variant="outline" disabled={remaining > 0} onClick={retry}>
-                        Try again
-                    </Button>
-                </div>
-            )}
-            <PortalResultList
-                basePath={portal.basePath}
-                resources={resources}
-                pagination={resolvedPagination}
-                onPageChange={handlePageChange}
-                onPageSizeChange={handlePageSizeChange}
-                isLoading={isRefreshing}
-                hasActiveFilters={hasActiveFilters}
-                onClearFilters={handleClearAllFilters}
-                onRetryCount={() => void retryCount()}
-            />
-        </>
+        <PortalResultList
+            basePath={portal.basePath}
+            resources={resources}
+            pagination={resolvedPagination}
+            onPageChange={handlePageChange}
+            onPageSizeChange={handlePageSizeChange}
+            isLoading={isRefreshing}
+            hasActiveFilters={hasActiveFilters}
+            onClearFilters={handleClearAllFilters}
+            onRetryCount={() => void retryCount()}
+        />
     );
 
     const map = (
@@ -324,6 +309,28 @@ export default function Portal({
         <PortalLayout portalKind={portal.kind}>
             <Head title={portal.title} />
 
+            {retry && (
+                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm">
+                    <p id="portal-navigation-error" role="alert">
+                        Too many requests. The portal could not update your search results.
+                    </p>
+                    {remaining > 0 && (
+                        <span>
+                            Try again in {remaining} {remaining === 1 ? 'second' : 'seconds'}.
+                        </span>
+                    )}
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-describedby="portal-navigation-error"
+                        disabled={remaining > 0}
+                        onClick={retry}
+                    >
+                        Try again
+                    </Button>
+                </div>
+            )}
             <div className="flex min-h-0 flex-1 overflow-hidden" data-testid="portal-workspace">
                 {isDesktop ? (
                     <>

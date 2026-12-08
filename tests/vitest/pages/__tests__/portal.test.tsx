@@ -832,6 +832,28 @@ describe('Portal', () => {
         }
     });
 
+    it('keeps a pending retry available across the mobile Results and Map tabs', () => {
+        isDesktopMock.mockReturnValue(false);
+        render(<Portal {...defaultProps} />);
+        fireEvent.click(screen.getByTestId('next-page'));
+        const [href, data, options] = routerMock.get.mock.lastCall!;
+        fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+        act(() => options.onHttpException({ status: 429, headers: {} }));
+
+        const retry = screen.getByRole('button', { name: 'Try again' });
+        expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+        expect(retry).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Results' }));
+        expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+        expect(routerMock.get).toHaveBeenCalledTimes(2);
+        expect(routerMock.get.mock.lastCall!.slice(0, 2)).toEqual([href, data]);
+        expect(screen.getByTestId('portal-mobile-map-view')).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('leaves other errors to Inertia and discards a pending retry on browser navigation', () => {
         const view = render(<Portal {...defaultProps} />);
         fireEvent.click(screen.getByTestId('next-page'));

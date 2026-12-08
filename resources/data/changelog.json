@@ -71,7 +71,7 @@
         "fixes": [
             {
                 "title": "Browse search results without premature rate limits",
-                "description": "You can page quickly through Data Portal and IGSN Portal results and then refine your search. Result counts and previews have separate allowances from page visits. If you reach the browsing limit, your current results stay visible and Try again repeats the page or filter change after any required wait."
+                "description": "You can page quickly through Data Portal and IGSN Portal results and then refine your search. Result counts and previews have separate allowances from page visits. If you reach the browsing limit, the portal keeps your current results. You can retry the same page or filter change from the list or the map after any required wait."
             },
             {
                 "title": "Set the IGSN Publication Year on First Registration",

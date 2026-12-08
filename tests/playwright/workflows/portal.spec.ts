@@ -731,6 +731,37 @@ for (const portal of [
         await expect(drawer).toBeHidden();
     });
 
+    test(`${portal.path} retries a rate-limited pan from the mobile map`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openPortal(page, `${portal.path}?north=53&south=52&east=14&west=13`);
+        const mapView = page.getByTestId('portal-mobile-map-view');
+        await Promise.all([
+            page.waitForRequest((request) => new URL(request.url()).pathname === `${portal.path}/map`),
+            page.getByTestId('portal-mobile-map-tab').click(),
+        ]);
+        const previousUrl = new URL(page.url());
+        const previousWest = Number(previousUrl.searchParams.get('west'));
+        const movedBounds = (url: URL) => url.pathname === portal.path && url.searchParams.has('west') && Number(url.searchParams.get('west')) !== previousWest;
+        await page.route(movedBounds, (route) => route.fulfill({ status: 429, contentType: 'text/html', body: 'Too Many Requests' }), { times: 1 });
+        const [blocked] = await Promise.all([
+            page.waitForResponse((response) => movedBounds(new URL(response.url()))),
+            mapView.locator('.leaflet-container').press('ArrowRight'),
+        ]);
+        expect(blocked.status()).toBe(429);
+        await expect(page).toHaveURL(previousUrl.href);
+        const notice = page.getByRole('alert').filter({ hasText: 'Too many requests' });
+        const retry = page.getByRole('button', { name: 'Try again', description: /Too many requests/ });
+        await expect(notice).toBeInViewport();
+        await expect(retry).toBeInViewport();
+        const [retried] = await Promise.all([page.waitForResponse((response) => response.url() === blocked.url()), retry.click()]);
+        expect(retried.status()).toBe(200);
+        const requestedParams = Object.fromEntries(new URL(blocked.url()).searchParams);
+        await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual(requestedParams);
+        expect(new URL(page.url()).pathname).toBe(portal.path);
+        await expect(mapView).toBeVisible();
+        await expect(notice).toHaveCount(0);
+    });
+
     test(`${portal.path} opens a saved regional map from the mobile results tab`, async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const bounds = { north: '53', south: '52', east: '14', west: '13' };
