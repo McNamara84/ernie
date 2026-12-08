@@ -22,6 +22,7 @@ use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
 use App\Services\DataCiteRequestLimiter;
+use App\Services\IgsnRegistrationDependenciesService;
 use App\Services\IgsnRegistrationExclusionService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunService;
@@ -646,18 +647,22 @@ test('stops a child when its approved parent changes after starting the run', fu
     expect(Http::recorded(fn (Request $request) => $request->method() === 'POST'))->toHaveCount(1);
 });
 
-test('holds the child until an uncertain parent registration is reconciled without a second create', function (): void {
-    $parent = createQueuedIgsn(['doi' => '10.60510/UNCERTAIN-PARENT']);
+test('holds the child until an uncertain parent registration is reconciled without a second create', function (bool $omitYear): void {
+    $this->travelTo(Carbon::parse('2031-06-15 12:00:00'));
+    $parent = createQueuedIgsn(['doi' => '10.60510/UNCERTAIN-PARENT', 'publication_year' => null], ['registration_needs_verification' => $omitYear]);
     $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
-    $run = app(IgsnRegistrationRunService::class)->start([$parent->id, $child->id], $this->curator);
 
     $parentRecord = null;
-    Http::fake(function (Request $request) use (&$parentRecord, $parent) {
+    Http::fake(function (Request $request) use (&$parentRecord, $parent, $omitYear) {
         if ($request->method() === 'HEAD') {
             return Http::response('', 200);
         }
         if ($request->method() === 'GET') {
-            return $parentRecord !== null && str_ends_with(rawurldecode($request->url()), $parent->doi)
+            if (str_contains($request->url(), '/dois?')) {
+                return Http::response(['data' => $parentRecord === null ? [] : [$parentRecord['data']]]);
+            }
+
+            return $parentRecord !== null && str_ends_with(strtolower(rawurldecode($request->url())), strtolower($parent->doi))
                 ? Http::response($parentRecord)
                 : Http::response([], 404);
         }
@@ -665,6 +670,11 @@ test('holds the child until an uncertain parent registration is reconciled witho
         $record = dataCiteRecord($attributes['doi'], repository: 'igsn.repo', attributes: $attributes);
         if ($attributes['doi'] === $parent->doi && $parentRecord === null) {
             $parentRecord = $record;
+            if ($omitYear) {
+                unset($parentRecord['data']['attributes']['publicationYear']);
+
+                return Http::response($parentRecord, 201);
+            }
 
             return Http::response([], 502);
         }
@@ -672,18 +682,27 @@ test('holds the child until an uncertain parent registration is reconciled witho
         return Http::response($record, 201);
     });
 
+    $run = app(IgsnRegistrationRunService::class)->start([$parent->id, $child->id], $this->curator);
     runQueuedIgsnRegistrationStep($run->id);
     runQueuedIgsnRegistrationStep($run->id);
     expect($run->fresh()->failed)->toBe(2)
+        ->and($parent->fresh()->publication_year)->toBeNull()
         ->and($run->items()->where('resource_id', $parent->id)->sole()->error_message)->toContain('needs reconciliation');
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && $request['data']['attributes']['doi'] === $child->doi);
 
-    $this->actingAs($this->curator)->postJson(route('igsns.batch-register.retry-failed', $run))->assertOk();
+    $this->travel(3)->minutes();
+    $this->actingAs($this->curator)->postJson('/igsns/registration-plan', ['ids' => [$child->id]])->assertOk()
+        ->assertJsonPath('plan.parents.0.id', $parent->id);
+    expect(fn () => app(IgsnRegistrationDependenciesService::class)->assertReady($child, simulation: false))
+        ->toThrow(DataCiteVerificationException::class, 'must be successfully registered first');
+
+    $parentRecord['data']['attributes']['publicationYear'] = 2031;
+    $this->postJson(route('igsns.batch-register.retry-failed', $run))->assertOk();
     runQueuedIgsnRegistrationStep($run->id);
     runQueuedIgsnRegistrationStep($run->id);
-    expect($run->fresh()->registered)->toBe(2)
+    expect($run->fresh()->registered)->toBe(2)->and($parent->fresh()->publication_year)->toBe(now()->year)
         ->and(Http::recorded(fn (Request $request): bool => $request->method() === 'POST'))->toHaveCount(2);
-});
+})->with(['gateway error' => false, 'accepted without a publication year' => true]);
 
 test('pauses an older run before it can first publish a child with an unregistered parent', function (): void {
     $parent = createQueuedIgsn();

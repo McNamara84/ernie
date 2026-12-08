@@ -668,6 +668,11 @@ class Resource extends Model
         return $this->igsnMetadata?->csv_filename !== null && ! $this->hasSuccessfulPublicationFor($doi);
     }
 
+    public function needsHistoricalIgsnVerification(): bool
+    {
+        return $this->igsnMetadata?->registration_needs_verification === true && ! $this->needsIgsnReconciliation();
+    }
+
     public function needsIgsnReconciliation(): bool
     {
         $attempt = $this->latestDoiPublication;
@@ -685,11 +690,8 @@ class Resource extends Model
             return true;
         }
         $doi = IgsnIdentifier::forRegistration((string) $this->doi);
-        $check = $metadata->publication_check;
 
-        return (($check['environment'] ?? null) === 'production' && strcasecmp((string) ($check['doi'] ?? ''), $doi) === 0
-                && in_array($check['state'] ?? '', ['registered', 'findable'], true))
-            || $this->hasSuccessfulPublicationFor($doi);
+        return $metadata->hasRegistrationCheckFor($doi, owned: true) || $this->hasSuccessfulPublicationFor($doi);
     }
 
     /**

@@ -117,7 +117,7 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
 
     public function verifyHistoricalIgsn(Resource $resource): void
     {
-        if ($resource->igsnMetadata?->registration_needs_verification && ! $resource->needsIgsnReconciliation()) {
+        if ($resource->needsHistoricalIgsnVerification()) {
             $this->publicationService()->verifyHistoricalIgsn($resource);
         }
     }

@@ -81,13 +81,16 @@ test('published requires a findable DOI resolving through legacy redirects to th
     Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET' || (! str_starts_with($request->url(), 'https://api.datacite.org/') && $request->hasHeader('Authorization')));
 })->with([false, true]);
 
-test('the inventory reads external DOIs anonymously as a single DataCite path segment', function (string $doi, string $encodedDoi): void {
+test('the inventory reads external DOIs anonymously as a single DataCite path segment', function (string $doi, string $encodedDoi, bool $needsVerification): void {
     $sample = auditSample($doi);
+    $sample->igsnMetadata->update(['registration_needs_verification' => $needsVerification]);
     LandingPage::factory()->published()->for($sample)->create();
     $target = $sample->refresh()->igsnPublicationTarget();
     $recordUrl = 'https://api.datacite.org/dois/'.$encodedDoi;
+    $record = dataCiteRecord($doi, 'findable', 'external.repo', ['url' => $target, 'types' => ['resourceTypeGeneral' => 'PhysicalObject']]);
     Http::fake([
-        $recordUrl => Http::response(dataCiteRecord($doi, 'findable', 'external.repo', ['url' => $target])),
+        $recordUrl => Http::response($record),
+        'https://api.datacite.org/dois?*' => Http::response(['data' => [$record['data']]]),
         'https://doi.org/*' => Http::response('', 302, ['Location' => $target]),
         $target => Http::response('<h1>Sample</h1>', 200, ['Content-Type' => 'text/html', 'X-ERNIE-Resource-Id' => (string) $sample->id]),
     ]);
@@ -97,10 +100,23 @@ test('the inventory reads external DOIs anonymously as a single DataCite path se
     Http::assertSent(fn (Request $request): bool => $request->url() === $recordUrl
         && $request->method() === 'GET' && ! $request->hasHeader('Authorization'));
     expect($sample->refresh()->publicStatus())->toBe('published')
-        ->and($sample->igsnMetadata->publication_check['owned'])->toBeFalse();
+        ->and($sample->igsnMetadata->publication_check['owned'])->toBeFalse()
+        ->and($sample->hasConfirmedIgsnRegistration())->toBeFalse();
+    $this->actingAs(User::factory()->curator()->create())->get('/igsns')->assertInertia(fn ($props) => $props
+        ->where('igsns.0.published_doi', $doi)->where('igsns.0.registration_operation', $needsVerification ? 'verify' : 'register'));
+    $this->postJson('/igsns/registration-plan', ['ids' => [$sample->id]])->assertOk()
+        ->assertJsonPath('plan.already_registered', 0);
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'client-type=igsnCatalog'));
+
+    $child = auditSample('CHILD-42');
+    $child->igsnMetadata->update(['parent_resource_id' => $sample->id, 'registration_needs_verification' => false]);
+    LandingPage::factory()->published()->for($child)->create();
+    $this->postJson('/igsns/registration-plan', ['ids' => [$child->id]])->assertOk()
+        ->assertJsonCount(0, 'plan.parents')->assertJsonPath('plan.total', 1);
+    expect(app(IgsnRegistrationDependenciesService::class)->assertReady($child, simulation: false))->toBe($doi);
 })->with([
-    ['10.1234/abc', '10.1234%2Fabc'],
-    ['10.1234/collection/Core+42', '10.1234%2Fcollection%2FCore%2B42'],
+    ['10.1234/abc', '10.1234%2Fabc', true],
+    ['10.1234/collection/Core+42', '10.1234%2Fcollection%2FCore%2B42', false],
 ]);
 
 test('resolution accepts DOI suffixes and encoded spaces on public landing pages', function (string $doi, string $target): void {

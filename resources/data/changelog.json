@@ -67,7 +67,7 @@
         "fixes": [
             {
                 "title": "Set the IGSN Publication Year on First Registration",
-                "description": "New CSV imports leave the publication year empty until DataCite confirms the first registration. Failed first registrations clear any old imported year. After a timeout, ERNIE verifies the year sent in the original request, even after New Year. Registration recognizes existing DataCite DOIs for legacy samples, including bare handles, and enables metadata updates. Register Selected locks every selected sample and reports how many were already registered. Metadata updates and their offline previews use the confirmed publication year. The activity log records whether a user previewed or completed an update."
+                "description": "New CSV imports leave the publication year empty until DataCite confirms the year sent with the first registration. Failed first registrations clear any old imported year. After a timeout or an unconfirmed year, ERNIE checks the original request, even after New Year. For legacy samples, including bare handles, ERNIE enables metadata updates when it verifies the DOI in its own DataCite repository. Register Selected locks every selected sample and reports how many were already registered. Metadata updates and their offline previews use the confirmed publication year. The activity log records whether a user previewed or completed an update."
             },
             {
                 "title": "Explain GEMET Service Outages in Editor Settings",

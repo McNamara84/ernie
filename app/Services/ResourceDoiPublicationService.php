@@ -205,6 +205,9 @@ class ResourceDoiPublicationService
             if ($evidence->state !== 'findable' || $evidence->url !== $publication->target_url) {
                 throw new DataCiteVerificationException('doi_publication_unconfirmed', 'DataCite did not confirm publication and the approved landing-page URL.', true);
             }
+            if (! $this->matchesIgsnPublicationYear($publication, $evidence)) {
+                throw new DataCiteVerificationException('doi_publication_unconfirmed', 'DataCite did not confirm the submitted IGSN publication year.', true);
+            }
             // Persist the remotely accepted identifier before finalizing local state.
             $publication->update(['doi' => $doi]);
 
@@ -252,11 +255,8 @@ class ResourceDoiPublicationService
                 $candidate = $this->client->getDoi($record['id']);
                 $candidate->throw();
                 $evidence = $this->verifier->fromResponse($this->client, $record['id'], $candidate);
-                if ($publication->operation === 'igsn_publication' && ($evidence->publicationYear === null
-                    || (string) $evidence->publicationYear !== (string) ($sentAttributes['publicationYear'] ?? ''))) {
-                    continue;
-                }
                 if ($evidence->state === 'findable' && $evidence->url === $publication->target_url
+                    && $this->matchesIgsnPublicationYear($publication, $evidence)
                     && $this->matchesMetadata($sentAttributes, $candidate->json('data.attributes'))) {
                     $matches[] = $record['id'];
                 }
@@ -367,6 +367,16 @@ class ResourceDoiPublicationService
         }
 
         return hash('sha256', json_encode($approval, JSON_THROW_ON_ERROR));
+    }
+
+    private function matchesIgsnPublicationYear(ResourceDoiPublication $publication, DataCiteRegistrationEvidence $evidence): bool
+    {
+        if ($publication->operation !== 'igsn_publication') {
+            return true;
+        }
+        $sentYear = $publication->payload['data']['attributes']['publicationYear'] ?? null;
+
+        return $evidence->publicationYear !== null && ($sentYear === $evidence->publicationYear || $sentYear === (string) $evidence->publicationYear);
     }
 
     /** @param array<string, mixed> $expected */

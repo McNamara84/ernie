@@ -24,7 +24,7 @@ final class IgsnHistoricalRegistrationService
      * @param  list<string>  $identifiers
      * @return array<string, RegistrationCheck|true> Authenticated registrations carry evidence. External parents carry only a presence flag.
      */
-    public function registeredForPlanning(array $identifiers): array
+    public function registeredForPlanning(array $identifiers, bool $includeExternalParents = true): array
     {
         if ($identifiers === []) {
             return [];
@@ -36,7 +36,7 @@ final class IgsnHistoricalRegistrationService
         foreach ($identifiers as $identifier) {
             if (str_starts_with($identifier, $client->igsnPrefix().'/')) {
                 $keys[$identifier] = $this->cacheKey($client, 'plan-evidence', $identifier);
-            } else {
+            } elseif ($includeExternalParents) {
                 $external[] = $identifier;
             }
         }

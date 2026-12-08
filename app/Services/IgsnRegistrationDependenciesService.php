@@ -46,9 +46,8 @@ final class IgsnRegistrationDependenciesService
         $historicalRegistrations = [];
         if ($firstRegistrationsOnly) {
             if (! $simulation) {
-                $historical = $resources->filter(fn (Resource $sample): bool => $sample->igsnMetadata?->registration_needs_verification
-                    && ! $sample->needsIgsnReconciliation());
-                $historicalRegistrations = $this->registeredForPlanning($historical, simulation: false);
+                $historical = $resources->filter(fn (Resource $sample): bool => $sample->needsHistoricalIgsnVerification());
+                $historicalRegistrations = $this->registeredForPlanning($historical, simulation: false, includeExternalParents: false);
             }
             foreach ($resources as $sample) {
                 if ($sample->hasConfirmedIgsnRegistration() || isset($historicalRegistrations[$sample->id])) {
@@ -142,19 +141,19 @@ final class IgsnRegistrationDependenciesService
      * @param  Collection<int, Resource>  $samples
      * @return array<int, RegistrationCheck|true>
      */
-    public function registeredForPlanning(Collection $samples, bool $simulation): array
+    public function registeredForPlanning(Collection $samples, bool $simulation, bool $includeExternalParents = true): array
     {
         $registered = [];
         $historical = [];
         foreach ($samples as $sample) {
-            if ($this->locallyRegistered($sample, $simulation)) {
+            if ($this->locallyRegistered($sample, $simulation, $includeExternalParents)) {
                 $registered[$sample->id] = true;
-            } elseif (! $simulation && $sample->igsnMetadata?->registration_needs_verification) {
+            } elseif (! $simulation && $sample->needsHistoricalIgsnVerification()) {
                 $historical[$sample->id] = $this->identifier($sample);
             }
         }
 
-        $verified = $this->historical->registeredForPlanning(array_values(array_unique($historical)));
+        $verified = $this->historical->registeredForPlanning(array_values(array_unique($historical)), $includeExternalParents);
         foreach ($historical as $id => $doi) {
             if (isset($verified[$doi])) {
                 $registered[$id] = $verified[$doi];
@@ -219,18 +218,20 @@ final class IgsnRegistrationDependenciesService
         return $this->key($doi) ?? trim($doi);
     }
 
-    private function locallyRegistered(Resource $parent, bool $simulation): bool
+    private function locallyRegistered(Resource $parent, bool $simulation, bool $includeExternalParents): bool
     {
         $metadata = $parent->igsnMetadata;
 
         return $metadata !== null && ($parent->hasConfirmedIgsnRegistration()
-            || ($simulation && $metadata->simulated_registered_at !== null));
+            || ($simulation && $metadata->simulated_registered_at !== null)
+            || ($includeExternalParents && $metadata->hasRegistrationCheckFor($this->identifier($parent), owned: false)
+                && ! $parent->needsIgsnReconciliation()));
     }
 
     private function localRegistrationExists(Resource $parent, bool $simulation): bool
     {
-        return $this->locallyRegistered($parent, $simulation)
-            || (! $simulation && $parent->igsnMetadata?->registration_needs_verification
+        return $this->locallyRegistered($parent, $simulation, includeExternalParents: true)
+            || (! $simulation && $parent->needsHistoricalIgsnVerification()
                 && $this->historical->isRegistered($this->identifier($parent)));
     }
 
