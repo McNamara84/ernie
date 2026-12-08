@@ -8,12 +8,15 @@ use App\Enums\IgsnRegistrationItemStatus;
 use App\Exceptions\DataCiteVerificationException;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
+use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Support\IgsnBulkOperation;
 use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
+ * @phpstan-import-type RegistrationCheck from IgsnPublicationCheckService
+ *
  * @phpstan-type ParentReference array{resource_id: ?int, identifier: string}
  * @phpstan-type ParentLinks array<int, ParentReference>
  */
@@ -21,6 +24,7 @@ final class IgsnRegistrationDependenciesService
 {
     private const RELATIONS = [
         'igsnMetadata', 'relatedIdentifiers.identifierType', 'relatedIdentifiers.relationType', 'landingPage',
+        'successfulDoiPublications:id,resource_id,doi', 'latestDoiPublication:id,resource_id,operation,status',
     ];
 
     public function __construct(
@@ -32,21 +36,25 @@ final class IgsnRegistrationDependenciesService
      * Read the stored relationships before visibility filtering or cycle removal.
      *
      * @param  list<int>  $ids
-     * @return array{parents: ParentLinks, resources: Collection<int, Resource>}
+     * @return array{parents: ParentLinks, resources: Collection<int, Resource>, already_registered: list<int>, registration_checks: array<int, RegistrationCheck>}
      */
     public function graph(array $ids, bool $firstRegistrationsOnly = false, bool $simulation = false): array
     {
         $resources = $this->load($ids);
         $frontier = $ids;
+        $alreadyRegistered = [];
+        $historicalRegistrations = [];
         if ($firstRegistrationsOnly) {
-            $historicalUpdates = [];
             if (! $simulation) {
-                $historical = $resources->filter(fn (Resource $sample): bool => $sample->igsnMetadata?->registration_needs_verification
-                    && ($sample->igsnMetadata->parent_resource_id !== null || $this->declarations($sample) !== []));
-                $historicalUpdates = $this->registeredForPlanning($historical, simulation: false);
+                $historical = $resources->filter(fn (Resource $sample): bool => $sample->needsHistoricalIgsnVerification());
+                $historicalRegistrations = $this->registeredForPlanning($historical, simulation: false, includeExternalParents: false);
             }
-            $frontier = $resources->reject(fn (Resource $sample): bool => $sample->igsnMetadata?->isRegistered()
-                || isset($historicalUpdates[$sample->id]))->keys()->all();
+            foreach ($resources as $sample) {
+                if ($sample->hasConfirmedIgsnRegistration() || isset($historicalRegistrations[$sample->id])) {
+                    $alreadyRegistered[] = $sample->id;
+                }
+            }
+            $frontier = array_values(array_diff($ids, $alreadyRegistered));
         }
         $visited = [];
         $parents = [];
@@ -103,7 +111,8 @@ final class IgsnRegistrationDependenciesService
 
         ksort($parents);
 
-        return ['parents' => $parents, 'resources' => $resources];
+        return ['parents' => $parents, 'resources' => $resources, 'already_registered' => $alreadyRegistered,
+            'registration_checks' => array_filter($historicalRegistrations, 'is_array')];
     }
 
     /**
@@ -130,24 +139,24 @@ final class IgsnRegistrationDependenciesService
 
     /**
      * @param  Collection<int, Resource>  $samples
-     * @return array<int, true>
+     * @return array<int, RegistrationCheck|true>
      */
-    public function registeredForPlanning(Collection $samples, bool $simulation): array
+    public function registeredForPlanning(Collection $samples, bool $simulation, bool $includeExternalParents = true): array
     {
         $registered = [];
         $historical = [];
         foreach ($samples as $sample) {
-            if ($this->locallyRegistered($sample, $simulation)) {
+            if ($this->locallyRegistered($sample, $simulation, $includeExternalParents)) {
                 $registered[$sample->id] = true;
-            } elseif (! $simulation && $sample->igsnMetadata?->registration_needs_verification) {
+            } elseif (! $simulation && $sample->needsHistoricalIgsnVerification()) {
                 $historical[$sample->id] = $this->identifier($sample);
             }
         }
 
-        $verified = $this->historical->registeredForPlanning(array_values(array_unique($historical)));
+        $verified = $this->historical->registeredForPlanning(array_values(array_unique($historical)), $includeExternalParents);
         foreach ($historical as $id => $doi) {
             if (isset($verified[$doi])) {
-                $registered[$id] = true;
+                $registered[$id] = $verified[$doi];
             }
         }
 
@@ -209,18 +218,20 @@ final class IgsnRegistrationDependenciesService
         return $this->key($doi) ?? trim($doi);
     }
 
-    private function locallyRegistered(Resource $parent, bool $simulation): bool
+    private function locallyRegistered(Resource $parent, bool $simulation, bool $includeExternalParents): bool
     {
         $metadata = $parent->igsnMetadata;
 
-        return $metadata !== null && (($metadata->isRegistered() && $parent->assignedIgsnDoi() !== null)
-            || ($simulation && $metadata->simulated_registered_at !== null));
+        return $metadata !== null && ($parent->hasConfirmedIgsnRegistration()
+            || ($simulation && $metadata->simulated_registered_at !== null)
+            || ($includeExternalParents && $metadata->hasRegistrationCheckFor($this->identifier($parent), owned: false)
+                && ! $parent->needsIgsnReconciliation()));
     }
 
     private function localRegistrationExists(Resource $parent, bool $simulation): bool
     {
-        return $this->locallyRegistered($parent, $simulation)
-            || (! $simulation && $parent->igsnMetadata?->registration_needs_verification
+        return $this->locallyRegistered($parent, $simulation, includeExternalParents: true)
+            || (! $simulation && $parent->needsHistoricalIgsnVerification()
                 && $this->historical->isRegistered($this->identifier($parent)));
     }
 

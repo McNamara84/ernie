@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\DataCiteVerificationException;
+use App\Services\DataCite\DataCiteDateFormatService;
 use App\Support\DataCiteRegistrationEvidence;
 use Illuminate\Http\Client\Response;
 
@@ -44,7 +45,10 @@ final class DataCiteRegistrationVerifierService
             throw new DataCiteVerificationException('doi_repository_mismatch', 'This DOI belongs to another DataCite repository.');
         }
 
-        return new DataCiteRegistrationEvidence(strtolower(trim($doi)), $state, strtolower(trim($owner)), $client->endpoint(), $client->isTestMode(), is_string($url) ? $url : null);
+        $year = data_get($record, 'attributes.publicationYear');
+
+        return new DataCiteRegistrationEvidence(strtolower(trim($doi)), $state, strtolower(trim($owner)), $client->endpoint(), $client->isTestMode(), is_string($url) ? $url : null,
+            (is_int($year) || is_string($year)) && DataCiteDateFormatService::isPublicationYear((string) $year) ? (int) $year : null);
     }
 
     public function requireRegistered(DataCiteRegistrationEvidence $evidence): void

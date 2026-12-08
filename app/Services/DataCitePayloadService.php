@@ -130,6 +130,13 @@ final class DataCitePayloadService
         }
         $attributes = $this->profiles->registrationAttributes($resource);
         if ($resource->igsnMetadata !== null) {
+            if ($igsnPrefix !== null && $resource->needsVerifiedIgsnPublicationYear($doi)) {
+                $year = $resource->igsnMetadata->verifiedPublicationYearFor($doi);
+                if ($year === null) {
+                    throw new DataCiteVerificationException('igsn_publication_year_unconfirmed', 'The DataCite publication year for this CSV sample is unconfirmed. Run a production publication check before previewing the metadata update.');
+                }
+                $attributes['publicationYear'] = (string) $year;
+            }
             $attributes['doi'] = $doi;
             $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';
             $this->validateAttributes($attributes, true);

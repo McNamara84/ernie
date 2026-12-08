@@ -13,6 +13,8 @@ import { Spinner } from '@/components/ui/spinner';
 export interface IgsnRegistrationPlan {
     parents: { id: number; identifier: string; title: string | null }[];
     total: number;
+    already_registered?: number;
+    requires_submission?: boolean;
     is_simulation: boolean;
     approval: string | null;
 }
@@ -43,6 +45,7 @@ export function IgsnParentRegistrationDialog({ plan, issues, submitting, onCance
                     <>
                         <p className="text-sm">
                             {plan.total - plan.parents.length} selected · {plan.parents.length} additional parents · {plan.total} total
+                            {Boolean(plan.already_registered) && ` · ${plan.already_registered} already registered`}
                         </p>
                         <ol
                             aria-label="Required parent IGSNs"

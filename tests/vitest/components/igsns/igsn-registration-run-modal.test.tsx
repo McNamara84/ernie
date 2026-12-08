@@ -79,6 +79,18 @@ describe('IgsnRegistrationRunModal', () => {
         expect(mockGet).toHaveBeenCalledWith(`/igsns/batch-register/${baseRun.id}`);
     });
 
+    it('counts registered selections separately and closes an all-skipped simulation without confirming a preview', async () => {
+        const run = { ...baseRun, status: 'completed' as const, is_simulation: true, processed: 2, total: 2, already_registered: 2, failed: 0 };
+        mockGet.mockImplementation(async (url: string) => (url.endsWith('/items') ? { data: emptyIssues } : { data: { run } }));
+        const close = vi.fn();
+        render(<IgsnRegistrationRunModal open onOpenChange={close} initialRun={run} />);
+        expect(await screen.findByText('Already registered')).toBeVisible();
+        expect(screen.queryByText('Loading preview…')).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+        expect(close).toHaveBeenCalledWith(false);
+        expect(mockPost).not.toHaveBeenCalled();
+    });
+
     it('renders the exact formatted JSON, copies it and confirms the batch on Escape', async () => {
         const user = userEvent.setup();
         const run = { ...baseRun, status: 'completed' as const, is_simulation: true, total: 2, processed: 2, failed: 0, cancelled: 0 };

@@ -11,12 +11,14 @@ use App\Services\DataCiteMemberApiClient;
 use App\Services\DataCiteRegistrationFactoryService;
 use App\Services\DataCiteRegistrationVerifierService;
 use App\Services\DataCiteRequestLimiter;
+use App\Support\DataCiteRegistrationEvidence;
 use App\Support\IgsnIdentifier;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
+/** @phpstan-type RegistrationCheck array{doi: string, state: string, repository: string, publication_year: ?int, datacite_url: ?string, checked_at: string} */
 final class IgsnPublicationCheckService
 {
     public function __construct(
@@ -24,6 +26,74 @@ final class IgsnPublicationCheckService
         private readonly DataCiteRegistrationVerifierService $verifier,
         private readonly IgsnDoiResolutionService $resolver,
     ) {}
+
+    /**
+     * Capture an authenticated member lookup without claiming the DOI resolves to a public page.
+     *
+     * @return RegistrationCheck
+     */
+    public static function registrationCheck(DataCiteRegistrationEvidence $evidence): array
+    {
+        if ($evidence->testMode || ! $evidence->isRegistered()) {
+            throw new DataCiteVerificationException('doi_registration_required', 'A production registration must be verified before recording its DOI.');
+        }
+
+        return [
+            'doi' => $evidence->doi, 'state' => $evidence->state, 'repository' => $evidence->repository,
+            'publication_year' => $evidence->publicationYear, 'datacite_url' => IgsnDoiResolutionService::reportUrl($evidence->url),
+            'checked_at' => now()->utc()->format('Y-m-d H:i:s.u'),
+        ];
+    }
+
+    /** @param array<int, RegistrationCheck> $checks */
+    public function confirmRegistrations(array $checks): void
+    {
+        if ($checks === []) {
+            return;
+        }
+
+        DB::transaction(function () use ($checks): void {
+            $samples = Resource::query()->whereKey(array_keys($checks))->orderBy('id')->lockForUpdate()
+                ->with(['igsnMetadata' => fn ($query) => $query->lockForUpdate(), 'landingPage' => fn ($query) => $query->lockForUpdate(), 'latestDoiPublication'])
+                ->get()->keyBy('id');
+            foreach ($checks as $id => $check) {
+                $sample = $samples->get($id);
+                $metadata = $sample?->igsnMetadata;
+                if ($sample === null || $metadata === null || strcasecmp(IgsnIdentifier::forRegistration((string) $sample->doi), $check['doi']) !== 0
+                    || $sample->needsIgsnReconciliation()) {
+                    throw new DataCiteVerificationException('igsn_identifier_changed', 'The IGSN changed during verification. Review the sample before retrying.');
+                }
+                $prior = $metadata->publication_check;
+                if (($metadata->publication_last_attempt['checked_at'] ?? '') > $check['checked_at']) {
+                    if ($sample->hasConfirmedIgsnRegistration() && ($prior['owned'] ?? false) && strcasecmp((string) ($prior['doi'] ?? ''), $check['doi']) === 0) {
+                        continue;
+                    }
+                    throw new DataCiteVerificationException('igsn_registration_changed', 'A newer publication check changed the registration status. Review the sample before retrying.');
+                }
+
+                $metadata->recordPublicationCheck($check + ['environment' => 'production', 'owned' => true, 'result' => 'registration_verified']);
+                if (($prior['environment'] ?? null) === 'production' && ($prior['owned'] ?? false)
+                    && strcasecmp((string) ($prior['doi'] ?? ''), $check['doi']) === 0 && ($prior['state'] ?? null) === $check['state']
+                    && ($prior['repository'] ?? null) === $check['repository'] && ($prior['datacite_url'] ?? null) === $check['datacite_url']
+                    && isset($prior['fingerprint'])) {
+                    // Keep the result and timestamp of the last independent landing-page check.
+                    $metadata->publication_check = array_replace($prior, ['publication_year' => $check['publication_year']]);
+                }
+                $metadata->upload_error_message = null;
+                $metadata->setRelation('resource', $sample);
+                $metadata->save();
+                $page = $sample->landingPage;
+                if ($page !== null && IgsnIdentifier::isValidHandle((string) $sample->doi)
+                    && ($page->doi_prefix === null || strcasecmp($page->doi_prefix, (string) $sample->doi) === 0)) {
+                    $page->useRegistrationDoi((string) $sample->doi, $check['doi']);
+                    $page->save();
+                }
+                if ($sample->publication_year !== $check['publication_year'] && ($check['publication_year'] !== null || $metadata->csv_filename !== null)) {
+                    $sample->update(['publication_year' => $check['publication_year']]);
+                }
+            }
+        });
+    }
 
     /**
      * @param  array<string, mixed>|null  $priorAttempt
@@ -89,6 +159,7 @@ final class IgsnPublicationCheckService
             $response->throw();
             $evidence = $this->verifier->fromRecord($client, $doi, $response->json('data'), requireOwnership: false);
             $check += ['state' => $evidence->state, 'repository' => $evidence->repository,
+                'publication_year' => $evidence->publicationYear,
                 'owned' => $ownPrefix && $evidence->repository === $client->repositoryClientId($doi),
                 'datacite_url' => IgsnDoiResolutionService::reportUrl($evidence->url)];
             if ($evidence->state !== 'findable' || $target === null) {

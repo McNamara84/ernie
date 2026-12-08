@@ -201,6 +201,26 @@ class IgsnMetadata extends Model
         return ! $this->registration_needs_verification && $this->upload_status === self::STATUS_REGISTERED;
     }
 
+    public function hasRegistrationCheckFor(string $doi, bool $owned): bool
+    {
+        $check = $this->publication_check;
+
+        return ($check['environment'] ?? null) === 'production' && ($check['owned'] ?? null) === $owned
+            && $doi !== '' && is_string($check['doi'] ?? null) && strcasecmp($check['doi'], $doi) === 0
+            && in_array($check['state'] ?? null, ['registered', 'findable'], true);
+    }
+
+    public function verifiedPublicationYearFor(string $doi): ?int
+    {
+        if (! $this->hasRegistrationCheckFor($doi, owned: true)) {
+            return null;
+        }
+
+        $year = $this->publication_check['publication_year'] ?? null;
+
+        return is_int($year) && $year >= 1000 && $year <= 9999 ? $year : null;
+    }
+
     public function setRegistrationNeedsVerificationAttribute(bool $value): void
     {
         $this->attributes['registration_needs_verification'] = $value;
@@ -247,10 +267,10 @@ class IgsnMetadata extends Model
     /**
      * Mark the upload as having an error.
      */
-    public function markAsError(string $message): void
+    public function markAsError(string $message, bool $metadataUpdate = false): void
     {
         $this->update([
-            'upload_status' => self::STATUS_ERROR,
+            'upload_status' => $metadataUpdate ? self::STATUS_REGISTERED : self::STATUS_ERROR,
             'upload_error_message' => $message,
         ]);
     }

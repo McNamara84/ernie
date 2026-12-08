@@ -22,6 +22,12 @@ class LandingPageRenderDataCacheService
 {
     use ChecksCacheTagging;
 
+    /** @var array<int, true> */
+    private array $pendingFamilyIds = [];
+
+    /** @var array<string, true> */
+    private array $pendingParentIdentifiers = [];
+
     public function __construct(
         private readonly IgsnSampleFamilyService $sampleFamilyService = new IgsnSampleFamilyService,
     ) {}
@@ -87,6 +93,11 @@ class LandingPageRenderDataCacheService
      */
     public function forgetForIgsnFamilies(array $seedResourceIds): void
     {
+        if ($this->pendingFamilyIds !== []) {
+            $this->pendingFamilyIds += array_fill_keys($seedResourceIds, true);
+
+            return;
+        }
         $familyResourceIds = [];
 
         foreach (array_values(array_unique(array_map('intval', $seedResourceIds))) as $resourceId) {
@@ -108,15 +119,36 @@ class LandingPageRenderDataCacheService
 
     public function forgetForIgsnParentAfterCommit(Resource $parent, ?string $previousIdentifier = null): void
     {
-        $id = $parent->id;
-        $identifier = $parent->doi;
-        $parent->getConnection()->afterCommit(function () use ($id, $identifier, $previousIdentifier): void {
-            $this->forgetForIgsnFamilies([$id]);
-            if ($identifier !== null || $previousIdentifier !== null) {
-                $children = app(IgsnParentExportService::class)->declaredChildren($identifier, $previousIdentifier)->select('igsn_metadata.resource_id');
+        $scheduled = $this->pendingFamilyIds !== [];
+        $this->pendingFamilyIds[$parent->id] = true;
+        foreach ([$parent->doi, $previousIdentifier] as $identifier) {
+            if ($identifier !== null) {
+                $this->pendingParentIdentifiers[$identifier] = true;
+            }
+        }
+        if ($scheduled) {
+            return;
+        }
+
+        $connection = $parent->getConnection();
+        $connection->afterRollBack($this->clearPendingFamilies(...));
+        $connection->afterCommit(function (): void {
+            $ids = array_keys($this->pendingFamilyIds);
+            $identifiers = array_map('strval', array_keys($this->pendingParentIdentifiers));
+            $this->clearPendingFamilies();
+            $this->forgetForIgsnFamilies($ids);
+            // Each identifier expands into several bound DOI and handle spellings.
+            foreach (array_chunk($identifiers, 25) as $batch) {
+                $children = app(IgsnParentExportService::class)->declaredChildren(...$batch)->select('igsn_metadata.resource_id');
                 $this->forgetMatchingPages(LandingPage::query()->where('is_published', true)->whereIn('resource_id', $children));
             }
         });
+    }
+
+    private function clearPendingFamilies(): void
+    {
+        $this->pendingFamilyIds = [];
+        $this->pendingParentIdentifiers = [];
     }
 
     /** @param Builder<LandingPage> $pages */

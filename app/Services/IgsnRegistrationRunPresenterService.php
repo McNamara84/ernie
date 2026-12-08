@@ -23,6 +23,7 @@ final class IgsnRegistrationRunPresenterService
             'total' => $run->total,
             'processed' => $run->processed,
             'registered' => $run->registered,
+            'already_registered' => $run->alreadyRegisteredCount(),
             'updated' => $run->updated,
             'failed' => $run->failed,
             'cancelled' => $run->cancelled,

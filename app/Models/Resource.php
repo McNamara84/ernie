@@ -653,11 +653,45 @@ class Resource extends Model
             return $doi;
         }
 
-        $assigned = $this->relationLoaded('successfulDoiPublications')
+        return $this->hasSuccessfulPublicationFor($doi) ? $doi : null;
+    }
+
+    public function hasSuccessfulPublicationFor(string $doi): bool
+    {
+        return $this->relationLoaded('successfulDoiPublications')
             ? $this->successfulDoiPublications->contains(fn (ResourceDoiPublication $publication): bool => strcasecmp((string) $publication->doi, $doi) === 0)
             : $this->successfulDoiPublications()->whereRaw('LOWER(doi) = ?', [strtolower($doi)])->exists();
+    }
 
-        return $assigned ? $doi : null;
+    public function needsVerifiedIgsnPublicationYear(string $doi): bool
+    {
+        return $this->igsnMetadata?->csv_filename !== null && ! $this->hasSuccessfulPublicationFor($doi);
+    }
+
+    public function needsHistoricalIgsnVerification(): bool
+    {
+        return $this->igsnMetadata?->registration_needs_verification === true && ! $this->needsIgsnReconciliation();
+    }
+
+    public function needsIgsnReconciliation(): bool
+    {
+        $attempt = $this->latestDoiPublication;
+
+        return $attempt?->operation === 'igsn_publication' && in_array($attempt->status, ['remote_write_started', 'pending_reconciliation'], true);
+    }
+
+    public function hasConfirmedIgsnRegistration(): bool
+    {
+        $metadata = $this->igsnMetadata;
+        if ($metadata === null || $this->needsIgsnReconciliation()) {
+            return false;
+        }
+        if ($metadata->isRegistered()) {
+            return true;
+        }
+        $doi = IgsnIdentifier::forRegistration((string) $this->doi);
+
+        return $metadata->hasRegistrationCheckFor($doi, owned: true) || $this->hasSuccessfulPublicationFor($doi);
     }
 
     /**

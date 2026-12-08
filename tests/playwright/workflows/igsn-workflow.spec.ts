@@ -412,6 +412,14 @@ test.describe('IGSN Workflow', () => {
         expect(JSON.parse(await json.innerText()).data.attributes).toMatchObject({
             doi: `10.60510/${doveCsv.igsn.toLowerCase()}`,
             types: { resourceTypeGeneral: 'PhysicalObject' },
+            publicationYear: expect.stringMatching(/^\d{4}$/),
+            contributors: expect.arrayContaining([expect.objectContaining({ contributorType: 'ProjectLeader' })]),
+            relatedIdentifiers: expect.arrayContaining([expect.objectContaining({ relationType: 'IsCitedBy' })]),
+            geoLocations: expect.arrayContaining([
+                expect.objectContaining({
+                    geoLocationPoint: { pointLongitude: expect.any(Number), pointLatitude: expect.any(Number) },
+                }),
+            ]),
             event: 'publish',
         });
         const downloaded = page.waitForEvent('download');
@@ -631,104 +639,37 @@ test.describe('IGSN Workflow', () => {
         await expect(row).not.toBeVisible({ timeout: 10000 });
     });
 
-    test('can export IGSN as DataCite JSON after upload', async ({ page, doveCsv }) => {
-        await page.goto('/dashboard');
-        const fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
+    test('shows the missing publication year when exporting a newly imported sample', async ({ page, doveCsv }) => {
+        await page.getByTestId('unified-file-input').setInputFiles(doveCsv.file);
         await openIgsnListAfterDashboardUpload(page);
-
         const row = await findImportedSample(page, doveCsv);
-        const exportButton = row.getByRole('button', { name: 'Export as DataCite JSON' });
-        await expect(exportButton).toBeVisible();
+        const [response] = await Promise.all([
+            page.waitForResponse((response) => /\/igsns\/\d+\/export\/json$/.test(new URL(response.url()).pathname)),
+            row.getByRole('button', { name: 'Export as DataCite JSON' }).click(),
+        ]);
 
-        // Export through the UI and validate the HTTP response directly.
-        // The page triggers the download via Axios + Blob URL, which is less stable
-        // to observe via Playwright's browser download event in CI.
-        const { exportResponse, jsonData } = await exportIgsnJsonThroughUi(page, exportButton);
-
-        // Verify filename metadata from the response header
-        const contentDisposition = exportResponse.headers()['content-disposition'];
-        expect(contentDisposition).toContain('.json');
-        expect(contentDisposition?.toLowerCase()).toContain('igsn');
-        expect(contentDisposition).toContain(doveCsv.igsn);
-
-        // Verify basic DataCite JSON structure
-        expect(jsonData).toHaveProperty('data');
-        expect(jsonData.data).toHaveProperty('type', 'dois');
-        expect(jsonData.data).toHaveProperty('attributes');
-
-        // Verify attributes contain required DataCite fields
-        const attributes = jsonData.data.attributes;
-        expect(attributes).toHaveProperty('doi', doveCsv.igsn);
-        expect(attributes).toHaveProperty('titles');
-        expect(attributes).toHaveProperty('creators');
-        expect(attributes).toHaveProperty('publisher');
-        expect(attributes).toHaveProperty('publicationYear');
-        expect(attributes).toHaveProperty('types');
-        expect(attributes.types).toHaveProperty('resourceTypeGeneral', 'PhysicalObject');
-
-        // Verify no validation error modal appeared
-        const validationModal = page.locator('[role="dialog"]').filter({ hasText: /validation.*failed|export.*failed/i });
-        await expect(validationModal).not.toBeVisible();
-
-        // Verify success toast appeared (optional - toast might have already disappeared)
-        // Just verify no error toast is visible
-        const errorToast = page.locator('[data-sonner-toast][data-type="error"]');
-        await expect(errorToast).not.toBeVisible();
+        expect(response.status()).toBe(422);
+        expect((await response.json()).errors).toEqual([expect.objectContaining({ path: '/publicationYear' })]);
+        await expect(page.getByRole('dialog', { name: 'JSON Export Failed' })).toContainText('publicationYear');
     });
 
-    test('exported JSON passes DataCite schema validation (no validation modal)', async ({ page, doveCsv }) => {
-        // This test specifically verifies that the fix for contributorType, relationType,
-        // and geoLocation coordinate types works correctly
+    test('downloads schema-valid DataCite JSON for a registered sample', async ({ page }) => {
+        const doi = '10.60510/gfbno7002exz3001';
+        await page.goto(`/igsns?view=list&search=${encodeURIComponent(doi)}`);
+        const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: doi, exact: true }) });
+        await expect(row.getByRole('button', { name: 'Update Metadata at DataCite' })).toBeVisible();
 
-        // Upload the DOVE CSV (which has contributors and geo coordinates)
-        await page.goto('/dashboard');
-        const fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
-        await openIgsnListAfterDashboardUpload(page);
-
-        const row = await findImportedSample(page, doveCsv);
-        const exportButton = row.getByRole('button', { name: 'Export as DataCite JSON' });
-
-        const { jsonData } = await exportIgsnJsonThroughUi(page, exportButton);
-
-        // Check if validation error modal appeared (this would indicate our fix didn't work)
-        const validationModal = page.locator('[role="dialog"]').filter({ hasText: /JSON Export Failed/i });
-        const modalVisible = await validationModal.isVisible();
-
-        if (modalVisible) {
-            // If modal is visible, the test should fail with details about what went wrong
-            const errorText = await validationModal.textContent();
-            throw new Error(`DataCite JSON validation failed! Validation errors detected:\n${errorText}`);
-        }
-
-        const attributes = jsonData.data.attributes;
-        expect(attributes).toHaveProperty('doi', doveCsv.igsn);
-
-        // Verify contributors have correct contributorType format (PascalCase, no spaces)
-        if (attributes.contributors) {
-            for (const contributor of attributes.contributors) {
-                expect(contributor.contributorType).toMatch(/^[A-Z][a-zA-Z]+$/);
-                expect(contributor.contributorType).not.toContain(' ');
-            }
-        }
-
-        // Verify relatedIdentifiers have correct relationType format (PascalCase, no spaces)
-        if (attributes.relatedIdentifiers) {
-            for (const ri of attributes.relatedIdentifiers) {
-                expect(ri.relationType).toMatch(/^[A-Z][a-zA-Z]+$/);
-                expect(ri.relationType).not.toContain(' ');
-            }
-
-            // Verify geoLocations have numeric coordinates (not strings)
-            if (attributes.geoLocations) {
-                for (const geo of attributes.geoLocations) {
-                    if (geo.geoLocationPoint) {
-                        expect(typeof geo.geoLocationPoint.pointLongitude).toBe('number');
-                        expect(typeof geo.geoLocationPoint.pointLatitude).toBe('number');
-                    }
-                }
-            }
-        }
+        const { exportResponse, jsonData } = await exportIgsnJsonThroughUi(page, row.getByRole('button', { name: 'Export as DataCite JSON' }));
+        expect(exportResponse.headers()['content-disposition']).toContain(`igsn-${doi.replace('/', '-')}.json`);
+        expect(jsonData.data.type).toBe('dois');
+        expect(jsonData.data.attributes).toMatchObject({
+            doi,
+            titles: expect.any(Array),
+            creators: expect.any(Array),
+            publisher: expect.anything(),
+            publicationYear: expect.stringMatching(/^\d{4}$/),
+            types: { resourceTypeGeneral: 'PhysicalObject' },
+        });
+        await expect(page.getByRole('dialog', { name: 'JSON Export Failed' })).toHaveCount(0);
     });
 });

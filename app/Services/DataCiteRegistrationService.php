@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\DataCiteVerificationException;
 use App\Jobs\VerifyIgsnPublicationJob;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
+use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Support\IgsnIdentifier;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Config;
@@ -108,20 +110,16 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
         return $this->publicationService()->publish($resource, igsn: true, actorId: $actorId, run: $run);
     }
 
-    public function shouldUpdateIgsn(Resource $resource, string $operation): bool
-    {
-        if ($operation === 'verify') {
-            $doi = IgsnIdentifier::forRegistration((string) $resource->doi, $this->client->igsnPrefix());
-
-            return app(DataCiteRegistrationVerifierService::class)->verify($this->client, $doi)->isRegistered();
-        }
-
-        return $operation === 'update';
-    }
-
     public function getRegistrationState(string $doi): string
     {
         return app(DataCiteRegistrationVerifierService::class)->verify($this->client, $doi)->state;
+    }
+
+    public function verifyHistoricalIgsn(Resource $resource): void
+    {
+        if ($resource->needsHistoricalIgsnVerification()) {
+            $this->publicationService()->verifyHistoricalIgsn($resource);
+        }
     }
 
     private function publicationService(): ResourceDoiPublicationService
@@ -144,6 +142,20 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
         $resource = Resource::query()->with(Resource::DATACITE_EXPORT_RELATIONS)->findOrFail($resource->id);
 
         $igsnPrefix = $resource->igsnMetadata !== null && ! $this->testMode ? $this->client->igsnPrefix() : null;
+        if ($igsnPrefix !== null) {
+            $doi = IgsnIdentifier::forRegistration((string) $resource->doi, $igsnPrefix);
+            if ($resource->needsVerifiedIgsnPublicationYear($doi)) {
+                // Older CSV records can contain the collection year even for an existing DOI.
+                $verifier = app(DataCiteRegistrationVerifierService::class);
+                $evidence = $verifier->verify($this->client, $doi);
+                $verifier->requireRegistered($evidence);
+                if ($evidence->publicationYear === null) {
+                    throw new DataCiteVerificationException('igsn_publication_year_unconfirmed', 'DataCite did not confirm the existing publication year.', true);
+                }
+                app(IgsnPublicationCheckService::class)->confirmRegistrations([$resource->id => IgsnPublicationCheckService::registrationCheck($evidence)]);
+                $resource->refresh();
+            }
+        }
         $payload = app(DataCitePayloadService::class)->metadataUpdate($resource, $igsnPrefix);
         $doi = $payload['data']['id'];
 

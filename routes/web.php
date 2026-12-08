@@ -763,6 +763,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         ->name('igsns.export.jsonld');
     Route::post('igsns/{resource}/register', [IgsnController::class, 'registerAtDataCite'])
         ->name('igsns.register');
+    Route::post('igsns/{resource}/update-metadata', [IgsnController::class, 'updateMetadataAtDataCite'])
+        ->name('igsns.update-metadata');
     Route::patch('igsns/{resource}/collector', IgsnCollectorController::class)
         ->name('igsns.collector.update');
     Route::delete('igsns/{resource}', [IgsnController::class, 'destroy'])
