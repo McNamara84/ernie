@@ -17,6 +17,7 @@ const result = {
     current_page: 1,
     last_page: 1,
 };
+const pendingResult = { ...result, run: { ...completed, created: 0, pending: 1 } };
 
 beforeEach(() => {
     get.mockReset().mockResolvedValue({
@@ -133,13 +134,35 @@ describe('IGSN setup progress', () => {
         const onTerminal = vi.fn();
         const props = { runId: 'my-run', onTerminal, onClose: vi.fn() };
         get.mockRejectedValueOnce(new Error())
-            .mockResolvedValueOnce({ data: { ...result, run: { ...completed, pending: 1 } } })
+            .mockResolvedValueOnce({ data: pendingResult })
+            .mockResolvedValueOnce({ data: pendingResult })
             .mockResolvedValue({ data: result });
         const { rerender } = render(<IgsnLandingPageSetupProgress {...props} open />);
         await user.click(await screen.findByRole('button', { name: 'Retry' }));
         expect(await screen.findByText(/1 pending/)).toBeVisible();
         rerender(<IgsnLandingPageSetupProgress {...props} open={false} />);
         await waitFor(() => expect(onTerminal).toHaveBeenCalledOnce(), { timeout: 5000 });
+        expect(get).toHaveBeenCalledTimes(4);
+    });
+
+    it('retries a failed background poll when reopened and refreshes the list on completion', async () => {
+        const onTerminal = vi.fn();
+        const props = { runId: 'my-run', onTerminal, onClose: vi.fn() };
+        get.mockResolvedValueOnce({ data: pendingResult }).mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue({ data: result });
+        const { rerender } = render(<IgsnLandingPageSetupProgress {...props} open />);
+        expect(await screen.findByText(/1 pending/)).toBeVisible();
+
+        rerender(<IgsnLandingPageSetupProgress {...props} open={false} />);
+        await waitFor(() => expect(get).toHaveBeenCalledTimes(2), { timeout: 5000 });
+        expect(onTerminal).not.toHaveBeenCalled();
+
+        rerender(<IgsnLandingPageSetupProgress {...props} open />);
+        expect(await screen.findByText('Setup finished.')).toBeVisible();
+        expect(screen.getByRole('status')).toHaveTextContent('0 pending');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        rerender(<IgsnLandingPageSetupProgress {...props} open={false} />);
         expect(get).toHaveBeenCalledTimes(3);
+        expect(onTerminal).toHaveBeenCalledOnce();
     });
 });

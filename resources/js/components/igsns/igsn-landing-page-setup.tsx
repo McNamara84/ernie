@@ -223,7 +223,10 @@ export function IgsnLandingPageSetupProgress({
     const notified = useRef(false);
     const finished = useEffectEvent(onTerminal);
 
+    // Reopening retries a failed request. Pending runs still report completion while the dialog is closed.
     useEffect(() => {
+        if (!open && notified.current) return;
+
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
         async function poll() {
@@ -246,7 +249,7 @@ export function IgsnLandingPageSetupProgress({
             controller.abort();
             clearTimeout(timer);
         };
-    }, [runId, page, attempt]);
+    }, [runId, page, attempt, open]);
 
     return (
         <Dialog
