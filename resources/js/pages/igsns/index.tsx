@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CitationLabelReviewDialog } from '@/components/citations/citation-label-review-dialog';
-import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import { BulkActionsToolbar } from '@/components/igsns/bulk-actions-toolbar';
@@ -236,10 +235,13 @@ function IgsnsPage({
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [exportingIgsns, setExportingIgsns] = useState<Set<number>>(new Set());
-    const [strictProfile, setStrictProfile] = useState(false);
-    const profileQuery = strictProfile ? '?revision=v2' : '';
     const [exportingJsonLdIgsns, setExportingJsonLdIgsns] = useState<Set<number>>(new Set());
-    const [exportValidation, setExportValidation] = useState<{ errors: ValidationError[]; resourceId: number; schemaVersion?: string } | null>(null);
+    const [exportValidation, setExportValidation] = useState<{
+        errors: ValidationError[];
+        resourceId: number;
+        format: 'JSON' | 'JSON-LD';
+        schemaVersion?: string;
+    } | null>(null);
     const [isLandingPageModalOpen, setIsLandingPageModalOpen] = useState(false);
     const [isDataCiteUrlUpdateModalOpen, setIsDataCiteUrlUpdateModalOpen] = useState(false);
     const [isIgsnRegistrationRunModalOpen, setIsIgsnRegistrationRunModalOpen] = useState(false);
@@ -286,26 +288,34 @@ function IgsnsPage({
         isNavigating,
         listScope,
     );
-    const refreshAfterSetup = () => {
-        preserveSelection.current = listScope;
-        rememberBranches();
-        const cancel = () => {
-            preserveSelection.current = null;
-            cancelBranchRestore();
-        };
-        router.reload({
-            only: ['igsns', 'pagination', 'landingPageSetupRunId'],
-            onSuccess: (page) => {
-                // Inertia reuses equal props when only a child changed. The roots will not trigger the hierarchy effect.
-                if (page.props.igsns === igsns) {
-                    preserveSelection.current = null;
-                    refreshRememberedBranches();
-                }
-            },
-            onCancel: cancel,
-            onError: cancel,
-        });
-    };
+    const refreshIgsnRows = useCallback(
+        (only?: string[], keepSelection = false) => {
+            preserveSelection.current = keepSelection ? listScope : null;
+            rememberBranches();
+            const cancel = () => {
+                preserveSelection.current = null;
+                cancelBranchRestore();
+            };
+            router.reload({
+                only,
+                onSuccess: (page) => {
+                    // Inertia reuses equal props when only a child changed. The roots will not trigger the hierarchy effect.
+                    if (page.props.igsns === igsns) {
+                        preserveSelection.current = null;
+                        refreshRememberedBranches();
+                    }
+                },
+                onCancel: cancel,
+                onError: cancel,
+            });
+        },
+        [cancelBranchRestore, igsns, listScope, refreshRememberedBranches, rememberBranches],
+    );
+    const refreshIgsnRowsRef = useRef(refreshIgsnRows);
+    useEffect(() => {
+        refreshIgsnRowsRef.current = refreshIgsnRows;
+    }, [refreshIgsnRows]);
+    const refreshAfterSetup = () => refreshIgsnRows(['igsns', 'pagination', 'landingPageSetupRunId'], true);
     const { selectable, contextCount } = useMemo(() => {
         const selectable = new Map<number, Igsn>();
         let contextCount = 0;
@@ -355,124 +365,57 @@ function IgsnsPage({
         setIgsnRegistrationRun(initialIgsnRegistrationRun ?? null);
     }, [initialIgsnRegistrationRun]);
 
-    const handleExportJson = useCallback(
-        async (igsn: Igsn) => {
-            // Mark IGSN as exporting
-            setExportingIgsns((prev) => new Set(prev).add(igsn.id));
+    const handleExport = useCallback(async (igsn: Igsn, format: 'json' | 'jsonld') => {
+        const isLinkedData = format === 'jsonld';
+        const label = isLinkedData ? 'JSON-LD' : 'DataCite JSON';
+        const setExporting = isLinkedData ? setExportingJsonLdIgsns : setExportingIgsns;
+        setExporting((previous) => new Set(previous).add(igsn.id));
 
-            try {
-                const response = await axios.get(`/igsns/${igsn.id}/export/json${profileQuery}`, {
-                    responseType: 'blob',
-                });
+        try {
+            const response = await axios.get<Blob>(`/igsns/${igsn.id}/export/${format}`, {
+                responseType: 'blob',
+            });
 
-                // Create blob from response
-                const blob = new Blob([response.data], { type: 'application/json' });
+            const blob = new Blob([response.data], { type: isLinkedData ? 'application/ld+json' : 'application/json' });
+            const contentDisposition = response.headers['content-disposition'] as string | undefined;
+            const filename = contentDisposition?.match(/filename="?([^"]+)"?/)?.[1] ?? `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.${format}`;
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
 
-                // Get filename from Content-Disposition header or generate it
-                const contentDisposition = response.headers['content-disposition'] as string | undefined;
-                let filename = `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.json`;
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
 
-                if (contentDisposition) {
-                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                    if (filenameMatch) {
-                        filename = filenameMatch[1];
-                    }
+            toast.success(`${label} exported successfully`);
+        } catch (error) {
+            const failureMessage = `Failed to export ${label}`;
+            console.error(failureMessage, error);
+            const response = isAxiosError(error) ? error.response : undefined;
+            if (response?.status === 422) {
+                const validationError = await parseValidationErrorFromBlob(response.data);
+                if (validationError) {
+                    setExportValidation({
+                        errors: validationError.errors,
+                        resourceId: igsn.id,
+                        format: isLinkedData ? 'JSON-LD' : 'JSON',
+                        schemaVersion: validationError.schema_version,
+                    });
+                    return;
                 }
-
-                // Create download link and trigger download
-                const url = window.URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-
-                // Cleanup
-                document.body.removeChild(link);
-                window.URL.revokeObjectURL(url);
-
-                toast.success('DataCite JSON exported successfully');
-            } catch (error) {
-                console.error('Failed to export DataCite JSON:', error);
-
-                if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
-                    // Validation error - show modal with details
-                    const validationError = await parseValidationErrorFromBlob(error.response.data);
-                    if (validationError) {
-                        setExportValidation({ errors: validationError.errors, resourceId: igsn.id, schemaVersion: validationError.schema_version });
-                        return;
-                    }
-                }
-
-                const errorMessage =
-                    isAxiosError(error) && error.response?.data
-                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite JSON')
-                        : 'Failed to export DataCite JSON';
-
-                toast.error(errorMessage);
-            } finally {
-                // Remove IGSN from exporting set
-                setExportingIgsns((prev) => {
-                    const next = new Set(prev);
-                    next.delete(igsn.id);
-                    return next;
-                });
             }
-        },
-        [profileQuery],
-    );
 
-    const handleExportJsonLd = useCallback(
-        async (igsn: Igsn) => {
-            setExportingJsonLdIgsns((prev) => new Set(prev).add(igsn.id));
-
-            try {
-                const response = await axios.get(`/igsns/${igsn.id}/export/jsonld${profileQuery}`, {
-                    responseType: 'blob',
-                });
-
-                const blob = new Blob([response.data], { type: 'application/ld+json' });
-
-                const contentDisposition = response.headers['content-disposition'] as string | undefined;
-                let filename = `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.jsonld`;
-
-                if (contentDisposition) {
-                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                    if (filenameMatch) {
-                        filename = filenameMatch[1];
-                    }
-                }
-
-                const url = window.URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-
-                document.body.removeChild(link);
-                window.URL.revokeObjectURL(url);
-
-                toast.success('JSON-LD exported successfully');
-            } catch (error) {
-                console.error('Failed to export JSON-LD:', error);
-
-                const errorMessage =
-                    isAxiosError(error) && error.response?.data
-                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export JSON-LD')
-                        : 'Failed to export JSON-LD';
-
-                toast.error(errorMessage);
-            } finally {
-                setExportingJsonLdIgsns((prev) => {
-                    const next = new Set(prev);
-                    next.delete(igsn.id);
-                    return next;
-                });
-            }
-        },
-        [profileQuery],
-    );
+            toast.error(await extractErrorMessageFromBlob(response?.data, failureMessage));
+        } finally {
+            setExporting((previous) => {
+                const next = new Set(previous);
+                next.delete(igsn.id);
+                return next;
+            });
+        }
+    }, []);
 
     const buildParams = useCallback(
         (
@@ -767,7 +710,7 @@ function IgsnsPage({
                     if (batch && data.plan.requires_submission === false && data.plan.already_registered) {
                         toast.info(`0 to register. ${data.plan.already_registered} already registered.`);
                         setSelectedIds(new Set());
-                        router.reload();
+                        refreshIgsnRowsRef.current();
                         return;
                     }
                     if (data.plan.approval) {
@@ -789,7 +732,7 @@ function IgsnsPage({
                     const skipped = response.data.run.already_registered ?? 0;
                     if (batch) {
                         setSelectedIds(new Set());
-                        if (skipped > 0) router.reload();
+                        if (skipped > 0) refreshIgsnRowsRef.current();
                         if (skipped === response.data.run.total && skipped > 0) {
                             toast.info(`0 to register. ${skipped} already registered.`);
                             return;
@@ -812,7 +755,7 @@ function IgsnsPage({
                     const { doi, mode, updated } = response.data;
                     toast.success(updated ? `Metadata updated at DataCite (${mode})` : `IGSN registered at DataCite (${mode}): ${doi}`);
                 }
-                router.reload();
+                refreshIgsnRowsRef.current();
             } catch (error) {
                 const data = isAxiosError<IgsnRegistrationError>(error) ? error.response?.data : undefined;
                 if (data?.plan?.approval) {
@@ -822,7 +765,7 @@ function IgsnsPage({
                 } else {
                     setParentRegistration(null);
                     toast.error(data?.message || (batch ? 'Batch registration failed.' : 'Failed to register IGSN at DataCite'));
-                    if (data?.error === 'igsn_already_registered') router.reload();
+                    if (data?.error === 'igsn_already_registered') refreshIgsnRowsRef.current();
                 }
             } finally {
                 registrationInProgress.current = false;
@@ -851,7 +794,7 @@ function IgsnsPage({
     }, [handleBulkRegister, parentRegistration, registerIgsns, selectedIds]);
 
     const handleRegistrationTerminal = useCallback(() => {
-        router.reload({ only: ['igsns', 'pagination', 'igsnRegistrationRun', 'filterOptions'] });
+        refreshIgsnRowsRef.current(['igsns', 'pagination', 'igsnRegistrationRun', 'filterOptions']);
     }, []);
 
     const handleBulkDeleteConfirm = useCallback(() => {
@@ -944,7 +887,6 @@ function IgsnsPage({
                     <CardContent>
                         <div className="space-y-4">
                             {/* Filters (Search + Prefix + Status) */}
-                            <DataCiteProfileSelect strict={strictProfile} onChange={setStrictProfile} />
                             <IgsnFilters
                                 contactSelection={contactSelection}
                                 filters={activeFilters}
@@ -1107,36 +1049,40 @@ function IgsnsPage({
                                                     <TableCell>
                                                         {!context && (
                                                             <div className="flex items-center gap-0.5">
-                                                                <Tooltip>
-                                                                    <TooltipTrigger asChild>
-                                                                        <Button
-                                                                            variant="ghost"
-                                                                            size="icon"
-                                                                            className="size-8"
-                                                                            onClick={() => handleExportJson(igsn)}
-                                                                            disabled={exportingIgsns.has(igsn.id)}
-                                                                            aria-label="Export as DataCite JSON"
-                                                                        >
-                                                                            <FileJson className="size-4" />
-                                                                        </Button>
-                                                                    </TooltipTrigger>
-                                                                    <TooltipContent>Export as DataCite JSON</TooltipContent>
-                                                                </Tooltip>
-                                                                <Tooltip>
-                                                                    <TooltipTrigger asChild>
-                                                                        <Button
-                                                                            variant="ghost"
-                                                                            size="icon"
-                                                                            className="size-8"
-                                                                            onClick={() => handleExportJsonLd(igsn)}
-                                                                            disabled={exportingJsonLdIgsns.has(igsn.id)}
-                                                                            aria-label="Export as JSON-LD"
-                                                                        >
-                                                                            <Braces className="size-4" />
-                                                                        </Button>
-                                                                    </TooltipTrigger>
-                                                                    <TooltipContent>Export as JSON-LD (Linked Data)</TooltipContent>
-                                                                </Tooltip>
+                                                                {igsn.can_export_datacite && (
+                                                                    <>
+                                                                        <Tooltip>
+                                                                            <TooltipTrigger asChild>
+                                                                                <Button
+                                                                                    variant="ghost"
+                                                                                    size="icon"
+                                                                                    className="size-8"
+                                                                                    onClick={() => void handleExport(igsn, 'json')}
+                                                                                    disabled={exportingIgsns.has(igsn.id)}
+                                                                                    aria-label="Export as DataCite JSON"
+                                                                                >
+                                                                                    <FileJson className="size-4" />
+                                                                                </Button>
+                                                                            </TooltipTrigger>
+                                                                            <TooltipContent>Export as DataCite JSON</TooltipContent>
+                                                                        </Tooltip>
+                                                                        <Tooltip>
+                                                                            <TooltipTrigger asChild>
+                                                                                <Button
+                                                                                    variant="ghost"
+                                                                                    size="icon"
+                                                                                    className="size-8"
+                                                                                    onClick={() => void handleExport(igsn, 'jsonld')}
+                                                                                    disabled={exportingJsonLdIgsns.has(igsn.id)}
+                                                                                    aria-label="Export as JSON-LD"
+                                                                                >
+                                                                                    <Braces className="size-4" />
+                                                                                </Button>
+                                                                            </TooltipTrigger>
+                                                                            <TooltipContent>Export as JSON-LD (Linked Data)</TooltipContent>
+                                                                        </Tooltip>
+                                                                    </>
+                                                                )}
                                                                 <Tooltip>
                                                                     <TooltipTrigger asChild>
                                                                         <Button
@@ -1360,6 +1306,7 @@ function IgsnsPage({
                     onOpenChange={(open) => !open && setExportValidation(null)}
                     errors={exportValidation.errors}
                     resourceType="IGSN"
+                    format={exportValidation.format}
                     schemaVersion={exportValidation.schemaVersion}
                     feedbackAction={<ResourceFeedbackButton resourceId={exportValidation.resourceId} />}
                 />

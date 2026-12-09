@@ -94,6 +94,48 @@ it('pages top-level samples and serves direct children independently', function 
         ->missing('igsns.0.hierarchy'));
 });
 
+it('advertises DataCite downloads for confirmed registrations with valid years in list and child responses', function (): void {
+    $root = hierarchySample($this->type, '10.60510/EXPORT-ROOT');
+    $root->update(['publication_year' => 2026]);
+    $root->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+
+    $pending = hierarchySample($this->type, '10.60510/EXPORT-PENDING', $root);
+    $pending->update(['publication_year' => 2026]);
+
+    $unverified = hierarchySample($this->type, '10.60510/EXPORT-UNVERIFIED', $root);
+    $unverified->update(['publication_year' => 2026]);
+    $unverified->igsnMetadata->update(['upload_status' => IgsnMetadata::STATUS_REGISTERED, 'registration_needs_verification' => true]);
+
+    $missingYear = hierarchySample($this->type, '10.60510/EXPORT-MISSING-YEAR', $root);
+    $missingYear->update(['publication_year' => null]);
+    $missingYear->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+
+    $invalidYear = hierarchySample($this->type, '10.60510/EXPORT-INVALID-YEAR', $root);
+    $invalidYear->update(['publication_year' => 999]);
+    $invalidYear->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+
+    $verified = hierarchySample($this->type, '10.60510/EXPORT-VERIFIED', $root);
+    $verified->update(['publication_year' => 2026]);
+    $verified->igsnMetadata->forceFill([
+        'publication_check' => ['environment' => 'production', 'owned' => true, 'state' => 'findable', 'doi' => $verified->doi],
+    ])->save();
+
+    $this->actingAs($this->user)->get('/igsns?sort=id&direction=asc')->assertInertia(fn (Assert $page) => $page
+        ->where('igsns.0.can_export_datacite', true)
+        ->where('igsns.1.can_export_datacite', false)
+        ->where('igsns.2.can_export_datacite', false)
+        ->where('igsns.3.can_export_datacite', false)
+        ->where('igsns.4.can_export_datacite', false)
+        ->where('igsns.5.can_export_datacite', true));
+
+    $this->getJson("/igsns/{$root->id}/children?sort=id&direction=asc")->assertOk()
+        ->assertJsonPath('igsns.0.can_export_datacite', false)
+        ->assertJsonPath('igsns.1.can_export_datacite', false)
+        ->assertJsonPath('igsns.2.can_export_datacite', false)
+        ->assertJsonPath('igsns.3.can_export_datacite', false)
+        ->assertJsonPath('igsns.4.can_export_datacite', true);
+});
+
 it('limits large branches to one page and keeps tied sibling order stable', function (): void {
     $root = hierarchySample($this->type, '10.60510/WIDE');
     $children = [];

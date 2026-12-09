@@ -201,8 +201,13 @@ it('serves assigned IGSNs in both profiles and rejects an incomplete batch as a 
     $id = $this->postJson('/dashboard/upload-xml?revision=v2', ['file' => UploadedFile::fake()->createWithContent('sample.xml', $xml)])->assertOk()->json('resourceId');
     $this->get('/igsns/'.$id.'/export/json?revision=v2')->assertNotFound();
     IgsnMetadata::create(['resource_id' => $id, 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
-    $this->get('/igsns/'.$id.'/export/json?revision=v2')->assertOk()->assertJsonPath('doi', '10.9999/pegel');
-    $this->get('/igsns/'.$id.'/export/jsonld?revision=v2')->assertOk()->assertJsonPath('identifier.value', '10.9999/pegel');
+    $this->get('/igsns/'.$id.'/export/json?revision=v2')->assertOk()
+        ->assertDownload("resource-{$id}-datacite-4.7-v2.json")
+        ->assertJsonPath('doi', '10.9999/pegel')->assertJsonPath('publicationYear', 2026);
+    $this->get('/igsns/'.$id.'/export/jsonld?revision=v2')->assertOk()
+        ->assertDownload("resource-{$id}-datacite-4.7-v2.jsonld")
+        ->assertHeader('Content-Type', 'application/ld+json; charset=UTF-8')
+        ->assertJsonPath('identifier.value', '10.9999/pegel')->assertJsonPath('publicationYear.value', '2026');
     $draft = Resource::factory()->create(['doi' => null]);
     $this->getJson('/resources/'.$draft->id.'/export-datacite-xml?revision=v2')->assertUnprocessable();
     $this->postJson('/resources/batch-export', ['ids' => [$id, $draft->id], 'format' => 'datacite-xml', 'revision' => 'v2'])->assertUnprocessable();

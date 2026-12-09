@@ -100,6 +100,19 @@ it('requires each original XML mandatory element before conversion', function (s
     expect(fn () => DataCiteProfile::installed()->convert($dom->saveXML(), 'xml', 'jsonld'))->toThrow(InvalidArgumentException::class, $name);
 })->with(['identifier', 'creators', 'titles', 'publisher', 'publicationYear', 'resourceType']);
 
+it('rejects invalid publication years in the emitted JSON-LD structure', function (?string $value) {
+    $profile = DataCiteProfile::installed();
+    $document = DataCiteProfile::parse($profile->convert(dataCiteFixture('minimal.xml'), 'xml', 'jsonld'));
+    if ($value === null) {
+        unset($document->publicationYear);
+    } else {
+        $document->publicationYear->value = $value;
+    }
+
+    expect(fn () => $profile->convert(DataCiteProfile::json($document), 'jsonld', 'xml'))
+        ->toThrow(InvalidArgumentException::class, 'publicationYear');
+})->with(['missing' => [null], 'invalid' => ['abcd']]);
+
 it('accepts independent JSON and JSON-LD input and enforces language, duplicates and group presence', function () {
     $source = '{"doi":"X","creators":[{"name":""}],"titles":[{"title":"t"},{"title":"t"}],"publisher":{"name":" "},"publicationYear":7,"types":{"resourceType":"","resourceTypeGeneral":"Poster"},"subjects":[],"dates":[{"date":"circa 1900","dateType":"Other"}]}';
     $json = DataCiteProfile::parse($source);

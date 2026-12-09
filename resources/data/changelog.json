@@ -63,7 +63,7 @@
             },
             {
                 "title": "Use a Consistent DataCite Profile Selector",
-                "description": "The editor upload form and the Resources and IGSNs pages use the same labelled dropdown to switch between Default and the validated DataCite 4.7 profile.",
+                "description": "The editor upload form and the Resources page use the same labelled dropdown to switch between Default and the DataCite 4.7 XSD profile.",
                 "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
             },
             {
@@ -73,6 +73,10 @@
             }
         ],
         "fixes": [
+            {
+                "title": "Validate DataCite downloads for registered IGSNs",
+                "description": "Use the DataCite JSON and JSON-LD buttons in the IGSN list to download metadata for samples with confirmed registration and a valid publication year. ERNIE checks registration and validates metadata before either download."
+            },
             {
                 "title": "Browse search results without premature rate limits",
                 "description": "You can page quickly through Data Portal and IGSN Portal results and then refine your search. Result counts and previews have separate allowances from page visits. If you reach the browsing limit, the portal keeps your current results. You can retry the same page or filter change from the list or the map after any required wait."

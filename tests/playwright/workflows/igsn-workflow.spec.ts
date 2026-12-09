@@ -15,7 +15,7 @@ import { LoginPage } from '../helpers/page-objects/LoginPage';
  * 1. Upload CSV files via dashboard dropzone
  * 2. Verify data appears in /igsns table
  * 3. Verify data is correctly stored in database
- * 4. Export IGSN as DataCite JSON and verify download succeeds
+ * 4. Export registered IGSNs as DataCite JSON and JSON-LD
  *
  * Each test uses CSV fixtures with its own unique IGSNs.
  * Parallel deletion/export and repeated runs must not share mutable resources.
@@ -35,11 +35,12 @@ async function openIgsnListAfterDashboardUpload(page: Page): Promise<void> {
     await page.waitForURL(/\/igsns/, { timeout: 30000 });
 }
 
-async function exportIgsnJsonThroughUi(page: Page, exportButton: Locator) {
+async function exportIgsnMetadataThroughUi(page: Page, exportButton: Locator, format: 'json' | 'jsonld') {
+    const exportPath = new RegExp(`^/igsns/\\d+/export/${format}$`);
     const exportResponsePromise = page.waitForResponse(
         (response) => {
             const url = new URL(response.url());
-            return response.request().method() === 'GET' && /\/igsns\/\d+\/export\/json$/.test(url.pathname);
+            return response.request().method() === 'GET' && exportPath.test(url.pathname);
         },
         { timeout: 30000 },
     );
@@ -49,7 +50,7 @@ async function exportIgsnJsonThroughUi(page: Page, exportButton: Locator) {
     const exportResponse = await exportResponsePromise;
     const responseText = await exportResponse.text();
 
-    expect(exportResponse.ok(), `Expected successful IGSN JSON export, got ${exportResponse.status()}: ${responseText}`).toBeTruthy();
+    expect(exportResponse.ok(), `Expected successful IGSN ${format} export, got ${exportResponse.status()}: ${responseText}`).toBeTruthy();
 
     return {
         exportResponse,
@@ -545,7 +546,11 @@ test.describe('IGSN Workflow', () => {
     });
 
     for (const publish of [false, true]) {
-        test(`bulk landing page setup ${publish ? 'publishes confirmed pages' : 'creates drafts'} and preserves selected children`, async ({ page, request, sampleSuffix }, info) => {
+        test(`bulk landing page setup ${publish ? 'publishes confirmed pages' : 'creates drafts'} and preserves selected children`, async ({
+            page,
+            request,
+            sampleSuffix,
+        }, info) => {
             test.setTimeout(150_000);
             const parent = `BORE-${sampleSuffix}`;
             const existing = `CORE-A-${sampleSuffix}`;
@@ -568,7 +573,9 @@ test.describe('IGSN Workflow', () => {
             await page.goto(`/igsns?view=list&search=${sampleSuffix}`);
             await createRegistrationLandingPage(page, row(existing));
             await page.goto('/igsns?view=hierarchy&sort=id&direction=desc&per_page=10');
-            await row(parent).getByRole('button', { name: `Expand children of ${parent}` }).click();
+            await row(parent)
+                .getByRole('button', { name: `Expand children of ${parent}` })
+                .click();
             await row(existing).getByRole('checkbox').check();
             await row(missing).getByRole('checkbox').check();
             const check = page.waitForRequest((req) => req.url().endsWith('/igsns/landing-page-setup/preview'));
@@ -712,27 +719,27 @@ test.describe('IGSN Workflow', () => {
         await expect(row).not.toBeVisible({ timeout: 10000 });
     });
 
-    test('shows the missing publication year when exporting a newly imported sample', async ({ page, doveCsv }) => {
+    test('hides DataCite downloads for a newly imported sample', async ({ page, doveCsv }) => {
         await page.getByTestId('unified-file-input').setInputFiles(doveCsv.file);
         await openIgsnListAfterDashboardUpload(page);
         const row = await findImportedSample(page, doveCsv);
-        const [response] = await Promise.all([
-            page.waitForResponse((response) => /\/igsns\/\d+\/export\/json$/.test(new URL(response.url()).pathname)),
-            row.getByRole('button', { name: 'Export as DataCite JSON' }).click(),
-        ]);
-
-        expect(response.status()).toBe(422);
-        expect((await response.json()).errors).toEqual([expect.objectContaining({ path: '/publicationYear' })]);
-        await expect(page.getByRole('dialog', { name: 'JSON Export Failed' })).toContainText('publicationYear');
+        await expect(row.getByRole('button', { name: 'Export as DataCite JSON' })).toHaveCount(0);
+        await expect(row.getByRole('button', { name: 'Export as JSON-LD' })).toHaveCount(0);
+        await expect(row.getByRole('button', { name: 'Setup Landing Page' })).toBeVisible();
     });
 
-    test('downloads schema-valid DataCite JSON for a registered sample', async ({ page }) => {
+    test('downloads schema-valid DataCite JSON and JSON-LD for a registered sample', async ({ page }) => {
         const doi = '10.60510/gfbno7002exz3001';
         await page.goto(`/igsns?view=list&search=${encodeURIComponent(doi)}`);
+        await expect(page.getByRole('combobox', { name: 'DataCite profile' })).toHaveCount(0);
         const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: doi, exact: true }) });
         await expect(row.getByRole('button', { name: 'Update Metadata at DataCite' })).toBeVisible();
 
-        const { exportResponse, jsonData } = await exportIgsnJsonThroughUi(page, row.getByRole('button', { name: 'Export as DataCite JSON' }));
+        const { exportResponse, jsonData } = await exportIgsnMetadataThroughUi(
+            page,
+            row.getByRole('button', { name: 'Export as DataCite JSON' }),
+            'json',
+        );
         expect(exportResponse.headers()['content-disposition']).toContain(`igsn-${doi.replace('/', '-')}.json`);
         expect(jsonData.data.type).toBe('dois');
         expect(jsonData.data.attributes).toMatchObject({
@@ -744,5 +751,15 @@ test.describe('IGSN Workflow', () => {
             types: { resourceTypeGeneral: 'PhysicalObject' },
         });
         await expect(page.getByRole('dialog', { name: 'JSON Export Failed' })).toHaveCount(0);
+
+        const linkedData = await exportIgsnMetadataThroughUi(page, row.getByRole('button', { name: 'Export as JSON-LD' }), 'jsonld');
+        expect(linkedData.exportResponse.headers()['content-disposition']).toContain(`igsn-${doi.replace('/', '-')}.jsonld`);
+        expect(linkedData.exportResponse.headers()['content-type']).toContain('application/ld+json');
+        expect(linkedData.jsonData).toMatchObject({
+            '@id': `https://doi.org/${doi}`,
+            publicationYear: { value: jsonData.data.attributes.publicationYear },
+            resourceType: { attrs: { resourceTypeGeneral: 'PhysicalObject' } },
+        });
+        await expect(page.getByRole('dialog', { name: 'JSON-LD Export Failed' })).toHaveCount(0);
     });
 });

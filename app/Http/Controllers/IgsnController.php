@@ -8,6 +8,7 @@ use App\Enums\CacheKey;
 use App\Enums\DataCiteUrlUpdateScope;
 use App\Enums\UserRole;
 use App\Exceptions\DataCiteVerificationException;
+use App\Exceptions\JsonLdConversionException;
 use App\Exceptions\JsonValidationException;
 use App\Http\Requests\IndexIgsnsRequest;
 use App\Http\Requests\RegisterIgsnRequest;
@@ -27,8 +28,11 @@ use App\Models\TitleType;
 use App\Models\User;
 use App\Services\ContactPersons\ContactPersonFilterService;
 use App\Services\Creators\ResourceCreatorNameResolverService;
+use App\Services\DataCite\DataCiteDateFormatService;
 use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteJsonExporter;
+use App\Services\DataCiteJsonLdContextService;
+use App\Services\DataCiteJsonLdToJsonConverterService;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
@@ -56,6 +60,9 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use JsonException;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
  * Controller for IGSN (International Generic Sample Number) resources.
@@ -377,46 +384,26 @@ class IgsnController extends Controller
 
     /**
      * Export an IGSN resource as DataCite JSON.
-     *
-     * All authenticated users can export IGSNs (confirmed requirement).
      */
-    public function exportJson(Resource $resource, JsonSchemaValidator $validator): \Symfony\Component\HttpFoundation\Response
+    public function exportJson(Resource $resource, JsonSchemaValidator $validator): HttpResponse
     {
-        // Verify this is actually an IGSN resource (has igsnMetadata)
-        if ($resource->igsnMetadata === null) {
-            abort(404, 'IGSN not found.');
+        $this->ensureRegisteredForExport($resource);
+
+        if (request()->query('revision') === 'v2') {
+            return $this->downloadDataCiteProfile($resource, 'json');
         }
 
-        // Generate DataCite JSON
-        if (request()->query('revision') === 'v2') {
-            return app(DataCiteProfileResourceService::class)->download($resource, 'json');
-        }
+        $filename = $this->exportFilename($resource, 'json');
+        $resource->doi = $resource->assignedIgsnDoi() ?? $resource->doi;
         $exporter = new DataCiteJsonExporter;
         $dataCiteData = $exporter->export($resource);
 
-        // Validate attributes against DataCite 4.7 schema
-        // Schema expects flat structure, export has data.attributes wrapper
         try {
             $validator->validate($dataCiteData['data']['attributes']);
         } catch (JsonValidationException $e) {
-            return response()->json([
-                'message' => 'JSON export validation failed against DataCite Schema.',
-                'errors' => $e->getErrors(),
-                'schema_version' => $e->getSchemaVersion(),
-            ], 422);
+            return $this->exportValidationError($e, 'JSON');
         }
 
-        // Generate filename from IGSN (stored in doi field)
-        $igsn = $resource->doi ?? "resource-{$resource->id}";
-        $safeIgsn = preg_replace('/[^a-zA-Z0-9._-]/', '-', $igsn);
-        if ($safeIgsn === null) {
-            // preg_replace returns null only on PCRE error
-            report(new \RuntimeException("preg_replace failed for IGSN: {$igsn}"));
-            $safeIgsn = "resource-{$resource->id}";
-        }
-        $filename = "igsn-{$safeIgsn}.json";
-
-        // Return as download with explicit Content-Disposition header
         return response()->streamDownload(function () use ($dataCiteData): void {
             echo json_encode($dataCiteData, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         }, $filename, [
@@ -428,32 +415,79 @@ class IgsnController extends Controller
     /**
      * Export an IGSN resource as DataCite Linked Data JSON-LD.
      */
-    public function exportJsonLd(Resource $resource): \Symfony\Component\HttpFoundation\Response
-    {
-        if ($resource->igsnMetadata === null) {
-            abort(404, 'IGSN not found.');
-        }
+    public function exportJsonLd(
+        Resource $resource,
+        DataCiteLinkedDataExporter $exporter,
+        DataCiteJsonLdContextService $context,
+        DataCiteJsonLdToJsonConverterService $converter,
+        JsonSchemaValidator $validator,
+    ): HttpResponse {
+        $this->ensureRegisteredForExport($resource);
 
         if (request()->query('revision') === 'v2') {
-            return app(DataCiteProfileResourceService::class)->download($resource, 'jsonld');
+            return $this->downloadDataCiteProfile($resource, 'jsonld');
         }
-        $exporter = new DataCiteLinkedDataExporter;
+
+        $filename = $this->exportFilename($resource, 'jsonld');
+        $resource->doi = $resource->assignedIgsnDoi() ?? $resource->doi;
         $jsonLd = $exporter->export($resource);
 
+        try {
+            $context->assertSupportedDocument($jsonLd);
+            $validator->validate($converter->convert($jsonLd, $context, numericCoordinates: true));
+            $content = json_encode($jsonLd, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        } catch (JsonValidationException $e) {
+            return $this->exportValidationError($e, 'JSON-LD');
+        } catch (JsonLdConversionException|JsonException $e) {
+            return response()->json(['message' => 'JSON-LD export validation failed. '.$e->getMessage()], 422);
+        }
+
+        return response($content, 200, [
+            'Content-Type' => 'application/ld+json; charset=utf-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    private function ensureRegisteredForExport(Resource $resource): void
+    {
+        abort_if($resource->igsnMetadata === null, 404, 'IGSN not found.');
+
+        if (! $resource->hasConfirmedIgsnRegistration()) {
+            abort(response()->json([
+                'error' => 'igsn_registration_required',
+                'message' => 'Register this IGSN at DataCite before exporting its metadata.',
+            ], 422));
+        }
+    }
+
+    private function downloadDataCiteProfile(Resource $resource, string $format): HttpResponse
+    {
+        try {
+            return app(DataCiteProfileResourceService::class)->download($resource, $format);
+        } catch (UnprocessableEntityHttpException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    private function exportValidationError(JsonValidationException $e, string $format): JsonResponse
+    {
+        return response()->json([
+            'message' => "{$format} export validation failed against DataCite Schema.",
+            'errors' => $e->getErrors(),
+            'schema_version' => $e->getSchemaVersion(),
+        ], 422);
+    }
+
+    private function exportFilename(Resource $resource, string $extension): string
+    {
         $igsn = $resource->doi ?? "resource-{$resource->id}";
         $safeIgsn = preg_replace('/[^a-zA-Z0-9._-]/', '-', $igsn);
         if ($safeIgsn === null) {
             report(new \RuntimeException("preg_replace failed for IGSN: {$igsn}"));
             $safeIgsn = "resource-{$resource->id}";
         }
-        $filename = "igsn-{$safeIgsn}.jsonld";
 
-        return response()->streamDownload(function () use ($jsonLd): void {
-            echo json_encode($jsonLd, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        }, $filename, [
-            'Content-Type' => 'application/ld+json; charset=utf-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-        ]);
+        return "igsn-{$safeIgsn}.{$extension}";
     }
 
     public function registerAtDataCite(
@@ -846,6 +880,7 @@ class IgsnController extends Controller
         $status = $resource->getAttribute('publicstatus') ?? $resource->publicStatus();
         $reviewUrl = $status === 'review' && $resource->landingPage?->hasDraftPreview() && request()->user()?->can('send-review-links')
             ? $resource->landingPage->preview_url : null;
+        $registered = $resource->hasConfirmedIgsnRegistration();
 
         return [
             'id' => $resource->id,
@@ -861,7 +896,8 @@ class IgsnController extends Controller
             'latitude' => $geoLocation?->point_latitude,
             'longitude' => $geoLocation?->point_longitude,
             'upload_status' => $metadata->upload_status ?? IgsnMetadata::STATUS_PENDING,
-            'registration_operation' => $resource->hasConfirmedIgsnRegistration() ? 'update' : ($metadata?->registration_needs_verification ? 'verify' : 'register'),
+            'registration_operation' => $registered ? 'update' : ($metadata?->registration_needs_verification ? 'verify' : 'register'),
+            'can_export_datacite' => $registered && DataCiteDateFormatService::isPublicationYear((string) $resource->publication_year),
             'upload_error_message' => $metadata?->upload_error_message,
             'parent_resource_id' => $metadata?->parent_resource_id,
             'collector' => $unresolvedCollector ?? $this->formatCreator($firstCreator),
