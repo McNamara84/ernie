@@ -125,6 +125,7 @@ services:
       - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - CURATION_WAITING_OVERDUE_DAYS=${CURATION_WAITING_OVERDUE_DAYS:-14}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
@@ -409,6 +410,7 @@ services:
       - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - LANDING_PAGE_CONTACT_CC_EMAIL=${LANDING_PAGE_CONTACT_CC_EMAIL:-}
@@ -424,7 +426,7 @@ services:
       - FUJI_USE_HEADLESS=${FUJI_USE_HEADLESS:-true}
       - FUJI_TEST_DEBUG=${FUJI_TEST_DEBUG:-false}
       - FUJI_METRIC_VERSION=${FUJI_METRIC_VERSION:-metrics_v0.8}
-    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default,igsn-imports --sleep=3 --tries=3
+    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default,${IGSN_IMPORT_QUEUE:-igsn-imports} --sleep=3 --tries=3
 
   # Curation mail stays on the application DB for atomic queue/audit writes.
   curation-queue:
@@ -628,6 +630,7 @@ services:
       - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - FUJI_ENABLED=${FUJI_ENABLED:-false}

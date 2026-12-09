@@ -31,15 +31,16 @@ test('browser validation verifies synchronous log mail and fake DataCite before 
     assert.ok(calls[0][1].includes('scripts/verify-vite-dependencies.mjs'));
     assert.ok(calls[1][1].includes('scripts/verify-php-dependencies.mjs'));
     assert.ok(calls[2][1].includes('docker-compose.playwright-test.yml'));
-    assert.equal(calls[2][2].env.ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE, 'igsn-imports');
+    assert.equal(calls[2][2].env.ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE_SUFFIX, '');
     assert.deepEqual(calls[3][1].slice(-3), ['nginx', '-s', 'reload']);
     assert.ok(calls[4][1].includes('memory_limit=2G'));
     assert.ok(calls[4][1].at(-1).includes('FakeDataCiteRegistrationService'));
     assert.ok(calls[4][1].at(-1).includes('DataPublicationTeamRecipientService'));
     assert.ok(calls[4][1].at(-1).includes('public_pages.home_enabled'));
     assert.ok(calls[5][1].includes('scripts/wait-for-playwright-backend.mjs'));
-    assert.ok(calls[6][1].includes('--queue=igsn-imports'));
-    assert.ok(calls[6][1].includes('memory_limit=2G'));
+    assert.deepEqual(calls[6][1].slice(-4), [
+        'app', 'sh', '-c', 'exec php -d memory_limit=2G artisan queue:work database --queue="$IGSN_IMPORT_QUEUE" --sleep=1',
+    ]);
     assert.ok(calls[7][1].includes('--project=chromium'));
     assert.ok(!calls[8][1].includes('docker-compose.playwright-test.yml'));
     assert.deepEqual(calls[8][1].slice(-5), ['up', '-d', '--wait', 'app', 'webserver']);
@@ -181,7 +182,9 @@ test('invalid asset selection fails before changing the development backend', ()
     assert.equal(calls.length, 0);
 });
 
-test('native browser validation isolates its import queue and restores development', () => {
+test('native browser validation isolates its import queue and restores development', (t) => {
+    const configuredQueue = 'igsn-imports-playwright';
+    t.mock.property(process, 'env', { ...process.env, IGSN_IMPORT_QUEUE: configuredQueue });
     for (const failBrowser of [false, true]) {
         const calls = [];
         const validate = () =>
@@ -199,11 +202,12 @@ test('native browser validation isolates its import queue and restores developme
         const switched = calls.findIndex(([, args]) => args.includes('docker-compose.playwright-test.yml'));
         assert.ok(workspace >= 0 && workspace < switched);
         assert.equal(calls.filter(([, args]) => args.includes('/var/www/html/scripts/prepare-pest-workspace.sh')).length, 1);
-        const importQueue = calls[switched][2].env.ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE;
-        assert.equal(importQueue, 'igsn-imports-playwright');
-        const worker = calls.find(([, args]) => args.includes('queue:work'))[1];
-        assert.ok(worker.includes('/var/www/pest-workspace') && worker.includes('memory_limit=2G'));
-        assert.ok(worker.includes(`--queue=${importQueue}`));
+        const { env } = calls[switched][2];
+        assert.equal(env.IGSN_IMPORT_QUEUE, configuredQueue);
+        assert.equal(env.ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE_SUFFIX, '-playwright');
+        const worker = calls.find(([, args]) => args.includes('exec') && args.includes('--user'))[1];
+        assert.ok(worker.includes('/var/www/pest-workspace'));
+        assert.ok(worker.at(-1).includes('--queue="$IGSN_IMPORT_QUEUE"'));
         assert.ok(calls.every(([, args]) => !args.includes('stop')));
         assert.deepEqual(calls.at(-2)[1].slice(-5), ['up', '-d', '--wait', 'app', 'webserver']);
         assert.deepEqual(calls.at(-1)[1].slice(-3), ['nginx', '-s', 'reload']);
