@@ -433,7 +433,7 @@ class IgsnController extends Controller
 
         try {
             $context->assertSupportedDocument($jsonLd);
-            $validator->validate($converter->convert($jsonLd, $context));
+            $validator->validate($converter->convert($jsonLd, $context, numericCoordinates: true));
             $content = json_encode($jsonLd, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         } catch (JsonValidationException $e) {
             return $this->exportValidationError($e, 'JSON-LD');

@@ -104,6 +104,36 @@ describe('IGSN JSON-LD Export', function () {
             ->assertJsonStructure(['titles', 'creators', 'publisher', 'resourceType']);
     });
 
+    it('downloads JSON-LD for a registered IGSN with a point, bounding box, and polygon', function () {
+        $resource = createIgsnJsonLdTestResource();
+        $resource->geoLocations()->create([
+            'place' => 'Sample location',
+            'point_longitude' => 13.1,
+            'point_latitude' => 0.00000001,
+            'west_bound_longitude' => 13.0,
+            'east_bound_longitude' => 14.0,
+            'south_bound_latitude' => 0.0,
+            'north_bound_latitude' => 1.0,
+            'polygon_points' => [
+                ['longitude' => 13.0, 'latitude' => 0.0],
+                ['longitude' => 14.0, 'latitude' => 0.0],
+                ['longitude' => 13.0, 'latitude' => 1.0],
+            ],
+            'in_polygon_point_longitude' => 13.3,
+            'in_polygon_point_latitude' => 0.2,
+        ]);
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('igsns.export.jsonld', $resource))
+            ->assertOk()
+            ->assertDownload('igsn-10.5880-IGSN-JSONLD-TEST-001.jsonld')
+            ->assertJsonPath('geoLocations.geoLocation.geoLocationPoint.pointLongitude.value', '13.1')
+            ->assertJsonPath('geoLocations.geoLocation.geoLocationPoint.pointLatitude.value', '1.0E-8')
+            ->assertJsonPath('geoLocations.geoLocation.geoLocationBox.westBoundLongitude.value', '13')
+            ->assertJsonPath('geoLocations.geoLocation.geoLocationPolygon.polygonPoint.3.pointLongitude.value', '13')
+            ->assertJsonPath('geoLocations.geoLocation.geoLocationPolygon.inPolygonPoint.pointLatitude.value', '0.2');
+    });
+
     it('validates the generated Default JSON-LD output even when stored metadata is valid', function (string $field, mixed $value, string $diagnostic) {
         $resource = createIgsnJsonLdTestResource();
         $document = app(DataCiteLinkedDataExporter::class)->export($resource);
@@ -126,6 +156,30 @@ describe('IGSN JSON-LD Export', function () {
         'invalid publication year' => ['publicationYear', ['value' => 'abcd'], 'publicationYear'],
         'omitted titles' => ['titles', null, 'titles'],
         'unsupported context' => ['@context', 'https://example.test/other-context.jsonld', 'Unsupported JSON-LD context'],
+    ]);
+
+    it('rejects invalid coordinates and unsupported coordinate fields in the JSON-LD output', function (string $field, mixed $value, string $diagnostic) {
+        $resource = createIgsnJsonLdTestResource();
+        $document = app(DataCiteLinkedDataExporter::class)->export($resource);
+        $document['geoLocations']['geoLocation']['geoLocationPoint'] = [
+            'pointLongitude' => ['value' => '13.1'],
+            'pointLatitude' => ['value' => '52.3'],
+            $field => ['value' => $value],
+        ];
+        $this->mock(DataCiteLinkedDataExporter::class)->shouldReceive('export')->once()->andReturn($document);
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('igsns.export.jsonld', $resource))
+            ->assertUnprocessable()
+            ->assertHeaderMissing('Content-Disposition');
+
+        expect($response->getContent())->toContain($diagnostic);
+    })->with([
+        'non-numeric longitude' => ['pointLongitude', 'west', 'pointLongitude'],
+        'boolean longitude' => ['pointLongitude', true, 'pointLongitude'],
+        'non-finite longitude' => ['pointLongitude', '1e1000', 'pointLongitude'],
+        'latitude outside the valid range' => ['pointLatitude', '90.1', 'pointLatitude'],
+        'unsupported property' => ['unknownCoordinate', '0.5', 'Unsupported DataCite JSON-LD field: unknownCoordinate'],
     ]);
 
     it('exports the proven DOI of a verified legacy IGSN with a local handle', function () {
