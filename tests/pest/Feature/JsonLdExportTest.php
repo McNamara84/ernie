@@ -11,9 +11,17 @@ use App\Models\ResourceType;
 use App\Models\TitleType;
 use App\Models\User;
 use App\Services\DataCiteJsonLdContextService;
+use App\Services\DataCiteLinkedDataExporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+dataset('igsn datacite download formats', [
+    'Default JSON' => 'json',
+    'Default JSON-LD' => 'jsonld',
+    'XSD profile JSON' => 'json?revision=v2',
+    'XSD profile JSON-LD' => 'jsonld?revision=v2',
+]);
 
 beforeEach(function () {
     $this->artisan('db:seed', ['--class' => 'TitleTypeSeeder']);
@@ -86,17 +94,54 @@ describe('IGSN JSON-LD Export', function () {
         $response = $this->actingAs($user)
             ->get(route('igsns.export.jsonld', $resource));
 
-        $response->assertOk();
-        expect($response->headers->get('Content-Type'))->toContain('application/ld+json');
+        $response->assertOk()
+            ->assertHeader('Content-Type', 'application/ld+json; charset=utf-8')
+            ->assertDownload('igsn-10.5880-IGSN-JSONLD-TEST-001.jsonld')
+            ->assertJsonPath('@context', app(DataCiteJsonLdContextService::class)->url())
+            ->assertJsonPath('@type', 'Resource')
+            ->assertJsonPath('@id', 'https://doi.org/10.5880/IGSN-JSONLD-TEST-001')
+            ->assertJsonPath('publicationYear.value', '2025')
+            ->assertJsonStructure(['titles', 'creators', 'publisher', 'resourceType']);
+    });
 
-        $contentDisposition = $response->headers->get('Content-Disposition');
-        expect($contentDisposition)->toContain('attachment');
-        expect($contentDisposition)->toContain('.jsonld');
+    it('validates the generated Default JSON-LD output even when stored metadata is valid', function (string $field, mixed $value, string $diagnostic) {
+        $resource = createIgsnJsonLdTestResource();
+        $document = app(DataCiteLinkedDataExporter::class)->export($resource);
+        if ($value === null) {
+            unset($document[$field]);
+        } else {
+            $document[$field] = $value;
+        }
+        $this->mock(DataCiteLinkedDataExporter::class)->shouldReceive('export')->once()->andReturn($document);
 
-        $json = json_decode($response->streamedContent(), true);
-        expect($json['@context'])->toBe(app(DataCiteJsonLdContextService::class)->url());
-        expect($json['@type'])->toBe('Resource');
-        expect($json)->toHaveKey('titles');
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('igsns.export.jsonld', $resource))
+            ->assertUnprocessable()
+            ->assertHeaderMissing('Content-Disposition')
+            ->assertJsonStructure(['message']);
+
+        expect($response->getContent())->toContain($diagnostic);
+    })->with([
+        'omitted publication year' => ['publicationYear', null, 'publicationYear'],
+        'invalid publication year' => ['publicationYear', ['value' => 'abcd'], 'publicationYear'],
+        'omitted titles' => ['titles', null, 'titles'],
+        'unsupported context' => ['@context', 'https://example.test/other-context.jsonld', 'Unsupported JSON-LD context'],
+    ]);
+
+    it('exports the proven DOI of a verified legacy IGSN with a local handle', function () {
+        config(['datacite.production.igsn_prefix' => '10.5880']);
+        $resource = createIgsnJsonLdTestResource();
+        $resource->update(['doi' => 'LEGACY123']);
+        $resource->igsnMetadata->forceFill([
+            'upload_status' => IgsnMetadata::STATUS_UPLOADED,
+            'publication_check' => ['environment' => 'production', 'owned' => true, 'state' => 'findable', 'doi' => '10.5880/LEGACY123'],
+        ])->save();
+
+        $this->actingAs(User::factory()->create())
+            ->get(route('igsns.export.jsonld', $resource))
+            ->assertOk()
+            ->assertDownload('igsn-LEGACY123.jsonld')
+            ->assertJsonPath('@id', 'https://doi.org/10.5880/legacy123');
     });
 
     it('returns 404 for non-IGSN resources', function () {
@@ -117,6 +162,37 @@ describe('IGSN JSON-LD Export', function () {
         $response->assertRedirect('/login');
     });
 });
+
+it('requires confirmed IGSN registration in all DataCite download formats', function (?int $year, array $metadata, string $format) {
+    $resource = createIgsnJsonLdTestResource();
+    $resource->update(['publication_year' => $year]);
+    $resource->igsnMetadata->update($metadata);
+
+    $this->actingAs(User::factory()->create())
+        ->get("/igsns/{$resource->id}/export/{$format}")
+        ->assertUnprocessable()
+        ->assertHeaderMissing('Content-Disposition')
+        ->assertJsonPath('error', 'igsn_registration_required')
+        ->assertJsonStructure(['message']);
+})->with([
+    'new CSV import' => [null, ['upload_status' => IgsnMetadata::STATUS_UPLOADED]],
+    'older import with a year' => [2025, ['upload_status' => IgsnMetadata::STATUS_UPLOADED]],
+    'legacy status awaiting verification' => [2025, ['registration_needs_verification' => true]],
+    'simulation' => [2025, ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'simulated_registered_at' => '2025-01-01 00:00:00']],
+])->with('igsn datacite download formats');
+
+it('rejects a confirmed IGSN with a missing or invalid publication year in all DataCite download formats', function (?int $year, string $format) {
+    $resource = createIgsnJsonLdTestResource();
+    $resource->update(['publication_year' => $year]);
+
+    $response = $this->actingAs(User::factory()->create())
+        ->get("/igsns/{$resource->id}/export/{$format}")
+        ->assertUnprocessable()
+        ->assertHeaderMissing('Content-Disposition')
+        ->assertJsonStructure(['message']);
+
+    expect($response->getContent())->toContain('publicationYear');
+})->with(['missing' => [null], 'three digits' => [999]])->with('igsn datacite download formats');
 
 describe('Landing Page JSON-LD Export', function () {
     it('exports published landing page as DataCite Linked Data JSON-LD', function () {
@@ -231,7 +307,7 @@ function createIgsnJsonLdTestResource(): Resource
 
     $resource = Resource::factory()->create([
         'resource_type_id' => $physicalObjectType->id,
-        'doi' => 'IGSN-JSONLD-TEST-001',
+        'doi' => '10.5880/IGSN-JSONLD-TEST-001',
         'publication_year' => 2025,
     ]);
 
@@ -256,7 +332,7 @@ function createIgsnJsonLdTestResource(): Resource
         'resource_id' => $resource->id,
         'sample_type' => 'Rock',
         'material' => 'Granite',
-        'upload_status' => 'pending',
+        'upload_status' => IgsnMetadata::STATUS_REGISTERED,
     ]);
 
     return $resource;

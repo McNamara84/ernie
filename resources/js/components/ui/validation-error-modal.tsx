@@ -35,6 +35,7 @@ interface ValidationErrorModalProps {
     errors: ValidationError[];
     /** Type of resource being exported */
     resourceType: 'Resource' | 'IGSN';
+    format?: 'JSON' | 'JSON-LD';
     /** The schema version used for validation */
     schemaVersion?: string;
     feedbackAction?: ReactNode;
@@ -51,6 +52,7 @@ export function ValidationErrorModal({
     onOpenChange,
     errors,
     resourceType,
+    format = 'JSON',
     schemaVersion = '4.6',
     feedbackAction,
 }: ValidationErrorModalProps) {
@@ -60,7 +62,7 @@ export function ValidationErrorModal({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-destructive">
                         <AlertTriangle className="size-5" />
-                        JSON Export Failed
+                        {format} Export Failed
                     </DialogTitle>
                     <DialogDescription>
                         The {resourceType} export could not be created because the data does not conform to the DataCite

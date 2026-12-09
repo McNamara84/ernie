@@ -76,7 +76,7 @@ describe('IGSN JSON Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Rock',
             'material' => 'Granite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -180,7 +180,7 @@ describe('IGSN JSON Export', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -223,7 +223,7 @@ describe('IGSN JSON Export', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Export without DOI should succeed - DOI is only required for registration, not export
@@ -272,7 +272,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Rock',
             'material' => 'Granite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -295,7 +295,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -314,7 +314,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
         ]);
     });
 
-    it('includes schema version 4.6 in error response', function () {
+    it('includes the schema version in the error response', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
 
@@ -326,7 +326,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -348,7 +348,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -383,7 +383,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
         IgsnMetadata::create([
             'resource_id' => $resource->id,
             'sample_type' => 'Sediment',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -420,7 +420,7 @@ describe('IGSN ResourceType Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Core',
             'material' => 'Sedite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -455,7 +455,7 @@ describe('IGSN ResourceType Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Borehole',
             'material' => null,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -490,7 +490,7 @@ describe('IGSN ResourceType Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => null,
             'material' => 'Granite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -525,7 +525,7 @@ describe('IGSN ResourceType Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => null,
             'material' => null,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -611,7 +611,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Core',
             'material' => 'Sediment',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Add collection date range (like from CSV)
@@ -666,7 +666,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Borehole',
             'material' => 'Rock',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Add collection date with year-only format
@@ -717,7 +717,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Sample',
             'material' => 'Water',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Add collection date with only start date (open-ended)
@@ -827,7 +827,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Core',
             'material' => 'Rock',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Store datetime values with timezone (as they would come from CSV import)
@@ -934,7 +934,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Core',
             'material' => 'Rock',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Open-ended: only start datetime, no end
@@ -993,7 +993,7 @@ describe('IGSN Creator Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Rock',
             'material' => 'Granite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -1045,7 +1045,7 @@ describe('IGSN Creator Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Borehole',
             'material' => 'Sediment',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)

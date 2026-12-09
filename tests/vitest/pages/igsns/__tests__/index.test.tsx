@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IgsnRegistrationPlan } from '@/components/igsns/igsn-parent-registration-dialog';
 import type { IgsnRegistrationRun } from '@/components/igsns/igsn-registration-run-modal';
 import type { IgsnListRow, IgsnPageUnit } from '@/hooks/use-igsn-hierarchy';
+import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
 import { IGSNS_COMMUNITY_FILTER_STORAGE_KEY } from '@/lib/igsns-community-filter-storage';
 import { IGSNS_PAGE_SIZE_STORAGE_KEY } from '@/lib/igsns-page-size-storage';
 import { IGSNS_VIEW_STORAGE_KEY, type IgsnsView } from '@/lib/igsns-view-storage';
@@ -56,8 +57,15 @@ vi.mock('@/components/datacite-url-update-modal', () => ({
         open ? <div data-testid="datacite-url-update-modal-mock">{scope}</div> : null,
 }));
 vi.mock('@/components/igsns/igsn-registration-run-modal', () => ({
-    IgsnRegistrationRunModal: ({ open, initialRun }: { open: boolean; initialRun: { id: string } | null }) =>
-        open ? <div data-testid="igsn-registration-run-modal-mock">{initialRun?.id}</div> : null,
+    IgsnRegistrationRunModal: ({ open, initialRun, onTerminal }: { open: boolean; initialRun: { id: string } | null; onTerminal?: () => void }) =>
+        open ? (
+            <div data-testid="igsn-registration-run-modal-mock">
+                {initialRun?.id}
+                <button type="button" onClick={onTerminal}>
+                    Finish registration run
+                </button>
+            </div>
+        ) : null,
 }));
 vi.mock('@/components/igsns/bulk-actions-toolbar', () => ({
     BulkActionsToolbar: ({
@@ -150,10 +158,6 @@ vi.mock('@/components/igsns/igsn-filters', () => ({
 vi.mock('@/components/landing-pages/modals/SetupIgsnLandingPageModal', () => ({
     default: () => null,
 }));
-vi.mock('@/components/ui/validation-error-modal', () => ({
-    ValidationErrorModal: () => null,
-}));
-
 import IgsnsPage from '@/pages/igsns/index';
 
 function createIgsn(overrides: Partial<IgsnListRow> = {}): IgsnListRow {
@@ -167,6 +171,7 @@ function createIgsn(overrides: Partial<IgsnListRow> = {}): IgsnListRow {
         latitude: 52.3,
         longitude: 13.1,
         upload_status: 'pending',
+        can_export_datacite: false,
         publicstatus: 'curation',
         upload_error_message: null,
         parent_resource_id: null,
@@ -276,6 +281,102 @@ describe('IgsnsPage', () => {
             configurable: true,
             writable: true,
             value: { href: '', pathname: '/test', search: '' },
+        });
+    });
+
+    describe('DataCite downloads', () => {
+        const available = createIgsn({ title: 'Registered sample', upload_status: 'registered', can_export_datacite: true });
+        const exportNames = { json: 'Export as DataCite JSON', jsonld: 'Export as JSON-LD' };
+
+        it('offers both downloads only on eligible rows, including for users without registration permission', () => {
+            const pending = createIgsn({ id: 2, title: 'Pending sample' });
+            const missingYear = createIgsn({ id: 3, title: 'Sample without a publication year', upload_status: 'registered' });
+            render(<IgsnsPage {...defaultProps} canRegister={false} igsns={[available, pending, missingYear]} />);
+
+            for (const name of Object.values(exportNames)) {
+                expect(within(screen.getByRole('row', { name: /Registered sample/ })).getByRole('button', { name })).toBeVisible();
+                expect(within(screen.getByRole('row', { name: /Pending sample/ })).queryByRole('button', { name })).toBeNull();
+                expect(within(screen.getByRole('row', { name: /without a publication year/ })).queryByRole('button', { name })).toBeNull();
+            }
+        });
+
+        it.each([
+            ['json', 'Default', 'application/json'],
+            ['jsonld', 'Default', 'application/ld+json'],
+            ['json', '4.7 (XSD profile)', 'application/json'],
+            ['jsonld', '4.7 (XSD profile)', 'application/ld+json'],
+        ] as const)('downloads %s with the %s profile', async (format, profile, contentType) => {
+            const user = userEvent.setup();
+            const filename = `sample.${format}`;
+            const createObjectURL = vi.fn().mockReturnValue('blob:download');
+            const revokeObjectURL = vi.fn();
+            let downloadedFilename: string | undefined;
+            const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+                downloadedFilename = this.download;
+            });
+            vi.stubGlobal(
+                'URL',
+                class extends URL {
+                    static override createObjectURL = createObjectURL;
+                    static override revokeObjectURL = revokeObjectURL;
+                },
+            );
+
+            try {
+                mockAxiosGet.mockResolvedValueOnce({
+                    data: new Blob(['{}']),
+                    headers: { 'content-disposition': `attachment; filename="${filename}"` },
+                });
+                render(<IgsnsPage {...defaultProps} igsns={[available]} />);
+                if (profile !== 'Default') {
+                    await user.click(screen.getByRole('combobox', { name: 'DataCite profile' }));
+                    await user.click(await screen.findByRole('option', { name: profile }));
+                }
+
+                const button = screen.getByRole('button', { name: exportNames[format] });
+                await user.click(button);
+                const revision = profile === 'Default' ? '' : '?revision=v2';
+                expect(mockAxiosGet).toHaveBeenCalledWith(`/igsns/${available.id}/export/${format}${revision}`, { responseType: 'blob' });
+                expect(createObjectURL.mock.calls[0][0]).toHaveProperty('type', contentType);
+                expect(downloadedFilename).toBe(filename);
+                expect(revokeObjectURL).toHaveBeenCalledWith('blob:download');
+                expect(button).toBeEnabled();
+            } finally {
+                click.mockRestore();
+                vi.unstubAllGlobals();
+            }
+        });
+
+        it.each(['json', 'jsonld'] as const)('shows %s validation errors in the dialog', async (format) => {
+            const error = { path: '/publicationYear', message: 'A valid publication year is required.' };
+            const data = new Blob([JSON.stringify({ errors: [error], schema_version: '4.7' })], { type: 'application/json' });
+            vi.mocked(parseValidationErrorFromBlob).mockResolvedValueOnce({ errors: [error], schema_version: '4.7' });
+            mockAxiosGet.mockRejectedValueOnce(Object.assign(new Error('Invalid metadata'), { isAxiosError: true, response: { status: 422, data } }));
+            render(<IgsnsPage {...defaultProps} igsns={[available]} />);
+
+            await userEvent.click(screen.getByRole('button', { name: exportNames[format] }));
+            const dialog = await screen.findByRole('dialog', { name: `${format === 'json' ? 'JSON' : 'JSON-LD'} Export Failed` });
+            expect(dialog).toHaveTextContent(error.message);
+            expect(dialog).toHaveTextContent('Schema 4.7');
+            expect(parseValidationErrorFromBlob).toHaveBeenCalledWith(data);
+            expect(mockToast.success).not.toHaveBeenCalled();
+            expect(mockToast.error).not.toHaveBeenCalled();
+        });
+
+        it('shows the server message for a JSON-LD export error without field details', async () => {
+            const message = 'Register this IGSN at DataCite before exporting its metadata.';
+            const data = new Blob([JSON.stringify({ message })], { type: 'application/json' });
+            vi.mocked(extractErrorMessageFromBlob).mockResolvedValueOnce(message);
+            mockAxiosGet.mockRejectedValueOnce(
+                Object.assign(new Error('Registration required'), { isAxiosError: true, response: { status: 422, data } }),
+            );
+            render(<IgsnsPage {...defaultProps} igsns={[available]} />);
+
+            await userEvent.click(screen.getByRole('button', { name: exportNames.jsonld }));
+            await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith(message));
+            expect(extractErrorMessageFromBlob).toHaveBeenCalledWith(data, 'Failed to export JSON-LD');
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(mockToast.success).not.toHaveBeenCalled();
         });
     });
 
@@ -389,7 +490,11 @@ describe('IgsnsPage', () => {
                 <IgsnsPage
                     {...browsing}
                     search="Archive"
-                    igsns={[hierarchyRow(10, 'BOREHOLE', null, 1, true), hierarchyRow(11, 'SECTION', 10, 1, true), leaf]}
+                    igsns={[
+                        { ...hierarchyRow(10, 'BOREHOLE', null, 1, true), can_export_datacite: true },
+                        hierarchyRow(11, 'SECTION', 10, 1, true),
+                        { ...leaf, can_export_datacite: true },
+                    ]}
                     pagination={createPagination({ unit: 'matches', from: 1, to: 1, total: 1 })}
                 />,
             );
@@ -398,6 +503,10 @@ describe('IgsnsPage', () => {
             expect(screen.getByText('1 match · 2 parent samples shown for context')).toBeVisible();
             expect(screen.queryByRole('button', { name: /children of/ })).not.toBeInTheDocument();
             expect(screen.getAllByRole('button', { name: 'Export as DataCite JSON' })).toHaveLength(1);
+            expect(screen.getAllByRole('button', { name: 'Export as JSON-LD' })).toHaveLength(1);
+            const archive = within(screen.getByRole('row', { name: /Sample ARCHIVE/ }));
+            expect(archive.getByRole('button', { name: 'Export as DataCite JSON' })).toBeVisible();
+            expect(archive.getByRole('button', { name: 'Export as JSON-LD' })).toBeVisible();
             expect(screen.getAllByRole('checkbox')).toHaveLength(2);
             fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
             expect(screen.getByRole('checkbox', { name: 'Select ARCHIVE' })).toBeChecked();
@@ -457,6 +566,67 @@ describe('IgsnsPage', () => {
             mockRegistrationPlan({ requires_submission: false, already_registered: 1 });
             await user.click(screen.getByRole('button', { name: 'Register Selected' }));
             expect(mockAxiosPost).toHaveBeenLastCalledWith('/igsns/registration-plan', { ids: [sibling.id] });
+        });
+
+        it.each(['single', 'batch'] as const)('shows both child downloads after %s registration with equal root props', async (kind) => {
+            const user = userEvent.setup();
+            const child = { ...section, has_landing_page: true };
+            mockAxiosGet
+                .mockResolvedValueOnce({ data: { igsns: [child], has_more: false } })
+                .mockResolvedValueOnce({ data: { igsns: [{ ...child, upload_status: 'registered', can_export_datacite: true }], has_more: false } });
+            mockRegistrationPlan().mockResolvedValueOnce(
+                kind === 'single'
+                    ? { data: { success: true, doi: '10.60510/section', mode: 'production' } }
+                    : { data: { run: createRegistrationRun() } },
+            );
+            render(<IgsnsPage {...browsing} />);
+            await user.click(screen.getByRole('button', { name: 'Expand children of BOREHOLE' }));
+            const row = within(await screen.findByRole('row', { name: /Sample SECTION/ }));
+            expect(row.queryByRole('button', { name: 'Export as DataCite JSON' })).toBeNull();
+            expect(row.queryByRole('button', { name: 'Export as JSON-LD' })).toBeNull();
+
+            if (kind === 'single') {
+                await user.click(row.getByRole('button', { name: 'Register at DataCite' }));
+            } else {
+                await user.click(row.getByRole('checkbox', { name: 'Select SECTION' }));
+                await user.click(screen.getByRole('button', { name: 'Register Selected' }));
+                await user.click(await screen.findByRole('button', { name: 'Finish registration run' }));
+            }
+            await waitFor(() => expect(mockRouterReload).toHaveBeenCalledOnce());
+            await act(async () => {
+                mockRouterReload.mock.lastCall?.[0].onSuccess({ props: { igsns: browsing.igsns } });
+            });
+
+            const refreshed = within(await screen.findByRole('row', { name: /Sample SECTION/ }));
+            expect(refreshed.getByRole('button', { name: 'Export as DataCite JSON' })).toBeVisible();
+            expect(refreshed.getByRole('button', { name: 'Export as JSON-LD' })).toBeVisible();
+        });
+
+        it('reloads a branch opened while registration was in progress', async () => {
+            const user = userEvent.setup();
+            const pendingRoot = { ...root, has_landing_page: true };
+            const roots = [pendingRoot];
+            const registration = Promise.withResolvers<{ data: { success: boolean; doi: string } }>();
+            mockRegistrationPlan().mockReturnValueOnce(registration.promise);
+            mockAxiosGet
+                .mockResolvedValueOnce({ data: { igsns: [section], has_more: false } })
+                .mockResolvedValueOnce({ data: { igsns: [section], has_more: false } });
+
+            const { rerender } = render(<IgsnsPage {...browsing} igsns={roots} />);
+            await user.click(screen.getByRole('button', { name: 'Register at DataCite' }));
+            expect(mockAxiosPost).toHaveBeenLastCalledWith(`/igsns/${root.id}/register`, {});
+            await user.click(screen.getByRole('button', { name: 'Expand children of BOREHOLE' }));
+            expect(await screen.findByText('Sample SECTION')).toBeVisible();
+
+            await act(async () => registration.resolve({ data: { success: true, doi: '10.60510/borehole' } }));
+            expect(mockRouterReload).toHaveBeenCalledOnce();
+            const registeredRoots = [{ ...pendingRoot, upload_status: 'registered', can_export_datacite: true }];
+            rerender(<IgsnsPage {...browsing} igsns={registeredRoots} />);
+            await act(async () => mockRouterReload.mock.lastCall?.[0].onSuccess({ props: { igsns: registeredRoots } }));
+
+            expect(await screen.findByText('Sample SECTION')).toBeVisible();
+            expect(mockAxiosGet).toHaveBeenCalledTimes(2);
+            expect(screen.getByRole('button', { name: 'Export as JSON-LD' })).toBeVisible();
         });
 
         it('aborts old branch requests when the view changes', async () => {
@@ -1084,10 +1254,10 @@ describe('IgsnsPage', () => {
     });
 
     describe('action buttons', () => {
-        it('renders export JSON button for each IGSN', () => {
+        it('hides both DataCite export buttons for pending IGSNs', () => {
             render(<IgsnsPage {...defaultProps} />);
-            const exportButtons = screen.getAllByRole('button', { name: /export as datacite json/i });
-            expect(exportButtons).toHaveLength(2);
+            expect(screen.queryByRole('button', { name: 'Export as DataCite JSON' })).toBeNull();
+            expect(screen.queryByRole('button', { name: 'Export as JSON-LD' })).toBeNull();
         });
 
         it('renders landing page button for each IGSN', () => {
