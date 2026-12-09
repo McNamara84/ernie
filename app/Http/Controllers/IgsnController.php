@@ -392,6 +392,9 @@ class IgsnController extends Controller
         if (request()->query('revision') === 'v2') {
             return $this->downloadDataCiteProfile($resource, 'json');
         }
+
+        $filename = $this->exportFilename($resource, 'json');
+        $resource->doi = $resource->assignedIgsnDoi() ?? $resource->doi;
         $exporter = new DataCiteJsonExporter;
         $dataCiteData = $exporter->export($resource);
 
@@ -400,8 +403,6 @@ class IgsnController extends Controller
         } catch (JsonValidationException $e) {
             return $this->exportValidationError($e, 'JSON');
         }
-
-        $filename = $this->exportFilename($resource, 'json');
 
         return response()->streamDownload(function () use ($dataCiteData): void {
             echo json_encode($dataCiteData, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

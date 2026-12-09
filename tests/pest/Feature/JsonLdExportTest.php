@@ -196,6 +196,14 @@ describe('IGSN JSON-LD Export', function () {
             ->assertOk()
             ->assertDownload('igsn-LEGACY123.jsonld')
             ->assertJsonPath('@id', 'https://doi.org/10.5880/legacy123');
+
+        $response = $this->get(route('igsns.export.json', $resource))
+            ->assertOk()
+            ->assertDownload('igsn-LEGACY123.json');
+        $export = json_decode($response->streamedContent(), true, flags: JSON_THROW_ON_ERROR);
+
+        expect($export['data']['attributes']['doi'])->toBe('10.5880/legacy123')
+            ->and($resource->refresh()->doi)->toBe('LEGACY123');
     });
 
     it('returns 404 for non-IGSN resources', function () {
