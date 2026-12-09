@@ -17,6 +17,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 use function Pest\Laravel\withoutVite;
@@ -25,6 +26,7 @@ uses(RefreshDatabase::class);
 covers(IgsnController::class, IgsnListingHierarchyIndexService::class, IgsnListingHierarchyQueryService::class);
 
 beforeEach(function (): void {
+    Storage::fake('local');
     withoutVite();
     config(['datacite.production.igsn_prefix' => '10.60510']);
     $this->type = ResourceType::factory()->create(['name' => 'Physical Object', 'slug' => 'physical-object']);
@@ -220,7 +222,7 @@ it('clears deleted hierarchy entries so reimported samples can be linked', funct
 igsn|name|title|parent_igsn|material|collector
 REIMPORT.CHILD|AS-1|Archive split|REIMPORT.PARENT|Rock|Fixture, Jo
 CSV);
-    $this->post('/dashboard/upload-igsn-csv', ['file' => $childFile])->assertOk()->assertJsonPath('created', 1);
+    uploadIgsnCsvAndReadResult($this, ['file' => $childFile])->assertOk()->assertJsonPath('created', 1);
     $child = Resource::where('doi', 'REIMPORT.CHILD')->sole();
     $this->get('/igsns?view=hierarchy')->assertInertia(fn (Assert $page) => $page->has('igsns', 1)
         ->where('igsns.0.id', $child->id)->where('igsns.0.hierarchy.parent_unavailable', true));
@@ -229,7 +231,7 @@ CSV);
 igsn|name|title|parent_igsn|material|collector
 REIMPORT.PARENT|CORE-1|Core section||Rock|Fixture, Jo
 CSV);
-    $this->post('/dashboard/upload-igsn-csv', ['file' => $parentFile])->assertOk()->assertJsonPath('created', 1);
+    uploadIgsnCsvAndReadResult($this, ['file' => $parentFile])->assertOk()->assertJsonPath('created', 1);
     $parent = Resource::where('doi', 'REIMPORT.PARENT')->sole();
     $this->getJson("/igsns/{$parent->id}/children")->assertOk()->assertJsonCount(1, 'igsns')
         ->assertJsonPath('igsns.0.id', $child->id)->assertJsonPath('igsns.0.hierarchy.parent_id', $parent->id);
@@ -356,7 +358,7 @@ igsn|name|title|parent_igsn|material|collector|relatedIdentifier|relatedIdentifi
 CHECKS.PARENT|CORE-1|Core section||Rock|Fixture, Jo|||
 CHECKS.CHILD|AS-1|Archive split|CHECKS.PARENT|Rock|Fixture, Jo|10.5880/fixture|DOI|IsRelatedTo
 CSV);
-    $this->actingAs($this->user)->post('/dashboard/upload-igsn-csv', ['file' => $file])
+    uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])
         ->assertOk()->assertJsonPath('created', 2);
 
     $child = Resource::where('doi', 'CHECKS.CHILD')->sole();

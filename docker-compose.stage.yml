@@ -270,7 +270,7 @@ services:
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
-    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default --verbose --tries=3 --timeout=7200
+    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default,igsn-imports --verbose --tries=3 --timeout=7200
     volumes:
       - storage-data:/var/www/html/storage
     networks:

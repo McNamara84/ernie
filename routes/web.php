@@ -724,6 +724,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
 
     Route::post('dashboard/upload-igsn-csv', UploadIgsnCsvController::class)
         ->name('dashboard.upload-igsn-csv');
+    Route::get('dashboard/igsn-csv-imports/{igsnCsvImport}', [UploadIgsnCsvController::class, 'show'])
+        ->whereUuid('igsnCsvImport')->name('dashboard.igsn-csv-imports.show');
 
     // IGSNs (Physical Samples) routes
     Route::get('igsns', [IgsnController::class, 'index'])

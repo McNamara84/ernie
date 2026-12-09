@@ -135,6 +135,11 @@ export function runPlaywrightDevstack(
         timings.measure('Browser HTTP readiness', () =>
             execute(process.execPath, ['scripts/wait-for-playwright-backend.mjs', process.env.PLAYWRIGHT_BASE_URL ?? 'https://ernie.localhost:3333']),
         );
+        timings.measure('IGSN import worker', () => execute('docker', [
+            ...compose, 'exec', '-T', '-d', '--user', 'www-data',
+            ...(backend === 'native' ? ['--workdir', '/var/www/pest-workspace'] : []),
+            'app', 'php', '-d', 'memory_limit=2G', 'artisan', 'queue:work', 'database', '--queue=igsn-imports', '--sleep=1',
+        ]));
         timings.measure('Playwright', () => execute(process.execPath, testArgs, {
             env: { ...process.env, PUBLIC_HOME_ENABLED: publicHomeEnabled },
         }));

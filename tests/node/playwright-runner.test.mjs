@@ -27,7 +27,7 @@ function runPlaywrightDevstack(args, { execute: onExecute, backendOutput = 'true
 test('browser validation verifies synchronous log mail and fake DataCite before tests, then restores the app', () => {
     const calls = [];
     runPlaywrightDevstack(['--project=chromium'], { execute: (command, args) => calls.push([command, args]) });
-    assert.equal(calls.length, 9);
+    assert.equal(calls.length, 10);
     assert.ok(calls[0][1].includes('scripts/verify-vite-dependencies.mjs'));
     assert.ok(calls[1][1].includes('scripts/verify-php-dependencies.mjs'));
     assert.ok(calls[2][1].includes('docker-compose.playwright-test.yml'));
@@ -37,10 +37,12 @@ test('browser validation verifies synchronous log mail and fake DataCite before 
     assert.ok(calls[4][1].at(-1).includes('DataPublicationTeamRecipientService'));
     assert.ok(calls[4][1].at(-1).includes('public_pages.home_enabled'));
     assert.ok(calls[5][1].includes('scripts/wait-for-playwright-backend.mjs'));
-    assert.ok(calls[6][1].includes('--project=chromium'));
-    assert.ok(!calls[7][1].includes('docker-compose.playwright-test.yml'));
-    assert.deepEqual(calls[7][1].slice(-5), ['up', '-d', '--wait', 'app', 'webserver']);
-    assert.deepEqual(calls[8][1].slice(-3), ['nginx', '-s', 'reload']);
+    assert.ok(calls[6][1].includes('--queue=igsn-imports'));
+    assert.ok(calls[6][1].includes('memory_limit=2G'));
+    assert.ok(calls[7][1].includes('--project=chromium'));
+    assert.ok(!calls[8][1].includes('docker-compose.playwright-test.yml'));
+    assert.deepEqual(calls[8][1].slice(-5), ['up', '-d', '--wait', 'app', 'webserver']);
+    assert.deepEqual(calls[9][1].slice(-3), ['nginx', '-s', 'reload']);
 });
 
 test('Playwright receives the effective backend Home switch when it is absent from the host', (t) => {
@@ -75,7 +77,7 @@ test('an unreadable backend Home switch stops the browser run and restores the s
 });
 
 test('failed browser execution and failed setup both restore the development backend', () => {
-    for (const failedCall of [3, 4, 5, 6, 7]) {
+    for (const failedCall of [3, 4, 5, 6, 7, 8]) {
         const calls = [];
         assert.throws(
             () =>

@@ -34,6 +34,8 @@ use App\Services\Igsn\WfoTaxonLookupService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
+use PDOException;
 
 /**
  * Service for storing IGSN data from parsed CSV.
@@ -51,6 +53,12 @@ class IgsnStorageService
 
     private ?int $defaultPublisherId = null;
 
+    /** @var array<string, int> */
+    private array $identifierTypeIds = [];
+
+    /** @var array<string, int> */
+    private array $relationTypeIds = [];
+
     public function __construct(
         protected IgsnCsvParserService $parser,
         protected PersonService $personService,
@@ -64,45 +72,61 @@ class IgsnStorageService
      * @param  list<array<string, mixed>>  $parsedRows  Parsed CSV rows from IgsnCsvParserService
      * @param  string  $filename  Original CSV filename
      * @param  int|null  $userId  ID of the user performing the upload
-     * @return array{created: int, errors: list<array{row: int, igsn: string, message: string}>}
+     * @param  string|null  $runId  Import run responsible for retries and the final activity summary
+     * @return array{created: int, errors: list<array{row: int, igsn: string, message: string}>, warnings: list<array{row: int, field: string, message: string}>}
      */
-    public function storeFromCsv(array $parsedRows, string $filename, ?int $userId = null): array
+    public function storeFromCsv(array $parsedRows, string $filename, ?int $userId = null, ?string $runId = null): array
     {
         $this->loadLookupIds();
-        $operationId = (string) Str::uuid();
+        $operationId = $runId ?? (string) Str::uuid();
         $activities = app(UserActivityService::class);
         $actor = $activities->actor($userId);
 
-        return DB::transaction(function () use ($parsedRows, $filename, $userId, $operationId, $activities, $actor): array {
+        return DB::transaction(function () use ($parsedRows, $filename, $userId, $operationId, $activities, $actor, $runId): array {
             $created = 0;
             $errors = [];
+            $warnings = [];
             $taxa = new WfoTaxonLookupService;
 
             foreach ($parsedRows as $row) {
                 try {
-                    $resource = DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId, $taxa));
+                    [$resource, $rowWarnings] = DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId, $taxa));
+                    array_push($warnings, ...$rowWarnings);
                     $activities->record($actor, 'igsn.imported', 'imported from CSV', $activities->subject($resource), operationId: $operationId);
                     $created++;
                 } catch (\Exception $e) {
+                    $dataError = $e instanceof PDOException && in_array(substr((string) $e->getCode(), 0, 2), ['22', '23'], true);
+                    if ($runId !== null && ! $dataError && ! ($e instanceof InvalidArgumentException)) {
+                        throw $e;
+                    }
+
+                    $igsn = (string) ($row['igsn'] ?? 'unknown');
                     Log::error('IGSN storage failed', [
-                        'igsn' => $row['igsn'] ?? 'unknown',
+                        'igsn' => $igsn,
                         'row' => $row['_row_number'] ?? 0,
                         'error' => $e->getMessage(),
                     ]);
 
+                    $message = $e->getMessage();
+                    if ($runId !== null && $dataError) {
+                        $message = Resource::where('doi', $igsn)->exists()
+                            ? "IGSN '{$igsn}' already exists in the database."
+                            : 'The sample could not be saved because one or more values failed a database constraint.';
+                    }
+
                     $errors[] = [
-                        'row' => $row['_row_number'] ?? 0,
-                        'igsn' => $row['igsn'] ?? 'unknown',
-                        'message' => $e->getMessage(),
+                        'row' => (int) ($row['_row_number'] ?? 0),
+                        'igsn' => $igsn,
+                        'message' => $message,
                     ];
                 }
             }
 
-            if ($created > 0) {
+            if ($created > 0 && $runId === null) {
                 $activities->summary($actor, 'IGSN CSV import', $operationId, ['created' => $created, 'failed' => count($errors)]);
             }
 
-            return ['created' => $created, 'errors' => $errors];
+            return ['created' => $created, 'errors' => $errors, 'warnings' => $warnings];
         });
     }
 
@@ -112,8 +136,9 @@ class IgsnStorageService
      * @param  array<string, mixed>  $data  Parsed row data
      * @param  string  $filename  Original CSV filename
      * @param  int|null  $userId  User ID
+     * @return array{Resource, list<array{row: int, field: string, message: string}>}
      */
-    private function createIgsnResource(array $data, string $filename, ?int $userId, WfoTaxonLookupService $taxa): Resource
+    private function createIgsnResource(array $data, string $filename, ?int $userId, WfoTaxonLookupService $taxa): array
     {
         $data = $this->vocabularyNormalizer->normalizeImportData($data, $taxa);
 
@@ -148,7 +173,7 @@ class IgsnStorageService
         $this->createCollectionDate($resource, $data);
 
         // Create related identifiers
-        $this->createRelatedIdentifiers($resource, $data);
+        $warnings = $this->createRelatedIdentifiers($resource, $data);
 
         // Create funding references
         $this->createFundingReferences($resource, $data);
@@ -159,7 +184,7 @@ class IgsnStorageService
         // Create IGSN-specific relations (classifications, geological ages/units)
         $this->createIgsnRelations($resource, $data);
 
-        return $resource;
+        return [$resource, $warnings];
     }
 
     /**
@@ -170,6 +195,16 @@ class IgsnStorageService
         $this->physicalObjectTypeId = ResourceType::where('slug', 'physical-object')->value('id');
         $this->mainTitleTypeId = TitleType::where('slug', 'MainTitle')->value('id');
         $this->collectedDateTypeId = DateType::where('slug', 'Collected')->value('id');
+        $this->identifierTypeIds = [];
+        $this->relationTypeIds = [];
+        foreach (IdentifierType::all(['id', 'slug', 'name']) as $type) {
+            $this->identifierTypeIds[strtolower($type->slug)] = $type->id;
+            $this->identifierTypeIds[strtolower($type->name)] = $type->id;
+        }
+        foreach (RelationType::all(['id', 'slug', 'name']) as $type) {
+            $this->relationTypeIds[strtolower($type->slug)] = $type->id;
+            $this->relationTypeIds[strtolower($type->name)] = $type->id;
+        }
 
         // Always ensure the GFZ default publisher exists with all required fields.
         // This handles both the case where no default publisher exists (seeder not run)
@@ -475,47 +510,40 @@ class IgsnStorageService
      * Create related identifiers from parsed data.
      *
      * @param  array<string, mixed>  $data
+     * @return list<array{row: int, field: string, message: string}>
      */
-    private function createRelatedIdentifiers(Resource $resource, array $data): void
+    private function createRelatedIdentifiers(Resource $resource, array $data): array
     {
         $identifiers = $data['_related_identifiers'] ?? [];
+        $warnings = [];
+        foreach ($identifiers as $position => $ri) {
+            $identifierTypeId = $this->identifierTypeIds[strtolower($ri['type'])] ?? null;
+            $relationTypeId = $this->relationTypeIds[strtolower($ri['relationType'])] ?? null;
+            if ($identifierTypeId === null || $relationTypeId === null) {
+                $reason = match (true) {
+                    $identifierTypeId === null => "unknown identifier type '{$ri['type']}'",
+                    $ri['relationType'] === '' => 'missing relation type',
+                    default => "unknown relation type '{$ri['relationType']}'",
+                };
+                $warnings[] = [
+                    'row' => (int) ($data['_row_number'] ?? 0),
+                    'field' => 'relatedIdentifier',
+                    'message' => "Related identifier '{$ri['identifier']}' was omitted ({$reason}).",
+                ];
 
-        foreach ($identifiers as $index => $ri) {
-            $this->createRelatedIdentifier($resource, $ri, $index);
-        }
-    }
+                continue;
+            }
 
-    /**
-     * Create a single related identifier.
-     *
-     * @param  array{identifier: string, type: string, relationType: string}  $ri
-     */
-    private function createRelatedIdentifier(Resource $resource, array $ri, int $position): void
-    {
-        $identifierType = IdentifierType::whereRaw('LOWER(name) = ?', [strtolower($ri['type'])])
-            ->orWhereRaw('LOWER(slug) = ?', [strtolower($ri['type'])])
-            ->first();
-
-        $relationType = RelationType::whereRaw('LOWER(name) = ?', [strtolower($ri['relationType'])])
-            ->orWhereRaw('LOWER(slug) = ?', [strtolower($ri['relationType'])])
-            ->first();
-
-        if ($identifierType === null || $relationType === null) {
-            Log::warning('Unknown identifier or relation type', [
-                'identifierType' => $ri['type'],
-                'relationType' => $ri['relationType'],
+            RelatedIdentifier::create([
+                'resource_id' => $resource->id,
+                'identifier' => $ri['identifier'],
+                'identifier_type_id' => $identifierTypeId,
+                'relation_type_id' => $relationTypeId,
+                'position' => $position,
             ]);
-
-            return;
         }
 
-        RelatedIdentifier::create([
-            'resource_id' => $resource->id,
-            'identifier' => $ri['identifier'],
-            'identifier_type_id' => $identifierType->id,
-            'relation_type_id' => $relationType->id,
-            'position' => $position,
-        ]);
+        return $warnings;
     }
 
     /**
