@@ -26,11 +26,12 @@ function runPlaywrightDevstack(args, { execute: onExecute, backendOutput = 'true
 
 test('browser validation verifies synchronous log mail and fake DataCite before tests, then restores the app', () => {
     const calls = [];
-    runPlaywrightDevstack(['--project=chromium'], { execute: (command, args) => calls.push([command, args]) });
+    runPlaywrightDevstack(['--project=chromium'], { execute: (command, args, options) => calls.push([command, args, options]) });
     assert.equal(calls.length, 10);
     assert.ok(calls[0][1].includes('scripts/verify-vite-dependencies.mjs'));
     assert.ok(calls[1][1].includes('scripts/verify-php-dependencies.mjs'));
     assert.ok(calls[2][1].includes('docker-compose.playwright-test.yml'));
+    assert.equal(calls[2][2].env.ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE, 'igsn-imports');
     assert.deepEqual(calls[3][1].slice(-3), ['nginx', '-s', 'reload']);
     assert.ok(calls[4][1].includes('memory_limit=2G'));
     assert.ok(calls[4][1].at(-1).includes('FakeDataCiteRegistrationService'));
@@ -180,15 +181,15 @@ test('invalid asset selection fails before changing the development backend', ()
     assert.equal(calls.length, 0);
 });
 
-test('native browser validation prepares one workspace before switching PHP routing and restores development', () => {
+test('native browser validation isolates its import queue and restores development', () => {
     for (const failBrowser of [false, true]) {
         const calls = [];
         const validate = () =>
             runPlaywrightDevstack([], {
                 assets: 'build',
                 backend: 'native',
-                execute(command, args) {
-                    calls.push([command, args]);
+                execute(command, args, options) {
+                    calls.push([command, args, options]);
                     if (failBrowser && args.includes('test')) throw new Error('browser failed');
                 },
             });
@@ -198,9 +199,12 @@ test('native browser validation prepares one workspace before switching PHP rout
         const switched = calls.findIndex(([, args]) => args.includes('docker-compose.playwright-test.yml'));
         assert.ok(workspace >= 0 && workspace < switched);
         assert.equal(calls.filter(([, args]) => args.includes('/var/www/html/scripts/prepare-pest-workspace.sh')).length, 1);
-        assert.ok(
-            calls.some(([, args]) => args.includes('--workdir') && args.includes('/var/www/pest-workspace') && args.includes('memory_limit=2G')),
-        );
+        const importQueue = calls[switched][2].env.ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE;
+        assert.equal(importQueue, 'igsn-imports-playwright');
+        const worker = calls.find(([, args]) => args.includes('queue:work'))[1];
+        assert.ok(worker.includes('/var/www/pest-workspace') && worker.includes('memory_limit=2G'));
+        assert.ok(worker.includes(`--queue=${importQueue}`));
+        assert.ok(calls.every(([, args]) => !args.includes('stop')));
         assert.deepEqual(calls.at(-2)[1].slice(-5), ['up', '-d', '--wait', 'app', 'webserver']);
         assert.deepEqual(calls.at(-1)[1].slice(-3), ['nginx', '-s', 'reload']);
     }

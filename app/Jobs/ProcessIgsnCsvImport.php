@@ -26,6 +26,11 @@ final class ProcessIgsnCsvImport implements ShouldQueue
         $this->timeout = min(self::MAX_TIMEOUT, max(1, (int) config('queue.connections.database.retry_after') - 10));
     }
 
+    public static function queueName(): string
+    {
+        return config()->string('queue.igsn_import_queue', self::QUEUE);
+    }
+
     /** @return list<int> */
     public function backoff(): array
     {

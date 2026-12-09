@@ -109,7 +109,7 @@ class IgsnCsvParserService
      *
      * @return Generator<int, array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>, next_offset: int|null}, mixed, list<string>>
      */
-    public function parseRows(string $csvContent, ?int $offset = null, int $rowNumber = 2): Generator
+    public function parseRows(string $csvContent, ?int $offset = null, int $rowNumber = 2, ?WfoTaxonLookupService $taxa = null): Generator
     {
         [$headerLine, $firstDataOffset] = $this->readLine($csvContent, 0);
         if ($firstDataOffset === null) {
@@ -133,7 +133,7 @@ class IgsnCsvParserService
         }
 
         $relatedColumns = $this->relatedIdentifierColumns($headers);
-        $taxa = new WfoTaxonLookupService;
+        $taxa ??= new WfoTaxonLookupService;
         $length = strlen($csvContent);
         for ($offset ??= $firstDataOffset; $offset !== null && $offset < $length; $rowNumber++) {
             [$line, $offset] = $this->readLine($csvContent, $offset);

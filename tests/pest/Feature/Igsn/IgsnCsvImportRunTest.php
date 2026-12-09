@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\WfoPlantListUnavailable;
 use App\Jobs\ProcessIgsnCsvImport;
 use App\Models\IgsnCsvImport;
+use App\Models\IgsnCsvImportRow;
 use App\Models\Resource;
 use App\Models\User;
 use App\Services\DataCiteJsonExporter;
@@ -17,9 +19,11 @@ use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Support\WfoPlantListFixture;
 
 function nextIgsnCsvImportJob(): Job
 {
@@ -99,6 +103,20 @@ it('returns the same run for an idempotent retry and rejects conflicting content
         ->and(DB::table('jobs')->where('queue', ProcessIgsnCsvImport::QUEUE)->count())->toBe(1);
 });
 
+it('keeps test import jobs and their successors off the development queue', function (): void {
+    $queueName = 'igsn-imports-playwright';
+    config(['queue.igsn_import_queue' => $queueName]);
+    $queue = Queue::connection('database');
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted();
+
+    expect($queue->pop(ProcessIgsnCsvImport::QUEUE))->toBeNull();
+    $queue->pop($queueName)->fire();
+    expect($queue->pop(ProcessIgsnCsvImport::QUEUE))->toBeNull();
+    $queue->pop($queueName)->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('created', 1)->assertJsonPath('status', 'completed');
+});
+
 it('rolls back admission and removes the private file when queuing fails', function (): void {
     Bus::partialMock()->shouldReceive('dispatch')->andThrow(new RuntimeException('Queue storage unavailable'));
 
@@ -122,14 +140,98 @@ it('validates all sections of the file before creating resources', function (): 
     expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(0);
 });
 
+it('uses one WFO release across validation batches and retries', function (string $resume): void {
+    $first = WfoPlantListFixture::archive();
+    $second = WfoPlantListFixture::archive([
+        'taxon.tsv' => "ID\tnameID\nwfo-9000000201\twfo-9000000001",
+        'synonym.tsv' => "nameID\ttaxonID\nwfo-9000000002\twfo-9000000201",
+    ]);
+    Http::preventStrayRequests()->fake([
+        WfoPlantListFixture::LATEST_URL => Http::sequence()
+            ->push(WfoPlantListFixture::record($first))
+            ->push(WfoPlantListFixture::record($second, '2026-12', 1629002)),
+        WfoPlantListFixture::archiveUrl() => Http::response($first),
+        WfoPlantListFixture::archiveUrl('2026-12', 1629002) => Http::response($second),
+    ]);
+    $this->artisan('igsn:sync-plant-list')->expectsOutput('Activated WFO Plant List 2026-06.')->assertSuccessful();
+
+    $rows = array_map(fn (int $number): string => "IMPORT.{$number}|Section {$number}|Biology|leaf", range(1, 201));
+    $rows[0] = 'IMPORT.1|First plant|Biology|Picea fixtureana';
+    $rows[200] = 'IMPORT.201|Last plant|Biology|Picea fixtureana';
+    $file = igsnCsvImportFile("igsn|name|material|classification\n".implode("\n", $rows));
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    $firstJob = nextIgsnCsvImportJob();
+
+    if ($resume === 'retry') {
+        $dispatcher = Bus::getFacadeRoot();
+        Bus::partialMock()->shouldReceive('dispatch')->andThrow(new RuntimeException('Successor could not be queued'));
+        expect(fn () => app(IgsnCsvImportService::class)->process($run->id, 0))
+            ->toThrow(RuntimeException::class, 'Successor could not be queued');
+        expect($run->rows()->count())->toBe(0);
+        Bus::swap($dispatcher);
+        $firstJob->release();
+    } else {
+        $firstJob->fire();
+        expect($run->rows()->count())->toBe(200);
+    }
+    expect($run->refresh()->wfo_release_snapshot['release']['version'])->toBe('2026-06');
+
+    if ($resume === 'legacy') {
+        $run->update(['wfo_release_snapshot' => null]);
+    }
+    $this->artisan('igsn:sync-plant-list')->expectsOutput('Activated WFO Plant List 2026-12.')->assertSuccessful();
+
+    if ($resume !== 'next batch') {
+        nextIgsnCsvImportJob()->fire();
+    }
+    nextIgsnCsvImportJob()->fire();
+    expect($run->refresh()->status->value)->toBe('importing')->and($run->total)->toBe(201);
+
+    $references = $run->rows()->whereIn('row_number', [2, 202])->orderBy('row_number')->get()
+        ->map(fn (IgsnCsvImportRow $row) => data_get($row->payload, '_normalized_classifications.0.taxon_reference'));
+    $expectedTaxon = $resume === 'legacy' ? 'wfo-9000000201' : 'wfo-9000000101';
+    expect($references->pluck('taxon_id')->all())->toBe([$expectedTaxon, $expectedTaxon]);
+})->with([
+    'release change between batches' => ['next batch'],
+    'release change before retrying the first batch' => ['retry'],
+    'resuming a checkpoint created before snapshot support' => ['legacy'],
+]);
+
+it('can pin the first WFO release when retrying after the catalog was unavailable', function (): void {
+    $file = igsnCsvImportFile("igsn|name|material|classification\nIMPORT.TEST|Plant sample|Biology|Picea fixtureana\n");
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    $job = nextIgsnCsvImportJob();
+
+    expect(fn () => $job->fire())->toThrow(WfoPlantListUnavailable::class);
+    expect($run->refresh()->wfo_release_snapshot)->toBe(['release' => null]);
+
+    $archive = WfoPlantListFixture::archive();
+    Http::preventStrayRequests()->fake([
+        WfoPlantListFixture::LATEST_URL => Http::response(WfoPlantListFixture::record($archive)),
+        WfoPlantListFixture::archiveUrl() => Http::response($archive),
+    ]);
+    $this->artisan('igsn:sync-plant-list')->assertSuccessful();
+
+    $job->release();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    expect($run->refresh()->wfo_release_snapshot['release']['version'])->toBe('2026-06');
+    $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('created', 1)->assertJsonPath('status', 'completed');
+});
+
 it('resumes interrupted jobs from their committed batch and ignores an old delivery', function (): void {
-    $contents = "igsn|name\n".implode("\n", array_map(fn (int $number): string => "IMPORT.{$number}|Core {$number}", range(1, 25)));
+    // Keep diagnostics for the processed prefix so resuming needs a bounded range query.
+    $contents = "igsn|name|relatedIdentifier\n".implode("\n", array_map(fn (int $number): string => "IMPORT.{$number}|Core {$number}|10.9999/work", range(1, 25)));
     $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile($contents)])->assertAccepted();
     $url = $receipt->json('status_url');
     $id = $receipt->json('id');
     nextIgsnCsvImportJob()->fire(); // validation
     nextIgsnCsvImportJob()->fire(); // first 20 samples
     $this->getJson($url)->assertOk()->assertJsonPath('created', 20)->assertJsonPath('status', 'importing');
+    $run = IgsnCsvImport::findOrFail($id);
+    expect($run->last_written_row)->toBe(21)->and($run->rows()->whereNull('payload')->count())->toBe(20);
 
     $oldDelivery = new ProcessIgsnCsvImport($id, 1);
     $oldDelivery->handle(app(IgsnCsvImportService::class));
@@ -147,9 +249,19 @@ it('resumes interrupted jobs from their committed batch and ignores an old deliv
     expect($current->getJobId())->toBe($interrupted->getJobId())
         ->and($current->attempts())->toBe(2)
         ->and(DB::table('jobs')->where('id', $other->getJobId())->value('reserved_at'))->not->toBeNull();
-    $current->fire();
+    DB::enableQueryLog();
+    try {
+        $current->fire();
+        $rowQuery = collect(DB::getQueryLog())->first(fn (array $entry) => str_starts_with($entry['query'], 'select')
+            && str_contains($entry['query'], 'igsn_csv_import_rows') && str_contains($entry['query'], ' order by '));
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+    expect($rowQuery['query'])->toMatch('/row_number["`]? > \\?/')->and($rowQuery['bindings'])->toContain(21);
 
-    $this->getJson($url)->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('created', 25);
+    $this->getJson($url)->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('created', 25)->assertJsonCount(25, 'warnings');
+    expect($run->refresh()->last_written_row)->toBe(26);
     expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(25);
 });
 
@@ -205,7 +317,8 @@ it('rolls back samples and their progress when scheduling the next write batch f
     expect(fn () => app(IgsnCsvImportService::class)->process($receipt->json('id'), 1))
         ->toThrow(RuntimeException::class, 'Successor could not be queued');
     $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('created', 0)->assertJsonPath('processed', 0);
-    expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(0);
+    expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(0)
+        ->and(IgsnCsvImport::findOrFail($receipt->json('id'))->last_written_row)->toBe(0);
     Bus::swap($dispatcher);
 
     $batch->release();

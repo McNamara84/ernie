@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\IgsnCsvImportStatus;
+use App\Services\Igsn\WfoTaxonLookupService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
+ * @phpstan-import-type ReleaseSnapshot from WfoTaxonLookupService
+ *
  * @property string $id
  * @property int $user_id
  * @property string|null $request_id
@@ -18,6 +21,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $sequence
  * @property int|null $next_offset
  * @property int $next_row
+ * @property ReleaseSnapshot|null $wfo_release_snapshot
+ * @property int $last_written_row
  * @property int|null $total
  * @property int $created
  * @property int $failed
@@ -33,15 +38,15 @@ final class IgsnCsvImport extends Model
 
     protected $fillable = [
         'id', 'user_id', 'request_id', 'sha256', 'filename', 'status', 'sequence', 'next_offset',
-        'next_row', 'total', 'created', 'failed', 'error',
+        'next_row', 'wfo_release_snapshot', 'last_written_row', 'total', 'created', 'failed', 'error',
     ];
 
-    protected $attributes = ['sequence' => 0, 'next_row' => 2, 'created' => 0, 'failed' => 0];
+    protected $attributes = ['sequence' => 0, 'next_row' => 2, 'last_written_row' => 0, 'created' => 0, 'failed' => 0];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['status' => IgsnCsvImportStatus::class, 'error' => 'array'];
+        return ['status' => IgsnCsvImportStatus::class, 'error' => 'array', 'wfo_release_snapshot' => 'array'];
     }
 
     /** @return HasMany<IgsnCsvImportRow, $this> */

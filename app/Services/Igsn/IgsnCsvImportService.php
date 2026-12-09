@@ -35,6 +35,7 @@ final class IgsnCsvImportService
         private readonly IgsnCsvParserService $parser,
         private readonly IgsnStorageService $storage,
         private readonly UserActivityService $activities,
+        private readonly WfoPlantListService $plantList,
     ) {}
 
     /** Returns null when the user has already used the request ID for different content. */
@@ -77,8 +78,7 @@ final class IgsnCsvImportService
 
     public function process(string $id, int $sequence): void
     {
-        IgsnCsvImport::query()->whereKey($id)->where('sequence', $sequence)->where('status', Status::QUEUED)
-            ->update(['status' => Status::VALIDATING]);
+        $this->startValidation($id, $sequence);
 
         DB::transaction(function () use ($id, $sequence): void {
             $run = $this->lockCurrentRun($id, $sequence);
@@ -134,9 +134,32 @@ final class IgsnCsvImportService
         // Only release reservations for import jobs well past their own timeout.
         DB::connection(config('queue.connections.database.connection'))
             ->table(config()->string('queue.connections.database.table'))
-            ->where('queue', ProcessIgsnCsvImport::QUEUE)
+            ->where('queue', ProcessIgsnCsvImport::queueName())
             ->where('reserved_at', '<=', now()->subSeconds(3 * ProcessIgsnCsvImport::MAX_TIMEOUT)->timestamp)
             ->update(['reserved_at' => null]);
+    }
+
+    private function startValidation(string $id, int $sequence): void
+    {
+        // Commit the snapshot before parsing so a retry of the first batch uses it too.
+        DB::transaction(function () use ($id, $sequence): void {
+            $run = IgsnCsvImport::query()->whereKey($id)->where('sequence', $sequence)
+                ->whereIn('status', [Status::QUEUED, Status::VALIDATING])->lockForUpdate()->first();
+            if ($run === null || isset($run->wfo_release_snapshot['release'])) {
+                return;
+            }
+
+            // Staged rows from before snapshot support can be revalidated from the private CSV.
+            if ($run->wfo_release_snapshot === null && $run->next_offset !== null) {
+                $run->rows()->delete();
+                $run->fill(['next_offset' => null, 'next_row' => 2]);
+            }
+
+            $run->update([
+                'status' => Status::VALIDATING,
+                'wfo_release_snapshot' => ['release' => $this->plantList->activeRelease()],
+            ]);
+        }, attempts: 3);
     }
 
     private function lockCurrentRun(string $id, int $sequence): ?IgsnCsvImport
@@ -157,7 +180,8 @@ final class IgsnCsvImportService
         $entries = [];
         $offset = null;
         $lastRow = $run->next_row - 1;
-        foreach ($this->parser->parseRows($contents, $run->next_offset, $run->next_row) as $rowNumber => $row) {
+        $taxa = new WfoTaxonLookupService($this->plantList, $run->wfo_release_snapshot);
+        foreach ($this->parser->parseRows($contents, $run->next_offset, $run->next_row, $taxa) as $rowNumber => $row) {
             $lastRow = $rowNumber;
             $offset = $row['next_offset'];
             $errors = array_map(fn (array $error) => UploadError::fromLegacyError($error, UploadErrorCode::CSV_PARSE_ERROR), $row['errors']);
@@ -245,7 +269,9 @@ final class IgsnCsvImportService
 
     private function storeBatch(IgsnCsvImport $run): void
     {
-        $rows = $run->rows()->whereNotNull('payload')->orderBy('row_number')->limit(self::WRITE_BATCH_SIZE)->get();
+        $rows = $run->rows()->where('row_number', '>', $run->last_written_row)->whereNotNull('payload')
+            ->orderBy('row_number')->limit(self::WRITE_BATCH_SIZE)->get();
+        $lastRow = $rows->last()->row_number ?? throw new RuntimeException('No prepared IGSN rows remain after the write cursor.');
         $payloads = $rows->map(static fn (IgsnCsvImportRow $row): array => $row->payload ?? throw new RuntimeException('The prepared IGSN row is missing.'));
         $result = $this->storage->storeFromCsv(array_values($payloads->all()), $run->filename, $run->user_id, $run->id);
         $errors = array_column($result['errors'], null, 'row');
@@ -274,6 +300,7 @@ final class IgsnCsvImportService
 
         $run->created += $result['created'];
         $run->failed += count($errors);
+        $run->last_written_row = $lastRow;
         if ($run->created + $run->failed < $run->total) {
             $this->continue($run);
         } else {
@@ -299,7 +326,7 @@ final class IgsnCsvImportService
         }
 
         // The database worker can only reserve this job once the run's transaction commits.
-        Bus::dispatch((new ProcessIgsnCsvImport($run->id, $run->sequence))->onConnection('database')->onQueue(ProcessIgsnCsvImport::QUEUE)->beforeCommit());
+        Bus::dispatch((new ProcessIgsnCsvImport($run->id, $run->sequence))->onConnection('database')->onQueue(ProcessIgsnCsvImport::queueName())->beforeCommit());
     }
 
     private function finish(IgsnCsvImport $run, ?UploadError $error = null): void

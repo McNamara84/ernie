@@ -82,6 +82,7 @@ export function runPlaywrightDevstack(
     );
     const hotPath = join(rootDirectory, 'public', 'hot');
     const removeBrowserRouting = prepareBrowserRouting(rootDirectory, backend);
+    const importQueue = backend === 'native' ? 'igsn-imports-playwright' : 'igsn-imports';
     let originalHot;
     let backendRestored = false;
     try {
@@ -91,7 +92,9 @@ export function runPlaywrightDevstack(
             );
         }
         timings.measure('Browser backend preparation', () =>
-            execute('docker', [...compose, '-f', 'docker-compose.playwright-test.yml', 'up', '-d', '--wait', 'app', 'webserver']),
+            execute('docker', [...compose, '-f', 'docker-compose.playwright-test.yml', 'up', '-d', '--wait', 'app', 'webserver'], {
+                env: { ...process.env, ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE: importQueue },
+            }),
         );
         timings.measure('Refresh browser routing', () => reloadWebserver(execute));
         // Compose applies .env.docker to the app, while Playwright runs on the host.
@@ -138,7 +141,7 @@ export function runPlaywrightDevstack(
         timings.measure('IGSN import worker', () => execute('docker', [
             ...compose, 'exec', '-T', '-d', '--user', 'www-data',
             ...(backend === 'native' ? ['--workdir', '/var/www/pest-workspace'] : []),
-            'app', 'php', '-d', 'memory_limit=2G', 'artisan', 'queue:work', 'database', '--queue=igsn-imports', '--sleep=1',
+            'app', 'php', '-d', 'memory_limit=2G', 'artisan', 'queue:work', 'database', `--queue=${importQueue}`, '--sleep=1',
         ]));
         timings.measure('Playwright', () => execute(process.execPath, testArgs, {
             env: { ...process.env, PUBLIC_HOME_ENABLED: publicHomeEnabled },
