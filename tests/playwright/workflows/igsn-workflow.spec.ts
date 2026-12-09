@@ -731,6 +731,7 @@ test.describe('IGSN Workflow', () => {
     test('downloads schema-valid DataCite JSON and JSON-LD for a registered sample', async ({ page }) => {
         const doi = '10.60510/gfbno7002exz3001';
         await page.goto(`/igsns?view=list&search=${encodeURIComponent(doi)}`);
+        await expect(page.getByRole('combobox', { name: 'DataCite profile' })).toHaveCount(0);
         const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: doi, exact: true }) });
         await expect(row.getByRole('button', { name: 'Update Metadata at DataCite' })).toBeVisible();
 

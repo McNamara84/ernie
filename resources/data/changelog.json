@@ -63,7 +63,7 @@
             },
             {
                 "title": "Use a Consistent DataCite Profile Selector",
-                "description": "The editor upload form and the Resources and IGSNs pages use the same labelled dropdown to switch between Default and the validated DataCite 4.7 profile.",
+                "description": "The editor upload form and the Resources page use the same labelled dropdown to switch between Default and the DataCite 4.7 XSD profile.",
                 "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
             },
             {
@@ -75,7 +75,7 @@
         "fixes": [
             {
                 "title": "Validate DataCite downloads for registered IGSNs",
-                "description": "The IGSN list offers DataCite JSON and JSON-LD downloads once registration is confirmed and the publication year is valid. Direct downloads require confirmed registration. ERNIE validates the generated JSON-LD in both DataCite profiles before delivering the file."
+                "description": "Use the DataCite JSON and JSON-LD buttons in the IGSN list to download metadata for samples with confirmed registration and a valid publication year. ERNIE checks registration and validates metadata before either download."
             },
             {
                 "title": "Browse search results without premature rate limits",

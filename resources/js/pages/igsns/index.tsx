@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { CitationLabelReviewDialog } from '@/components/citations/citation-label-review-dialog';
-import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import { BulkActionsToolbar } from '@/components/igsns/bulk-actions-toolbar';
@@ -236,8 +235,6 @@ function IgsnsPage({
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [exportingIgsns, setExportingIgsns] = useState<Set<number>>(new Set());
-    const [strictProfile, setStrictProfile] = useState(false);
-    const profileQuery = strictProfile ? '?revision=v2' : '';
     const [exportingJsonLdIgsns, setExportingJsonLdIgsns] = useState<Set<number>>(new Set());
     const [exportValidation, setExportValidation] = useState<{
         errors: ValidationError[];
@@ -368,60 +365,57 @@ function IgsnsPage({
         setIgsnRegistrationRun(initialIgsnRegistrationRun ?? null);
     }, [initialIgsnRegistrationRun]);
 
-    const handleExport = useCallback(
-        async (igsn: Igsn, format: 'json' | 'jsonld') => {
-            const isLinkedData = format === 'jsonld';
-            const label = isLinkedData ? 'JSON-LD' : 'DataCite JSON';
-            const setExporting = isLinkedData ? setExportingJsonLdIgsns : setExportingIgsns;
-            setExporting((previous) => new Set(previous).add(igsn.id));
+    const handleExport = useCallback(async (igsn: Igsn, format: 'json' | 'jsonld') => {
+        const isLinkedData = format === 'jsonld';
+        const label = isLinkedData ? 'JSON-LD' : 'DataCite JSON';
+        const setExporting = isLinkedData ? setExportingJsonLdIgsns : setExportingIgsns;
+        setExporting((previous) => new Set(previous).add(igsn.id));
 
-            try {
-                const response = await axios.get<Blob>(`/igsns/${igsn.id}/export/${format}${profileQuery}`, {
-                    responseType: 'blob',
-                });
+        try {
+            const response = await axios.get<Blob>(`/igsns/${igsn.id}/export/${format}`, {
+                responseType: 'blob',
+            });
 
-                const blob = new Blob([response.data], { type: isLinkedData ? 'application/ld+json' : 'application/json' });
-                const contentDisposition = response.headers['content-disposition'] as string | undefined;
-                const filename = contentDisposition?.match(/filename="?([^"]+)"?/)?.[1] ?? `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.${format}`;
-                const url = window.URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
+            const blob = new Blob([response.data], { type: isLinkedData ? 'application/ld+json' : 'application/json' });
+            const contentDisposition = response.headers['content-disposition'] as string | undefined;
+            const filename = contentDisposition?.match(/filename="?([^"]+)"?/)?.[1] ?? `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.${format}`;
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
 
-                document.body.removeChild(link);
-                window.URL.revokeObjectURL(url);
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(url);
 
-                toast.success(`${label} exported successfully`);
-            } catch (error) {
-                const failureMessage = `Failed to export ${label}`;
-                console.error(failureMessage, error);
-                const response = isAxiosError(error) ? error.response : undefined;
-                if (response?.status === 422) {
-                    const validationError = await parseValidationErrorFromBlob(response.data);
-                    if (validationError) {
-                        setExportValidation({
-                            errors: validationError.errors,
-                            resourceId: igsn.id,
-                            format: isLinkedData ? 'JSON-LD' : 'JSON',
-                            schemaVersion: validationError.schema_version,
-                        });
-                        return;
-                    }
+            toast.success(`${label} exported successfully`);
+        } catch (error) {
+            const failureMessage = `Failed to export ${label}`;
+            console.error(failureMessage, error);
+            const response = isAxiosError(error) ? error.response : undefined;
+            if (response?.status === 422) {
+                const validationError = await parseValidationErrorFromBlob(response.data);
+                if (validationError) {
+                    setExportValidation({
+                        errors: validationError.errors,
+                        resourceId: igsn.id,
+                        format: isLinkedData ? 'JSON-LD' : 'JSON',
+                        schemaVersion: validationError.schema_version,
+                    });
+                    return;
                 }
-
-                toast.error(await extractErrorMessageFromBlob(response?.data, failureMessage));
-            } finally {
-                setExporting((previous) => {
-                    const next = new Set(previous);
-                    next.delete(igsn.id);
-                    return next;
-                });
             }
-        },
-        [profileQuery],
-    );
+
+            toast.error(await extractErrorMessageFromBlob(response?.data, failureMessage));
+        } finally {
+            setExporting((previous) => {
+                const next = new Set(previous);
+                next.delete(igsn.id);
+                return next;
+            });
+        }
+    }, []);
 
     const buildParams = useCallback(
         (
@@ -893,7 +887,6 @@ function IgsnsPage({
                     <CardContent>
                         <div className="space-y-4">
                             {/* Filters (Search + Prefix + Status) */}
-                            <DataCiteProfileSelect strict={strictProfile} onChange={setStrictProfile} />
                             <IgsnFilters
                                 contactSelection={contactSelection}
                                 filters={activeFilters}

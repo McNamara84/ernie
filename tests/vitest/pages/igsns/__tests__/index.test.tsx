@@ -293,6 +293,7 @@ describe('IgsnsPage', () => {
             const missingYear = createIgsn({ id: 3, title: 'Sample without a publication year', upload_status: 'registered' });
             render(<IgsnsPage {...defaultProps} canRegister={false} igsns={[available, pending, missingYear]} />);
 
+            expect(screen.queryByRole('combobox', { name: 'DataCite profile' })).toBeNull();
             for (const name of Object.values(exportNames)) {
                 expect(within(screen.getByRole('row', { name: /Registered sample/ })).getByRole('button', { name })).toBeVisible();
                 expect(within(screen.getByRole('row', { name: /Pending sample/ })).queryByRole('button', { name })).toBeNull();
@@ -301,11 +302,9 @@ describe('IgsnsPage', () => {
         });
 
         it.each([
-            ['json', 'Default', 'application/json'],
-            ['jsonld', 'Default', 'application/ld+json'],
-            ['json', '4.7 (XSD profile)', 'application/json'],
-            ['jsonld', '4.7 (XSD profile)', 'application/ld+json'],
-        ] as const)('downloads %s with the %s profile', async (format, profile, contentType) => {
+            ['json', 'application/json'],
+            ['jsonld', 'application/ld+json'],
+        ] as const)('downloads %s directly from the export button', async (format, contentType) => {
             const user = userEvent.setup();
             const filename = `sample.${format}`;
             const createObjectURL = vi.fn().mockReturnValue('blob:download');
@@ -328,15 +327,10 @@ describe('IgsnsPage', () => {
                     headers: { 'content-disposition': `attachment; filename="${filename}"` },
                 });
                 render(<IgsnsPage {...defaultProps} igsns={[available]} />);
-                if (profile !== 'Default') {
-                    await user.click(screen.getByRole('combobox', { name: 'DataCite profile' }));
-                    await user.click(await screen.findByRole('option', { name: profile }));
-                }
 
                 const button = screen.getByRole('button', { name: exportNames[format] });
                 await user.click(button);
-                const revision = profile === 'Default' ? '' : '?revision=v2';
-                expect(mockAxiosGet).toHaveBeenCalledWith(`/igsns/${available.id}/export/${format}${revision}`, { responseType: 'blob' });
+                expect(mockAxiosGet).toHaveBeenCalledWith(`/igsns/${available.id}/export/${format}`, { responseType: 'blob' });
                 expect(createObjectURL.mock.calls[0][0]).toHaveProperty('type', contentType);
                 expect(downloadedFilename).toBe(filename);
                 expect(revokeObjectURL).toHaveBeenCalledWith('blob:download');
@@ -961,7 +955,6 @@ describe('IgsnsPage', () => {
 
             const pageSizeSelector = screen.getByRole('combobox', { name: 'Rows per page' });
             expect(pageSizeSelector.textContent).toBe('100');
-            expect(screen.getByRole('combobox', { name: 'DataCite profile' })).toHaveTextContent('Default');
             expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Go to first page' })).toBeDisabled();
             expect(screen.getByRole('button', { name: 'Go to previous page' })).toBeDisabled();
