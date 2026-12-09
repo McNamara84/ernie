@@ -159,9 +159,7 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
                             : registrationMessage}
                     </p>
                     {parentNeedsReview && <p className="text-sm text-muted-foreground">The parent identifier requires review.</p>}
-                    {selected && (
-                        <IgsnCoreDownload key={selected.id} link={{ url: path + '/' + selected.id + '/preview/core.xml', profile: null }} preview />
-                    )}
+                    {selected && <IgsnCoreDownload key={selected.id} url={path + '/' + selected.id + '/preview/core.xml'} preview />}
                     <Button
                         variant="outline"
                         size="sm"

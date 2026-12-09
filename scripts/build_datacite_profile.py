@@ -1,4 +1,4 @@
-"""Build the GFZ 4.7 v2 profile from the pinned DataCite XSD, without network I/O."""
+"""Build the DataCite 4.7 XSD profile from the pinned XSD, without network I/O."""
 
 import hashlib
 import io
@@ -264,7 +264,8 @@ def data_schema(ld):
     for path in NODES:
         defs[path.replace("/", ".")] = descriptor(path)
     file = "schema-jsonld.json" if ld else "schema.json"
-    return {"$schema": DRAFT, "$id": BASE + file, "title": "GFZ DataCite 4.7 v2 " + ("JSON-LD" if ld else "JSON"),
+    format_name = "JSON-LD" if ld else "JSON"
+    return {"$schema": DRAFT, "$id": BASE + file, "title": f"DataCite 4.7 {format_name} (XSD profile)",
             "$comment": "Structural validation. Complete validation also decodes the original input, validates it against the pinned XSD and checks canonical re-encoding.",
             "$ref": "#/$defs/resource", "$defs": defs}
 
@@ -399,7 +400,7 @@ def build_package():
                     ("schema.json", "schema-jsonld.json") else mimes[Path(k).suffix]} for k, v in sorted(assets.items())}
 
     manifest = {"standard": "DataCite Metadata Schema", "version": "4.7", "revision": "v2",
-                "validator": "GFZ 4.7 v2", "libraries": libraries,
+                "validator": "DataCite 4.7 (XSD profile, v2)", "libraries": libraries,
                 "xsdSource": "https://schema.datacite.org/meta/kernel-4.7/",
                 "xsdPublication": "https://doi.org/10.14454/28a4-kd32",
                 "xsdRights": {"source": "https://api.datacite.org/dois/10.14454/28a4-kd32",

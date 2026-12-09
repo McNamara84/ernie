@@ -3,7 +3,7 @@
         "brand": "GFZ Data Services",
         "standards": "Schema documentation",
         "title": "Metadata schemas",
-        "lead": "Schema URLs and documentation for IGSN Core XML, DataCite JSON, and DataCite JSON-LD.",
+        "lead": "Schema files and field guides for IGSN Core XML and the DataCite JSON and JSON-LD profiles.",
         "documentation": "Read documentation",
         "documentationLabel": "Read documentation: {name}",
         "currentFile": "Current file",
@@ -22,13 +22,26 @@
             "title": "DataCite JSON",
             "format": "JSON",
             "kind": "JSON Schema · Draft 2020-12",
-            "description": "Convert XML and JSON with the GFZ v2 field mapping. The offline validator checks both the JSON structure and the reconstructed XML against DataCite 4.7."
+            "description": "Validate DataCite REST-style metadata attributes with the historical JSON profile."
         },
         "datacite-jsonld": {
             "title": "DataCite JSON-LD",
             "format": "JSON-LD",
-            "kind": "JSON-LD 1.1 and JSON Schema",
-            "description": "Validate compact DataCite JSON-LD with its structural schema and the DataCite XSD. The fixed context defines terms, language literals and ordered RDF lists."
+            "kind": "JSON-LD 1.1 context",
+            "description": "Read the field guide and fixed context for the historical compact JSON-LD profile."
+        }
+    },
+    "revisions": {
+        "v2": {
+            "datacite-json": {
+                "title": "DataCite 4.7 JSON (XSD profile)",
+                "description": "Convert between DataCite 4.7 XML and JSON. The offline validator checks the JSON structure and validates the reconstructed XML against the DataCite XSD."
+            },
+            "datacite-jsonld": {
+                "title": "DataCite 4.7 JSON-LD (XSD profile)",
+                "kind": "JSON-LD 1.1 and JSON Schema",
+                "description": "Convert between DataCite 4.7 XML and compact JSON-LD. Validate the structure and reconstructed XML, and use the fixed context to interpret the metadata as RDF."
+            }
         }
     }
 }

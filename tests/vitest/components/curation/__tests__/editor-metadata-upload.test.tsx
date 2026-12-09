@@ -32,8 +32,8 @@ describe('EditorMetadataUpload', () => {
         expect(profile).toHaveTextContent('Default');
         await user.click(profile);
         const options = await screen.findByRole('listbox', { name: 'DataCite profile' });
-        await user.click(within(options).getByRole('option', { name: '4.7 XSD (GFZ v2)' }));
-        expect(profile).toHaveTextContent('4.7 XSD (GFZ v2)');
+        await user.click(within(options).getByRole('option', { name: '4.7 (XSD profile)' }));
+        expect(profile).toHaveTextContent('4.7 (XSD profile)');
         fireEvent.change(screen.getByTestId('editor-metadata-file-input'), { target: { files: [new File(['test'], 'record.xml')] } });
         const save = await screen.findByRole('button', { name: 'Import as a separate draft' });
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -48,7 +48,7 @@ describe('EditorMetadataUpload', () => {
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
         const profile = screen.getByRole('combobox', { name: 'DataCite profile' });
         await user.click(profile);
-        await user.click(await screen.findByRole('option', { name: '4.7 XSD (GFZ v2)' }));
+        await user.click(await screen.findByRole('option', { name: '4.7 (XSD profile)' }));
 
         await waitFor(() => expect(profile).toHaveFocus());
         await user.keyboard('{Enter}');

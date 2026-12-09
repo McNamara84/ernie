@@ -3382,8 +3382,8 @@
     }
   ],
   "artifacts": {
-    "schema.json": "45c2247b3076177a2d4f7bcb4ac2d3062dc90a129797b2d2f0510d640490a14e",
-    "schema-jsonld.json": "b2c191f16f7685f806ccaaeea8329e4f4b0545bdd177f5507cf234ba2a9c1770",
+    "schema.json": "bdcbdc8767bb7f11d3cf4b3a2d725f923f2f050612af9305f5b8460b23f731d4",
+    "schema-jsonld.json": "6594679527527ad387bca33f56bf9295de2fe15e8de21aa21ce752ce7b48c49e",
     "context.jsonld": "4c15d34290c02cbfbb131a3ed1a0ed00caf19d6084339ec16e05a642900ca509"
   }
 }

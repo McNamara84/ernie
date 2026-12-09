@@ -418,6 +418,7 @@ class PlaywrightTestSeeder extends Seeder
                 'original_archive' => 'Playwright Legacy Archive',
                 'original_archive_contact' => 'playwright-original-repository@example.org',
                 'upload_status' => IgsnMetadata::STATUS_REGISTERED,
+                'registration_needs_verification' => false,
             ],
         );
         RelatedIdentifier::query()->updateOrCreate(

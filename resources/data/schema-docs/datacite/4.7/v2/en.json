@@ -1,6 +1,22 @@
 {
     "home": {
-        "lead": "GFZ revision v2 represents DataCite 4.7 XML in JSON and compact JSON-LD. Use the field references and the offline validator for conversion in both directions.",
+        "title": "DataCite XSD profile",
+        "lead": "The ERNIE profile represents DataCite 4.7 XML in JSON and compact JSON-LD. Use the field references and the offline validator for conversion in both directions.",
+        "description": "Both formats represent the 20 properties of the DataCite 4.7 XML schema. The guides show the fields, examples and validation steps for each format.",
+        "cards": [
+            {
+                "key": "json",
+                "title": "DataCite 4.7 JSON (XSD profile)",
+                "description": "Find the JSON fields that preserve the structure of the original XML.",
+                "action": "Explore JSON"
+            },
+            {
+                "key": "jsonld",
+                "title": "DataCite 4.7 JSON-LD (XSD profile)",
+                "description": "Find the compact JSON-LD fields and their meanings in the fixed context.",
+                "action": "Explore JSON-LD"
+            }
+        ],
         "differences": [
             {
                 "title": "Structure",
@@ -13,19 +29,25 @@
         ]
     },
     "interface": {
+        "title": "DataCite 4.7 JSON (XSD profile)",
+        "eyebrow": "ERNIE PROFILE",
+        "lead": "Find the JSON fields that represent the DataCite 4.7 XML schema and use the offline validator to check a complete record.",
         "minimalDescription": "The six mandatory XML properties, including the primary identifier.",
         "fullDescription": "DataCite's 4.7 release example for DOI 10.82433/B09Z-4K37.",
         "full": "Official full example"
     },
     "jsonldInterface": {
+        "title": "DataCite 4.7 JSON-LD (XSD profile)",
+        "lead": "Find the compact JSON-LD fields that represent the DataCite 4.7 XML schema and see how the fixed context defines their RDF meaning.",
         "requiredExplanation": "Required fields must be present in their containing node. The fixed context defines RDF terms and ordered collections.",
+        "semanticRuleExplanation": "The fixed context maps names to RDF terms. The structural schema checks the compact document. Full validation checks the reconstructed XML against the DataCite XSD.",
         "minimalDescription": "A complete compact JSON-LD record with a primary identifier.",
         "fullDescription": "Compact JSON-LD generated from the official 4.7 release example.",
         "full": "Official full example"
     },
     "start": {
         "title": "Represent a DataCite 4.7 XML record",
-        "description": "The 20 DataCite properties are mapped to both GFZ formats. Select a field to compare XML, REST and the two GFZ paths.",
+        "description": "Select a field to compare its XML, JSON and JSON-LD paths and its mapping to the DataCite REST API.",
         "steps": [
             { "title": "Choose a starting record", "description": "Download the minimal example or the official release example." },
             {
@@ -64,8 +86,8 @@
         }
     ],
     "artifacts": {
-        "schema.json": "JSON structural schema",
-        "schema-jsonld.json": "JSON-LD structural schema",
+        "schema.json": "DataCite 4.7 JSON (XSD profile) schema",
+        "schema-jsonld.json": "DataCite 4.7 JSON-LD (XSD profile) schema",
         "context.jsonld": "Fixed JSON-LD context",
         "profile-map.json": "Machine-readable field reference",
         "xsd/metadata.xsd": "Pinned DataCite XSD",

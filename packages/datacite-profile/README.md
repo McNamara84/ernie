@@ -1,6 +1,6 @@
-# GFZ DataCite 4.7 JSON and JSON-LD, revision v2
+# DataCite 4.7 XSD profile, revision v2
 
-Use the portable validator to check and convert metadata with the official DataCite XML Schema 4.7. The two GFZ serializations share its 20 properties. The complete check applies the corresponding Draft 2020-12 schema to the original JSON object, reconstructs XML, validates that XML with all eleven local XSD dependencies and checks canonical re-encoding. Standalone JSON Schema tools provide the structural result. The JSON-LD context defines RDF semantics. DOI registration and editor completeness have their own rules. [DataCite release and examples](https://schema.datacite.org/meta/kernel-4.7/) · [DataCite REST field mapping](https://support.datacite.org/docs/datacite-xml-to-json-mapping)
+GFZ Data Services publishes **DataCite 4.7 JSON (XSD profile)** and **DataCite 4.7 JSON-LD (XSD profile)** for metadata that can be converted back to XML. Both formats represent the 20 properties of the official DataCite XML Schema 4.7. The portable validator applies the corresponding Draft 2020-12 schema, reconstructs the XML, validates it with all eleven local XSD dependencies and checks canonical re-encoding. Standalone JSON Schema tools provide the structural result. The JSON-LD context defines RDF semantics. DOI registration and editor completeness have their own rules. [DataCite release and examples](https://schema.datacite.org/meta/kernel-4.7/) · [DataCite REST field mapping](https://support.datacite.org/docs/datacite-xml-to-json-mapping)
 
 ## Validate and convert offline
 

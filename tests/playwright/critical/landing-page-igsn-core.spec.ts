@@ -2,10 +2,14 @@ import { expect, test } from '@playwright/test';
 
 import { LandingPage } from '../helpers/page-objects/LandingPage';
 
-test('downloads validated Core XML from a published IGSN and exposes the portable schema', async ({ page }) => {
+test('downloads validated Core XML whose schema location resolves to the portable schema', async ({ page }) => {
     await new LandingPage(page).goto('playwright-legacy-igsn');
-    const button = page.getByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' });
+    const metadata = page.getByRole('region', { name: 'Download Metadata' });
+    const button = metadata.getByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' });
     await expect(button).toBeVisible();
+    for (const name of ['Format guides', 'IGSN Core schema', 'Schema guide']) {
+        await expect(metadata.getByRole('link', { name, exact: true })).toHaveCount(0);
+    }
     const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
     expect(download.suggestedFilename()).toBe('igsn-core-2.0.xml');
     expect(await download.failure()).toBeNull();
@@ -19,8 +23,6 @@ test('downloads validated Core XML from a published IGSN and exposes the portabl
     expect(xml).not.toContain('playwright-current-repository@example.org');
     const schemaUrl = new URL('/schemas/igsn/2.0/core.xsd', page.url()).href;
     expect(xml).toContain(`xsi:schemaLocation="urn:FAIR-AIMS:Core:1 ${schemaUrl}"`);
-    const schemaLink = page.getByRole('link', { name: 'IGSN Core schema' });
-    await expect(schemaLink).toHaveAttribute('href', schemaUrl);
     const schema = await page.request.get(schemaUrl);
     expect(schema.ok()).toBeTruthy();
     const schemaXml = await schema.text();
@@ -35,10 +37,15 @@ test('downloads validated Core XML from a published IGSN and exposes the portabl
     expect(await xmlSchema.text()).toContain('targetNamespace="http://www.w3.org/XML/1998/namespace"');
 });
 
-test('keeps Core off ordinary resource pages', async ({ page }) => {
+test('shows DataCite downloads on a resource page without the format guide or IGSN Core', async ({ page }) => {
     const landingPage = new LandingPage(page);
     await landingPage.goto('mandatory-fields-only');
     await landingPage.verifyPageLoaded();
+    const metadata = page.getByRole('region', { name: 'Download Metadata' });
+    for (const name of ['XML', 'JSON', 'JSON-LD']) {
+        await expect(metadata.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await expect(metadata.getByRole('link', { name: 'Format guides' })).toHaveCount(0);
     await expect(page.getByText('IGSN Core 2.0 XML', { exact: true })).toHaveCount(0);
 });
 

@@ -13,7 +13,7 @@
             },
             {
                 "title": "Validate and Convert DataCite 4.7 XML, JSON and JSON-LD Offline",
-                "description": "GFZ profile v2 provides two structural schemas, a fixed JSON-LD context, searchable field mappings and an offline validator with DataCite's official full example. Select revision=v2 for validated metadata downloads and for XML imports that retain the complete source."
+                "description": "The DataCite 4.7 XSD profile provides two structural schemas, a fixed JSON-LD context, searchable field mappings and an offline validator with DataCite's official full example. Select revision=v2 for validated metadata downloads and for XML imports that retain the complete source."
             },
             {
                 "title": "Import Related Work Citation Labels from CSV",
@@ -53,6 +53,10 @@
             }
         ],
         "improvements": [
+            {
+                "title": "Clarify DataCite formats and simplify metadata downloads",
+                "description": "The schema catalogue lists DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile). Curators can select 4.7 (XSD profile) for metadata that round-trips through DataCite XML. The Download Metadata card on resource and IGSN landing pages shows the available downloads. Find format guides and schema files under Metadata schemas."
+            },
             {
                 "title": "Browse and manage Communities",
                 "description": "The editor, resource and IGSN lists, and both public search portals now call these groups Communities. Browse the catalogue at /communities or filter either portal by community. Existing assignments, saved filters and old Data Centres links continue to work."
