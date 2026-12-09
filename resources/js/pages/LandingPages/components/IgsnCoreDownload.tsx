@@ -2,7 +2,6 @@ import { FileCode } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import type { LandingPageMetadataLink } from '@/types/landing-page';
 
 const schemaUnavailableMessage = 'The IGSN Core 2.0 schema is unavailable for this export.';
 
@@ -56,7 +55,7 @@ async function downloadErrorMessage(response: Response): Promise<string> {
     return downloadStatusMessages.get(response.status) ?? failureMessage;
 }
 
-export function IgsnCoreDownload({ link, preview = false }: { link: Pick<LandingPageMetadataLink, 'url' | 'profile'>; preview?: boolean }) {
+export function IgsnCoreDownload({ url, preview = false }: { url: string; preview?: boolean }) {
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
     const request = useRef<AbortController | null>(null);
@@ -69,7 +68,7 @@ export function IgsnCoreDownload({ link, preview = false }: { link: Pick<Landing
         setBusy(true);
         setError(undefined);
         try {
-            const response = await fetch(link.url, { headers: { Accept: 'application/xml' }, signal: controller.signal });
+            const response = await fetch(url, { headers: { Accept: 'application/xml' }, signal: controller.signal });
             if (!response.ok || !response.headers.get('content-type')?.startsWith('application/xml')) {
                 const message = await downloadErrorMessage(response);
                 if (!controller.signal.aborted) setError(message);
@@ -77,15 +76,15 @@ export function IgsnCoreDownload({ link, preview = false }: { link: Pick<Landing
             }
             const blob = await response.blob();
             if (controller.signal.aborted) return;
-            const url = URL.createObjectURL(blob);
+            const objectUrl = URL.createObjectURL(blob);
             const anchor = document.createElement('a');
-            anchor.href = url;
+            anchor.href = objectUrl;
             anchor.download = preview ? 'igsn-core-preview.xml' : 'igsn-core-2.0.xml';
             document.body.appendChild(anchor);
             anchor.click();
             anchor.remove();
             // Allow browsers to start reading the blob before releasing it.
-            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
         } catch {
             if (!controller.signal.aborted) setError('The metadata download failed. Please check your connection and try again.');
         } finally {
@@ -108,16 +107,6 @@ export function IgsnCoreDownload({ link, preview = false }: { link: Pick<Landing
                 <FileCode className="h-5 w-5" aria-hidden="true" />
                 {busy ? 'Preparing XML…' : preview ? 'Core XML preview' : 'XML'}
             </Button>
-            {link.profile && (
-                <span className="inline-flex flex-wrap gap-x-3 gap-y-1 text-sm">
-                    <a href={link.profile} className="underline">
-                        IGSN Core schema
-                    </a>
-                    <a href={link.profile.replace(/core\.xsd$/, 'docs')} className="underline">
-                        Schema guide
-                    </a>
-                </span>
-            )}
             {error && (
                 <p role="alert" className="w-full text-sm text-red-700 dark:text-red-300">
                     {error}

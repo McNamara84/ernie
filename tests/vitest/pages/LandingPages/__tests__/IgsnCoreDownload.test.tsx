@@ -7,8 +7,6 @@ import { DownloadMetadataSection } from '@/pages/LandingPages/components/Downloa
 import { IgsnCoreDownload } from '@/pages/LandingPages/components/IgsnCoreDownload';
 import type { LandingPageMetadataLink } from '@/types/landing-page';
 
-vi.mock('@inertiajs/react', () => ({ usePage: () => ({ props: {} }) }));
-
 const link: LandingPageMetadataLink = {
     format: 'igsn-core-2.0',
     standard: 'IGSN 2.0 Core',
@@ -35,7 +33,7 @@ describe('IGSN Core metadata download', () => {
     it('shows an actionable collector message when an internal preview is incomplete', async () => {
         const fetch = vi.fn().mockResolvedValue(new Response('{"fields":["collector_type"]}', { status: 422 }));
         vi.stubGlobal('fetch', fetch);
-        render(<IgsnCoreDownload preview link={{ url: '/synthetic-preview/core.xml', profile: null }} />);
+        render(<IgsnCoreDownload preview url="/synthetic-preview/core.xml" />);
         await userEvent.click(screen.getByRole('button', { name: 'Download IGSN Core XML preview' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('The collector type requires review.');
         expect(fetch).toHaveBeenCalledWith('/synthetic-preview/core.xml', expect.anything());
@@ -63,7 +61,7 @@ describe('IGSN Core metadata download', () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
-    it('downloads a validated XML blob and releases its URL', async () => {
+    it('downloads a validated XML blob, releases its URL and omits the schema links', async () => {
         const create = vi.fn().mockReturnValue('blob:test');
         const revoke = vi.fn();
         Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
@@ -72,7 +70,8 @@ describe('IGSN Core metadata download', () => {
         const fetch = vi.fn().mockResolvedValue(new Response('<resource/>', { headers: { 'Content-Type': 'application/xml; charset=UTF-8' } }));
         vi.stubGlobal('fetch', fetch);
         render(<DownloadMetadataSection resourceId={1} metadataLinks={[link]} />);
-        expect(screen.getByRole('link', { name: 'IGSN Core schema' })).toHaveAttribute('href', link.profile);
+        expect(screen.queryByRole('link', { name: 'IGSN Core schema' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Schema guide' })).not.toBeInTheDocument();
         await userEvent.click(action());
         await waitFor(() => expect(click).toHaveBeenCalledOnce());
         expect(fetch).toHaveBeenCalledWith(
