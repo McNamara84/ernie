@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Assessment\AssessmentRunService;
 use App\Services\Assessment\ResourceAssessmentRefreshService;
 use App\Services\Curation\CurationNotificationService;
+use App\Services\Igsn\IgsnCsvImportService;
 use App\Services\Igsn\WfoPlantListService;
 use App\Services\ResourceTombstoneSyncService;
 use App\Services\Usage\CounterTrackingStateService;
@@ -140,6 +141,12 @@ Schedule::call(fn () => app(ResourceAssessmentRefreshService::class)->recover())
     ->everyMinute()
     ->name('recover-published-resource-assessments')
     ->withoutOverlapping(2);
+
+Schedule::call(fn () => app(IgsnCsvImportService::class)->releaseInterruptedJobs())
+    ->everyMinute()->name('recover-igsn-csv-imports')->withoutOverlapping(2);
+
+Schedule::call(fn () => app(IgsnCsvImportService::class)->pruneFiles())
+    ->daily()->name('prune-igsn-csv-import-files')->withoutOverlapping();
 
 Schedule::command('counter:aggregate')->dailyAt('00:15')->timezone('UTC')->withoutOverlapping();
 Schedule::call(fn () => app(CurationNotificationService::class)->dispatch())

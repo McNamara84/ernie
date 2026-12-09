@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -496,12 +497,14 @@ describe('IgsnController@registerAtDataCite', function () {
     });
 
     test('a dashboard upload keeps its collection date and obtains the publication year only on confirmed registration', function () {
+        Queue::swap(Queue::getFacadeRoot()->queue);
+        Storage::fake('local');
         foreach (['TitleType', 'ResourceType', 'DateType', 'IdentifierType'] as $name) {
             $this->seed($name.'Seeder');
         }
         $this->travelTo(Carbon::parse('2031-02-01 12:00:00'));
         $file = UploadedFile::fake()->createWithContent('samples.csv', "igsn|name|collection_start_date|publicationYear\nSAMPLE123|Sample 123|2021-08-06|1999\n");
-        $this->actingAs($this->user)->postJson('/dashboard/upload-igsn-csv', ['file' => $file])
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])
             ->assertOk()->assertJsonPath('created', 1);
         $sample = Resource::where('doi', 'SAMPLE123')->sole();
         expect($sample->publication_year)->toBeNull()->and($sample->dates()->sole()->start_date)->toBe('2021-08-06');

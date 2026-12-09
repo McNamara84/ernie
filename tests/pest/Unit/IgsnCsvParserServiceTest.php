@@ -1648,3 +1648,16 @@ describe('Error Handling', function () {
         expect($result['errors'])->not->toBeEmpty();
     });
 });
+
+it('keeps related identifier slots within mixed-case column blocks', function (): void {
+    $csv = <<<'CSV'
+igsn|name|RelatedIdentifier|relatedidentifierType|RELATIONTYPE|relatedIdentifier|relatedIdentifierType|relationType
+IMPORT.MIXED|Sample|; 10.9999/second|URL; DOI|References; IsCitedBy|https://example.test/work; 10.9999/fourth|URL; DOI|IsDescribedBy; IsReferencedBy
+CSV;
+
+    expect($this->parser->parse($csv)['rows'][0]['_related_identifiers'])->toBe([
+        ['identifier' => '10.9999/second', 'type' => 'DOI', 'relationType' => 'IsCitedBy'],
+        ['identifier' => 'https://example.test/work', 'type' => 'URL', 'relationType' => 'IsDescribedBy'],
+        ['identifier' => '10.9999/fourth', 'type' => 'DOI', 'relationType' => 'IsReferencedBy'],
+    ]);
+});

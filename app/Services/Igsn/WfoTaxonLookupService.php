@@ -12,6 +12,7 @@ use App\Exceptions\WfoPlantListUnavailable;
  * @phpstan-import-type Release from WfoPlantListService
  * @phpstan-import-type Candidate from WfoPlantListService
  *
+ * @phpstan-type ReleaseSnapshot array{release: Release|null}
  * @phpstan-type TaxonReference array{version: string, record_id: int, checksum: string, submitted_name: string, status: 'matched'|'ambiguous', name_id: ?string, taxon_id: ?string, rank: ?string, candidates: list<Candidate>}
  */
 final class WfoTaxonLookupService
@@ -24,7 +25,11 @@ final class WfoTaxonLookupService
     /** @var array<string, list<Candidate>> */
     private array $matches = [];
 
-    public function __construct(private readonly WfoPlantListService $plantList = new WfoPlantListService) {}
+    /** @param ReleaseSnapshot|null $releaseSnapshot */
+    public function __construct(
+        private readonly WfoPlantListService $plantList = new WfoPlantListService,
+        private readonly ?array $releaseSnapshot = null,
+    ) {}
 
     /** @return array{value: string, taxon_reference: TaxonReference}|null */
     public function resolve(string $submittedName): ?array
@@ -37,8 +42,9 @@ final class WfoTaxonLookupService
             return null;
         }
 
-        $release = $this->release ??= $this->plantList->activeRelease()
-            ?? throw new WfoPlantListUnavailable('The World Flora Online reference is unavailable.');
+        $release = $this->release ??= (
+            $this->releaseSnapshot === null ? $this->plantList->activeRelease() : $this->releaseSnapshot['release']
+        ) ?? throw new WfoPlantListUnavailable('The World Flora Online reference is unavailable.');
 
         $genusOnly = preg_match('/^(\S+) sp\.$/iu', $name, $parts) === 1;
         $lookupName = $genusOnly ? $parts[1] : $name;

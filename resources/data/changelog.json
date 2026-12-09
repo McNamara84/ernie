@@ -74,6 +74,10 @@
         ],
         "fixes": [
             {
+                "title": "Import IGSN CSV files with all related works",
+                "description": "The dashboard processes IGSN CSV imports in the background and shows progress and row-level results. Return to the dashboard to check the import. Repeated Related Works columns now retain each identifier and its relation type, including multiple entries in one cell."
+            },
+            {
                 "title": "Validate DataCite downloads for registered IGSNs",
                 "description": "Use the DataCite JSON and JSON-LD buttons in the IGSN list to download metadata for samples with confirmed registration and a valid publication year. ERNIE checks registration and validates metadata before either download."
             },

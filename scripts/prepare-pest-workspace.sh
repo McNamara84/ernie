@@ -44,6 +44,7 @@ tar \
     --exclude='./public/hot' \
     --exclude='./test-results' \
     --exclude='./vendor' \
+    --exclude='./storage/app/private/igsn-csv-imports' \
     --exclude='./storage/framework/cache/*' \
     --exclude='./storage/framework/.config' \
     --exclude='./storage/framework/sessions/*' \
