@@ -1,6 +1,6 @@
 services:
   app:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:15ebadc8b8a30b0a9b191548ea416805ab9559b2d8d7c839c6aca9b76c48efae}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:f59559f94ae584039a775ddbe5a174c72197743de152e122186fa9d71e1f8752}"
     pull_policy: always
     container_name: dockerized-laravel-app
     restart: unless-stopped
@@ -60,6 +60,7 @@ services:
       - DATACITE_TEST_USERNAME=${DATACITE_TEST_USERNAME:-}
       - DATACITE_TEST_PASSWORD=${DATACITE_TEST_PASSWORD:-}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - SESSION_DRIVER=file
@@ -181,7 +182,7 @@ services:
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
 
   webserver:
-    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:b02ce417ce1edc82d279655709fb8ae280ca6ec562c6ace3f63690bb9a0fc27f}"
+    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:23e7f746f3857a1a73cfe3afc1a7a6543ff17c7871200398a7ad5dd5d33797a6}"
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
@@ -243,7 +244,7 @@ services:
       start_period: 5s
 
   fuji:
-    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:a3b35753362f206e6817a59aae49963bac6b2310851d322044f0841a3c2ac98a}"
+    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:aaff16fe1eb16e942bb653366740e76cdcab1afe47d4fc722cd8b3bbe3bfb075}"
     container_name: ernie-fuji-stage
     restart: unless-stopped
     logging:
@@ -266,11 +267,11 @@ services:
       start_period: 60s
 
   queue: &ernie-queue
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:15ebadc8b8a30b0a9b191548ea416805ab9559b2d8d7c839c6aca9b76c48efae}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:f59559f94ae584039a775ddbe5a174c72197743de152e122186fa9d71e1f8752}"
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
-    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default --verbose --tries=3 --timeout=7200
+    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default,${IGSN_IMPORT_QUEUE:-igsn-imports} --verbose --tries=3 --timeout=7200
     volumes:
       - storage-data:/var/www/html/storage
     networks:
@@ -302,6 +303,7 @@ services:
       - DATACITE_TEST_USERNAME=${DATACITE_TEST_USERNAME:-}
       - DATACITE_TEST_PASSWORD=${DATACITE_TEST_PASSWORD:-}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - DB_HOST=db
@@ -414,7 +416,7 @@ services:
     command: php artisan queue:work elmo --queue=elmo-cache-refresh --sleep=1 --tries=3 --timeout=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
 
   assessment-queue:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:15ebadc8b8a30b0a9b191548ea416805ab9559b2d8d7c839c6aca9b76c48efae}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:f59559f94ae584039a775ddbe5a174c72197743de152e122186fa9d71e1f8752}"
     pull_policy: always
     restart: unless-stopped
     deploy:
@@ -513,7 +515,7 @@ services:
       - FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=${FUJI_ASSESSMENT_QUEUE_RETRY_AFTER:-390}
 
   scheduler:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:15ebadc8b8a30b0a9b191548ea416805ab9559b2d8d7c839c6aca9b76c48efae}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:f59559f94ae584039a775ddbe5a174c72197743de152e122186fa9d71e1f8752}"
     pull_policy: always
     container_name: dockerized-laravel-scheduler
     restart: unless-stopped
@@ -568,6 +570,7 @@ services:
       - PUBLIC_TRAFFIC_DEDUPLICATION_GRACE_SECONDS=${PUBLIC_TRAFFIC_DEDUPLICATION_GRACE_SECONDS:-300}
       - INERTIA_SSR_ENABLED=false
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - FUJI_ENABLED=${FUJI_ENABLED:-false}

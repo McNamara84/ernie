@@ -165,8 +165,10 @@ jobs:
       env:
         PEST_BROWSER: ${{ matrix.pestBrowser }}
         WEBKIT_SKIA_ENABLE_CPU_RENDERING: '1'
-    - name: Start Laravel server
-      run: php artisan serve --host=127.0.0.1 --port=8000 &
+    - name: Start Laravel server and IGSN import worker
+      run: |
+        php artisan serve --host=127.0.0.1 --port=8000 &
+        php -d memory_limit=2G artisan queue:work database --queue=igsn-imports --sleep=1 &
       env:
         APP_ENV: testing
         APP_DEBUG: true
@@ -216,6 +218,7 @@ jobs:
       if: always()
       run: |
         pkill -f "php artisan serve" || true
+        pkill -f "[a]rtisan queue:work database --queue=igsn-imports" || true
         echo "Server cleanup completed"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       if: ${{ !cancelled() }}

@@ -15,6 +15,8 @@ return [
 
     'default' => env('QUEUE_CONNECTION', 'database'),
 
+    'igsn_import_queue' => env('IGSN_IMPORT_QUEUE', 'igsn-imports'),
+
     /*
     |--------------------------------------------------------------------------
     | Queue Connections

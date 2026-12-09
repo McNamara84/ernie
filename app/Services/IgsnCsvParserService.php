@@ -9,6 +9,7 @@ use App\Services\Igsn\IgsnVocabularyNormalizerService;
 use App\Services\Igsn\WfoTaxonLookupService;
 use App\Support\FunderIdentifierTypeDetector;
 use App\Support\IgsnIdentifier;
+use Generator;
 use Illuminate\Support\Str;
 
 /**
@@ -17,6 +18,8 @@ use Illuminate\Support\Str;
  * Parses pipe-delimited (|) CSV files containing IGSN metadata and returns
  * structured data ready for storage. Handles multi-value fields separated
  * by semicolons (;) or commas (,).
+ *
+ * @phpstan-type ParsedRow array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>}
  */
 class IgsnCsvParserService
 {
@@ -58,10 +61,6 @@ class IgsnCsvParserService
         // contributor, contributorType, identifier, identifierType are intentionally
         // NOT listed here – they are processed by parseContributors() with proper
         // positional alignment to avoid index mismatches (Issue #485).
-        'relatedIdentifier',
-        'relatedIdentifierType',
-        'relationtype',
-        'relatedidentifierType', // lowercase variant in DIVE CSV
         'funderName',
         'funderIdentifier',
     ];
@@ -82,74 +81,94 @@ class IgsnCsvParserService
      */
     public function parse(string $csvContent): array
     {
-        $lines = $this->splitLines($csvContent);
-
-        if (count($lines) < 2) {
-            return [
-                'rows' => [],
-                'warnings' => [],
-                'errors' => [['row' => 0, 'message' => 'CSV file must contain a header row and at least one data row.']],
-                'headers' => [],
-            ];
-        }
-
-        $headers = $this->parseHeaders($lines[0]);
-
-        // Validate required headers exist
-        $missingHeaders = $this->getMissingRequiredHeaders($headers);
-        if (count($missingHeaders) > 0) {
-            return [
-                'rows' => [],
-                'warnings' => [],
-                'errors' => [['row' => 1, 'message' => 'Missing required columns: '.implode(', ', $missingHeaders)]],
-                'headers' => $headers,
-            ];
-        }
-
         $rows = [];
         $warnings = [];
         $errors = [];
-        $taxa = new WfoTaxonLookupService;
-
-        // Parse data rows (skip header)
-        for ($i = 1; $i < count($lines); $i++) {
-            $line = trim($lines[$i]);
-            if ($line === '') {
-                continue;
-            }
-
-            $rowNumber = $i + 1; // 1-indexed for user display
-            $rowResult = $this->parseRow($line, $headers, $rowNumber, $taxa);
-
-            if (count($rowResult['errors']) > 0) {
-                $errors = array_merge($errors, $rowResult['errors']);
+        $parsed = $this->parseRows($csvContent);
+        foreach ($parsed as $row) {
+            if ($row['errors'] !== []) {
+                array_push($errors, ...$row['errors']);
 
                 continue;
             }
 
-            $rows[] = $rowResult['data'];
-            $warnings = array_merge($warnings, $rowResult['warnings']);
+            $rows[] = $row['data'];
+            array_push($warnings, ...$row['warnings']);
         }
 
         return [
             'rows' => $rows,
             'warnings' => $warnings,
             'errors' => $errors,
-            'headers' => $headers,
+            'headers' => $parsed->getReturn(),
         ];
+    }
+
+    /**
+     * Read one physical CSV line at a time and provide a byte offset for resuming.
+     *
+     * @return Generator<int, array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>, next_offset: int|null}, mixed, list<string>>
+     */
+    public function parseRows(string $csvContent, ?int $offset = null, int $rowNumber = 2, ?WfoTaxonLookupService $taxa = null): Generator
+    {
+        [$headerLine, $firstDataOffset] = $this->readLine($csvContent, 0);
+        if ($firstDataOffset === null) {
+            yield 0 => [
+                'data' => [], 'warnings' => [], 'next_offset' => null,
+                'errors' => [['row' => 0, 'message' => 'CSV file must contain a header row and at least one data row.']],
+            ];
+
+            return [];
+        }
+
+        $headers = $this->parseHeaders($headerLine);
+        $missingHeaders = $this->getMissingRequiredHeaders($headers);
+        if ($missingHeaders !== []) {
+            yield 1 => [
+                'data' => [], 'warnings' => [], 'next_offset' => null,
+                'errors' => [['row' => 1, 'message' => 'Missing required columns: '.implode(', ', $missingHeaders)]],
+            ];
+
+            return $headers;
+        }
+
+        $relatedColumns = $this->relatedIdentifierColumns($headers);
+        $taxa ??= new WfoTaxonLookupService;
+        $length = strlen($csvContent);
+        for ($offset ??= $firstDataOffset; $offset !== null && $offset < $length; $rowNumber++) {
+            [$line, $offset] = $this->readLine($csvContent, $offset);
+            $line = trim($line);
+            if ($line !== '') {
+                yield $rowNumber => $this->parseRow($line, $headers, $relatedColumns, $rowNumber, $taxa) + ['next_offset' => $offset];
+            }
+        }
+
+        return $headers;
+    }
+
+    /** @return array{string, int|null} */
+    private function readLine(string $content, int $offset): array
+    {
+        $length = strcspn($content, "\r\n", $offset);
+        $end = $offset + $length;
+        $next = $end < strlen($content) ? $end + (substr($content, $end, 2) === "\r\n" ? 2 : 1) : null;
+
+        return [substr($content, $offset, $length), $next];
     }
 
     /**
      * Parse a single CSV row.
      *
      * @param  list<string>  $headers
-     * @return array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>}
+     * @param  array<string, list<int>>  $relatedColumns
+     * @return ParsedRow
      */
-    private function parseRow(string $line, array $headers, int $rowNumber, WfoTaxonLookupService $taxa): array
+    private function parseRow(string $line, array $headers, array $relatedColumns, int $rowNumber, WfoTaxonLookupService $taxa): array
     {
         $warnings = [];
         $errors = [];
-        $data = $this->rowFields($line, $headers);
+        $values = str_getcsv($line, self::DELIMITER, '"', '');
+        $data = $this->rowFields($values, $headers);
 
         $data['title'] ??= $data['name'] ?? '';
 
@@ -206,7 +225,7 @@ class IgsnCsvParserService
 
         // Parse structured data
         $parsedData['_contributors'] = $this->parseContributors($data);
-        $parsedData['_related_identifiers'] = $this->parseRelatedIdentifiers($data);
+        $parsedData['_related_identifiers'] = $this->parseRelatedIdentifiers($data, $values, $relatedColumns);
         $parsedData['_funding_references'] = $this->parseFundingReferences($data);
         $parsedData['_creator'] = $this->parseCreator($data);
         $parsedData['_geo_location'] = $this->parseGeoLocation($data);
@@ -240,18 +259,18 @@ class IgsnCsvParserService
 
         foreach (array_slice($lines, 1, null, true) as $index => $line) {
             if (trim($line) !== '') {
-                yield $index + 1 => $this->rowFields($line, $headers);
+                yield $index + 1 => $this->rowFields(str_getcsv($line, self::DELIMITER, '"', ''), $headers);
             }
         }
     }
 
     /**
+     * @param  list<string|null>  $values
      * @param  list<string>  $headers
      * @return array<string, string>
      */
-    private function rowFields(string $line, array $headers): array
+    private function rowFields(array $values, array $headers): array
     {
-        $values = str_getcsv($line, self::DELIMITER, '"', '');
         $data = [];
         foreach ($headers as $index => $header) {
             $value = trim($values[$index] ?? '');
@@ -332,16 +351,29 @@ class IgsnCsvParserService
     }
 
     /**
-     * Parse related identifiers from CSV row.
-     *
-     * CSV has multiple relatedIdentifier columns. We need to handle both sets.
-     * Also handles parent_igsn as a special relatedIdentifier with type IGSN
-     * and relationType IsPartOf.
-     *
-     * @param  array<string, mixed>  $data
+     * @param  list<string>  $headers
+     * @return array<string, list<int>>
+     */
+    private function relatedIdentifierColumns(array $headers): array
+    {
+        $columns = [];
+        foreach ($headers as $index => $header) {
+            $key = strtolower($header);
+            if (in_array($key, ['relatedidentifier', 'relatedidentifiertype', 'relationtype'], true)) {
+                $columns[$key][] = $index;
+            }
+        }
+
+        return $columns;
+    }
+
+    /**
+     * @param  array<string, string>  $data
+     * @param  list<string|null>  $values
+     * @param  array<string, list<int>>  $columns
      * @return list<array{identifier: string, type: string, relationType: string}>
      */
-    private function parseRelatedIdentifiers(array $data): array
+    private function parseRelatedIdentifiers(array $data, array $values, array $columns): array
     {
         $result = [];
 
@@ -355,41 +387,23 @@ class IgsnCsvParserService
             ];
         }
 
-        // Get all related identifier fields (may be arrays from multi-value parsing)
-        $identifiers = is_array($data['relatedIdentifier'] ?? null)
-            ? $data['relatedIdentifier']
-            : $this->splitMultiValue((string) ($data['relatedIdentifier'] ?? ''), '; ');
+        foreach ($columns['relatedidentifier'] ?? [] as $group => $column) {
+            $identifiers = $this->splitMultiValuePreservePositions($values[$column] ?? '', '; ');
+            $types = $this->splitMultiValuePreservePositions($values[$columns['relatedidentifiertype'][$group] ?? -1] ?? '', '; ');
+            $relationTypes = $this->splitMultiValuePreservePositions($values[$columns['relationtype'][$group] ?? -1] ?? '', '; ');
 
-        // Handle case sensitivity variations in column names
-        $types = is_array($data['relatedIdentifierType'] ?? $data['relatedidentifierType'] ?? null)
-            ? ($data['relatedIdentifierType'] ?? $data['relatedidentifierType'])
-            : $this->splitMultiValue((string) ($data['relatedIdentifierType'] ?? $data['relatedidentifierType'] ?? ''), '; ');
+            foreach ($identifiers as $position => $identifier) {
+                $normalizedIdentifier = $this->normalizeIdentifier($identifier);
+                if ($normalizedIdentifier === null) {
+                    continue;
+                }
 
-        $relationTypes = is_array($data['relationtype'] ?? null)
-            ? $data['relationtype']
-            : $this->splitMultiValue((string) ($data['relationtype'] ?? ''), '; ');
-
-        $count = count($identifiers);
-        for ($i = 0; $i < $count; $i++) {
-            $rawIdentifier = $identifiers[$i] ?? '';
-            $identifier = is_string($rawIdentifier) ? trim($rawIdentifier) : '';
-            if ($identifier === '') {
-                continue;
+                $result[] = [
+                    'identifier' => $normalizedIdentifier,
+                    'type' => ($types[$position] ?? '') !== '' ? $types[$position] : 'DOI',
+                    'relationType' => $relationTypes[$position] ?? '',
+                ];
             }
-
-            $normalizedIdentifier = $this->normalizeIdentifier($identifier);
-            if ($normalizedIdentifier === null) {
-                continue;
-            }
-
-            $rawType = $types[$i] ?? 'DOI';
-            $rawRelationType = $relationTypes[$i] ?? 'IsRelatedTo';
-
-            $result[] = [
-                'identifier' => $normalizedIdentifier,
-                'type' => is_string($rawType) ? $rawType : 'DOI',
-                'relationType' => is_string($rawRelationType) ? $rawRelationType : 'IsRelatedTo',
-            ];
         }
 
         return $result;

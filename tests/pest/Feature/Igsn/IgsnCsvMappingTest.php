@@ -19,11 +19,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
+    Storage::fake('local');
     foreach (['TitleType', 'ResourceType', 'DateType', 'DescriptionType', 'ContributorType', 'IdentifierType', 'RelationType'] as $name) {
         $this->seed($name.'Seeder');
     }
@@ -42,7 +44,7 @@ SYNTH.DATE.C|C|2032-04-08|2032-04-08|
 SYNTH.DATE.D|D|2032-04-08|invalid date|
 SYNTH.DATE.E|E|||
 CSV);
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()
         ->assertJsonPath('created', 5)->assertJsonPath('warnings.0.row', 5)->assertJsonPath('warnings.0.field', 'collection_date');
 
     $single = Resource::where('doi', 'SYNTH.DATE.A')->sole();
@@ -72,7 +74,7 @@ it('projects distinct geographic, measurement, operator and local-name fields in
 igsn|name|title|sample_other_names|sample_type|material|classification|size|size_unit|primary_location_type|location_description|latitude|longitude|givenName|familyName|operator|collection_end_date
 SYNTH.METADATA|Local 17|Synthetic measurement sample|Local 17; Bench copy|Core|Sediment|Unclassified fraction|2;;350; 7|length [cm]; ignored;diameter [um];g|Artificial biome|Reference bore & grid|0|0|Casey|Synthetic|Example Drillworks (Unit 9; Test site)|2030
 CSV);
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()->assertJsonPath('created', 1);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 1);
     $sample = Resource::where('doi', 'SYNTH.METADATA')->sole();
     $location = $sample->geoLocations()->sole();
     expect($location->location_type)->toBe('Artificial biome')
@@ -112,7 +114,7 @@ SYNTH.EXTERNAL|External child|10.99999/synthetic-parent|||
 SYNTH.HANDLE|Legacy child|10273/TEST-LEGACY|https://hdl.handle.net/10273/TEST-LEGACY|URL|IsPartOf
 SYNTH.NONE|No parent|#N/A|||
 CSV);
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $childCsv])->assertOk()->assertJsonPath('created', 4);
+    uploadIgsnCsvAndReadResult($this, ['file' => $childCsv])->assertOk()->assertJsonPath('created', 4);
     $child = Resource::where('doi', 'SYNTH.CHILD')->sole();
     $export = fn (Resource $sample): array => data_get(app(DataCiteJsonExporter::class)->export($sample->fresh()), 'data.attributes.relatedIdentifiers', []);
     expect($export($child))->toBe([]);
@@ -123,7 +125,7 @@ CSV);
     ]])
         ->and(Resource::where('doi', 'SYNTH.NONE')->sole()->relatedIdentifiers()->exists())->toBeFalse();
 
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => UploadedFile::fake()->createWithContent(
+    uploadIgsnCsvAndReadResult($this, ['file' => UploadedFile::fake()->createWithContent(
         'synthetic-parent.csv', "igsn|name\nSYNTH.PARENT|Parent\n",
     )])->assertOk();
     $parent = Resource::where('doi', 'SYNTH.PARENT')->sole();
@@ -151,7 +153,7 @@ it('reviews an unresolved collector through the IGSN list and unlocks Core only 
 igsn|name|collector|collection_end_date
 SYNTH.PARTY|Curation sample|Example Committee, Test Division|2031-02-13
 CSV);
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()->assertJsonPath('created', 1);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 1);
     $sample = Resource::where('doi', 'SYNTH.PARTY')->sole();
     $sample->update(['doi' => '10.60510/synth.party', 'publication_year' => 2032]);
     $sample->igsnMetadata->recordPublicationCheck([
@@ -200,7 +202,7 @@ igsn|name|parent_igsn
 {$parentDoi}|Synthetic parent|
 {$childDoi}|Synthetic child|{$declaration}
 CSV);
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()->assertJsonPath('created', 2);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 2);
     $parent = Resource::where('doi', $parentDoi)->sole();
     $child = Resource::where('doi', $childDoi)->sole();
     $child->update(['publication_year' => 2037]);
@@ -253,7 +255,7 @@ igsn|name|parent_igsn
 10.60510/synth.child-before|Synthetic child of previous DOI|https://dx.doi.org/{$previousDoi}
 10.60510/synth.child-after|Synthetic child of current DOI|
 CSV);
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()->assertJsonPath('created', 3);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 3);
     $parent = Resource::where('doi', $previousDoi)->sole();
     $previousChild = Resource::where('doi', '10.60510/synth.child-before')->sole();
     $currentChild = Resource::where('doi', '10.60510/synth.child-after')->sole();
@@ -290,7 +292,7 @@ CSV);
 });
 
 it('validates organizational names against the institution storage limit', function (): void {
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => UploadedFile::fake()->createWithContent(
+    uploadIgsnCsvAndReadResult($this, ['file' => UploadedFile::fake()->createWithContent(
         'synthetic-organization.csv', "igsn|name|collector\nSYNTH.ORGANIZATION|Synthetic collection|Example Assembly\n",
     )])->assertOk();
     $sample = Resource::where('doi', 'SYNTH.ORGANIZATION')->sole();
@@ -311,7 +313,7 @@ it('uses a supplied ORCID to establish a collector type without manufacturing na
 igsn|name|collector|orcid
 SYNTH.ORCID|Identity sample|Test Identity|{$orcid}
 CSV);
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertOk()->assertJsonPath('created', 1);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 1);
     $sample = Resource::where('doi', 'SYNTH.ORCID')->sole();
     $creator = $sample->creators()->sole();
     expect($creator->creatorable)->toBeInstanceOf(Person::class)
@@ -320,7 +322,7 @@ CSV);
         ->and($creator->family_name_snapshot)->toBeNull()
         ->and($sample->igsnMetadata()->sole()->collector['type'])->toBe('Personal');
     $creator->creatorable->update(['given_name' => 'Test', 'family_name' => 'Identity']);
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => UploadedFile::fake()->createWithContent(
+    uploadIgsnCsvAndReadResult($this, ['file' => UploadedFile::fake()->createWithContent(
         'synthetic-orcid-conflict.csv', "igsn|name|collector|orcid\nSYNTH.ORCID.CONFLICT|Other sample|Different Source Name|{$orcid}\n",
     )])->assertOk()->assertJsonPath('created', 1);
     $conflict = Resource::where('doi', 'SYNTH.ORCID.CONFLICT')->sole();
@@ -338,7 +340,7 @@ CSV);
 });
 
 it('keeps projected DOIs private while producing an authorized and versioned Core preview', function (): void {
-    $this->postJson('/dashboard/upload-igsn-csv', ['file' => UploadedFile::fake()->createWithContent(
+    uploadIgsnCsvAndReadResult($this, ['file' => UploadedFile::fake()->createWithContent(
         'synthetic-simulation.csv', "igsn|name|collection_start_date\nSYNTH.PREVIEW|Preview sample|2032\n",
     )])->assertOk();
     $sample = Resource::where('doi', 'SYNTH.PREVIEW')->sole();

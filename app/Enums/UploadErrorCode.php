@@ -18,6 +18,7 @@ enum UploadErrorCode: string
     case FILE_UNREADABLE = 'file_unreadable';
     case FILE_REQUIRED = 'file_required';
     case MISSING_REQUIRED_FIELD = 'missing_required_field';
+    case REQUEST_CONFLICT = 'request_conflict';
 
     // XML-specific errors
     case XML_PARSE_ERROR = 'xml_parse_error';
@@ -59,6 +60,7 @@ enum UploadErrorCode: string
             self::FILE_UNREADABLE => 'The file could not be read.',
             self::FILE_REQUIRED => 'Please upload a file.',
             self::MISSING_REQUIRED_FIELD => 'A required field is missing.',
+            self::REQUEST_CONFLICT => 'This upload request already belongs to a different file.',
             self::XML_PARSE_ERROR => 'The XML file could not be parsed.',
             self::INVALID_XML_STRUCTURE => 'The XML structure is invalid or does not conform to DataCite schema.',
             self::INVALID_DOI_FORMAT => 'The DOI format is invalid.',
@@ -96,6 +98,7 @@ enum UploadErrorCode: string
             self::INVALID_FILE_TYPE,
             self::FILE_UNREADABLE,
             self::FILE_REQUIRED,
+            self::REQUEST_CONFLICT,
             self::MISSING_REQUIRED_FIELD => 'validation',
 
             self::XML_PARSE_ERROR,
