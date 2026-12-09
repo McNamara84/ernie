@@ -18,7 +18,7 @@ export function DataCiteProfileSelect({ strict, onChange }: { strict: boolean; o
                 </SelectTrigger>
                 <SelectContent aria-labelledby={labelId}>
                     <SelectItem value="v1">Default</SelectItem>
-                    <SelectItem value="v2">4.7 XSD (GFZ v2)</SelectItem>
+                    <SelectItem value="v2">4.7 (XSD profile)</SelectItem>
                 </SelectContent>
             </Select>
         </div>

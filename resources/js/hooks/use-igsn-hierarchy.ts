@@ -19,6 +19,7 @@ export interface IgsnListRow {
     published_doi?: string | null;
     review_url?: string | null;
     registration_operation?: 'register' | 'update' | 'verify';
+    can_export_datacite: boolean;
     upload_error_message: string | null;
     parent_resource_id: number | null;
     collector: string | null;
@@ -180,15 +181,15 @@ export function useIgsnHierarchy(samples: IgsnListRow[], unit: IgsnPageUnit, sor
         };
     }, [samples, scope, enabled, fetchPages, refreshVersion]);
 
-    const rememberBranches = () => {
+    const rememberBranches = useCallback(() => {
         restore.current = { scope, expanded, branches };
-    };
-    const cancelBranchRestore = () => {
+    }, [scope, expanded, branches]);
+    const cancelBranchRestore = useCallback(() => {
         restore.current = null;
-    };
-    const refreshRememberedBranches = () => {
+    }, []);
+    const refreshRememberedBranches = useCallback(() => {
         if (restore.current) setRefreshVersion((version) => version + 1);
-    };
+    }, []);
     const rows = useMemo(() => treeRows(samples, unit, branches, expanded), [samples, unit, branches, expanded]);
     const loadChildren = (id: number) => {
         void fetchPages(id, 1, branches.get(id));

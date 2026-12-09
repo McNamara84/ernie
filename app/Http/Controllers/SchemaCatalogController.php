@@ -28,6 +28,7 @@ final class SchemaCatalogController extends Controller
         ];
         $entries = array_map(fn (array $profile): array => [
             ...$content['entries'][$profile['id']],
+            ...($content['revisions'][$profile['revision']][$profile['id']] ?? []),
             'id' => $profile['id'], 'version' => $profile['version'], 'revision' => $profile['revision'],
             'documentationUrl' => url($profile['docs']),
             'artifactPath' => $profile['base'].'/'.($profile['id'] === 'igsn-core' ? '' : $profile['revision'].'/').$profile['file'],

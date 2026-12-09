@@ -201,8 +201,13 @@ it('serves assigned IGSNs in both profiles and rejects an incomplete batch as a 
     $id = $this->postJson('/dashboard/upload-xml?revision=v2', ['file' => UploadedFile::fake()->createWithContent('sample.xml', $xml)])->assertOk()->json('resourceId');
     $this->get('/igsns/'.$id.'/export/json?revision=v2')->assertNotFound();
     IgsnMetadata::create(['resource_id' => $id, 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
-    $this->get('/igsns/'.$id.'/export/json?revision=v2')->assertOk()->assertJsonPath('doi', '10.9999/pegel');
-    $this->get('/igsns/'.$id.'/export/jsonld?revision=v2')->assertOk()->assertJsonPath('identifier.value', '10.9999/pegel');
+    $this->get('/igsns/'.$id.'/export/json?revision=v2')->assertOk()
+        ->assertDownload("resource-{$id}-datacite-4.7-v2.json")
+        ->assertJsonPath('doi', '10.9999/pegel')->assertJsonPath('publicationYear', 2026);
+    $this->get('/igsns/'.$id.'/export/jsonld?revision=v2')->assertOk()
+        ->assertDownload("resource-{$id}-datacite-4.7-v2.jsonld")
+        ->assertHeader('Content-Type', 'application/ld+json; charset=UTF-8')
+        ->assertJsonPath('identifier.value', '10.9999/pegel')->assertJsonPath('publicationYear.value', '2026');
     $draft = Resource::factory()->create(['doi' => null]);
     $this->getJson('/resources/'.$draft->id.'/export-datacite-xml?revision=v2')->assertUnprocessable();
     $this->postJson('/resources/batch-export', ['ids' => [$id, $draft->id], 'format' => 'datacite-xml', 'revision' => 'v2'])->assertUnprocessable();
@@ -264,19 +269,35 @@ it('applies current parent visibility to retained IGSN landing-page and batch do
 
 it('publishes the v2 field reference, offline files and examples with immutable cache headers', function () {
     $base = '/schemas/datacite/4.7/v2/';
-    foreach (['json', 'jsonld'] as $format) {
-        $doc = $this->get($base.'docs/'.$format)->assertOk()->assertInertia(fn (Assert $p) => $p->where('documentation.revision', 'v2'));
+    $formats = [
+        'json' => ['DataCite 4.7 JSON (XSD profile)', 'schema.json'],
+        'jsonld' => ['DataCite 4.7 JSON-LD (XSD profile)', 'schema-jsonld.json'],
+    ];
+    $this->get($base.'docs')->assertOk()->assertInertia(fn (Assert $p) => $p
+        ->where('documentation.home.cards.0.title', $formats['json'][0])
+        ->where('documentation.home.cards.1.title', $formats['jsonld'][0]));
+
+    foreach ($formats as $format => [$title, $schema]) {
+        $doc = $this->get($base.'docs/'.$format)->assertOk()->assertInertia(fn (Assert $p) => $p
+            ->where('documentation.revision', 'v2')
+            ->where('documentation.copy.title', $title));
         $example = $doc->inertiaProps('documentation.examples.full');
         $this->get($example['url'])->assertOk()->assertContent($example['code']);
-        expect($doc->inertiaProps('documentation.schemaUrl'))->toEndWith($format === 'json' ? '/schema.json' : '/schema-jsonld.json');
+        expect($doc->inertiaProps('documentation.schemaUrl'))->toEndWith($base.$schema);
     }
-    $manifest = $this->get($base.'manifest.json')->assertOk()->json();
-    foreach ($manifest['files'] as $name => $entry) {
+    $manifest = $this->get($base.'manifest.json')->assertOk();
+    // Stage published this manifest from 9956c4de with immutable caching.
+    expect(hash('sha256', $manifest->getContent()))->toBe(
+        '40e3e5d6add178ca263c64ebaa3103d11d9af1e6a884eac684578af5a7880542',
+        'Use a new revision to change the published v2 manifest.',
+    );
+    foreach ($manifest->json('files') as $name => $entry) {
         $result = $this->get($base.$name, ['Origin' => 'https://other.example'])->assertOk()->assertHeader('ETag', '"'.$entry['sha256'].'"');
         expect($result->headers->get('Content-Type'))->toStartWith($entry['mediaType']);
         expect(hash('sha256', $result->getContent()))->toBe($entry['sha256']);
     }
     $cached = $this->head($base.'schema-jsonld.json')->assertOk();
+    expect($cached->headers->get('Cache-Control'))->toContain('immutable');
     $this->get($base.'schema-jsonld.json', ['If-None-Match' => $cached->headers->get('ETag')])->assertStatus(304);
     $this->get($base.'src/ProfileCodec.php')->assertNotFound();
 });

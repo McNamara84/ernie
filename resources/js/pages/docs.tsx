@@ -1704,9 +1704,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <ul className="list-inside list-disc space-y-1">
                             <li>DataCite XML v4.x</li>
                             <li>DataCite JSON (standard API format)</li>
-                            <li>GFZ DataCite 4.7 v2 JSON and compact JSON-LD with lossless XML conversion</li>
+                            <li>DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile), both with lossless XML conversion</li>
                             <li>
-                                ERNIE DataCite JSON-LD (versioned profile or supported legacy export with <code>@context</code>)
+                                Historical ERNIE DataCite JSON-LD with a supported <code>@context</code>
                             </li>
                             <li>ELMO's legacy DataCite {LEGACY_ELMO_ENVELOPE_SCHEMA_VERSION} + ISO envelope format</li>
                         </ul>
@@ -4148,10 +4148,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             From <code>/resources</code>, export any dataset's metadata as DataCite JSON.
                         </p>
                         <p>
-                            On the Resources and IGSNs pages, open <strong>DataCite profile</strong> and choose <strong>4.7 XSD (GFZ v2)</strong> for
-                            validated XML, JSON and JSON-LD downloads, including batch exports. The selector starts at <strong>Default</strong>. In
-                            the editor, choose the profile before uploading a complete XML record. The public field guides include a portable
-                            validator and the official DataCite full example. <a href="/schemas/datacite/4.7/v2/docs">Read the v2 guides</a>.
+                            On the Resources page, open <strong>DataCite profile</strong> and choose <strong>4.7 (XSD profile)</strong> for XML, JSON
+                            and JSON-LD downloads that preserve the DataCite XML structure, including batch exports. The selector starts at{' '}
+                            <strong>Default</strong>. In the editor, choose the profile before uploading a complete XML record. Read the field guides
+                            for DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile) for the offline validator and the official full
+                            example. <a href="/schemas/datacite/4.7/v2/docs">Read the XSD profile guides</a>.
                         </p>
                         <p>
                             Single and batch IGSN downloads include a local parent identifier only if the parent sample is public and its landing page
@@ -4566,12 +4567,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                 content: (
                     <>
                         <h3>Exporting IGSN Metadata</h3>
-                        <p>Each IGSN row has a JSON export button for downloading DataCite JSON format.</p>
+                        <p>The JSON download button appears for IGSNs with a confirmed DataCite registration and a valid publication year.</p>
 
                         <h4>Use Cases</h4>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Archiving metadata locally</li>
-                            <li>Manual submission to DataCite</li>
+                            <li>Manual metadata updates in DataCite</li>
                             <li>Integration with other systems</li>
                         </ul>
 
@@ -4593,19 +4594,18 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                     <>
                         <h3>JSON-LD (Linked Data) Export for IGSNs</h3>
                         <p>
-                            Export IGSN metadata using <strong>ERNIE&apos;s DataCite 4.7 JSON-LD profile</strong> by clicking the JSON-LD button
-                            (braces icon) on any IGSN row. The same context and upload compatibility rules documented under{' '}
-                            <em>Datasets → JSON-LD Export</em> apply.
+                            Click the JSON-LD button (braces icon) to download metadata for an IGSN with a confirmed DataCite registration and a valid
+                            publication year.
                         </p>
 
                         <h4>Format Details</h4>
                         <ul className="list-inside list-disc space-y-1">
-                            <li>Uses the same versioned, public JSON-LD 1.1 context as Resource exports</li>
+                            <li>Uses a versioned DataCite JSON-LD context</li>
                             <li>
                                 Downloaded as <code>.jsonld</code> file
                             </li>
                             <li>Includes the stored DataCite metadata for the physical sample</li>
-                            <li>No validation required — generated directly from stored data</li>
+                            <li>Validates the generated JSON-LD document before download</li>
                         </ul>
                     </>
                 ),

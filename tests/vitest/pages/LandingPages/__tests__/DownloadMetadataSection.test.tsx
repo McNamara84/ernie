@@ -3,18 +3,10 @@
  */
 import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@tests/vitest/utils/render';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { DownloadMetadataSection } from '@/pages/LandingPages/components/DownloadMetadataSection';
 import type { LandingPageMetadataLink } from '@/types/landing-page';
-
-const pageProps = vi.hoisted(() => ({ pathPrefix: '' }));
-
-vi.mock('@inertiajs/react', () => ({ usePage: () => ({ props: pageProps }) }));
-
-beforeEach(() => {
-    pageProps.pathPrefix = '';
-});
 
 const canonicalMetadataLinks = [
     {
@@ -129,10 +121,12 @@ const isoJsonLink: LandingPageMetadataLink = {
 };
 
 describe('DownloadMetadataSection', () => {
-    it.each(['', '/ernie'])('keeps the format guides within deployment prefix "%s"', (prefix) => {
-        pageProps.pathPrefix = prefix;
-        render(<DownloadMetadataSection resourceId={42} metadataLinks={canonicalMetadataLinks} />);
-        expect(screen.getByRole('link', { name: 'Format guides' })).toHaveAttribute('href', `${prefix}/schemas/datacite/4.7/docs`);
+    it.each([false, true])('shows DataCite download actions without a format guide link (preview: %s)', (isPreview) => {
+        render(<DownloadMetadataSection resourceId={42} isPreview={isPreview} metadataLinks={canonicalMetadataLinks} />);
+        for (const name of ['XML', 'JSON', 'JSON-LD']) {
+            expect(screen.getByRole(isPreview ? 'button' : 'link', { name })).toBeVisible();
+        }
+        expect(screen.queryByRole('link', { name: 'Format guides' })).not.toBeInTheDocument();
     });
 
     it('groups XML and JSON under ISO 19115 and preserves the precise standards in accessible labels', () => {

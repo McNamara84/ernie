@@ -1206,7 +1206,7 @@ describe('ISO 8601 Datetime Collection Dates (Issue #508)', function () {
 
         $resource = Resource::where('doi', 'TEST-DT-CORE-001')->sole();
         $export = "/igsns/{$resource->id}/export/json";
-        $this->getJson($export)->assertUnprocessable()->assertJsonPath('errors.0.path', '/publicationYear');
+        $this->getJson($export)->assertUnprocessable()->assertJsonPath('error', 'igsn_registration_required');
         $resource->update(['publication_year' => 2031]);
         $resource->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
         $response = $this->get($export);
