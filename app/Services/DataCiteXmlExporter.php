@@ -1288,37 +1288,19 @@ class DataCiteXmlExporter
     private function buildDescriptions(Resource $resource): void
     {
         $locationDescriptions = $this->igsnLocationDescriptions($resource);
-        if ($resource->descriptions->isEmpty() && $locationDescriptions === []) {
+        $methodDescription = $this->igsnCollectionMethodDescription($resource);
+        if ($resource->descriptions->isEmpty() && $locationDescriptions === [] && $methodDescription === null) {
             return;
         }
 
         $descriptions = $this->dom->createElement('descriptions');
 
         foreach ($resource->descriptions as $description) {
-            $descriptionElement = $this->dom->createElement('description');
-            $descriptionElement->setAttribute('descriptionType', $description->descriptionType->slug ?? 'Abstract');
-
-            $descriptionLanguage = LanguageTag::validOrNull($description->language);
-
-            if ($descriptionLanguage !== null) {
-                $descriptionElement->setAttributeNS(
-                    self::XML_NAMESPACE,
-                    'xml:lang',
-                    $descriptionLanguage
-                );
-            }
-
-            foreach ($this->dataCiteDescriptionMapper()->segments($description->value) as $index => $segment) {
-                if ($index > 0) {
-                    $descriptionElement->appendChild($this->dom->createElement('br'));
-                }
-
-                if ($segment !== '') {
-                    $descriptionElement->appendChild($this->dom->createTextNode($segment));
-                }
-            }
-
-            $descriptions->appendChild($descriptionElement);
+            $descriptions->appendChild($this->createDescriptionElement(
+                $description->value,
+                $description->descriptionType->slug ?? 'Abstract',
+                LanguageTag::validOrNull($description->language),
+            ));
         }
 
         foreach ($locationDescriptions as $text) {
@@ -1331,7 +1313,33 @@ class DataCiteXmlExporter
             $descriptions->appendChild($descriptionElement);
         }
 
+        if ($methodDescription !== null) {
+            $descriptions->appendChild($this->createDescriptionElement($methodDescription, 'Methods'));
+        }
+
         $this->root->appendChild($descriptions);
+    }
+
+    private function createDescriptionElement(string $text, string $type, ?string $language = null): DOMElement
+    {
+        $element = $this->dom->createElement('description');
+        $element->setAttribute('descriptionType', $type);
+
+        if ($language !== null) {
+            $element->setAttributeNS(self::XML_NAMESPACE, 'xml:lang', $language);
+        }
+
+        foreach ($this->dataCiteDescriptionMapper()->segments($text) as $index => $segment) {
+            if ($index > 0) {
+                $element->appendChild($this->dom->createElement('br'));
+            }
+
+            if ($segment !== '') {
+                $element->appendChild($this->dom->createTextNode($segment));
+            }
+        }
+
+        return $element;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Traits;
 
 use App\Models\Affiliation;
+use App\Models\Description;
 use App\Models\FundingReference;
 use App\Models\GeoLocation;
 use App\Models\Institution;
@@ -193,6 +194,21 @@ trait DataCiteExporterHelpers
         }
 
         return $information;
+    }
+
+    protected function igsnCollectionMethodDescription(Resource $resource): ?string
+    {
+        $text = $resource->igsnMetadata?->collection_method_description;
+        if ($text === null || trim($text) === '') {
+            return null;
+        }
+
+        $alreadyIncluded = $resource->descriptions->contains(
+            static fn (Description $description): bool => $description->descriptionType->slug === 'Methods'
+                && $description->value === $text,
+        );
+
+        return $alreadyIncluded ? null : $text;
     }
 
     /** @return list<string> */
