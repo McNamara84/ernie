@@ -2,7 +2,7 @@
   "standard": "DataCite Metadata Schema",
   "version": "4.7",
   "revision": "v2",
-  "validator": "DataCite 4.7 (XSD profile, v2)",
+  "validator": "GFZ 4.7 v2",
   "libraries": {
     "opis/json-schema": {
       "version": "2.6.3",
@@ -40,8 +40,8 @@
   "contextSource": "https://github.com/TIBHannover/datacite/tree/6dccaf6acf220a6249644b12f8aef4210a999e8d",
   "files": {
     "README.md": {
-      "sha256": "a9402faa56db2600e2ff287c2e92a9b45a6f2ba7bd8bd56ea4a739e833ed85b1",
-      "bytes": 9687,
+      "sha256": "e3a8471ea65e42056232260d7de0c3b03962523ee6fb0534d197cd81d05bb98e",
+      "bytes": 9637,
       "mediaType": "text/plain"
     },
     "context.jsonld": {
@@ -50,8 +50,8 @@
       "mediaType": "application/ld+json"
     },
     "datacite-4.7-v2.zip": {
-      "sha256": "91e14aa3a4b3e587400ad59590400717ee2d12fa7134898afddc2148fb6fcf53",
-      "bytes": 1484546,
+      "sha256": "6ed719e5edb02d2d91216c9c53f7aae9b5b5db8bd866138ddcb873e326adca64",
+      "bytes": 1484453,
       "mediaType": "application/zip"
     },
     "examples/extended.expanded.jsonld": {
@@ -110,7 +110,7 @@
       "mediaType": "application/xml"
     },
     "profile-map.json": {
-      "sha256": "49ed0985c87fb665976c112a2be748dd7fe7917df52f1af37eb0bbede8ba8179",
+      "sha256": "44d4abb6012efa2229c563156281e16c9ca70d25efeb6a0cff4e8634245a7410",
       "bytes": 109941,
       "mediaType": "application/json"
     },
@@ -120,13 +120,13 @@
       "mediaType": "application/json"
     },
     "schema-jsonld.json": {
-      "sha256": "6594679527527ad387bca33f56bf9295de2fe15e8de21aa21ce752ce7b48c49e",
-      "bytes": 136339,
+      "sha256": "b2c191f16f7685f806ccaaeea8329e4f4b0545bdd177f5507cf234ba2a9c1770",
+      "bytes": 136332,
       "mediaType": "application/schema+json"
     },
     "schema.json": {
-      "sha256": "bdcbdc8767bb7f11d3cf4b3a2d725f923f2f050612af9305f5b8460b23f731d4",
-      "bytes": 146165,
+      "sha256": "45c2247b3076177a2d4f7bcb4ac2d3062dc90a129797b2d2f0510d640490a14e",
+      "bytes": 146158,
       "mediaType": "application/schema+json"
     },
     "xsd/include/datacite-contributorType-v4.xsd": {

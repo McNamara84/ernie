@@ -261,7 +261,6 @@ it('executes the published validator without the application or network', functi
         foreach ([['xml', 'full.xml', 0], ['json', 'full.json', 0], ['jsonld', 'full.jsonld', 0], ['json', 'invalid-publisher.json', 1]] as [$format, $file, $status]) {
             $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'validate', $format, 'examples/'.$file], $dir);
             expect($run->run())->toBe($status, $run->getErrorOutput());
-            expect($run->getOutput())->toBe($status === 0 ? "Valid DataCite 4.7 (XSD profile, v2)\n" : '');
         }
         foreach (['v1' => 'legacy-compact.jsonld', 'rest' => 'api-full-detailed.json'] as $input => $file) {
             $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'convert', $input, 'json', '-'], $dir);

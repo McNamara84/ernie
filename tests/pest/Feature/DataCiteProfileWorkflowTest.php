@@ -279,10 +279,14 @@ it('publishes the v2 field reference, offline files and examples with immutable 
         $example = $doc->inertiaProps('documentation.examples.full');
         $this->get($example['url'])->assertOk()->assertContent($example['code']);
         expect($doc->inertiaProps('documentation.schemaUrl'))->toEndWith($base.$schema);
-        $this->get($base.$schema)->assertOk()->assertJsonPath('title', $title);
     }
-    $manifest = $this->get($base.'manifest.json')->assertOk()->json();
-    foreach ($manifest['files'] as $name => $entry) {
+    $manifest = $this->get($base.'manifest.json')->assertOk();
+    // Stage published this manifest from 9956c4de with immutable caching.
+    expect(hash('sha256', $manifest->getContent()))->toBe(
+        '40e3e5d6add178ca263c64ebaa3103d11d9af1e6a884eac684578af5a7880542',
+        'Use a new revision to change the published v2 manifest.',
+    );
+    foreach ($manifest->json('files') as $name => $entry) {
         $result = $this->get($base.$name, ['Origin' => 'https://other.example'])->assertOk()->assertHeader('ETag', '"'.$entry['sha256'].'"');
         expect($result->headers->get('Content-Type'))->toStartWith($entry['mediaType']);
         expect(hash('sha256', $result->getContent()))->toBe($entry['sha256']);

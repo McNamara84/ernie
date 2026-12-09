@@ -81,7 +81,7 @@ try {
             fwrite(STDERR, implode(', ', $omitted)."\n");
         }
     }
-    echo $command === 'convert' ? $result : "Valid DataCite 4.7 (XSD profile, v2)\n";
+    echo $command === 'convert' ? $result : "Valid DataCite 4.7 (GFZ v2)\n";
 } catch (InvalidArgumentException $exception) {
     fwrite(STDERR, $exception->getMessage()."\n");
     exit(1);

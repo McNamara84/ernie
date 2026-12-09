@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/schema-jsonld.json",
-  "title": "DataCite 4.7 JSON-LD (XSD profile)",
+  "title": "GFZ DataCite 4.7 v2 JSON-LD",
   "$comment": "Structural validation. Complete validation also decodes the original input, validates it against the pinned XSD and checks canonical re-encoding.",
   "$ref": "#/$defs/resource",
   "$defs": {
