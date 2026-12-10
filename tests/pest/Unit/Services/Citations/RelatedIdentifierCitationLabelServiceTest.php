@@ -143,7 +143,11 @@ it('skips best-effort resolution when too little aggregate budget remains', func
 });
 
 it('deduplicates DOI lookups within a shared budget while retaining manual labels and optional URLs', function (): void {
+    $paper = json_decode(file_get_contents(base_path('tests/fixtures/citations/ordinary-water.json')), true, flags: JSON_THROW_ON_ERROR);
+    $paperDoi = $paper['DOI'];
     $dataCite = Mockery::mock(DataCiteApiService::class);
+    $dataCite->shouldReceive('normalizeDoi')->with($paperDoi)->andReturn($paperDoi);
+    $dataCite->shouldReceive('getMetadata')->once()->with($paperDoi, Mockery::type('float'), false)->andReturn($paper);
     $dataCite->shouldReceive('normalizeDoi')->with('10.1234/example')->andReturn('10.1234/example');
     $dataCite->shouldReceive('normalizeDoi')->with('https://doi.org/10.1234/example')->andReturn('10.1234/example');
     $dataCite->shouldReceive('normalizeDoi')->with('https://example.org/page')->andReturn('https://example.org/page');
@@ -157,12 +161,15 @@ it('deduplicates DOI lookups within a shared budget while retaining manual label
         ['relatedIdentifier' => 'https://doi.org/10.1234/example', 'relatedIdentifierType' => 'URL'],
         ['relatedIdentifier' => '10.1234/manual', 'relatedIdentifierType' => 'DOI', 'citationLabel' => ' Manual citation '],
         ['relatedIdentifier' => 'https://example.org/page', 'relatedIdentifierType' => 'URL'],
+        ['relatedIdentifier' => $paperDoi, 'relatedIdentifierType' => 'DOI'],
     ], microtime(true) + 2);
 
     expect($result[0]['citationLabel'])->toBe('Resolved citation')
         ->and($result[1]['citationLabel'])->toBe('Resolved citation')
         ->and($result[2]['citationLabel'])->toBe('Manual citation')
-        ->and($result[3])->not->toHaveKey('citationLabel');
+        ->and($result[3])->not->toHaveKey('citationLabel')
+        ->and($result[4]['citationLabel'])->toContain('The structure of ordinary water')
+        ->and(implode('', array_column($result[4]['citationLabelParts'], 'text')))->toBe($result[4]['citationLabel']);
 });
 
 it('resolves all 17 citation labels with the existing ERNIE formatter', function () {

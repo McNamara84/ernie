@@ -965,6 +965,8 @@ describe('Update', function (): void {
                 'creator_display_limit' => 45,
                 'contributor_display_limit' => 55,
                 'citation_author_display_limit' => 65,
+                'excluded_date_type_ids' => [],
+                'excluded_relation_type_ids' => [],
             ])
             ->assertOk();
 
