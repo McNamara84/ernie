@@ -16,7 +16,7 @@
         "ext-xsl": "*",
         "php": "^8.5.13",
         "inertiajs/inertia-laravel": "^3.8.0",
-        "laravel/framework": "^13.45.0",
+        "laravel/framework": "^13.46.0",
         "laravel/tinker": "^3.2.0",
         "laravel/wayfinder": "^0.1.23",
         "league/commonmark": "^2.10.11",
