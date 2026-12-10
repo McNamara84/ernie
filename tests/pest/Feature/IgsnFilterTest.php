@@ -9,6 +9,7 @@ declare(strict_types=1);
  * Prefix filters on the DOI part before the slash, status filters on the projected workflow status.
  */
 
+use App\Http\Requests\IndexIgsnsRequest;
 use App\Models\Community;
 use App\Models\IgsnMetadata;
 use App\Models\Resource;
@@ -86,8 +87,9 @@ describe('IGSN Pagination', function () {
             );
     });
 
-    it('accepts every selectable page size', function (int $perPage) {
+    it('accepts every selectable page size in the URL ahead of the cookie', function (int $perPage) {
         $this->actingAs($this->user)
+            ->withUnencryptedCookie(IndexIgsnsRequest::PAGE_SIZE_COOKIE, $perPage === 10 ? '1000' : '10')
             ->get('/igsns?per_page='.$perPage)
             ->assertOk()
             ->assertInertia(fn ($page) => $page
@@ -96,8 +98,25 @@ describe('IGSN Pagination', function () {
             );
     })->with([10, 100, 1000]);
 
+    it('uses only supported page sizes from the cookie on a bare visit', function (string $cookie, int $perPage) {
+        $this->actingAs($this->user)
+            ->withUnencryptedCookie(IndexIgsnsRequest::PAGE_SIZE_COOKIE, $cookie)
+            ->get('/igsns')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('pagination.per_page', $perPage));
+    })->with([
+        '10' => ['10', 10],
+        '100' => ['100', 100],
+        '1000' => ['1000', 1000],
+        'legacy size' => ['25', 100],
+        'noncanonical' => ['010', 100],
+        'unsupported' => ['11', 100],
+        'malformed' => ['10rows', 100],
+    ]);
+
     it('normalizes unsupported legacy page sizes to the default', function (int $perPage) {
         $this->actingAs($this->user)
+            ->withUnencryptedCookie(IndexIgsnsRequest::PAGE_SIZE_COOKIE, '10')
             ->get('/igsns?per_page='.$perPage)
             ->assertOk()
             ->assertInertia(fn ($page) => $page
@@ -106,8 +125,10 @@ describe('IGSN Pagination', function () {
             );
     })->with([25, 50]);
 
-    it('rejects unsupported page sizes', function (int $perPage) {
+    it('rejects unsupported page sizes in the URL with a valid cookie', function (int $perPage) {
         $this->actingAs($this->user)
+            ->withCredentials()
+            ->withUnencryptedCookie(IndexIgsnsRequest::PAGE_SIZE_COOKIE, '10')
             ->getJson('/igsns?per_page='.$perPage)
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['per_page']);

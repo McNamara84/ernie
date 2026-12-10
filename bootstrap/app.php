@@ -9,6 +9,7 @@ use App\Http\Middleware\LogUserActivity;
 use App\Http\Middleware\RecordCounterUsage;
 use App\Http\Middleware\TrackLastSeenMiddleware;
 use App\Http\Middleware\ValidateAccountSession;
+use App\Http\Requests\IndexIgsnsRequest;
 use App\Services\PortalFilterService;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
@@ -38,7 +39,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustHosts(at: static fn (): array => [
             '^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST), '/').'$',
         ], subdomains: false);
-        $middleware->encryptCookies(except: ['appearance', 'sidebar_state', PortalFilterService::PAGE_SIZE_COOKIE]);
+        $middleware->encryptCookies(except: [
+            'appearance',
+            'sidebar_state',
+            PortalFilterService::PAGE_SIZE_COOKIE,
+            IndexIgsnsRequest::PAGE_SIZE_COOKIE,
+        ]);
         $middleware->trimStrings(except: ['body_markdown']);
 
         $middleware->alias([
