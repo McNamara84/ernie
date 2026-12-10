@@ -18,6 +18,7 @@ use App\Models\Subject;
 use App\Services\DataCite\Mapping\DataCiteDescriptionMappingService;
 use App\Services\DataCite\Mapping\DataCiteFundingReferenceMappingService;
 use App\Services\DataCite\Mapping\DataCitePartyMappingService;
+use App\Services\DescriptionFormattingService;
 use App\Support\SubjectBreadcrumbPath;
 
 /**
@@ -198,14 +199,21 @@ trait DataCiteExporterHelpers
 
     protected function igsnCollectionMethodDescription(Resource $resource): ?string
     {
-        $text = $resource->igsnMetadata?->collection_method_description;
-        if ($text === null || trim($text) === '') {
+        $storedText = $resource->igsnMetadata?->collection_method_description;
+        if ($storedText === null) {
             return null;
         }
 
+        $text = app(DescriptionFormattingService::class)->formatForStorage($storedText)['plainText'];
+        if ($text === '') {
+            return null;
+        }
+
+        $mapper = $this->dataCiteDescriptionMapper();
+        $segments = $mapper->segments($text);
         $alreadyIncluded = $resource->descriptions->contains(
             static fn (Description $description): bool => $description->descriptionType->slug === 'Methods'
-                && $description->value === $text,
+                && $mapper->segments($description->value) === $segments,
         );
 
         return $alreadyIncluded ? null : $text;

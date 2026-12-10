@@ -38,7 +38,7 @@ beforeEach(function (): void {
 it('exports the CSV collection method description as DataCite Methods', function (): void {
     $file = UploadedFile::fake()->createWithContent('synthetic-method.csv', <<<'CSV'
 igsn|name|givenName|familyName|collection_method_descr
-SYNTH.METHOD|Synthetic method sample|Casey|Synthetic|Rotary drilling & core sampling
+SYNTH.METHOD|Synthetic method sample|Casey|Synthetic|<p>Rotary drilling &amp; core sampling</p>
 CSV);
     uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 1);
 
@@ -46,7 +46,7 @@ CSV);
     $sample->update(['doi' => '10.60510/synth.method', 'publication_year' => 2031]);
     $metadata = $sample->igsnMetadata()->sole();
     $description = 'Rotary drilling & core sampling';
-    expect($metadata->collection_method_description)->toBe($description);
+    expect($metadata->collection_method_description)->toBe('<p>Rotary drilling &amp; core sampling</p>');
     $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
 
     $response = $this->get("/igsns/{$sample->id}/export/json")->assertOk();

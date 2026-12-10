@@ -62,14 +62,14 @@ test('adds only distinct non-blank IGSN collection method descriptions', functio
     $resource = Resource::factory()->create();
     $type = DescriptionType::firstOrCreate(['slug' => 'Methods'], ['name' => 'Methods', 'is_active' => true]);
     $resource->descriptions()->create([
-        'value' => 'Laborprotokoll',
+        'value' => "Drilled & sampled\r\nat depth.",
         'description_type_id' => $type->id,
-        'language' => 'de',
+        'language' => 'en',
     ]);
     IgsnMetadata::create(['resource_id' => $resource->id, 'collection_method_description' => $value]);
 
     $expected = [
-        ['description' => 'Laborprotokoll', 'descriptionType' => 'Methods', 'lang' => 'de'],
+        ['description' => 'Drilled & sampled<br>at depth.', 'descriptionType' => 'Methods', 'lang' => 'en'],
         ...$additionalDescriptions,
     ];
     $json = (new DataCiteJsonExporter)->export($resource);
@@ -90,8 +90,14 @@ test('adds only distinct non-blank IGSN collection method descriptions', functio
 })->with([
     'missing' => [null, []],
     'whitespace' => [" \t\n", []],
-    'same text' => ['Laborprotokoll', []],
+    'empty HTML' => ['<p><br></p>', []],
+    'same text' => ["Drilled & sampled\r\nat depth.", []],
+    'same text with LF instead of CRLF' => ["Drilled & sampled\nat depth.", []],
+    'same text as HTML' => ['<p>Drilled &amp; sampled<br>at depth.</p>', []],
     'different text with a line break' => ["Rotary drilling & sampling.\r\nCore recovery.", [
+        ['description' => 'Rotary drilling & sampling.<br>Core recovery.', 'descriptionType' => 'Methods'],
+    ]],
+    'different text as HTML' => ['<p>Rotary drilling &amp; sampling.<br>Core recovery.</p>', [
         ['description' => 'Rotary drilling & sampling.<br>Core recovery.', 'descriptionType' => 'Methods'],
     ]],
 ]);
