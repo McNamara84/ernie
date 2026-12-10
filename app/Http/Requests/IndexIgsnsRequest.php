@@ -11,6 +11,8 @@ final class IndexIgsnsRequest extends FormRequest
 {
     public const DEFAULT_PER_PAGE = 100;
 
+    public const PAGE_SIZE_COOKIE = 'igsns_page_size';
+
     public const PER_PAGE_OPTIONS = [10, 100, 1000];
 
     public const LEGACY_PER_PAGE_OPTIONS = [25, 50];
@@ -41,7 +43,19 @@ final class IndexIgsnsRequest extends FormRequest
 
     public function perPage(): int
     {
-        $perPage = (int) ($this->validated('per_page') ?? self::DEFAULT_PER_PAGE);
+        $requestedSize = $this->validated('per_page');
+        if ($requestedSize === null) {
+            $cookie = $this->cookie(self::PAGE_SIZE_COOKIE);
+            foreach (self::PER_PAGE_OPTIONS as $option) {
+                if ($cookie === (string) $option) {
+                    return $option;
+                }
+            }
+
+            return self::DEFAULT_PER_PAGE;
+        }
+
+        $perPage = (int) $requestedSize;
 
         return in_array($perPage, self::PER_PAGE_OPTIONS, true)
             ? $perPage

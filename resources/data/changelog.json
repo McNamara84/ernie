@@ -74,6 +74,10 @@
         ],
         "fixes": [
             {
+                "title": "Remember the IGSN list page size",
+                "description": "The IGSN list and hierarchy remember your selected page size in this browser when you reload or reopen them. A link with its own page size uses that size for the visit."
+            },
+            {
                 "title": "Export IGSN collection method descriptions to DataCite",
                 "description": "DataCite JSON, JSON-LD and XML include text from the IGSN CSV column collection_method_descr as a Methods description. This also applies to previously imported samples."
             },

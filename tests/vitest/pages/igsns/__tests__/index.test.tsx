@@ -9,19 +9,20 @@ import type { IgsnRegistrationRun } from '@/components/igsns/igsn-registration-r
 import type { IgsnListRow, IgsnPageUnit } from '@/hooks/use-igsn-hierarchy';
 import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
 import { IGSNS_COMMUNITY_FILTER_STORAGE_KEY } from '@/lib/igsns-community-filter-storage';
-import { IGSNS_PAGE_SIZE_STORAGE_KEY } from '@/lib/igsns-page-size-storage';
+import { IGSNS_PAGE_SIZE_COOKIE, IGSNS_PAGE_SIZE_STORAGE_KEY } from '@/lib/igsns-page-size-storage';
 import { IGSNS_VIEW_STORAGE_KEY, type IgsnsView } from '@/lib/igsns-view-storage';
 
 // Mock Inertia
-const { mockRouterDelete, mockRouterVisit, mockRouterReload } = vi.hoisted(() => ({
+const { mockRouterDelete, mockRouterVisit, mockRouterReload, mockRouterReplace } = vi.hoisted(() => ({
     mockRouterDelete: vi.fn(),
     mockRouterVisit: vi.fn(),
     mockRouterReload: vi.fn(),
+    mockRouterReplace: vi.fn(),
 }));
 vi.mock('@inertiajs/react', () => ({
     usePage: () => ({ props: { auth: { user: { can_manage_landing_pages: true } } } }),
     Head: ({ title }: { title: string }) => <title>{title}</title>,
-    router: { delete: mockRouterDelete, visit: mockRouterVisit, reload: mockRouterReload },
+    router: { delete: mockRouterDelete, visit: mockRouterVisit, reload: mockRouterReload, replace: mockRouterReplace },
 }));
 
 // Mock axios
@@ -275,12 +276,12 @@ describe('IgsnsPage', () => {
     beforeEach(() => {
         mockAxiosGet.mockResolvedValue({ data: { prefixes: [], statuses: [] } });
         mockAxiosPost.mockReset();
+        window.history.replaceState(null, '', '/igsns');
+        document.cookie = `${IGSNS_PAGE_SIZE_COOKIE}=; Path=/igsns; Max-Age=0`;
         localStorage.clear();
-        // Mock window.location
-        Object.defineProperty(window, 'location', {
-            configurable: true,
-            writable: true,
-            value: { href: '', pathname: '/test', search: '' },
+        mockRouterReplace.mockImplementation((options) => {
+            window.history.replaceState(null, '', options.url);
+            options.onFinish?.(options);
         });
     });
 
@@ -410,7 +411,6 @@ describe('IgsnsPage', () => {
         });
 
         it('restores the view preference together with page size and community', () => {
-            Object.assign(window.location, { pathname: '/igsns', search: '' });
             localStorage.setItem(IGSNS_VIEW_STORAGE_KEY, 'hierarchy');
             localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '10');
             localStorage.setItem(IGSNS_COMMUNITY_FILTER_STORAGE_KEY, JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
@@ -424,7 +424,7 @@ describe('IgsnsPage', () => {
         });
 
         it('preserves an explicit list link over the stored hierarchy preference', () => {
-            Object.assign(window.location, { pathname: '/igsns', search: '?view=list' });
+            window.history.replaceState(null, '', '/igsns?view=list');
             localStorage.setItem(IGSNS_VIEW_STORAGE_KEY, 'hierarchy');
             render(<IgsnsPage {...defaultProps} view="list" />);
             expect(mockRouterVisit).not.toHaveBeenCalled();
@@ -818,6 +818,12 @@ describe('IgsnsPage', () => {
     });
 
     describe('pagination', () => {
+        async function chooseRowsPerPage(size: string) {
+            const user = userEvent.setup();
+            await user.click(screen.getByRole('combobox', { name: 'Rows per page' }));
+            await user.click(await screen.findByRole('option', { name: size }));
+        }
+
         it('renders results immediately and applies a matching asynchronous count', async () => {
             mockAxiosGet.mockResolvedValueOnce({
                 data: {
@@ -976,28 +982,103 @@ describe('IgsnsPage', () => {
             );
         });
 
-        it('persists a changed page size and restarts at the first page', async () => {
-            const user = userEvent.setup();
+        it('persists the size and commits the first-page URL before requesting rows', async () => {
+            window.history.replaceState(null, '', '/igsns?search=Core&status=draft&community_id=7&page=3&per_page=100');
+            mockRouterReplace.mockImplementationOnce(() => undefined);
             render(
                 <IgsnsPage
                     {...defaultProps}
+                    search="Core"
+                    filters={{ prefix: '', status: 'draft', community_id: 7 }}
                     pagination={createPagination({ current_page: 3, last_page: 5, per_page: 100, from: 201, to: 300, total: 500 })}
                 />,
             );
 
-            await user.click(screen.getByRole('combobox', { name: 'Rows per page' }));
-            await user.click(await screen.findByRole('option', { name: '10' }));
+            await chooseRowsPerPage('10');
 
-            expect(localStorage.getItem('ernie.igsns.page-size.v1')).toBe('10');
+            const url = '/igsns?sort=updated_at&direction=desc&search=Core&status=draft&community_id=7&per_page=10';
+            expect(document.cookie).toContain(`${IGSNS_PAGE_SIZE_COOKIE}=10`);
+            expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBe('10');
+            expect(mockRouterReplace).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url, preserveState: true }));
+            expect(mockRouterVisit).not.toHaveBeenCalled();
+            expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeDisabled();
+
+            const [replacement] = mockRouterReplace.mock.calls[0];
+            window.history.replaceState(null, '', url);
+            act(() => replacement.onFinish(replacement));
             expect(mockRouterVisit).toHaveBeenCalledWith(
-                '/igsns?sort=updated_at&direction=desc&per_page=10',
+                url,
                 expect.objectContaining({ preserveState: false, replace: true }),
             );
         });
 
+        it('skips the page-size request if the new URL was superseded before it committed', async () => {
+            mockRouterReplace.mockImplementationOnce((options) => {
+                window.history.replaceState(null, '', '/dashboard');
+                options.onFinish(options);
+            });
+            render(<IgsnsPage {...defaultProps} />);
+
+            await chooseRowsPerPage('10');
+
+            expect(mockRouterVisit).not.toHaveBeenCalled();
+            expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeEnabled();
+        });
+
+        it.each(['onError', 'onHttpException', 'onNetworkError'])('restores a URL for the loaded rows after %s', async (failure) => {
+            window.history.replaceState(null, '', '/igsns?page=2');
+            render(<IgsnsPage {...defaultProps} pagination={createPagination({ current_page: 2, last_page: 3 })} />);
+
+            await chooseRowsPerPage('10');
+            const [, visit] = mockRouterVisit.mock.calls[0];
+            act(() => {
+                visit[failure]();
+                visit.onFinish({ cancelled: false, interrupted: false });
+            });
+
+            expect(window.location.search).toBe('?page=2&per_page=100');
+            expect(screen.getByRole('combobox', { name: 'Rows per page' })).toHaveTextContent('100');
+            expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeEnabled();
+            expect(mockToast.error).toHaveBeenCalledWith('Unable to change the IGSN page size. Please try again.');
+        });
+
+        it('restores the previous URL after cancellation on the list', async () => {
+            window.history.replaceState(null, '', '/igsns?per_page=100&page=2');
+            render(<IgsnsPage {...defaultProps} pagination={createPagination({ current_page: 2, last_page: 3 })} />);
+
+            await chooseRowsPerPage('10');
+            const [, visit] = mockRouterVisit.mock.calls[0];
+            act(() => visit.onFinish({ cancelled: true, interrupted: false }));
+
+            expect(window.location.search).toBe('?per_page=100&page=2');
+            expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeEnabled();
+            expect(mockToast.error).not.toHaveBeenCalled();
+        });
+
+        it('keeps a newer navigation URL when the size change was interrupted', async () => {
+            render(<IgsnsPage {...defaultProps} />);
+
+            await chooseRowsPerPage('10');
+            const [, visit] = mockRouterVisit.mock.calls[0];
+            window.history.replaceState(null, '', '/dashboard');
+            act(() => visit.onFinish({ cancelled: false, interrupted: true }));
+
+            expect(mockRouterReplace).toHaveBeenCalledTimes(1);
+            expect(window.location.pathname).toBe('/dashboard');
+        });
+
+        it('keeps the server-loaded size when it already matches the cookie', () => {
+            document.cookie = `${IGSNS_PAGE_SIZE_COOKIE}=10; Path=/igsns`;
+            localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '1000');
+
+            render(<IgsnsPage {...defaultProps} pagination={createPagination({ per_page: 10 })} />);
+
+            expect(screen.getByRole('combobox', { name: 'Rows per page' })).toHaveTextContent('10');
+            expect(mockRouterVisit).not.toHaveBeenCalled();
+        });
+
         it('restores the stored page size when the URL has no explicit value', async () => {
-            window.location.pathname = '/igsns';
-            localStorage.setItem('ernie.igsns.page-size.v1', '10');
+            localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '10');
 
             render(<IgsnsPage {...defaultProps} />);
 
@@ -1010,9 +1091,8 @@ describe('IgsnsPage', () => {
         });
 
         it('restores the stored page size without dropping URL filters', async () => {
-            window.location.pathname = '/igsns';
-            window.location.search = '?status=pending';
-            localStorage.setItem('ernie.igsns.page-size.v1', '10');
+            window.history.replaceState(null, '', '/igsns?status=pending');
+            localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '10');
 
             render(<IgsnsPage {...defaultProps} filters={{ prefix: '', status: 'pending' }} />);
 
@@ -1025,13 +1105,13 @@ describe('IgsnsPage', () => {
         });
 
         it('does not restore over an explicit page size in the URL', () => {
-            window.location.pathname = '/igsns';
-            window.location.search = '?per_page=100';
-            localStorage.setItem('ernie.igsns.page-size.v1', '10');
+            window.history.replaceState(null, '', '/igsns?per_page=100');
+            localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '10');
 
             render(<IgsnsPage {...defaultProps} />);
 
             expect(mockRouterVisit).not.toHaveBeenCalled();
+            expect(document.cookie).toContain(`${IGSNS_PAGE_SIZE_COOKIE}=10`);
         });
     });
 
@@ -1077,7 +1157,6 @@ describe('IgsnsPage', () => {
         });
 
         it('restores a valid stored community only on a clean IGSN URL', async () => {
-            window.location.pathname = '/igsns';
             localStorage.setItem('ernie.igsns.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
 
             render(<IgsnsPage {...defaultProps} filterOptions={filterOptions} />);
@@ -1092,7 +1171,6 @@ describe('IgsnsPage', () => {
         });
 
         it('restores the saved without-community selection', async () => {
-            window.location.pathname = '/igsns';
             localStorage.setItem('ernie.igsns.community-filter.v1', JSON.stringify({ version: 1, type: 'without_community' }));
 
             render(<IgsnsPage {...defaultProps} filterOptions={filterOptions} />);
@@ -1106,8 +1184,7 @@ describe('IgsnsPage', () => {
         });
 
         it('does not restore over an explicit filtered URL', () => {
-            window.location.pathname = '/igsns';
-            window.location.search = '?status=pending';
+            window.history.replaceState(null, '', '/igsns?status=pending');
             localStorage.setItem('ernie.igsns.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
 
             render(<IgsnsPage {...defaultProps} filters={{ prefix: '', status: 'pending' }} filterOptions={filterOptions} />);
@@ -1117,7 +1194,6 @@ describe('IgsnsPage', () => {
         });
 
         it('discards a stored community that is unavailable for IGSNs', async () => {
-            window.location.pathname = '/igsns';
             localStorage.setItem('ernie.igsns.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 99 }));
 
             render(<IgsnsPage {...defaultProps} filterOptions={filterOptions} />);
