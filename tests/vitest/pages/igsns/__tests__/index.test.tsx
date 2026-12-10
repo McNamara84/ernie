@@ -1004,6 +1004,9 @@ describe('IgsnsPage', () => {
             expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeDisabled();
 
             const [replacement] = mockRouterReplace.mock.calls[0];
+            const props = { pagination: { per_page: 100 } };
+            expect(replacement.props(props)).toEqual({ ...props, refreshListingOnRestore: true });
+
             window.history.replaceState(null, '', url);
             act(() => replacement.onFinish(replacement));
             expect(mockRouterVisit).toHaveBeenCalledWith(
@@ -1037,6 +1040,8 @@ describe('IgsnsPage', () => {
             });
 
             expect(window.location.search).toBe('?page=2&per_page=100');
+            const [rollback] = mockRouterReplace.mock.calls[1];
+            expect(rollback.props({ refreshListingOnRestore: true })).toEqual({ refreshListingOnRestore: false });
             expect(screen.getByRole('combobox', { name: 'Rows per page' })).toHaveTextContent('100');
             expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeEnabled();
             expect(mockToast.error).toHaveBeenCalledWith('Unable to change the IGSN page size. Please try again.');

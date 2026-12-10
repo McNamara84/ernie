@@ -23,6 +23,25 @@ async function expectDocumentPageSize(response: Response | null, size: number) {
     });
 }
 
+async function holdPageSizeRequest(page: Page, pageSize: string) {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route(
+        (url) => url.pathname === '/igsns' && url.searchParams.get('per_page') === pageSize,
+        async (route) => {
+            if (route.request().isNavigationRequest()) {
+                await route.continue();
+                return;
+            }
+
+            started.resolve();
+            await release.promise;
+            await route.abort().catch(() => undefined);
+        },
+    );
+    return { started: started.promise, release: release.resolve };
+}
+
 test.describe('IGSN page size', () => {
     test.beforeEach(async ({ page }) => {
         const login = new LoginPage(page);
@@ -60,25 +79,11 @@ test.describe('IGSN page size', () => {
     test('reloads a pending size change on the first page with the same search and sort', async ({ page }) => {
         await page.goto('/igsns?view=hierarchy&search=playwright&sort=id&direction=asc&page=2&per_page=100');
         const size = page.getByRole('combobox', { name: 'Matches per page' });
-        const started = Promise.withResolvers<void>();
-        const release = Promise.withResolvers<void>();
-        await page.route(
-            (url) => url.pathname === '/igsns' && url.searchParams.get('per_page') === '10',
-            async (route) => {
-                if (route.request().isNavigationRequest()) {
-                    await route.continue();
-                    return;
-                }
-
-                started.resolve();
-                await release.promise;
-                await route.abort().catch(() => undefined);
-            },
-        );
+        const request = await holdPageSizeRequest(page, '10');
 
         try {
             await choosePageSize(page, size, '10');
-            await started.promise;
+            await request.started;
             await expect(page).toHaveURL(
                 (url) =>
                     url.searchParams.get('per_page') === '10' &&
@@ -93,7 +98,40 @@ test.describe('IGSN page size', () => {
             await expect(size).toHaveText('10');
             await expect(page.getByText(/^Page 1\b/)).toBeVisible();
         } finally {
-            release.resolve();
+            request.release();
+        }
+    });
+
+    test('refetches the rows after Back and Forward during a pending size change', async ({ page }) => {
+        await page.getByRole('link', { name: 'IGSNs List' }).click();
+        const size = listPageSize(page);
+        await expect(size).toHaveText('100');
+        const request = await holdPageSizeRequest(page, '10');
+        const restoredResponses: Response[] = [];
+        page.on('response', (response) => {
+            const url = new URL(response.url());
+            if (response.request().isNavigationRequest() && url.pathname === '/igsns' && url.searchParams.get('per_page') === '10') {
+                restoredResponses.push(response);
+            }
+        });
+
+        try {
+            await choosePageSize(page, size, '10');
+            await request.started;
+            await expect(page).toHaveURL((url) => url.searchParams.get('per_page') === '10');
+            await expect(size).toBeDisabled();
+
+            await page.goBack();
+            await expect(page).toHaveURL('/dashboard');
+            await expect(size).toHaveCount(0);
+
+            await page.goForward();
+            await expect(page).toHaveURL((url) => url.pathname === '/igsns' && url.searchParams.get('per_page') === '10');
+            await expect(size).toHaveText('10');
+            expect(restoredResponses).toHaveLength(1);
+            await expectDocumentPageSize(restoredResponses[0], 10);
+        } finally {
+            request.release();
         }
     });
 

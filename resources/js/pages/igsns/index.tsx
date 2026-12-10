@@ -104,6 +104,7 @@ interface IgsnsPageProps {
     contactSelection?: import('@/types/contact-persons').ContactSelection | null;
     igsns: Igsn[];
     view?: IgsnsView;
+    refreshListingOnRestore?: boolean;
     pagination: PaginationInfo;
     sort: SortState<SortKey>;
     canDelete: boolean;
@@ -203,7 +204,28 @@ const determineNextDirection = (currentState: SortState<SortKey>, targetKey: Sor
 // Main Component
 // ============================================================================
 
-function IgsnsPage({
+function IgsnsPage(props: IgsnsPageProps) {
+    // The live listing stays mounted while a size change is pending. A restored entry needs fresh rows.
+    const [mustRefreshRestoredListing] = useState(() => props.refreshListingOnRestore ?? false);
+    useEffect(() => {
+        if (mustRefreshRestoredListing) window.location.reload();
+    }, [mustRefreshRestoredListing]);
+
+    if (mustRefreshRestoredListing) {
+        return (
+            <AppLayout breadcrumbs={breadcrumbs}>
+                <Head title="IGSNs" />
+                <div className="flex items-center gap-2 p-4" role="status">
+                    <Spinner size="sm" aria-hidden /> Loading IGSNs…
+                </div>
+            </AppLayout>
+        );
+    }
+
+    return <IgsnListing {...props} />;
+}
+
+function IgsnListing({
     contactSelection,
     igsns,
     view = 'list',
@@ -616,6 +638,7 @@ function IgsnsPage({
             router.replace({
                 ...historyOptions,
                 url,
+                props: (props) => ({ ...props, refreshListingOnRestore: true }),
                 onFinish: () => {
                     if (window.location.href !== target) {
                         finish();
@@ -641,6 +664,7 @@ function IgsnsPage({
                                 router.replace({
                                     ...historyOptions,
                                     url: `${previousUrl.pathname}${previousUrl.search}${previousUrl.hash}`,
+                                    props: (props) => ({ ...props, refreshListingOnRestore: false }),
                                     onFinish: finish,
                                 });
                             } else {
