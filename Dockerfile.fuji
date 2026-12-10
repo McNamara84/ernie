@@ -46,12 +46,17 @@ FROM python-build AS tika
 ARG TIKA_VERSION
 ARG TIKA_SHA512=1ec5ae58fcd3116e6955c8c9dad992e137c686e5deade4e63bd52e04b8fc660e037dcc9915b028e17079029881852d07427aae983697abb47d310a29158d6638
 WORKDIR /opt/tika
-RUN jar="tika-server-standard-${TIKA_VERSION}.jar" \
-    && curl -fsSL --retry 5 "https://repo.maven.apache.org/maven2/org/apache/tika/tika-server-standard/${TIKA_VERSION}/$jar" -o "$jar" \
-    && echo "${TIKA_SHA512}  $jar" | sha512sum -c - \
-    && ln -s "$jar" tika-server.jar \
+RUN set -eu; \
+    jar="tika-server-standard-${TIKA_VERSION}.jar"; \
+    if ! curl -fsSL --retry 5 --connect-timeout 15 --max-time 120 \
+        "https://repo.maven.apache.org/maven2/org/apache/tika/tika-server-standard/${TIKA_VERSION}/$jar" -o "$jar"; then \
+        curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+            "https://archive.apache.org/dist/tika/${TIKA_VERSION}/$jar" -o "$jar"; \
+    fi; \
+    echo "${TIKA_SHA512}  $jar" | sha512sum -c -; \
+    ln -s "$jar" tika-server.jar; \
     # The Python client also expects a local MD5 file containing exactly the hex digits.
-    && md5sum "$jar" | cut -d' ' -f1 | tr -d '\n' > tika-server.jar.md5
+    md5sum "$jar" | cut -d' ' -f1 | tr -d '\n' > tika-server.jar.md5
 
 FROM fuji-input AS wheel-scripts
 RUN mkdir /wheel-bin && python3 - <<'PY'
