@@ -35,6 +35,36 @@ beforeEach(function (): void {
     config(['datacite.test_mode' => true, 'datacite.production.igsn_prefix' => '10.60510']);
 });
 
+it('exports the CSV collection method description as DataCite Methods', function (): void {
+    $file = UploadedFile::fake()->createWithContent('synthetic-method.csv', <<<'CSV'
+igsn|name|givenName|familyName|collection_method_descr
+SYNTH.METHOD|Synthetic method sample|Casey|Synthetic|<p>Rotary drilling &amp; core sampling</p>
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 1);
+
+    $sample = Resource::where('doi', 'SYNTH.METHOD')->sole();
+    $sample->update(['doi' => '10.60510/synth.method', 'publication_year' => 2031]);
+    $metadata = $sample->igsnMetadata()->sole();
+    $description = 'Rotary drilling & core sampling';
+    expect($metadata->collection_method_description)->toBe('<p>Rotary drilling &amp; core sampling</p>');
+    $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+
+    $response = $this->get("/igsns/{$sample->id}/export/json")->assertOk();
+    $json = json_decode($response->streamedContent(), true, flags: JSON_THROW_ON_ERROR);
+    expect(data_get($json, 'data.attributes.descriptions'))->toBe([['description' => $description, 'descriptionType' => 'Methods']]);
+
+    $this->get("/igsns/{$sample->id}/export/jsonld")->assertOk()
+        ->assertJsonPath('descriptions.description.value', $description)
+        ->assertJsonPath('descriptions.description.attrs.descriptionType', 'Methods');
+
+    $xml = $this->get("/resources/{$sample->id}/export-datacite-xml")->assertOk();
+    expect($xml->getContent())->toContain('<description descriptionType="Methods">Rotary drilling &amp; core sampling</description>');
+
+    $this->get("/igsns/{$sample->id}/export/json?revision=v2")->assertOk()
+        ->assertJsonPath('descriptions.0.description', $description)
+        ->assertJsonPath('descriptions.0.descriptionType', 'Methods');
+});
+
 it('preserves end-only, open and closed collection dates and reports malformed dates by row', function (): void {
     $file = UploadedFile::fake()->createWithContent('synthetic-dates.csv', <<<'CSV'
 igsn|name|collection_start_date|collection_end_date|collection_date_time_zone

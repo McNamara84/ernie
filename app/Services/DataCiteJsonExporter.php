@@ -725,6 +725,14 @@ class DataCiteJsonExporter
             }
         }
 
+        $methodDescription = $this->igsnCollectionMethodDescription($resource);
+        if ($methodDescription !== null) {
+            $descriptions[] = [
+                'description' => $serializeForDataCite ? $this->dataCiteDescriptionMapper()->toJsonValue($methodDescription) : $methodDescription,
+                'descriptionType' => 'Methods',
+            ];
+        }
+
         return ! empty($descriptions) ? $descriptions : null;
     }
 

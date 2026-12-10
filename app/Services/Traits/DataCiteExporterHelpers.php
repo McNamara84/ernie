@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Traits;
 
 use App\Models\Affiliation;
+use App\Models\Description;
 use App\Models\FundingReference;
 use App\Models\GeoLocation;
 use App\Models\Institution;
@@ -17,6 +18,7 @@ use App\Models\Subject;
 use App\Services\DataCite\Mapping\DataCiteDescriptionMappingService;
 use App\Services\DataCite\Mapping\DataCiteFundingReferenceMappingService;
 use App\Services\DataCite\Mapping\DataCitePartyMappingService;
+use App\Services\DescriptionFormattingService;
 use App\Support\SubjectBreadcrumbPath;
 
 /**
@@ -193,6 +195,28 @@ trait DataCiteExporterHelpers
         }
 
         return $information;
+    }
+
+    protected function igsnCollectionMethodDescription(Resource $resource): ?string
+    {
+        $storedText = $resource->igsnMetadata?->collection_method_description;
+        if ($storedText === null) {
+            return null;
+        }
+
+        $text = app(DescriptionFormattingService::class)->formatForStorage($storedText)['plainText'];
+        if ($text === '') {
+            return null;
+        }
+
+        $mapper = $this->dataCiteDescriptionMapper();
+        $segments = $mapper->segments($text);
+        $alreadyIncluded = $resource->descriptions->contains(
+            static fn (Description $description): bool => $description->descriptionType->slug === 'Methods'
+                && $mapper->segments($description->value) === $segments,
+        );
+
+        return $alreadyIncluded ? null : $text;
     }
 
     /** @return list<string> */
