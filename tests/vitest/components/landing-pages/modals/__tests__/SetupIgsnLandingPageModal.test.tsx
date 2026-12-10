@@ -1174,7 +1174,7 @@ describe('SetupIgsnLandingPageModal', () => {
         });
     });
 
-    describe('Long Title Layout (Issue #670)', () => {
+    describe('Long Title Layout', () => {
         // Regression tests for issue #670 applied to the IGSN modal variant.
         // Physical sample descriptions can also be long; the modal must not
         // overflow horizontally, footer buttons must stay visible, only the

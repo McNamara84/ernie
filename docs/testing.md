@@ -111,8 +111,12 @@ Use a MySQL-backed slice only when one of the following is true:
 The npm wrapper runs the current explicit schema-mutating MySQL-sensitive file slice against a dedicated MySQL schema named `ernie_test`.
 
 The wrapper recreates the schema before each group defined in
-`tests/mysql-sensitive-slices.json`, preserving the existing DDL isolation
-boundaries. Run only one MySQL wrapper at a time: all groups share `ernie_test`.
+`tests/mysql-sensitive-slices.json`. A complete run applies the migrations once
+and uses the test server's MySQL 9.7 client to save the resulting schema and
+migration-created rows. Each subsequent group restores this snapshot after its
+reset. Laravel still refreshes the database within a group after an implicit
+DDL commit. Focused runs apply the migrations directly. Run one MySQL wrapper
+at a time because all groups share `ernie_test`.
 Parallel Pest worker options are rejected, but separate wrapper processes do
 not acquire a shared lock.
 
@@ -215,18 +219,13 @@ npm run test:php
 Remove-Item Env:ERNIE_PEST_REPORT_DIR, Env:ERNIE_TEST_TIMINGS_FILE
 ```
 
-JUnit reports are optional and copied out of the Linux workspace, including
-the failing phase when Pest produced a report. The ordinary wrapper remains quiet
-apart from its existing phase timings. `npm run test:inventory` lists configured
-test files and reports files outside the default suites; runtime dataset counts
-and conditional skips still require actual suite reports.
-The current inventory contains 736 configured Pest files (including 23 pure
-Unit files), 515 Vitest entry points, and 35 Playwright specs. The 29 Pest
-Browser files and four Debug files remain outside the normal PHPUnit suites;
-they are optional browser experiments and diagnostic checks, respectively.
-The two additional Playwright specs (`authors-contributors.spec.ts` and
-`stage/full-workflow-stage.spec.ts`) remain outside shared discovery and are not counted
-as executed CI coverage. This refactoring preserves their existing roles.
+Set `ERNIE_PEST_NATIVE_WORKSPACE=1` for a focused run that needs the same Linux filesystem as the complete suite. For an explicit local coverage audit, use the normal Pest options and an absolute Clover path under `/var/www/html/storage/logs/` to retain the report on the host. Each native run synchronizes a fresh copy. The complete CI reports establish the project coverage floor.
+
+The wrapper exports the JUnit report for each phase that produced one, including a failed phase. Run `npm run test:inventory` for the configured Pest, Vitest, Playwright and Node entry points. The report lists optional and diagnostic files outside the default suites. Use runner reports to count executed scenarios, datasets and skips.
+
+Name cases in English after the observable result and the condition that produces it. Include a distinct label for each dataset. The CI report merge checks expanded Vitest titles for ticket references and duplicate names within a file. Keep issue references in comments. Pest uses PascalCase subject names ending in `Test.php`. Vitest uses the tested module's spelling and a `.test.ts` or `.test.tsx` suffix. Playwright names the workflow in kebab-case with a `.spec.ts` suffix. Node tooling uses `<tool-or-contract>.test.mjs`.
+
+When several expectations use the same resource, upload, or page visit, assert them on that result. Keep a separate case for different input, permissions, persistence boundaries or failure conditions. Use named Playwright steps for distinct observations on the same page.
 
 `npm run test:php:shard-timings` runs the complete backend suite and exports Pest's
 native `tests/.pest/shards.json`. Review and commit updated timings when test
@@ -234,14 +233,9 @@ workloads change. Pest uses this data to balance the existing CI shards; newly
 discovered classes remain included automatically. Normal local runs use the same
 worker count and complete discovery.
 
-The fixed aggregate coverage baseline is in `tests/coverage-baseline.json`.
-All PHP coverage slices and all frontend blobs must be present before uploading.
-The existing final Vitest CI check then waits for the latest successful Pest run
-for the same revision and compares complete Codecov integer totals against that
-baseline. Failed reruns, missing uploads, timeout, and a one-line loss fail that
-workflow, including its existing release dependencies. Codecov's project status
-also reports the fixed target; no new per-file or per-area gates are added.
-After a successful CI run, the separate manual audit is:
+Playwright runs three shards per browser with two workers each. The editor and import workflows occupy more time per case than the early accessibility and smoke tests. CI sets `PWTEST_SHARD_WEIGHTS` to `52:29:19` for Playwright's built-in `--shard` selection. When this workload changes, compare the durations in the three HTML reports and use `--list --shard=N/3` for each browser to verify the proposed split against its full `--list` output.
+
+The reference commit and exact covered/instrumented line counts for the project, PHP and frontend are in `tests/coverage-baseline.json`. The final Vitest job waits for all frontend and Pest artifacts for the same revision and checks each ratio in the complete Codecov report. The PHP and frontend files must account for the entire project. Run the same check on a saved report with
 
 ```bash
 npm run test:coverage:verify -- --report <complete-codecov-api-json> --commit <tested-sha>
@@ -457,7 +451,7 @@ Vitest 5 reserves `toMatchTextContent` for Browser Mode. In the host-side jsdom
 suite, use `toHaveTextContent` for string assertions and Vitest's regular
 `toMatch` against `element.textContent` when a regular expression is needed.
 
-The large DataCite form suite is registered through six `datacite-form.part-*.test.tsx` entrypoints. They distribute direct tests while keeping nested `describe` groups intact, allowing Vitest to schedule the formerly serial suite across isolated workers. Keep shared tests and setup in `datacite-form.test-suite.tsx`; do not add that support file to the Vitest include pattern.
+The DataCite editor tests live in `datacite-form.<subject>.test.tsx`. Put cases in the corresponding subject suite, such as draft persistence, dates or validation. Shared mocks and setup live in `datacite-form.fixtures.tsx`. Each suite registers its own tests directly so it can also run on its own.
 
 Local Vitest runs use the faster thread pool and default to half of the
 available CPUs, rounded down, with a minimum of one and a maximum of eight. On
@@ -738,6 +732,7 @@ the Linux-native workspace and serves those assets instead of Vite modules.
 This avoids waiting for Vite CSS/module compilation during browser navigation.
 The build is fresh each time, uses the verified Docker dependencies and a 2 GB
 Wayfinder process, and adds its own preparation time to the timing report.
+On Docker Desktop, set `ERNIE_PLAYWRIGHT_BACKEND=native` with this build mode to serve PHP from the same Linux workspace. The test container initializes Laravel there and reuses the verified Node dependencies. The wrapper restores the development backend after the run.
 The wrapper restores the original `public/hot` bytes even on failure; the Vite
 service keeps running. The default remains `vite` for normal local feedback.
 

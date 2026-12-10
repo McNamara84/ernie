@@ -264,7 +264,7 @@ XML;
     $response->assertSessionDataPath('descriptions.5.description', 'Other relevant information.');
 });
 
-test('handles XML without descriptions gracefully', function () {
+test('imports an empty description list for XML without descriptions', function () {
     $this->actingAs(User::factory()->create());
 
     $xml = <<<'XML'
@@ -408,7 +408,7 @@ XML;
         ->and($validDate?->end_date)->toBe('2010-06');
 });
 
-test('handles XML without dates gracefully', function () {
+test('adds an accepted date and omits the created date for XML without dates', function () {
     $this->actingAs(User::factory()->create());
 
     $xml = <<<'XML'
@@ -731,7 +731,7 @@ test('normalizes and persists a scheme-less ISO contact website', function () {
     expect($resource->creators->sole()->website)->toBe('https://www.example.org/mustermann');
 });
 
-test('handles XML without ISO part gracefully', function () {
+test('keeps the contact author with blank email and website when ISO metadata is absent', function () {
     $this->actingAs(User::factory()->create());
 
     $xml = <<<'XML'

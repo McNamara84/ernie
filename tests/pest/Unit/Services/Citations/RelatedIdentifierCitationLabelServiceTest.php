@@ -165,7 +165,7 @@ it('deduplicates DOI lookups within a shared budget while retaining manual label
         ->and($result[3])->not->toHaveKey('citationLabel');
 });
 
-it('resolves all 17 citation labels from issue 1086 with the existing ERNIE formatter', function () {
+it('resolves all 17 citation labels with the existing ERNIE formatter', function () {
     $dois = [
         '10.1186/s40645-023-00560-4',
         '10.1093/petrology/egac086',

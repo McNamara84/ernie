@@ -1,0 +1,116 @@
+import { expect, test } from '@playwright/test';
+
+import { LandingPage } from '../helpers/page-objects/LandingPage';
+
+test('downloads validated Core XML whose schema location resolves to the portable schema', async ({ page }) => {
+    await new LandingPage(page).goto('playwright-legacy-igsn');
+    const metadata = page.getByRole('region', { name: 'Download Metadata' });
+    const button = metadata.getByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' });
+    await expect(button).toBeVisible();
+    for (const name of ['Format guides', 'IGSN Core schema', 'Schema guide']) {
+        await expect(metadata.getByRole('link', { name, exact: true })).toHaveCount(0);
+    }
+    const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+    expect(download.suggestedFilename()).toBe('igsn-core-2.0.xml');
+    expect(await download.failure()).toBeNull();
+    const stream = await download.createReadStream();
+    if (!stream) throw new Error('Core XML download has no readable content');
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+    const xml = Buffer.concat(chunks).toString('utf8');
+    expect(xml).toContain('urn:FAIR-AIMS:Core:1');
+    expect(xml).toContain('igsn:identifierType="DOI"');
+    expect(xml).not.toContain('playwright-current-repository@example.org');
+    const schemaUrl = new URL('/schemas/igsn/2.0/core.xsd', page.url()).href;
+    expect(xml).toContain(`xsi:schemaLocation="urn:FAIR-AIMS:Core:1 ${schemaUrl}"`);
+    const schema = await page.request.get(schemaUrl);
+    expect(schema.ok()).toBeTruthy();
+    const schemaXml = await schema.text();
+    expect(schemaXml).toContain('schemaLocation="DataCite4.7/metadata.xsd"');
+    expect(schemaXml).not.toMatch(/schemaLocation="[A-Za-z]:[\\/]/);
+
+    const dataCite = await page.request.get(new URL('DataCite4.7/metadata.xsd', schema.url()).href);
+    expect(dataCite.ok()).toBeTruthy();
+    expect(await dataCite.text()).toContain('schemaLocation="include/xml.xsd"');
+    const xmlSchema = await page.request.get(new URL('include/xml.xsd', dataCite.url()).href);
+    expect(xmlSchema.ok()).toBeTruthy();
+    expect(await xmlSchema.text()).toContain('targetNamespace="http://www.w3.org/XML/1998/namespace"');
+});
+
+test('shows DataCite downloads on a resource page without the format guide or IGSN Core', async ({ page }) => {
+    const landingPage = new LandingPage(page);
+    await landingPage.goto('mandatory-fields-only');
+    await landingPage.verifyPageLoaded();
+    const metadata = page.getByRole('region', { name: 'Download Metadata' });
+    for (const name of ['XML', 'JSON', 'JSON-LD']) {
+        await expect(metadata.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await expect(metadata.getByRole('link', { name: 'Format guides' })).toHaveCount(0);
+    await expect(page.getByText('IGSN Core 2.0 XML', { exact: true })).toHaveCount(0);
+});
+
+test('shows Core validation errors without navigation or a download', async ({ page }) => {
+    await new LandingPage(page).goto('playwright-legacy-igsn');
+    await page.route('**/metadata/igsn-core-2.0.xml', (route) =>
+        route.fulfill({
+            status: 422,
+            contentType: 'application/json',
+            json: { code: 'igsn_core_metadata_incomplete', fields: ['publication_year'] },
+        }),
+    );
+    await page.getByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' }).click();
+    await expect(page.getByRole('alert')).toContainText('Add a valid publication year.');
+    await expect(page).toHaveURL(/playwright-legacy-igsn$/);
+});
+
+const LEGACY_IGSN = '10273/GFBNO7002EXZ3001';
+const FIXTURE_TITLE = 'Playwright: Legacy IGSN Identity and Repository Contact';
+
+test.describe('Legacy IGSN identity and repository contact', () => {
+    test('renders the direct Handle link and protected repository forms without exposing addresses', async ({ page }) => {
+        const landingPage = new LandingPage(page);
+        await landingPage.goto('playwright-legacy-igsn');
+        await landingPage.verifyPageLoaded();
+
+        const legacyLink = page.getByRole('link', { name: LEGACY_IGSN });
+        await expect(legacyLink).toHaveAttribute('href', `https://hdl.handle.net/${LEGACY_IGSN}`);
+        await expect(legacyLink).not.toHaveAttribute('href', /igsn\.org\/10273\//);
+
+        const html = await page.content();
+        expect(html).not.toContain('playwright-current-repository@example.org');
+        expect(html).not.toContain('playwright-original-repository@example.org');
+
+        const currentButton = page.getByRole('button', { name: 'Contact current repository' });
+        const originalButton = page.getByRole('button', { name: 'Contact original repository' });
+        await expect(currentButton).toBeVisible();
+        await expect(originalButton).toBeVisible();
+
+        let submittedBody: Record<string, unknown> | null = null;
+        await page.route('**/playwright-legacy-igsn/contact', async (route) => {
+            submittedBody = route.request().postDataJSON() as Record<string, unknown>;
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ message: 'ok' }) });
+        });
+
+        await currentButton.click();
+        await page.getByLabel(/Your name/).fill('Playwright User');
+        await page.getByLabel(/Your email/).fill('sender@example.org');
+        await page.getByLabel(/Message/).fill('Please provide more information about this physical sample.');
+        await page.getByRole('button', { name: 'Send Message' }).click();
+
+        await expect(page.getByText('Message sent successfully!')).toBeVisible();
+        expect(submittedBody).toMatchObject({
+            send_to_all: false,
+            repository_contact_type: 'current',
+            resource_creator_id: null,
+            resource_contributor_id: null,
+        });
+        expect(submittedBody).not.toHaveProperty('recipient_email');
+    });
+
+    test('finds the published sample through its legacy identity Handle', async ({ page }) => {
+        await page.goto(`/igsn-search?q=${encodeURIComponent(LEGACY_IGSN)}`);
+
+        await expect(page.getByTestId('portal-results-list').first()).toBeVisible();
+        await expect(page.getByText(FIXTURE_TITLE, { exact: true }).first()).toBeVisible();
+    });
+});

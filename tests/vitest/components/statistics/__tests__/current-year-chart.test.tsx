@@ -58,7 +58,7 @@ describe('CurrentYearChart', () => {
         expect(screen.getByText(/1[.,]500[.,]000/)).toBeInTheDocument();
     });
 
-    it('displays different years correctly', () => {
+    it('displays different years', () => {
         const pastYearData = {
             year: 2020,
             total: 500,

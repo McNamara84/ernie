@@ -46,7 +46,7 @@ it('fails when the GitHub request is unsuccessful', function () {
         ->assertExitCode(1);
 });
 
-it('handles invalid JSON content gracefully', function () {
+it('exits unsuccessfully when the MSL response contains invalid JSON', function () {
     Http::fake([
         'https://raw.githubusercontent.com/*' => Http::response('Invalid JSON content', 200),
     ]);

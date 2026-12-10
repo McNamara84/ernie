@@ -793,7 +793,7 @@ describe('Curator Filter', function (): void {
             ->and($distinctQuery)->toBeString();
     });
 
-    it('returns the actual publication_year range in filter options (Issue: PR #679 review)', function (): void {
+    it('returns the actual publication_year range in filter options', function (): void {
         $resourceType = ResourceType::factory()->create();
         $language = Language::factory()->create();
 
@@ -819,7 +819,7 @@ describe('Curator Filter', function (): void {
             ]);
     });
 
-    it('sorts by curator using updatedBy with createdBy fallback (Issue: PR #679 review)', function (): void {
+    it('sorts by curator using updatedBy with createdBy fallback', function (): void {
         $resourceType = ResourceType::factory()->create();
         $language = Language::factory()->create();
 
@@ -872,7 +872,7 @@ describe('Curator Filter', function (): void {
             );
     });
 
-    it('excludes Physical Object curators from the /resources curator filter list (Issue: PR #679 review)', function (): void {
+    it('excludes Physical Object curators from the /resources curator filter list', function (): void {
         $datasetType = ResourceType::factory()->create(['slug' => 'dataset', 'name' => 'Dataset']);
         $physicalObjectType = ResourceType::factory()->create(['slug' => 'physical-object', 'name' => 'Physical Object']);
         $language = Language::factory()->create();
@@ -906,7 +906,7 @@ describe('Curator Filter', function (): void {
             ->and($curators)->not->toContain('IGSN Only Curator');
     });
 
-    it('excludes Physical Object publication years from the /resources year_range (Issue: PR #679 review)', function (): void {
+    it('excludes Physical Object publication years from the /resources year_range', function (): void {
         $datasetType = ResourceType::factory()->create(['slug' => 'dataset', 'name' => 'Dataset']);
         $physicalObjectType = ResourceType::factory()->create(['slug' => 'physical-object', 'name' => 'Physical Object']);
         $language = Language::factory()->create();
@@ -945,7 +945,7 @@ describe('Curator Filter', function (): void {
             ]);
     });
 
-    it('exposes the MainTitle on /resources even when subtitles are eager-loaded first (Issue: PR #679 review)', function (): void {
+    it('exposes the MainTitle on /resources even when subtitles are eager-loaded first', function (): void {
         // Titles are eager-loaded ordered by id and may include subtitles /
         // alternate titles. Picking `titles->first()` blindly would surface a
         // subtitle as the resource's display title in list views. The list
@@ -1066,7 +1066,7 @@ describe('Curator Filter', function (): void {
         });
     });
 
-    it('sorts /resources by MainTitle even when a subtitle has the lower titles.id (Issue: PR #679 review)', function (): void {
+    it('sorts /resources by MainTitle even when a subtitle has the lower titles.id', function (): void {
         // Sorting must use the MainTitle to stay consistent with the title
         // displayed by ResourceListItemResource. A subtitle that was inserted
         // first (and therefore has the lower titles.id) must NOT decide the
@@ -1119,7 +1119,7 @@ describe('Curator Filter', function (): void {
             );
     });
 
-    it('falls back to the lowest-id title when no MainTitle exists (Issue: PR #679 review)', function (): void {
+    it('falls back to the lowest-id title when no MainTitle exists', function (): void {
         // Legacy data: a resource may have no MainTitle row at all. The sort
         // must still include it, falling back to MIN(titles.id).
         $resourceType = ResourceType::factory()->create(['slug' => 'dataset', 'name' => 'Dataset']);

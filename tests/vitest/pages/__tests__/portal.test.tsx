@@ -1016,12 +1016,12 @@ describe('Portal', () => {
         expect(screen.getByTestId('portal-layout')).toBeInTheDocument();
     });
 
-    it('handles invalid JSON in localStorage gracefully', () => {
+    it('opens the portal when saved preferences contain invalid JSON', () => {
         localStorage.setItem('portal-panel-layout', '{{invalid');
         expect(() => render(<Portal {...defaultProps} />)).not.toThrow();
     });
 
-    it('counts geo locations correctly', () => {
+    it('counts geo locations', () => {
         render(<Portal {...defaultProps} />);
         fireEvent.click(screen.getAllByTestId('report-location-count')[0]);
         expect(screen.getByText(/2 locations/)).toBeInTheDocument();

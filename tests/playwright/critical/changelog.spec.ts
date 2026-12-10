@@ -318,7 +318,7 @@ test.describe('Changelog Page', () => {
         }
     });
 
-    test('handles error state gracefully', async ({ page }) => {
+    test('shows the changelog loading error', async ({ page }) => {
         // Intercept the API call and make it fail
         await page.route('**/api/changelog', (route) => {
             route.abort();

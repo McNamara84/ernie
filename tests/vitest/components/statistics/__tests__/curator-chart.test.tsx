@@ -37,7 +37,7 @@ describe('CuratorChart', () => {
         expect(chartWrapper).toBeInTheDocument();
     });
 
-    it('handles empty data gracefully', () => {
+    it('renders the chart container for an empty dataset', () => {
         render(<CuratorChart data={[]} />);
 
         expect(screen.getByTestId('responsive-container')).toBeInTheDocument();

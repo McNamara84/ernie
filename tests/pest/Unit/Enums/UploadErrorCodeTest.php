@@ -22,7 +22,7 @@ describe('UploadErrorCode', function () {
         }
     });
 
-    it('categorizes validation errors correctly', function (UploadErrorCode $code, string $expected) {
+    it('categorizes validation errors', function (UploadErrorCode $code, string $expected) {
         expect($code->category())->toBe($expected);
     })->with([
         [UploadErrorCode::FILE_TOO_LARGE, 'validation'],
@@ -33,7 +33,7 @@ describe('UploadErrorCode', function () {
         [UploadErrorCode::REQUEST_CONFLICT, 'validation'],
     ]);
 
-    it('categorizes data errors correctly', function (UploadErrorCode $code, string $expected) {
+    it('categorizes data errors', function (UploadErrorCode $code, string $expected) {
         expect($code->category())->toBe($expected);
     })->with([
         [UploadErrorCode::XML_PARSE_ERROR, 'data'],
@@ -45,7 +45,7 @@ describe('UploadErrorCode', function () {
         [UploadErrorCode::NO_VALID_ROWS, 'data'],
     ]);
 
-    it('categorizes server errors correctly', function (UploadErrorCode $code, string $expected) {
+    it('categorizes server errors', function (UploadErrorCode $code, string $expected) {
         expect($code->category())->toBe($expected);
     })->with([
         [UploadErrorCode::DATABASE_ERROR, 'server'],

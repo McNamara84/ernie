@@ -32,6 +32,7 @@ test('browser validation verifies synchronous log mail and fake DataCite before 
     assert.ok(calls[1][1].includes('scripts/verify-php-dependencies.mjs'));
     assert.ok(calls[2][1].includes('docker-compose.playwright-test.yml'));
     assert.equal(calls[2][2].env.ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE_SUFFIX, '');
+    assert.ok(!calls[2][1].includes('docker-compose.playwright-native.yml'));
     assert.deepEqual(calls[3][1].slice(-3), ['nginx', '-s', 'reload']);
     assert.ok(calls[4][1].includes('memory_limit=2G'));
     assert.ok(calls[4][1].at(-1).includes('FakeDataCiteRegistrationService'));
@@ -199,9 +200,15 @@ test('native browser validation isolates its import queue and restores developme
         if (failBrowser) assert.throws(validate, /browser failed/u);
         else validate();
         const workspace = calls.findIndex(([, args]) => args.includes('/var/www/html/scripts/prepare-pest-workspace.sh'));
+        const dependencies = calls.findIndex(([, args]) => args.includes('/var/www/pest-workspace/node_modules'));
         const switched = calls.findIndex(([, args]) => args.includes('docker-compose.playwright-test.yml'));
-        assert.ok(workspace >= 0 && workspace < switched);
+        assert.ok(workspace >= 0 && workspace < dependencies && dependencies < switched);
+        assert.ok(calls[switched][1].includes('docker-compose.playwright-native.yml'));
+        assert.ok(!calls.at(-2)[1].includes('docker-compose.playwright-native.yml'));
         assert.equal(calls.filter(([, args]) => args.includes('/var/www/html/scripts/prepare-pest-workspace.sh')).length, 1);
+        const backendCheck = calls.find(([, args]) => args.includes('-r'))[1];
+        assert.deepEqual(backendCheck.slice(-8, -6), ['--workdir', '/var/www/pest-workspace']);
+        assert.ok(backendCheck.includes('memory_limit=2G'));
         const { env } = calls[switched][2];
         assert.equal(env.IGSN_IMPORT_QUEUE, configuredQueue);
         assert.equal(env.ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE_SUFFIX, '-playwright');

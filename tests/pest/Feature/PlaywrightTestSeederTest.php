@@ -97,7 +97,7 @@ it('seeds complete Playwright fixtures with the expected public statuses', funct
         ->and(Resource::query()->where('doi', 'like', '10.5880/testdata.%')->exists())->toBeTrue();
 });
 
-it('includes a public Dead tombstone in the CI seeder without sending DataCite requests', function (): void {
+it('publishes the dead tombstone once across repeated seeding without contacting DataCite', function (): void {
     Http::fake();
     Queue::fake([SyncResourceTombstoneWithDataCiteJob::class]);
 
@@ -134,16 +134,6 @@ it('includes a public Dead tombstone in the CI seeder without sending DataCite r
 
     Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'datacite.org'));
     Queue::assertNotPushed(SyncResourceTombstoneWithDataCiteJob::class);
-});
-
-it('keeps the completed tombstone fixture stable when the CI seeder is repeated', function (): void {
-    Http::fake();
-    Queue::fake([SyncResourceTombstoneWithDataCiteJob::class]);
-    test()->seed(PlaywrightTestSeeder::class);
-
-    $resource = loadPlaywrightResourceByDoi(PLAYWRIGHT_TOMBSTONE_DOI);
-    $landingPageId = $resource->landingPage?->id;
-    $transition = ResourceTombstoneTransition::query()->where('resource_id', $resource->id)->sole();
 
     test()->seed(PlaywrightTestSeeder::class);
 
@@ -153,7 +143,7 @@ it('keeps the completed tombstone fixture stable when the CI seeder is repeated'
         ->and($reloaded->publicStatus())->toBe('dead')
         ->and($reloaded->titles)->toHaveCount(1)
         ->and($reloaded->creators)->toHaveCount(1)
-        ->and($reloaded->landingPage?->id)->toBe($landingPageId)
+        ->and($reloaded->landingPage?->id)->toBe($landingPage->id)
         ->and($reloaded->landingPage?->tombstone_revision)->toBe(1)
         ->and(LandingPage::query()->where('resource_id', $resource->id)->count())->toBe(1)
         ->and(ResourceTombstoneTransition::query()->where('resource_id', $resource->id)->count())->toBe(1)

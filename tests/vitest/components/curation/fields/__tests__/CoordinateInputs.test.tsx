@@ -32,6 +32,13 @@ describe('CoordinateInputs', () => {
             // Max coordinates (optional)
             expect(container.querySelector('#lat-max')).toBeInTheDocument();
             expect(container.querySelector('#lon-max')).toBeInTheDocument();
+            expect(container.querySelector('#lat-min')).toBeRequired();
+            expect(container.querySelector('#lon-min')).toBeRequired();
+            expect(container.querySelector('#lat-max')).not.toBeRequired();
+            expect(container.querySelector('#lon-max')).not.toBeRequired();
+            expect(screen.getByText(/^Coordinates$/i)).toBeInTheDocument();
+            expect(screen.getByText(/^Min \(Required\)$/i)).toBeInTheDocument();
+            expect(screen.getByText(/^Max \(Optional\)$/i)).toBeInTheDocument();
         });
 
         test('renders with labels when showLabels is true', () => {
@@ -289,7 +296,7 @@ describe('CoordinateInputs', () => {
     });
 
     describe('Edge Cases', () => {
-        test('handles boundary values correctly (latitude 90/-90)', () => {
+        test('accepts latitudes at both pole boundaries', () => {
             const props = {
                 ...defaultProps,
                 latMin: '-90',
@@ -301,7 +308,7 @@ describe('CoordinateInputs', () => {
             expect(screen.queryByText(/latitude must be between/i)).not.toBeInTheDocument();
         });
 
-        test('handles boundary values correctly (longitude 180/-180)', () => {
+        test('accepts longitudes at both antimeridian boundaries', () => {
             const props = {
                 ...defaultProps,
                 lonMin: '-180',
@@ -325,10 +332,116 @@ describe('CoordinateInputs', () => {
             // Check both lat and lon inputs have value '0'
             const latMinInput = container.querySelector('#lat-min') as HTMLInputElement;
             const lonMinInput = container.querySelector('#lon-min') as HTMLInputElement;
-            
+
             expect(latMinInput.value).toBe('0');
             expect(lonMinInput.value).toBe('0');
             expect(screen.queryByText(/must be between/i)).not.toBeInTheDocument();
+        });
+    });
+
+    describe('Coordinate field constraints', () => {
+        test('displays values', () => {
+            render(
+                <CoordinateInputs
+                    {...defaultProps}
+                    latMin="48.137154"
+                    lonMin="11.576124"
+                    latMax="48.150000"
+                    lonMax="11.600000"
+                />,
+            );
+
+            expect(screen.getByDisplayValue('48.137154')).toBeInTheDocument();
+            expect(screen.getByDisplayValue('11.576124')).toBeInTheDocument();
+            expect(screen.getByDisplayValue('48.150000')).toBeInTheDocument();
+            expect(screen.getByDisplayValue('11.600000')).toBeInTheDocument();
+        });
+
+        test('calls onChange when latitude min is changed', async () => {
+            const user = userEvent.setup();
+            const { container } = render(<CoordinateInputs {...defaultProps} />);
+
+            const latMinInput = container.querySelector('#lat-min') as HTMLInputElement;
+
+            await user.type(latMinInput, '48.5');
+
+            // Verify onChange was called multiple times (once per character typed)
+            expect(mockOnChange).toHaveBeenCalled();
+
+            // All calls should be for the latMin field
+            const allCalls = mockOnChange.mock.calls;
+            const latMinCalls = allCalls.filter(call => call[0] === 'latMin');
+            expect(latMinCalls.length).toBeGreaterThan(0);
+        });
+
+        test('formats coordinates to max 6 decimal places', async () => {
+            const user = userEvent.setup();
+            const { container } = render(<CoordinateInputs {...defaultProps} />);
+
+            const latMinInput = container.querySelector('#lat-min') as HTMLInputElement;
+
+            // Clear the field first
+            await user.clear(latMinInput);
+
+            // Type a value with more than 6 decimal places
+            await user.type(latMinInput, '7.1234567');
+
+            // The component should truncate values to 6 decimal places
+            // Check that all onChange calls have values with max 6 decimal places
+            const allCalls = mockOnChange.mock.calls;
+            const latMinCalls = allCalls.filter(call => call[0] === 'latMin');
+
+            for (const call of latMinCalls) {
+                const value = call[1];
+                if (value.includes('.')) {
+                    const decimalPart = value.split('.')[1];
+                    expect(decimalPart.length).toBeLessThanOrEqual(6);
+                }
+            }
+        });
+
+        test('shows error for latitude outside valid range', () => {
+            render(
+                <CoordinateInputs
+                    {...defaultProps}
+                    latMin="100"
+                    latMax=""
+                />,
+            );
+
+            expect(
+                screen.getByText(/Latitude must be between -90 and \+90/i),
+            ).toBeInTheDocument();
+        });
+
+        test('shows error for longitude outside valid range', () => {
+            render(
+                <CoordinateInputs
+                    {...defaultProps}
+                    lonMin="200"
+                    lonMax=""
+                />,
+            );
+
+            expect(
+                screen.getByText(/Longitude must be between -180 and \+180/i),
+            ).toBeInTheDocument();
+        });
+
+        test('shows error when min is greater than max', () => {
+            render(
+                <CoordinateInputs
+                    {...defaultProps}
+                    latMin="50"
+                    latMax="40"
+                    lonMin=""
+                    lonMax=""
+                />,
+            );
+
+            expect(
+                screen.getByText(/Latitude Min must be less than Latitude Max/i),
+            ).toBeInTheDocument();
         });
     });
 });

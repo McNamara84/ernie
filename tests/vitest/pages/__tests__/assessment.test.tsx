@@ -169,6 +169,7 @@ describe('Assessment page', () => {
 
     it.each([
         [
+            'no resources',
             {
                 total: 0,
                 assessed: 0,
@@ -180,6 +181,7 @@ describe('Assessment page', () => {
             'No resources are available.',
         ],
         [
+            'unassessed resources',
             {
                 total: 5,
                 assessed: 0,
@@ -191,6 +193,7 @@ describe('Assessment page', () => {
             'No assessment results available yet. Run Check Resources to populate this list.',
         ],
         [
+            'failed and skipped assessments',
             {
                 total: 5,
                 assessed: 0,
@@ -202,6 +205,7 @@ describe('Assessment page', () => {
             'No completed resource assessments are available yet.',
         ],
         [
+            'completed assessments',
             {
                 total: 5,
                 assessed: 1,
@@ -212,7 +216,7 @@ describe('Assessment page', () => {
             },
             'No resources currently require attention.',
         ],
-    ])('renders the correct empty state message for resources: %s', (summary, expectedMessage) => {
+    ])('shows the empty state for %s', (_scenario, summary, expectedMessage) => {
         render(
             <AssessmentPage
                 {...makeProps({

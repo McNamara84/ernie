@@ -14,6 +14,38 @@ function validateTotals(totals) {
     }
 }
 
+function checkRatio(label, actual, floor) {
+    for (const counts of [actual, floor]) {
+        if (!Number.isSafeInteger(counts?.lines) || counts.lines <= 0
+            || !Number.isSafeInteger(counts.hits) || counts.hits < 0 || counts.hits > counts.lines) {
+            throw new Error(`Invalid line counts for ${label}.`);
+        }
+    }
+    if (BigInt(actual.hits) * BigInt(floor.lines) < BigInt(floor.hits) * BigInt(actual.lines)) {
+        throw new Error(`${label} coverage is below the fixed refactoring baseline.`);
+    }
+}
+
+function coverageByArea(files, totals) {
+    const areas = { php: { hits: 0, lines: 0 }, frontend: { hits: 0, lines: 0 } };
+    const names = new Set();
+    for (const { name, totals: counts } of files) {
+        const area = name.startsWith('resources/js/') ? 'frontend' : name.endsWith('.php') ? 'php' : undefined;
+        if (!area || names.has(name) || !Number.isSafeInteger(counts?.lines) || !Number.isSafeInteger(counts.hits)
+            || counts.hits < 0 || counts.hits > counts.lines) {
+            throw new Error(`Invalid or unclassified coverage file: ${name}.`);
+        }
+        names.add(name);
+        areas[area].hits += counts.hits;
+        areas[area].lines += counts.lines;
+    }
+    if (areas.php.hits + areas.frontend.hits !== totals.hits || areas.php.lines + areas.frontend.lines !== totals.lines
+        || (totals.files !== undefined && names.size !== totals.files)) {
+        throw new Error('Per-file coverage does not account for the complete project report.');
+    }
+    return areas;
+}
+
 export function verifyProjectCoverage(report, baseline, expectedCommit, { successfulSuites } = {}) {
     if (!expectedCommit || report.commitid !== expectedCommit) {
         throw new Error('Coverage report belongs to a different commit.');
@@ -38,9 +70,13 @@ export function verifyProjectCoverage(report, baseline, expectedCommit, { succes
     }
 
     // Compare integer ratios: rounded percentages can hide a one-line loss.
-    if (BigInt(report.totals.hits) * BigInt(baseline.totals.lines)
-        < BigInt(baseline.totals.hits) * BigInt(report.totals.lines)) {
-        throw new Error('Overall project coverage is below the fixed refactoring baseline.');
+    checkRatio('Overall project', report.totals, baseline.totals);
+    let areas;
+    if (baseline.schemaVersion === 2 || baseline.areas) {
+        areas = coverageByArea(files, report.totals);
+        for (const [area, counts] of Object.entries(areas)) {
+            checkRatio(area, counts, baseline.areas?.[area]);
+        }
     }
 
     return {
@@ -49,6 +85,7 @@ export function verifyProjectCoverage(report, baseline, expectedCommit, { succes
         totalLines: report.totals.lines,
         coverage: (100 * report.totals.hits / report.totals.lines).toFixed(8),
         baselineCommit: baseline.commit,
+        ...(areas && { areas }),
     };
 }
 

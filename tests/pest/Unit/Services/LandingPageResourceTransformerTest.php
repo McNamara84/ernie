@@ -799,7 +799,7 @@ test('falls back to an unresolved rights URI when text and identifier are missin
         ]);
 });
 
-test('transforms multiple licenses correctly', function () {
+test('transforms multiple licenses', function () {
     $transformer = new LandingPageResourceTransformer;
 
     $resource = new Resource;

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -187,16 +187,16 @@ describe('Users/Index', () => {
         expect(activeBadges.length).toBeGreaterThan(0);
     });
 
-    it('displays deactivated status for inactive users', () => {
-        render(<Index {...defaultProps} />);
+    it('shows the inactive status and identifies the deactivator when the name is available', () => {
+        const users = [...defaultUsers, { ...defaultUsers[2], id: 4, name: 'Archived User', deactivated_by: null }];
+        render(<Index {...defaultProps} users={users} />);
 
-        expect(screen.getByText('Deactivated')).toBeInTheDocument();
-    });
-
-    it('shows who deactivated a user', () => {
-        render(<Index {...defaultProps} />);
-
-        expect(screen.getByText('by Admin User')).toBeInTheDocument();
+        const named = within(screen.getByRole('row', { name: /Deactivated User/ }));
+        expect(named.getByText('Deactivated')).toBeVisible();
+        expect(named.getByText('by Admin User')).toBeVisible();
+        const anonymous = within(screen.getByRole('row', { name: /Archived User/ }));
+        expect(anonymous.getByText('Deactivated')).toBeVisible();
+        expect(anonymous.queryByText(/^by /)).toBeNull();
     });
 
     it('shows System Admin badge for user ID 1', () => {
@@ -371,12 +371,19 @@ describe('Users/Index', () => {
         });
     });
 
-    it('shows role select for users other than system admin', () => {
-        render(<Index {...defaultProps} />);
+    it.each([
+        { actor: 'admin', canPromote: true, roles: ['Admin', 'Group Leader', 'Curator', 'Beginner'] },
+        { actor: 'group leader', canPromote: false, roles: ['Curator', 'Beginner'] },
+    ])('offers only roles assignable by the $actor when editing a colleague', async ({ canPromote, roles }) => {
+        const user = userEvent.setup();
+        render(<Index {...defaultProps} can_promote_to_group_leader={canPromote} />);
 
-        // Should have role selects for non-system-admin users
-        const roleSelects = screen.getAllByRole('combobox');
-        expect(roleSelects.length).toBeGreaterThan(0);
+        const systemAdmin = within(screen.getByRole('row', { name: /System Admin/ }));
+        expect(systemAdmin.queryByRole('combobox')).toBeNull();
+        expect(systemAdmin.queryByRole('button', { name: /^Deactivate$/ })).toBeNull();
+        const colleague = within(screen.getByRole('row', { name: /Regular User/ }));
+        await user.click(colleague.getByRole('combobox'));
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(roles);
     });
 
     it('shows role badges for each user', () => {
@@ -387,7 +394,7 @@ describe('Users/Index', () => {
         expect(screen.getByText('Beginner')).toBeInTheDocument();
     });
 
-    it('renders with empty available_roles gracefully', () => {
+    it('shows the user table when no roles are available', () => {
         render(<Index {...defaultProps} available_roles={[]} />);
 
         expect(screen.getByTestId('users-table')).toBeInTheDocument();
@@ -402,7 +409,7 @@ describe('Users/Index', () => {
         expect(deactivateButtons.length).toBe(1);
     });
 
-    it('displays table headers correctly', () => {
+    it('displays table headers', () => {
         render(<Index {...defaultProps} />);
 
         expect(screen.getByText('Name')).toBeInTheDocument();
@@ -487,7 +494,7 @@ describe('Users/Index', () => {
             expect(screen.getByText(/hour.*ago/i)).toBeInTheDocument();
         });
 
-        it('renders correctly with multiple users having different online statuses', () => {
+        it('shows one online user, two offline users and a never-seen label', () => {
             const users = [
                 { ...defaultUsers[0], last_seen_at: '2026-04-01T12:00:00Z', is_online: true },
                 { ...defaultUsers[1], last_seen_at: '2024-01-01T00:00:00Z', is_online: false },

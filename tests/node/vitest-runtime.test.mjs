@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
-import { verifyVitestFiles } from '../../scripts/verify-vitest-files.mjs';
+import { verifyVitestFiles, verifyVitestTitles } from '../../scripts/verify-vitest-files.mjs';
 import { resolveAffectedArguments, syncWayfinderFiles, wayfinderCacheMatches, wayfinderFileHashes } from '../../scripts/vitest-runtime.mjs';
 
 test('Wayfinder synchronization preserves unchanged mtimes and updates changed nested files', () => {
@@ -125,4 +125,12 @@ test('route cache detects edits and missing output, and obsolete generated files
     } finally {
         rmSync(directory, { recursive: true, force: true });
     }
+});
+
+test('merged Vitest reports distinguish expanded dataset rows within a module', () => {
+    const first = { fullName: 'Classifications > renders Rock: granite' };
+    const second = { fullName: 'Classifications > renders Rock: basalt' };
+    assert.doesNotThrow(() => verifyVitestTitles('sample.test.ts', [first, second]));
+    assert.throws(() => verifyVitestTitles('sample.test.ts', [{ fullName: 'ORCID > normalizes the URL from issue 1234' }]), /Ticket reference/);
+    assert.throws(() => verifyVitestTitles('sample.test.ts', [first, first]), /sample\.test\.ts: Classifications > renders Rock: granite/);
 });

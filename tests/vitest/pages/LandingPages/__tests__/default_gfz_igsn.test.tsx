@@ -492,7 +492,7 @@ describe('DefaultGfzIgsnTemplate', () => {
     });
 
     describe('Edge Cases', () => {
-        it('handles missing subtitle gracefully', () => {
+        it('shows the main sample title when there is no subtitle', () => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: {
@@ -526,7 +526,7 @@ describe('DefaultGfzIgsnTemplate', () => {
             expect(screen.getByText('Untitled')).toBeInTheDocument();
         });
 
-        it('handles null landingPage gracefully', () => {
+        it('shows the sample title without a landing page configuration', () => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: mockResource,

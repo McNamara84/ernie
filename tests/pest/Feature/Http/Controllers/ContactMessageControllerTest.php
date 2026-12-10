@@ -997,7 +997,7 @@ describe('ContactMessageController', function (): void {
 
     });
 
-    describe('cc email functionality (Issue #456)', function (): void {
+    describe('cc email functionality', function (): void {
 
         it('adds cc to first recipient when configured', function (): void {
             Mail::fake();

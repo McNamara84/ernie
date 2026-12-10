@@ -44,7 +44,7 @@ const usesCoverageDriver = pestArgs.some(
 // Listing the whole suite still loads its PHP definitions. Keep this read-only
 // discovery off the slow host bind mount, using a freshly synchronized snapshot.
 const nativeDiscovery = pestArgs.includes('--list-tests') && !usesCoverageDriver;
-const nativeWorkspace = nativeDiscovery || Boolean(jsonLdReportToken) || Boolean(dcatReportToken);
+const nativeWorkspace = nativeDiscovery || process.env.ERNIE_PEST_NATIVE_WORKSPACE === '1' || Boolean(jsonLdReportToken) || Boolean(dcatReportToken);
 
 function run(command, args) {
     const result = spawnSync(command, args, {

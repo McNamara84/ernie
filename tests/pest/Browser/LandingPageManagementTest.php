@@ -9,129 +9,53 @@ use App\Models\Resource;
 use App\Models\User;
 use Tests\TestCase;
 
-/**
- * Pest v4 Browser Tests for Landing Page Template Management
- *
- * These tests verify the landing page setup modal and template modification workflow.
- * Uses Pest Browser plugin for E2E testing with Playwright under the hood.
- *
- * Note: Browser tests require Playwright to be installed locally.
- * Run `npx playwright install` before running these tests.
- *
- * @see Issue #375 - Enable subsequent modification of the landing page template
- * @see https://pestphp.com/docs/browser-testing
- */
 uses()->group('landing-pages', 'browser');
 
-describe('Landing Page Button Visibility (Smoke)', function (): void {
-    it('loads resources page without errors for curators', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create([
-            'role' => UserRole::CURATOR,
-        ]);
+it('opens landing page setup for a selected resource without a landing page', function (UserRole $role): void {
+    /** @var TestCase $this */
+    $this->actingAs(User::factory()->create(['role' => $role]));
+    $resource = Resource::factory()->create();
 
-        Resource::factory()->create();
+    visit('/resources')
+        ->assertNoSmoke()
+        ->click('[data-testid="resources-row-checkbox-'.$resource->id.'"]')
+        ->click('[data-testid="resources-action-setup-landing-page"]')
+        ->assertSeeIn('[role="dialog"]', 'Setup Landing Page')
+        ->assertSeeIn('#template', 'Use automatic template');
+})->with([
+    'curator' => [UserRole::CURATOR],
+    'beginner' => [UserRole::BEGINNER],
+]);
 
-        $this->actingAs($user);
+it('loads the template and download URL of a selected draft landing page', function (?string $customTemplateName): void {
+    /** @var TestCase $this */
+    $curator = User::factory()->curator()->create();
+    $this->actingAs($curator);
 
-        visit('/resources')
-            ->assertNoSmoke();
-    });
+    $resource = Resource::factory()->create();
+    $customTemplate = $customTemplateName === null ? null : LandingPageTemplate::factory()->create([
+        'name' => $customTemplateName,
+        'created_by' => $curator->id,
+        'is_default' => false,
+    ]);
+    $downloadUrl = 'https://downloads.example.org/dataset.zip';
+    LandingPage::factory()->draft()->create([
+        'resource_id' => $resource->id,
+        'landing_page_template_id' => $customTemplate?->id,
+        'ftp_url' => $downloadUrl,
+    ]);
 
-    it('loads resources page without errors for beginners', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create([
-            'role' => UserRole::BEGINNER,
-        ]);
+    $page = visit('/resources')
+        ->assertNoSmoke()
+        ->click('[data-testid="resources-row-checkbox-'.$resource->id.'"]')
+        ->click('[data-testid="resources-action-setup-landing-page"]')
+        ->assertSeeIn('#template', $customTemplateName ?? 'Use automatic template')
+        ->assertValue('#ftp-url', $downloadUrl);
 
-        Resource::factory()->create();
-
-        $this->actingAs($user);
-
-        visit('/resources')
-            ->assertNoSmoke();
-    });
-});
-
-describe('Landing Page Setup Modal (Smoke)', function (): void {
-    it('loads resource show page without errors', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create([
-            'role' => UserRole::CURATOR,
-        ]);
-
-        $resource = Resource::factory()->create();
-
-        $this->actingAs($user);
-
-        visit("/resources/{$resource->id}")
-            ->assertNoSmoke();
-    });
-
-    it('loads resource with existing landing page without errors', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create([
-            'role' => UserRole::CURATOR,
-        ]);
-
-        $resource = Resource::factory()->create();
-        LandingPage::factory()->create([
-            'resource_id' => $resource->id,
-            'template' => 'default_gfz',
-            'is_published' => false,
-        ]);
-
-        $this->actingAs($user);
-
-        visit("/resources/{$resource->id}")
-            ->assertNoSmoke();
-    });
-});
-
-describe('Landing Page Template Persistence (Regression PR #674)', function (): void {
-    // Regression coverage (E2E) for PR #674: the Setup Landing Page dialog
-    // used to fall back to "Templates Resources" in the template select
-    // even when the resource had a custom landing_page_template_id persisted,
-    // because loadLandingPageConfig() did not hydrate that field into state.
-    //
-    // This test asserts the dropdown value reflects the persisted custom
-    // template on first open. The full close-and-reopen round-trip is covered
-    // exhaustively by the Vitest component test at
-    // tests/vitest/components/landing-pages/modals/__tests__/SetupLandingPageModal.test.tsx
-    // (see "retains custom template selection after closing and reopening").
-
-    it('shows the previously assigned custom template in the Setup Landing Page dialog', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create([
-            'role' => UserRole::CURATOR,
-        ]);
-
-        $customTemplate = LandingPageTemplate::factory()->create([
-            'name' => 'Regression Custom Template',
-            'slug' => 'regression-custom-template',
-            'is_default' => false,
-            'created_by' => $user->id,
-        ]);
-
-        $resource = Resource::factory()->create();
-        LandingPage::factory()->draft()->create([
-            'resource_id' => $resource->id,
-            'template' => 'default_gfz',
-            'landing_page_template_id' => $customTemplate->id,
-        ]);
-
-        $this->actingAs($user);
-
-        $page = visit('/resources')->assertNoSmoke();
-
-        // Open the Setup Landing Page dialog for this resource. The button is
-        // rendered with an aria-label containing "Setup landing page for
-        // resource" and a DOI/resource identifier.
-        $page->click('[aria-label^="Setup landing page for resource"]')
-            ->assertSee('Setup Landing Page')
-            // The Select trigger must display the custom template name, not
-            // the "Templates Resources" fallback value.
-            ->assertSee('Regression Custom Template')
-            ->assertDontSee('Templates Resources');
-    });
-});
+    if ($customTemplate !== null) {
+        $page->assertDontSeeIn('#template', 'Templates Resources');
+    }
+})->with([
+    'automatic resource template' => [null],
+    'assigned resource template' => ['Geochemistry'],
+]);

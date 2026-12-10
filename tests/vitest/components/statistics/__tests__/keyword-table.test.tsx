@@ -73,7 +73,7 @@ describe('KeywordTable', () => {
         expect(screen.getByText(/0 shown/)).toBeInTheDocument();
     });
 
-    it('renders keyword without thesaurus correctly', () => {
+    it('renders keyword without thesaurus', () => {
         const dataWithoutThesaurus = {
             free: [],
             controlled: [{ keyword: 'No Thesaurus Keyword', count: 10 }],
@@ -83,7 +83,7 @@ describe('KeywordTable', () => {
         expect(screen.getByText('No Thesaurus Keyword')).toBeInTheDocument();
     });
 
-    it('displays row numbers correctly', () => {
+    it('displays row numbers', () => {
         render(<KeywordTable data={defaultData} />);
 
         expect(screen.getByText('1')).toBeInTheDocument();

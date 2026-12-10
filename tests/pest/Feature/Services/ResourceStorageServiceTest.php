@@ -1086,7 +1086,7 @@ describe('ResourceStorageService', function () {
             ->and($cache->has($cacheKey->key()))->toBeFalse();
     });
 
-    it('stores licenses correctly', function () {
+    it('stores licenses', function () {
         $resourceType = ResourceType::first();
 
         // Create a test license
@@ -1737,7 +1737,7 @@ describe('ResourceStorageService', function () {
     });
 });
 
-describe('ResourceStorageService - Issue #371: Date Created Handling', function () {
+describe('ResourceStorageService creation dates', function () {
     beforeEach(function () {
         $this->service = app(ResourceStorageService::class);
         $this->user = User::factory()->create();
@@ -2570,7 +2570,7 @@ describe('ResourceStorageService - Issue #371: Date Created Handling', function 
             $this->artisan('db:seed', ['--class' => 'FunderIdentifierTypeSeeder']);
         });
 
-        it('stores funder_identifier_type_id correctly for ROR funders', function () {
+        it('links ROR funders to their identifier type', function () {
             $resourceType = ResourceType::first();
             $rorType = FunderIdentifierType::where('name', 'ROR')->first();
 
@@ -2605,7 +2605,7 @@ describe('ResourceStorageService - Issue #371: Date Created Handling', function 
                 ->and($funding->scheme_uri)->toBe('https://ror.org/');
         });
 
-        it('stores funder_identifier_type_id correctly for Crossref Funder ID', function () {
+        it('links Crossref funder IDs to their identifier type', function () {
             $resourceType = ResourceType::first();
             $crossrefType = FunderIdentifierType::where('name', 'Crossref Funder ID')->first();
 

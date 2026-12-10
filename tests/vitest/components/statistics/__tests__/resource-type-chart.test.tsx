@@ -65,7 +65,7 @@ describe('ResourceTypeChart', () => {
         expect(colorBoxes).toHaveLength(4);
     });
 
-    it('handles empty data gracefully', () => {
+    it('renders the chart and leaves the resource type table empty', () => {
         render(<ResourceTypeChart data={[]} />);
 
         // Should still render the container

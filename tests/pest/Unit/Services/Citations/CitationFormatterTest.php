@@ -139,7 +139,7 @@ it('uses et al. for more than 20 authors in APA', function () {
     expect($out)->toContain('…'); // APA 7: ellipsis for >20 authors
 });
 
-it('formats an organizational creator correctly', function () {
+it('formats an organizational creator', function () {
     $item = RelatedItem::factory()->create();
     RelatedItemTitle::factory()->create([
         'related_item_id' => $item->id,

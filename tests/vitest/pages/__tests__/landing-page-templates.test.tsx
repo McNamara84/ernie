@@ -73,6 +73,7 @@ const expandedLegacyLocationFirstOrder = [
 const routerMock = vi.hoisted(() => ({ reload: vi.fn() }));
 
 const dndContextMock = vi.hoisted(() => ({
+    overColumn: null as string | null,
     handlers: [] as Array<(event: { active: { id: string }; over: { id: string } | null }) => void>,
     startHandlers: [] as Array<(event: { active: { id: string } }) => void>,
     overHandlers: [] as Array<(event: { active: { id: string }; over: { id: string } | null }) => void>,
@@ -138,7 +139,7 @@ vi.mock('@dnd-kit/core', () => ({
     PointerSensor: vi.fn(),
     useSensor: vi.fn(),
     useSensors: vi.fn(() => []),
-    useDroppable: vi.fn(() => ({ setNodeRef: vi.fn(), isOver: false })),
+    useDroppable: vi.fn(({ id }: { id: string }) => ({ setNodeRef: vi.fn(), isOver: id === dndContextMock.overColumn })),
 }));
 
 vi.mock('@dnd-kit/sortable', () => ({
@@ -273,6 +274,7 @@ import LandingPageTemplatesPage from '@/pages/landing-page-templates';
 
 describe('LandingPageTemplatesPage', () => {
     beforeEach(() => {
+        dndContextMock.overColumn = null;
         dndContextMock.handlers.length = 0;
         dndContextMock.startHandlers.length = 0;
         dndContextMock.overHandlers.length = 0;
@@ -1293,8 +1295,13 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Edit/i }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'general' } }));
+            dndContextMock.overColumn = 'igsn-right-column';
             act(() => dndContextMock.overHandlers.at(-1)?.({ active: { id: 'general' }, over: { id: 'igsn-right-column' } }));
+            expect(screen.getByTestId('igsn-right-column')).toHaveClass('border-primary');
+            expect(screen.getByTestId('igsn-left-column')).not.toHaveClass('border-primary');
+            dndContextMock.overColumn = null;
             act(() => dndContextMock.handlers.at(-1)?.({ active: { id: 'general' }, over: null }));
+            expect(screen.getByTestId('igsn-right-column')).not.toHaveClass('border-primary');
 
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 

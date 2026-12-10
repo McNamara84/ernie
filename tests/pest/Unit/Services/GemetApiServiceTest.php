@@ -150,7 +150,7 @@ describe('fetchGroupToSuperGroupMapping', function (): void {
             ->toBe('http://www.eionet.europa.eu/gemet/supergroup/4044');
     });
 
-    test('handles empty broader response gracefully', function (): void {
+    test('returns an empty mapping when no broader concepts are supplied', function (): void {
         Http::fake(function (Request $request) {
             if (str_contains($request->url(), 'getRelatedConcepts')) {
                 return Http::response([], 200);

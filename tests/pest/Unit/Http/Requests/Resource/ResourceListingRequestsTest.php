@@ -106,7 +106,7 @@ it('passes status values straight through (controller validates them downstream)
         ->assertJsonPath('filters.status', ['draft', 'published']);
 });
 
-it('rejects unknown status values regardless of array vs scalar form (Issue: PR #679 review)', function (): void {
+it('rejects unknown status values regardless of array vs scalar form', function (): void {
     $user = User::factory()->create();
 
     // Array form

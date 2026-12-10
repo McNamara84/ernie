@@ -154,6 +154,16 @@ jobs:
           fi
         done
         exit 1
+    - name: Identify the browser platform
+      id: browser-platform
+      run: |
+        source /etc/os-release
+        echo "name=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+    - name: Cache Playwright browser binaries
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.browser-platform.outputs.name }}-${{ runner.arch }}-playwright-${{ matrix.browser }}-${{ hashFiles('node_modules/playwright-core/browsers.json') }}
     - name: Install Playwright Browsers
       run: npx playwright install ${{ matrix.browser }}
     - name: Review funding award URIs in Pest Browser
@@ -208,6 +218,9 @@ jobs:
       run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/3 --workers=2 --reporter=github,html
       env:
         CI: true
+        # The later shards contain the slower editor, IGSN and validation workflows.
+        # Weight the native split by the measured browser workload in each part.
+        PWTEST_SHARD_WEIGHTS: '52:29:19'
         # Fixtures and the web server share tagged DOI metadata across parallel resource writes.
         CACHE_STORE: redis
         PLAYWRIGHT_HTML_OPEN: never

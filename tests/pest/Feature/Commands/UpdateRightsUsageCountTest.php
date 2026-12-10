@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
-it('updates rights usage counts correctly', function () {
+it('updates rights usage counts', function () {
     // Create rights
     $mit = Right::create([
         'identifier' => 'MIT',
@@ -80,7 +80,7 @@ it('resets usage counts to zero for unused rights', function () {
         ->and($apache->fresh()->usage_count)->toBe(0);
 });
 
-it('handles resources with no rights gracefully', function () {
+it('completes the usage count update for resources without rights', function () {
     // Create rights
     Right::create([
         'identifier' => 'MIT',

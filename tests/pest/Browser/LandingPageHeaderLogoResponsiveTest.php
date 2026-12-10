@@ -11,9 +11,9 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-uses()->group('issue-1051', 'issue-1146', 'issue-1292', 'browser', 'landing-pages');
+uses()->group('browser', 'landing-pages', 'responsive-header');
 
-describe('Issue 1292 compact responsive landing page header', function (): void {
+describe('Compact responsive landing page header', function (): void {
     beforeEach(function (): void {
         app(Vite::class)
             ->useHotFile(storage_path('framework/testing-vite.hot'))
@@ -133,14 +133,14 @@ describe('Issue 1292 compact responsive landing page header', function (): void 
         $landingPage = LandingPage::query()
             ->where('slug', 'playwright-published')
             ->firstOrFail();
-        $logoPath = 'landing-page-logos/browser/issue-1292-legacy-logo.png';
-        $logo = UploadedFile::fake()->image('issue-1292-legacy-logo.png', 1200, 240);
+        $logo = UploadedFile::fake()->image('legacy-header-logo.png', 1200, 240);
+        $logoPath = 'landing-page-logos/browser/'.$logo->hashName();
 
         Storage::disk('public')->put($logoPath, $logo->getContent());
 
         try {
             $template = LandingPageTemplate::factory()->create([
-                'name' => 'Issue 1292 Legacy Logo',
+                'name' => 'Legacy landscape logo',
                 'logo_path' => $logoPath,
                 'logo_filename' => $logo->getClientOriginalName(),
             ]);

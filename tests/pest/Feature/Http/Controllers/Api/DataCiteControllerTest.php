@@ -132,7 +132,7 @@ describe('getCitation', function () {
             ->assertJsonPath('doi', '10.1111/bij.12893');
     });
 
-    it('handles DOIs with encoded slashes in query parameter correctly', function () {
+    it('handles DOIs with encoded slashes in query parameter', function () {
         $mockService = Mockery::mock(DataCiteApiService::class)->makePartial();
         $mockService->shouldReceive('getMetadata')
             ->with('10.5880/gfz.test.2024')
@@ -589,7 +589,7 @@ describe('getAuthors', function () {
             ->assertJsonPath('doi', '10.5880/gfz.test.2024');
     });
 
-    it('handles DOIs with encoded slashes in query parameter correctly', function () {
+    it('handles DOIs with encoded slashes in query parameter', function () {
         $mockService = Mockery::mock(DataCiteApiService::class)->makePartial();
         $mockService->shouldReceive('getDataCiteMetadata')
             ->with('10.5880/gfz.test.2024')

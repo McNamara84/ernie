@@ -77,7 +77,7 @@ describe('TopDatasetsByRelationType', () => {
         expect(screen.getByText('Another citing dataset')).toBeInTheDocument();
     });
 
-    it('handles empty data gracefully', () => {
+    it('shows the top datasets heading when there are no results', () => {
         render(<TopDatasetsByRelationType data={{}} />);
 
         // Should still render the heading

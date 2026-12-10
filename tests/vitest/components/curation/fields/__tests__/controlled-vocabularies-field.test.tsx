@@ -64,7 +64,7 @@ describe('ControlledVocabulariesField - MSL Tab Auto-Switch', () => {
     const mockSelectedKeywords: SelectedKeyword[] = [];
     const mockOnChange = vi.fn();
 
-    it('should not show MSL tab when showMslTab is false', () => {
+    it('does not show MSL tab when showMslTab is false', () => {
         render(
             <ControlledVocabulariesField
                 scienceKeywords={mockScienceKeywords}
@@ -80,7 +80,7 @@ describe('ControlledVocabulariesField - MSL Tab Auto-Switch', () => {
         expect(screen.queryByRole('tab', { name: /MSL Vocabulary/i })).not.toBeInTheDocument();
     });
 
-    it('should show MSL tab when showMslTab is true', () => {
+    it('shows MSL tab when showMslTab is true', () => {
         render(
             <ControlledVocabulariesField
                 scienceKeywords={mockScienceKeywords}
@@ -96,7 +96,7 @@ describe('ControlledVocabulariesField - MSL Tab Auto-Switch', () => {
         expect(screen.getByRole('tab', { name: /MSL Vocabulary/i })).toBeInTheDocument();
     });
 
-    it('should automatically switch to MSL tab when autoSwitchToMsl is true', async () => {
+    it('automatically switches to MSL tab when autoSwitchToMsl is true', async () => {
         const { rerender } = render(
             <ControlledVocabulariesField
                 scienceKeywords={mockScienceKeywords}
@@ -135,7 +135,7 @@ describe('ControlledVocabulariesField - MSL Tab Auto-Switch', () => {
         });
     });
 
-    it('should not auto-switch if MSL tab was already visible', async () => {
+    it('does not auto-switch if MSL tab was already visible', async () => {
         const { rerender } = render(
             <ControlledVocabulariesField
                 scienceKeywords={mockScienceKeywords}
@@ -180,7 +180,7 @@ describe('ControlledVocabulariesField - MSL Tab Auto-Switch', () => {
         expect(scienceTab).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('should display green indicator on MSL tab when it has selected keywords', () => {
+    it('displays green indicator on MSL tab when it has selected keywords', () => {
         const selectedMslKeywords: SelectedKeyword[] = [
             {
                 id: 'msl-1',
@@ -212,7 +212,7 @@ describe('ControlledVocabulariesField - MSL Tab Auto-Switch', () => {
         expect(indicator).toHaveAttribute('aria-hidden', 'true');
     });
 
-    it('should show selected MSL keywords in the display area', () => {
+    it('shows selected MSL keywords in the display area', () => {
         const selectedMslKeywords: SelectedKeyword[] = [
             {
                 id: 'msl-1',
@@ -449,7 +449,7 @@ describe('ControlledVocabulariesField - EuroSciVoc Tab', () => {
 
     const mockOnChange = vi.fn();
 
-    it('should not show EuroSciVoc tab when showEuroSciVocTab is false', () => {
+    it('does not show EuroSciVoc tab when showEuroSciVocTab is false', () => {
         render(
             <ControlledVocabulariesField
                 scienceKeywords={mockScienceKeywords}
@@ -465,7 +465,7 @@ describe('ControlledVocabulariesField - EuroSciVoc Tab', () => {
         expect(screen.queryByRole('tab', { name: /EuroSciVoc/i })).not.toBeInTheDocument();
     });
 
-    it('should show EuroSciVoc tab when showEuroSciVocTab is true', () => {
+    it('shows EuroSciVoc tab when showEuroSciVocTab is true', () => {
         render(
             <ControlledVocabulariesField
                 scienceKeywords={mockScienceKeywords}
@@ -491,7 +491,7 @@ describe('ControlledVocabulariesField - EuroSciVoc Tab', () => {
         expect(screen.getByRole('tab', { name: /EuroSciVoc/i })).toBeInTheDocument();
     });
 
-    it('should display green indicator on EuroSciVoc tab when it has selected keywords', () => {
+    it('displays green indicator on EuroSciVoc tab when it has selected keywords', () => {
         const selectedEuroSciVocKeywords: SelectedKeyword[] = [
             {
                 id: 'http://data.europa.eu/8mn/euroscivoc/concept/c_123',
@@ -532,7 +532,7 @@ describe('ControlledVocabulariesField - EuroSciVoc Tab', () => {
         expect(indicator).toBeInTheDocument();
         expect(indicator).toHaveAttribute('aria-hidden', 'true');
     });
-    it('should show selected EuroSciVoc keywords in the display area', () => {
+    it('shows selected EuroSciVoc keywords in the display area', () => {
         const selectedEuroSciVocKeywords: SelectedKeyword[] = [
             {
                 id: 'http://data.europa.eu/8mn/euroscivoc/concept/c_123',
@@ -572,7 +572,7 @@ describe('ControlledVocabulariesField - EuroSciVoc Tab', () => {
         expect(euroSciVocLabels.length).toBeGreaterThanOrEqual(1);
     });
 
-    it('should switch to EuroSciVoc tab on click', async () => {
+    it('switches to EuroSciVoc tab on click', async () => {
         const user = userEvent.setup();
 
         render(

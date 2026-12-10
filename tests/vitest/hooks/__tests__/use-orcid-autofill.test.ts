@@ -1032,7 +1032,7 @@ describe('useOrcidAutofill', () => {
             expect(OrcidService.searchOrcid).toHaveBeenCalledWith('Jane Smith GFZ Potsdam');
         });
 
-        it('handles search error gracefully', async () => {
+        it('clears the ORCID suggestions after a failed search', async () => {
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
             vi.mocked(OrcidService.isValidFormat).mockReturnValue(false);
             vi.mocked(OrcidService.validateChecksum).mockReturnValue(false);
@@ -1417,7 +1417,7 @@ describe('useOrcidAutofill', () => {
             ]);
         });
 
-        it('handles fetch error for ROR resolution gracefully', async () => {
+        it('keeps the affiliation without a ROR ID when resolution fails', async () => {
             server.use(http.post(apiEndpoints.rorResolve, () => HttpResponse.error()));
 
             vi.mocked(OrcidService.fetchOrcidRecord).mockResolvedValue({

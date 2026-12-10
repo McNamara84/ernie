@@ -984,7 +984,7 @@ it('stores plausibility hint suggestions', function (): void {
         ->and($suggestion->metadata['source_url'])->toBe('https://doi.org/10.5880/test.2026.816');
 });
 
-it('does not store a plausibility hint for the overlapping partial year from issue 1034', function (): void {
+it('does not store a plausibility hint for the overlapping partial year', function (): void {
     app()->instance(DateTypeSchemaorgExtractionService::class, new class extends DateTypeSchemaorgExtractionService
     {
         #[Override]

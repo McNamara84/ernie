@@ -121,7 +121,7 @@ test('ICGEM is discoverable and documented even when empty', function () {
         ->component('oai-pmh/docs')->where('icgemSet', app(IcgemSetService::class)->definition()));
 });
 
-test('ICGEM harvesting includes every published type available in the requested format', function (string $verb, string $format) {
+test('both list verbs include each published ICGEM type available in the requested format', function (string $format) {
     $model = createIcgemResource();
     $dataset = createIcgemResource('10.5880/ICGEM.2015.1', 'dataset');
     $dataset->update(['community_id' => Community::factory()->create(['name' => 'Another community'])->id]);
@@ -144,16 +144,19 @@ test('ICGEM harvesting includes every published type available in the requested 
     $withoutDoi->update(['doi' => null]);
     $withoutDoi->landingPage->publish();
 
-    $content = $this->get("/oai-pmh?verb={$verb}&metadataPrefix={$format}&set=icgem")->assertOk()->getContent();
     $expected = [icgemId($model->doi) => 'model', icgemId($dataset->doi) => 'dataset', icgemId($software->doi) => 'software'];
     if ($format !== 'iso19115_3') {
         $expected[icgemId($text->doi)] = 'text';
     }
-    expect(icgemIdentifiers($content))->toEqualCanonicalizing(array_keys($expected));
-    foreach (icgemHeaders($content) as $header) {
-        expect(array_map('strval', iterator_to_array($header->setSpec, false)))->toContain('icgem', 'resourcetype:'.$expected[(string) $header->identifier]);
+
+    foreach (['ListIdentifiers', 'ListRecords'] as $verb) {
+        $content = $this->get("/oai-pmh?verb={$verb}&metadataPrefix={$format}&set=icgem")->assertOk()->getContent();
+        expect(icgemIdentifiers($content))->toEqualCanonicalizing(array_keys($expected));
+        foreach (icgemHeaders($content) as $header) {
+            expect(array_map('strval', iterator_to_array($header->setSpec, false)))->toContain('icgem', 'resourcetype:'.$expected[(string) $header->identifier]);
+        }
     }
-})->with(['ListIdentifiers', 'ListRecords'])->with(['oai_dc', 'oai_datacite', 'iso19115_3']);
+})->with(['oai_dc', 'oai_datacite', 'iso19115_3']);
 
 test('ICGEM membership appears in unfiltered and single-record responses', function (string $format) {
     $resource = createIcgemResource(type: 'dataset');

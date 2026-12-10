@@ -32,7 +32,7 @@ describe('extractConcepts', function () {
             ->and($concepts[0]['broaderId'])->toBe('https://w3id.org/geochem/1.0/analyticalmethod/particlespectrometry');
     });
 
-    it('handles missing notation gracefully', function () {
+    it('uses empty strings for absent notation and definition', function () {
         $items = [
             [
                 '_about' => 'https://w3id.org/geochem/1.0/analyticalmethod/test',
@@ -48,7 +48,7 @@ describe('extractConcepts', function () {
             ->and($concepts[0]['definition'])->toBe('');
     });
 
-    it('handles missing definition gracefully', function () {
+    it('uses an empty definition when a concept has only notation', function () {
         $items = [
             [
                 '_about' => 'https://w3id.org/geochem/1.0/analyticalmethod/test',
@@ -205,7 +205,7 @@ describe('extractConcepts', function () {
         expect($concepts[0]['broaderId'])->toBeNull();
     });
 
-    it('handles non-array prefLabel gracefully', function () {
+    it('omits a concept whose preferred label is not an array', function () {
         $items = [
             [
                 '_about' => 'https://w3id.org/geochem/1.0/analyticalmethod/test',
@@ -219,7 +219,7 @@ describe('extractConcepts', function () {
         expect($concepts)->toBeEmpty();
     });
 
-    it('handles non-string non-array broader gracefully', function () {
+    it('uses a null broader ID when the broader value is neither a string nor an array', function () {
         $items = [
             [
                 '_about' => 'https://w3id.org/geochem/1.0/analyticalmethod/test',

@@ -539,7 +539,7 @@ describe('IGSN ResourceType Export', function () {
         expect($types['resourceType'])->toBe('Physical Object');
     });
 
-    it('exports resourceType correctly in XML format', function () {
+    it('exports Core: Rock as a PhysicalObject in DataCite XML', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -797,7 +797,7 @@ describe('IGSN Collection Date Export', function () {
         expect($xml)->toContain('2021-04-12/2021-05-05</date>');
     });
 
-    it('exports ISO 8601 datetime with timezone in DataCite JSON (Issue #508)', function () {
+    it('exports ISO 8601 datetime with timezone in DataCite JSON', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -851,7 +851,7 @@ describe('IGSN Collection Date Export', function () {
             ->toBe('2023-05-15T09:35+02:00/2023-05-15T11:20+02:00');
     });
 
-    it('exports ISO 8601 datetime with timezone in DataCite XML (Issue #508)', function () {
+    it('exports ISO 8601 datetime with timezone in DataCite XML', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -904,7 +904,7 @@ describe('IGSN Collection Date Export', function () {
         expect($xml)->toContain('2023-05-15T09:35+02:00/2023-05-15T11:20+02:00</date>');
     });
 
-    it('exports open-ended ISO 8601 datetime in DataCite JSON (Issue #508)', function () {
+    it('exports open-ended ISO 8601 datetime in DataCite JSON', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -1174,7 +1174,7 @@ describe('IGSN Creator Export', function () {
         expect($creator['nameType'])->toBe('Personal');
     });
 
-    it('exports name field correctly when only familyName is provided', function () {
+    it('exports a family-only creator without a givenName', function () {
         $user = User::factory()->create();
         $resourceType = ResourceType::where('name', 'Physical Object')->first();
         $titleType = TitleType::where('name', 'Main Title')->first();

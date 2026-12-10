@@ -632,7 +632,7 @@ describe('Portal Resource Transformation', function () {
             );
     });
 
-    it('correctly identifies IGSN resources', function () {
+    it('marks a PhysicalObject as an IGSN in the portal results', function () {
         createPublishedResource($this->physicalObjectType, 'Sample');
 
         $this->get(route('portal.igsn'))

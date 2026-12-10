@@ -471,7 +471,7 @@ describe('ResourceStorageService – Contributor Contact Person email/website', 
             ->and($contributor->website)->toBe('https://slug.example.org');
     });
 
-    it('handles missing roles key gracefully', function () {
+    it('leaves contributor contact fields empty when roles are absent', function () {
         $data = contributorResourceData();
         // Remove the roles key entirely from contributor data
         unset($data['contributors'][0]['roles']);
