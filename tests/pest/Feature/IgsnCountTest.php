@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\IgsnController;
+use App\Http\Requests\IndexIgsnsRequest;
 use App\Models\DateType;
 use App\Models\IgsnMetadata;
 use App\Models\Resource;
@@ -59,6 +60,35 @@ it('returns filtered and inventory totals with matching IGSN semantics', functio
         ->assertJsonPath('count_status', 'ready')
         ->assertJsonStructure(['filter_fingerprint']);
 });
+
+it('uses the cookie and URL precedence consistently for listing and count pagination', function (string $view, string $unit): void {
+    foreach (range(1, 11) as $index) {
+        createCountTestIgsn($this->physicalObjectType, '10.60516/PAGE-SIZE-'.$index);
+    }
+
+    $this->actingAs($this->user)->withCredentials()->withUnencryptedCookie(IndexIgsnsRequest::PAGE_SIZE_COOKIE, '10');
+
+    $this->get('/igsns?view='.$view)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('igsns', 10)
+            ->where('pagination.unit', $unit)
+            ->where('pagination.per_page', 10)
+            ->where('pagination.has_more', true)
+        );
+    $this->getJson('/igsns/count?view='.$view)
+        ->assertOk()
+        ->assertJsonPath('pagination_total', 11)
+        ->assertJsonPath('last_page', 2);
+
+    $this->getJson('/igsns/count?view='.$view.'&per_page=1000')
+        ->assertOk()
+        ->assertJsonPath('pagination_total', 11)
+        ->assertJsonPath('last_page', 1);
+})->with([
+    'list' => ['list', 'samples'],
+    'hierarchy' => ['hierarchy', 'roots'],
+]);
 
 it('keeps count fingerprints independent of pagination and sorting', function (): void {
     createCountTestIgsn($this->physicalObjectType, '10.60516/ONE');

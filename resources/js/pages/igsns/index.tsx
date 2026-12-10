@@ -104,6 +104,7 @@ interface IgsnsPageProps {
     contactSelection?: import('@/types/contact-persons').ContactSelection | null;
     igsns: Igsn[];
     view?: IgsnsView;
+    refreshListingOnRestore?: boolean;
     pagination: PaginationInfo;
     sort: SortState<SortKey>;
     canDelete: boolean;
@@ -203,7 +204,28 @@ const determineNextDirection = (currentState: SortState<SortKey>, targetKey: Sor
 // Main Component
 // ============================================================================
 
-function IgsnsPage({
+function IgsnsPage(props: IgsnsPageProps) {
+    // The live listing stays mounted while a size change is pending. A restored entry needs fresh rows.
+    const [mustRefreshRestoredListing] = useState(() => props.refreshListingOnRestore ?? false);
+    useEffect(() => {
+        if (mustRefreshRestoredListing) window.location.reload();
+    }, [mustRefreshRestoredListing]);
+
+    if (mustRefreshRestoredListing) {
+        return (
+            <AppLayout breadcrumbs={breadcrumbs}>
+                <Head title="IGSNs" />
+                <div className="flex items-center gap-2 p-4" role="status">
+                    <Spinner size="sm" aria-hidden /> Loading IGSNs…
+                </div>
+            </AppLayout>
+        );
+    }
+
+    return <IgsnListing {...props} />;
+}
+
+function IgsnListing({
     contactSelection,
     igsns,
     view = 'list',
@@ -600,13 +622,58 @@ function IgsnsPage({
                 return;
             }
 
-            persistIgsnsPageSize(pageSize);
-            const params = buildParams({ page: 1, perPage: pageSize });
+            const previousUrl = new URL(window.location.href);
+            if (!previousUrl.searchParams.get('per_page')) {
+                previousUrl.searchParams.set('per_page', String(pagination.per_page));
+            }
+
+            const url = `/igsns?${buildParams({ page: 1, perPage: pageSize })}`;
+            const target = new URL(url, previousUrl).href;
+            const historyOptions = { preserveState: true, preserveScroll: true, preserveFlash: true };
+            const finish = () => setIsNavigating(false);
+
             setIsNavigating(true);
-            router.visit(`/igsns?${params.toString()}`, {
-                preserveState: false,
-                replace: true,
-                onFinish: () => setIsNavigating(false),
+            const restorePageSize = persistIgsnsPageSize(pageSize);
+            // Commit the new URL before loading the rows so a browser reload requests the chosen size.
+            router.replace({
+                ...historyOptions,
+                url,
+                props: (props) => ({ ...props, refreshListingOnRestore: true }),
+                onFinish: () => {
+                    if (window.location.href !== target) {
+                        finish();
+                        return;
+                    }
+
+                    let failed = false;
+                    const reportFailure = () => {
+                        failed = true;
+                        if (window.location.href === target) {
+                            toast.error('Unable to change the IGSN page size. Please try again.');
+                        }
+                        return false;
+                    };
+                    router.visit(url, {
+                        preserveState: false,
+                        replace: true,
+                        onError: reportFailure,
+                        onHttpException: reportFailure,
+                        onNetworkError: reportFailure,
+                        onFinish: ({ cancelled, interrupted }) => {
+                            if ((failed || cancelled || interrupted) && window.location.href === target) {
+                                restorePageSize();
+                                router.replace({
+                                    ...historyOptions,
+                                    url: `${previousUrl.pathname}${previousUrl.search}${previousUrl.hash}`,
+                                    props: (props) => ({ ...props, refreshListingOnRestore: false }),
+                                    onFinish: finish,
+                                });
+                            } else {
+                                finish();
+                            }
+                        },
+                    });
+                },
             });
         },
         [buildParams, pagination.per_page],
