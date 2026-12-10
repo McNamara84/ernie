@@ -24,6 +24,43 @@ describe('IGSN page-size storage', () => {
         expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBe(String(pageSize));
     });
 
+    it('restores the previous values separately in both stores', () => {
+        persistIgsnsPageSize(1000);
+        localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '100');
+
+        const restore = persistIgsnsPageSize(10);
+        restore();
+
+        expect(document.cookie).toContain(`${IGSNS_PAGE_SIZE_COOKIE}=1000`);
+        expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBe('100');
+    });
+
+    it('restores local storage after an unsuccessful cookie write', () => {
+        persistIgsnsPageSize(1000);
+        vi.spyOn(document, 'cookie', 'set').mockImplementationOnce(() => {
+            throw new DOMException('Blocked');
+        });
+
+        const restore = persistIgsnsPageSize(10);
+        expect(document.cookie).toContain(`${IGSNS_PAGE_SIZE_COOKIE}=1000`);
+        expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBe('10');
+        restore();
+
+        expect(document.cookie).toContain(`${IGSNS_PAGE_SIZE_COOKIE}=1000`);
+        expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBe('1000');
+    });
+
+    it('leaves a more recent selection in both stores', () => {
+        persistIgsnsPageSize(100);
+        const restore = persistIgsnsPageSize(10);
+        persistIgsnsPageSize(1000);
+
+        restore();
+
+        expect(document.cookie).toContain(`${IGSNS_PAGE_SIZE_COOKIE}=1000`);
+        expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBe('1000');
+    });
+
     it('uses the cookie ahead of local storage and scopes it to IGSNs', () => {
         persistIgsnsPageSize(10);
         localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '1000');

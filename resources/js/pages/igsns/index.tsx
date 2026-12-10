@@ -633,7 +633,7 @@ function IgsnListing({
             const finish = () => setIsNavigating(false);
 
             setIsNavigating(true);
-            persistIgsnsPageSize(pageSize);
+            const restorePageSize = persistIgsnsPageSize(pageSize);
             // Commit the new URL before loading the rows so a browser reload requests the chosen size.
             router.replace({
                 ...historyOptions,
@@ -661,6 +661,7 @@ function IgsnListing({
                         onNetworkError: reportFailure,
                         onFinish: ({ cancelled, interrupted }) => {
                             if ((failed || cancelled || interrupted) && window.location.href === target) {
+                                restorePageSize();
                                 router.replace({
                                     ...historyOptions,
                                     url: `${previousUrl.pathname}${previousUrl.search}${previousUrl.hash}`,

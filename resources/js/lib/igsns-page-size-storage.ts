@@ -22,7 +22,7 @@ function getLocalStorage(): Storage | null {
     }
 }
 
-function readPageSizeCookie(): IgsnsPageSize | null {
+function readPageSizeCookie(): IgsnsPageSize | null | undefined {
     try {
         const prefix = `${IGSNS_PAGE_SIZE_COOKIE}=`;
         const cookie = document.cookie
@@ -31,14 +31,15 @@ function readPageSizeCookie(): IgsnsPageSize | null {
             .find((entry) => entry.startsWith(prefix));
         return IGSNS_PAGE_SIZE_OPTIONS.find((option) => cookie === `${prefix}${option}`) ?? null;
     } catch {
-        return null;
+        return undefined;
     }
 }
 
-function persistPageSizeCookie(pageSize: IgsnsPageSize): void {
+function persistPageSizeCookie(pageSize: IgsnsPageSize | null): void {
     try {
         const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-        document.cookie = `${IGSNS_PAGE_SIZE_COOKIE}=${pageSize}; Path=/igsns; Max-Age=${PAGE_SIZE_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+        const maxAge = pageSize === null ? 0 : PAGE_SIZE_COOKIE_MAX_AGE;
+        document.cookie = `${IGSNS_PAGE_SIZE_COOKIE}=${pageSize ?? ''}; Path=/igsns; Max-Age=${maxAge}; SameSite=Lax${secure}`;
     } catch {
         // Local storage can still preserve the preference when cookies are unavailable.
     }
@@ -46,7 +47,7 @@ function persistPageSizeCookie(pageSize: IgsnsPageSize): void {
 
 export function readStoredIgsnsPageSize(): IgsnsPageSize | null {
     const cookieSize = readPageSizeCookie();
-    if (cookieSize !== null) {
+    if (cookieSize != null) {
         return cookieSize;
     }
 
@@ -84,17 +85,40 @@ export function readStoredIgsnsPageSize(): IgsnsPageSize | null {
     return null;
 }
 
-export function persistIgsnsPageSize(pageSize: IgsnsPageSize): void {
-    persistPageSizeCookie(pageSize);
+export function persistIgsnsPageSize(pageSize: IgsnsPageSize): () => void {
+    const previousCookieSize = readPageSizeCookie();
+    if (previousCookieSize !== undefined) {
+        persistPageSizeCookie(pageSize);
+    }
 
     const storage = getLocalStorage();
-    if (!storage) {
-        return;
+    const value = String(pageSize);
+    let previousStoredValue: string | null | undefined;
+    try {
+        previousStoredValue = storage?.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY);
+        storage?.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, value);
+    } catch {
+        // The list can paginate when storage is unavailable.
     }
 
-    try {
-        storage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, JSON.stringify(pageSize));
-    } catch {
-        // A storage failure must never prevent pagination.
-    }
+    return () => {
+        // Restore each store only while it still contains the value from this change.
+        if (previousCookieSize !== undefined && readPageSizeCookie() === pageSize) {
+            persistPageSizeCookie(previousCookieSize);
+        }
+
+        try {
+            if (previousStoredValue === undefined || !storage || storage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY) !== value) {
+                return;
+            }
+
+            if (previousStoredValue === null) {
+                storage.removeItem(IGSNS_PAGE_SIZE_STORAGE_KEY);
+            } else {
+                storage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, previousStoredValue);
+            }
+        } catch {
+            // The navigation can still roll back when storage is unavailable.
+        }
+    };
 }

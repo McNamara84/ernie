@@ -135,7 +135,7 @@ test.describe('IGSN page size', () => {
         }
     });
 
-    test('restores a matching URL on failure and allows a retry', async ({ page }) => {
+    test('restores the URL and saved size on failure and allows a retry', async ({ page, context }) => {
         await page.goto('/igsns?sort=id');
         const size = listPageSize(page);
         await page.route(
@@ -150,6 +150,11 @@ test.describe('IGSN page size', () => {
         await expect(size).toHaveText('100');
         await expect(size).toBeEnabled();
         await expectDocumentPageSize(await page.reload(), 100);
+        await expectDocumentPageSize(await page.goto('/igsns'), 100);
+        await expect(size).toHaveText('100');
+        expect((await context.cookies(page.url())).find(({ name }) => name === pageSizeCookie)).toBeUndefined();
+        expect(await page.evaluate((key) => localStorage.getItem(key), pageSizeStorageKey)).toBeNull();
+
         await choosePageSize(page, size, '10');
         await expect(size).toHaveText('10');
     });

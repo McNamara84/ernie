@@ -1028,7 +1028,7 @@ describe('IgsnsPage', () => {
             expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeEnabled();
         });
 
-        it.each(['onError', 'onHttpException', 'onNetworkError'])('restores a URL for the loaded rows after %s', async (failure) => {
+        it.each(['onError', 'onHttpException', 'onNetworkError'])('restores the URL and clears the failed choice after %s', async (failure) => {
             window.history.replaceState(null, '', '/igsns?page=2');
             render(<IgsnsPage {...defaultProps} pagination={createPagination({ current_page: 2, last_page: 3 })} />);
 
@@ -1040,6 +1040,8 @@ describe('IgsnsPage', () => {
             });
 
             expect(window.location.search).toBe('?page=2&per_page=100');
+            expect(document.cookie).not.toContain(IGSNS_PAGE_SIZE_COOKIE);
+            expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBeNull();
             const [rollback] = mockRouterReplace.mock.calls[1];
             expect(rollback.props({ refreshListingOnRestore: true })).toEqual({ refreshListingOnRestore: false });
             expect(screen.getByRole('combobox', { name: 'Rows per page' })).toHaveTextContent('100');
@@ -1047,15 +1049,19 @@ describe('IgsnsPage', () => {
             expect(mockToast.error).toHaveBeenCalledWith('Unable to change the IGSN page size. Please try again.');
         });
 
-        it('restores the previous URL after cancellation on the list', async () => {
+        it.each(['cancelled', 'interrupted'])('restores the previous URL and saved preference when %s on the list', async (outcome) => {
             window.history.replaceState(null, '', '/igsns?per_page=100&page=2');
+            document.cookie = `${IGSNS_PAGE_SIZE_COOKIE}=1000; Path=/igsns`;
+            localStorage.setItem(IGSNS_PAGE_SIZE_STORAGE_KEY, '1000');
             render(<IgsnsPage {...defaultProps} pagination={createPagination({ current_page: 2, last_page: 3 })} />);
 
             await chooseRowsPerPage('10');
             const [, visit] = mockRouterVisit.mock.calls[0];
-            act(() => visit.onFinish({ cancelled: true, interrupted: false }));
+            act(() => visit.onFinish({ cancelled: outcome === 'cancelled', interrupted: outcome === 'interrupted' }));
 
             expect(window.location.search).toBe('?per_page=100&page=2');
+            expect(document.cookie).toContain(`${IGSNS_PAGE_SIZE_COOKIE}=1000`);
+            expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBe('1000');
             expect(screen.getByRole('combobox', { name: 'Rows per page' })).toBeEnabled();
             expect(mockToast.error).not.toHaveBeenCalled();
         });
@@ -1070,6 +1076,9 @@ describe('IgsnsPage', () => {
 
             expect(mockRouterReplace).toHaveBeenCalledTimes(1);
             expect(window.location.pathname).toBe('/dashboard');
+            window.history.replaceState(null, '', '/igsns');
+            expect(document.cookie).toContain(`${IGSNS_PAGE_SIZE_COOKIE}=10`);
+            expect(localStorage.getItem(IGSNS_PAGE_SIZE_STORAGE_KEY)).toBe('10');
         });
 
         it('keeps the server-loaded size when it already matches the cookie', () => {
