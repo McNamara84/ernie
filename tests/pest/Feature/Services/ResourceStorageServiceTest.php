@@ -1349,12 +1349,12 @@ describe('ResourceStorageService', function () {
             ->and($related->position)->toBe(0);
     });
 
-    it('preserves manual related identifier citation labels during batch resolution', function () {
+    it('preserves manual citation labels during resolution and retains newer edits to the same identifier', function () {
         $resourceType = ResourceType::first();
 
         $mock = Mockery::mock(RelatedIdentifierCitationLabelService::class);
         $mock->shouldReceive('resolveBestEffortBatchForStorage')
-            ->once()
+            ->twice()
             ->with(Mockery::type('array'), Mockery::type('float'))
             ->andReturnUsing(static fn (array $relatedIdentifiers): array => $relatedIdentifiers);
         $this->app->instance(RelatedIdentifierCitationLabelService::class, $mock);
@@ -1402,6 +1402,18 @@ describe('ResourceStorageService', function () {
 
         expect($related->citation_label)->toBe('Manual citation label')
             ->and($related->relation_type_information)->toBeNull();
+
+        $parts = [['text' => 'Reviewed citation', 'italic' => true]];
+        $related->update(['citation_label' => 'Reviewed citation', 'citation_label_parts' => $parts]);
+        $data['resourceId'] = $resource->id;
+        $data['relatedIdentifiers'][0]['id'] = $related->id;
+        $data['relatedIdentifiers'][0]['originalCitationLabelHash'] = hash('sha256', 'Manual citation label');
+
+        [$updated] = $service->store($data, $this->user->id);
+        $retained = $updated->relatedIdentifiers()->sole();
+        expect($retained->id)->toBe($related->id)
+            ->and($retained->citation_label)->toBe('Reviewed citation')
+            ->and($retained->citation_label_parts)->toEqual($parts);
     });
 
     it('preserves internal provenance only for existing related identifiers when updating a resource', function () {
