@@ -3,7 +3,7 @@ import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type PersonEntry, useOrcidAutofill } from '@/hooks/use-orcid-autofill';
+import { type BaseEntry, type PersonEntry, useOrcidAutofill } from '@/hooks/use-orcid-autofill';
 import { apiEndpoints } from '@/lib/query-keys';
 import { OrcidService } from '@/services/orcid';
 
@@ -944,7 +944,7 @@ describe('useOrcidAutofill', () => {
             vi.useRealTimers();
         });
 
-        it('searches for ORCID suggestions when user has interacted and has name', async () => {
+        it('shows suggestions for a named person and clears them when the entry becomes an institution', async () => {
             vi.mocked(OrcidService.isValidFormat).mockReturnValue(false);
             vi.mocked(OrcidService.validateChecksum).mockReturnValue(false);
             vi.mocked(OrcidService.searchOrcid).mockResolvedValue({
@@ -955,20 +955,25 @@ describe('useOrcidAutofill', () => {
                 },
             });
 
-            const entry = createPersonEntry({ firstName: 'Jane', lastName: 'Smith' });
+            const person: BaseEntry = createPersonEntry({ firstName: 'Jane', lastName: 'Smith' });
             const onEntryChange = vi.fn();
 
-            const { result } = renderHook(() => useOrcidAutofill({ entry, onEntryChange, hasUserInteracted: true }));
-
-            // Advance past suggestion debounce (800ms)
-            await act(async () => {
-                vi.advanceTimersByTime(900);
-                await vi.runAllTimersAsync();
-            });
+            const { result, rerender } = renderHook(
+                (entry: BaseEntry) => useOrcidAutofill({ entry, onEntryChange, hasUserInteracted: true }),
+                { initialProps: person },
+            );
+            await act(() => vi.advanceTimersByTimeAsync(800));
 
             expect(OrcidService.searchOrcid).toHaveBeenCalledWith('Jane Smith');
             expect(result.current.orcidSuggestions).toHaveLength(1);
             expect(result.current.showSuggestions).toBe(true);
+
+            rerender({ id: person.id, type: 'institution', affiliations: [], affiliationsInput: '' });
+            await act(() => vi.advanceTimersByTimeAsync(800));
+
+            expect(result.current.orcidSuggestions).toEqual([]);
+            expect(result.current.showSuggestions).toBe(false);
+            expect(OrcidService.searchOrcid).toHaveBeenCalledTimes(1);
         });
 
         it('does not search when hasUserInteracted is false', async () => {
