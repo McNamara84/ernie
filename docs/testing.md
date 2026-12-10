@@ -140,12 +140,10 @@ npm run test:php:mysql-sensitive:relation-correction
 PHP suite. The wrapper always applies a 2 GB PHP memory limit, including to
 ParaTest workers, and reports the duration of every phase plus the total.
 
-The lockfile uses Pest 5.3.7 with PHPUnit 13.4.7 and ParaTest 7.29.0. Pest
-requires PHPUnit `^13.4.7` and declares a conflict with `>13.4.7`. ParaTest
-7.30.0 requires PHPUnit `^13.4.8`, so that upgrade depends on a compatible
-Pest release. Update the three packages together through `npm run composer:app`.
-The locked Laravel 13.43.0 includes the PHPUnit 13.4 event-emitter fix for
-parallel tests. The locked Pest type-coverage plugin is 5.1.1.
+Pest 5.4.0 pins PHPUnit to 13.4.7. ParaTest 7.29.0 is the latest compatible
+release. ParaTest 7.30.0 requires PHPUnit 13.4.8 or later and 7.31.0 requires
+13.5.1 or later. Resolve these three packages together through
+`npm run composer:app` when upgrading Pest.
 
 On Docker Desktop, the checked-out source is a Windows/macOS bind mount. Pest
 and Laravel load hundreds of PHP files in every worker, so running directly
@@ -242,19 +240,25 @@ npm run test:coverage:verify -- --report <complete-codecov-api-json> --commit <t
 ```
 
 The report must belong to that SHA, contain fresh backend and frontend uploads,
-and have completed successfully. Passing an audit of the baseline report itself
-does not validate an uncommitted refactoring. See
-[the refactoring plan and measurements](test-suite-refactoring-plan.md).
+and have completed successfully. The [coverage baseline](../tests/coverage-baseline.json)
+links to the reference Pest and Vitest runs.
 
 ### Pest 5 development tools
 
-Use TIA for the short local feedback loop after the first baseline has been recorded:
+Run Test Impact Analysis (TIA) once for the full suite to record its dependency
+graph. During development, pass the path of the test or directory you are editing.
 
 ```bash
 npm run test:php:tia
+npm run test:php:tia -- tests/pest/Unit/Enums/UserRoleTest.php
 ```
 
-The wrapper enables Xdebug coverage inside the app container only for TIA. The normal `test:php` command and CI continue to execute the complete suite. Structural dependency changes invalidate the local TIA graph automatically; use `npm run test:php:tia -- --fresh` if a manual rebuild is needed.
+Pest runs affected tests and previously failing tests within that selection and
+reuses the recorded results for the rest. With a missing or incompatible graph,
+it runs the whole selection. A focused run leaves the full-suite baseline in
+place. The next full TIA run rebuilds an incompatible graph automatically. Use
+`npm run test:php:tia -- --fresh` to force a new recording. The wrapper enables
+Xdebug for TIA. The regular PHP suite and CI still execute every configured test.
 
 The Agent plugin runs disposable verification snippets with the real Laravel/Pest setup. Keep the outer quotes single so the shell does not expand PHP variables:
 
@@ -264,13 +268,23 @@ npm run test:php:agent -- 'expect(\App\Models\User::query()->count())->toBeInt()
 
 Turn a useful probe into a permanent test whenever it protects behavior that can regress.
 
-PHPStan uses Pest-aware type inference at level 8. The first migration slice covers the enum tests; expand the test paths in `phpstan.neon` as legacy test typing is repaired instead of masking findings with a baseline:
+PHPStan checks the enum tests at level 8 using Pest's extension. It also checks
+references to datasets and test dependencies and reports duplicate test titles
+inside a `describe` block. The test paths are configured in `phpstan.neon`.
 
 ```bash
 npm run phpstan:check
 ```
 
-Type coverage remains an explicit, slower quality check. The Pest 5 baseline covers all 743 configured PHP source files at 92.93%, so the reproducible command enforces a conservative 92% floor. Mutation testing was evaluated against a focused, fully covered unit: all 35 tests passed, but the stable Pest 5.0.0 mutation plugin then failed internally because it still expects the pre-PHPUnit-13 code-coverage API. Pest itself currently requires the plugin, but Ernie does not expose a broken mutation command. Pest Rector was evaluated in dry-run mode, but its broad style set would rewrite 341 existing test files and was therefore not retained as a dependency.
+Use a focused mutation run to find behavior that line coverage can miss. Pass the
+test file and its source file to limit the cost. Pest changes expressions in
+that source and reports which changes the tests detect.
+
+```bash
+npm run test:php -- tests/pest/Unit/Support/BooleanNormalizerTest.php --mutate --path=app/Support/BooleanNormalizer.php
+```
+
+Type coverage remains an explicit, slower quality check. The Pest 5 baseline covers all 743 configured PHP source files at 92.93%, so the reproducible command enforces a conservative 92% floor. Pest Rector was evaluated in dry-run mode, but its broad style set would rewrite 341 existing test files and was therefore not retained as a dependency.
 
 Why backend validation stays Docker-backed:
 

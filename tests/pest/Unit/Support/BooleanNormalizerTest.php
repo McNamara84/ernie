@@ -68,4 +68,8 @@ describe('BooleanNormalizer::isTrue()', function () {
 
         expect(BooleanNormalizer::isTrue($stringable))->toBeTrue();
     });
+
+    it('returns false for objects without a string representation', function (): void {
+        expect(BooleanNormalizer::isTrue(new stdClass))->toBeFalse();
+    });
 });

@@ -60,11 +60,10 @@ function run(command, args) {
 }
 
 function dockerPest(args, { coverage = false, workspace = false } = {}) {
-    const usesShardDiscovery = args.some((argument) => argument === '--update-shards' || argument.startsWith('--shard'));
-    const parallelArgs = args.includes('--parallel')
+    const parallelArgs = args.includes('--parallel') || args.includes('-p')
         ? [
               ...(args.some((argument) => argument.startsWith('--processes')) ? [] : [`--processes=${processCount}`]),
-              ...(usesShardDiscovery || args.some((argument) => argument.startsWith('--passthru-php'))
+              ...(args.some((argument) => argument.startsWith('--passthru-php'))
                   ? []
                   : [`--passthru-php='-d' 'memory_limit=${phpMemoryLimit}'`]),
           ]

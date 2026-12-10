@@ -63,7 +63,6 @@ mkdir -p \
     "$TEST_WORKSPACE/storage/framework/views" \
     "$TEST_WORKSPACE/storage/logs"
 
-# Pest's shard collector starts a serial discovery subprocess which cannot
-# accept ParaTest's --passthru-php option. Inherit the same memory floor through
-# an additional ini directory for discovery and every worker.
+# Pest starts a separate PHP process for shard discovery. Give it the same
+# memory limit as the coordinator and ParaTest workers.
 printf '%s\n' 'memory_limit=2G' > "$TEST_WORKSPACE/storage/framework/testing/php-ini/zz-ernie-validation.ini"
