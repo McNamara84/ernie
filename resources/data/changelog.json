@@ -74,6 +74,10 @@
         ],
         "fixes": [
             {
+                "title": "Export IGSN collection method descriptions to DataCite",
+                "description": "DataCite JSON, JSON-LD and XML include text from the IGSN CSV column collection_method_descr as a Methods description. This also applies to previously imported samples."
+            },
+            {
                 "title": "Import IGSN CSV files with all related works",
                 "description": "The dashboard processes IGSN CSV imports in the background and shows progress and row-level results. Return to the dashboard to check the import. Repeated Related Works columns now retain each identifier and its relation type, including multiple entries in one cell."
             },

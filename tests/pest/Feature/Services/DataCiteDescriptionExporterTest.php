@@ -2,6 +2,7 @@
 
 use App\Models\Description;
 use App\Models\DescriptionType;
+use App\Models\IgsnMetadata;
 use App\Models\Resource;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteXmlExporter;
@@ -56,3 +57,47 @@ test('exports line breaks for every datacite description type', function () {
             ->and($xmlDescription->textContent)->toBe($typeName.' first'.$typeName.' second');
     }
 });
+
+test('adds only distinct non-blank IGSN collection method descriptions', function (?string $value, array $additionalDescriptions): void {
+    $resource = Resource::factory()->create();
+    $type = DescriptionType::firstOrCreate(['slug' => 'Methods'], ['name' => 'Methods', 'is_active' => true]);
+    $resource->descriptions()->create([
+        'value' => "Drilled & sampled\r\nat depth.",
+        'description_type_id' => $type->id,
+        'language' => 'en',
+    ]);
+    IgsnMetadata::create(['resource_id' => $resource->id, 'collection_method_description' => $value]);
+
+    $expected = [
+        ['description' => 'Drilled & sampled<br>at depth.', 'descriptionType' => 'Methods', 'lang' => 'en'],
+        ...$additionalDescriptions,
+    ];
+    $json = (new DataCiteJsonExporter)->export($resource);
+    expect($json['data']['attributes']['descriptions'])->toBe($expected);
+
+    $dom = new DOMDocument;
+    $dom->loadXML((new DataCiteXmlExporter)->export($resource));
+    $xmlDescriptions = $dom->getElementsByTagName('description');
+    expect($xmlDescriptions->length)->toBe(count($expected));
+
+    foreach ($xmlDescriptions as $index => $element) {
+        $description = $expected[$index];
+        expect($element->getAttribute('descriptionType'))->toBe('Methods')
+            ->and($element->getAttribute('xml:lang'))->toBe($description['lang'] ?? '')
+            ->and($element->textContent)->toBe(str_replace('<br>', '', $description['description']))
+            ->and($element->getElementsByTagName('br')->length)->toBe(substr_count($description['description'], '<br>'));
+    }
+})->with([
+    'missing' => [null, []],
+    'whitespace' => [" \t\n", []],
+    'empty HTML' => ['<p><br></p>', []],
+    'same text' => ["Drilled & sampled\r\nat depth.", []],
+    'same text with LF instead of CRLF' => ["Drilled & sampled\nat depth.", []],
+    'same text as HTML' => ['<p>Drilled &amp; sampled<br>at depth.</p>', []],
+    'different text with a line break' => ["Rotary drilling & sampling.\r\nCore recovery.", [
+        ['description' => 'Rotary drilling & sampling.<br>Core recovery.', 'descriptionType' => 'Methods'],
+    ]],
+    'different text as HTML' => ['<p>Rotary drilling &amp; sampling.<br>Core recovery.</p>', [
+        ['description' => 'Rotary drilling & sampling.<br>Core recovery.', 'descriptionType' => 'Methods'],
+    ]],
+]);
