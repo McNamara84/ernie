@@ -235,7 +235,7 @@ worker count and complete discovery.
 
 Playwright runs three shards per browser with two workers each. The editor and import workflows occupy more time per case than the early accessibility and smoke tests. CI sets `PWTEST_SHARD_WEIGHTS` to `52:29:19` for Playwright's built-in `--shard` selection. When this workload changes, compare the durations in the three HTML reports and use `--list --shard=N/3` for each browser to verify the proposed split against its full `--list` output.
 
-The reference commit and exact covered/instrumented line counts for the project, PHP and frontend are in `tests/coverage-baseline.json`. The final Vitest job waits for all frontend and Pest artifacts for the same revision and checks each ratio in the complete Codecov report. The PHP and frontend files must account for the entire project. Run the same check on a saved report with
+The reference commit and exact covered/instrumented line counts for the project, PHP and frontend are in `tests/coverage-baseline.json`. The final Vitest job waits for the successful Pest workflow and checks each ratio in the complete Codecov report for the same revision. Pest sends its three verified Clover files in one upload, and Vitest sends the merged LCOV from its three shards in another. Additional runs on the same commit can increase the recorded session count. The PHP and frontend files must account for the entire project. Run the same check on a saved report with
 
 ```bash
 npm run test:coverage:verify -- --report <complete-codecov-api-json> --commit <tested-sha>

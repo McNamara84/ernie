@@ -14,6 +14,15 @@ function validateTotals(totals) {
     }
 }
 
+export function hasBackendAndFrontendCoverage(report) {
+    const sessions = report?.totals?.sessions;
+    const files = report?.report?.files;
+    // Pest uploads all three Clover files together. Vitest uploads one merged LCOV.
+    return Number.isSafeInteger(sessions) && sessions >= 2 && Array.isArray(files)
+        && files.some((file) => file.name?.startsWith('app/'))
+        && files.some((file) => file.name?.startsWith('resources/js/'));
+}
+
 function checkRatio(label, actual, floor) {
     for (const counts of [actual, floor]) {
         if (!Number.isSafeInteger(counts?.lines) || counts.lines <= 0
@@ -62,10 +71,7 @@ export function verifyProjectCoverage(report, baseline, expectedCommit, { succes
     validateTotals(baseline.totals);
     validateTotals(report.totals);
 
-    const files = report.report?.files;
-    if (report.totals.sessions < baseline.totals.sessions || !Array.isArray(files)
-        || !files.some((file) => file.name?.startsWith('app/'))
-        || !files.some((file) => file.name?.startsWith('resources/js/'))) {
+    if (!hasBackendAndFrontendCoverage(report)) {
         throw new Error('Coverage must include fresh backend and frontend reports.');
     }
 
@@ -73,7 +79,7 @@ export function verifyProjectCoverage(report, baseline, expectedCommit, { succes
     checkRatio('Overall project', report.totals, baseline.totals);
     let areas;
     if (baseline.schemaVersion === 2 || baseline.areas) {
-        areas = coverageByArea(files, report.totals);
+        areas = coverageByArea(report.report.files, report.totals);
         for (const [area, counts] of Object.entries(areas)) {
             checkRatio(area, counts, baseline.areas?.[area]);
         }

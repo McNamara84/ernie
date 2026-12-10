@@ -5,17 +5,17 @@ import { verifyProjectCoverage } from '../../scripts/check-codecov-coverage.mjs'
 
 const baseline = {
     commit: 'baseline',
-    totals: { lines: 100000, hits: 90001, misses: 9999, partials: 0, sessions: 2 },
+    totals: { lines: 100000, hits: 90001, misses: 9999, partials: 0, sessions: 4 },
 };
 const report = () => ({
     commitid: 'current',
     state: 'complete',
     ci_passed: true,
-    totals: { ...baseline.totals },
+    totals: { ...baseline.totals, sessions: 2 },
     report: { files: [{ name: 'app/Example.php' }, { name: 'resources/js/example.ts' }] },
 });
 
-test('an equal complete project report passes the fixed baseline', () => {
+test('two complete uploads meet a four-session reference with equal line coverage', () => {
     assert.equal(verifyProjectCoverage(report(), baseline, 'current').coveredLines, 90001);
 });
 
