@@ -177,7 +177,7 @@ jobs:
         WEBKIT_SKIA_ENABLE_CPU_RENDERING: '1'
     - name: Start Laravel server and IGSN import worker
       run: |
-        php artisan serve --host=127.0.0.1 --port=8000 &
+        php artisan serve --host=127.0.0.1 --port=8000 --no-reload &
         php -d memory_limit=2G artisan queue:work database --queue=igsn-imports --sleep=1 &
       env:
         APP_ENV: testing
@@ -185,6 +185,8 @@ jobs:
         APP_URL: http://127.0.0.1:8000
         ASSET_URL: http://127.0.0.1:8000
         DB_CONNECTION: sqlite
+        # The web server and import worker both write. Reserve the SQLite write lock at transaction start.
+        DB_URL: 'sqlite:///database/database.sqlite?transaction_mode=IMMEDIATE'
         SESSION_DRIVER: file
         SESSION_PATH: /
         CACHE_STORE: redis
