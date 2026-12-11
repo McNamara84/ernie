@@ -11,6 +11,7 @@ use App\Support\FunderIdentifierTypeDetector;
 use App\Support\IgsnIdentifier;
 use Generator;
 use Illuminate\Support\Str;
+use stdClass;
 
 /**
  * Service for parsing IGSN CSV files.
@@ -19,7 +20,10 @@ use Illuminate\Support\Str;
  * structured data ready for storage. Handles multi-value fields separated
  * by semicolons (;) or commas (,).
  *
+ * @phpstan-import-type DescriptionGroups from IgsnDescriptionNormalizerService
+ *
  * @phpstan-type ParsedRow array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>}
+ * @phpstan-type DescriptionMetadata array{description_groups?: DescriptionGroups, material_descriptions?: list<string>, datacite_descriptions?: list<string>}
  */
 class IgsnCsvParserService
 {
@@ -239,6 +243,18 @@ class IgsnCsvParserService
                 'field' => 'collection_date',
                 'message' => 'An invalid collection date was omitted. Check the start and end values.',
             ];
+        }
+
+        if (isset($data['description'])) {
+            $descriptions = $this->parseDescriptionColumns($values, array_keys($headers, 'description', true));
+            $parsedData['_description_metadata'] = $descriptions['metadata'];
+            if ($descriptions['invalid']) {
+                $warnings[] = [
+                    'row' => $rowNumber,
+                    'field' => 'description',
+                    'message' => 'An invalid structured description was omitted. Use valid description JSON or plain text.',
+                ];
+            }
         }
 
         return ['data' => $parsedData, 'warnings' => $warnings, 'errors' => []];
@@ -709,9 +725,62 @@ class IgsnCsvParserService
     }
 
     /**
-     * Parse description JSON field.
+     * @param  list<string|null>  $values
+     * @param  list<int>  $columns
+     * @return array{metadata: DescriptionMetadata|null, invalid: bool}
+     */
+    private function parseDescriptionColumns(array $values, array $columns): array
+    {
+        $groups = [];
+        $dataCiteDescriptions = [];
+        $invalid = false;
+        foreach ($columns as $index) {
+            $text = trim($values[$index] ?? '');
+            if ($text === '') {
+                continue;
+            }
+
+            $decoded = $text[0] === '[' || $text[0] === '{' ? json_decode($text, associative: false) : null;
+            if (is_array($decoded) || $decoded instanceof stdClass) {
+                $cellGroups = $this->descriptionNormalizer->normalizeImportedJson($decoded);
+                if ($cellGroups === null) {
+                    $invalid = true;
+
+                    continue;
+                }
+
+                foreach ($cellGroups as $group) {
+                    $groups[] = $group;
+                    foreach ($group['entries'] as $entry) {
+                        $dataCiteDescriptions[] = $entry['scheme'] === null ? $entry['value'] : $entry['scheme'].': '.$entry['value'];
+                    }
+                }
+
+                continue;
+            }
+
+            // Detect broken JSON and PHP arrays while allowing prose such as "[Core] compact".
+            if (preg_match('/^(?:\{|\[\s*[\[{"\']|\'\s*\[\s*\[)/', $text) === 1) {
+                $invalid = true;
+
+                continue;
+            }
+
+            array_push($dataCiteDescriptions, ...$this->descriptionNormalizer->splitCsvText($text));
+        }
+
+        $metadata = $groups === [] ? [] : $this->descriptionMetadata($groups);
+        if ($dataCiteDescriptions !== []) {
+            $metadata['datacite_descriptions'] = $dataCiteDescriptions;
+        }
+
+        return ['metadata' => $metadata === [] ? null : $metadata, 'invalid' => $invalid];
+    }
+
+    /**
+     * Read JSON from CSV rows prepared before the description import was added.
      *
-     * @return array{description_groups: list<array{entries: list<array{value: string, scheme: string|null}>}>, material_descriptions: list<string>}|null
+     * @return array{description_groups: DescriptionGroups, material_descriptions: list<string>}|null
      */
     public function parseDescriptionJson(string $json): ?array
     {
@@ -723,13 +792,22 @@ class IgsnCsvParserService
             $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
             $groups = $this->descriptionNormalizer->normalizeCsvPayload($decoded);
 
-            return $groups !== [] ? [
-                'description_groups' => $groups,
-                'material_descriptions' => $this->descriptionNormalizer->legacyValues($groups),
-            ] : null;
+            return $groups !== [] ? $this->descriptionMetadata($groups) : null;
         } catch (\JsonException) {
             return null;
         }
+    }
+
+    /**
+     * @param  DescriptionGroups  $groups
+     * @return array{description_groups: DescriptionGroups, material_descriptions: list<string>}
+     */
+    private function descriptionMetadata(array $groups): array
+    {
+        return [
+            'description_groups' => $groups,
+            'material_descriptions' => $this->descriptionNormalizer->legacyValues($groups),
+        ];
     }
 
     /**

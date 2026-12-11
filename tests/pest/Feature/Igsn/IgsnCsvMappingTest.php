@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\CacheKey;
+use App\Models\DescriptionType;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Person;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Services\Citations\LandingPageCslItemMapperService;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteXmlExporter;
+use App\Services\DataCiteXmlValidator;
 use App\Services\Igsn\Export\IgsnCoreXmlExporter;
 use App\Services\Igsn\Export\IgsnCoreXmlValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,6 +65,60 @@ CSV);
     $this->get("/igsns/{$sample->id}/export/json?revision=v2")->assertOk()
         ->assertJsonPath('descriptions.0.description', $description)
         ->assertJsonPath('descriptions.0.descriptionType', 'Methods');
+});
+
+it('exports the five descriptions from the registration issue in all DataCite formats', function (): void {
+    $file = UploadedFile::fake()->createWithContent('synthetic-descriptions.csv', <<<'CSV'
+igsn|name|givenName|familyName|description|location_description|collection_method_descr
+SYNTH.DESCRIPTIONS|Borehole|Casey|Synthetic|"direction: NW; inclination: 10°; drillers_reference_height: 0 m; comment: Since the inclination was < 15°, it was decided to abandon the hole and start afresh; comment_drillers_reference: Top of concrete well during drilling"|Reference bore & grid|Rotary drilling
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 1)->assertJsonPath('warnings', []);
+
+    $sample = Resource::where('doi', 'SYNTH.DESCRIPTIONS')->sole();
+    $sample->update(['doi' => '10.60510/synth.descriptions', 'publication_year' => 2031]);
+    $sample->descriptions()->create([
+        'description_type_id' => DescriptionType::where('slug', 'Abstract')->sole()->id,
+        'value' => 'A sample description from the editor.',
+    ]);
+
+    $texts = [
+        'direction: NW',
+        'inclination: 10°',
+        'drillers_reference_height: 0 m',
+        'comment: Since the inclination was < 15°, it was decided to abandon the hole and start afresh',
+        'comment_drillers_reference: Top of concrete well during drilling',
+    ];
+    $metadata = $sample->igsnMetadata()->sole();
+    expect($metadata->description_json)->toBe(['datacite_descriptions' => $texts]);
+    $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+
+    $expected = [
+        ['description' => 'A sample description from the editor.', 'descriptionType' => 'Abstract'],
+        ['description' => 'location_description: Reference bore & grid', 'descriptionType' => 'Other'],
+        ['description' => 'Rotary drilling', 'descriptionType' => 'Methods'],
+        ...array_map(fn (string $text): array => ['description' => $text, 'descriptionType' => 'Other'], $texts),
+    ];
+    $json = $this->get("/igsns/{$sample->id}/export/json")->assertOk()->streamedContent();
+    expect(data_get(json_decode($json, true, flags: JSON_THROW_ON_ERROR), 'data.attributes.descriptions'))->toBe($expected);
+
+    $linkedData = $this->get("/igsns/{$sample->id}/export/jsonld")->assertOk()->assertJsonCount(count($expected), 'descriptions.description');
+    $profile = $this->get("/igsns/{$sample->id}/export/json?revision=v2")->assertOk()->assertJsonCount(count($expected), 'descriptions');
+    foreach ($expected as $index => $entry) {
+        $linkedData->assertJsonPath("descriptions.description.{$index}.value", $entry['description'])
+            ->assertJsonPath("descriptions.description.{$index}.attrs.descriptionType", $entry['descriptionType']);
+        $profile->assertJsonPath("descriptions.{$index}.description", $entry['description'])
+            ->assertJsonPath("descriptions.{$index}.descriptionType", $entry['descriptionType']);
+    }
+
+    $xml = $this->get("/resources/{$sample->id}/export-datacite-xml")->assertOk()->getContent();
+    expect(app(DataCiteXmlValidator::class)->validate($xml))->toBeTrue();
+    $dom = new DOMDocument;
+    expect($dom->loadXML($xml, LIBXML_NONET))->toBeTrue();
+    $entries = [];
+    foreach ($dom->getElementsByTagName('description') as $description) {
+        $entries[] = ['description' => $description->textContent, 'descriptionType' => $description->getAttribute('descriptionType')];
+    }
+    expect($entries)->toBe($expected);
 });
 
 it('preserves end-only, open and closed collection dates and reports malformed dates by row', function (): void {

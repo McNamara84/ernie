@@ -35,8 +35,11 @@ it('normalizes every supported CSV description shape without splitting values', 
 
 it('discards malformed empty and placeholder entries while keeping duplicates across groups', function (): void {
     $groups = (new IgsnDescriptionNormalizerService)->normalizeCsvPayload([
-        ['descriptions' => [['description' => 'same'], ['description' => 'N/A'], ['description' => ' ']]],
-        ['descriptions' => [['description' => 'same'], 'invalid']],
+        'description_groups' => [
+            ['descriptions' => [['description' => 'same'], ['description' => 'N/A'], ['description' => ' ']]],
+            ['note' => 'A group without entries'],
+            ['descriptions' => [['description' => 'same'], ['note' => 'An entry without text'], 'invalid']],
+        ],
     ]);
 
     expect($groups)->toBe([

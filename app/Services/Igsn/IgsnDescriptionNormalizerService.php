@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Services\Igsn;
 
+use stdClass;
+
 /**
- * Normalizes legacy IGSN description payloads without changing their order.
+ * Normalizes IGSN description payloads without changing their order.
+ *
+ * @phpstan-type DescriptionEntry array{value: string, scheme: string|null}
+ * @phpstan-type DescriptionGroups list<array{entries: list<DescriptionEntry>}>
  */
 class IgsnDescriptionNormalizerService
 {
     /**
      * @param  array<mixed>  $groups
-     * @return list<array{entries: list<array{value: string, scheme: string|null}>}>
+     * @return DescriptionGroups
      */
-    public function normalizeGroups(array $groups): array
+    public function normalizeGroups(array $groups, bool $allowCsvAlias = false): array
     {
         $normalized = [];
 
@@ -22,8 +27,8 @@ class IgsnDescriptionNormalizerService
                 continue;
             }
 
-            $entries = $group['entries'] ?? $group['descriptions'] ?? null;
-            if (! is_array($entries)) {
+            $entries = $this->groupEntries($group, $allowCsvAlias);
+            if ($entries === null) {
                 continue;
             }
 
@@ -39,7 +44,7 @@ class IgsnDescriptionNormalizerService
     /**
      * Normalize the description JSON variants found in legacy CSV exports.
      *
-     * @return list<array{entries: list<array{value: string, scheme: string|null}>}>
+     * @return DescriptionGroups
      */
     public function normalizeCsvPayload(mixed $payload): array
     {
@@ -52,27 +57,127 @@ class IgsnDescriptionNormalizerService
         }
 
         if (isset($payload['descriptions']) && is_array($payload['descriptions'])) {
-            return $this->normalizeGroups([['descriptions' => $payload['descriptions']]]);
+            return $this->normalizeGroups([['entries' => $payload['descriptions']]]);
         }
 
-        if (array_is_list($payload)) {
-            $groups = $this->normalizeGroups($payload);
-            if ($groups !== []) {
-                return $groups;
+        if (! array_is_list($payload)) {
+            return [];
+        }
+
+        $groups = $this->normalizeGroups($payload);
+        if ($groups !== []) {
+            return $groups;
+        }
+
+        $entries = $this->normalizeEntries($payload);
+
+        return $entries === [] ? [] : [['entries' => $entries]];
+    }
+
+    /**
+     * @param  array<mixed>|stdClass  $payload
+     * @return DescriptionGroups|null Null means invalid structure, while an empty list is valid.
+     */
+    public function normalizeImportedJson(array|stdClass $payload): ?array
+    {
+        if ($payload instanceof stdClass && isset($payload->description_groups)) {
+            return $this->normalizeImportedGroups($payload->description_groups);
+        }
+
+        if (is_array($payload) && array_any($payload, static fn (mixed $item): bool => $item instanceof stdClass
+            && (property_exists($item, 'entries') || property_exists($item, 'descriptions') || property_exists($item, 'decriptions')))) {
+            return $this->normalizeImportedGroups($payload);
+        }
+
+        $entries = $payload instanceof stdClass ? ($payload->descriptions ?? $payload->decriptions ?? null) : $payload;
+        $entries = $this->normalizeImportedEntries($entries);
+        if ($entries === null || $entries === []) {
+            return $entries;
+        }
+
+        return [['entries' => $entries]];
+    }
+
+    /** @return list<string> */
+    public function splitCsvText(string $text): array
+    {
+        $values = [];
+        foreach (preg_split('~(?<!\\\\);~', $text) ?: [] as $part) {
+            $value = $this->normalizeText(str_replace('\;', ';', $part));
+            if ($value !== null) {
+                $values[] = $value;
+            }
+        }
+
+        return $values;
+    }
+
+    /** @return DescriptionGroups|null */
+    private function normalizeImportedGroups(mixed $groups): ?array
+    {
+        if (! is_array($groups)) {
+            return null;
+        }
+
+        $normalized = [];
+        foreach ($groups as $group) {
+            if (! $group instanceof stdClass) {
+                return null;
             }
 
-            $entries = $this->normalizeEntries($payload);
+            $entries = $this->normalizeImportedEntries($this->groupEntries((array) $group, allowCsvAlias: true));
+            if ($entries === null) {
+                return null;
+            }
 
-            return $entries !== [] ? [['entries' => $entries]] : [];
+            if ($entries !== []) {
+                $normalized[] = ['entries' => $entries];
+            }
         }
 
-        return [];
+        return $normalized;
+    }
+
+    /** @return list<DescriptionEntry>|null */
+    private function normalizeImportedEntries(mixed $entries): ?array
+    {
+        if (! is_array($entries)) {
+            return null;
+        }
+
+        $validated = [];
+        foreach ($entries as $entry) {
+            if (! $entry instanceof stdClass || (! property_exists($entry, 'value') && ! property_exists($entry, 'description'))) {
+                return null;
+            }
+
+            $value = $entry->value ?? $entry->description ?? null;
+            $scheme = $entry->scheme ?? $entry->descriptionScheme ?? null;
+            if (($value !== null && ! is_string($value)) || ($scheme !== null && ! is_string($scheme))) {
+                return null;
+            }
+
+            $validated[] = ['value' => $value, 'scheme' => $scheme];
+        }
+
+        return $this->normalizeEntries($validated);
+    }
+
+    /**
+     * @param  array<mixed>  $group
+     * @return array<mixed>|null
+     */
+    private function groupEntries(array $group, bool $allowCsvAlias): ?array
+    {
+        $entries = $group['entries'] ?? $group['descriptions'] ?? ($allowCsvAlias ? $group['decriptions'] ?? null : null);
+
+        return is_array($entries) ? $entries : null;
     }
 
     /**
      * Produce the transitional flat representation used by older deployments.
      *
-     * @param  list<array{entries: list<array{value: string, scheme: string|null}>}>  $groups
+     * @param  DescriptionGroups  $groups
      * @return list<string>
      */
     public function legacyValues(array $groups): array
@@ -95,7 +200,7 @@ class IgsnDescriptionNormalizerService
 
     /**
      * @param  array<mixed>  $entries
-     * @return list<array{value: string, scheme: string|null}>
+     * @return list<DescriptionEntry>
      */
     private function normalizeEntries(array $entries): array
     {

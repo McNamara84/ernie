@@ -326,7 +326,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
             'München & Küste\n<img src=x onerror=alert(1)>\n' + 'https://example.test/'.repeat(30) + '\n' + 'Full coverage description\n'.repeat(50);
         await openLocationPage(page, [{ ...describedLocations[0], place: text }], false);
         const map = page.locator('.leaflet-container');
-        await map.locator('.leaflet-marker-icon').click();
+        const marker = map.getByRole('button', { name: 'Show coverage description for point', exact: true });
+        await expect(marker).toHaveAttribute('aria-haspopup', 'dialog');
+        await marker.press('Enter');
         const popup = map.locator('.leaflet-popup-content');
         await expect(popup).toHaveText(text);
         await expect(popup.locator('img')).toHaveCount(0);
@@ -386,7 +388,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         if (browserName === 'chromium') {
             await map.getByRole('button', { name: 'Fullscreen', exact: true }).click();
             await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
-            await map.locator('.leaflet-marker-icon').click();
+            await marker.press('Enter');
             await expect(popup).toHaveText(text);
             await map.getByRole('button', { name: 'Exit Fullscreen', exact: true }).click();
             await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
