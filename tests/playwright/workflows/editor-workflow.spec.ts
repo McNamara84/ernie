@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
+import { DataCiteFormPage } from '../helpers/page-objects/DataCiteFormPage';
 import { ResourcesPage } from '../helpers/page-objects/ResourcesPage';
 
 const SEEDED_RESOURCE_DOI = '10.1234/playwright-published';
@@ -801,19 +802,18 @@ test.describe('Editor Form', () => {
         });
 
         await gotoWithLocalTlsRetry(page, '/editor');
-        const licensesTrigger = page.locator('[data-slot="accordion-trigger"]', { hasText: /Licenses.*Rights/i });
-        await expect(page.getByTestId('resource-info-section')).toBeVisible({ timeout: 30_000 });
-
-        if ((await licensesTrigger.getAttribute('aria-expanded')) !== 'true') {
-            await licensesTrigger.click();
-        }
-
-        const licenseSelect = page.getByTestId('license-select-0');
-        await licenseSelect.click();
-        const searchInput = page.getByPlaceholder('Search licenses...');
+        const form = new DataCiteFormPage(page);
+        await expect(form.resourceInfoSection).toBeVisible({ timeout: 30_000 });
+        await form.expandAccordion(form.licensesAccordion);
+        const licenseSelect = form.primaryLicenseSelect;
+        await licenseSelect.press('Enter');
+        await expect(licenseSelect).toHaveAttribute('aria-expanded', 'true');
+        const searchInput = page.getByPlaceholder('Search licenses...', { exact: true });
         await searchInput.fill(targetLicense.identifier);
+        await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(1);
         await page.getByRole('option', { name: targetLicense.name, exact: true }).click();
 
+        await expect(licenseSelect).toHaveAttribute('aria-expanded', 'false');
         await expect(licenseSelect).toContainText(targetLicense.name);
     });
 
