@@ -322,7 +322,9 @@ class IgsnStorageService
             'operator' => $data['operator'] ?? null,
             'coordinate_system' => $data['coordinate_system'] ?? null,
             'user_code' => $data['user_code'] ?? null,
-            'description_json' => $this->parser->parseDescriptionJson($data['description'] ?? ''),
+            'description_json' => array_key_exists('_description_metadata', $data)
+                ? $data['_description_metadata']
+                : $this->parser->parseDescriptionJson($data['description'] ?? ''),
             'upload_status' => IgsnMetadata::STATUS_UPLOADED,
             'csv_filename' => $filename,
             'csv_row_number' => $data['_row_number'] ?? null,

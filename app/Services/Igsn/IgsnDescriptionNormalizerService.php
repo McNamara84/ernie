@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace App\Services\Igsn;
 
 /**
- * Normalizes legacy IGSN description payloads without changing their order.
+ * Normalizes IGSN description payloads without changing their order.
+ *
+ * @phpstan-type DescriptionGroups list<array{entries: list<array{value: string, scheme: string|null}>}>
  */
 class IgsnDescriptionNormalizerService
 {
     /**
      * @param  array<mixed>  $groups
-     * @return list<array{entries: list<array{value: string, scheme: string|null}>}>
+     * @return DescriptionGroups
      */
-    public function normalizeGroups(array $groups): array
+    public function normalizeGroups(array $groups, bool $allowCsvAlias = false): array
     {
         $normalized = [];
 
@@ -22,8 +24,8 @@ class IgsnDescriptionNormalizerService
                 continue;
             }
 
-            $entries = $group['entries'] ?? $group['descriptions'] ?? null;
-            if (! is_array($entries)) {
+            $entries = $this->groupEntries($group, $allowCsvAlias);
+            if ($entries === null) {
                 continue;
             }
 
@@ -39,40 +41,86 @@ class IgsnDescriptionNormalizerService
     /**
      * Normalize the description JSON variants found in legacy CSV exports.
      *
-     * @return list<array{entries: list<array{value: string, scheme: string|null}>}>
+     * @return DescriptionGroups
      */
     public function normalizeCsvPayload(mixed $payload): array
     {
-        if (! is_array($payload)) {
-            return [];
-        }
+        return is_array($payload) ? $this->normalizePayload($payload, allowCsvAlias: false) ?? [] : [];
+    }
 
-        if (isset($payload['description_groups']) && is_array($payload['description_groups'])) {
-            return $this->normalizeGroups($payload['description_groups']);
-        }
+    /**
+     * @param  array<mixed>  $payload
+     * @return DescriptionGroups|null Null means the JSON has an unsupported structure.
+     */
+    public function normalizeImportedJson(array $payload): ?array
+    {
+        return $this->normalizePayload($payload, allowCsvAlias: true);
+    }
 
-        if (isset($payload['descriptions']) && is_array($payload['descriptions'])) {
-            return $this->normalizeGroups([['descriptions' => $payload['descriptions']]]);
-        }
-
-        if (array_is_list($payload)) {
-            $groups = $this->normalizeGroups($payload);
-            if ($groups !== []) {
-                return $groups;
+    /** @return list<string> */
+    public function splitCsvText(string $text): array
+    {
+        $values = [];
+        foreach (preg_split('~(?<!\\\\);~', $text) ?: [] as $part) {
+            $value = $this->normalizeText(str_replace('\;', ';', $part));
+            if ($value !== null) {
+                $values[] = $value;
             }
-
-            $entries = $this->normalizeEntries($payload);
-
-            return $entries !== [] ? [['entries' => $entries]] : [];
         }
 
-        return [];
+        return $values;
+    }
+
+    /**
+     * @param  array<mixed>  $payload
+     * @return DescriptionGroups|null
+     */
+    private function normalizePayload(array $payload, bool $allowCsvAlias): ?array
+    {
+        if (isset($payload['description_groups']) && is_array($payload['description_groups'])) {
+            return $this->normalizeGroups($payload['description_groups'], $allowCsvAlias);
+        }
+
+        $entries = $payload['descriptions'] ?? ($allowCsvAlias ? $payload['decriptions'] ?? null : null);
+        if (is_array($entries)) {
+            return $this->normalizeGroups([['entries' => $entries]]);
+        }
+
+        if (! array_is_list($payload)) {
+            return null;
+        }
+
+        $groups = $this->normalizeGroups($payload, $allowCsvAlias);
+        if ($groups !== [] || $payload === []) {
+            return $groups;
+        }
+
+        $entries = $this->normalizeEntries($payload);
+        if ($entries !== []) {
+            return [['entries' => $entries]];
+        }
+
+        $hasDescriptionObjects = array_any($payload, fn (mixed $item): bool => is_array($item)
+            && ($this->groupEntries($item, $allowCsvAlias) !== null || array_key_exists('value', $item) || array_key_exists('description', $item)));
+
+        return $hasDescriptionObjects ? [] : null;
+    }
+
+    /**
+     * @param  array<mixed>  $group
+     * @return array<mixed>|null
+     */
+    private function groupEntries(array $group, bool $allowCsvAlias): ?array
+    {
+        $entries = $group['entries'] ?? $group['descriptions'] ?? ($allowCsvAlias ? $group['decriptions'] ?? null : null);
+
+        return is_array($entries) ? $entries : null;
     }
 
     /**
      * Produce the transitional flat representation used by older deployments.
      *
-     * @param  list<array{entries: list<array{value: string, scheme: string|null}>}>  $groups
+     * @param  DescriptionGroups  $groups
      * @return list<string>
      */
     public function legacyValues(array $groups): array

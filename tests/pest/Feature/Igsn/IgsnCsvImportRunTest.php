@@ -89,6 +89,68 @@ CSV);
         ->and($relationships->where('relationType', 'IsPartOf')->sole()['relatedIdentifier'])->toBe('10.9999/PARENT');
 });
 
+it('persists ordered CSV descriptions while reporting malformed description cells', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|description|description|description
+IMPORT.DESCRIPTION|Core|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"|"[{""description"":""incomplete"""
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')
+        ->assertJsonPath('created', 1)
+        ->assertJsonPath('errors', [])
+        ->assertJsonCount(1, 'warnings')
+        ->assertJsonPath('warnings.0.row', 2)
+        ->assertJsonPath('warnings.0.field', 'description');
+
+    $sample = Resource::where('doi', 'IMPORT.DESCRIPTION')->sole();
+    $texts = ['comment: first; second', 'inclination: 10°', 'Rock Type: Quartzite; compact'];
+    expect($sample->igsnMetadata()->sole()->description_json)->toEqual([
+        'description_groups' => [['entries' => [['value' => 'Quartzite; compact', 'scheme' => 'Rock Type']]]],
+        'material_descriptions' => ['Quartzite; compact'],
+        'datacite_descriptions' => $texts,
+    ]);
+
+    $export = app(DataCiteJsonExporter::class)->export($sample);
+    expect(data_get($export, 'data.attributes.descriptions'))->toBe([
+        ['description' => $texts[0], 'descriptionType' => 'Other'],
+        ['description' => $texts[1], 'descriptionType' => 'Other'],
+        ['description' => $texts[2], 'descriptionType' => 'Other'],
+    ]);
+});
+
+it('can store a checkpoint prepared before CSV descriptions were exported to DataCite', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|description
+IMPORT.LEGACY|Core|"{""descriptions"":[{""description"":""Quartzite"",""descriptionScheme"":""Rock Type""}]}"
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+
+    $row = IgsnCsvImport::findOrFail($receipt->json('id'))->rows()->sole();
+    $payload = $row->payload;
+    unset($payload['_description_metadata']);
+    $row->update(['payload' => $payload]);
+
+    nextIgsnCsvImportJob()->fire();
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')
+        ->assertJsonPath('created', 1);
+
+    $sample = Resource::where('doi', 'IMPORT.LEGACY')->sole();
+    expect($sample->igsnMetadata()->sole()->description_json)->toEqual([
+        'description_groups' => [['entries' => [['value' => 'Quartzite', 'scheme' => 'Rock Type']]]],
+        'material_descriptions' => ['Quartzite'],
+    ]);
+
+    $export = app(DataCiteJsonExporter::class)->export($sample);
+    expect($export['data']['attributes'])->not->toHaveKey('descriptions');
+});
+
 it('returns the same run for an idempotent retry and rejects conflicting contents', function (): void {
     $requestId = (string) Str::uuid();
     $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile(), 'request_id' => $requestId])->assertAccepted();
