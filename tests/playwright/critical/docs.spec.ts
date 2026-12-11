@@ -86,7 +86,9 @@ test.describe('Documentation Page - Interactive Features', () => {
             await expect(update).toContainText('The landing page is published');
             await expect(update).toContainText('registered or findable');
             await expect(update).toContainText('without changing DOI visibility');
-            await expect(update).toContainText('does not mint a new DOI');
+            await expect(update).toContainText(/missing or in draft.*offers Publish DOI and landing page/);
+            await expect(update).toContainText('the update or publication you explicitly confirmed');
+            await expect(update).toContainText('using the assigned DOI');
 
             for (const action of [publish, update]) {
                 await expect(action).toContainText(/successful local save remains stored/i);

@@ -74,6 +74,10 @@
         ],
         "fixes": [
             {
+                "title": "Publish Preassigned DOIs from the Data Editor",
+                "description": "When a dataset already has a public landing page and its preassigned DOI still needs registration, the Data Editor offers explicit DOI publication after checking DataCite."
+            },
+            {
                 "title": "Remember the IGSN list page size",
                 "description": "The IGSN list and hierarchy remember your selected page size in this browser when you reload or reopen them. A link with its own page size uses that size for the visit."
             },
