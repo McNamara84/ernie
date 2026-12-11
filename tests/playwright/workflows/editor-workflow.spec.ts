@@ -637,9 +637,12 @@ test.describe('Editor Form', () => {
             await expect(relatedWorkSection).toHaveAttribute('data-state', 'open');
         }
 
-        await page.getByTestId('related-work-empty-state').getByRole('button', { name: 'Import CSV' }).click();
+        const importCsv = relatedWorkSection.getByTestId('related-work-empty-state').getByRole('button', { name: 'Import CSV', exact: true });
+        await expect(importCsv).toBeVisible();
+        // The empty state moves as the accordion opens beside the sticky editor toolbar.
+        await importCsv.press('Enter');
 
-        const csvImporter = page.getByText('CSV Bulk Import', { exact: true });
+        const csvImporter = relatedWorkSection.getByText('CSV Bulk Import', { exact: true });
         const validationAlert = page.getByTestId('global-validation-alert');
         const invalidFields = page.locator('[aria-invalid="true"]');
         await expect(csvImporter).toBeVisible();
@@ -647,7 +650,7 @@ test.describe('Editor Form', () => {
         const invalidFieldCountBeforeDownload = await invalidFields.count();
 
         const downloadPromise = page.waitForEvent('download');
-        await page.getByRole('button', { name: 'Download Example' }).click();
+        await relatedWorkSection.getByRole('button', { name: 'Download Example', exact: true }).click();
         const download = await downloadPromise;
 
         expect(download.suggestedFilename()).toBe('related-works-example.csv');
