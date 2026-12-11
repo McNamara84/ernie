@@ -220,6 +220,17 @@ trait DataCiteExporterHelpers
     }
 
     /** @return list<string> */
+    protected function igsnCsvDescriptions(Resource $resource): array
+    {
+        $descriptions = $resource->igsnMetadata?->description_json['datacite_descriptions'] ?? null;
+        if (! is_array($descriptions)) {
+            return [];
+        }
+
+        return array_values(array_filter($descriptions, static fn (mixed $value): bool => is_string($value) && trim($value) !== ''));
+    }
+
+    /** @return list<string> */
     protected function igsnLocationDescriptions(Resource $resource): array
     {
         if ($resource->igsnMetadata === null) {

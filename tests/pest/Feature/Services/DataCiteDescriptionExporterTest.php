@@ -58,6 +58,27 @@ test('exports line breaks for every datacite description type', function () {
     }
 });
 
+test('exports CSV descriptions when the sample has no other descriptions', function (): void {
+    $resource = Resource::factory()->create();
+    IgsnMetadata::create([
+        'resource_id' => $resource->id,
+        'description_json' => ['datacite_descriptions' => ["NW & NE\nInclination < 15°", null, ' ']],
+    ]);
+
+    $json = (new DataCiteJsonExporter)->export($resource);
+    expect($json['data']['attributes']['descriptions'])->toBe([
+        ['description' => 'NW & NE<br>Inclination < 15°', 'descriptionType' => 'Other'],
+    ]);
+
+    $dom = new DOMDocument;
+    expect($dom->loadXML((new DataCiteXmlExporter)->export($resource)))->toBeTrue();
+    $descriptions = $dom->getElementsByTagName('description');
+    expect($descriptions->length)->toBe(1)
+        ->and($descriptions->item(0)->getAttribute('descriptionType'))->toBe('Other')
+        ->and($descriptions->item(0)->getElementsByTagName('br')->length)->toBe(1)
+        ->and($descriptions->item(0)->textContent)->toBe('NW & NEInclination < 15°');
+});
+
 test('adds only distinct non-blank IGSN collection method descriptions', function (?string $value, array $additionalDescriptions): void {
     $resource = Resource::factory()->create();
     $type = DescriptionType::firstOrCreate(['slug' => 'Methods'], ['name' => 'Methods', 'is_active' => true]);

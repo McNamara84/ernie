@@ -31,6 +31,126 @@ describe('Description JSON Parsing', function () {
     })->with(['', 'not-json', '{}', '{"descriptions":[]}']);
 });
 
+describe('CSV descriptions for DataCite', function () {
+    it('splits free text at unescaped semicolons', function (string $cell, array $expected): void {
+        $quoted = '"'.str_replace('"', '""', $cell).'"';
+        $result = $this->parser->parse("igsn|name|description\nSYNTH.CORE|Core|{$quoted}");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and(array_column($result['warnings'], 'field'))->not->toContain('description')
+            ->and($result['rows'][0]['_description_metadata'])
+            ->toBe($expected === [] ? null : ['datacite_descriptions' => $expected]);
+    })->with([
+        'quoted text with a pipe and bare semicolon separators' => [
+            'direction: NW;inclination: 10°;note: "A | B" & below < 15°',
+            ['direction: NW', 'inclination: 10°', 'note: "A | B" & below < 15°'],
+        ],
+        'escaped semicolons and literal path backslashes' => [
+            'comment: first\; more;path: C:\Lab;end\;',
+            ['comment: first; more', 'path: C:\Lab', 'end;'],
+        ],
+        'escaped semicolon beside a separator' => ['\;;next', [';', 'next']],
+        'leading bracket as prose' => ['[Core] compact;0', ['[Core] compact', '0']],
+        'unlabelled fragments and repeated values' => ['A; B; A', ['A', 'B', 'A']],
+        'blank segments and placeholders' => [';  ; N/a; n/a ;', []],
+        'empty quoted cell' => ['', []],
+    ]);
+
+    it('keeps normalized JSON descriptions and schemes without splitting their values', function (string $cell, array $groups): void {
+        $quoted = '"'.str_replace('"', '""', $cell).'"';
+        $result = $this->parser->parse("igsn|name|description\nSYNTH.CORE|Core|{$quoted}");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and(array_column($result['warnings'], 'field'))->not->toContain('description')
+            ->and($result['rows'][0]['_description_metadata'])->toBe([
+                'description_groups' => $groups,
+                'material_descriptions' => ['Core; compact', 'Quartzite'],
+                'datacite_descriptions' => ['Texture: Core; compact', 'Quartzite'],
+            ]);
+    })->with([
+        'descriptions object' => [
+            '{"descriptions":[{"description":" Core; compact ","descriptionScheme":" Texture "},{"description":"Quartzite"}]}',
+            [['entries' => [
+                ['value' => 'Core; compact', 'scheme' => 'Texture'],
+                ['value' => 'Quartzite', 'scheme' => null],
+            ]]],
+        ],
+        'flat entry list' => [
+            '[{"value":"Core; compact","scheme":"Texture"},{"value":"Quartzite","scheme":"N/A"}]',
+            [['entries' => [
+                ['value' => 'Core; compact', 'scheme' => 'Texture'],
+                ['value' => 'Quartzite', 'scheme' => null],
+            ]]],
+        ],
+        'groups with a misspelled DOVE key' => [
+            '{"description_groups":[{"decriptions":[{"description":"Core; compact","descriptionScheme":"Texture"}]},{"entries":[{"value":"Quartzite"}],"decriptions":[{"description":"Alias ignored"}]}]}',
+            [
+                ['entries' => [['value' => 'Core; compact', 'scheme' => 'Texture']]],
+                ['entries' => [['value' => 'Quartzite', 'scheme' => null]]],
+            ],
+        ],
+    ]);
+
+    it('does not warn for empty description groups or placeholders in JSON', function (string $cell): void {
+        $quoted = '"'.str_replace('"', '""', $cell).'"';
+        $result = $this->parser->parse("igsn|name|description\nSYNTH.CORE|Core|{$quoted}");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and(array_column($result['warnings'], 'field'))->not->toContain('description')
+            ->and($result['rows'][0]['_description_metadata'])->toBeNull();
+    })->with([
+        'empty list' => ['[]'],
+        'empty description wrapper' => ['{"descriptions":[]}'],
+        'empty group wrapper' => ['{"description_groups":[]}'],
+        'empty group in a list' => ['[{"descriptions":[]}]'],
+        'placeholder in a flat list' => ['[{"description":"N/A"}]'],
+        'blank and null placeholders in a group' => ['{"description_groups":[{"entries":[{"value":" "},{"value":null}]}]}'],
+    ]);
+
+    it('keeps valid descriptions in column order and warns about a malformed structured cell', function (string $invalid): void {
+        $quoted = '"'.str_replace('"', '""', $invalid).'"';
+        $result = $this->parser->parse(
+            "igsn|name|description|description|description|description_php_array|description\n".
+            'SYNTH.CORE|Core|"{""descriptions"":[{""description"":""Quartzite"",""descriptionScheme"":""Rock Type""}]}"|'.
+            $quoted.'|depth: 1 m;dry|ignored|"[{""decriptions"":[{""description"":""Quartzite""}]}]"',
+        );
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['_description_metadata'])->toBe([
+                'description_groups' => [
+                    ['entries' => [['value' => 'Quartzite', 'scheme' => 'Rock Type']]],
+                    ['entries' => [['value' => 'Quartzite', 'scheme' => null]]],
+                ],
+                'material_descriptions' => ['Quartzite'],
+                'datacite_descriptions' => ['Rock Type: Quartzite', 'depth: 1 m', 'dry', 'Quartzite'],
+            ])
+            ->and(array_values(array_filter($result['warnings'], fn (array $warning): bool => $warning['field'] === 'description')))
+            ->toBe([[
+                'row' => 2,
+                'field' => 'description',
+                'message' => 'An invalid structured description was omitted. Use valid description JSON or plain text.',
+            ]]);
+    })->with([
+        'invalid JSON' => ['[{"description":"incomplete"'],
+        'object with an unquoted key' => ['{descriptions: [}'],
+        'truncated object after whitespace' => ['  {'],
+        'unknown JSON object' => ['{"metadata":[{"description":"not a supported wrapper"}]}'],
+        'unknown JSON list' => ['[{"note":"not a description"}]'],
+        'description wrapper with a missing text field' => ['{"descriptions":[{"note":"Quartzite"}]}'],
+        'group wrapper with a missing entry list' => ['{"description_groups":[{"note":"Quartzite"}]}'],
+        'entry list with a valid entry and a malformed entry' => ['[{"description":"omitted with the invalid cell"},{"note":"Quartzite"}]'],
+        'group list with a malformed nested entry' => ['[{"entries":[{"note":"Quartzite"}]}]'],
+        'DOVE alias with a malformed nested entry' => ['{"decriptions":[{"note":"Quartzite"}]}'],
+        'JSON object where an entry list is required' => ['{"descriptions":{}}'],
+        'JSON object where a group list is required' => ['{"description_groups":{}}'],
+        'group list with a scalar member' => ['{"description_groups":[{"entries":[]},0]}'],
+        'entry list with a scalar member' => ['{"descriptions":["Quartzite"]}'],
+        'numeric JSON text' => ['{"descriptions":[{"description":42}]}'],
+        'non-string scheme' => ['{"descriptions":[{"description":"Quartzite","descriptionScheme":["Rock Type"]}]}'],
+        'legacy PHP array notation' => ["'[[[''description'' => ''Experimental PHP array'']]]'"],
+    ]);
+});
+
 describe('CSV Header Parsing', function () {
     it('parses valid CSV headers', function () {
         $csv = "igsn|title|name\n10.58052/IGSN.1234|Test Title|Sample Name";

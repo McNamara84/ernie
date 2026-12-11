@@ -215,6 +215,8 @@ jobs:
       run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/3 --workers=2 --reporter=github,html
       env:
         CI: true
+        # Fixture subprocesses write to the same SQLite database as the server and import worker.
+        DB_URL: 'sqlite:///database/database.sqlite?transaction_mode=IMMEDIATE'
         # The later shards contain the slower editor, IGSN and validation workflows.
         # Weight the native split by the measured browser workload in each part.
         PWTEST_SHARD_WEIGHTS: '52:29:19'
