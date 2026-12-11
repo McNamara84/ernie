@@ -1849,10 +1849,22 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     </li>
                                 </ul>
                                 <p className="mt-3">
-                                    For a published record the action bar instead shows <strong>"Update Metadata"</strong> and{' '}
-                                    <strong>"Show LP"</strong>. Updating DataCite always requires confirmation; cancelling that confirmation performs
-                                    neither the action-specific save nor an external write. Blocking validation issues appear in a clickable summary
-                                    above the form.
+                                    For a published record, <strong>Show LP</strong> opens the landing page. Choose{' '}
+                                    <strong>Update DataCite metadata</strong> to validate your edits and check the assigned DOI at DataCite.
+                                </p>
+                                <ul>
+                                    <li>
+                                        If DataCite confirms that the DOI is registered or findable, confirm <strong>Update DataCite metadata</strong>{' '}
+                                        to update its metadata without changing DOI visibility.
+                                    </li>
+                                    <li>
+                                        If the DOI is missing at DataCite or in draft and publication is available, the dialog offers{' '}
+                                        <strong>Publish DOI and landing page</strong>. Confirm that action to publish the assigned DOI.
+                                    </li>
+                                </ul>
+                                <p>
+                                    After confirmation, ERNIE saves your validated edits before the DataCite write. Choose <strong>Cancel</strong> to
+                                    keep editing. Blocking validation issues appear in a clickable summary above the form.
                                 </p>
                             </WorkflowSteps.Step>
                         </WorkflowSteps>

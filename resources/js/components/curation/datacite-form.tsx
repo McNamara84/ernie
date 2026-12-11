@@ -4670,7 +4670,7 @@ export default function DataCiteForm({
                         <p>
                             <strong>{shouldUpdateDataCite ? 'Update DataCite metadata' : 'Publish DOI and landing page'}</strong>{' '}
                             {shouldUpdateDataCite
-                                ? 'saves locally, then updates a verified, registered DOI without changing its visibility.'
+                                ? 'checks the assigned DOI at DataCite and asks you to confirm an update or publication.'
                                 : 'saves locally, then publishes a DOI at DataCite after confirmation.'}{' '}
                             <a
                                 className="underline"

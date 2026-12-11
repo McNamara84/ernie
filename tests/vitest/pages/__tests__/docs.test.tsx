@@ -1775,6 +1775,16 @@ describe('Docs page', () => {
         const register = document.getElementById('editor-register')?.closest('article');
         expect(register?.textContent).toMatch(/checks the saved DOI state but sends no write/);
         expect(register?.textContent).toMatch(/publishes and checks the landing page/);
+
+        const editorUpdate = document.getElementById('editor-update-metadata')?.closest('article')?.textContent;
+        expect(editorUpdate).toMatch(/missing or in draft.*offers Publish DOI and landing page/);
+        expect(editorUpdate).toContain('the update or publication you explicitly confirmed');
+        expect(editorUpdate).toContain('without changing DOI visibility');
+
+        expect(document.getElementById('curation-workflow')?.textContent).toMatch(
+            /missing at DataCite or in draft.*Publish DOI and landing page\. Confirm that action to publish the assigned DOI/,
+        );
+
         for (const id of ['editor-register', 'editor-update-metadata']) {
             const action = document.getElementById(id)?.closest('article');
             expect(action?.textContent).toMatch(/successful local save remains stored/i);
