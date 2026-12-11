@@ -891,6 +891,7 @@ Table igsn_metadata {
   simulated_registered_at timestamp
   collector json
   registration_needs_verification tinyint(1) [not null, default: 0]
+  legacy_unverified_pending tinyint(1) [not null, default: 0]
   publication_check json
   publication_last_attempt json
 
