@@ -760,7 +760,7 @@ class IgsnCsvParserService
             }
 
             // Detect broken JSON and PHP arrays while allowing prose such as "[Core] compact".
-            if (preg_match('/^(?:\{\s*["\']|\[\s*[\[{"\']|\'\s*\[\s*\[)/', $text) === 1) {
+            if (preg_match('/^(?:\{|\[\s*[\[{"\']|\'\s*\[\s*\[)/', $text) === 1) {
                 $invalid = true;
 
                 continue;

@@ -132,6 +132,8 @@ describe('CSV descriptions for DataCite', function () {
             ]]);
     })->with([
         'invalid JSON' => ['[{"description":"incomplete"'],
+        'object with an unquoted key' => ['{descriptions: [}'],
+        'truncated object after whitespace' => ['  {'],
         'unknown JSON object' => ['{"metadata":[{"description":"not a supported wrapper"}]}'],
         'unknown JSON list' => ['[{"note":"not a description"}]'],
         'description wrapper with a missing text field' => ['{"descriptions":[{"note":"Quartzite"}]}'],
