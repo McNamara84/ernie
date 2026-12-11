@@ -206,7 +206,7 @@ final class IgsnCsvImportService
                 }
             }
 
-            $warnings = array_values(array_filter($row['warnings'], fn (array $warning): bool => in_array($warning['field'], ['classification', 'collection_date'], true)));
+            $warnings = array_values(array_filter($row['warnings'], fn (array $warning): bool => in_array($warning['field'], ['classification', 'collection_date', 'description'], true)));
             $entries[] = [
                 'import_id' => $run->id,
                 'row_number' => $rowNumber,

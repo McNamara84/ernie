@@ -74,6 +74,11 @@
         ],
         "fixes": [
             {
+                "title": "Include CSV sample descriptions in DataCite registration",
+                "description": "New IGSN CSV imports send each entry from the description column to DataCite as a separate Other description. Prefix a semicolon with a backslash to keep it in the text. Descriptions supplied as JSON retain their schema labels. The import report identifies rows with malformed structured descriptions.",
+                "references": [{ "type": "issue", "number": 1671, "url": "https://github.com/McNamara84/ernie/issues/1671" }]
+            },
+            {
                 "title": "Publish Preassigned DOIs from the Data Editor",
                 "description": "When a dataset already has a public landing page and its preassigned DOI still needs registration, the Data Editor offers explicit DOI publication after checking DataCite."
             },

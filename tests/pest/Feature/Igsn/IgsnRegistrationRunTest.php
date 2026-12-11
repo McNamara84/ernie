@@ -22,11 +22,16 @@ use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
 use App\Services\DataCiteRequestLimiter;
+use App\Services\IgsnCsvParserService;
 use App\Services\IgsnRegistrationDependenciesService;
 use App\Services\IgsnRegistrationExclusionService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunService;
+use App\Services\IgsnStorageService;
 use App\Services\ResourceDoiPublicationService;
+use Database\Seeders\DateTypeSeeder;
+use Database\Seeders\ResourceTypeSeeder;
+use Database\Seeders\TitleTypeSeeder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -443,6 +448,45 @@ test('includes a verified external parent in the child preview and DataCite publ
     'DataCite Catalog DOI' => ['10.12121/external-igsn', 'DOI'],
     'legacy Handle' => ['10273/EXTERNAL001', 'IGSN'],
 ]);
+
+test('previews and submits the same descriptions from an imported CSV', function (): void {
+    $this->seed([ResourceTypeSeeder::class, TitleTypeSeeder::class, DateTypeSeeder::class]);
+    $csv = <<<'CSV'
+igsn|name|givenName|familyName|description|description
+10.60510/csv-descriptions|Core|Casey|Synthetic|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"
+CSV;
+    $rows = app(IgsnCsvParserService::class)->parse($csv)['rows'];
+    $import = app(IgsnStorageService::class)->storeFromCsv($rows, 'samples.csv', $this->curator->id);
+    expect($import['created'])->toBe(1);
+    $sample = Resource::where('doi', '10.60510/csv-descriptions')->sole();
+    LandingPage::factory()->create(['resource_id' => $sample->id, 'is_published' => false]);
+    fakeIgsnMemberApi();
+
+    $expected = [
+        ['description' => 'comment: first; second', 'descriptionType' => 'Other'],
+        ['description' => 'inclination: 10°', 'descriptionType' => 'Other'],
+        ['description' => 'Rock Type: Quartzite; compact', 'descriptionType' => 'Other'],
+    ];
+    $selection = ['ids' => [$sample->id]];
+    config(['datacite.test_mode' => true]);
+    $runId = $this->actingAs($this->curator)->postJson('/igsns/batch-register', $selection)->assertAccepted()->json('run.id');
+    runQueuedIgsnRegistrationStep($runId);
+    $item = IgsnRegistrationRun::findOrFail($runId)->items()->sole();
+    expect($item->status)->toBe(IgsnRegistrationItemStatus::PREVIEW_READY);
+    $this->getJson(route('igsns.batch-register.preview', [$runId, $item]))
+        ->assertOk()->assertJsonPath('payload.data.attributes.descriptions', $expected);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
+
+    config(['datacite.test_mode' => false]);
+    $runId = $this->postJson('/igsns/batch-register', $selection)->assertAccepted()->json('run.id');
+    $this->travel(2)->minutes();
+    runQueuedIgsnRegistrationStep($runId);
+    $this->travelBack();
+
+    expect(IgsnRegistrationRun::findOrFail($runId)->items()->sole()->status)->toBe(IgsnRegistrationItemStatus::REGISTERED);
+    [$request] = Http::recorded(fn (Request $request): bool => $request->method() === 'POST')->sole();
+    expect($request['data']['attributes']['descriptions'])->toBe($expected);
+});
 
 test('keeps the selection blocked when an external registry is unavailable', function (): void {
     $child = createQueuedIgsn();

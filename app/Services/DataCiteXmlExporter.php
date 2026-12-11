@@ -1289,7 +1289,8 @@ class DataCiteXmlExporter
     {
         $locationDescriptions = $this->igsnLocationDescriptions($resource);
         $methodDescription = $this->igsnCollectionMethodDescription($resource);
-        if ($resource->descriptions->isEmpty() && $locationDescriptions === [] && $methodDescription === null) {
+        $csvDescriptions = $this->igsnCsvDescriptions($resource);
+        if ($resource->descriptions->isEmpty() && $locationDescriptions === [] && $methodDescription === null && $csvDescriptions === []) {
             return;
         }
 
@@ -1315,6 +1316,10 @@ class DataCiteXmlExporter
 
         if ($methodDescription !== null) {
             $descriptions->appendChild($this->createDescriptionElement($methodDescription, 'Methods'));
+        }
+
+        foreach ($csvDescriptions as $text) {
+            $descriptions->appendChild($this->createDescriptionElement($text, 'Other'));
         }
 
         $this->root->appendChild($descriptions);
