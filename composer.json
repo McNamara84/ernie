@@ -27,6 +27,7 @@
     },
     "require-dev": {
         "brianium/paratest": "^7.29.0",
+        "cweagans/composer-patches": "^2.0.0",
         "fakerphp/faker": "^1.24.1",
         "larastan/larastan": "^3.16.0",
         "laravel/pail": "^1.3.0",
@@ -87,6 +88,11 @@
     "extra": {
         "laravel": {
             "dont-discover": []
+        },
+        "patches": {
+            "pestphp/pest-plugin-browser": {
+                "Keep Playwright server stdin open until Pest stops the process": "patches/pest-browser-playwright-stdin.patch"
+            }
         }
     },
     "config": {
@@ -94,6 +100,7 @@
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {
+            "cweagans/composer-patches": true,
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
         },

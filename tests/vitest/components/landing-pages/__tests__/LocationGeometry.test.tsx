@@ -44,12 +44,16 @@ const geometries: Record<string, GeoLocation> = {
     },
 };
 const originalSvg = L.Browser.svg;
+const originalFadeAnimation = L.Map.prototype.options.fadeAnimation;
 
 beforeAll(() => {
     // jsdom has SVG elements but omits createSVGRect, which Leaflet uses for feature detection.
     Object.defineProperty(L.Browser, 'svg', { value: true, configurable: true, writable: true });
+    // Keep popup and tooltip dismissal synchronous for the interaction assertions.
+    L.Map.mergeOptions({ fadeAnimation: false });
 });
 afterAll(() => {
+    L.Map.mergeOptions({ fadeAnimation: originalFadeAnimation });
     Object.defineProperty(L.Browser, 'svg', { value: originalSvg });
 });
 beforeEach(() => {

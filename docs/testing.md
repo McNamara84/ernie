@@ -582,6 +582,13 @@ connections work alike. Playwright 1.65.1 also delivers the CSV as a download in
 Linux WebKit, so the previous response-body workaround is no longer needed.
 The export test submits the real form without mocking the response.
 
+Pest Browser 5.3 starts the Playwright server with a closed input pipe.
+Playwright 1.66 exits when that pipe closes. The development Composer patch
+keeps it open until Pest stops the server. A fresh `composer install` applies
+the patch. For an existing Docker vendor volume, run
+`npm run composer:app -- install` and then `npm run composer:app -- patches-repatch`
+when the patch changes. Remove the patch when the plugin handles the input pipe itself.
+
 ### Linux WebKit rendering regression
 
 `playwright` and `@playwright/test` both accept **^1.66.0**. The previous
@@ -781,7 +788,7 @@ $playwrightModules = Join-Path $PWD 'node_modules'
 $playwrightVersion = node -p "require('./package-lock.json').packages['node_modules/playwright'].version"
 $playwrightDigest = 'sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b'
 $playwrightImage = "mcr.microsoft.com/playwright:v${playwrightVersion}-resolute@${playwrightDigest}"
-docker run --rm --init -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" $playwrightImage node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
+docker run --rm --init -i -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" $playwrightImage node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
 $env:PW_TEST_CONNECT_WS_ENDPOINT = 'ws://127.0.0.1:39333/'
 $env:PW_TEST_CONNECT_EXPOSE_NETWORK = '<loopback>'
 $env:ERNIE_PLAYWRIGHT_ASSETS = 'build'
