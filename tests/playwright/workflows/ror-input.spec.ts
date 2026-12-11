@@ -201,9 +201,11 @@ test.describe('ROR identifiers in the editor', () => {
             await expect(field.getByRole('status')).toHaveText('ROR ID not found in the local directory.');
             const trigger = page.locator('[data-slot="accordion-trigger"]').filter({ hasText: name }).first();
             await trigger.click();
+            await expect(field).toBeHidden();
             await trigger.click();
+            await expect(input).toHaveText('Unknown Institute (012345678)');
             await expect(field.getByRole('status')).toHaveText('ROR ID not found in the local directory.');
-            await field.getByRole('button', { name: 'Use name without ROR ID' }).click();
+            await field.getByRole('button', { name: 'Use name without ROR ID' }).press('Enter');
             await expect(field.locator('.tagify__tag-text')).toHaveText([catalog[0].prefLabel, 'My Institute (Unit A), Potsdam', 'Unknown Institute']);
         });
 

@@ -30,19 +30,43 @@ async function prefillDates(page: Page, dates: EditorDate[]) {
 }
 
 async function saveDraft(page: Page) {
-    const response = page.waitForResponse(
-        (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/editor/resources/draft',
-    );
-    await page.getByTestId('save-draft-button').click();
-    const saved = await response;
+    const save = page.getByTestId('save-draft-button');
+    await expect(save).toBeEnabled();
+    const [saved] = await Promise.all([
+        page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/editor/resources/draft'),
+        save.click(),
+    ]);
     expect(saved.ok()).toBe(true);
     const body = await saved.json();
-    await expect(page.getByTestId('save-draft-button')).toBeEnabled();
+    await expect(save).toBeEnabled();
     return { payload: saved.request().postDataJSON(), id: body.resource.id as number };
 }
 
 test.describe('Date validation in the German locale', () => {
     test.use({ viewport: { width: 1129, height: 946 }, locale: 'de-DE', timezoneId: 'Europe/Berlin' });
+
+    test('saves a German date as ISO after browsing historical years and restores its localized value', async ({ page }) => {
+        const section = await prefillDates(page, []);
+        await section.getByRole('button', { name: 'Add Date', exact: true }).click();
+        const date = section.getByRole('textbox', { name: 'Date', exact: true });
+        await date.fill('24.09.2020');
+        await date.blur();
+        await expect(date).toHaveValue('24.09.2020');
+
+        await section.getByRole('button', { name: 'Choose date', exact: true }).click();
+        const year = page.locator('[data-slot="popover-content"][data-state="open"]').getByRole('spinbutton', { name: 'Year' });
+        await year.fill('1661');
+        await year.press('Enter');
+        await expect(year).toHaveValue('1661');
+        await year.press('Escape');
+        await expect(year).toBeHidden();
+
+        const { id, payload } = await saveDraft(page);
+        expect(payload.dates[0].startDate).toBe('2020-09-24');
+        await page.goto('/editor?resourceId=' + id);
+        const reopened = await openDates(page);
+        await expect(reopened.getByRole('textbox', { name: 'Date', exact: true })).toHaveValue('24.09.2020', { timeout: 60_000 });
+    });
 
     test('removes the only date from a saved draft and can add a date after reopening', async ({ page }) => {
         await prefillDates(page, [{ dateType: 'created', dateMode: 'single', startDate: '2017', endDate: '' }]);
