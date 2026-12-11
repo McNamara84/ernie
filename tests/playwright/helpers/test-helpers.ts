@@ -53,8 +53,23 @@ export async function logout(page: Page) {
 export async function waitForAccordionState(
   accordionButton: Locator,
   expanded: boolean,
+  options?: { timeout: number },
 ) {
-  await expect(accordionButton).toHaveAttribute('aria-expanded', String(expanded));
+  await expect(accordionButton).toHaveAttribute('aria-expanded', String(expanded), options);
+  const triggerId = await accordionButton.getAttribute('id');
+  if (!triggerId) return;
+
+  const panel = accordionButton.page().locator(`[role="region"][aria-labelledby~=${JSON.stringify(triggerId)}]`);
+  if (!expanded) {
+    await expect(panel).toBeHidden(options);
+    return;
+  }
+
+  await expect(panel).toBeVisible(options);
+  // Radix updates aria-expanded before the panel finishes moving its controls.
+  await panel.evaluate(async (element) => {
+    await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+  });
 }
 
 /**

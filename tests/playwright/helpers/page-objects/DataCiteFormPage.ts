@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { waitForAccordionState } from '../test-helpers';
+
 /**
  * Helper function to locate an accordion trigger button by its text
  * Reduces duplication when accessing multiple accordion sections
@@ -121,7 +123,7 @@ export class DataCiteFormPage {
         if (isExpanded !== 'true') {
             await accordion.click();
         }
-        await expect(accordion).toHaveAttribute('aria-expanded', 'true');
+        await waitForAccordionState(accordion, true);
     }
 
     /**
@@ -132,7 +134,7 @@ export class DataCiteFormPage {
         if (isExpanded === 'true') {
             await accordion.click();
         }
-        await expect(accordion).toHaveAttribute('aria-expanded', 'false');
+        await waitForAccordionState(accordion, false);
     }
 
     /**

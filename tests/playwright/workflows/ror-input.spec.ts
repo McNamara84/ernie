@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
 import { navigateWithTlsRetry } from '../helpers/navigation';
+import { waitForAccordionState } from '../helpers/test-helpers';
 
 const ORIGINAL_AFFILIATION = 'GFZ Helmholtz Centre for Geosciences';
 const EDITED_AFFILIATION = 'GFZ Helmholtz Centre for Geosciences, Potsdam, Germany';
@@ -55,8 +56,18 @@ async function expandAccordion(page: Page, triggerName: string | RegExp) {
   const trigger = page.locator('[data-slot="accordion-trigger"]', { hasText: triggerName }).first();
   await expect(async () => {
     if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true', { timeout: 1500 });
+    await waitForAccordionState(trigger, true, { timeout: 1500 });
   }).toPass({ timeout: 15_000 });
+}
+
+async function addFundingReference(page: Page) {
+  await expandAccordion(page, 'Funding References');
+  const section = page.getByRole('region', { name: /Funding References/ });
+  const empty = section.getByRole('status', { name: 'No funding references added' });
+  await empty.getByRole('button', { name: 'Add Funding Reference', exact: true }).press('Enter');
+  const input = section.getByLabel('Funder Name');
+  await expect(input).toBeEditable();
+  return input;
 }
 
 async function addFirstEntry(page: Page, section: AffiliationSection): Promise<Locator> {
@@ -244,9 +255,7 @@ test.describe('ROR identifiers in the editor', () => {
     test('funding: confirms an exact ROR, saves custom name and round trips the identifier', async ({ page }) => {
         const title = `ROR entry regression ${Date.now()}`;
         await page.getByTestId('main-title-input').fill(title);
-        await expandAccordion(page, 'Funding References');
-        await page.getByRole('button', { name: 'Add Funding Reference', exact: true }).click();
-        const input = page.getByLabel('Funder Name', { exact: false });
+        const input = await addFundingReference(page);
         await input.fill(`My Funding Institute (${rorId})`);
         await input.press('Escape');
         const rorOptions = page.getByRole('listbox', { name: 'ROR organization' }).getByRole('option');
@@ -278,18 +287,17 @@ test.describe('ROR identifiers in the editor', () => {
 
     test('blocks draft saves for unknown ROR IDs until explicitly discarded', async ({ page }) => {
         await page.getByTestId('main-title-input').fill('Unconfirmed ROR must not be saved');
-        await expandAccordion(page, 'Funding References');
-        await page.getByRole('button', { name: 'Add Funding Reference', exact: true }).click();
-        await page.getByLabel('Funder Name', { exact: false }).fill('012345678');
+        const input = await addFundingReference(page);
+        await input.fill('012345678');
         const requests: string[] = [];
         page.on('request', (request) => {
             if (request.method() === 'POST' && request.url().includes('/editor/resources')) requests.push(request.url());
         });
         await page.getByTestId('save-draft-button').click();
         await expect(page.getByText('Please finish the institution or funder input before saving.')).toBeVisible();
-        await expect(page.getByLabel('Funder Name', { exact: false })).toBeFocused();
+        await expect(input).toBeFocused();
         expect(requests).toHaveLength(0);
         await page.getByRole('button', { name: 'Discard ROR input' }).click();
-        await expect(page.getByLabel('Funder Name', { exact: false })).toHaveValue('');
+        await expect(input).toHaveValue('');
     });
 });
