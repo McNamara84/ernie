@@ -128,7 +128,7 @@ describe('getLocalStatus', function () {
         expect($status['itemCount'])->toBe(3);
     });
 
-    test('handles missing lastUpdated key gracefully', function () {
+    test('returns the local organization count and a null update date when the timestamp is absent', function () {
         Storage::put('ror/ror-affiliations.json', json_encode([
             'data' => [
                 ['prefLabel' => 'GFZ Potsdam', 'rorId' => 'https://ror.org/04z8jg394'],

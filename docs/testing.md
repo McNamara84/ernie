@@ -111,8 +111,12 @@ Use a MySQL-backed slice only when one of the following is true:
 The npm wrapper runs the current explicit schema-mutating MySQL-sensitive file slice against a dedicated MySQL schema named `ernie_test`.
 
 The wrapper recreates the schema before each group defined in
-`tests/mysql-sensitive-slices.json`, preserving the existing DDL isolation
-boundaries. Run only one MySQL wrapper at a time: all groups share `ernie_test`.
+`tests/mysql-sensitive-slices.json`. A complete run applies the migrations once
+and uses the test server's MySQL 9.7 client to save the resulting schema and
+migration-created rows. Each subsequent group restores this snapshot after its
+reset. Laravel still refreshes the database within a group after an implicit
+DDL commit. Focused runs apply the migrations directly. Run one MySQL wrapper
+at a time because all groups share `ernie_test`.
 Parallel Pest worker options are rejected, but separate wrapper processes do
 not acquire a shared lock.
 
@@ -136,12 +140,10 @@ npm run test:php:mysql-sensitive:relation-correction
 PHP suite. The wrapper always applies a 2 GB PHP memory limit, including to
 ParaTest workers, and reports the duration of every phase plus the total.
 
-The lockfile uses Pest 5.3.7 with PHPUnit 13.4.7 and ParaTest 7.29.0. Pest
-requires PHPUnit `^13.4.7` and declares a conflict with `>13.4.7`. ParaTest
-7.30.0 requires PHPUnit `^13.4.8`, so that upgrade depends on a compatible
-Pest release. Update the three packages together through `npm run composer:app`.
-The locked Laravel 13.43.0 includes the PHPUnit 13.4 event-emitter fix for
-parallel tests. The locked Pest type-coverage plugin is 5.1.1.
+Pest 5.4.0 pins PHPUnit to 13.4.7. ParaTest 7.29.0 is the latest compatible
+release. ParaTest 7.30.0 requires PHPUnit 13.4.8 or later and 7.31.0 requires
+13.5.1 or later. Resolve these three packages together through
+`npm run composer:app` when upgrading Pest.
 
 On Docker Desktop, the checked-out source is a Windows/macOS bind mount. Pest
 and Laravel load hundreds of PHP files in every worker, so running directly
@@ -215,18 +217,13 @@ npm run test:php
 Remove-Item Env:ERNIE_PEST_REPORT_DIR, Env:ERNIE_TEST_TIMINGS_FILE
 ```
 
-JUnit reports are optional and copied out of the Linux workspace, including
-the failing phase when Pest produced a report. The ordinary wrapper remains quiet
-apart from its existing phase timings. `npm run test:inventory` lists configured
-test files and reports files outside the default suites; runtime dataset counts
-and conditional skips still require actual suite reports.
-The current inventory contains 736 configured Pest files (including 23 pure
-Unit files), 515 Vitest entry points, and 35 Playwright specs. The 29 Pest
-Browser files and four Debug files remain outside the normal PHPUnit suites;
-they are optional browser experiments and diagnostic checks, respectively.
-The two additional Playwright specs (`authors-contributors.spec.ts` and
-`stage/full-workflow-stage.spec.ts`) remain outside shared discovery and are not counted
-as executed CI coverage. This refactoring preserves their existing roles.
+Set `ERNIE_PEST_NATIVE_WORKSPACE=1` for a focused run that needs the same Linux filesystem as the complete suite. For an explicit local coverage audit, use the normal Pest options and an absolute Clover path under `/var/www/html/storage/logs/` to retain the report on the host. Each native run synchronizes a fresh copy. The complete CI reports establish the project coverage floor.
+
+The wrapper exports the JUnit report for each phase that produced one, including a failed phase. Run `npm run test:inventory` for the configured Pest, Vitest, Playwright and Node entry points. The report lists optional and diagnostic files outside the default suites. Use runner reports to count executed scenarios, datasets and skips.
+
+Name cases in English after the observable result and the condition that produces it. Include a distinct label for each dataset. The CI report merge checks expanded Vitest titles for ticket references and duplicate names within a file. Keep issue references in comments. Pest uses PascalCase subject names ending in `Test.php`. Vitest uses the tested module's spelling and a `.test.ts` or `.test.tsx` suffix. Playwright names the workflow in kebab-case with a `.spec.ts` suffix. Node tooling uses `<tool-or-contract>.test.mjs`.
+
+When several expectations use the same resource, upload, or page visit, assert them on that result. Keep a separate case for different input, permissions, persistence boundaries or failure conditions. Use named Playwright steps for distinct observations on the same page.
 
 `npm run test:php:shard-timings` runs the complete backend suite and exports Pest's
 native `tests/.pest/shards.json`. Review and commit updated timings when test
@@ -234,33 +231,34 @@ workloads change. Pest uses this data to balance the existing CI shards; newly
 discovered classes remain included automatically. Normal local runs use the same
 worker count and complete discovery.
 
-The fixed aggregate coverage baseline is in `tests/coverage-baseline.json`.
-All PHP coverage slices and all frontend blobs must be present before uploading.
-The existing final Vitest CI check then waits for the latest successful Pest run
-for the same revision and compares complete Codecov integer totals against that
-baseline. Failed reruns, missing uploads, timeout, and a one-line loss fail that
-workflow, including its existing release dependencies. Codecov's project status
-also reports the fixed target; no new per-file or per-area gates are added.
-After a successful CI run, the separate manual audit is:
+Playwright runs three shards per browser with two workers each. The editor and import workflows occupy more time per case than the early accessibility and smoke tests. CI sets `PWTEST_SHARD_WEIGHTS` to `52:29:19` for Playwright's built-in `--shard` selection. When this workload changes, compare the durations in the three HTML reports and use `--list --shard=N/3` for each browser to verify the proposed split against its full `--list` output.
+
+The reference commit and exact covered/instrumented line counts for the project, PHP and frontend are in `tests/coverage-baseline.json`. The final Vitest job waits for the successful Pest workflow and checks each ratio in the complete Codecov report for the same revision. Pest sends its three verified Clover files in one upload, and Vitest sends the merged LCOV from its three shards in another. Additional runs on the same commit can increase the recorded session count. The PHP and frontend files must account for the entire project. Run the same check on a saved report with
 
 ```bash
 npm run test:coverage:verify -- --report <complete-codecov-api-json> --commit <tested-sha>
 ```
 
 The report must belong to that SHA, contain fresh backend and frontend uploads,
-and have completed successfully. Passing an audit of the baseline report itself
-does not validate an uncommitted refactoring. See
-[the refactoring plan and measurements](test-suite-refactoring-plan.md).
+and have completed successfully. The [coverage baseline](../tests/coverage-baseline.json)
+links to the reference Pest and Vitest runs.
 
 ### Pest 5 development tools
 
-Use TIA for the short local feedback loop after the first baseline has been recorded:
+Run Test Impact Analysis (TIA) once for the full suite to record its dependency
+graph. During development, pass the path of the test or directory you are editing.
 
 ```bash
 npm run test:php:tia
+npm run test:php:tia -- tests/pest/Unit/Enums/UserRoleTest.php
 ```
 
-The wrapper enables Xdebug coverage inside the app container only for TIA. The normal `test:php` command and CI continue to execute the complete suite. Structural dependency changes invalidate the local TIA graph automatically; use `npm run test:php:tia -- --fresh` if a manual rebuild is needed.
+Pest runs affected tests and previously failing tests within that selection and
+reuses the recorded results for the rest. With a missing or incompatible graph,
+it runs the whole selection. A focused run leaves the full-suite baseline in
+place. The next full TIA run rebuilds an incompatible graph automatically. Use
+`npm run test:php:tia -- --fresh` to force a new recording. The wrapper enables
+Xdebug for TIA. The regular PHP suite and CI still execute every configured test.
 
 The Agent plugin runs disposable verification snippets with the real Laravel/Pest setup. Keep the outer quotes single so the shell does not expand PHP variables:
 
@@ -270,13 +268,23 @@ npm run test:php:agent -- 'expect(\App\Models\User::query()->count())->toBeInt()
 
 Turn a useful probe into a permanent test whenever it protects behavior that can regress.
 
-PHPStan uses Pest-aware type inference at level 8. The first migration slice covers the enum tests; expand the test paths in `phpstan.neon` as legacy test typing is repaired instead of masking findings with a baseline:
+PHPStan checks the enum tests at level 8 using Pest's extension. It also checks
+references to datasets and test dependencies and reports duplicate test titles
+inside a `describe` block. The test paths are configured in `phpstan.neon`.
 
 ```bash
 npm run phpstan:check
 ```
 
-Type coverage remains an explicit, slower quality check. The Pest 5 baseline covers all 743 configured PHP source files at 92.93%, so the reproducible command enforces a conservative 92% floor. Mutation testing was evaluated against a focused, fully covered unit: all 35 tests passed, but the stable Pest 5.0.0 mutation plugin then failed internally because it still expects the pre-PHPUnit-13 code-coverage API. Pest itself currently requires the plugin, but Ernie does not expose a broken mutation command. Pest Rector was evaluated in dry-run mode, but its broad style set would rewrite 341 existing test files and was therefore not retained as a dependency.
+Use a focused mutation run to find behavior that line coverage can miss. Pass the
+test file and its source file to limit the cost. Pest changes expressions in
+that source and reports which changes the tests detect.
+
+```bash
+npm run test:php -- tests/pest/Unit/Support/BooleanNormalizerTest.php --mutate --path=app/Support/BooleanNormalizer.php
+```
+
+Type coverage remains an explicit, slower quality check. The Pest 5 baseline covers all 743 configured PHP source files at 92.93%, so the reproducible command enforces a conservative 92% floor. Pest Rector was evaluated in dry-run mode, but its broad style set would rewrite 341 existing test files and was therefore not retained as a dependency.
 
 Why backend validation stays Docker-backed:
 
@@ -314,6 +322,11 @@ focus, Tagify or DnD sensors. Their configurations are separate from application
 build plugins. The projects run in successive groups so the local worker budget
 is not multiplied by starting two pools together. `test:run`, `test:coverage`
 and `check:frontend` include both projects; missing browser binaries are errors.
+
+jsdom supplies `matchMedia`, the pointer capture methods and the
+`:user-invalid` selector. Set media preferences in individual tests that need
+a specific value. For native form validation, activate the submit button before
+checking which controls match `:user-invalid`.
 
 ```bash
 npm run test:run -- --project jsdom tests/vitest/path/to/file.test.tsx
@@ -457,7 +470,7 @@ Vitest 5 reserves `toMatchTextContent` for Browser Mode. In the host-side jsdom
 suite, use `toHaveTextContent` for string assertions and Vitest's regular
 `toMatch` against `element.textContent` when a regular expression is needed.
 
-The large DataCite form suite is registered through six `datacite-form.part-*.test.tsx` entrypoints. They distribute direct tests while keeping nested `describe` groups intact, allowing Vitest to schedule the formerly serial suite across isolated workers. Keep shared tests and setup in `datacite-form.test-suite.tsx`; do not add that support file to the Vitest include pattern.
+The DataCite editor tests live in `datacite-form.<subject>.test.tsx`. Put cases in the corresponding subject suite, such as draft persistence, dates or validation. Shared mocks and setup live in `datacite-form.fixtures.tsx`. Each suite registers its own tests directly so it can also run on its own.
 
 Local Vitest runs use the faster thread pool and default to half of the
 available CPUs, rounded down, with a minimum of one and a maximum of eight. On
@@ -574,9 +587,16 @@ connections work alike. Playwright 1.65.1 also delivers the CSV as a download in
 Linux WebKit, so the previous response-body workaround is no longer needed.
 The export test submits the real form without mocking the response.
 
+Pest Browser 5.3 starts the Playwright server with a closed input pipe.
+Playwright 1.66 exits when that pipe closes. The development Composer patch
+keeps it open until Pest stops the server. A fresh `composer install` applies
+the patch. For an existing Docker vendor volume, run
+`npm run composer:app -- install` and then `npm run composer:app -- patches-repatch`
+when the patch changes. Remove the patch when the plugin handles the input pipe itself.
+
 ### Linux WebKit rendering regression
 
-`playwright` and `@playwright/test` both accept **^1.65.2**. The previous
+`playwright` and `@playwright/test` both accept **^1.66.0**. The previous
 1.63.0 compatibility pin avoided Playwright 1.64.0 and 1.64.1. Their bundled
 WebKit r2370 can stop producing animation frames on
 two-CPU Linux runners when a page uses `backdrop-filter`. This makes ordinary
@@ -584,8 +604,11 @@ dropdown clicks and focus restoration time out, including the statistics filter
 scenario in WebKit shard 3. The corrected WebKit is included in the 1.65
 release line; see [Playwright #43426](https://github.com/microsoft/playwright/issues/43426).
 
-Each browser runs three CI shards with two workers per shard. With Playwright
-1.65.1 on a two-CPU Linux browser server, all 30 repeated usage-statistics
+Each browser runs three CI shards with two workers per shard. Playwright retries
+reported page or target crashes and unexpected worker exits up to twice in CI.
+Assertion failures and action timeouts fail on the first attempt.
+
+With Playwright 1.65.1 on a two-CPU Linux browser server, all 30 repeated usage-statistics
 scenarios passed with both one and two WebKit workers. Two workers completed
 the batch in 124 seconds, compared with 137 seconds for one. Individual filter
 tests took up to 18.7 seconds with two workers and 11.0 seconds with one.
@@ -738,6 +761,7 @@ the Linux-native workspace and serves those assets instead of Vite modules.
 This avoids waiting for Vite CSS/module compilation during browser navigation.
 The build is fresh each time, uses the verified Docker dependencies and a 2 GB
 Wayfinder process, and adds its own preparation time to the timing report.
+On Docker Desktop, set `ERNIE_PLAYWRIGHT_BACKEND=native` with this build mode to serve PHP from the same Linux workspace. The test container initializes Laravel there and reuses the verified Node dependencies. The wrapper restores the development backend after the run.
 The wrapper restores the original `public/hot` bytes even on failure; the Vite
 service keeps running. The default remains `vite` for normal local feedback.
 
@@ -770,9 +794,9 @@ including `ernie.localhost`, to the host:
 ```powershell
 $playwrightModules = Join-Path $PWD 'node_modules'
 $playwrightVersion = node -p "require('./package-lock.json').packages['node_modules/playwright'].version"
-$playwrightDigest = 'sha256:c424a656aef80684464f8cf7d7b44317454ebe9899aeb231fc887767fcb28fab'
+$playwrightDigest = 'sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b'
 $playwrightImage = "mcr.microsoft.com/playwright:v${playwrightVersion}-resolute@${playwrightDigest}"
-docker run --rm --init -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" $playwrightImage node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
+docker run --rm --init -i -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" $playwrightImage node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
 $env:PW_TEST_CONNECT_WS_ENDPOINT = 'ws://127.0.0.1:39333/'
 $env:PW_TEST_CONNECT_EXPOSE_NETWORK = '<loopback>'
 $env:ERNIE_PLAYWRIGHT_ASSETS = 'build'

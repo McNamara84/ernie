@@ -83,7 +83,7 @@ describe('handle', function (): void {
             ->and($json['data'][0]['children'][0]['children'][0]['children'])->toBeEmpty();
     });
 
-    it('handles multi-page responses correctly', function (): void {
+    it('handles multi-page responses', function (): void {
         Storage::fake('local');
 
         // Page 0: 200 items (triggers next page fetch)

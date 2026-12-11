@@ -217,7 +217,7 @@ it('ignores invalid legacy date values during plausibility checks', function () 
     expect($warnings)->toBe([]);
 });
 
-it('handles different date formats correctly', function () {
+it('handles different date formats', function () {
     $warnings = $this->plausibilityService->hint([
         'Collected' => ['2016', '2017-07-03', '2018/2019', '2020-08-01/2021'],
         'Issued' => ['2018'],
@@ -233,7 +233,7 @@ it('handles different date formats correctly', function () {
         ->and($warnings[1]['is_ambiguous'])->toBeTrue();
 });
 
-it('does not report the issue 1034 range as after a containing partial year', function () {
+it('does not report an overlapping date range as after a containing partial year', function () {
     $warnings = $this->plausibilityService->hint([
         'Collected' => ['2011-01-01/2023-05-01'],
         'Created' => ['2023'],

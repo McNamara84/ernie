@@ -95,6 +95,8 @@ final class ResourceListItemResource extends JsonResource
             $mainTitle = null;
         }
 
+        $landingPage = $resource->landingPage;
+
         return [
             'id' => $resource->id,
             'doi' => $resource->doi,
@@ -145,13 +147,13 @@ final class ResourceListItemResource extends JsonResource
                 ->values()
                 ->all(),
             'first_author' => $firstCreatorData,
-            'landingPage' => $resource->landingPage !== null ? [
-                'id' => $resource->landingPage->id,
-                'is_published' => $resource->landingPage->is_published,
-                'public_url' => $resource->landingPage->public_url,
+            'landingPage' => $landingPage !== null ? [
+                'id' => $landingPage->id,
+                'is_published' => $landingPage->is_published,
+                'public_url' => $landingPage->public_url,
                 'preview_url' => $this->when(
-                    $canSendReviewLinks || ($publicStatus === 'embargo' && ! $resource->landingPage->is_published),
-                    fn (): ?string => $resource->landingPage->preview_url,
+                    $canSendReviewLinks || ($publicStatus === 'embargo' && ! $landingPage->is_published),
+                    static fn (): ?string => $landingPage->preview_url,
                 ),
             ] : null,
         ];

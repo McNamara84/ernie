@@ -28,7 +28,7 @@ describe('ContributorType', function () {
             ->and($type->category)->toBe(ContributorCategory::PERSON);
     });
 
-    it('casts boolean fields correctly', function () {
+    it('casts boolean fields', function () {
         /** @var ContributorType $type */
         $type = ContributorTypeFactory::new()->create(['is_active' => true, 'is_elmo_active' => false]);
 
@@ -138,7 +138,7 @@ describe('TitleType', function () {
             ->and($type->slug)->toBeString();
     });
 
-    it('casts boolean fields correctly', function () {
+    it('casts boolean fields', function () {
         $type = TitleType::factory()->create(['is_active' => false, 'is_elmo_active' => true]);
 
         expect($type->is_active)->toBeFalse()

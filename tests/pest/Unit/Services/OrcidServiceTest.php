@@ -396,7 +396,7 @@ describe('Expanded person search', function () {
 });
 
 describe('Checksum validation', function () {
-    it('validates ORCID checksum correctly', function () {
+    it('validates ORCID checksum', function () {
         // Valid checksums (verified against ORCID spec)
         expect($this->service->validateOrcidChecksum('0000-0002-1825-0097'))->toBeTrue();
         expect($this->service->validateOrcidChecksum('0000-0001-5109-3700'))->toBeTrue();

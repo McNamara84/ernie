@@ -145,7 +145,7 @@ describe('EditorSettingsController saves exclusions', function () {
         expect($this->license->fresh()->excludedResourceTypes()->count())->toBe(0);
     });
 
-    it('syncs excluded resource types correctly', function () {
+    it('syncs excluded resource types', function () {
         // First add software exclusion
         $this->license->excludedResourceTypes()->attach($this->softwareType->id);
 

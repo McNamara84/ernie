@@ -200,7 +200,7 @@ LOG;
         }
     });
 
-    it('paginates logs correctly', function () {
+    it('paginates logs', function () {
         $admin = User::factory()->admin()->create();
 
         $response = $this->actingAs($admin)->get(route('logs.data', ['per_page' => 2, 'page' => 1]));

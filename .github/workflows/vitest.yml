@@ -49,7 +49,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install Chromium for component tests
+      - name: Identify the browser platform
+        id: browser-platform
+        run: |
+          source /etc/os-release
+          echo "name=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+      - name: Cache Chromium binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browser-platform.outputs.name }}-${{ runner.arch }}-playwright-chromium-${{ hashFiles('node_modules/playwright-core/browsers.json') }}
+
+      - name: Install Chromium and its system dependencies
         run: npm run test:browser:install -- --with-deps
 
       - name: Generate Wayfinder Routes

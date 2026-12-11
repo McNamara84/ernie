@@ -244,7 +244,7 @@ describe('BatchResourceRegistrationController@register', function () {
         expect($response->status())->toBeIn([302, 401, 403]);
     });
 
-    test('handles DataCite API errors gracefully', function () {
+    test('returns a multi-status response with the upstream failure reason', function () {
         $resource = Resource::factory()->create(['doi' => '10.83279/FAIL-001']);
         LandingPage::factory()->published()->create(['resource_id' => $resource->id]);
 

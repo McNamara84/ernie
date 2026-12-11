@@ -51,9 +51,9 @@ describe('resource type license choices', () => {
     });
 
     it.each([
-        { ok: false, json: async () => [] },
-        { ok: true, json: async () => ({ invalid: true }) },
-    ])('reports unsuccessful or malformed responses without exposing excluded choices', async (response) => {
+        { scenario: 'an unsuccessful status', response: { ok: false, json: async () => [] } },
+        { scenario: 'an invalid response body', response: { ok: true, json: async () => ({ invalid: true }) } },
+    ])('reports $scenario without exposing excluded choices', async ({ response }) => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
         const { result } = renderHook(() => useResourceTypeLicenses(licenses, '1'));
         await waitFor(() => expect(result.current.error).toBe(true));

@@ -172,7 +172,7 @@ describe('ThesaurusSetting model', function () {
         $model->getVocabularyType();
     })->throws(InvalidArgumentException::class);
 
-    it('correctly identifies GCMD thesauri', function () {
+    it('recognizes GCMD thesauri', function () {
         $gcmdTypes = [
             ThesaurusSetting::TYPE_SCIENCE_KEYWORDS,
             ThesaurusSetting::TYPE_PLATFORMS,
@@ -187,7 +187,7 @@ describe('ThesaurusSetting model', function () {
         }
     });
 
-    it('correctly identifies non-GCMD thesauri', function () {
+    it('excludes other thesauri from GCMD handling', function () {
         $nonGcmdTypes = [
             ThesaurusSetting::TYPE_CHRONOSTRAT,
             ThesaurusSetting::TYPE_GEMET,
@@ -222,7 +222,7 @@ describe('ThesaurusSetting model', function () {
         expect(ThesaurusSetting::TYPE_ANALYTICAL_METHODS)->toBe('analytical_methods');
     });
 
-    it('correctly identifies ARDC thesauri', function () {
+    it('selects the ARDC API for ARDC thesauri', function () {
         $ardcTypes = [
             ThesaurusSetting::TYPE_CHRONOSTRAT,
             ThesaurusSetting::TYPE_ANALYTICAL_METHODS,
@@ -236,7 +236,7 @@ describe('ThesaurusSetting model', function () {
         }
     });
 
-    it('correctly identifies non-ARDC thesauri', function () {
+    it('excludes other thesauri from ARDC API handling', function () {
         $nonArdcTypes = [
             ThesaurusSetting::TYPE_SCIENCE_KEYWORDS,
             ThesaurusSetting::TYPE_PLATFORMS,
@@ -252,13 +252,13 @@ describe('ThesaurusSetting model', function () {
         }
     });
 
-    it('correctly identifies versioned thesauri', function () {
+    it('enables versioning for versioned thesauri', function () {
         $model = new ThesaurusSetting;
         $model->type = ThesaurusSetting::TYPE_ANALYTICAL_METHODS;
         expect($model->supportsVersioning())->toBeTrue();
     });
 
-    it('correctly identifies non-versioned thesauri', function () {
+    it('disables versioning for unversioned thesauri', function () {
         $nonVersionedTypes = [
             ThesaurusSetting::TYPE_SCIENCE_KEYWORDS,
             ThesaurusSetting::TYPE_PLATFORMS,

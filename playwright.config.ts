@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-import { testIgnorePatterns, testMatchPatterns, timeoutSettings } from './tests/playwright/playwright.shared';
+import { ciRetries, testIgnorePatterns, testMatchPatterns, timeoutSettings } from './tests/playwright/playwright.shared';
 
 /**
  * Read environment variables from file.
@@ -19,8 +19,7 @@ export default defineConfig({
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
-  /* Retry on CI only */
-  retries: process.env.CI ? 2 : 0,
+  retries: ciRetries,
   /* Workers per shard - can be parallel now since sharding isolates tests */
   workers: process.env.CI ? 2 : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */

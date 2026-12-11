@@ -440,7 +440,7 @@ describe('DefaultGfzTemplate', () => {
         expect(screen.getByText('Other')).toBeInTheDocument();
     });
 
-    it('handles null landingPage gracefully', () => {
+    it('shows the dataset title without a landing page configuration', () => {
         mockUsePage.mockReturnValue({
             props: {
                 resource: mockResource,

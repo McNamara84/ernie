@@ -177,7 +177,7 @@ describe('ThesaurusSettingsController', function () {
             ]);
     })->with([['1-4', true], ['1-5', false]]);
 
-    test('updateVersion rejects unauthorised users via route middleware (Issue: PR #679 review)', function () {
+    test('updateVersion rejects unauthorised users via route middleware', function () {
         // Regression guard: the /thesauri/{type}/version endpoint is gated by
         // the `can:manage-thesauri` route middleware, NOT by the controller or
         // FormRequest. The middleware throws AuthorizationException, which

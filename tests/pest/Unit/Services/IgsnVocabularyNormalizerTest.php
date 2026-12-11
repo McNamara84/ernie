@@ -9,7 +9,7 @@ use App\Services\Igsn\IgsnVocabularyNormalizerService;
 
 covers(IgsnMaterial::class, IgsnClassificationVocabularyService::class, IgsnVocabularyNormalizerService::class);
 
-it('defines every material value approved in issue 1111', function (): void {
+it('defines all supported material values', function (): void {
     expect(array_column(IgsnMaterial::cases(), 'value'))->toBe([
         'Biology',
         'Gas',
@@ -79,7 +79,7 @@ it('resolves only uniquely typed classification vocabulary values', function ():
         ->and($vocabulary->uniqueTypeFor('Not in a vocabulary'))->toBeNull();
 });
 
-it('marks every issue 1210 ICDP classification as legacy', function (): void {
+it('marks every ICDP classification as legacy', function (): void {
     $contents = file_get_contents(resource_path('data/igsn/classification-rock.json'));
     if ($contents === false) {
         throw new RuntimeException('Unable to read the rock classification catalog.');
@@ -193,7 +193,7 @@ it('keeps the versioned classification catalogs structurally valid', function ()
         ->and($biologyByValue['stem']['value_uri'])->toBe('http://purl.obolibrary.org/obo/BTO_0000142');
 });
 
-it('marks every issue 1191 classification as legacy and uses only exact BTO mappings', function (): void {
+it('marks every Medusa classification as legacy and uses only exact BTO mappings', function (): void {
     $catalog = static function (string $name): array {
         $contents = file_get_contents(resource_path("data/igsn/classification-{$name}.json"));
         if ($contents === false) {
@@ -238,7 +238,7 @@ it('marks every issue 1191 classification as legacy and uses only exact BTO mapp
     }
 });
 
-it('marks every issue 1200 and 1202 classification as legacy and uses only exact BTO mappings', function (): void {
+it('marks every Sonne 273 and EarthShape classification as legacy and uses only exact BTO mappings', function (): void {
     $catalog = static function (string $name): array {
         $contents = file_get_contents(resource_path("data/igsn/classification-{$name}.json"));
         if ($contents === false) {
@@ -295,7 +295,7 @@ it('canonicalizes and deduplicates classifications for controlled materials', fu
     ]))->toBe(['Igneous', 'Igneous>Volcanic']);
 });
 
-it('canonicalizes every issue 1191 legacy classification without changing its value', function (
+it('canonicalizes every Medusa legacy classification without changing its value', function (
     string $material,
     string $raw,
     string $canonical,
@@ -315,7 +315,7 @@ it('canonicalizes every issue 1191 legacy classification without changing its va
     ['Biology', 'VEGETATION:WOOD', 'vegetation:wood'],
 ]);
 
-it('canonicalizes every issue 1200 and 1202 legacy classification without changing its value', function (
+it('canonicalizes every Sonne 273 and EarthShape legacy classification without changing its value', function (
     string $material,
     string $raw,
     string $canonical,
@@ -337,7 +337,7 @@ it('canonicalizes every issue 1200 and 1202 legacy classification without changi
     ['Biology', 'VEGETATION:ROOT', 'vegetation:root'],
 ]);
 
-it('canonicalizes every issue 1210 ICDP classification without changing its value', function (
+it('canonicalizes every ICDP classification without changing its value', function (
     string $raw,
     string $canonical,
 ): void {

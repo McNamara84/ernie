@@ -11,7 +11,7 @@ import type { SelectedKeyword, VocabularyType } from '@/types/vocabulary';
 import { getSchemeFromVocabularyType, getVocabularyTypeFromScheme } from '@/types/vocabulary';
 
 describe('SelectedKeyword Type', () => {
-    it('should have all required fields', () => {
+    it('has all required fields', () => {
         const keyword: SelectedKeyword = {
             id: 'https://gcmd.earthdata.nasa.gov/kms/concept/12345678-1234-1234-1234-123456789012',
             text: 'CALCIUM',
@@ -30,7 +30,7 @@ describe('SelectedKeyword Type', () => {
         expect(keyword).not.toHaveProperty('vocabularyType'); // Removed
     });
 
-    it('should validate science vocabulary type using scheme', () => {
+    it('validates science vocabulary type using scheme', () => {
         const keyword: SelectedKeyword = {
             id: 'https://gcmd.earthdata.nasa.gov/kms/concept/test-uuid',
             text: 'TEST',
@@ -43,7 +43,7 @@ describe('SelectedKeyword Type', () => {
         expect(getVocabularyTypeFromScheme(keyword.scheme)).toBe('science');
     });
 
-    it('should validate platforms vocabulary type using scheme', () => {
+    it('validates platforms vocabulary type using scheme', () => {
         const keyword: SelectedKeyword = {
             id: 'https://gcmd.earthdata.nasa.gov/kms/concept/test-uuid',
             text: 'TEST PLATFORM',
@@ -56,7 +56,7 @@ describe('SelectedKeyword Type', () => {
         expect(getVocabularyTypeFromScheme(keyword.scheme)).toBe('platforms');
     });
 
-    it('should validate instruments vocabulary type using scheme', () => {
+    it('validates instruments vocabulary type using scheme', () => {
         const keyword: SelectedKeyword = {
             id: 'https://gcmd.earthdata.nasa.gov/kms/concept/test-uuid',
             text: 'TEST INSTRUMENT',
@@ -69,7 +69,7 @@ describe('SelectedKeyword Type', () => {
         expect(getVocabularyTypeFromScheme(keyword.scheme)).toBe('instruments');
     });
 
-    it('should store full hierarchical path', () => {
+    it('stores full hierarchical path', () => {
         const keyword: SelectedKeyword = {
             id: 'https://gcmd.earthdata.nasa.gov/kms/concept/test',
             text: 'CALCIUM',
@@ -84,7 +84,7 @@ describe('SelectedKeyword Type', () => {
         expect(keyword.path.endsWith(keyword.text)).toBe(true);
     });
 
-    it('should handle different languages', () => {
+    it('handles different languages', () => {
         const languages = ['en', 'de', 'fr', 'es'];
 
         languages.forEach((lang) => {
@@ -101,7 +101,7 @@ describe('SelectedKeyword Type', () => {
         });
     });
 
-    it('should store full GCMD URI (not just UUID)', () => {
+    it('stores full GCMD URI (not just UUID)', () => {
         const fullUri = 'https://gcmd.earthdata.nasa.gov/kms/concept/12345678-1234-5678-9012-123456789012';
         
         const keyword: SelectedKeyword = {
@@ -120,7 +120,7 @@ describe('SelectedKeyword Type', () => {
 });
 
 describe('VocabularyType', () => {
-    it('should only allow valid vocabulary types', () => {
+    it('only allows valid vocabulary types', () => {
         const validTypes: VocabularyType[] = ['science', 'platforms', 'instruments', 'msl', 'chronostratigraphy', 'gemet', 'analytical_methods', 'euroscivoc', 'simple_lithology'];
 
         validTypes.forEach((type) => {
@@ -130,7 +130,7 @@ describe('VocabularyType', () => {
         expect(validTypes).toHaveLength(9);
     });
 
-    it('should convert scheme to vocabulary type', () => {
+    it('converts scheme to vocabulary type', () => {
         expect(getVocabularyTypeFromScheme('Science Keywords')).toBe('science');
         expect(getVocabularyTypeFromScheme('Platforms')).toBe('platforms');
         expect(getVocabularyTypeFromScheme('Instruments')).toBe('instruments');
@@ -142,7 +142,7 @@ describe('VocabularyType', () => {
         expect(getVocabularyTypeFromScheme('CGI Simple Lithology')).toBe('simple_lithology');
     });
 
-    it('should convert vocabulary type to scheme', () => {
+    it('converts vocabulary type to scheme', () => {
         expect(getSchemeFromVocabularyType('science')).toBe('Science Keywords');
         expect(getSchemeFromVocabularyType('platforms')).toBe('Platforms');
         expect(getSchemeFromVocabularyType('instruments')).toBe('Instruments');
@@ -156,7 +156,7 @@ describe('VocabularyType', () => {
 });
 
 describe('Controlled Vocabularies Data Flow', () => {
-    it('should transform old database format to new format', () => {
+    it('transforms old database format to new format', () => {
         // Simulating transformation from old database
         const oldKeyword = {
             id: 'https://gcmd.earthdata.nasa.gov/kms/concept/old-uuid',
@@ -182,7 +182,7 @@ describe('Controlled Vocabularies Data Flow', () => {
         expect(newKeyword.language).toBe('en');
     });
 
-    it('should prepare data for backend submission', () => {
+    it('prepares data for backend submission', () => {
         const keyword: SelectedKeyword = {
             id: 'https://gcmd.earthdata.nasa.gov/kms/concept/test-uuid',
             text: 'CALCIUM',
@@ -206,7 +206,7 @@ describe('Controlled Vocabularies Data Flow', () => {
         expect(Object.keys(payload)).toHaveLength(6); // Changed from 7
     });
 
-    it('should handle multiple keywords of different types', () => {
+    it('handles multiple keywords of different types', () => {
         const keywords: SelectedKeyword[] = [
             {
                 id: 'https://gcmd.earthdata.nasa.gov/kms/concept/science-1',
@@ -242,7 +242,7 @@ describe('Controlled Vocabularies Data Flow', () => {
 });
 
 describe('Vocabulary Type Grouping', () => {
-    it('should group keywords by vocabulary type using scheme', () => {
+    it('groups keywords by vocabulary type using scheme', () => {
         const keywords: SelectedKeyword[] = [
             {
                 id: 'science-1',
@@ -293,7 +293,7 @@ describe('Vocabulary Type Grouping', () => {
         expect(grouped.msl).toHaveLength(0);
     });
 
-    it('should check if vocabulary type has keywords using scheme', () => {
+    it('checks if vocabulary type has keywords using scheme', () => {
         const keywords: SelectedKeyword[] = [
             {
                 id: 'science-1',

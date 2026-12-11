@@ -17,9 +17,9 @@ describe('resource community filter storage', () => {
     });
 
     it.each([
-        [{ version: 1, type: 'datacenter', datacenterId: 7 }, { version: 1, type: 'community', communityId: 7 }],
-        [{ version: 1, type: 'without_datacenter' }, { version: 1, type: 'without_community' }],
-    ])('migrates the previous preference on first read', (old, expected) => {
+        { old: { version: 1, type: 'datacenter', datacenterId: 7 }, expected: { version: 1, type: 'community', communityId: 7 } },
+        { old: { version: 1, type: 'without_datacenter' }, expected: { version: 1, type: 'without_community' } },
+    ])('migrates the $old.type preference on first read', ({ old, expected }) => {
         const oldKey = 'ernie.resources.datacenter-filter.v1';
         localStorage.setItem(oldKey, JSON.stringify(old));
         expect(readStoredResourceCommunityFilter()).toEqual(expected);

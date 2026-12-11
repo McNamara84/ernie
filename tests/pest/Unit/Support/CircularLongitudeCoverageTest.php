@@ -31,6 +31,16 @@ it('computes the global minimum from all coverage instead of pairwise extrema', 
 it('recognizes explicit whole-world coverage', function (): void {
     $coverage = new CircularLongitudeCoverage;
     $coverage->add(-180.0, 180.0);
+    $coverage->add(30.0, 40.0);
 
+    expect($coverage->bounds())->toBe(['west' => -180.0, 'east' => 180.0]);
+});
+
+it('covers the whole world when adjoining intervals close the last gap', function (): void {
+    $coverage = new CircularLongitudeCoverage;
+    $coverage->add(-10.0, 170.0);
+    expect($coverage->bounds())->toBe(['west' => -10.0, 'east' => 170.0]);
+
+    $coverage->add(170.0, -10.0);
     expect($coverage->bounds())->toBe(['west' => -180.0, 'east' => 180.0]);
 });

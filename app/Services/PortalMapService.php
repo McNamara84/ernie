@@ -1063,7 +1063,7 @@ class PortalMapService
         }
 
         $longitudeBounds = $longitudeCoverage->bounds();
-        if ($south === null || $north === null || $longitudeBounds === null) {
+        if ($south === null || $longitudeBounds === null) {
             return [$total, null];
         }
 

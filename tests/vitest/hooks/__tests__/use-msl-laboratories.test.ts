@@ -107,12 +107,12 @@ describe('useMSLLaboratories', () => {
     });
 
     it.each([
-        [{ ...RESPONSE, data: {} }, 'data'],
-        [{ ...RESPONSE, total: 2 }, 'total'],
-        [{ ...RESPONSE, data: [{ ...LABORATORY, country: undefined }] }, 'country'],
-        [{ ...RESPONSE, data: [{ ...LABORATORY, affiliation_ror: 123 }] }, 'affiliation_ror'],
-        [{ ...RESPONSE, data: [{ ...LABORATORY, affiliation_ror: 'javascript:alert(1)' }] }, 'affiliation_ror'],
-    ])('rejects an invalid response payload (%s)', async (payload, expectedPath) => {
+        ['non-array data', { ...RESPONSE, data: {} }, 'data'],
+        ['inconsistent total', { ...RESPONSE, total: 2 }, 'total'],
+        ['missing country', { ...RESPONSE, data: [{ ...LABORATORY, country: undefined }] }, 'country'],
+        ['numeric affiliation ID', { ...RESPONSE, data: [{ ...LABORATORY, affiliation_ror: 123 }] }, 'affiliation_ror'],
+        ['invalid affiliation URL', { ...RESPONSE, data: [{ ...LABORATORY, affiliation_ror: 'javascript:alert(1)' }] }, 'affiliation_ror'],
+    ])('rejects %s in the laboratories response', async (_scenario, payload, expectedPath) => {
         server.use(http.get(apiEndpoints.mslLaboratories, () => HttpResponse.json(payload)));
 
         const { result } = renderHookWithQueryClient(() => useMSLLaboratories());

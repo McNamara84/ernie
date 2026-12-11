@@ -704,7 +704,7 @@ describe('RelatedWorkField', () => {
         expect(screen.getByTestId('item-identifier-1')).toHaveValue('10.5880/other');
     });
 
-    it('does not show an opposite-relation suggestion after a relation type change (Issue #1293)', async () => {
+    it('does not show an opposite-relation suggestion after a relation type change', async () => {
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
         render(<StatefulField initialItems={[{ identifier: '10.5880/one', identifier_type: 'DOI', relation_type: 'Cites', position: 0 }]} />);

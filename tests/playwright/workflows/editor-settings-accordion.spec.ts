@@ -232,17 +232,20 @@ test.describe('Editor Settings accordion', () => {
 
         test('enables Text after an Inertia visit from the Data Editor without a referrer', async ({ page }) => {
             test.setTimeout(180_000);
+            await page.emulateMedia({ reducedMotion: 'reduce' });
             const resourceTypes = trigger(page, 'resource-types');
             const textRow = card(page, 'resource-types')
                 .getByRole('row')
                 .filter({ has: page.locator('input[value="Text"]') });
             const active = textRow.getByRole('checkbox', { name: 'ERNIE active', exact: true });
             await resourceTypes.click();
+            await expect(active).toBeVisible();
             const originallyActive = await active.isChecked();
 
             try {
                 if (originallyActive) {
-                    await active.uncheck();
+                    await active.press('Space');
+                    await expect(active).not.toBeChecked();
                     await saveSettings(page);
                 }
 
@@ -265,7 +268,8 @@ test.describe('Editor Settings accordion', () => {
                 await page.getByRole('link', { name: 'Editor Settings', exact: true }).click();
                 await resourceTypes.click();
                 await expect(active).not.toBeChecked();
-                await active.check();
+                await active.press('Space');
+                await expect(active).toBeChecked();
                 const saved = await saveSettings(page);
                 expect(await saved.request().headerValue('referer')).toBeNull();
                 await expect(page).toHaveURL('/settings');
@@ -283,7 +287,8 @@ test.describe('Editor Settings accordion', () => {
                 await page.goto('/settings');
                 await resourceTypes.click();
                 if ((await active.isChecked()) !== originallyActive) {
-                    await active.setChecked(originallyActive);
+                    await active.press('Space');
+                    await expect(active).toBeChecked({ checked: originallyActive });
                     await saveSettings(page);
                 }
             }

@@ -142,7 +142,7 @@ describe('msl vocabulary', function () {
 });
 
 describe('pid4inst instruments', function () {
-    it('returns vocabulary when PID setting is active', function () {
+    it('reports the missing registry and serves its instruments once the snapshot is available', function () {
         PidSetting::create([
             'type' => PidSetting::TYPE_PID4INST,
             'display_name' => 'PID4INST',
@@ -150,13 +150,15 @@ describe('pid4inst instruments', function () {
             'is_elmo_active' => true,
         ]);
 
-        Storage::put('pid4inst-instruments.json', json_encode(['data' => [['pid' => '21.test/magnetometer', 'pidType' => 'Handle', 'name' => 'Magnetometer']]]));
+        $endpoint = '/api/v1/vocabularies/pid4inst-instruments';
+        $headers = ['X-API-Key' => config('services.ernie.api_key')];
+        $this->getJson($endpoint, $headers)
+            ->assertNotFound()
+            ->assertJsonPath('error', 'Vocabulary file not found. Please run: php artisan get-pid4inst-instruments');
 
-        $response = $this->getJson('/api/v1/vocabularies/pid4inst-instruments', [
-            'X-API-Key' => config('services.ernie.api_key'),
-        ]);
-
-        $response->assertOk();
+        $instrument = ['pid' => '21.test/magnetometer', 'pidType' => 'Handle', 'name' => 'Magnetometer'];
+        Storage::put('pid4inst-instruments.json', json_encode(['data' => [$instrument]], JSON_THROW_ON_ERROR));
+        $this->getJson($endpoint, $headers)->assertOk()->assertJsonPath('data.0', $instrument);
     });
 
     it('returns 404 when PID setting is disabled', function () {

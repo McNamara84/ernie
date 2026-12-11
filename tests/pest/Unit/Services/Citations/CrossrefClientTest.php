@@ -139,7 +139,7 @@ it('converts a DOI URL to a bare DOI before calling Crossref', function () {
 });
 
 describe('CitationLookupResult', function () {
-    it('serializes toArray correctly', function () {
+    it('serializes toArray', function () {
         $r = CitationLookupResult::hit('crossref', ['foo' => 'bar']);
         expect($r->toArray())->toMatchArray([
             'source' => 'crossref',

@@ -85,14 +85,17 @@ export function runPlaywrightDevstack(
     const importQueueSuffix = backend === 'native' ? '-playwright' : '';
     let originalHot;
     let backendRestored = false;
+    const browserCompose = [...compose, '-f', 'docker-compose.playwright-test.yml'];
     try {
         if (backend === 'native') {
-            timings.measure('Browser backend workspace', () =>
-                execute('docker', [...compose, 'exec', '-T', 'app', 'sh', '/var/www/html/scripts/prepare-pest-workspace.sh']),
-            );
+            timings.measure('Browser backend workspace', () => {
+                execute('docker', [...compose, 'exec', '-T', 'app', 'sh', '/var/www/html/scripts/prepare-pest-workspace.sh']);
+                execute('docker', [...compose, 'exec', '-T', 'app', 'ln', '-s', '/var/www/html/node_modules', '/var/www/pest-workspace/node_modules']);
+            });
+            browserCompose.push('-f', 'docker-compose.playwright-native.yml');
         }
         timings.measure('Browser backend preparation', () =>
-            execute('docker', [...compose, '-f', 'docker-compose.playwright-test.yml', 'up', '-d', '--wait', 'app', 'webserver'], {
+            execute('docker', [...browserCompose, 'up', '-d', '--wait', 'app', 'webserver'], {
                 env: { ...process.env, ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE_SUFFIX: importQueueSuffix },
             }),
         );

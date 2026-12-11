@@ -138,12 +138,15 @@ describe('resolveWithFallback', function (): void {
 });
 
 describe('findByName', function (): void {
-    test('finds organization by exact name', function (): void {
+    test('finds an organization by exact name in a dump with incomplete entries', function (): void {
         Storage::fake('local');
         Storage::disk('local')->put('ror/ror-affiliations.json', json_encode([
             'data' => [
                 ['rorId' => 'https://ror.org/04z8jg394', 'prefLabel' => 'GFZ German Research Centre for Geosciences'],
                 ['rorId' => 'https://ror.org/03bnmw459', 'prefLabel' => 'University of Potsdam'],
+                null,
+                ['prefLabel' => 'Incomplete organization'],
+                ['rorId' => '04z8jg394'],
             ],
         ]));
 
@@ -153,7 +156,7 @@ describe('findByName', function (): void {
         expect($result)->toBe([
             'value' => 'GFZ German Research Centre for Geosciences',
             'rorId' => 'https://ror.org/04z8jg394',
-        ]);
+        ])->and($service->findByName('Incomplete organization'))->toBeNull();
     });
 
     test('finds organization case-insensitively', function (): void {

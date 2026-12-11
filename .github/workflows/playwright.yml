@@ -50,13 +50,8 @@ jobs:
     - name: Setup npm
       run: |
         npm install --global npm@12.2.3
-    - name: Cache Composer dependencies
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: vendor
-        key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
-        restore-keys: |
-          ${{ runner.os }}-composer-
+    - name: Cache Composer downloads
+      uses: ./.github/actions/cache-composer
     - name: Install Node dependencies
       run: npm ci
     - name: Install PHP dependencies
@@ -154,6 +149,16 @@ jobs:
           fi
         done
         exit 1
+    - name: Identify the browser platform
+      id: browser-platform
+      run: |
+        source /etc/os-release
+        echo "name=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+    - name: Cache Playwright browser binaries
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.browser-platform.outputs.name }}-${{ runner.arch }}-playwright-${{ matrix.browser }}-${{ hashFiles('node_modules/playwright-core/browsers.json') }}
     - name: Install Playwright Browsers
       run: npx playwright install ${{ matrix.browser }}
     - name: Review funding award URIs in Pest Browser
@@ -167,7 +172,7 @@ jobs:
         WEBKIT_SKIA_ENABLE_CPU_RENDERING: '1'
     - name: Start Laravel server and IGSN import worker
       run: |
-        php artisan serve --host=127.0.0.1 --port=8000 &
+        php artisan serve --host=127.0.0.1 --port=8000 --no-reload &
         php -d memory_limit=2G artisan queue:work database --queue=igsn-imports --sleep=1 &
       env:
         APP_ENV: testing
@@ -175,6 +180,8 @@ jobs:
         APP_URL: http://127.0.0.1:8000
         ASSET_URL: http://127.0.0.1:8000
         DB_CONNECTION: sqlite
+        # The web server and import worker both write. Reserve the SQLite write lock at transaction start.
+        DB_URL: 'sqlite:///database/database.sqlite?transaction_mode=IMMEDIATE'
         SESSION_DRIVER: file
         SESSION_PATH: /
         CACHE_STORE: redis
@@ -208,6 +215,9 @@ jobs:
       run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/3 --workers=2 --reporter=github,html
       env:
         CI: true
+        # The later shards contain the slower editor, IGSN and validation workflows.
+        # Weight the native split by the measured browser workload in each part.
+        PWTEST_SHARD_WEIGHTS: '52:29:19'
         # Fixtures and the web server share tagged DOI metadata across parallel resource writes.
         CACHE_STORE: redis
         PLAYWRIGHT_HTML_OPEN: never

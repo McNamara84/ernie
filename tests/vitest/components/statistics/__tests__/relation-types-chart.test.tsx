@@ -51,7 +51,7 @@ describe('RelationTypesChart', () => {
         expect(chartWrapper).toBeInTheDocument();
     });
 
-    it('handles empty data gracefully', () => {
+    it('renders the chart container for an empty dataset', () => {
         render(<RelationTypesChart data={[]} />);
 
         expect(screen.getByTestId('responsive-container')).toBeInTheDocument();

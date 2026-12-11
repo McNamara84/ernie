@@ -274,11 +274,11 @@ CSV;
 });
 
 describe('IGSN Data Storage', function () {
-    it('stores title correctly from CSV', function () {
+    it('stores the DOVE borehole title, sample metadata and local accession identifier', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])->assertJsonPath('created', 1);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $mainTitleTypeId = TitleType::where('slug', 'MainTitle')->value('id');
@@ -288,9 +288,25 @@ describe('IGSN Data Storage', function () {
         expect($mainTitle->value)->toContain('IGSN ICDP5068EH50001');
         expect($mainTitle->value)->toContain('Borehole');
         expect($mainTitle->value)->toContain('Sediment');
+
+        $metadata = $resource->igsnMetadata;
+
+        expect($metadata)->not->toBeNull();
+        expect($metadata->sample_type)->toBe('Borehole');
+        expect($metadata->material)->toBe('Sediment');
+        expect($metadata->upload_status)->toBe('uploaded');
+
+        $altIds = $resource->alternateIdentifiers;
+
+        // Should have name (5068_1_A) as alternateIdentifier with type "Local accession number"
+        expect($altIds->count())->toBeGreaterThanOrEqual(1);
+
+        $nameAltId = $altIds->firstWhere('value', '5068_1_A');
+        expect($nameAltId)->not->toBeNull();
+        expect($nameAltId->type)->toBe('Local accession number');
     });
 
-    it('stores collection dates correctly from CSV', function () {
+    it('stores the start and end of the DOVE collection period', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -363,83 +379,24 @@ describe('IGSN Data Storage', function () {
         expect($collectionDate)->toBeNull();
     });
 
-    it('stores IGSN metadata correctly from CSV', function () {
+    it('stores the named DOVE collector with their ORCID, identifier scheme and affiliation', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $metadata = $resource->igsnMetadata;
-
-        expect($metadata)->not->toBeNull();
-        expect($metadata->sample_type)->toBe('Borehole');
-        expect($metadata->material)->toBe('Sediment');
-        expect($metadata->upload_status)->toBe('uploaded');
-    });
-
-    it('stores geo location correctly from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $geoLocation = $resource->geoLocations->first();
-
-        expect($geoLocation)->not->toBeNull();
-        expect((float) $geoLocation->point_latitude)->toBeBetween(47.999, 48.001);
-        expect((float) $geoLocation->point_longitude)->toBeBetween(9.748, 9.750);
-    });
-
-    it('stores creator correctly from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])->assertJsonPath('created', 1);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $creator = $resource->creators->first();
 
         expect($creator)->not->toBeNull();
         expect($creator->creatorable)->not->toBeNull();
-        // Note: CSV has dedicated givenName/familyName columns which are used over collector field
-        // givenName=Gabriel, familyName=Gerald (from dedicated columns)
-        expect($creator->creatorable->given_name)->toBe('Gabriel');
-        expect($creator->creatorable->family_name)->toBe('Gerald');
-        expect($creator->creatorable->orcid)->toBe('https://orcid.org/0000-0001-9404-882X');
-    });
-
-    it('stores creator with ORCID correctly from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $creator = $resource->creators->first();
         $person = $creator->creatorable;
-
-        // Verify creator is stored with correct name parts from dedicated columns
-        // givenName=Gabriel, familyName=Gerald (from dedicated columns, not parsed from collector)
         expect($person->given_name)->toBe('Gabriel');
         expect($person->family_name)->toBe('Gerald');
-
-        // Verify ORCID is stored correctly with scheme
+        expect($person->orcid)->toBe('https://orcid.org/0000-0001-9404-882X');
         expect($person->name_identifier)->toBe('https://orcid.org/0000-0001-9404-882X');
         expect($person->name_identifier_scheme)->toBe('ORCID');
-    });
 
-    it('stores creator with affiliation from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $creator = $resource->creators->first();
-
-        // Verify affiliation is linked to creator
         $affiliations = $creator->affiliations;
         expect($affiliations->count())->toBeGreaterThanOrEqual(1);
 
@@ -522,24 +479,7 @@ describe('IGSN Data Storage', function () {
         expect($creator->creatorable->family_name)->toBe('Darwin');
     });
 
-    it('stores alternate identifiers (name and sample_other_names) from CSV per Issue #465', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $altIds = $resource->alternateIdentifiers;
-
-        // Should have name (5068_1_A) as alternateIdentifier with type "Local accession number"
-        expect($altIds->count())->toBeGreaterThanOrEqual(1);
-
-        $nameAltId = $altIds->firstWhere('value', '5068_1_A');
-        expect($nameAltId)->not->toBeNull();
-        expect($nameAltId->type)->toBe('Local accession number');
-    });
-
-    it('stores contributors correctly from CSV', function () {
+    it('stores the contributor name from the DOVE CSV', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -558,7 +498,7 @@ describe('IGSN Data Storage', function () {
         expect($firstContributor->contributorable->given_name)->toBe('Flavio');
     });
 
-    it('stores related identifiers correctly from CSV', function () {
+    it('stores a nonempty related identifier from the CSV', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -617,11 +557,11 @@ describe('IGSN Data Storage', function () {
         expect($metadata->operator)->toBe('H. Anger\'s Söhne Bohr- und Brunnenbau GmbH (Hessisch Lichtenau; Germany)');
     });
 
-    it('stores geo location with elevation and place from CSV', function () {
+    it('stores DOVE coordinates, elevation, unit and place', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])->assertJsonPath('created', 1);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $geoLocation = $resource->geoLocations->first();
@@ -688,7 +628,7 @@ describe('IGSN Data Storage', function () {
 });
 
 describe('IGSN DIVE CSV Data Storage', function () {
-    it('stores DIVE CSV with all specific fields correctly', function () {
+    it('stores DIVE CSV with all specific fields', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -715,7 +655,7 @@ describe('IGSN DIVE CSV Data Storage', function () {
             ->and($sizeEntry->type)->toBe('Total Cored Length');
     });
 
-    it('stores DIVE funding references correctly', function () {
+    it('stores DIVE funding references', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -733,7 +673,7 @@ describe('IGSN DIVE CSV Data Storage', function () {
         expect($funderNames)->toContain('DFG German Research Foundation');
     });
 
-    it('stores funderIdentifierType correctly for Crossref Funder IDs', function () {
+    it('classifies Crossref funder identifiers as Crossref Funder ID', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -775,7 +715,7 @@ CSV;
         expect($funder->funder_identifier_type_id)->toBeNull();
     });
 
-    it('stores DIVE geological ages and units correctly', function () {
+    it('stores DIVE geological ages and units', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -799,7 +739,7 @@ CSV;
         expect($unitValues)->toContain('Quaternary');
     });
 
-    it('stores DIVE multiple classifications correctly', function () {
+    it('stores DIVE multiple classifications', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
@@ -838,7 +778,7 @@ CSV;
     });
 });
 
-describe('IGSN Contributor Name Verification (Issue #485)', function () {
+describe('IGSN Contributor Name Verification', function () {
     it('creates distinct persons for contributors with unique ORCIDs', function () {
         // Verify that two contributors with different ORCIDs are stored as
         // separate Person records, each correctly linked to their own ORCID.
@@ -905,7 +845,7 @@ CSV;
         expect($venier->name_identifier)->toBe('https://orcid.org/0000-0002-2222-2222');
     });
 
-    it('correctly links contributor when ORCID matches the same person name', function () {
+    it('links the contributor when the ORCID and person name match', function () {
         // Pre-create "Zanetti, Alberto" with ORCID
         $existingPerson = Person::create([
             'family_name' => 'Zanetti',
@@ -996,11 +936,11 @@ describe('IGSN Multi-Value Size Storage', function () {
 });
 
 describe('IGSN List Page', function () {
-    it('displays uploaded IGSNs in table', function () {
+    it('lists the uploaded DOVE sample with its title, collection period and status', function () {
         // Upload CSV first
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])->assertJsonPath('created', 1);
 
         // Visit /igsns page
         $response = $this->actingAs($this->user)->get('/igsns');
@@ -1013,33 +953,10 @@ describe('IGSN List Page', function () {
             ->where('igsns.0.sample_type', 'Borehole')
             ->where('igsns.0.material', 'Sediment')
             ->where('igsns.0.upload_status', 'uploaded')
-        );
-    });
-
-    it('displays collection date correctly', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
-
-        $response = $this->actingAs($this->user)->get('/igsns');
-
-        $response->assertInertia(fn ($page) => $page
+            ->has('igsns.0.title')
+            ->where('igsns.0.title', fn (string $title): bool => str_contains($title, 'IGSN ICDP5068EH50001'))
             ->where('igsns.0.collection_date', '2021-04-12 – 2021-05-05')
         );
-    });
-
-    it('displays title correctly', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
-
-        $response = $this->actingAs($this->user)->get('/igsns');
-
-        $response->assertInertia(function ($page) {
-            $page->has('igsns.0.title');
-            $igsns = $page->toArray()['props']['igsns'];
-            expect($igsns[0]['title'])->toContain('IGSN ICDP5068EH50001');
-        });
     });
 });
 
@@ -1118,7 +1035,7 @@ describe('IGSN Exclusion from Resources', function () {
     });
 });
 
-describe('ISO 8601 Datetime Collection Dates (Issue #508)', function () {
+describe('ISO 8601 Datetime Collection Dates', function () {
     it('stores full ISO 8601 datetime with timezone from CSV upload', function () {
         $csvContent = file_get_contents(
             base_path('tests/pest/dataset-examples/20260212_TEST_datetime-collection-dates.csv')

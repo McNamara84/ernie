@@ -149,7 +149,7 @@ describe('AcquisitionSection', () => {
         ['Rock', 'sedimentary rocks'],
         ['Rock', 'undefined'],
         ['Rock', 'volcanic rocks'],
-    ])('renders the imported %s legacy classification verbatim', (material, value) => {
+    ])('renders the imported %s classification "%s" verbatim', (material, value) => {
         render(
             <AcquisitionSection
                 igsn={baseIgsn({ material })}

@@ -44,7 +44,7 @@ function completeLandingPageLinkHeader(Resource $resource, LandingPage $landingP
     );
 }
 
-test('eligible landing pages expose canonical metadata links and ISO describedby header', function () {
+test('published landing pages expose canonical metadata and ISO discovery links when a DOI is present', function () {
     [$resource, $landingPage] = landingPageForMetadataDiscovery();
     $metadataBaseUrl = url($landingPage->getPublicPath().'/metadata');
     $isoUrl = "{$metadataBaseUrl}/iso-19115-3.xml";
@@ -73,6 +73,9 @@ test('eligible landing pages expose canonical metadata links and ISO describedby
             ->where('metadataLinks.3.mediaType', 'application/xml')
             ->where('metadataLinks.3.profile', config('iso19115.profile'))
         );
+
+    $landingPage->update(['doi_prefix' => null]);
+    expect(app(LandingPageMachineMetadataService::class)->for($resource, $landingPage))->toBeNull();
 });
 
 test('excluded resource types retain DataCite links without advertising ISO metadata', function () {
@@ -107,8 +110,10 @@ test('ISO feature flag removes discovery without affecting DataCite representati
         );
 });
 
-test('draft previews never advertise public metadata endpoints', function () {
-    [, $landingPage] = landingPageForMetadataDiscovery(published: false);
+test('draft previews omit machine metadata and public discovery links', function () {
+    [$resource, $landingPage] = landingPageForMetadataDiscovery(published: false);
+
+    expect(app(LandingPageMachineMetadataService::class)->for($resource, $landingPage))->toBeNull();
 
     $this->get($landingPage->getPublicPath().'?preview='.$landingPage->preview_token)
         ->assertOk()
