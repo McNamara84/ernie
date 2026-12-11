@@ -1,0 +1,13 @@
+diff --git a/src/Playwright/Servers/PlaywrightNpmServer.php b/src/Playwright/Servers/PlaywrightNpmServer.php
+--- a/src/Playwright/Servers/PlaywrightNpmServer.php
++++ b/src/Playwright/Servers/PlaywrightNpmServer.php
+@@ -74,8 +74,8 @@ final class PlaywrightNpmServer implements PlaywrightServer
+             $this->port,
+         ), $this->baseDirectory, [
+             'APP_URL' => sprintf('http://%s:%d', $this->host, $this->port),
+-        ]);
++        ], input: new \Symfony\Component\Process\InputStream);
+
+         $this->systemProcess->setTimeout(0);
+
+         $this->systemProcess->start();

@@ -9,7 +9,7 @@ import { loginAsTestUser } from '../helpers/test-helpers';
  * Tests tab navigation, sidebar interaction, scroll-spy behavior,
  * mobile responsiveness, and accessibility features.
  *
- * Note: Basic documentation tests are in workflows/13-documentation.spec.ts.
+ * Note: Basic documentation tests are in workflows/documentation.spec.ts.
  * These tests cover the interactive UI components in more depth.
  */
 test.describe('Documentation Page - Interactive Features', () => {

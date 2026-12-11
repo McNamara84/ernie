@@ -8,7 +8,7 @@ use App\Models\IgsnMetadata;
 use App\Models\Resource;
 use App\Services\LandingPageResourceTransformer;
 
-it('exposes every stored legacy classification from issues 1200 and 1202', function (): void {
+it('exposes every stored legacy classification from Sonne 273 and EarthShape', function (): void {
     $cases = [
         [
             'values' => ['Igneous>Felsic', 'rock', 'rock:core stone', 'rock:crump'],

@@ -1,0 +1,5 @@
+# Initialize the same Linux workspace that serves the native browser requests.
+services:
+  app:
+    environment:
+      APP_PATH: /var/www/pest-workspace

@@ -79,7 +79,7 @@ beforeEach(function () {
     ], $overrides);
 });
 
-describe('Removing the last contributor (Issue #1540)', function () {
+describe('Removing the last contributor', function () {
     it('persists an empty contributor section and preserves other credits', function (string $type, bool $preserveDerived, string $endpoint) {
         $role = $type === 'contact' ? 'ContactPerson' : 'Other';
         ContributorType::firstOrCreate(['slug' => $role], ['name' => $role, 'category' => $type === 'contact' ? 'person' : 'both']);
@@ -169,7 +169,7 @@ describe('Removing the last contributor (Issue #1540)', function () {
     ]);
 });
 
-describe('Make Author (Issue #1541)', function () {
+describe('Make Author', function () {
     it('persists an additional author even for an identical party after save and reload', function (string $type, string $endpoint, ?string $intent) {
         $this->actingAs($this->user);
         ContributorType::firstOrCreate(['slug' => 'Other'], ['name' => 'Other', 'category' => 'both']);
@@ -330,7 +330,7 @@ describe('Make Author (Issue #1541)', function () {
     });
 });
 
-describe('Draft save (Issue #548)', function () {
+describe('Draft save', function () {
     it('saves a draft with only a Main Title', function () {
         $payload = [
             'titles' => [
@@ -669,7 +669,7 @@ describe('Draft save (Issue #548)', function () {
     });
 });
 
-describe('Draft status in resource list (Issue #548)', function () {
+describe('Draft status in resource list', function () {
     it('marks incomplete resources as draft status', function () {
         // Create a resource with only a title (no year, no type, no creators, no rights, no abstract)
         $resource = Resource::create([
@@ -754,7 +754,7 @@ describe('Draft status in resource list (Issue #548)', function () {
     });
 });
 
-describe('Draft filter in resource list (Issue #548)', function () {
+describe('Draft filter in resource list', function () {
     it('filters resources by draft status', function () {
         // Create a draft resource (incomplete)
         $draft = Resource::create([

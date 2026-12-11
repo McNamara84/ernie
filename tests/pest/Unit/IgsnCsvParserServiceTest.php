@@ -111,7 +111,7 @@ CSV;
         expect($result['rows'])->toHaveCount(2);
     });
 
-    it('handles empty rows gracefully', function () {
+    it('skips blank CSV rows and retains both data rows', function () {
         $csv = <<<'CSV'
 igsn|title|name
 10.58052/IGSN.1234|Title 1|Name 1
@@ -124,7 +124,7 @@ CSV;
         expect($result['rows'])->toHaveCount(2);
     });
 
-    it('tracks row numbers correctly', function () {
+    it('tracks row numbers', function () {
         $csv = <<<'CSV'
 igsn|title|name
 10.58052/IGSN.1234|Title 1|Name 1
@@ -409,7 +409,7 @@ CSV;
             ->and($entry['type'])->toBe('Total Cored Length');
     });
 
-    it('preserves small decimal values correctly', function () {
+    it('preserves small decimal values', function () {
         $csv = <<<'CSV'
 igsn|title|name|size|size_unit
 10.58052/IGSN.1234|Title|Name|57.2|Total Cored Length [m]
@@ -423,7 +423,7 @@ CSV;
             ->and($entry['type'])->toBe('Total Cored Length');
     });
 
-    it('preserves integer zero correctly', function () {
+    it('preserves integer zero', function () {
         $csv = <<<'CSV'
 igsn|title|name|size|size_unit
 10.58052/IGSN.1234|Title|Name|0|Drilled Length [m]
@@ -465,7 +465,7 @@ CSV;
             ->and($result['rows'][0]['_contributors'][1]['identifier'])->toBe('https://orcid.org/0000-0002-3456-7890');
     });
 
-    it('handles more contributors than identifiers without misalignment (Issue #485)', function () {
+    it('handles more contributors than identifiers without misalignment', function () {
         $csv = <<<'CSV'
 igsn|title|name|contributor|contributorType|identifier
 10.58052/IGSN.1234|Title|Name|Greenwood, Andrew; Hetényi, György; Pistone, Mattia; Ziberna, Luca; Zanetti, Alberto; Giovannelli, Donato; Venier, Marco|ProjectLeader; ProjectLeader; Other; Other; Other; Other; Other|https://orcid.org/0000-0001-9699-561X; https://orcid.org/0000-0001-9036-4761
@@ -495,7 +495,7 @@ CSV;
             ->and($contributors[6]['identifier'])->toBeNull();
     });
 
-    it('skips empty contributor positions while preserving alignment (Issue #485)', function () {
+    it('skips empty contributor positions while preserving alignment', function () {
         $csv = <<<'CSV'
 igsn|title|name|contributor|contributorType|identifier|identifierType
 10.58052/IGSN.1234|Title|Name|John Doe; ; Jane Smith|ContactPerson; ; DataManager|0000-0001-2345-6789; ; 0000-0002-3456-7890|ORCID; ; ORCID
@@ -709,7 +709,7 @@ CSV;
             ->toBe('Winterstettenstadt, Biberach, Baden-Württemberg, Germany');
     });
 
-    it('handles missing city and province gracefully', function () {
+    it('joins the site and country when city and province are missing', function () {
         $csv = <<<'CSV'
 igsn|title|name|locality|country
 10.58052/IGSN.1234|Title|Name|Research Station|Antarctica
@@ -746,7 +746,7 @@ CSV;
             ->and($result['rows'][0]['_geo_location']['place'])->toBeNull();
     });
 
-    it('parses negative coordinates correctly', function () {
+    it('parses negative coordinates', function () {
         $csv = <<<'CSV'
 igsn|title|name|latitude|longitude
 10.58052/IGSN.1234|Title|Name|-33.8688|151.2093
@@ -1003,7 +1003,7 @@ describe('Collection Date Parsing', function () {
     });
 });
 
-describe('ISO 8601 Datetime Parsing (Issue #508)', function () {
+describe('ISO 8601 Datetime Parsing', function () {
     it('preserves datetime with timezone offset', function () {
         $dates = $this->parser->parseCollectionDates('2022-10-06T09:35+01:00', '');
 
@@ -1197,7 +1197,7 @@ describe('ISO 8601 Datetime Parsing (Issue #508)', function () {
     });
 });
 
-describe('Duplicate Column Headers (Issue #487)', function () {
+describe('Duplicate Column Headers', function () {
     it('merges duplicate relatedIdentifier columns into combined values', function () {
         $csv = <<<'CSV'
 igsn|title|name|parent_igsn|relatedIdentifier|relatedIdentifierType|relationtype|relatedIdentifier|relatedIdentifierType|relationtype
@@ -1296,7 +1296,7 @@ CSV;
     });
 });
 
-describe('Positional Alignment with Empty Values (Issue #489)', function () {
+describe('Positional Alignment with Empty Values', function () {
     it('preserves positional alignment when first funderIdentifier is empty', function () {
         $csv = <<<'CSV'
 igsn|title|name|funderName|funderIdentifier
@@ -1387,7 +1387,7 @@ CSV;
             ->and($contributors[1]['identifierType'])->toBe('ORCID');
     });
 
-    it('correctly aligns relatedIdentifier types with corresponding identifiers', function () {
+    it('keeps each related identifier paired with its CSV type', function () {
         $csv = <<<'CSV'
 igsn|title|name|relatedIdentifier|relatedIdentifierType|relationtype
 10.58052/IGSN.1234|Title|Name|10.1234/test1; 10.5678/test2|DOI; IGSN|IsCitedBy; IsPartOf
@@ -1417,7 +1417,7 @@ CSV;
             ->and($relatedIds[1]['identifier'])->toBe('10.9999/test4');
     });
 
-    it('reproduces exact Issue #489 scenario (ICDP5071EC0100)', function () {
+    it('keeps later funder identifiers aligned when the first identifier is blank', function () {
         // Exact reproduction: 4 funders, first has no identifier (space before semicolon)
         $csv = <<<'CSV'
 igsn|title|name|funderName|funderIdentifier
@@ -1472,7 +1472,7 @@ CSV;
             ->and($funders[1]['identifier'])->toBe('https://doi.org/10.13039/501100001659');
     });
 
-    it('reproduces exact Issue #487 scenario (ICDP5071EC01001 with parent_igsn and two DOI columns)', function () {
+    it('imports the parent IGSN and both cited DOIs in column order', function () {
         // Exact reproduction from issue: parent_igsn + two separate relatedIdentifier columns for DOIs
         $csv = <<<'CSV'
 igsn|title|name|parent_igsn|relatedIdentifier|relatedIdentifierType|relationtype|relatedIdentifier|relatedIdentifierType|relationtype
@@ -1561,7 +1561,7 @@ CSV;
             ->and($funders[2]['identifier'])->toBeNull();
     });
 
-    it('handles more funder identifiers than funder names gracefully', function () {
+    it('ignores surplus funder identifiers without adding unnamed funders', function () {
         $csv = <<<'CSV'
 igsn|title|name|funderName|funderIdentifier
 IGSN001|Title|Name|DFG|https://doi.org/10.13039/501100001659; https://doi.org/10.13039/extra
@@ -1578,7 +1578,7 @@ CSV;
             ->and($funders[0]['identifier'])->toBe('https://doi.org/10.13039/501100001659');
     });
 
-    it('handles fewer funder identifiers than funder names gracefully', function () {
+    it('keeps all funder names when fewer identifiers are supplied', function () {
         $csv = <<<'CSV'
 igsn|title|name|funderName|funderIdentifier
 IGSN001|Title|Name|DFG; EU; NSF|https://doi.org/10.13039/501100001659

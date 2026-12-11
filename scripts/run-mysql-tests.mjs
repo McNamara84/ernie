@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,10 +11,23 @@ const compose = [...composeArguments(), '--profile', 'test'];
 const manifest = JSON.parse(readFileSync(new URL('../tests/mysql-sensitive-slices.json', import.meta.url), 'utf8'));
 const resetSql = "DROP DATABASE IF EXISTS ernie_test; CREATE DATABASE ernie_test; GRANT ALL PRIVILEGES ON ernie_test.* TO 'ernie'@'%'; FLUSH PRIVILEGES;";
 const prepareSql = "CREATE DATABASE IF NOT EXISTS ernie_test; GRANT ALL PRIVILEGES ON ernie_test.* TO 'ernie'@'%'; FLUSH PRIVILEGES;";
-const databaseEnvironment = [
-    'ERNIE_TEST_DB_CONNECTION=mysql', 'ERNIE_TEST_DB_HOST=db-test', 'ERNIE_TEST_DB_PORT=3306',
-    'ERNIE_TEST_DB_DATABASE=ernie_test', 'ERNIE_TEST_DB_USERNAME=ernie', 'ERNIE_TEST_DB_PASSWORD=secret',
+const mysqlEnvironment = [
+    'DB_CONNECTION=mysql', 'DB_HOST=db-test', 'DB_PORT=3306', 'DB_DATABASE=ernie_test', 'DB_USERNAME=ernie', 'DB_PASSWORD=secret',
 ];
+const databaseEnvironment = mysqlEnvironment.map((entry) => 'ERNIE_TEST_' + entry);
+const nativeWorkspace = '/var/www/pest-workspace';
+
+function prepareMysqlSnapshot(execute, path) {
+    const environment = [
+        ...mysqlEnvironment, 'DB_URL=', 'DB_SOCKET=', 'APP_ENV=testing', 'APP_CONFIG_CACHE=' + path + '.config.php',
+        'CACHE_STORE=array', 'QUEUE_CONNECTION=sync', 'SESSION_DRIVER=array',
+    ];
+    execute(['exec', '-T', '-w', nativeWorkspace, ...environment.flatMap((value) => ['-e', value]),
+        'app', 'php', '-d', 'memory_limit=2G', 'artisan', 'migrate', '--database=mysql', '--force', '--no-interaction']);
+    execute(['exec', '-T', 'db-test', 'mysqldump', '-uroot', '-prootsecret', '--single-transaction',
+        '--routines', '--events', '--triggers', '--hex-blob', '--set-gtid-purged=OFF', '--no-tablespaces',
+        '--result-file=' + path, 'ernie_test']);
+}
 
 export function resolveMysqlSlices(selection) {
     const names = selection === undefined ? manifest.complete : manifest.aliases[selection] ?? [selection];
@@ -37,6 +51,33 @@ function docker(args, { capture = false } = {}) {
         throw error;
     }
     return result.stdout?.trim();
+}
+
+function runMysqlSlice({ name, paths, pestArgs, complete, execute, timings }) {
+    const reportDirectory = process.env.ERNIE_MYSQL_REPORT_DIR?.trim();
+    const reportPath = `/tmp/ernie-mysql-${name}.xml`;
+    let failure;
+    try {
+        timings.measure(`Tests: ${name}`, () => execute([
+            'exec', '-T', ...(complete ? ['-w', nativeWorkspace, '-e', 'ERNIE_MYSQL_SCHEMA_PREPARED=1'] : []),
+            ...databaseEnvironment.flatMap((value) => ['-e', value]),
+            'app', 'php', '-d', 'memory_limit=2G', './vendor/bin/pest', '--no-coverage', ...paths, ...pestArgs,
+            ...(reportDirectory ? [`--log-junit=${reportPath}`] : []),
+        ]));
+    } catch (error) {
+        failure = error;
+    } finally {
+        if (reportDirectory) {
+            try {
+                mkdirSync(reportDirectory, { recursive: true });
+                execute(['cp', `app:${reportPath}`, resolve(reportDirectory, `${name}.xml`)]);
+            } catch (error) {
+                console.error(`[mysql] Could not collect ${name} JUnit evidence: ${error.message}`);
+                failure ??= error;
+            }
+        }
+    }
+    if (failure) throw failure;
 }
 
 // Injectable transport verifies reset ordering and failure handling without
@@ -70,39 +111,39 @@ export function runMysqlTests({ selection, action = 'tests', pestArgs = [], exec
         return;
     }
 
-    const workspace = action === 'tests' && selection === undefined;
-    if (workspace) {
+    const complete = action === 'tests' && selection === undefined;
+    if (complete) {
         timings.measure('Workspace preparation', () => execute([
             'exec', '-T', 'app', 'sh', '/var/www/html/scripts/prepare-pest-workspace.sh',
         ]));
     }
-    for (const { name, paths } of action === 'exec' ? [{ name: 'focused', paths: [] }] : slices) {
-        if (action !== 'exec') reset(name);
-        const reportDirectory = process.env.ERNIE_MYSQL_REPORT_DIR?.trim();
-        const reportPath = `/tmp/ernie-mysql-${name}.xml`;
-        let failure;
-        try {
-            timings.measure(`Tests: ${name}`, () => execute([
-                'exec', '-T', ...(workspace ? ['-w', '/var/www/pest-workspace'] : []),
-                ...databaseEnvironment.flatMap((value) => ['-e', value]),
-                'app', 'php', '-d', 'memory_limit=2G', './vendor/bin/pest', '--no-coverage', ...paths, ...pestArgs,
-                ...(reportDirectory ? [`--log-junit=${reportPath}`] : []),
-            ]));
-        } catch (error) {
-            failure = error;
-        } finally {
-            if (reportDirectory) {
-                try {
-                    mkdirSync(reportDirectory, { recursive: true });
-                    execute(['cp', `app:${reportPath}`, resolve(reportDirectory, `${name}.xml`)]);
-                } catch (error) {
-                    console.error(`[mysql] Could not collect ${name} JUnit evidence: ${error.message}`);
-                    failure ??= error;
-                }
+    const snapshot = complete ? '/tmp/ernie-mysql-migrated-' + randomUUID() + '.sql' : undefined;
+    let failure;
+    try {
+        for (const { name, paths } of action === 'exec' ? [{ name: 'focused', paths: [] }] : slices) {
+            if (action !== 'exec') reset(name);
+            if (snapshot && name === slices[0].name) {
+                timings.measure('Build migrated MySQL snapshot', () => prepareMysqlSnapshot(execute, snapshot));
+            } else if (snapshot) {
+                timings.measure('Restore: ' + name, () => execute([
+                    'exec', '-T', 'db-test', 'sh', '-ec', 'mysql -uroot -prootsecret ernie_test < "$1"', 'restore-schema', snapshot,
+                ]));
+            }
+            runMysqlSlice({ name, paths, pestArgs, complete, execute, timings });
+        }
+    } catch (error) {
+        failure = error;
+    } finally {
+        if (snapshot) {
+            try {
+                execute(['exec', '-T', 'db-test', 'rm', '-f', '--', snapshot]);
+            } catch (error) {
+                console.error(`[mysql] Could not remove the test schema snapshot: ${error.message}`);
+                failure ??= error;
             }
         }
-        if (failure) throw failure;
     }
+    if (failure) throw failure;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

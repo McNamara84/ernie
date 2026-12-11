@@ -172,7 +172,7 @@ describe('transformResource', function (): void {
 // =========================================================================
 
 describe('transformTitles', function (): void {
-    it('transforms main title correctly', function (): void {
+    it('transforms main title', function (): void {
         Title::factory()->create([
             'resource_id' => $this->resource->id,
             'value' => 'Test Dataset Title',
@@ -198,7 +198,7 @@ describe('transformTitles', function (): void {
         expect($result[0]['titleType'])->toBe('alternative-title');
     });
 
-    it('transforms subtitle correctly', function (): void {
+    it('transforms subtitle', function (): void {
         Title::factory()->subtitle()->create([
             'resource_id' => $this->resource->id,
             'value' => 'A Subtitle',
@@ -830,7 +830,7 @@ describe('transformCreators', function (): void {
             ->and($result['authors'][0]['affiliations'][0]['rorId'])->toBe('https://ror.org/04z8jg394');
     });
 
-    it('transforms person contributor correctly', function (): void {
+    it('transforms person contributor', function (): void {
         $person = Person::factory()->create(['given_name' => 'Jane', 'family_name' => 'Smith']);
         ResourceContributor::factory()->forPerson($person)->create([
             'resource_id' => $this->resource->id,
@@ -847,7 +847,7 @@ describe('transformCreators', function (): void {
             ->and($result['contributors'][0]['lastName'])->toBe('Smith');
     });
 
-    it('transforms institution contributor correctly', function (): void {
+    it('transforms institution contributor', function (): void {
         $institution = Institution::factory()->create(['name' => 'Partner Institute']);
         ResourceContributor::factory()->forInstitution($institution)->create([
             'resource_id' => $this->resource->id,
@@ -1141,7 +1141,7 @@ describe('transformDescriptions', function (): void {
         $this->seed(DescriptionTypeSeeder::class);
     });
 
-    it('correctly maps PascalCase slug Abstract to frontend format', function (): void {
+    it('maps the Abstract description to the frontend type', function (): void {
         $abstractType = DescriptionType::where('slug', 'Abstract')->first();
         Description::create([
             'resource_id' => $this->resource->id,
@@ -1157,7 +1157,7 @@ describe('transformDescriptions', function (): void {
             ->and($result[0]['description'])->toBe('Test abstract content');
     });
 
-    it('correctly maps SeriesInformation type via kebab-case conversion', function (): void {
+    it('maps the series-information slug to SeriesInformation', function (): void {
         $seriesInfoType = DescriptionType::where('slug', 'SeriesInformation')->first();
         Description::create([
             'resource_id' => $this->resource->id,
@@ -1171,7 +1171,7 @@ describe('transformDescriptions', function (): void {
         expect($result[0]['type'])->toBe('SeriesInformation');
     });
 
-    it('correctly maps TechnicalInfo type', function (): void {
+    it('maps the technical-info slug to TechnicalInfo', function (): void {
         $techType = DescriptionType::where('slug', 'TechnicalInfo')->first();
         Description::create([
             'resource_id' => $this->resource->id,

@@ -217,11 +217,7 @@ final class DateTypeDiscoveryService
         $collectedDatesCount = (int) $resource->getAttribute('collected_dates_count');
         $geoLocationsCount = (int) $resource->getAttribute('geo_locations_count');
 
-        if ($collectedDatesCount !== $geoLocationsCount) {
-            return false;
-        }
-
-        if ($collectedDatesCount === 0 || $geoLocationsCount === 0) {
+        if ($collectedDatesCount === 0 || $collectedDatesCount !== $geoLocationsCount) {
             return false;
         }
 

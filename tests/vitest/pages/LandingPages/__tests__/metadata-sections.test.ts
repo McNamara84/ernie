@@ -41,7 +41,7 @@ describe('metadata-sections helpers', () => {
         expect(RIGHT_SECTION_LABELS.other).toBe('Additional Information');
     });
 
-    it('identifies description section keys correctly', () => {
+    it('identifies description section keys', () => {
         expect(isDescriptionSectionKey('abstract')).toBe(true);
         expect(isDescriptionSectionKey('other')).toBe(true);
         expect(isDescriptionSectionKey('creators')).toBe(false);

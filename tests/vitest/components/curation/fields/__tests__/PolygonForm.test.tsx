@@ -85,7 +85,7 @@ describe('PolygonForm', () => {
         ).toBeInTheDocument();
     });
 
-    test('displays points count correctly', () => {
+    test('displays points count', () => {
         const entryWithPoints: SpatialTemporalCoverageEntry = {
             ...defaultEntry,
             polygonPoints: [

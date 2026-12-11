@@ -1,0 +1,17 @@
+{
+    "_hash": "d82c4f9df0d8c7c518d02380edacffd1b8b97319a3bf2ca95ebd6ae5657fb1b5",
+    "patches": {
+        "pestphp/pest-plugin-browser": [
+            {
+                "package": "pestphp/pest-plugin-browser",
+                "description": "Keep Playwright server stdin open until Pest stops the process",
+                "url": "patches/pest-browser-playwright-stdin.patch",
+                "sha256": "2d73afb593c264fd9e9ccc90bea9f9769edd9b78218262dce8f8aa1b712839d2",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            }
+        ]
+    }
+}

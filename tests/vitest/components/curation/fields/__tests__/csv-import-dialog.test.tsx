@@ -611,7 +611,7 @@ describe('CsvImportDialog', () => {
             expect(screen.getByText('GFZ Potsdam, University of Berlin')).toBeInTheDocument();
         });
 
-        it('processes isContact field correctly', async () => {
+        it('processes isContact field', async () => {
             const user = userEvent.setup();
             const csvData = [
                 {

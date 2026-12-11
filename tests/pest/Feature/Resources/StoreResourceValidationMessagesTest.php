@@ -124,7 +124,7 @@ function validationMsgPayload(int $resourceTypeId, array $overrides = []): array
     ], $overrides);
 }
 
-describe('Store Resource – Section-Prefixed Validation Messages (Issue #605)', function () {
+describe('Store Resource – Section-Prefixed Validation Messages', function () {
 
     test('missing required year returns [Resource Information] prefix', function () {
         $user = User::factory()->create();
@@ -466,7 +466,7 @@ describe('Store Resource – Section-Prefixed Validation Messages (Issue #605)',
         expect($errors['community_id'][0])->toStartWith('[Resource Information]');
     });
 
-    test('second author position is numbered correctly as Author #2', function () {
+    test('identifies the second author as Author #2 in the validation error', function () {
         $user = User::factory()->create();
         $resourceTypeId = seedValidationLookupTables();
 
@@ -501,7 +501,7 @@ describe('Store Resource – Section-Prefixed Validation Messages (Issue #605)',
     });
 });
 
-describe('Store Draft Resource – Section-Prefixed Validation Messages (Issue #605)', function () {
+describe('Store Draft Resource – Section-Prefixed Validation Messages', function () {
 
     test('draft with missing main title returns [Resource Information] prefix', function () {
         $user = User::factory()->create();

@@ -965,6 +965,8 @@ describe('Update', function (): void {
                 'creator_display_limit' => 45,
                 'contributor_display_limit' => 55,
                 'citation_author_display_limit' => 65,
+                'excluded_date_type_ids' => [],
+                'excluded_relation_type_ids' => [],
             ])
             ->assertOk();
 
@@ -1519,7 +1521,7 @@ describe('Model', function (): void {
         expect($template->logo_url)->toContain('storage/landing-page-logos/test/logo.png');
     });
 
-    it('identifies default template correctly', function (): void {
+    it('identifies default template', function (): void {
         expect($this->defaultTemplate->isDefault())->toBeTrue();
 
         $custom = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
@@ -1974,7 +1976,7 @@ describe('Delete with Logo Cleanup', function (): void {
             ->assertJson(['message' => 'Failed to store logo file']);
     });
 
-    it('handles logo upload without file gracefully', function (): void {
+    it('returns a logo validation error when the uploaded file is absent', function (): void {
         $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
 
         $this->actingAs($this->admin)

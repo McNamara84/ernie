@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@tests/vitest/utils/render';
+import { act, fireEvent, render, screen } from '@tests/vitest/utils/render';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ResourcesFilters } from '@/components/resources-filters';
@@ -20,19 +20,18 @@ const defaultFilterOptions: ResourceFilterOptions = {
 };
 
 describe('ResourcesFilters', () => {
-    it('renders search input', () => {
+    it('exposes the search field and resource filters by accessible name', () => {
         render(<ResourcesFilters filters={{}} onFilterChange={vi.fn()} filterOptions={defaultFilterOptions} resultCount={10} totalCount={10} />);
 
-        expect(screen.getByLabelText('Search resources by DOI, title, author, contributor, or email')).toBeInTheDocument();
-    });
-
-    it('renders filter selects', () => {
-        render(<ResourcesFilters filters={{}} onFilterChange={vi.fn()} filterOptions={defaultFilterOptions} resultCount={10} totalCount={10} />);
-
+        const search = screen.getByLabelText('Search resources by DOI, title, author, contributor, or email');
+        expect(search).toHaveAttribute('placeholder', expect.stringMatching(/search doi, title, author, contributor, or email/i));
         expect(screen.getByLabelText('Filter by resource type')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by community')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by publication status')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by curator')).toBeInTheDocument();
+        expect(screen.getByLabelText('Filter by publication year range')).toBeInTheDocument();
+        expect(screen.getByLabelText('Filter by creation date range')).toBeInTheDocument();
+        expect(screen.getByLabelText('Filter by last update date range')).toBeInTheDocument();
     });
 
     it('filters by a single community', async () => {
@@ -101,8 +100,8 @@ describe('ResourcesFilters', () => {
         expect(screen.getByText('Active filters:')).toBeInTheDocument();
     });
 
-    it('shows filtered result count', () => {
-        render(
+    it('updates the displayed result count when the total changes', () => {
+        const { rerender } = render(
             <ResourcesFilters
                 filters={{ status: ['draft'] }}
                 onFilterChange={vi.fn()}
@@ -114,6 +113,9 @@ describe('ResourcesFilters', () => {
 
         expect(screen.getByText('5')).toBeInTheDocument();
         expect(screen.getByText('10')).toBeInTheDocument();
+
+        rerender(<ResourcesFilters filters={{}} onFilterChange={vi.fn()} filterOptions={defaultFilterOptions} resultCount={5} totalCount={100} />);
+        expect(screen.getByRole('status')).toHaveTextContent('Showing 5 of 100 resources');
     });
 
     it('announces asynchronous total states through a polite status region', () => {
@@ -139,7 +141,7 @@ describe('ResourcesFilters', () => {
     it('shows active filter badges', () => {
         render(
             <ResourcesFilters
-                filters={{ status: ['draft'], search: 'climate' }}
+                filters={{ status: ['draft'], search: 'climate', resource_type: ['dataset'] }}
                 onFilterChange={vi.fn()}
                 filterOptions={defaultFilterOptions}
                 resultCount={3}
@@ -147,11 +149,12 @@ describe('ResourcesFilters', () => {
             />,
         );
 
+        expect(screen.getByText('Type: Dataset')).toBeInTheDocument();
         expect(screen.getByText('Active filters:')).toBeInTheDocument();
         expect(screen.getByText(/Search: climate/)).toBeInTheDocument();
     });
 
-    it('shows Clear All button with active filters', () => {
+    it('offers Clear All for a single search', () => {
         render(
             <ResourcesFilters
                 filters={{ search: 'test' }}
@@ -165,13 +168,13 @@ describe('ResourcesFilters', () => {
         expect(screen.getByText('Clear All')).toBeInTheDocument();
     });
 
-    it('calls onFilterChange with empty object on Clear All', async () => {
+    it('clears the active search, publication status and license filters together', async () => {
         const user = userEvent.setup();
         const onFilterChange = vi.fn();
 
         render(
             <ResourcesFilters
-                filters={{ search: 'test', without_spdx_license: true }}
+                filters={{ search: 'test', status: ['published'], without_spdx_license: true }}
                 onFilterChange={onFilterChange}
                 filterOptions={defaultFilterOptions}
                 resultCount={5}
@@ -183,23 +186,18 @@ describe('ResourcesFilters', () => {
         expect(onFilterChange).toHaveBeenCalledWith({});
     });
 
-    it('removes individual filter on badge close', async () => {
+    it.each([
+        { outcome: 'clears the only active filter', remaining: {} },
+        { outcome: 'keeps the active publication status', remaining: { status: ['published'] } },
+    ])('removing the search badge $outcome', async ({ remaining }) => {
         const user = userEvent.setup();
         const onFilterChange = vi.fn();
-
         render(
-            <ResourcesFilters
-                filters={{ search: 'test' }}
-                onFilterChange={onFilterChange}
-                filterOptions={defaultFilterOptions}
-                resultCount={5}
-                totalCount={10}
-            />,
+            <ResourcesFilters filters={{ search: 'test', ...remaining }} onFilterChange={onFilterChange} filterOptions={defaultFilterOptions} resultCount={5} totalCount={10} />,
         );
 
-        const removeButton = screen.getByLabelText('Remove Search: test filter');
-        await user.click(removeButton);
-        expect(onFilterChange).toHaveBeenCalledWith({});
+        await user.click(screen.getByLabelText('Remove Search: test filter'));
+        expect(onFilterChange).toHaveBeenCalledWith(remaining);
     });
 
     it('toggles the Without SPDX License filter while preserving other filters', async () => {
@@ -266,38 +264,43 @@ describe('ResourcesFilters', () => {
         expect(screen.getByRole('switch', { name: 'Without SPDX License' })).toBeDisabled();
     });
 
-    it('shows year range button', () => {
-        render(<ResourcesFilters filters={{}} onFilterChange={vi.fn()} filterOptions={defaultFilterOptions} resultCount={10} totalCount={10} />);
-
-        expect(screen.getByLabelText('Filter by publication year range')).toBeInTheDocument();
-    });
-
-    it('renders date range filter popovers', () => {
-        render(<ResourcesFilters filters={{}} onFilterChange={vi.fn()} filterOptions={defaultFilterOptions} resultCount={10} totalCount={10} />);
-
-        expect(screen.getByLabelText('Filter by creation date range')).toBeInTheDocument();
-        expect(screen.getByLabelText('Filter by last update date range')).toBeInTheDocument();
-    });
-
-    it('debounces search input', async () => {
-        vi.useFakeTimers({ shouldAdvanceTime: true });
-        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    it('submits a search once after one second and restores focus when loading finishes', () => {
+        vi.useFakeTimers();
         const onFilterChange = vi.fn();
+        const props = { onFilterChange, filterOptions: defaultFilterOptions, resultCount: 10, totalCount: 10 };
+        const { rerender } = render(<ResourcesFilters {...props} filters={{}} />);
+        const search = screen.getByLabelText('Search resources by DOI, title, author, contributor, or email');
 
-        render(
-            <ResourcesFilters filters={{}} onFilterChange={onFilterChange} filterOptions={defaultFilterOptions} resultCount={10} totalCount={10} />,
-        );
-
-        const searchInput = screen.getByLabelText('Search resources by DOI, title, author, contributor, or email');
-        await user.type(searchInput, 'climate data');
-
-        // Should not have triggered yet (debounce is 1000ms)
+        search.focus();
+        fireEvent.change(search, { target: { value: 'cl' } });
+        act(() => vi.advanceTimersByTime(1000));
         expect(onFilterChange).not.toHaveBeenCalled();
 
-        // Advance timer past debounce
-        vi.advanceTimersByTime(1100);
-        expect(onFilterChange).toHaveBeenCalledWith(expect.objectContaining({ search: 'climate data' }));
+        fireEvent.change(search, { target: { value: 'climate' } });
+        act(() => vi.advanceTimersByTime(500));
+        fireEvent.change(search, { target: { value: 'climate data' } });
+        act(() => vi.advanceTimersByTime(999));
+        expect(onFilterChange).not.toHaveBeenCalled();
+        act(() => vi.advanceTimersByTime(1));
+        expect(onFilterChange).toHaveBeenCalledExactlyOnceWith({ search: 'climate data' });
 
-        vi.useRealTimers();
+        rerender(<ResourcesFilters {...props} filters={{ search: 'climate data' }} isLoading />);
+        search.blur();
+        rerender(<ResourcesFilters {...props} filters={{ search: 'climate data' }} isLoading={false} />);
+        expect(search).not.toHaveFocus();
+        act(() => vi.advanceTimersByTime(100));
+        expect(search).toHaveFocus();
+    });
+
+    it('clears an existing search as soon as the field is empty', async () => {
+        const user = userEvent.setup();
+        const onFilterChange = vi.fn();
+        render(<ResourcesFilters filters={{ search: 'existing' }} onFilterChange={onFilterChange} filterOptions={defaultFilterOptions} resultCount={10} totalCount={10} />);
+
+        const search = screen.getByLabelText('Search resources by DOI, title, author, contributor, or email');
+        await user.type(search, ' term');
+        expect(search).toHaveValue('existing term');
+        await user.clear(search);
+        expect(onFilterChange).toHaveBeenCalledExactlyOnceWith({});
     });
 });

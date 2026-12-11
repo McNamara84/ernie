@@ -107,14 +107,14 @@ describe('Right model resource type exclusion', function () {
         expect($this->mitLicense->excludedResourceTypes()->first()->id)->toBe($this->datasetType->id);
     });
 
-    it('checks availability for resource type correctly', function () {
+    it('checks availability for resource type', function () {
         $this->mitLicense->excludedResourceTypes()->attach($this->softwareType->id);
 
         expect($this->mitLicense->isAvailableForResourceType($this->softwareType->id))->toBeFalse();
         expect($this->mitLicense->isAvailableForResourceType($this->datasetType->id))->toBeTrue();
     });
 
-    it('scopes available for resource type correctly', function () {
+    it('scopes available for resource type', function () {
         $this->mitLicense->excludedResourceTypes()->attach($this->datasetType->id);
 
         $availableForDataset = Right::availableForResourceType($this->datasetType->id)->get();

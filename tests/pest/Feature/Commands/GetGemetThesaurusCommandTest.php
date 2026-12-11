@@ -148,7 +148,7 @@ it('fails when Groups API request fails', function (): void {
         ->and($output)->toContain('Error');
 });
 
-it('handles empty API responses gracefully', function (): void {
+it('reports zero GEMET groups and supergroups for empty responses', function (): void {
     Http::fake(function (Request $request) {
         if (str_contains($request->url(), 'getTopmostConcepts')) {
             return Http::response([], 200);

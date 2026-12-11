@@ -45,7 +45,7 @@ describe('IsSupplementToChart', () => {
         expect(screen.getByText('Without IsSupplementTo')).toBeInTheDocument();
     });
 
-    it('handles zero values gracefully', () => {
+    it('renders the chart when all relation counts are zero', () => {
         const zeroData = {
             withIsSupplementTo: 0,
             withoutIsSupplementTo: 0,

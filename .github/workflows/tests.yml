@@ -49,11 +49,8 @@ jobs:
           tools: composer:v2
           coverage: ${{ matrix.coverage }}
 
-      - name: Cache Composer
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.composer/cache
-          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+      - name: Cache Composer downloads
+        uses: ./.github/actions/cache-composer
 
       - name: Install PHP dependencies
         run: composer install --no-interaction --prefer-dist --optimize-autoloader

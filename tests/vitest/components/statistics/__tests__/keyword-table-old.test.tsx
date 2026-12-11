@@ -78,7 +78,7 @@ describe('KeywordTableOld', () => {
         expect(screen.getByText('3')).toBeInTheDocument();
     });
 
-    it('handles empty data gracefully', () => {
+    it('shows zero counts on both keyword tabs', () => {
         const emptyData = {
             free: [],
             controlled: [],

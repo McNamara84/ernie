@@ -38,7 +38,7 @@ describe('LicenseChart', () => {
         expect(chartWrapper).toBeInTheDocument();
     });
 
-    it('handles empty data gracefully', () => {
+    it('renders the chart container for an empty dataset', () => {
         render(<LicenseChart data={[]} />);
 
         expect(screen.getByTestId('responsive-container')).toBeInTheDocument();

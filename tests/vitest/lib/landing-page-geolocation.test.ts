@@ -36,7 +36,14 @@ describe('landing page geometry validation', () => {
         expect(hasBox({ ...box, south_bound_latitude: 11 })).toBe(false);
         expect(hasBox({ ...box, east_bound_longitude: null })).toBe(false);
     });
-    it.each([null, {}, '[]', [null], [{ latitude: 52 }], [{ latitude: NaN, longitude: 13 }]])('rejects malformed paths %j', (points) => {
+    it.each([
+        { scenario: 'missing path', points: null },
+        { scenario: 'non-array path', points: {} },
+        { scenario: 'serialized array', points: '[]' },
+        { scenario: 'null point', points: [null] },
+        { scenario: 'missing longitude', points: [{ latitude: 52 }] },
+        { scenario: 'non-finite latitude', points: [{ latitude: NaN, longitude: 13 }] },
+    ])('rejects a $scenario', ({ points }) => {
         const geo = { ...empty, geo_type: 'polygon', polygon_points: points } as GeoLocation;
         expect(hasPolygon(geo)).toBe(false);
         expect(hasLine({ ...geo, geo_type: 'line' })).toBe(false);
@@ -54,9 +61,21 @@ describe('landing page geometry validation', () => {
         expect(hasLine({ ...empty, polygon_points: points })).toBe(false);
         expect(hasInvalidGeometry({ ...empty, polygon_points: [] })).toBe(true);
     });
-    it.each(['', '   ', false, null, 'bad', 'NaN', '1e309', 91, Infinity, NaN, []])(
-        'rejects a malformed coordinate in an otherwise complete path: %j',
-        (latitude) => {
+    it.each([
+        { scenario: 'empty string', latitude: '' },
+        { scenario: 'whitespace', latitude: '   ' },
+        { scenario: 'boolean', latitude: false },
+        { scenario: 'null', latitude: null },
+        { scenario: 'non-numeric text', latitude: 'bad' },
+        { scenario: 'NaN string', latitude: 'NaN' },
+        { scenario: 'overflowing exponent', latitude: '1e309' },
+        { scenario: 'out-of-range latitude', latitude: 91 },
+        { scenario: 'infinity', latitude: Infinity },
+        { scenario: 'NaN', latitude: NaN },
+        { scenario: 'array', latitude: [] },
+    ])(
+        'rejects $scenario in an otherwise complete path',
+        ({ latitude }) => {
             const points = [
                 { latitude, longitude: 13.06 },
                 { latitude: 53, longitude: 13 },

@@ -67,7 +67,7 @@ describe('ResetPassword page', () => {
         });
     });
 
-    describe('password visibility toggle (issue #380)', () => {
+    describe('password visibility toggle', () => {
         it('renders both password inputs with type="password" by default', () => {
             render(<ResetPassword token={token} email={email} />);
             expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');

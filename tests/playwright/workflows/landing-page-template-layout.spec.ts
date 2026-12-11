@@ -41,7 +41,10 @@ for (const width of [390, 768, 1024, 1440]) {
             });
             await page.goto('/landing-pages');
             expect(injected).toBe(true);
-            await page.getByRole('button', { name: 'Edit', exact: true }).click();
+            const edit = page.getByRole('button', { name: 'Edit', exact: true });
+            await expect(edit).toBeVisible();
+            // Activate the card's action independently of its position during page layout.
+            await edit.press('Enter');
             const dialog = page.getByRole('dialog', { name: 'Edit Template', exact: true });
             await expect(dialog).toBeVisible();
             // The opening animation scales and moves the dialog while it is already visible.

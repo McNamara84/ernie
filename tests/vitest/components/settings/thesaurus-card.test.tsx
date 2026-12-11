@@ -95,7 +95,7 @@ describe('ThesaurusCard', () => {
     });
 
     describe('Rendering', () => {
-        it('should render all thesaurus entries', () => {
+        it('renders all thesaurus entries', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.getByText('Science Keywords')).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe('ThesaurusCard', () => {
             expect(screen.getByText('Instruments')).toBeInTheDocument();
         });
 
-        it('should display concept count for existing thesauri', () => {
+        it('displays concept count for existing thesauri', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             // There should be 2 thesauri with concept counts (Science Keywords and Platforms)
@@ -126,13 +126,13 @@ describe('ThesaurusCard', () => {
             expect(screen.queryByRole('button', { name: /change version/i })).not.toBeInTheDocument();
         });
 
-        it('should show "Not yet downloaded" badge for non-existing thesauri', () => {
+        it('shows "Not yet downloaded" badge for non-existing thesauri', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.getByText('Not yet downloaded')).toBeInTheDocument();
         });
 
-        it('should render ERNIE and ELMO checkboxes for each thesaurus', () => {
+        it('renders ERNIE and ELMO checkboxes for each thesaurus', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             // Should have 3 ERNIE labels and 3 ELMO labels (one per thesaurus)
@@ -148,14 +148,14 @@ describe('ThesaurusCard', () => {
             expect(screen.getByRole('checkbox', { name: 'Platforms: ERNIE active' })).toBeInTheDocument();
         });
 
-        it('should render 12 checkboxes (3 select-all + 3 per thesaurus)', () => {
+        it('renders 12 checkboxes (3 select-all + 3 per thesaurus)', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             // 3 select-all checkboxes + 9 individual checkboxes
             expect(screen.getAllByRole('checkbox')).toHaveLength(12);
         });
 
-        it('should have correct test ids for each thesaurus row', () => {
+        it('has correct test ids for each thesaurus row', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.getByTestId('thesaurus-row-science_keywords')).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe('ThesaurusCard', () => {
     });
 
     describe('Interactions', () => {
-        it('should call onActiveChange when ERNIE checkbox is toggled', async () => {
+        it('calls onActiveChange when ERNIE checkbox is toggled', async () => {
             const user = userEvent.setup();
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
@@ -176,7 +176,7 @@ describe('ThesaurusCard', () => {
             expect(mockOnActiveChange).toHaveBeenCalledWith('science_keywords', false);
         });
 
-        it('should call onElmoActiveChange when ELMO checkbox is toggled', async () => {
+        it('calls onElmoActiveChange when ELMO checkbox is toggled', async () => {
             const user = userEvent.setup();
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
@@ -187,7 +187,7 @@ describe('ThesaurusCard', () => {
             expect(mockOnElmoActiveChange).toHaveBeenCalledWith('science_keywords', false);
         });
 
-        it('should render check for updates button for each thesaurus', () => {
+        it('renders check for updates button for each thesaurus', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             const checkButtons = screen.getAllByRole('button', { name: /check for updates/i });
@@ -196,14 +196,14 @@ describe('ThesaurusCard', () => {
     });
 
     describe('Select All', () => {
-        it('should render select-all checkboxes with correct aria labels', () => {
+        it('renders select-all checkboxes with correct aria labels', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.getByLabelText('Select all ERNIE active for Thesauri')).toBeInTheDocument();
             expect(screen.getByLabelText('Select all ELMO active for Thesauri')).toBeInTheDocument();
         });
 
-        it('should call onActiveChange for all thesauri when select-all ERNIE is clicked', async () => {
+        it('calls onActiveChange for all thesauri when select-all ERNIE is clicked', async () => {
             const user = userEvent.setup();
             // All inactive so clicking select-all should activate all
             const allInactiveThesauri = mockThesauri.map((t) => ({ ...t, isActive: false }));
@@ -218,7 +218,7 @@ describe('ThesaurusCard', () => {
             expect(mockOnActiveChange).toHaveBeenCalledWith('instruments', true);
         });
 
-        it('should call onElmoActiveChange for all thesauri when select-all ELMO is clicked', async () => {
+        it('calls onElmoActiveChange for all thesauri when select-all ELMO is clicked', async () => {
             const user = userEvent.setup();
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
@@ -231,7 +231,7 @@ describe('ThesaurusCard', () => {
             expect(mockOnElmoActiveChange).toHaveBeenCalledWith('instruments', true);
         });
 
-        it('should show indeterminate state when some thesauri are active', () => {
+        it('shows indeterminate state when some thesauri are active', () => {
             const mixedThesauri = [
                 { ...mockThesauri[0], isActive: true },
                 { ...mockThesauri[1], isActive: false },
@@ -244,7 +244,7 @@ describe('ThesaurusCard', () => {
             expect(selectAllErnie).toHaveAttribute('data-indeterminate', 'true');
         });
 
-        it('should show checked state when all thesauri ERNIE are active', () => {
+        it('shows checked state when all thesauri ERNIE are active', () => {
             const allActiveThesauri = mockThesauri.map((t) => ({ ...t, isActive: true }));
 
             render(<ThesaurusCard thesauri={allActiveThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
@@ -253,7 +253,7 @@ describe('ThesaurusCard', () => {
             expect(selectAllErnie).not.toHaveAttribute('data-indeterminate', 'true');
         });
 
-        it('should show indeterminate for ELMO when some thesauri have ELMO active', () => {
+        it('shows indeterminate for ELMO when some thesauri have ELMO active', () => {
             const mixedElmoThesauri = [
                 { ...mockThesauri[0], isElmoActive: true },
                 { ...mockThesauri[1], isElmoActive: false },
@@ -266,14 +266,14 @@ describe('ThesaurusCard', () => {
             expect(selectAllElmo).toHaveAttribute('data-indeterminate', 'true');
         });
 
-        it('should not render select-all row when thesauri array is empty', () => {
+        it('does not render select-all row when thesauri array is empty', () => {
             render(<ThesaurusCard thesauri={[]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.queryByLabelText('Select all ERNIE active for Thesauri')).not.toBeInTheDocument();
             expect(screen.queryByLabelText('Select all ELMO active for Thesauri')).not.toBeInTheDocument();
         });
 
-        it('should call onBulkActiveChange instead of per-item onActiveChange when provided', async () => {
+        it('calls onBulkActiveChange instead of per-item onActiveChange when provided', async () => {
             const user = userEvent.setup();
             const mockBulkActiveChange = vi.fn();
             const allInactiveThesauri = mockThesauri.map((t) => ({ ...t, isActive: false }));
@@ -294,7 +294,7 @@ describe('ThesaurusCard', () => {
             expect(mockOnActiveChange).not.toHaveBeenCalled();
         });
 
-        it('should call onBulkElmoActiveChange instead of per-item onElmoActiveChange when provided', async () => {
+        it('calls onBulkElmoActiveChange instead of per-item onElmoActiveChange when provided', async () => {
             const user = userEvent.setup();
             const mockBulkElmoActiveChange = vi.fn();
 
@@ -314,7 +314,7 @@ describe('ThesaurusCard', () => {
             expect(mockOnElmoActiveChange).not.toHaveBeenCalled();
         });
 
-        it('should fall back to per-item onActiveChange when onBulkActiveChange is not provided', async () => {
+        it('falls back to per-item onActiveChange when onBulkActiveChange is not provided', async () => {
             const user = userEvent.setup();
             const allInactiveThesauri = mockThesauri.map((t) => ({ ...t, isActive: false }));
 
@@ -382,7 +382,7 @@ describe('ThesaurusCard', () => {
             expect(screen.getByText('Never')).toBeInTheDocument();
         });
 
-        it('should show loading state when checking for updates', async () => {
+        it('shows loading state when checking for updates', async () => {
             const user = userEvent.setup();
 
             // Mock a slow response
@@ -415,7 +415,7 @@ describe('ThesaurusCard', () => {
             expect(screen.getByText('Checking...')).toBeInTheDocument();
         });
 
-        it('should show error message on check failure', async () => {
+        it('shows error message on check failure', async () => {
             const user = userEvent.setup();
 
             global.fetch = vi.fn().mockResolvedValue({
@@ -503,7 +503,7 @@ describe('ThesaurusCard', () => {
             expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(['/thesauri/gemet/check', '/thesauri/gemet/check']);
         });
 
-        it('should display correct display name for each thesaurus type in update message', async () => {
+        it('displays correct display name for each thesaurus type in update message', async () => {
             const user = userEvent.setup();
             const scienceThesauri: ThesaurusData[] = [
                 {
@@ -608,7 +608,7 @@ describe('ThesaurusCard', () => {
     });
 
     describe('Empty state', () => {
-        it('should render empty card when no thesauri provided', () => {
+        it('renders empty card when no thesauri provided', () => {
             render(<ThesaurusCard thesauri={[]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.getByTestId('thesaurus-card')).toBeInTheDocument();
@@ -631,13 +631,13 @@ describe('ThesaurusCard', () => {
             },
         ];
 
-        it('should display version badge when thesaurus has version and exists', () => {
+        it('displays version badge when thesaurus has version and exists', () => {
             render(<ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.getByText('v1-4')).toBeInTheDocument();
         });
 
-        it('should display version badge even when thesaurus does not exist yet', () => {
+        it('displays version badge even when thesaurus does not exist yet', () => {
             const notDownloaded: ThesaurusData[] = [{ ...versionedThesauri[0], exists: false, conceptCount: 0, lastUpdated: null }];
 
             render(<ThesaurusCard thesauri={notDownloaded} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
@@ -646,19 +646,19 @@ describe('ThesaurusCard', () => {
             expect(screen.getByText('v1-4')).toBeInTheDocument();
         });
 
-        it('should show Change Version button for versioned thesauri', () => {
+        it('shows Change Version button for versioned thesauri', () => {
             render(<ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.getByRole('button', { name: /change version/i })).toBeInTheDocument();
         });
 
-        it('should not show Change Version button for non-versioned thesauri', () => {
+        it('does not show Change Version button for non-versioned thesauri', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
             expect(screen.queryByRole('button', { name: /change version/i })).not.toBeInTheDocument();
         });
 
-        it('should show version editor when Change Version is clicked', async () => {
+        it('shows version editor when Change Version is clicked', async () => {
             const user = userEvent.setup();
 
             render(<ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
@@ -705,7 +705,7 @@ describe('ThesaurusCard', () => {
             expect(mockRouterReload).not.toHaveBeenCalled();
         });
 
-        it('should hide version editor when Cancel is clicked', async () => {
+        it('hides version editor when Cancel is clicked', async () => {
             const user = userEvent.setup();
 
             render(<ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
@@ -716,7 +716,7 @@ describe('ThesaurusCard', () => {
             expect(screen.queryByPlaceholderText('e.g. 1-4')).not.toBeInTheDocument();
         });
 
-        it('should show validation error for invalid version format', async () => {
+        it('shows validation error for invalid version format', async () => {
             const user = userEvent.setup();
 
             render(<ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);

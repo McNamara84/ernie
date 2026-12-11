@@ -91,7 +91,7 @@ describe('AffiliationService - Affiliation Parsing', function () {
         expect($result)->toBeEmpty();
     });
 
-    test('handles non-ROR affiliations correctly', function () {
+    test('handles non-ROR affiliations', function () {
         $rorLookup = app(RorLookupService::class);
         $service = new AffiliationService($rorLookup);
 

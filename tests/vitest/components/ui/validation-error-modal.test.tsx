@@ -196,7 +196,7 @@ describe('ValidationErrorModal', () => {
         expect(heading).toBeInTheDocument();
     });
 
-    it('handles empty errors array gracefully', () => {
+    it('shows the JSON export failure dialog with an empty error list', () => {
         render(
             <ValidationErrorModal
                 open={true}
