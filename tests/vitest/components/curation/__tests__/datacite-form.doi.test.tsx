@@ -395,6 +395,52 @@ describe('DataCiteForm', () => {
             expect(mockedAxios.post).not.toHaveBeenCalled();
         });
 
+        it('saves corrected metadata and explicitly publishes a missing DOI for a public landing page', { timeout: 60000 }, async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            vi.mocked(axios.get).mockImplementation((url) =>
+                Promise.resolve({
+                    data: url.endsWith('/datacite-status')
+                        ? { state: 'missing', mode: 'production', can_update: false, can_publish: true, publication: null }
+                        : { test: ['10.83279'], production: ['10.5880'], test_mode: false },
+                }),
+            );
+            vi.mocked(axios.post)
+                .mockResolvedValueOnce({ data: { message: 'Validated', resource: { id: 42, publicStatus: 'published' } } })
+                .mockResolvedValueOnce({ data: { success: true, doi: '10.5880/preassigned', mode: 'production', updated: false } });
+
+            await renderDataCiteForm({
+                initialResourceId: '42',
+                initialDoi: '10.5880/preassigned',
+                initialPublicStatus: 'published',
+                initialYear: '2024',
+                initialResourceType: '1',
+                initialTitles: [{ title: 'Dataset with a preassigned DOI', titleType: 'main-title' }],
+                initialLicenses: ['MIT'],
+                availableCommunities,
+                initialCommunityId: 1,
+                initialLandingPage: {
+                    id: 7,
+                    is_published: true,
+                    status: 'published',
+                    public_url: 'https://example.test/landing-page',
+                    preview_url: null,
+                    external_url: null,
+                },
+            });
+
+            await fillRequiredAuthor(user);
+            await fillRequiredContributor(user);
+            await fillRequiredAbstract(user);
+            await user.click(screen.getByRole('button', { name: 'Update DataCite metadata' }));
+            const confirmButton = await screen.findByRole('button', { name: 'Publish DOI and landing page' });
+            expect(axios.post).not.toHaveBeenCalled();
+            await user.click(confirmButton);
+
+            await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(2));
+            expect(vi.mocked(axios.post).mock.calls[0][0]).toBe('/editor/resources');
+            expect(axios.post).toHaveBeenNthCalledWith(2, '/resources/42/publish-doi', { prefix: '', force: false, confirm_publication: true });
+        });
+
         it.each(['success', 'temporary-busy', 'superseded'] as const)(
             'confirms, saves, and updates a published record after %s',
             { timeout: 60000 },

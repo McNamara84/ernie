@@ -15,6 +15,7 @@ import { type DataCiteActionStatus, type DataCitePrefixConfig, describeOrcidReas
 export type EditorDataCiteAction = 'register' | 'update';
 export type EditorDataCiteSubmittingAction = 'submit' | 'retry' | 'override' | null;
 export interface EditorDataCiteSubmission {
+    action: EditorDataCiteAction;
     prefix: string;
     force: boolean;
     submittingAction: Exclude<EditorDataCiteSubmittingAction, null>;
@@ -61,11 +62,14 @@ export function EditorDataCiteConfirmationDialog({
     const [actionStatus, setActionStatus] = useState<DataCiteActionStatus | null>(null);
     const [configurationError, setConfigurationError] = useState<string | null>(null);
     const hasExistingDoi = Boolean(doi?.trim());
-    const isUpdate = action === 'update';
+    const canPublishUnregisteredDoi =
+        hasExistingDoi && actionStatus?.can_publish && (actionStatus.state === 'missing' || actionStatus.state === 'draft');
+    const isUpdate = action === 'update' && !canPublishUnregisteredDoi;
     const primaryLabel = isUpdate ? 'Update DataCite metadata' : 'Publish DOI and landing page';
 
     useEffect(() => {
         if (!open) {
+            setActionStatus(null);
             return;
         }
 
@@ -114,6 +118,10 @@ export function EditorDataCiteConfirmationDialog({
         orcidBlockers.length === 0 &&
         (hasExistingDoi || selectedPrefix !== '');
 
+    const confirm = (submittingAction: EditorDataCiteSubmission['submittingAction'], force = false) => {
+        onConfirm({ action: isUpdate ? 'update' : 'register', prefix: hasExistingDoi ? '' : selectedPrefix, force, submittingAction });
+    };
+
     return (
         <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && !isSubmitting && onClose()}>
             <DialogContent
@@ -140,9 +148,7 @@ export function EditorDataCiteConfirmationDialog({
                     {actionStatus && (
                         <p role="status">
                             Saved DOI at DataCite: {actionStatus.state}. Environment: {actionStatus.mode}.
-                            {isUpdate &&
-                                !actionStatus.can_update &&
-                                ' Metadata updates require a registered DOI and a published landing page. Use Publish DOI and landing page in the resource actions for explicit publication.'}
+                            {isUpdate && !actionStatus.can_update && ' Metadata updates require a registered DOI and a published landing page.'}
                         </p>
                     )}
                     {title && (
@@ -271,7 +277,7 @@ export function EditorDataCiteConfirmationDialog({
                                 variant="secondary"
                                 loading={submittingAction === 'retry'}
                                 disabled={!canSubmit}
-                                onClick={() => onConfirm({ prefix: selectedPrefix, force: false, submittingAction: 'retry' })}
+                                onClick={() => confirm('retry')}
                                 data-testid="editor-orcid-preflight-retry"
                             >
                                 Retry verification
@@ -280,7 +286,7 @@ export function EditorDataCiteConfirmationDialog({
                                 type="button"
                                 loading={submittingAction === 'override'}
                                 disabled={!canSubmit}
-                                onClick={() => onConfirm({ prefix: selectedPrefix, force: true, submittingAction: 'override' })}
+                                onClick={() => confirm('override', true)}
                                 data-testid="editor-orcid-preflight-override"
                             >
                                 {isUpdate ? 'Update anyway' : 'Register anyway'}
@@ -291,7 +297,7 @@ export function EditorDataCiteConfirmationDialog({
                             type="button"
                             loading={submittingAction === 'submit'}
                             disabled={!canSubmit}
-                            onClick={() => onConfirm({ prefix: selectedPrefix, force: false, submittingAction: 'submit' })}
+                            onClick={() => confirm('submit')}
                             data-testid="confirm-editor-datacite-action"
                         >
                             {primaryLabel}

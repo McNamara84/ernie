@@ -2797,11 +2797,7 @@ export default function DataCiteForm({
     const [pendingDataCitePayload, setPendingDataCitePayload] = useState<ReturnType<typeof buildPayload> | null>(null);
     const [pendingDataCiteSnapshot, setPendingDataCiteSnapshot] = useState<string | null>(null);
     const [pendingDataCiteResourceId, setPendingDataCiteResourceId] = useState<number | null>(null);
-    const [pendingDataCiteSubmission, setPendingDataCiteSubmission] = useState<EditorDataCiteSubmission>({
-        prefix: '',
-        force: false,
-        submittingAction: 'submit',
-    });
+    const [pendingDataCiteSubmission, setPendingDataCiteSubmission] = useState<EditorDataCiteSubmission | null>(null);
     const [registrationSuccess, setRegistrationSuccess] = useState<{ doi: string; counts: PublishedRecordCounts } | null>(null);
     const hasUnsavedChanges =
         pendingLabelUpdates.length > 0 ||
@@ -3308,7 +3304,7 @@ export default function DataCiteForm({
         setPendingDataCitePayload(null);
         setPendingDataCiteSnapshot(null);
         setPendingDataCiteResourceId(null);
-        setPendingDataCiteSubmission({ prefix: '', force: false, submittingAction: 'submit' });
+        setPendingDataCiteSubmission(null);
     };
 
     const handleRequestDataCiteAction = async () => {
@@ -3335,12 +3331,7 @@ export default function DataCiteForm({
         }
     };
 
-    const executeDataCiteWrite = async (
-        resourceId: number,
-        prefix: string,
-        force: boolean,
-        submittingAction: Exclude<EditorDataCiteSubmittingAction, null>,
-    ) => {
+    const executeDataCiteWrite = async (resourceId: number, { action, prefix, force, submittingAction }: EditorDataCiteSubmission) => {
         if (importInFlightRef.current) return;
         setIsSubmittingDataCite(true);
         setDataCiteSubmittingAction(submittingAction);
@@ -3348,11 +3339,11 @@ export default function DataCiteForm({
 
         try {
             const response = await axios.post<DoiRegistrationResponse>(
-                `/resources/${resourceId}/${dataCiteAction === 'update' ? 'update-datacite-metadata' : 'publish-doi'}`,
+                `/resources/${resourceId}/${action === 'update' ? 'update-datacite-metadata' : 'publish-doi'}`,
                 {
                     prefix,
                     force,
-                    ...(dataCiteAction === 'register' ? { confirm_publication: true } : {}),
+                    ...(action === 'register' ? { confirm_publication: true } : {}),
                 },
             );
             setDoiPublication(response.data.publication ?? null);
@@ -3418,6 +3409,7 @@ export default function DataCiteForm({
 
     const handleConfirmDataCiteAction = async (submission: EditorDataCiteSubmission) => {
         if (importInFlightRef.current) return;
+        setDataCiteAction(submission.action);
         setPendingDataCiteSubmission(submission);
 
         let resourceId = pendingDataCiteResourceId;
@@ -3450,7 +3442,7 @@ export default function DataCiteForm({
             return;
         }
 
-        await executeDataCiteWrite(resourceId, submission.prefix, submission.force, submission.submittingAction);
+        await executeDataCiteWrite(resourceId, submission);
     };
 
     // Save draft with relaxed validation - only requires Main Title (Issue #548)
@@ -3714,19 +3706,14 @@ export default function DataCiteForm({
         if (landingPageSetupPurpose === 'datacite-registration') {
             setLandingPageSetupPurpose(null);
 
-            if (!summary || !pendingDataCiteResourceId) {
+            if (!summary || !pendingDataCiteResourceId || !pendingDataCiteSubmission) {
                 setDataCiteError('The landing page setup did not return a usable configuration. Please try the DataCite action again.');
                 setIsDataCiteConfirmationOpen(true);
                 return;
             }
 
             setIsDataCiteConfirmationOpen(true);
-            await executeDataCiteWrite(
-                pendingDataCiteResourceId,
-                pendingDataCiteSubmission.prefix,
-                pendingDataCiteSubmission.force,
-                pendingDataCiteSubmission.submittingAction,
-            );
+            await executeDataCiteWrite(pendingDataCiteResourceId, pendingDataCiteSubmission);
             return;
         }
 
@@ -4683,7 +4670,7 @@ export default function DataCiteForm({
                         <p>
                             <strong>{shouldUpdateDataCite ? 'Update DataCite metadata' : 'Publish DOI and landing page'}</strong>{' '}
                             {shouldUpdateDataCite
-                                ? 'saves locally, then updates a verified, registered DOI without changing its visibility.'
+                                ? 'checks the assigned DOI at DataCite and asks you to confirm an update or publication.'
                                 : 'saves locally, then publishes a DOI at DataCite after confirmation.'}{' '}
                             <a
                                 className="underline"
@@ -4737,7 +4724,7 @@ export default function DataCiteForm({
                 title={mainTitleForLandingPage}
                 doi={form.doi}
                 hasLandingPage={landingPageForPreview !== null}
-                initialPrefix={pendingDataCiteSubmission.prefix}
+                initialPrefix={pendingDataCiteSubmission?.prefix}
                 isSubmitting={isSubmittingDataCite}
                 submittingAction={dataCiteSubmittingAction}
                 error={dataCiteError}
