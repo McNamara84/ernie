@@ -98,7 +98,14 @@ describe('CSV descriptions for DataCite', function () {
         expect($result['errors'])->toBeEmpty()
             ->and(array_column($result['warnings'], 'field'))->not->toContain('description')
             ->and($result['rows'][0]['_description_metadata'])->toBeNull();
-    })->with(['[]', '{"descriptions":[]}', '[{"descriptions":[]}]', '[{"description":"N/A"}]']);
+    })->with([
+        'empty list' => ['[]'],
+        'empty description wrapper' => ['{"descriptions":[]}'],
+        'empty group wrapper' => ['{"description_groups":[]}'],
+        'empty group in a list' => ['[{"descriptions":[]}]'],
+        'placeholder in a flat list' => ['[{"description":"N/A"}]'],
+        'blank and null placeholders in a group' => ['{"description_groups":[{"entries":[{"value":" "},{"value":null}]}]}'],
+    ]);
 
     it('keeps valid descriptions in column order and warns about a malformed structured cell', function (string $invalid): void {
         $quoted = '"'.str_replace('"', '""', $invalid).'"';
@@ -127,6 +134,17 @@ describe('CSV descriptions for DataCite', function () {
         'invalid JSON' => ['[{"description":"incomplete"'],
         'unknown JSON object' => ['{"metadata":[{"description":"not a supported wrapper"}]}'],
         'unknown JSON list' => ['[{"note":"not a description"}]'],
+        'description wrapper with a missing text field' => ['{"descriptions":[{"note":"Quartzite"}]}'],
+        'group wrapper with a missing entry list' => ['{"description_groups":[{"note":"Quartzite"}]}'],
+        'entry list with a valid entry and a malformed entry' => ['[{"description":"omitted with the invalid cell"},{"note":"Quartzite"}]'],
+        'group list with a malformed nested entry' => ['[{"entries":[{"note":"Quartzite"}]}]'],
+        'DOVE alias with a malformed nested entry' => ['{"decriptions":[{"note":"Quartzite"}]}'],
+        'JSON object where an entry list is required' => ['{"descriptions":{}}'],
+        'JSON object where a group list is required' => ['{"description_groups":{}}'],
+        'group list with a scalar member' => ['{"description_groups":[{"entries":[]},0]}'],
+        'entry list with a scalar member' => ['{"descriptions":["Quartzite"]}'],
+        'numeric JSON text' => ['{"descriptions":[{"description":42}]}'],
+        'non-string scheme' => ['{"descriptions":[{"description":"Quartzite","descriptionScheme":["Rock Type"]}]}'],
         'legacy PHP array notation' => ["'[[[''description'' => ''Experimental PHP array'']]]'"],
     ]);
 });

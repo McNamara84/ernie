@@ -11,6 +11,7 @@ use App\Support\FunderIdentifierTypeDetector;
 use App\Support\IgsnIdentifier;
 use Generator;
 use Illuminate\Support\Str;
+use stdClass;
 
 /**
  * Service for parsing IGSN CSV files.
@@ -739,8 +740,8 @@ class IgsnCsvParserService
                 continue;
             }
 
-            $decoded = $text[0] === '[' || $text[0] === '{' ? json_decode($text, true) : null;
-            if (is_array($decoded)) {
+            $decoded = $text[0] === '[' || $text[0] === '{' ? json_decode($text, associative: false) : null;
+            if (is_array($decoded) || $decoded instanceof stdClass) {
                 $cellGroups = $this->descriptionNormalizer->normalizeImportedJson($decoded);
                 if ($cellGroups === null) {
                     $invalid = true;

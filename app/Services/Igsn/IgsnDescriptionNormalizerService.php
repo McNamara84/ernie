@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Igsn;
 
+use stdClass;
+
 /**
  * Normalizes IGSN description payloads without changing their order.
  *
- * @phpstan-type DescriptionGroups list<array{entries: list<array{value: string, scheme: string|null}>}>
+ * @phpstan-type DescriptionEntry array{value: string, scheme: string|null}
+ * @phpstan-type DescriptionGroups list<array{entries: list<DescriptionEntry>}>
  */
 class IgsnDescriptionNormalizerService
 {
@@ -45,16 +48,54 @@ class IgsnDescriptionNormalizerService
      */
     public function normalizeCsvPayload(mixed $payload): array
     {
-        return is_array($payload) ? $this->normalizePayload($payload, allowCsvAlias: false) ?? [] : [];
+        if (! is_array($payload)) {
+            return [];
+        }
+
+        if (isset($payload['description_groups']) && is_array($payload['description_groups'])) {
+            return $this->normalizeGroups($payload['description_groups']);
+        }
+
+        if (isset($payload['descriptions']) && is_array($payload['descriptions'])) {
+            return $this->normalizeGroups([['entries' => $payload['descriptions']]]);
+        }
+
+        if (! array_is_list($payload)) {
+            return [];
+        }
+
+        $groups = $this->normalizeGroups($payload);
+        if ($groups !== []) {
+            return $groups;
+        }
+
+        $entries = $this->normalizeEntries($payload);
+
+        return $entries === [] ? [] : [['entries' => $entries]];
     }
 
     /**
-     * @param  array<mixed>  $payload
-     * @return DescriptionGroups|null Null means the JSON has an unsupported structure.
+     * @param  array<mixed>|stdClass  $payload
+     * @return DescriptionGroups|null Null means invalid structure, while an empty list is valid.
      */
-    public function normalizeImportedJson(array $payload): ?array
+    public function normalizeImportedJson(array|stdClass $payload): ?array
     {
-        return $this->normalizePayload($payload, allowCsvAlias: true);
+        if ($payload instanceof stdClass && isset($payload->description_groups)) {
+            return $this->normalizeImportedGroups($payload->description_groups);
+        }
+
+        if (is_array($payload) && array_any($payload, static fn (mixed $item): bool => $item instanceof stdClass
+            && (property_exists($item, 'entries') || property_exists($item, 'descriptions') || property_exists($item, 'decriptions')))) {
+            return $this->normalizeImportedGroups($payload);
+        }
+
+        $entries = $payload instanceof stdClass ? ($payload->descriptions ?? $payload->decriptions ?? null) : $payload;
+        $entries = $this->normalizeImportedEntries($entries);
+        if ($entries === null || $entries === []) {
+            return $entries;
+        }
+
+        return [['entries' => $entries]];
     }
 
     /** @return list<string> */
@@ -71,39 +112,55 @@ class IgsnDescriptionNormalizerService
         return $values;
     }
 
-    /**
-     * @param  array<mixed>  $payload
-     * @return DescriptionGroups|null
-     */
-    private function normalizePayload(array $payload, bool $allowCsvAlias): ?array
+    /** @return DescriptionGroups|null */
+    private function normalizeImportedGroups(mixed $groups): ?array
     {
-        if (isset($payload['description_groups']) && is_array($payload['description_groups'])) {
-            return $this->normalizeGroups($payload['description_groups'], $allowCsvAlias);
-        }
-
-        $entries = $payload['descriptions'] ?? ($allowCsvAlias ? $payload['decriptions'] ?? null : null);
-        if (is_array($entries)) {
-            return $this->normalizeGroups([['entries' => $entries]]);
-        }
-
-        if (! array_is_list($payload)) {
+        if (! is_array($groups)) {
             return null;
         }
 
-        $groups = $this->normalizeGroups($payload, $allowCsvAlias);
-        if ($groups !== [] || $payload === []) {
-            return $groups;
+        $normalized = [];
+        foreach ($groups as $group) {
+            if (! $group instanceof stdClass) {
+                return null;
+            }
+
+            $entries = $this->normalizeImportedEntries($this->groupEntries((array) $group, allowCsvAlias: true));
+            if ($entries === null) {
+                return null;
+            }
+
+            if ($entries !== []) {
+                $normalized[] = ['entries' => $entries];
+            }
         }
 
-        $entries = $this->normalizeEntries($payload);
-        if ($entries !== []) {
-            return [['entries' => $entries]];
+        return $normalized;
+    }
+
+    /** @return list<DescriptionEntry>|null */
+    private function normalizeImportedEntries(mixed $entries): ?array
+    {
+        if (! is_array($entries)) {
+            return null;
         }
 
-        $hasDescriptionObjects = array_any($payload, fn (mixed $item): bool => is_array($item)
-            && ($this->groupEntries($item, $allowCsvAlias) !== null || array_key_exists('value', $item) || array_key_exists('description', $item)));
+        $validated = [];
+        foreach ($entries as $entry) {
+            if (! $entry instanceof stdClass || (! property_exists($entry, 'value') && ! property_exists($entry, 'description'))) {
+                return null;
+            }
 
-        return $hasDescriptionObjects ? [] : null;
+            $value = $entry->value ?? $entry->description ?? null;
+            $scheme = $entry->scheme ?? $entry->descriptionScheme ?? null;
+            if (($value !== null && ! is_string($value)) || ($scheme !== null && ! is_string($scheme))) {
+                return null;
+            }
+
+            $validated[] = ['value' => $value, 'scheme' => $scheme];
+        }
+
+        return $this->normalizeEntries($validated);
     }
 
     /**
@@ -143,7 +200,7 @@ class IgsnDescriptionNormalizerService
 
     /**
      * @param  array<mixed>  $entries
-     * @return list<array{value: string, scheme: string|null}>
+     * @return list<DescriptionEntry>
      */
     private function normalizeEntries(array $entries): array
     {

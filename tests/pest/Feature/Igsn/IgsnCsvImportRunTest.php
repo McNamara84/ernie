@@ -92,7 +92,7 @@ CSV);
 it('persists ordered CSV descriptions while reporting malformed description cells', function (): void {
     $file = igsnCsvImportFile(<<<'CSV'
 igsn|name|description|description|description
-IMPORT.DESCRIPTION|Core|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"|"[{""description"":""incomplete"""
+IMPORT.DESCRIPTION|Core|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"|"{""descriptions"":[{""note"":""Quartzite""}]}"
 CSV);
     $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
 
