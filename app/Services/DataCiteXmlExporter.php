@@ -445,32 +445,22 @@ class DataCiteXmlExporter
      */
     private function buildSubjects(Resource $resource): void
     {
-        if ($resource->subjects->isEmpty()) {
+        $entries = $this->dataCiteSubjects($resource);
+        if ($entries === []) {
             return;
         }
 
         $subjects = $this->dom->createElement('subjects');
+        $attributes = ['subjectScheme' => 'subjectScheme', 'schemeUri' => 'schemeURI', 'valueUri' => 'valueURI', 'classificationCode' => 'classificationCode'];
+        foreach ($entries as $entry) {
+            $subject = $this->dom->createElement('subject');
+            $subject->appendChild($this->dom->createTextNode($entry['subject']));
+            $subject->setAttributeNS(self::XML_NAMESPACE, 'xml:lang', $entry['lang']);
 
-        foreach ($resource->subjects as $subjectModel) {
-            $subject = $this->dom->createElement('subject', htmlspecialchars($this->dataCiteSubjectValue($subjectModel)));
-            $language = trim((string) $subjectModel->language);
-
-            $subject->setAttributeNS(self::XML_NAMESPACE, 'xml:lang', $language !== '' ? $language : 'en');
-
-            if ($subjectModel->subject_scheme) {
-                $subject->setAttribute('subjectScheme', htmlspecialchars($subjectModel->subject_scheme));
-            }
-
-            if ($subjectModel->scheme_uri) {
-                $subject->setAttribute('schemeURI', htmlspecialchars($subjectModel->scheme_uri));
-            }
-
-            if ($subjectModel->value_uri) {
-                $subject->setAttribute('valueURI', htmlspecialchars($subjectModel->value_uri));
-            }
-
-            if ($subjectModel->classification_code !== null && $subjectModel->classification_code !== '') {
-                $subject->setAttribute('classificationCode', htmlspecialchars($subjectModel->classification_code));
+            foreach ($attributes as $field => $attribute) {
+                if (isset($entry[$field])) {
+                    $subject->setAttribute($attribute, htmlspecialchars($entry[$field]));
+                }
             }
 
             $subjects->appendChild($subject);
@@ -1290,7 +1280,8 @@ class DataCiteXmlExporter
         $locationDescriptions = $this->igsnLocationDescriptions($resource);
         $methodDescription = $this->igsnCollectionMethodDescription($resource);
         $csvDescriptions = $this->igsnCsvDescriptions($resource);
-        if ($resource->descriptions->isEmpty() && $locationDescriptions === [] && $methodDescription === null && $csvDescriptions === []) {
+        $samplePurpose = $this->igsnSamplePurposeDescription($resource);
+        if ($resource->descriptions->isEmpty() && $locationDescriptions === [] && $methodDescription === null && $csvDescriptions === [] && $samplePurpose === null) {
             return;
         }
 
@@ -1320,6 +1311,10 @@ class DataCiteXmlExporter
 
         foreach ($csvDescriptions as $text) {
             $descriptions->appendChild($this->createDescriptionElement($text, 'Other'));
+        }
+
+        if ($samplePurpose !== null) {
+            $descriptions->appendChild($this->createDescriptionElement($samplePurpose, 'Other', 'en'));
         }
 
         $this->root->appendChild($descriptions);

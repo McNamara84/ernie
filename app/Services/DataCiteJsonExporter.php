@@ -84,7 +84,7 @@ class DataCiteJsonExporter
             $attributes['contributors'] = $contributors;
         }
 
-        if ($subjects = $this->buildSubjects($resource)) {
+        if ($subjects = $this->dataCiteSubjects($resource)) {
             $attributes['subjects'] = $subjects;
         }
 
@@ -652,44 +652,6 @@ class DataCiteJsonExporter
     }
 
     /**
-     * Build subjects array from subjects table
-     *
-     * @return array<int, array<string, mixed>>|null
-     */
-    private function buildSubjects(Resource $resource): ?array
-    {
-        $subjects = [];
-
-        foreach ($resource->subjects as $subject) {
-            $language = trim((string) $subject->language);
-            $subjectData = [
-                'subject' => $this->dataCiteSubjectValue($subject),
-                'lang' => $language !== '' ? $language : 'en',
-            ];
-
-            if ($subject->subject_scheme) {
-                $subjectData['subjectScheme'] = $subject->subject_scheme;
-            }
-
-            if ($subject->scheme_uri) {
-                $subjectData['schemeUri'] = $subject->scheme_uri;
-            }
-
-            if ($subject->value_uri) {
-                $subjectData['valueUri'] = $subject->value_uri;
-            }
-
-            if ($subject->classification_code !== null && $subject->classification_code !== '') {
-                $subjectData['classificationCode'] = $subject->classification_code;
-            }
-
-            $subjects[] = $subjectData;
-        }
-
-        return ! empty($subjects) ? $subjects : null;
-    }
-
-    /**
      * Build descriptions array
      *
      * @return array<int, array<string, mixed>>|null
@@ -737,6 +699,15 @@ class DataCiteJsonExporter
             $descriptions[] = [
                 'description' => $serializeForDataCite ? $this->dataCiteDescriptionMapper()->toJsonValue($text) : $text,
                 'descriptionType' => 'Other',
+            ];
+        }
+
+        $samplePurpose = $this->igsnSamplePurposeDescription($resource);
+        if ($samplePurpose !== null) {
+            $descriptions[] = [
+                'description' => $serializeForDataCite ? $this->dataCiteDescriptionMapper()->toJsonValue($samplePurpose) : $samplePurpose,
+                'descriptionType' => 'Other',
+                'lang' => 'en',
             ];
         }
 

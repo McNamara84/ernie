@@ -2,14 +2,17 @@
 
 declare(strict_types=1);
 
+use App\Enums\IgsnCsvImportStatus;
 use App\Exceptions\WfoPlantListUnavailable;
 use App\Jobs\ProcessIgsnCsvImport;
 use App\Models\IgsnCsvImport;
 use App\Models\IgsnCsvImportRow;
+use App\Models\IgsnMetadata;
 use App\Models\Resource;
 use App\Models\User;
 use App\Services\DataCiteJsonExporter;
 use App\Services\Igsn\IgsnCsvImportService;
+use App\Support\IgsnCsvDataCiteMapping;
 use Database\Seeders\DateTypeSeeder;
 use Database\Seeders\IdentifierTypeSeeder;
 use Database\Seeders\RelationTypeSeeder;
@@ -21,6 +24,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\WfoPlantListFixture;
@@ -44,6 +48,38 @@ beforeEach(function (): void {
     $this->seed([ResourceTypeSeeder::class, TitleTypeSeeder::class, DateTypeSeeder::class, IdentifierTypeSeeder::class, RelationTypeSeeder::class]);
     $this->owner = User::factory()->create();
     $this->actingAs($this->owner);
+});
+
+it('adds and rolls back the DataCite mapping columns without changing older CSV imports', function (): void {
+    $migration = require database_path('migrations/2026_12_11_000001_add_datacite_mapping_to_igsn_csv_imports.php');
+    $migration->down();
+    try {
+        expect(Schema::hasColumn('igsn_csv_imports', 'datacite_mapping_version'))->toBeFalse()
+            ->and(Schema::hasColumn('igsn_metadata', 'datacite_csv_metadata'))->toBeFalse();
+        $run = IgsnCsvImport::create([
+            'id' => (string) Str::uuid7(),
+            'user_id' => $this->owner->id,
+            'sha256' => hash('sha256', 'older CSV'),
+            'filename' => 'older.csv',
+            'status' => IgsnCsvImportStatus::VALIDATING,
+            'next_row' => 202,
+        ]);
+        $resource = Resource::factory()->create();
+        $sample = $resource->igsnMetadata()->create([
+            'upload_status' => IgsnMetadata::STATUS_UPLOADED,
+            'csv_filename' => 'older.csv',
+            'material' => 'Rock',
+            'sample_purpose' => 'Microbiology',
+        ]);
+    } finally {
+        $migration->up();
+    }
+
+    $run->refresh();
+    $sample->refresh();
+    expect($run->datacite_mapping_version)->toBeNull()->and($run->next_row)->toBe(202)
+        ->and($sample->datacite_csv_metadata)->toBeNull()->and($sample->sample_purpose)->toBe('Microbiology')
+        ->and($sample->material)->toBe('Rock');
 });
 
 it('queues the real upload and exposes its progress to the owner', function (): void {
@@ -123,16 +159,19 @@ CSV);
     ]);
 });
 
-it('can store a checkpoint prepared before CSV descriptions were exported to DataCite', function (): void {
+it('can store a checkpoint from before CSV descriptions and subjects were mapped to DataCite', function (): void {
     $file = igsnCsvImportFile(<<<'CSV'
-igsn|name|description
-IMPORT.LEGACY|Core|"{""descriptions"":[{""description"":""Quartzite"",""descriptionScheme"":""Rock Type""}]}"
+igsn|name|description|material|classification|sample_purpose
+IMPORT.LEGACY|Core|"{""descriptions"":[{""description"":""Quartzite"",""descriptionScheme"":""Rock Type""}]}"|Rock|Sedimentary|Microbiology
 CSV);
     $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    $run->update(['datacite_mapping_version' => null]);
     nextIgsnCsvImportJob()->fire();
 
-    $row = IgsnCsvImport::findOrFail($receipt->json('id'))->rows()->sole();
+    $row = $run->rows()->sole();
     $payload = $row->payload;
+    expect($payload)->not->toHaveKey('_datacite_csv_metadata');
     unset($payload['_description_metadata']);
     $row->update(['payload' => $payload]);
 
@@ -142,18 +181,66 @@ CSV);
         ->assertJsonPath('created', 1);
 
     $sample = Resource::where('doi', 'IMPORT.LEGACY')->sole();
-    expect($sample->igsnMetadata()->sole()->description_json)->toEqual([
+    $metadata = $sample->igsnMetadata()->sole();
+    expect($metadata->description_json)->toEqual([
         'description_groups' => [['entries' => [['value' => 'Quartzite', 'scheme' => 'Rock Type']]]],
         'material_descriptions' => ['Quartzite'],
-    ]);
+    ])->and($metadata->datacite_csv_metadata)->toBeNull()
+        ->and($metadata->sample_purpose)->toBe('Microbiology')
+        ->and($sample->igsnClassifications()->sole()->classification_type?->value)->toBe('rock');
 
     $export = app(DataCiteJsonExporter::class)->export($sample);
-    expect($export['data']['attributes'])->not->toHaveKey('descriptions');
+    expect($export['data']['attributes'])->not->toHaveKey('descriptions')->not->toHaveKey('subjects');
+});
+
+it('reports a classification shared by multiple material vocabularies and stores it without a type', function (): void {
+    $file = igsnCsvImportFile("igsn|name|material|classification\nIMPORT.AMBIGUOUS|Core|Rock; Mineral|Unknown; Unknown");
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')->assertJsonPath('created', 1)
+        ->assertJsonPath('warnings', [[
+            'row' => 2,
+            'field' => 'classification',
+            'message' => "Classification 'Unknown' matches multiple material vocabularies. Review the classification.",
+        ]]);
+
+    $sample = Resource::where('doi', 'IMPORT.AMBIGUOUS')->sole();
+    $classification = $sample->igsnClassifications()->sole();
+    expect($classification->value)->toBe('Unknown')
+        ->and($classification->classification_type)->toBeNull()
+        ->and($sample->igsnMetadata->material)->toBeNull()
+        ->and($sample->igsnMetadata->datacite_csv_metadata['subjects'])->toEqual([
+            ['subject' => 'Rock', 'lang' => 'en'],
+            ['subject' => 'Mineral', 'lang' => 'en'],
+            ['subject' => 'Unknown', 'lang' => 'en'],
+        ]);
+});
+
+it('reports an unknown classification from a mixed-material row before storing any samples', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|material|classification
+IMPORT.VALID|Core|Rock|Sedimentary
+IMPORT.INVALID|Core|Rock; Mineral|bogus term
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'failed')->assertJsonPath('created', 0)
+        ->assertJsonPath('errors.0.row', 3)
+        ->assertJsonPath('errors.0.message', 'Unsupported IGSN classification for Rock, Mineral: bogus term');
+    expect(Resource::whereIn('doi', ['IMPORT.VALID', 'IMPORT.INVALID'])->exists())->toBeFalse();
 });
 
 it('returns the same run for an idempotent retry and rejects conflicting contents', function (): void {
     $requestId = (string) Str::uuid();
     $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile(), 'request_id' => $requestId])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    expect($run->datacite_mapping_version)->toBe(IgsnCsvDataCiteMapping::VERSION);
+    $run->update(['datacite_mapping_version' => null]);
     $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile(), 'request_id' => $requestId])->assertAccepted()
         ->assertJsonPath('id', $receipt->json('id'));
     $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile("igsn|name\nIMPORT.OTHER|Other"), 'request_id' => $requestId])
@@ -162,6 +249,7 @@ it('returns the same run for an idempotent retry and rejects conflicting content
         ->assertUnprocessable()->assertJsonPath('error.field', 'request_id');
 
     expect(IgsnCsvImport::count())->toBe(1)
+        ->and($run->fresh()->datacite_mapping_version)->toBeNull()
         ->and(DB::table('jobs')->where('queue', ProcessIgsnCsvImport::QUEUE)->count())->toBe(1);
 });
 
@@ -218,8 +306,8 @@ it('uses one WFO release across validation batches and retries', function (strin
     $this->artisan('igsn:sync-plant-list')->expectsOutput('Activated WFO Plant List 2026-06.')->assertSuccessful();
 
     $rows = array_map(fn (int $number): string => "IMPORT.{$number}|Section {$number}|Biology|leaf", range(1, 201));
-    $rows[0] = 'IMPORT.1|First plant|Biology|Picea fixtureana';
-    $rows[200] = 'IMPORT.201|Last plant|Biology|Picea fixtureana';
+    $rows[0] = 'IMPORT.1|First plant|Rock; Biology|Picea fixtureana';
+    $rows[200] = 'IMPORT.201|Last plant|Rock; Biology|Picea fixtureana';
     $file = igsnCsvImportFile("igsn|name|material|classification\n".implode("\n", $rows));
     $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
     $run = IgsnCsvImport::findOrFail($receipt->json('id'));
@@ -250,10 +338,11 @@ it('uses one WFO release across validation batches and retries', function (strin
     nextIgsnCsvImportJob()->fire();
     expect($run->refresh()->status->value)->toBe('importing')->and($run->total)->toBe(201);
 
-    $references = $run->rows()->whereIn('row_number', [2, 202])->orderBy('row_number')->get()
-        ->map(fn (IgsnCsvImportRow $row) => data_get($row->payload, '_normalized_classifications.0.taxon_reference'));
+    $classifications = $run->rows()->whereIn('row_number', [2, 202])->orderBy('row_number')->get()
+        ->map(fn (IgsnCsvImportRow $row) => data_get($row->payload, '_normalized_classifications.0'));
     $expectedTaxon = $resume === 'legacy' ? 'wfo-9000000201' : 'wfo-9000000101';
-    expect($references->pluck('taxon_id')->all())->toBe([$expectedTaxon, $expectedTaxon]);
+    expect($classifications->pluck('taxon_reference.taxon_id')->all())->toBe([$expectedTaxon, $expectedTaxon])
+        ->and($classifications->pluck('classification_type')->all())->toBe(['biology', 'biology']);
 })->with([
     'release change between batches' => ['next batch'],
     'release change before retrying the first batch' => ['retry'],
@@ -285,7 +374,15 @@ it('can pin the first WFO release when retrying after the catalog was unavailabl
 
 it('resumes interrupted jobs from their committed batch and ignores an old delivery', function (): void {
     // Keep diagnostics for the processed prefix so resuming needs a bounded range query.
-    $contents = "igsn|name|relatedIdentifier\n".implode("\n", array_map(fn (int $number): string => "IMPORT.{$number}|Core {$number}|10.9999/work", range(1, 25)));
+    $rows = array_map(fn (int $number): string => "IMPORT.{$number}|Core {$number}|10.9999/work", range(1, 25));
+    $rows[20] .= '|Rock; Mineral|Sedimentary;Quartz|Petrography';
+    $contents = "igsn|name|relatedIdentifier|material|classification|sample_purpose\n".implode("\n", $rows);
+    $subjects = [
+        ['subject' => 'Rock', 'lang' => 'en'],
+        ['subject' => 'Mineral', 'lang' => 'en'],
+        ['subject' => 'Sedimentary', 'lang' => 'en'],
+        ['subject' => 'Quartz', 'lang' => 'en'],
+    ];
     $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile($contents)])->assertAccepted();
     $url = $receipt->json('status_url');
     $id = $receipt->json('id');
@@ -294,6 +391,7 @@ it('resumes interrupted jobs from their committed batch and ignores an old deliv
     $this->getJson($url)->assertOk()->assertJsonPath('created', 20)->assertJsonPath('status', 'importing');
     $run = IgsnCsvImport::findOrFail($id);
     expect($run->last_written_row)->toBe(21)->and($run->rows()->whereNull('payload')->count())->toBe(20);
+    expect($run->rows()->where('row_number', 22)->sole()->payload['_datacite_csv_metadata'])->toEqual(['subjects' => $subjects]);
 
     $oldDelivery = new ProcessIgsnCsvImport($id, 1);
     $oldDelivery->handle(app(IgsnCsvImportService::class));
@@ -323,6 +421,17 @@ it('resumes interrupted jobs from their committed batch and ignores an old deliv
     expect($rowQuery['query'])->toMatch('/row_number["`]? > \\?/')->and($rowQuery['bindings'])->toContain(21);
 
     $this->getJson($url)->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('created', 25)->assertJsonCount(25, 'warnings');
+    $sample = Resource::where('doi', 'IMPORT.21')->sole();
+    $classifications = $sample->igsnClassifications()->get();
+    expect($sample->igsnMetadata->datacite_csv_metadata)->toEqual(['subjects' => $subjects])
+        ->and($sample->igsnMetadata->material)->toBeNull()
+        ->and($classifications->pluck('value')->all())->toBe(['Sedimentary', 'Quartz'])
+        ->and($classifications->map(fn ($entry) => $entry->classification_type?->value)->all())->toBe(['rock', 'mineral']);
+    $sample->subjects()->create(['value' => 'Rock', 'language' => 'en']);
+    $attributes = app(DataCiteJsonExporter::class)->export($sample)['data']['attributes'];
+    expect($attributes['subjects'])->toBe($subjects)->and($attributes['descriptions'])->toBe([
+        ['description' => 'Sample Purpose: Petrography', 'descriptionType' => 'Other', 'lang' => 'en'],
+    ]);
     expect($run->refresh()->last_written_row)->toBe(26);
     expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(25);
 });

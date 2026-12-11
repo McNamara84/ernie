@@ -325,6 +325,7 @@ class IgsnStorageService
             'description_json' => array_key_exists('_description_metadata', $data)
                 ? $data['_description_metadata']
                 : $this->parser->parseDescriptionJson($data['description'] ?? ''),
+            'datacite_csv_metadata' => is_array($data['_datacite_csv_metadata'] ?? null) ? $data['_datacite_csv_metadata'] : null,
             'upload_status' => IgsnMetadata::STATUS_UPLOADED,
             'csv_filename' => $filename,
             'csv_row_number' => $data['_row_number'] ?? null,
@@ -624,7 +625,7 @@ class IgsnStorageService
                 IgsnClassification::create([
                     'resource_id' => $resource->id,
                     'value' => $entry['value'],
-                    'classification_type' => $classificationType,
+                    'classification_type' => array_key_exists('classification_type', $entry) ? $entry['classification_type'] : $classificationType,
                     'position' => $index,
                     'taxon_reference' => $entry['taxon_reference'],
                 ]);

@@ -263,7 +263,10 @@ describe('IGSN Controlled Vocabularies', function () {
         $result = $this->parser->parse("igsn|name|material\nODM2.TEST|Sample|{$uri}");
 
         expect($result['errors'])->toBeEmpty()
-            ->and($result['rows'][0]['material'])->toBe($material);
+            ->and($result['rows'][0]['material'])->toBe($material)
+            ->and($result['rows'][0]['_datacite_csv_metadata']['subjects'])->toBe([
+                ['subject' => $material, 'lang' => 'en', 'valueUri' => $uri],
+            ]);
     })->with([
         ['http://vocabulary.odm2.org/medium/soil/', 'Soil'],
         ['https://vocabulary.odm2.org/medium/soil/', 'Soil'],
@@ -308,8 +311,59 @@ CSV;
         $result = $this->parser->parse($csv);
 
         expect($result['errors'])->toBeEmpty()
-            ->and($result['rows'][0]['material'])->toBe('NotApplicable');
+            ->and($result['rows'][0]['material'])->toBe('NotApplicable')
+            ->and($result['rows'][0]['_datacite_csv_metadata'])->toBe(['subjects' => []]);
     });
+
+    it('splits material and repeated classification fields while retaining original subject text and order', function (): void {
+        $result = $this->parser->parse(<<<'CSV'
+igsn|name|classification|material|classification
+SYNTH.MULTI|Sample|sedimentary;Igneous>Volcanic;; N/A|Rock; Mineral;Rock;notapplicable| Quartz; NOT APPLICABLE; Quartz
+CSV);
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['material'])->toBeNull()
+            ->and($result['rows'][0]['_normalized_classifications'])->toBe([
+                ['value' => 'Sedimentary', 'taxon_reference' => null, 'classification_type' => 'rock'],
+                ['value' => 'Igneous>Volcanic', 'taxon_reference' => null, 'classification_type' => 'rock'],
+                ['value' => 'Quartz', 'taxon_reference' => null, 'classification_type' => 'mineral'],
+            ])
+            ->and($result['rows'][0]['_datacite_csv_metadata']['subjects'])->toBe([
+                ['subject' => 'Rock', 'lang' => 'en'],
+                ['subject' => 'Mineral', 'lang' => 'en'],
+                ['subject' => 'sedimentary', 'lang' => 'en'],
+                ['subject' => 'Igneous>Volcanic', 'lang' => 'en'],
+                ['subject' => 'Quartz', 'lang' => 'en'],
+            ]);
+    });
+
+    it('keeps one canonical material for equivalent tokens and distinct subjects for distinct URIs', function (): void {
+        $http = 'http://vocabulary.odm2.org/medium/soil/';
+        $https = 'https://vocabulary.odm2.org/medium/soil/';
+        $result = $this->parser->parse("igsn|name|material|classification\nSYNTH.SOIL|Sample|{$http}; Soil; {$https}|sand  & clay; 0; 0.0");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['material'])->toBe('Soil')
+            ->and($result['rows'][0]['classification'])->toBe(['sand & clay', '0', '0.0'])
+            ->and($result['rows'][0]['_datacite_csv_metadata']['subjects'])->toBe([
+                ['subject' => 'Soil', 'lang' => 'en', 'valueUri' => $http],
+                ['subject' => 'Soil', 'lang' => 'en'],
+                ['subject' => 'Soil', 'lang' => 'en', 'valueUri' => $https],
+                ['subject' => 'sand  & clay', 'lang' => 'en'],
+                ['subject' => '0', 'lang' => 'en'],
+                ['subject' => '0.0', 'lang' => 'en'],
+            ]);
+    });
+
+    it('validates every material and classification in a material list', function (string $material, string $classification, string $message): void {
+        $result = $this->parser->parse("igsn|name|material|classification\nSYNTH.MULTI|Sample|{$material}|{$classification}");
+
+        expect($result['rows'])->toBeEmpty()->and($result['errors'])->toBe([['row' => 2, 'message' => $message]]);
+    })->with([
+        'unknown material' => ['Rock; Granite', '', 'Unsupported IGSN material: Granite'],
+        'one controlled material' => ['Sediment; Rock', 'Quartz', 'Unsupported IGSN rock classification: Quartz'],
+        'two controlled materials' => ['Rock; Mineral', 'bogus term', 'Unsupported IGSN classification for Rock, Mineral: bogus term'],
+    ]);
 
     it('rejects unsupported materials without returning a partially parsed row', function () {
         $csv = <<<'CSV'
