@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-import { testIgnorePatterns, testMatchPatterns, timeoutSettings } from './tests/playwright/playwright.shared';
+import { ciRetries, testIgnorePatterns, testMatchPatterns, timeoutSettings } from './tests/playwright/playwright.shared';
 
 /**
  * Playwright configuration for Docker development environment.
@@ -18,8 +18,7 @@ export default defineConfig({
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
-  /* Retry on CI only */
-  retries: process.env.CI ? 2 : 0,
+  retries: ciRetries,
   /* Workers - use fewer workers since Docker may have limited resources */
   workers: 2,
   /* Reporter to use */

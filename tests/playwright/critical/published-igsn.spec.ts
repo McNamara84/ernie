@@ -67,7 +67,7 @@ const LEGACY_IGSN = '10273/GFBNO7002EXZ3001';
 const FIXTURE_TITLE = 'Playwright: Legacy IGSN Identity and Repository Contact';
 
 test.describe('Legacy IGSN identity and repository contact', () => {
-    test('renders the direct Handle link and protected repository forms without exposing addresses', async ({ page }) => {
+    test('links the legacy Handle, protects repository addresses and submits only a valid contact form', async ({ page }) => {
         const landingPage = new LandingPage(page);
         await landingPage.goto('playwright-legacy-igsn');
         await landingPage.verifyPageLoaded();
@@ -92,10 +92,26 @@ test.describe('Legacy IGSN identity and repository contact', () => {
         });
 
         await currentButton.click();
-        await page.getByLabel(/Your name/).fill('Playwright User');
-        await page.getByLabel(/Your email/).fill('sender@example.org');
-        await page.getByLabel(/Message/).fill('Please provide more information about this physical sample.');
-        await page.getByRole('button', { name: 'Send Message' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Contact Request' });
+        const submit = dialog.getByRole('button', { name: 'Send Message' });
+        await submit.click();
+        for (const name of ['Your name *', 'Your email *', 'Message *']) {
+            const field = dialog.getByRole('textbox', { name, exact: true });
+            await expect(field).toMatchAriaSnapshot(`- textbox "${name}" [required]`);
+            await expect(field.and(dialog.locator(':invalid'))).toBeVisible();
+        }
+        expect(submittedBody).toBeNull();
+
+        await dialog.getByLabel(/Your name/).fill('Playwright User');
+        const email = dialog.getByLabel(/Your email/);
+        await email.fill('invalid-email');
+        await dialog.getByRole('textbox', { name: 'Message *', exact: true }).fill('Please provide more information about this physical sample.');
+        await submit.click();
+        expect(await email.evaluate((input: HTMLInputElement) => input.validity.typeMismatch)).toBe(true);
+        expect(submittedBody).toBeNull();
+
+        await email.fill('sender@example.org');
+        await submit.click();
 
         await expect(page.getByText('Message sent successfully!')).toBeVisible();
         expect(submittedBody).toMatchObject({

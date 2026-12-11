@@ -4,16 +4,14 @@ import { warmUpSession } from '../helpers/session-readiness';
 import { loginAsTestUser } from '../helpers/test-helpers';
 
 test('UI login and explicit session warmup work when automatic CSRF refreshes abort', async ({ page }) => {
-    let abortedRefreshes = 0;
-    await page.route('**/sanctum/csrf-cookie', async (route) => {
-        abortedRefreshes++;
-        await route.abort('timedout');
-    });
+    await page.route('**/sanctum/csrf-cookie', (route) => route.abort('timedout'));
 
-    await loginAsTestUser(page);
+    await Promise.all([
+        page.waitForEvent('requestfailed', (request) => new URL(request.url()).pathname === '/sanctum/csrf-cookie'),
+        loginAsTestUser(page),
+    ]);
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByTestId('unified-dropzone')).toBeVisible();
-    expect(abortedRefreshes).toBeGreaterThan(0);
 
     // This real request uses the shared authenticated cookie jar; page.route
     // only aborts the application's optional browser-side requests.

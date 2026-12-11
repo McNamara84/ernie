@@ -323,6 +323,11 @@ build plugins. The projects run in successive groups so the local worker budget
 is not multiplied by starting two pools together. `test:run`, `test:coverage`
 and `check:frontend` include both projects; missing browser binaries are errors.
 
+jsdom supplies `matchMedia`, the pointer capture methods and the
+`:user-invalid` selector. Set media preferences in individual tests that need
+a specific value. For native form validation, activate the submit button before
+checking which controls match `:user-invalid`.
+
 ```bash
 npm run test:run -- --project jsdom tests/vitest/path/to/file.test.tsx
 npm run test:browser
@@ -599,8 +604,11 @@ dropdown clicks and focus restoration time out, including the statistics filter
 scenario in WebKit shard 3. The corrected WebKit is included in the 1.65
 release line; see [Playwright #43426](https://github.com/microsoft/playwright/issues/43426).
 
-Each browser runs three CI shards with two workers per shard. With Playwright
-1.65.1 on a two-CPU Linux browser server, all 30 repeated usage-statistics
+Each browser runs three CI shards with two workers per shard. Playwright retries
+reported page or target crashes and unexpected worker exits up to twice in CI.
+Assertion failures and action timeouts fail on the first attempt.
+
+With Playwright 1.65.1 on a two-CPU Linux browser server, all 30 repeated usage-statistics
 scenarios passed with both one and two WebKit workers. Two workers completed
 the batch in 124 seconds, compared with 137 seconds for one. Individual filter
 tests took up to 18.7 seconds with two workers and 11.0 seconds with one.

@@ -26,12 +26,12 @@ async function navigate(page: Page, path: string) {
 }
 
 async function openResourceSetup(page: Page) {
-    await navigate(page, '/resources');
+    await navigate(page, `/resources?search=${encodeURIComponent(doi)}`);
     const resources = new ResourcesPage(page);
-    await resources.search(doi);
-    const row = resources.resourceTable.locator('tbody tr').filter({ hasText: doi }).first();
-    await expect(row).toBeVisible();
-    await row.getByRole('checkbox').click();
+    const row = resources.resourceTable.getByRole('row').filter({ hasText: doi });
+    const selection = row.getByRole('checkbox');
+    await selection.check();
+    await expect(selection).toBeChecked();
     const setup = page.getByTestId('resources-action-setup-landing-page');
     if (!(await setup.isVisible())) await page.getByTestId('resources-actions-menu-trigger').click();
     await setup.click();
@@ -74,8 +74,10 @@ for (const width of [1280, 390]) {
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await page.keyboard.press('Enter');
         await expect(dialog.getByLabel('Public explanation')).toHaveValue('An unsaved explanation.');
-        await expect(dialog.getByTestId('setup-lp-modal-footer').getByRole('button', { name: 'Cancel' })).toBeVisible();
-        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        const cancel = dialog.getByTestId('setup-lp-modal-footer').getByRole('button', { name: 'Cancel' });
+        await expect(cancel).toBeVisible();
+        await cancel.click();
+        await expect(dialog).toBeHidden();
     });
 }
 
