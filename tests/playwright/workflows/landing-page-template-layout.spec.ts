@@ -171,9 +171,13 @@ test('saves and reloads a cloned IGSN title and an exact cross-card drop', async
         await page.mouse.up();
         const third = dialog.getByRole('list', { name: 'Fields in Acquisition' }).getByRole('listitem').nth(2);
         await expect(third).toContainText('Purpose');
-        const saving = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === url);
-        await dialog.getByRole('button', { name: 'Save Changes' }).click();
-        expect((await saving).ok()).toBe(true);
+        await expect(third.getByRole('button', { name: 'Move Purpose from Acquisition' })).toBeFocused();
+        const [saved] = await Promise.all([
+            page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === url),
+            // dnd-kit suppresses document clicks for 50 ms after a drop. Release the next click after that guard.
+            dialog.getByRole('button', { name: 'Save Changes' }).click({ delay: 75 }),
+        ]);
+        expect(saved.ok()).toBe(true);
         await expect(dialog).toBeHidden();
         await page.reload();
         await edit.click();
