@@ -4371,6 +4371,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 a name matches several taxa, the Import Hub flags the row for review.
                             </li>
                             <li>
+                                <code>sample_purpose</code> – Text describing the purpose of the sample.
+                            </li>
+                            <li>
                                 <code>collection_end_date</code> records a single collection date when supplied alone. Fill both date fields for an
                                 interval and supply only <code>collection_start_date</code> for an ongoing collection.
                             </li>
@@ -4389,9 +4392,29 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <h4>Multi-Value Fields</h4>
                         <p>
-                            Use a semicolon (<code>;</code>) to separate multiple values. The <code>size</code> and <code>size_unit</code> entries are
-                            paired by position.
+                            Use a semicolon (<code>;</code>) to separate values in multi-value fields, including <code>material</code> and{' '}
+                            <code>classification</code>. The <code>size</code> and <code>size_unit</code> entries are paired by position.
                         </p>
+
+                        <h4>DataCite Mapping for New Imports</h4>
+                        <p>
+                            Each <code>material</code> or <code>classification</code> value becomes a separate DataCite subject tagged <code>en</code>
+                            . ERNIE exports materials before classifications, preserves the spelling and order within each field, and includes
+                            identical subjects once. For a supported ODM2 material URL, ERNIE uses the material name as the subject label and keeps
+                            the original URL as its value URI.
+                        </p>
+                        <p>
+                            For distinct materials such as <code>Rock; Sediment</code>, the export lists both subjects and ERNIE leaves the single
+                            Material field empty. If a classification matches multiple material vocabularies, ERNIE keeps the submitted text and the
+                            Import Hub shows a row warning for review. An unsupported material or a classification outside all applicable controlled
+                            vocabularies causes a row error.
+                        </p>
+                        <p>
+                            ERNIE exports <code>sample_purpose</code> as a separate DataCite <code>Other</code> description tagged <code>en</code>,
+                            for example <code>Sample Purpose: Thin-section analysis</code>. Blank values and the placeholders <code>N/A</code>,{' '}
+                            <code>Not Applicable</code> and <code>NotApplicable</code> are skipped for these subjects and descriptions.
+                        </p>
+                        <p>CSV imports started before this change keep their previous DataCite mapping, even if they finish later.</p>
                     </>
                 ),
             },

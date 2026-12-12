@@ -1442,6 +1442,28 @@ entity "failed_jobs" as failed_jobs {
 ' IGSN TABLES (Physical Sample Management)
 ' ==========================================================================
 
+entity "igsn_csv_imports" as igsn_csv_imports {
+    * **id** : UUID <<PK>>
+    --
+    * user_id : BIGINT UNSIGNED <<FK>> //cascade on user deletion//
+    request_id : UUID <<nullable>> <<UK(user_id, request_id)>>
+    * sha256 : CHAR(64)
+    * filename : VARCHAR(255)
+    * status : VARCHAR(12)
+    * sequence : INT UNSIGNED = 0
+    next_offset : INT UNSIGNED <<nullable>>
+    * next_row : INT UNSIGNED = 2
+    total : INT UNSIGNED <<nullable>>
+    * created : INT UNSIGNED = 0
+    * failed : INT UNSIGNED = 0
+    error : JSON <<nullable>>
+    created_at : TIMESTAMP <<nullable>>
+    updated_at : TIMESTAMP <<nullable>>
+    wfo_release_snapshot : JSON <<nullable>>
+    * last_written_row : INT UNSIGNED = 0
+    datacite_mapping_version : SMALLINT UNSIGNED <<nullable>> //legacy mapping when NULL//
+}
+
 entity "igsn_metadata" as igsn_metadata {
     * **id** : BIGINT <<PK>>
     --
@@ -1470,6 +1492,7 @@ entity "igsn_metadata" as igsn_metadata {
     coordinate_system : VARCHAR(50)
     user_code : VARCHAR(255)
     description_json : JSON
+    datacite_csv_metadata : JSON <<nullable>> //DataCite subjects from CSV//
     sample_image_source_url : VARCHAR(2048)
     sample_image_external_url : VARCHAR(2048)
     sample_image_storage_path : VARCHAR(2048)
@@ -2126,6 +2149,7 @@ landing_page_template_relation_type_exclusions }o--|| landing_page_templates
 landing_page_template_relation_type_exclusions }o--|| relation_types
 
 ' IGSN relationships
+users ||--o{ igsn_csv_imports : "uploads"
 igsn_metadata ||--|| resources
 igsn_metadata }o--o| resources : "parent"
 ' The dotted index links are logical. Pending rows can outlive deleted resources until reconciliation.

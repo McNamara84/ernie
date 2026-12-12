@@ -74,6 +74,14 @@
         ],
         "fixes": [
             {
+                "title": "Include IGSN sample purposes and subjects in DataCite",
+                "description": "New IGSN CSV imports include the sample purpose as a separate Other description and send each material and classification value as its own subject. Known ODM2 material links appear alongside their readable material names. The registration preview and DataCite downloads show the same values.",
+                "references": [
+                    { "type": "issue", "number": 1673, "url": "https://github.com/McNamara84/ernie/issues/1673" },
+                    { "type": "issue", "number": 1674, "url": "https://github.com/McNamara84/ernie/issues/1674" }
+                ]
+            },
+            {
                 "title": "Include CSV sample descriptions in DataCite registration",
                 "description": "New IGSN CSV imports send each entry from the description column to DataCite as a separate Other description. Prefix a semicolon with a backslash to keep it in the text. Descriptions supplied as JSON retain their schema labels. The import report identifies rows with malformed structured descriptions.",
                 "references": [{ "type": "issue", "number": 1671, "url": "https://github.com/McNamara84/ernie/issues/1671" }]

@@ -20,7 +20,7 @@ class IgsnClassificationVocabularyService
             return null;
         }
 
-        $canonical = $this->lookup($type)[self::key($trimmed)] ?? null;
+        $canonical = $this->find($type, $trimmed);
         if ($canonical === null) {
             throw new \InvalidArgumentException(
                 sprintf('Unsupported IGSN %s classification: %s', $type->value, $trimmed),
@@ -32,7 +32,12 @@ class IgsnClassificationVocabularyService
 
     public function contains(IgsnClassificationType $type, string $value): bool
     {
-        return isset($this->lookup($type)[self::key($value)]);
+        return $this->find($type, $value) !== null;
+    }
+
+    public function find(IgsnClassificationType $type, string $value): ?string
+    {
+        return $this->lookup($type)[self::key($value)] ?? null;
     }
 
     public function uniqueTypeFor(string $value): ?IgsnClassificationType

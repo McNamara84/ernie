@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\IgsnCsvParserService;
 use App\Services\IgsnStorageService;
 use App\Services\UserActivityService;
+use App\Support\IgsnCsvDataCiteMapping;
 use App\Support\UploadError;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,7 @@ final class IgsnCsvImportService
                 'sha256' => $sha256,
                 'filename' => Str::substr($filename, 0, 255),
                 'status' => Status::QUEUED,
+                'datacite_mapping_version' => IgsnCsvDataCiteMapping::VERSION,
             ]);
 
             try {
@@ -181,7 +183,7 @@ final class IgsnCsvImportService
         $offset = null;
         $lastRow = $run->next_row - 1;
         $taxa = new WfoTaxonLookupService($this->plantList, $run->wfo_release_snapshot);
-        foreach ($this->parser->parseRows($contents, $run->next_offset, $run->next_row, $taxa) as $rowNumber => $row) {
+        foreach ($this->parser->parseRows($contents, $run->next_offset, $run->next_row, $taxa, $run->datacite_mapping_version) as $rowNumber => $row) {
             $lastRow = $rowNumber;
             $offset = $row['next_offset'];
             $errors = array_map(fn (array $error) => UploadError::fromLegacyError($error, UploadErrorCode::CSV_PARSE_ERROR), $row['errors']);

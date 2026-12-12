@@ -11,7 +11,7 @@ FROM mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e
 ARG SYSTEM_PACKAGES_REFRESH=manual
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && microdnf remove -y mysql-shell \
-    && microdnf upgrade -y sqlite-libs libzstd zstd \
+    && microdnf upgrade -y sqlite-libs libzstd zstd openssl openssl-libs \
     && microdnf clean all
 COPY --from=gosu /out/gosu /usr/local/bin/gosu
 RUN gosu mysql true

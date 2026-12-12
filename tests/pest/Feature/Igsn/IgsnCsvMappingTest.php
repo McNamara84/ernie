@@ -121,6 +121,96 @@ CSV);
     expect($entries)->toBe($expected);
 });
 
+it('exports an IGSN sample purpose and material subjects in all DataCite formats', function (): void {
+    $file = UploadedFile::fake()->createWithContent('synthetic-purpose-and-subjects.csv', <<<'CSV'
+igsn|name|givenName|familyName|sample_type|material|classification|sample_purpose
+SYNTH.PURPOSE|Core|Casey|Synthetic|Core|Rock; https://vocabulary.odm2.org/medium/soil/|sedimentary;Igneous|"Grain size < 15° & texture; imaging"
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 1)->assertJsonPath('warnings', []);
+    $sample = Resource::where('doi', 'SYNTH.PURPOSE')->sole();
+    $sample->update(['doi' => '10.60510/synth.purpose', 'publication_year' => 2031]);
+    $sample->igsnMetadata()->sole()->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+
+    $purpose = 'Sample Purpose: Grain size < 15° & texture; imaging';
+    $other = DescriptionType::where('slug', 'Other')->sole();
+    $sample->descriptions()->create(['description_type_id' => $other->id, 'value' => $purpose, 'language' => 'de']);
+    $sample->subjects()->createMany([
+        ['value' => 'Rock', 'language' => 'en'],
+        ['value' => 'Soil', 'language' => 'de'],
+    ]);
+    $uri = 'https://vocabulary.odm2.org/medium/soil/';
+    $subjects = [
+        ['subject' => 'Rock', 'lang' => 'en'],
+        ['subject' => 'Soil', 'lang' => 'de'],
+        ['subject' => 'Soil', 'lang' => 'en', 'valueUri' => $uri],
+        ['subject' => 'sedimentary', 'lang' => 'en'],
+        ['subject' => 'Igneous', 'lang' => 'en'],
+    ];
+    $descriptions = [
+        ['description' => $purpose, 'descriptionType' => 'Other', 'lang' => 'de'],
+        ['description' => $purpose, 'descriptionType' => 'Other', 'lang' => 'en'],
+    ];
+
+    $json = "/igsns/{$sample->id}/export/json";
+    $jsonLd = "/igsns/{$sample->id}/export/jsonld";
+    $attributes = json_decode($this->get($json)->assertOk()->streamedContent(), true, flags: JSON_THROW_ON_ERROR)['data']['attributes'];
+    expect($attributes['subjects'])->toBe($subjects)
+        ->and($attributes['descriptions'])->toBe($descriptions)
+        ->and($attributes['types'])->toBe(['resourceTypeGeneral' => 'PhysicalObject', 'resourceType' => 'Core']);
+
+    $this->get($jsonLd)->assertOk()->assertJsonCount(5, 'subjects.subject')
+        ->assertJsonPath('subjects.subject.2', ['value' => 'Soil', 'attrs' => ['valueUri' => $uri, 'lang' => 'en']])
+        ->assertJsonPath('descriptions.description.1', ['value' => $purpose, 'attrs' => ['descriptionType' => 'Other', 'lang' => 'en']]);
+    $this->get("{$json}?revision=v2")->assertOk()
+        ->assertJsonCount(5, 'subjects')->assertJsonPath('subjects.2.valueUri', $uri)
+        ->assertJsonPath('subjects.2.lang', 'en')->assertJsonPath('descriptions.1.lang', 'en')
+        ->assertJsonPath('descriptions.1.description', $purpose);
+    $this->get("{$jsonLd}?revision=v2")->assertOk()->assertJsonPath('subjects.subject.2.attrs.valueURI', $uri)
+        ->assertJsonPath('descriptions.description.1.attrs.lang', 'en');
+
+    $xmlUrl = "/resources/{$sample->id}/export-datacite-xml";
+    $xml = $this->get($xmlUrl)->assertOk()->getContent();
+    expect(app(DataCiteXmlValidator::class)->validate($xml))->toBeTrue();
+    $dom = new DOMDocument;
+    expect($dom->loadXML($xml, LIBXML_NONET))->toBeTrue();
+    $xpath = new DOMXPath($dom);
+    $xpath->registerNamespace('dc', 'http://datacite.org/schema/kernel-4');
+    expect($xpath->evaluate('count(//dc:subject)'))->toBe(5.0)
+        ->and($xpath->evaluate('string(//dc:subject[@valueURI]/@valueURI)'))->toBe($uri)
+        ->and($xpath->evaluate('string(//dc:subject[@valueURI and @xml:lang="en"])'))->toBe('Soil')
+        ->and($xpath->evaluate('string(//dc:description[@descriptionType="Other" and @xml:lang="en"])'))->toBe($purpose);
+
+    $sample->descriptions()->create(['description_type_id' => $other->id, 'value' => $purpose, 'language' => 'en']);
+    $updated = json_decode($this->get($json)->assertOk()->streamedContent(), true, flags: JSON_THROW_ON_ERROR)['data']['attributes'];
+    expect($updated['descriptions'])->toBe($descriptions);
+    $this->get($xmlUrl)->assertOk()->assertContent($xml);
+});
+
+it('exports a purpose without subjects and omits the CSV placeholders', function (): void {
+    $file = UploadedFile::fake()->createWithContent('synthetic-optional-fields.csv', <<<'CSV'
+igsn|name|sample_purpose|material|classification
+SYNTH.PURPOSE.ONLY|Core|Microbiology|N/a|
+SYNTH.MISSING.PURPOSE.1|Core|Not Applicable|NotApplicable|n/a
+SYNTH.MISSING.PURPOSE.2|Core|notapplicable||Not Applicable
+SYNTH.MISSING.PURPOSE.3|Core|n/A|Not applicable|NotApplicable
+SYNTH.MISSING.PURPOSE.4|Core|||
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 5);
+    $sample = Resource::where('doi', 'SYNTH.PURPOSE.ONLY')->sole();
+    expect($sample->igsnMetadata->datacite_csv_metadata)->toBe(['subjects' => []]);
+    $attributes = app(DataCiteJsonExporter::class)->export($sample)['data']['attributes'];
+    expect($attributes['descriptions'])->toBe([['description' => 'Sample Purpose: Microbiology', 'descriptionType' => 'Other', 'lang' => 'en']])
+        ->and($attributes)->not->toHaveKey('subjects');
+    expect(app(DataCiteXmlExporter::class)->export($sample))
+        ->toContain('<description descriptionType="Other" xml:lang="en">Sample Purpose: Microbiology</description>');
+
+    foreach (Resource::where('doi', 'like', 'SYNTH.MISSING.PURPOSE.%')->get() as $missing) {
+        $attributes = app(DataCiteJsonExporter::class)->export($missing)['data']['attributes'];
+        expect($attributes)->not->toHaveKey('descriptions')->not->toHaveKey('subjects');
+        expect(app(DataCiteXmlExporter::class)->export($missing))->not->toContain('<descriptions>', '<subjects>');
+    }
+});
+
 it('preserves end-only, open and closed collection dates and reports malformed dates by row', function (): void {
     $file = UploadedFile::fake()->createWithContent('synthetic-dates.csv', <<<'CSV'
 igsn|name|collection_start_date|collection_end_date|collection_date_time_zone
