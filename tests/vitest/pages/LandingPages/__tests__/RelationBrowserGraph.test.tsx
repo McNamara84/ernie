@@ -232,7 +232,7 @@ describe('RelationBrowserGraph', () => {
         expect(circles[3]?.getAttribute('fill')).toBe('#F97316');
     });
 
-    it('handles resource without creators gracefully', async () => {
+    it('renders the relation graph for a resource without creators', async () => {
         const resourceWithoutCreators: LandingPageResource = {
             ...mockResource,
             creators: [],

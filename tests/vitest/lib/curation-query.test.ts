@@ -113,7 +113,7 @@ describe('buildCurationQueryFromResource', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
-    it('omits resource type information when lookup fails gracefully', async () => {
+    it('omits the resource type and logs a failed catalog lookup', async () => {
         const error = new Error('network down');
         const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -797,7 +797,7 @@ describe('buildCurationQueryFromResource', () => {
         expect(query).not.toHaveProperty('contributors[0][roles][2]');
     });
 
-    it('handles null and undefined contributors gracefully', async () => {
+    it('skips null contributors and serializes the next named person', async () => {
         const fetchMock = vi.fn(() =>
             Promise.resolve({
                 ok: true,

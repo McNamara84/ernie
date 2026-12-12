@@ -137,20 +137,21 @@ describe('DefaultGfzIgsnTemplate', () => {
             expect(within(screen.getByTestId('landing-page-resource-hero')).getByText('Published')).toBeInTheDocument();
         });
 
-        it('renders the main layout structure', () => {
+        it.each([undefined, null])('renders the main layout with Core diagnostics set to %s', (igsnCoreMissingFields) => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: mockResource,
                     landingPage: mockLandingPage,
                     isPreview: false,
+                    igsnCoreMissingFields,
                     sectionOrder: allIgsnSectionsVisible,
                 },
             } as unknown as ReturnType<typeof usePage>);
 
             render(<DefaultGfzIgsnTemplate />);
 
-            // Check for main title
             expect(screen.getByText('Rock Sample Core XYZ')).toBeInTheDocument();
+            expect(screen.getByTitle('Download as DataCite XML')).toHaveRole('link');
             expect(document.head.querySelector('meta[name="robots"]')).not.toBeInTheDocument();
         });
 
@@ -290,6 +291,33 @@ describe('DefaultGfzIgsnTemplate', () => {
     });
 
     describe('IGSN-specific Display', () => {
+        it('shows an untyped collector in Authors and preserves the literal name in the fallback citation', () => {
+            const name = 'Synthetic Field Team, Unit Seven';
+            mockUsePage.mockReturnValue({
+                props: {
+                    resource: {
+                        ...mockResource,
+                        creators: [
+                            {
+                                id: 0,
+                                position: 0,
+                                affiliations: [],
+                                creatorable: { type: 'Literal', id: null, name },
+                            },
+                        ],
+                    },
+                    landingPage: mockLandingPage,
+                    sectionOrder: allIgsnSectionsVisible,
+                },
+            } as unknown as ReturnType<typeof usePage>);
+
+            render(<DefaultGfzIgsnTemplate />);
+
+            expect(screen.getByRole('heading', { name: 'Authors' })).toBeVisible();
+            expect(within(screen.getByTestId('creators-list')).getByText(name)).toBeVisible();
+            expect(screen.getByTestId('landing-page-resource-hero')).toHaveTextContent(name);
+        });
+
         it('displays IGSN as resource type label', () => {
             mockUsePage.mockReturnValue({
                 props: {
@@ -464,7 +492,7 @@ describe('DefaultGfzIgsnTemplate', () => {
     });
 
     describe('Edge Cases', () => {
-        it('handles missing subtitle gracefully', () => {
+        it('shows the main sample title when there is no subtitle', () => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: {
@@ -498,7 +526,7 @@ describe('DefaultGfzIgsnTemplate', () => {
             expect(screen.getByText('Untitled')).toBeInTheDocument();
         });
 
-        it('handles null landingPage gracefully', () => {
+        it('shows the sample title without a landing page configuration', () => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: mockResource,
@@ -653,7 +681,7 @@ describe('DefaultGfzIgsnTemplate', () => {
                 props: {
                     resource: {
                         ...mockResource,
-                        datacenter: { id: 7, name: 'ICDP' },
+                        community: { id: 7, name: 'ICDP' },
                         igsn_metadata: {
                             igsn: 'ICDP5052ECZI101',
                             name: '5052_2_B_23_Z',
@@ -725,7 +753,7 @@ describe('DefaultGfzIgsnTemplate', () => {
                 props: {
                     resource: {
                         ...mockResource,
-                        datacenter: { id: 7, name: 'ICDP' },
+                        community: { id: 7, name: 'ICDP' },
                         igsn_metadata: {
                             igsn: 'ICDP-HIDDEN-DRILLING',
                             sample_type: 'Core',
@@ -752,7 +780,7 @@ describe('DefaultGfzIgsnTemplate', () => {
                 props: {
                     resource: {
                         ...mockResource,
-                        datacenter: { id: 8, name: 'Marine Samples' },
+                        community: { id: 8, name: 'Marine Samples' },
                         igsn_metadata: {
                             igsn: 'MARINE-DRILLING',
                             sample_type: 'Core',

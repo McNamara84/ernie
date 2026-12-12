@@ -21,19 +21,21 @@ use App\Models\RelatedIdentifier;
 use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\ResourceContributor;
-use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
 use App\Models\ResourceType;
 use App\Models\Size;
 use App\Models\Title;
 use App\Models\TitleType;
-use App\Services\Entities\AffiliationService;
 use App\Services\Entities\PersonService;
 use App\Services\GeoLocations\GeoLocationWriterService;
+use App\Services\Igsn\IgsnCollectorService;
 use App\Services\Igsn\IgsnVocabularyNormalizerService;
+use App\Services\Igsn\WfoTaxonLookupService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
+use PDOException;
 
 /**
  * Service for storing IGSN data from parsed CSV.
@@ -51,10 +53,16 @@ class IgsnStorageService
 
     private ?int $defaultPublisherId = null;
 
+    /** @var array<string, int> */
+    private array $identifierTypeIds = [];
+
+    /** @var array<string, int> */
+    private array $relationTypeIds = [];
+
     public function __construct(
         protected IgsnCsvParserService $parser,
         protected PersonService $personService,
-        protected AffiliationService $affiliationService,
+        protected IgsnCollectorService $collectors,
         protected IgsnVocabularyNormalizerService $vocabularyNormalizer,
     ) {}
 
@@ -64,44 +72,61 @@ class IgsnStorageService
      * @param  list<array<string, mixed>>  $parsedRows  Parsed CSV rows from IgsnCsvParserService
      * @param  string  $filename  Original CSV filename
      * @param  int|null  $userId  ID of the user performing the upload
-     * @return array{created: int, errors: list<array{row: int, igsn: string, message: string}>}
+     * @param  string|null  $runId  Import run responsible for retries and the final activity summary
+     * @return array{created: int, errors: list<array{row: int, igsn: string, message: string}>, warnings: list<array{row: int, field: string, message: string}>}
      */
-    public function storeFromCsv(array $parsedRows, string $filename, ?int $userId = null): array
+    public function storeFromCsv(array $parsedRows, string $filename, ?int $userId = null, ?string $runId = null): array
     {
         $this->loadLookupIds();
-        $operationId = (string) Str::uuid();
+        $operationId = $runId ?? (string) Str::uuid();
         $activities = app(UserActivityService::class);
         $actor = $activities->actor($userId);
 
-        return DB::transaction(function () use ($parsedRows, $filename, $userId, $operationId, $activities, $actor): array {
+        return DB::transaction(function () use ($parsedRows, $filename, $userId, $operationId, $activities, $actor, $runId): array {
             $created = 0;
             $errors = [];
+            $warnings = [];
+            $taxa = new WfoTaxonLookupService;
 
             foreach ($parsedRows as $row) {
                 try {
-                    $resource = DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId));
+                    [$resource, $rowWarnings] = DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId, $taxa));
+                    array_push($warnings, ...$rowWarnings);
                     $activities->record($actor, 'igsn.imported', 'imported from CSV', $activities->subject($resource), operationId: $operationId);
                     $created++;
                 } catch (\Exception $e) {
+                    $dataError = $e instanceof PDOException && in_array(substr((string) $e->getCode(), 0, 2), ['22', '23'], true);
+                    if ($runId !== null && ! $dataError && ! ($e instanceof InvalidArgumentException)) {
+                        throw $e;
+                    }
+
+                    $igsn = (string) ($row['igsn'] ?? 'unknown');
                     Log::error('IGSN storage failed', [
-                        'igsn' => $row['igsn'] ?? 'unknown',
+                        'igsn' => $igsn,
                         'row' => $row['_row_number'] ?? 0,
                         'error' => $e->getMessage(),
                     ]);
 
+                    $message = $e->getMessage();
+                    if ($runId !== null && $dataError) {
+                        $message = Resource::where('doi', $igsn)->exists()
+                            ? "IGSN '{$igsn}' already exists in the database."
+                            : 'The sample could not be saved because one or more values failed a database constraint.';
+                    }
+
                     $errors[] = [
-                        'row' => $row['_row_number'] ?? 0,
-                        'igsn' => $row['igsn'] ?? 'unknown',
-                        'message' => $e->getMessage(),
+                        'row' => (int) ($row['_row_number'] ?? 0),
+                        'igsn' => $igsn,
+                        'message' => $message,
                     ];
                 }
             }
 
-            if ($created > 0) {
+            if ($created > 0 && $runId === null) {
                 $activities->summary($actor, 'IGSN CSV import', $operationId, ['created' => $created, 'failed' => count($errors)]);
             }
 
-            return ['created' => $created, 'errors' => $errors];
+            return ['created' => $created, 'errors' => $errors, 'warnings' => $warnings];
         });
     }
 
@@ -111,15 +136,15 @@ class IgsnStorageService
      * @param  array<string, mixed>  $data  Parsed row data
      * @param  string  $filename  Original CSV filename
      * @param  int|null  $userId  User ID
+     * @return array{Resource, list<array{row: int, field: string, message: string}>}
      */
-    private function createIgsnResource(array $data, string $filename, ?int $userId): Resource
+    private function createIgsnResource(array $data, string $filename, ?int $userId, WfoTaxonLookupService $taxa): array
     {
-        $data = $this->vocabularyNormalizer->normalizeImportData($data);
+        $data = $this->vocabularyNormalizer->normalizeImportData($data, $taxa);
 
         // Create the base Resource
         $resource = Resource::create([
             'doi' => $data['igsn'],
-            'publication_year' => $this->extractYear($data['collection_start_date'] ?? ''),
             'resource_type_id' => $this->physicalObjectTypeId,
             'publisher_id' => $this->defaultPublisherId,
             'created_by_user_id' => $userId,
@@ -135,10 +160,8 @@ class IgsnStorageService
         $this->createAlternateIdentifiers($resource, $data);
 
         // Create IGSN metadata (1:1)
-        $this->createIgsnMetadata($resource, $data, $filename);
-
-        // Create creator from collector info
-        $this->createCreator($resource, $data);
+        $metadata = $this->createIgsnMetadata($resource, $data, $filename);
+        $this->collectors->import($resource, $metadata, $data['_creator'] ?? []);
 
         // Create contributors
         $this->createContributors($resource, $data);
@@ -150,7 +173,7 @@ class IgsnStorageService
         $this->createCollectionDate($resource, $data);
 
         // Create related identifiers
-        $this->createRelatedIdentifiers($resource, $data);
+        $warnings = $this->createRelatedIdentifiers($resource, $data);
 
         // Create funding references
         $this->createFundingReferences($resource, $data);
@@ -161,7 +184,7 @@ class IgsnStorageService
         // Create IGSN-specific relations (classifications, geological ages/units)
         $this->createIgsnRelations($resource, $data);
 
-        return $resource;
+        return [$resource, $warnings];
     }
 
     /**
@@ -172,6 +195,16 @@ class IgsnStorageService
         $this->physicalObjectTypeId = ResourceType::where('slug', 'physical-object')->value('id');
         $this->mainTitleTypeId = TitleType::where('slug', 'MainTitle')->value('id');
         $this->collectedDateTypeId = DateType::where('slug', 'Collected')->value('id');
+        $this->identifierTypeIds = [];
+        $this->relationTypeIds = [];
+        foreach (IdentifierType::all(['id', 'slug', 'name']) as $type) {
+            $this->identifierTypeIds[strtolower($type->slug)] = $type->id;
+            $this->identifierTypeIds[strtolower($type->name)] = $type->id;
+        }
+        foreach (RelationType::all(['id', 'slug', 'name']) as $type) {
+            $this->relationTypeIds[strtolower($type->slug)] = $type->id;
+            $this->relationTypeIds[strtolower($type->name)] = $type->id;
+        }
 
         // Always ensure the GFZ default publisher exists with all required fields.
         // This handles both the case where no default publisher exists (seeder not run)
@@ -264,9 +297,9 @@ class IgsnStorageService
      *
      * @param  array<string, mixed>  $data
      */
-    private function createIgsnMetadata(Resource $resource, array $data, string $filename): void
+    private function createIgsnMetadata(Resource $resource, array $data, string $filename): IgsnMetadata
     {
-        IgsnMetadata::create([
+        return IgsnMetadata::create([
             'resource_id' => $resource->id,
             'parent_resource_id' => null, // Set later if parent IGSN is specified
             'sample_type' => $data['sample_type'] ?? null,
@@ -289,81 +322,14 @@ class IgsnStorageService
             'operator' => $data['operator'] ?? null,
             'coordinate_system' => $data['coordinate_system'] ?? null,
             'user_code' => $data['user_code'] ?? null,
-            'description_json' => $this->parser->parseDescriptionJson($data['description'] ?? ''),
+            'description_json' => array_key_exists('_description_metadata', $data)
+                ? $data['_description_metadata']
+                : $this->parser->parseDescriptionJson($data['description'] ?? ''),
+            'datacite_csv_metadata' => is_array($data['_datacite_csv_metadata'] ?? null) ? $data['_datacite_csv_metadata'] : null,
             'upload_status' => IgsnMetadata::STATUS_UPLOADED,
             'csv_filename' => $filename,
             'csv_row_number' => $data['_row_number'] ?? null,
         ]);
-    }
-
-    /**
-     * Create creator from collector data.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    private function createCreator(Resource $resource, array $data): void
-    {
-        $creator = $data['_creator'] ?? [];
-
-        if (empty($creator['familyName']) && empty($creator['givenName'])) {
-            return;
-        }
-
-        // Find or create person using PersonService's expected format
-        $person = $this->personService->findOrCreate([
-            'lastName' => $creator['familyName'] ?? '',
-            'firstName' => $creator['givenName'] ?? null,
-            'orcid' => $creator['orcid'] ?? null,
-        ]);
-
-        // Create resource creator using polymorphic relation
-        $resourceCreator = ResourceCreator::create([
-            'resource_id' => $resource->id,
-            'creatorable_type' => Person::class,
-            'creatorable_id' => $person->id,
-            'position' => 0,
-            'name_snapshot' => $this->formatPersonNameSnapshot(
-                $creator['familyName'] ?? null,
-                $creator['givenName'] ?? null,
-            ),
-            'given_name_snapshot' => $this->filledString($creator['givenName'] ?? null),
-            'family_name_snapshot' => $this->filledString($creator['familyName'] ?? null),
-        ]);
-
-        // Add affiliation if provided (using AffiliationService's expected format)
-        if (! empty($creator['affiliation'])) {
-            $this->affiliationService->syncForCreator($resourceCreator, [
-                'affiliations' => [
-                    [
-                        'value' => $creator['affiliation'],
-                        'rorId' => $creator['ror'] ?? null,
-                    ],
-                ],
-            ]);
-        }
-    }
-
-    private function formatPersonNameSnapshot(mixed $familyName, mixed $givenName): ?string
-    {
-        $familyName = $this->filledString($familyName);
-        $givenName = $this->filledString($givenName);
-
-        if ($familyName !== null && $givenName !== null) {
-            return $familyName.', '.$givenName;
-        }
-
-        return $familyName ?? $givenName;
-    }
-
-    private function filledString(mixed $value): ?string
-    {
-        if (! is_string($value) && ! is_numeric($value)) {
-            return null;
-        }
-
-        $value = trim((string) $value);
-
-        return $value !== '' ? $value : null;
     }
 
     /**
@@ -507,17 +473,20 @@ class IgsnStorageService
         $geo = $data['_geo_location'] ?? [];
 
         // Only create if we have some data
-        if (empty($geo['latitude']) && empty($geo['longitude']) && empty($geo['place'])) {
+        if (! isset($geo['latitude']) && ! isset($geo['longitude'])
+            && ! isset($geo['place']) && ! isset($geo['locationType']) && ! isset($geo['locationDescription'])) {
             return;
         }
 
         app(GeoLocationWriterService::class)->write($resource, [
             'resource_id' => $resource->id,
-            'point_latitude' => $geo['latitude'],
-            'point_longitude' => $geo['longitude'],
-            'elevation' => $geo['elevation'],
-            'elevation_unit' => $geo['elevationUnit'],
-            'place' => $geo['place'],
+            'point_latitude' => $geo['latitude'] ?? null,
+            'point_longitude' => $geo['longitude'] ?? null,
+            'elevation' => $geo['elevation'] ?? null,
+            'elevation_unit' => $geo['elevationUnit'] ?? null,
+            'place' => $geo['place'] ?? null,
+            'location_type' => $geo['locationType'] ?? null,
+            'location_description' => $geo['locationDescription'] ?? null,
         ]);
     }
 
@@ -528,22 +497,15 @@ class IgsnStorageService
      */
     private function createCollectionDate(Resource $resource, array $data): void
     {
-        $dates = $this->parser->parseCollectionDates(
-            $data['collection_start_date'] ?? '',
-            $data['collection_end_date'] ?? '',
-            $data['collection_date_time_zone'] ?? ''
-        );
-
-        if ($dates['start'] === null) {
+        $date = $data['_collection_date'] ?? $this->parser->collectionDateAttributes($data);
+        if ($date === null) {
             return;
         }
 
-        // Use start_date and end_date for date ranges (date_value is for single dates only)
         ResourceDate::create([
             'resource_id' => $resource->id,
             'date_type_id' => $this->collectedDateTypeId,
-            'start_date' => $dates['start'],
-            'end_date' => $dates['end'],
+            ...$date,
         ]);
     }
 
@@ -551,47 +513,40 @@ class IgsnStorageService
      * Create related identifiers from parsed data.
      *
      * @param  array<string, mixed>  $data
+     * @return list<array{row: int, field: string, message: string}>
      */
-    private function createRelatedIdentifiers(Resource $resource, array $data): void
+    private function createRelatedIdentifiers(Resource $resource, array $data): array
     {
         $identifiers = $data['_related_identifiers'] ?? [];
+        $warnings = [];
+        foreach ($identifiers as $position => $ri) {
+            $identifierTypeId = $this->identifierTypeIds[strtolower($ri['type'])] ?? null;
+            $relationTypeId = $this->relationTypeIds[strtolower($ri['relationType'])] ?? null;
+            if ($identifierTypeId === null || $relationTypeId === null) {
+                $reason = match (true) {
+                    $identifierTypeId === null => "unknown identifier type '{$ri['type']}'",
+                    $ri['relationType'] === '' => 'missing relation type',
+                    default => "unknown relation type '{$ri['relationType']}'",
+                };
+                $warnings[] = [
+                    'row' => (int) ($data['_row_number'] ?? 0),
+                    'field' => 'relatedIdentifier',
+                    'message' => "Related identifier '{$ri['identifier']}' was omitted ({$reason}).",
+                ];
 
-        foreach ($identifiers as $index => $ri) {
-            $this->createRelatedIdentifier($resource, $ri, $index);
-        }
-    }
+                continue;
+            }
 
-    /**
-     * Create a single related identifier.
-     *
-     * @param  array{identifier: string, type: string, relationType: string}  $ri
-     */
-    private function createRelatedIdentifier(Resource $resource, array $ri, int $position): void
-    {
-        $identifierType = IdentifierType::whereRaw('LOWER(name) = ?', [strtolower($ri['type'])])
-            ->orWhereRaw('LOWER(slug) = ?', [strtolower($ri['type'])])
-            ->first();
-
-        $relationType = RelationType::whereRaw('LOWER(name) = ?', [strtolower($ri['relationType'])])
-            ->orWhereRaw('LOWER(slug) = ?', [strtolower($ri['relationType'])])
-            ->first();
-
-        if ($identifierType === null || $relationType === null) {
-            Log::warning('Unknown identifier or relation type', [
-                'identifierType' => $ri['type'],
-                'relationType' => $ri['relationType'],
+            RelatedIdentifier::create([
+                'resource_id' => $resource->id,
+                'identifier' => $ri['identifier'],
+                'identifier_type_id' => $identifierTypeId,
+                'relation_type_id' => $relationTypeId,
+                'position' => $position,
             ]);
-
-            return;
         }
 
-        RelatedIdentifier::create([
-            'resource_id' => $resource->id,
-            'identifier' => $ri['identifier'],
-            'identifier_type_id' => $identifierType->id,
-            'relation_type_id' => $relationType->id,
-            'position' => $position,
-        ]);
+        return $warnings;
     }
 
     /**
@@ -662,21 +617,18 @@ class IgsnStorageService
      */
     private function createIgsnRelations(Resource $resource, array $data): void
     {
-        // Classifications
-        $classifications = $data['classification'] ?? [];
         $classificationType = $this->vocabularyNormalizer->classificationType(
             is_string($data['material'] ?? null) ? $data['material'] : null,
         );
-        if (is_array($classifications)) {
-            foreach ($classifications as $index => $value) {
-                if (! empty($value)) {
-                    IgsnClassification::create([
-                        'resource_id' => $resource->id,
-                        'value' => $value,
-                        'classification_type' => $classificationType,
-                        'position' => $index,
-                    ]);
-                }
+        foreach ($data['_normalized_classifications'] as $index => $entry) {
+            if (! empty($entry['value'])) {
+                IgsnClassification::create([
+                    'resource_id' => $resource->id,
+                    'value' => $entry['value'],
+                    'classification_type' => array_key_exists('classification_type', $entry) ? $entry['classification_type'] : $classificationType,
+                    'position' => $index,
+                    'taxon_reference' => $entry['taxon_reference'],
+                ]);
             }
         }
 
@@ -707,22 +659,5 @@ class IgsnStorageService
                 }
             }
         }
-    }
-
-    /**
-     * Extract year from date string.
-     */
-    private function extractYear(string $date): ?int
-    {
-        if ($date === '') {
-            return null;
-        }
-
-        // Try to extract year from YYYY-MM-DD or similar format
-        if (preg_match('/^(\d{4})/', $date, $matches)) {
-            return (int) $matches[1];
-        }
-
-        return null;
     }
 }

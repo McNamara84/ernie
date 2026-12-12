@@ -1,0 +1,2703 @@
+Project ERNIE {
+  database_type: 'MySQL'
+  Note: 'MySQL 9.7 schema through migration 2026_12_09_000002_add_checkpoints_to_igsn_csv_imports. Tables use InnoDB and the utf8mb4_unicode_ci collation.'
+}
+
+Table affiliations {
+  id "bigint unsigned" [pk, not null, increment]
+  affiliatable_type varchar(255) [not null]
+  affiliatable_id "bigint unsigned" [not null]
+  name text [not null]
+  identifier varchar(512)
+  identifier_scheme varchar(50)
+  scheme_uri varchar(512)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (affiliatable_type, affiliatable_id) [name: 'affiliations_morph_idx']
+    (identifier_scheme, identifier) [name: 'affiliations_ror_lookup_index']
+    name [name: 'idx_affiliations_name', note: 'MySQL indexes the first 191 characters of name.']
+  }
+}
+
+Table alternate_identifiers {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  value varchar(255) [not null]
+  type varchar(255) [not null]
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (resource_id, position) [name: 'alternate_identifiers_resource_id_position_index']
+  }
+}
+
+Table assessment_run_items {
+  id "bigint unsigned" [pk, not null, increment]
+  run_id char(36) [not null]
+  resource_id "bigint unsigned"
+  identifier varchar(255)
+  status varchar(30) [not null]
+  attempts "smallint unsigned" [not null, default: 0]
+  last_http_status "smallint unsigned"
+  failure_type varchar(32)
+  error_code varchar(64)
+  error_message text
+  error_detail text
+  last_attempt_duration_ms "int unsigned"
+  available_at timestamp
+  processing_started_at timestamp
+  lease_expires_at timestamp
+  processed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    lease_expires_at [name: 'assessment_items_lease_expires_index']
+    (resource_id, status) [name: 'assessment_items_resource_status_index']
+    (run_id, status, available_at) [name: 'assessment_items_run_status_available_index']
+    failure_type [name: 'assessment_run_items_failure_type_index']
+    (run_id, resource_id) [name: 'assessment_run_items_run_id_resource_id_unique', unique]
+    status [name: 'assessment_run_items_status_index']
+  }
+}
+
+Table assessment_runs {
+  id char(36) [pk, not null]
+  scope varchar(20) [not null]
+  status varchar(30) [not null]
+  active_scope varchar(20)
+  initiated_by_user_id "bigint unsigned"
+  last_controlled_by_user_id "bigint unsigned"
+  fuji_base_url varchar(500) [not null]
+  metric_version varchar(100)
+  use_datacite tinyint(1) [not null]
+  use_github tinyint(1) [not null]
+  concurrency "tinyint unsigned" [not null, default: 2]
+  requests_per_minute "smallint unsigned" [not null, default: 80]
+  snapshot_max_resource_id "bigint unsigned" [not null, default: 0]
+  preparation_cursor "bigint unsigned" [not null, default: 0]
+  total "int unsigned" [not null, default: 0]
+  processed "int unsigned" [not null, default: 0]
+  assessed "int unsigned" [not null, default: 0]
+  failed "int unsigned" [not null, default: 0]
+  service_errors "int unsigned" [not null, default: 0]
+  skipped "int unsigned" [not null, default: 0]
+  pending "int unsigned" [not null, default: 0]
+  pause_reason text
+  last_error text
+  started_at timestamp
+  prepared_at timestamp
+  paused_at timestamp
+  cancelled_at timestamp
+  completed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  use_headless tinyint(1) [not null, default: 0]
+
+  indexes {
+    active_scope [name: 'assessment_runs_active_scope_unique', unique]
+    initiated_by_user_id [name: 'assessment_runs_initiated_by_user_id_foreign']
+    last_controlled_by_user_id [name: 'assessment_runs_last_controlled_by_user_id_foreign']
+    (scope, created_at) [name: 'assessment_runs_scope_created_index']
+    scope [name: 'assessment_runs_scope_index']
+    status [name: 'assessment_runs_status_index']
+  }
+}
+
+Table assistant_dismissed {
+  id "bigint unsigned" [pk, not null, increment]
+  assistant_id varchar(100) [not null]
+  target_type varchar(100) [not null]
+  target_id "bigint unsigned" [not null]
+  dismissed_value varchar(1000) [not null]
+  dismissed_value_hash char(64) [note: 'MySQL stores the generated value of sha2(dismissed_value, 256).']
+  dismissed_by "bigint unsigned"
+  reason varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    dismissed_by [name: 'assistant_dismissed_dismissed_by_foreign']
+    (assistant_id, target_type, target_id, dismissed_value_hash) [name: 'assistant_dismissed_unique', unique]
+  }
+}
+
+Table assistant_suggestions {
+  id "bigint unsigned" [pk, not null, increment]
+  assistant_id varchar(100) [not null]
+  resource_id "bigint unsigned" [not null]
+  target_type varchar(100) [not null]
+  target_id "bigint unsigned" [not null]
+  suggested_value varchar(1000) [not null]
+  suggested_label varchar(1000) [not null]
+  suggested_value_hash char(64) [note: 'MySQL stores the generated value of sha2(suggested_value, 256).']
+  similarity_score decimal(5,4)
+  metadata json
+  discovered_at timestamp [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (assistant_id, discovered_at) [name: 'assistant_suggestions_assistant_id_discovered_at_index']
+    resource_id [name: 'assistant_suggestions_resource_id_foreign']
+    (assistant_id, target_type, target_id, suggested_value_hash) [name: 'assistant_suggestions_unique', unique]
+  }
+}
+
+Table cache {
+  key varchar(255) [pk, not null]
+  value mediumtext [not null]
+  expiration bigint [not null]
+}
+
+Table cache_locks {
+  key varchar(255) [pk, not null]
+  owner varchar(255) [not null]
+  expiration bigint [not null]
+}
+
+Table communities {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  landing_page_template_id "bigint unsigned"
+  igsn_landing_page_template_id "bigint unsigned"
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    igsn_landing_page_template_id [name: 'communities_igsn_landing_page_template_id_foreign']
+    landing_page_template_id [name: 'communities_landing_page_template_id_foreign']
+    name [name: 'communities_name_unique', unique]
+  }
+}
+
+Table community_name_aliases {
+  id "bigint unsigned" [pk, not null, increment]
+  community_id "bigint unsigned" [not null]
+  name varchar(255) [not null]
+  name_key varchar(255) [not null]
+
+  indexes {
+    community_id [name: 'community_name_aliases_community_id_index']
+    name_key [name: 'community_name_aliases_name_key_unique', unique]
+  }
+}
+
+Table contact_messages {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  resource_creator_id "bigint unsigned"
+  resource_contributor_id "bigint unsigned"
+  repository_contact_type varchar(16)
+  send_to_all tinyint(1) [not null, default: 0]
+  sender_name varchar(255) [not null]
+  sender_email varchar(255) [not null]
+  message text [not null]
+  copy_to_sender tinyint(1) [not null, default: 0]
+  ip_address varchar(45)
+  recipient_count "int unsigned" [not null, default: 0]
+  delivered_recipient_count "int unsigned" [not null, default: 0]
+  sent_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  queued_at timestamp
+  failed_at timestamp
+  failure_reason text
+
+  indexes {
+    (ip_address, created_at) [name: 'contact_messages_ip_address_created_at_index']
+    resource_contributor_id [name: 'contact_messages_resource_contributor_id_foreign']
+    resource_creator_id [name: 'contact_messages_resource_creator_id_foreign']
+    (resource_id, created_at) [name: 'contact_messages_resource_id_created_at_index']
+  }
+}
+
+Table content_metadata_import_rows {
+  id char(36) [pk, not null]
+  user_id "bigint unsigned"
+  kind varchar(6) [not null]
+  payload json [not null]
+  expires_at timestamp [not null]
+
+  indexes {
+    expires_at [name: 'content_metadata_import_rows_expires_at_index']
+    user_id [name: 'content_metadata_import_rows_user_id_foreign']
+  }
+}
+
+Table contributor_types {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  category varchar(20) [not null, default: 'both']
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    slug [name: 'contributor_types_slug_unique', unique]
+  }
+}
+
+Table data_embargo_notifications {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  available_date date [not null]
+  status varchar(24) [not null, default: 'pending']
+  claimed_at timestamp
+  sent_at timestamp
+  last_error text
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (resource_id, available_date) [name: 'data_embargo_notifications_resource_id_available_date_unique', unique]
+    (status, created_at) [name: 'data_embargo_notifications_status_created_at_index']
+  }
+}
+
+Table database_dump_downloads {
+  id "bigint unsigned" [pk, not null, increment]
+  database_dump_export_id char(36) [not null]
+  user_id "bigint unsigned" [not null]
+  ip_address varchar(45)
+  user_agent text
+  downloaded_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (database_dump_export_id, downloaded_at) [name: 'db_dump_downloads_export_downloaded_idx']
+    user_id [name: 'db_dump_downloads_user_fk']
+  }
+}
+
+Table database_dump_exports {
+  id char(36) [pk, not null]
+  user_id "bigint unsigned" [not null]
+  target_key varchar(50) [not null]
+  target_label varchar(100) [not null]
+  connection_name varchar(100) [not null]
+  database_name varchar(255) [not null]
+  status varchar(30) [not null]
+  disk varchar(50) [not null]
+  path varchar(500)
+  filename varchar(255)
+  size_bytes "bigint unsigned"
+  sha256 varchar(64)
+  server_version varchar(255)
+  dump_client varchar(255)
+  dump_options json
+  requested_at timestamp
+  started_at timestamp
+  finished_at timestamp
+  expires_at timestamp
+  error_message text
+  download_count "int unsigned" [not null, default: 0]
+  last_downloaded_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    expires_at [name: 'database_dump_exports_expires_at_index']
+    requested_at [name: 'database_dump_exports_requested_at_index']
+    status [name: 'database_dump_exports_status_index']
+    (target_key, requested_at) [name: 'database_dump_exports_target_key_requested_at_index']
+    (user_id, status) [name: 'database_dump_exports_user_id_status_index']
+  }
+}
+
+Table datacite_url_update_items {
+  id "bigint unsigned" [pk, not null, increment]
+  run_id char(36) [not null]
+  resource_id "bigint unsigned"
+  identifier varchar(255) [not null]
+  status varchar(50) [not null]
+  before_url varchar(2048)
+  target_url varchar(2048) [not null]
+  datacite_state varchar(30)
+  preflight_attempts "smallint unsigned" [not null, default: 0]
+  update_attempts "smallint unsigned" [not null, default: 0]
+  last_http_status "smallint unsigned"
+  error_message text
+  processed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (identifier, created_at) [name: 'datacite_url_update_items_identifier_created_at_index']
+    resource_id [name: 'datacite_url_update_items_resource_id_foreign']
+    (run_id, resource_id) [name: 'datacite_url_update_items_run_id_resource_id_unique', unique]
+    (run_id, status) [name: 'datacite_url_update_items_run_id_status_index']
+    status [name: 'datacite_url_update_items_status_index']
+  }
+}
+
+Table datacite_url_update_runs {
+  id char(36) [pk, not null]
+  scope varchar(20) [not null]
+  status varchar(30) [not null]
+  active_marker varchar(20)
+  initiated_by_user_id "bigint unsigned"
+  last_controlled_by_user_id "bigint unsigned"
+  test_mode tinyint(1) [not null]
+  datacite_endpoint varchar(500) [not null]
+  target_base_url varchar(500) [not null]
+  total "int unsigned" [not null, default: 0]
+  processed "int unsigned" [not null, default: 0]
+  updated "int unsigned" [not null, default: 0]
+  already_current "int unsigned" [not null, default: 0]
+  skipped "int unsigned" [not null, default: 0]
+  failed "int unsigned" [not null, default: 0]
+  pause_reason text
+  last_error text
+  started_at timestamp
+  paused_at timestamp
+  cancelled_at timestamp
+  completed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  activity_actor json
+  datacite_context_fingerprint varchar(64)
+
+  indexes {
+    active_marker [name: 'datacite_url_update_runs_active_marker_unique', unique]
+    initiated_by_user_id [name: 'datacite_url_update_runs_initiated_by_user_id_foreign']
+    last_controlled_by_user_id [name: 'datacite_url_update_runs_last_controlled_by_user_id_foreign']
+    (scope, created_at) [name: 'datacite_url_update_runs_scope_created_at_index']
+    scope [name: 'datacite_url_update_runs_scope_index']
+    status [name: 'datacite_url_update_runs_status_index']
+  }
+}
+
+Table date_types {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  is_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_active tinyint(1) [not null, default: 1]
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    slug [name: 'date_types_slug_unique', unique]
+  }
+}
+
+Table dates {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  date_type_id "bigint unsigned" [not null]
+  date_value varchar(35)
+  start_date varchar(35)
+  end_date varchar(35)
+  date_information varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    date_type_id [name: 'dates_date_type_id_foreign']
+    (resource_id, date_type_id) [name: 'dates_resource_id_date_type_id_index']
+  }
+}
+
+Table description_types {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    slug [name: 'description_types_slug_unique', unique]
+  }
+}
+
+Table descriptions {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  description_type_id "bigint unsigned" [not null]
+  value text [not null]
+  language varchar(35)
+  created_at timestamp
+  updated_at timestamp
+  landing_page_html longtext
+
+  indexes {
+    description_type_id [name: 'descriptions_description_type_id_foreign']
+    resource_id [name: 'descriptions_resource_id_index']
+  }
+}
+
+Table dismissed_orcids {
+  id "bigint unsigned" [pk, not null, increment]
+  person_id "bigint unsigned" [not null]
+  orcid varchar(19) [not null]
+  dismissed_by "bigint unsigned"
+  reason varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    dismissed_by [name: 'dismissed_orcids_dismissed_by_foreign']
+    (person_id, orcid) [name: 'dismissed_orcids_unique', unique]
+  }
+}
+
+Table dismissed_relations {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  identifier varchar(2183) [not null]
+  identifier_hash char(64) [note: 'MySQL stores the generated value of sha2(identifier, 256).']
+  relation_type_id "bigint unsigned" [not null]
+  dismissed_by "bigint unsigned"
+  reason varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    dismissed_by [name: 'dismissed_relations_dismissed_by_foreign']
+    relation_type_id [name: 'dismissed_relations_relation_type_id_foreign']
+    (resource_id, identifier_hash, relation_type_id) [name: 'dismissed_relations_unique', unique]
+  }
+}
+
+Table dismissed_rors {
+  id "bigint unsigned" [pk, not null, increment]
+  entity_type varchar(30) [not null]
+  entity_id "bigint unsigned" [not null]
+  ror_id varchar(255) [not null]
+  dismissed_by "bigint unsigned"
+  reason varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    dismissed_by [name: 'dismissed_rors_dismissed_by_foreign']
+    (entity_type, entity_id, ror_id) [name: 'dismissed_rors_entity_ror_unique', unique]
+  }
+}
+
+Table failed_jobs {
+  id "bigint unsigned" [pk, not null, increment]
+  uuid varchar(255) [not null]
+  connection text [not null]
+  queue text [not null]
+  payload longtext [not null]
+  exception longtext [not null]
+  failed_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    uuid [name: 'failed_jobs_uuid_unique', unique]
+  }
+}
+
+Table formats {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  value varchar(255) [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    resource_id [name: 'formats_resource_id_index']
+  }
+}
+
+Table funder_identifier_types {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  is_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    slug [name: 'funder_identifier_types_slug_unique', unique]
+  }
+}
+
+Table funding_award_uri_discovery_states {
+  id "tinyint unsigned" [pk, not null]
+  last_resource_id "bigint unsigned" [not null, default: 0]
+  updated_at timestamp
+}
+
+Table funding_award_uri_reviews {
+  id "bigint unsigned" [pk, not null, increment]
+  decision varchar(16) [not null]
+  suggestion_id_at_review "bigint unsigned" [not null]
+  resource_id "bigint unsigned"
+  resource_id_at_review "bigint unsigned" [not null]
+  funding_reference_id_at_review "bigint unsigned" [not null]
+  reviewed_by_user_id "bigint unsigned"
+  reviewer_snapshot json [not null]
+  resource_snapshot json [not null]
+  funding_snapshot json [not null]
+  funding_identity_hash char(64) [not null]
+  review_fingerprint char(64) [not null]
+  proposed_uri_hash char(64) [not null]
+  old_award_uri varchar(512)
+  new_award_uri varchar(512)
+  proposed_award_uri varchar(512) [not null]
+  evidence json [not null]
+  confidence json [not null]
+  ambiguity json [not null]
+  rules_version varchar(32) [not null]
+  reason varchar(255)
+  reviewed_at timestamp [not null]
+
+  indexes {
+    (resource_id_at_review, funding_identity_hash, proposed_uri_hash, decision) [name: 'award_uri_review_identity_index']
+    suggestion_id_at_review [name: 'award_uri_review_suggestion_unique', unique]
+    resource_id [name: 'funding_award_uri_reviews_resource_id_foreign']
+    reviewed_by_user_id [name: 'funding_award_uri_reviews_reviewed_by_user_id_foreign']
+  }
+}
+
+Table funding_references {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  funder_name varchar(500) [not null]
+  funder_identifier varchar(512)
+  funder_identifier_type_id "bigint unsigned"
+  scheme_uri varchar(512)
+  award_number varchar(255)
+  award_uri varchar(512)
+  award_title text
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    funder_identifier_type_id [name: 'funding_references_funder_identifier_type_id_foreign']
+    funder_name [name: 'funding_references_funder_name_index']
+    (resource_id, position) [name: 'funding_references_resource_id_position_index']
+  }
+}
+
+Table geo_locations {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  geo_type varchar(10)
+  place text
+  start_date varchar(10)
+  end_date varchar(10)
+  temporal_mode varchar(8)
+  start_time varchar(8)
+  end_time varchar(8)
+  timezone varchar(100)
+  position "int unsigned" [not null, default: 0]
+  point_longitude decimal(11,8)
+  point_latitude decimal(10,8)
+  elevation decimal(10,2)
+  elevation_unit varchar(50)
+  west_bound_longitude decimal(11,8)
+  east_bound_longitude decimal(11,8)
+  south_bound_latitude decimal(10,8)
+  north_bound_latitude decimal(10,8)
+  polygon_points json
+  in_polygon_point_longitude decimal(11,8)
+  in_polygon_point_latitude decimal(10,8)
+  created_at timestamp
+  updated_at timestamp
+  location_type varchar(100)
+  location_description text
+  locality_description text
+  country varchar(255)
+  province varchar(255)
+  county varchar(255)
+  city varchar(255)
+
+  indexes {
+    (south_bound_latitude, north_bound_latitude) [name: 'geo_locations_portal_box_lat_idx']
+    (west_bound_longitude, east_bound_longitude) [name: 'geo_locations_portal_box_lng_idx']
+    (point_latitude, point_longitude) [name: 'geo_locations_portal_point_idx']
+    (in_polygon_point_latitude, in_polygon_point_longitude) [name: 'geo_locations_portal_polygon_point_idx']
+    resource_id [name: 'geo_locations_resource_id_index']
+    (resource_id, position) [name: 'geo_locations_resource_id_position_index']
+  }
+}
+
+Table guided_tours {
+  id "bigint unsigned" [pk, not null, increment]
+  key varchar(150) [not null]
+  version "int unsigned" [not null]
+  name varchar(255) [not null]
+  description text
+  start_route varchar(120) [not null]
+  target_roles json [not null]
+  is_active tinyint(1) [not null, default: 1]
+  auto_assign tinyint(1) [not null, default: 1]
+  created_by "bigint unsigned"
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    created_by [name: 'guided_tours_created_by_foreign']
+    (is_active, auto_assign) [name: 'guided_tours_is_active_auto_assign_index']
+    (key, version) [name: 'guided_tours_key_version_unique', unique]
+    (start_route, is_active) [name: 'guided_tours_start_route_is_active_index']
+  }
+}
+
+Table homepage_news_state {
+  id int [pk, not null]
+  active_news_id "bigint unsigned" [not null]
+  revision int [not null, default: 1]
+  created_at datetime
+  updated_at datetime
+
+  indexes {
+    active_news_id [name: 'active_news_id']
+  }
+
+  checks {
+    `id = 1 AND revision > 0` [name: 'homepage_news_singleton']
+  }
+}
+
+Table identifier_type_patterns {
+  id "bigint unsigned" [pk, not null, increment]
+  identifier_type_id "bigint unsigned" [not null]
+  type "enum('validation','detection')" [not null]
+  pattern varchar(500) [not null]
+  is_active tinyint(1) [not null, default: 1]
+  priority "smallint unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (identifier_type_id, type, is_active) [name: 'identifier_type_patterns_identifier_type_id_type_is_active_index']
+    (identifier_type_id, type, pattern) [name: 'identifier_type_patterns_unique', unique]
+  }
+}
+
+Table identifier_types {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  description text
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    slug [name: 'identifier_types_slug_unique', unique]
+  }
+}
+
+Table igsn_classifications {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  value varchar(255) [not null]
+  classification_type varchar(20)
+  position "smallint unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  taxon_reference json
+
+  indexes {
+    (classification_type, value, resource_id) [name: 'igsn_class_type_value_resource_idx']
+    classification_type [name: 'igsn_classifications_classification_type_index']
+    resource_id [name: 'igsn_classifications_resource_id_index']
+    (resource_id, value) [name: 'igsn_classifications_resource_value_unique', unique]
+  }
+}
+
+Table igsn_csv_import_rows {
+  id "bigint unsigned" [pk, not null, increment]
+  import_id char(36) [not null]
+  row_number "int unsigned" [not null]
+  igsn varchar(255)
+  payload json
+  errors json
+  warnings json
+
+  indexes {
+    (import_id, row_number) [name: 'igsn_csv_import_rows_import_id_row_number_unique', unique]
+  }
+}
+
+Table igsn_csv_imports {
+  id char(36) [pk, not null]
+  user_id "bigint unsigned" [not null]
+  request_id char(36)
+  sha256 char(64) [not null]
+  filename varchar(255) [not null]
+  status varchar(12) [not null]
+  sequence "int unsigned" [not null, default: 0]
+  next_offset "int unsigned"
+  next_row "int unsigned" [not null, default: 2]
+  total "int unsigned"
+  created "int unsigned" [not null, default: 0]
+  failed "int unsigned" [not null, default: 0]
+  error json
+  created_at timestamp
+  updated_at timestamp
+  wfo_release_snapshot json
+  last_written_row "int unsigned" [not null, default: 0]
+
+  indexes {
+    (user_id, request_id) [name: 'igsn_csv_imports_user_id_request_id_unique', unique]
+  }
+}
+
+Table igsn_geological_ages {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  value varchar(255) [not null]
+  position "smallint unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (value, resource_id) [name: 'igsn_geo_ages_value_resource_idx']
+    resource_id [name: 'igsn_geological_ages_resource_id_index']
+  }
+}
+
+Table igsn_geological_units {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  value varchar(255) [not null]
+  position "smallint unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (value, resource_id) [name: 'igsn_geo_units_value_resource_idx']
+    resource_id [name: 'igsn_geological_units_resource_id_index']
+  }
+}
+
+Table igsn_landing_page_setup_items {
+  id "bigint unsigned" [pk, not null, increment]
+  run_id char(36) [not null]
+  resource_id "bigint unsigned" [not null]
+  identifier varchar(255) [not null]
+  status varchar(10) [not null]
+  error varchar(255)
+
+  indexes {
+    (run_id, status, id) [name: 'igsn_lp_setup_progress']
+    (run_id, resource_id) [name: 'igsn_lp_setup_resource', unique]
+  }
+}
+
+Table igsn_landing_page_setup_runs {
+  id char(36) [pk, not null]
+  user_id "bigint unsigned"
+  publish tinyint(1) [not null]
+  landing_page_template_id "bigint unsigned"
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (user_id, created_at) [name: 'igsn_lp_setup_user_created']
+  }
+}
+
+Table igsn_listing_hierarchy {
+  resource_id "bigint unsigned" [pk, not null]
+  identifier_key varchar(255)
+  declared_parent_key varchar(255)
+  declared_parent_id "bigint unsigned"
+  candidate_parent_id "bigint unsigned"
+  parent_id "bigint unsigned"
+  has_parent_declaration tinyint(1) [not null, default: 0]
+  parent_unavailable tinyint(1) [not null, default: 0]
+  indexed tinyint(1) [not null, default: 0]
+  dirty tinyint(1) [not null, default: 1]
+
+  indexes {
+    (parent_id, indexed, resource_id) [name: 'igsn_hierarchy_children_idx']
+    (dirty, resource_id) [name: 'igsn_hierarchy_dirty_idx']
+    declared_parent_id [name: 'igsn_listing_hierarchy_declared_parent_id_index']
+    declared_parent_key [name: 'igsn_listing_hierarchy_declared_parent_key_index']
+    identifier_key [name: 'igsn_listing_hierarchy_identifier_key_index']
+  }
+}
+
+Table igsn_measurements {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  type varchar(32) [not null]
+  start_value varchar(255)
+  end_value varchar(255)
+  unit varchar(255)
+  end_unit varchar(255)
+  normalized_value_hash char(64) [not null]
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (resource_id, type, normalized_value_hash) [name: 'igsn_measure_resource_type_hash_unique', unique]
+    (resource_id, type, position) [name: 'igsn_measure_resource_type_position_index']
+  }
+}
+
+Table igsn_metadata {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  parent_resource_id "bigint unsigned"
+  sample_type varchar(100)
+  material varchar(255)
+  is_private tinyint(1) [not null, default: 0]
+  depth_min decimal(10,2)
+  depth_max decimal(10,2)
+  depth_scale varchar(100)
+  sample_purpose text
+  collection_method varchar(255)
+  collection_method_description text
+  collection_date_precision varchar(20)
+  cruise_field_program varchar(255)
+  platform_type varchar(100)
+  platform_name varchar(100)
+  platform_description varchar(255)
+  current_archive varchar(255)
+  current_archive_contact varchar(255)
+  sample_access varchar(50)
+  operator varchar(255)
+  coordinate_system varchar(50)
+  user_code varchar(255)
+  description_json json
+  sample_image_source_url varchar(2048)
+  sample_image_external_url varchar(2048)
+  sample_image_storage_path varchar(2048)
+  sample_image_mime_type varchar(100)
+  sample_image_size "bigint unsigned"
+  upload_status varchar(50) [not null, default: 'pending']
+  upload_error_message text
+  csv_filename varchar(255)
+  csv_row_number "int unsigned"
+  created_at timestamp
+  updated_at timestamp
+  original_archive varchar(255)
+  original_archive_contact varchar(255)
+  simulated_registered_at timestamp
+  collector json
+  registration_needs_verification tinyint(1) [not null, default: 0]
+  legacy_unverified_pending tinyint(1) [not null, default: 0]
+  publication_check json
+  publication_last_attempt json
+
+  indexes {
+    material [name: 'igsn_metadata_material_idx']
+    parent_resource_id [name: 'igsn_metadata_parent_resource_id_index']
+    resource_id [name: 'igsn_metadata_resource_id_unique', unique]
+    sample_type [name: 'igsn_metadata_sample_type_index']
+    upload_status [name: 'igsn_metadata_upload_status_index']
+  }
+}
+
+Table igsn_metadata_values {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  type varchar(64) [not null]
+  value text [not null]
+  normalized_value_hash char(64) [not null]
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (resource_id, type, normalized_value_hash) [name: 'igsn_meta_value_resource_type_hash_unique', unique]
+    (resource_id, type, position) [name: 'igsn_meta_value_resource_type_position_index']
+  }
+}
+
+Table igsn_methods {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  scheme varchar(255)
+  value text [not null]
+  normalized_value_hash char(64) [not null]
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (resource_id, normalized_value_hash) [name: 'igsn_method_resource_hash_unique', unique]
+    (resource_id, position) [name: 'igsn_method_resource_position_index']
+  }
+}
+
+Table igsn_operators {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  value text [not null]
+  normalized_value_hash char(64) [not null]
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (resource_id, normalized_value_hash) [name: 'igsn_operator_resource_hash_unique', unique]
+    (resource_id, position) [name: 'igsn_operator_resource_position_index']
+  }
+}
+
+Table igsn_publication_audit_items {
+  run_id char(36) [not null]
+  resource_id "bigint unsigned" [not null]
+  observation json
+  attempts "int unsigned" [not null, default: 0]
+  retry_at timestamp
+  applied_at timestamp
+
+  indexes {
+    (run_id, resource_id) [pk]
+  }
+}
+
+Table igsn_registration_items {
+  id "bigint unsigned" [pk, not null, increment]
+  run_id char(36) [not null]
+  resource_id "bigint unsigned"
+  identifier varchar(255) [not null]
+  status varchar(30) [not null]
+  operation varchar(20)
+  attempts "smallint unsigned" [not null, default: 0]
+  last_http_status "smallint unsigned"
+  error_message text
+  processed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  approval_fingerprint varchar(64)
+  preview_payload json
+  preview_confirmed_at timestamp
+
+  indexes {
+    (resource_id, status) [name: 'igsn_registration_items_resource_id_status_index']
+    (run_id, resource_id) [name: 'igsn_registration_items_run_id_resource_id_unique', unique]
+    (run_id, status) [name: 'igsn_registration_items_run_id_status_index']
+    status [name: 'igsn_registration_items_status_index']
+  }
+}
+
+Table igsn_registration_runs {
+  id char(36) [pk, not null]
+  initiated_by_user_id "bigint unsigned"
+  last_controlled_by_user_id "bigint unsigned"
+  status varchar(30) [not null]
+  test_mode tinyint(1) [not null]
+  datacite_endpoint varchar(500) [not null]
+  total "int unsigned" [not null, default: 0]
+  processed "int unsigned" [not null, default: 0]
+  registered "int unsigned" [not null, default: 0]
+  updated "int unsigned" [not null, default: 0]
+  failed "int unsigned" [not null, default: 0]
+  cancelled "int unsigned" [not null, default: 0]
+  pause_reason text
+  last_error text
+  started_at timestamp
+  paused_at timestamp
+  cancelled_at timestamp
+  completed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  activity_actor json
+  datacite_context_fingerprint varchar(64)
+  is_simulation tinyint(1) [not null, default: 0]
+  preview_confirmed_at timestamp
+  parent_dependencies json
+  parent_approval_hash varchar(64)
+
+  indexes {
+    last_controlled_by_user_id [name: 'igsn_registration_runs_last_controlled_by_user_id_foreign']
+    parent_approval_hash [name: 'igsn_registration_runs_parent_approval_hash_unique', unique]
+    status [name: 'igsn_registration_runs_status_index']
+    (initiated_by_user_id, status, created_at) [name: 'igsn_registration_runs_user_status_created_index']
+  }
+}
+
+Table igsn_wfo_names {
+  release_id "bigint unsigned" [not null]
+  name_id varchar(32) [not null]
+  rank varchar(64) [not null]
+  scientific_name text [not null]
+  authorship text [not null]
+  name_key char(64) [not null]
+  authored_key char(64)
+
+  indexes {
+    (release_id, name_id) [pk]
+    (release_id, authored_key) [name: 'igsn_wfo_names_release_id_authored_key_index']
+    (release_id, name_key) [name: 'igsn_wfo_names_release_id_name_key_index']
+  }
+}
+
+Table igsn_wfo_releases {
+  id "bigint unsigned" [pk, not null, increment]
+  version varchar(7) [not null]
+  record_id "bigint unsigned" [not null]
+  checksum varchar(36) [not null]
+  activated_at timestamp
+
+  indexes {
+    (version, record_id) [name: 'igsn_wfo_releases_version_record_id_index']
+  }
+}
+
+Table igsn_wfo_usages {
+  release_id "bigint unsigned" [not null]
+  name_id varchar(32) [not null]
+  taxon_id varchar(32) [not null]
+
+  indexes {
+    (release_id, name_id, taxon_id) [pk]
+  }
+}
+
+Table institutions {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  name_identifier varchar(512)
+  name_identifier_scheme varchar(50)
+  scheme_uri varchar(512)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (name, name_identifier) [name: 'institutions_name_name_identifier_unique', unique]
+  }
+}
+
+Table job_batches {
+  id varchar(255) [pk, not null]
+  name varchar(255) [not null]
+  total_jobs int [not null]
+  pending_jobs int [not null]
+  failed_jobs int [not null]
+  failed_job_ids longtext [not null]
+  options mediumtext
+  cancelled_at int
+  created_at int [not null]
+  finished_at int
+}
+
+Table jobs {
+  id "bigint unsigned" [pk, not null, increment]
+  queue varchar(255) [not null]
+  payload longtext [not null]
+  attempts "tinyint unsigned" [not null]
+  reserved_at "int unsigned"
+  available_at "int unsigned" [not null]
+  created_at "int unsigned" [not null]
+
+  indexes {
+    queue [name: 'jobs_queue_index']
+  }
+}
+
+Table landing_page_daily_statistics {
+  id "bigint unsigned" [pk, not null, increment]
+  landing_page_id "bigint unsigned" [not null]
+  statistic_date date [not null]
+  page_view_count "int unsigned" [not null, default: 0]
+  file_download_click_count "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    statistic_date [name: 'landing_page_daily_statistics_statistic_date_index']
+    (landing_page_id, statistic_date) [name: 'lp_daily_stats_page_date_unique', unique]
+  }
+}
+
+Table landing_page_domains {
+  id "bigint unsigned" [pk, not null, increment]
+  domain varchar(768) [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    domain [name: 'landing_page_domains_domain_unique', unique]
+  }
+}
+
+Table landing_page_files {
+  id "bigint unsigned" [pk, not null, increment]
+  landing_page_id "bigint unsigned" [not null]
+  url varchar(2048) [not null]
+  label varchar(255)
+  position "smallint unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  format_id "bigint unsigned"
+  size_id "bigint unsigned"
+
+  indexes {
+    format_id [name: 'landing_page_files_format_id_foreign']
+    (landing_page_id, position) [name: 'landing_page_files_landing_page_id_position_index']
+    size_id [name: 'landing_page_files_size_id_foreign']
+  }
+}
+
+Table landing_page_links {
+  id "bigint unsigned" [pk, not null, increment]
+  landing_page_id "bigint unsigned" [not null]
+  url varchar(2048) [not null]
+  label varchar(255) [not null]
+  kind varchar(20) [not null, default: 'related']
+  position "smallint unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  format_id "bigint unsigned"
+  size_id "bigint unsigned"
+
+  indexes {
+    format_id [name: 'landing_page_links_format_id_foreign']
+    (landing_page_id, position) [name: 'landing_page_links_landing_page_id_position_unique', unique]
+    size_id [name: 'landing_page_links_size_id_foreign']
+  }
+}
+
+Table landing_page_template_date_type_exclusions {
+  landing_page_template_id "bigint unsigned" [not null]
+  date_type_id "bigint unsigned" [not null]
+
+  indexes {
+    (landing_page_template_id, date_type_id) [pk]
+    date_type_id [name: 'lpt_date_type_exclusions_type_fk']
+  }
+}
+
+Table landing_page_template_relation_type_exclusions {
+  landing_page_template_id "bigint unsigned" [not null]
+  relation_type_id "bigint unsigned" [not null]
+
+  indexes {
+    (landing_page_template_id, relation_type_id) [pk]
+    relation_type_id [name: 'lpt_relation_type_exclusions_type_fk']
+  }
+}
+
+Table landing_page_templates {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  is_default tinyint(1) [not null, default: 0]
+  template_type varchar(32) [not null, default: 'resource']
+  logo_path varchar(255)
+  logo_filename varchar(255)
+  right_column_order json [not null]
+  left_column_order json [not null]
+  creator_display_limit "smallint unsigned" [not null, default: 50]
+  contributor_display_limit "smallint unsigned" [not null, default: 50]
+  citation_author_display_limit "smallint unsigned" [not null, default: 50]
+  hidden_sections json
+  created_by "bigint unsigned"
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    created_by [name: 'landing_page_templates_created_by_foreign']
+    name [name: 'landing_page_templates_name_unique', unique]
+    slug [name: 'landing_page_templates_slug_unique', unique]
+    template_type [name: 'landing_page_templates_template_type_index']
+  }
+}
+
+Table landing_pages {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  doi_prefix varchar(255)
+  slug varchar(255) [not null]
+  template varchar(50) [not null, default: 'default_gfz']
+  landing_page_template_id "bigint unsigned"
+  ftp_url varchar(2048)
+  primary_download_label varchar(255)
+  downloads_unavailable tinyint(1) [not null, default: 0]
+  external_domain_id "bigint unsigned"
+  external_path varchar(2048)
+  is_published tinyint(1) [not null, default: 0]
+  preview_token varchar(64)
+  published_at timestamp
+  view_count "int unsigned" [not null, default: 0]
+  last_viewed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  ftp_format_id "bigint unsigned"
+  ftp_size_id "bigint unsigned"
+  is_tombstone tinyint(1) [not null, default: 0]
+  tombstone_reason varchar(40)
+  tombstone_statement text
+  tombstoned_at timestamp
+  tombstoned_by_user_id "bigint unsigned"
+  tombstone_revision "int unsigned" [not null, default: 0]
+  manual_review tinyint(1) [not null, default: 0]
+
+  indexes {
+    external_domain_id [name: 'landing_pages_external_domain_id_foreign']
+    ftp_format_id [name: 'landing_pages_ftp_format_id_foreign']
+    ftp_size_id [name: 'landing_pages_ftp_size_id_foreign']
+    is_published [name: 'landing_pages_is_published_index']
+    is_tombstone [name: 'landing_pages_is_tombstone_index']
+    landing_page_template_id [name: 'landing_pages_landing_page_template_id_foreign']
+    preview_token [name: 'landing_pages_preview_token_unique', unique]
+    resource_id [name: 'landing_pages_resource_id_unique', unique]
+    (resource_id, slug) [name: 'landing_pages_resource_slug_unique', unique]
+    tombstoned_by_user_id [name: 'landing_pages_tombstoned_by_user_id_foreign']
+    (doi_prefix, slug) [name: 'landing_pages_unique_url', unique]
+  }
+}
+
+Table languages {
+  id "bigint unsigned" [pk, not null, increment]
+  code varchar(10) [not null]
+  name varchar(255) [not null]
+  active tinyint(1) [not null, default: 1]
+  elmo_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    code [name: 'languages_code_unique', unique]
+  }
+}
+
+Table migrations {
+  id "int unsigned" [pk, not null, increment]
+  migration varchar(255) [not null]
+  batch int [not null]
+}
+
+Table news {
+  id "bigint unsigned" [pk, not null, increment]
+  title varchar(255) [not null]
+  body_markdown longtext [not null]
+  kind varchar(20) [not null]
+  starts_at datetime
+  ends_at datetime
+  is_scheduled tinyint(1) [not null, default: 0]
+  archived_at datetime
+  created_by_user_id "bigint unsigned"
+  updated_by_user_id "bigint unsigned"
+  revision int [not null, default: 1]
+  created_at datetime
+  updated_at datetime
+
+  indexes {
+    created_by_user_id [name: 'created_by_user_id']
+    (kind, is_scheduled, archived_at, starts_at, ends_at) [name: 'news_schedule_lookup']
+    updated_by_user_id [name: 'updated_by_user_id']
+  }
+
+  checks {
+    `(
+      (kind = 'regular' AND starts_at IS NULL AND ends_at IS NULL AND is_scheduled = 0)
+      OR (kind = 'temporary' AND starts_at IS NOT NULL AND ends_at IS NOT NULL AND ends_at > starts_at)
+    )
+    AND is_scheduled IN (0, 1)
+    AND (archived_at IS NULL OR is_scheduled = 0)
+    AND revision > 0` [name: 'news_publication_shape']
+  }
+}
+
+Table oai_pmh_deleted_records {
+  id "bigint unsigned" [pk, not null, increment]
+  oai_identifier varchar(255) [not null]
+  doi varchar(255) [not null]
+  datestamp timestamp [not null]
+  sets json
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    datestamp [name: 'oai_pmh_deleted_records_datestamp_index']
+    doi [name: 'oai_pmh_deleted_records_doi_index']
+    oai_identifier [name: 'oai_pmh_deleted_records_oai_identifier_unique', unique]
+  }
+}
+
+Table oai_pmh_format_records {
+  id "bigint unsigned" [pk, not null, increment]
+  metadata_prefix varchar(32) [not null]
+  oai_identifier varchar(700) [not null]
+  doi varchar(600) [not null]
+  resource_id "bigint unsigned"
+  status varchar(8) [not null]
+  first_available_at timestamp [not null]
+  datestamp timestamp [not null]
+  sets json [not null]
+  resource_type varchar(255)
+  is_igsn tinyint(1) [not null, default: 0]
+  export_revision "int unsigned" [not null]
+  fingerprint char(64)
+
+  indexes {
+    (metadata_prefix, status, datestamp) [name: 'oai_format_harvest_index']
+    (metadata_prefix, oai_identifier) [name: 'oai_format_identity_unique', unique]
+    datestamp [name: 'oai_pmh_format_records_datestamp_index']
+    resource_id [name: 'oai_pmh_format_records_resource_id_index']
+  }
+}
+
+Table oai_pmh_harvest_items {
+  harvest_id "bigint unsigned" [not null]
+  position "bigint unsigned" [not null]
+  kind varchar(8) [not null]
+  identity_id "bigint unsigned" [not null]
+
+  indexes {
+    (harvest_id, position) [pk]
+  }
+}
+
+Table oai_pmh_harvests {
+  id "bigint unsigned" [pk, not null, increment]
+  expires_at timestamp [not null]
+  created_at timestamp
+  updated_at timestamp
+  item_count "bigint unsigned" [not null, default: 0]
+
+  indexes {
+    expires_at [name: 'oai_pmh_harvests_expires_at_index']
+  }
+}
+
+Table oai_pmh_resumption_tokens {
+  id "bigint unsigned" [pk, not null, increment]
+  token varchar(64) [not null]
+  verb varchar(255) [not null]
+  metadata_prefix varchar(255)
+  set_spec varchar(255)
+  from_date timestamp
+  until_date timestamp
+  cursor "bigint unsigned" [not null]
+  complete_list_size "bigint unsigned" [not null]
+  expires_at timestamp [not null]
+  created_at timestamp
+  updated_at timestamp
+  harvest_id "bigint unsigned"
+  harvest_position "int unsigned"
+
+  indexes {
+    expires_at [name: 'oai_pmh_resumption_tokens_expires_at_index']
+    harvest_id [name: 'oai_pmh_resumption_tokens_harvest_id_foreign']
+    token [name: 'oai_pmh_resumption_tokens_token_unique', unique]
+  }
+}
+
+Table password_reset_tokens {
+  email varchar(255) [pk, not null]
+  token varchar(255) [not null]
+  created_at timestamp
+  expires_at timestamp
+}
+
+Table persons {
+  id "bigint unsigned" [pk, not null, increment]
+  family_name varchar(255) [not null]
+  given_name varchar(255)
+  name_identifier varchar(512)
+  name_identifier_scheme varchar(50)
+  scheme_uri varchar(512)
+  orcid_verified_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    name_identifier [name: 'persons_name_identifier_unique', unique]
+  }
+}
+
+Table pid_settings {
+  id "bigint unsigned" [pk, not null, increment]
+  type varchar(255) [not null]
+  display_name varchar(255) [not null]
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    type [name: 'pid_settings_type_unique', unique]
+  }
+}
+
+Table portal_search_daily_statistics {
+  id "bigint unsigned" [pk, not null, increment]
+  statistic_date date [not null]
+  normalized_term varchar(255) [not null]
+  search_count "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    normalized_term [name: 'portal_search_daily_statistics_normalized_term_index']
+    statistic_date [name: 'portal_search_daily_statistics_statistic_date_index']
+    (statistic_date, normalized_term) [name: 'portal_search_stats_date_term_unique', unique]
+  }
+}
+
+Table public_traffic_hourly_statistics {
+  id "bigint unsigned" [pk, not null, increment]
+  bucket_started_at timestamp [not null]
+  landing_page_unique_visitor_count "int unsigned" [not null, default: 0]
+  portal_unique_visitor_count "int unsigned" [not null, default: 0]
+  combined_unique_visitor_count "int unsigned" [not null, default: 0]
+  observed_minute_count "tinyint unsigned" [not null, default: 0]
+  last_observed_minute_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    bucket_started_at [name: 'public_traffic_hourly_statistics_bucket_started_at_unique', unique]
+  }
+}
+
+Table publishers {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  identifier varchar(512)
+  identifier_scheme varchar(100)
+  scheme_uri varchar(512)
+  language varchar(10) [not null, default: 'en']
+  is_default tinyint(1) [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    is_default [name: 'publishers_is_default_index']
+    name [name: 'publishers_name_unique', unique]
+  }
+}
+
+Table related_identifiers {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  identifier varchar(2183) [not null]
+  identifier_type_id "bigint unsigned" [not null]
+  relation_type_id "bigint unsigned" [not null]
+  relation_type_information varchar(255)
+  citation_label mediumtext
+  source varchar(100)
+  resource_type_general varchar(100)
+  related_metadata_scheme varchar(255)
+  scheme_uri varchar(512)
+  scheme_type varchar(100)
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  citation_label_parts json
+
+  indexes {
+    identifier_type_id [name: 'related_identifiers_identifier_type_id_foreign']
+    relation_type_id [name: 'related_identifiers_relation_type_id_foreign']
+    (resource_id, position) [name: 'related_identifiers_resource_id_position_index']
+  }
+}
+
+Table related_item_contributor_affiliations {
+  id "bigint unsigned" [pk, not null, increment]
+  related_item_contributor_id "bigint unsigned" [not null]
+  name varchar(255) [not null]
+  affiliation_identifier varchar(255)
+  scheme varchar(32)
+  scheme_uri varchar(255)
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (related_item_contributor_id, position) [name: 'ri_contrib_aff_idx']
+  }
+}
+
+Table related_item_contributors {
+  id "bigint unsigned" [pk, not null, increment]
+  related_item_id "bigint unsigned" [not null]
+  contributor_type varchar(64) [not null]
+  name_type varchar(16) [not null, default: 'Personal']
+  name varchar(255) [not null]
+  given_name varchar(255)
+  family_name varchar(255)
+  name_identifier varchar(255)
+  name_identifier_scheme varchar(32)
+  scheme_uri varchar(255)
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (related_item_id, position) [name: 'related_item_contributors_related_item_id_position_index']
+  }
+}
+
+Table related_item_creator_affiliations {
+  id "bigint unsigned" [pk, not null, increment]
+  related_item_creator_id "bigint unsigned" [not null]
+  name varchar(255) [not null]
+  affiliation_identifier varchar(255)
+  scheme varchar(32)
+  scheme_uri varchar(255)
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (related_item_creator_id, position) [name: 'ri_creator_aff_idx']
+  }
+}
+
+Table related_item_creators {
+  id "bigint unsigned" [pk, not null, increment]
+  related_item_id "bigint unsigned" [not null]
+  name_type varchar(16) [not null, default: 'Personal']
+  name varchar(255) [not null]
+  given_name varchar(255)
+  family_name varchar(255)
+  name_identifier varchar(255)
+  name_identifier_scheme varchar(32)
+  scheme_uri varchar(255)
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (related_item_id, position) [name: 'related_item_creators_related_item_id_position_index']
+  }
+}
+
+Table related_item_titles {
+  id "bigint unsigned" [pk, not null, increment]
+  related_item_id "bigint unsigned" [not null]
+  title varchar(512) [not null]
+  title_type varchar(32) [not null]
+  language varchar(8)
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (related_item_id, position) [name: 'related_item_titles_related_item_id_position_index']
+  }
+}
+
+Table related_items {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  related_item_type varchar(64) [not null]
+  relation_type_id "bigint unsigned" [not null]
+  publication_year smallint
+  volume varchar(64)
+  issue varchar(64)
+  number varchar(64)
+  number_type varchar(32)
+  first_page varchar(32)
+  last_page varchar(32)
+  publisher varchar(255)
+  edition varchar(255)
+  identifier varchar(2183)
+  identifier_type varchar(32)
+  related_metadata_scheme varchar(255)
+  scheme_uri varchar(512)
+  scheme_type varchar(100)
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  relation_type_information text
+
+  indexes {
+    relation_type_id [name: 'related_items_relation_type_id_index']
+    (resource_id, position) [name: 'related_items_resource_id_position_index']
+  }
+}
+
+Table relation_type_correction_reviews {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned"
+  related_identifier_id "bigint unsigned"
+  actor_id "bigint unsigned"
+  suggestion_id "bigint unsigned" [not null]
+  decision varchar(16) [not null]
+  reason varchar(255)
+  context_fingerprint char(64) [not null]
+  review_fingerprint char(64) [not null]
+  snapshot json [not null]
+  reviewed_at timestamp [not null]
+
+  indexes {
+    actor_id [name: 'relation_type_correction_reviews_actor_id_foreign']
+    related_identifier_id [name: 'relation_type_correction_reviews_related_identifier_id_foreign']
+    (resource_id, reviewed_at) [name: 'relation_type_correction_reviews_resource_id_reviewed_at_index']
+    suggestion_id [name: 'relation_type_correction_reviews_suggestion_id_unique', unique]
+  }
+}
+
+Table relation_types {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  description text
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    slug [name: 'relation_types_slug_unique', unique]
+  }
+}
+
+Table resource_assessment_refreshes {
+  resource_id "bigint unsigned" [pk, not null]
+  status varchar(20) [not null]
+  generation "int unsigned" [not null, default: 1]
+  attempts "smallint unsigned" [not null, default: 0]
+  service_attempts "smallint unsigned" [not null, default: 0]
+  requested_at timestamp(6) [not null]
+  available_at timestamp
+  lease_expires_at timestamp
+  completed_at timestamp
+  last_error text
+  created_at timestamp
+  updated_at timestamp
+  claim_token char(36)
+  queue_job_id "bigint unsigned"
+
+  indexes {
+    available_at [name: 'resource_assessment_refreshes_available_at_index']
+    lease_expires_at [name: 'resource_assessment_refreshes_lease_expires_at_index']
+    status [name: 'resource_assessment_refreshes_status_index']
+  }
+}
+
+Table resource_assessments {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  status varchar(32) [not null]
+  failure_type varchar(32)
+  error_code varchar(64)
+  total_score decimal(6,2)
+  assessed_identifier varchar(255)
+  error_message text
+  payload json
+  assessed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  assessment_started_at timestamp(6)
+
+  indexes {
+    resource_id [name: 'resource_assessments_resource_id_unique', unique]
+    (status, failure_type) [name: 'resource_assessments_status_failure_type_index']
+    (status, total_score) [name: 'resource_assessments_status_total_score_index']
+  }
+}
+
+Table resource_checklist_items {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  item_key varchar(80) [not null]
+  state varchar(20) [not null]
+  reason text
+  changed_by "bigint unsigned"
+  changed_by_name varchar(255)
+  changed_at timestamp [not null]
+  revision "bigint unsigned" [not null, default: 0]
+
+  indexes {
+    changed_by [name: 'resource_checklist_items_changed_by_foreign']
+    (resource_id, item_key) [name: 'resource_checklist_items_resource_id_item_key_unique', unique]
+  }
+}
+
+Table resource_contact_points {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  identity_key varchar(64) [not null]
+  variant_key char(64) [not null]
+  orcid varchar(19)
+  display_name varchar(1000) [not null]
+  email varchar(255)
+  email_normalized varchar(255)
+  name_sort varchar(1000) [not null]
+
+  indexes {
+    (identity_key, variant_key) [name: 'contact_identity_variant_index']
+    (resource_id, variant_key) [name: 'contact_resource_variant_unique', unique]
+    (variant_key, resource_id) [name: 'contact_variant_resource_index']
+  }
+}
+
+Table resource_contributor_contributor_type {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_contributor_id "bigint unsigned" [not null]
+  contributor_type_id "bigint unsigned" [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    contributor_type_id [name: 'rc_ct_type_fk']
+    (resource_contributor_id, contributor_type_id) [name: 'rc_ct_unique', unique]
+  }
+}
+
+Table resource_contributors {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  contributorable_type varchar(255) [not null]
+  contributorable_id "bigint unsigned" [not null]
+  position "int unsigned" [not null, default: 0]
+  email varchar(255)
+  website varchar(255)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (contributorable_type, contributorable_id) [name: 'contributors_morph_idx']
+    (resource_id, position) [name: 'resource_contributors_resource_id_position_index']
+  }
+}
+
+Table resource_creators {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  creatorable_type varchar(255) [not null]
+  creatorable_id "bigint unsigned" [not null]
+  position "int unsigned" [not null, default: 0]
+  is_contact tinyint(1) [not null, default: 0]
+  email varchar(255)
+  website varchar(255)
+  name_snapshot varchar(1000)
+  given_name_snapshot varchar(255)
+  family_name_snapshot varchar(255)
+  created_at timestamp
+  updated_at timestamp
+  keep_separate_in_editor tinyint(1) [not null, default: 0]
+
+  indexes {
+    (creatorable_type, creatorable_id) [name: 'creators_morph_idx']
+    (resource_id, position) [name: 'resource_creators_resource_id_position_index']
+  }
+}
+
+Table resource_curation_events {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  type varchar(60) [not null]
+  user_id "bigint unsigned"
+  actor_name varchar(255) [not null]
+  payload json [not null]
+  body text
+  revision "bigint unsigned" [not null, default: 0]
+  created_at timestamp [not null]
+  edited_at timestamp
+  deleted_at timestamp
+
+  indexes {
+    (resource_id, created_at, id) [name: 'curation_event_cursor']
+    (resource_id, type, id) [name: 'curation_event_type']
+    user_id [name: 'resource_curation_events_user_id_foreign']
+  }
+}
+
+Table resource_curation_mentions {
+  id "bigint unsigned" [pk, not null, increment]
+  event_id "bigint unsigned" [not null]
+  user_id "bigint unsigned" [not null]
+
+  indexes {
+    (event_id, user_id) [name: 'resource_curation_mentions_event_id_user_id_unique', unique]
+    user_id [name: 'resource_curation_mentions_user_id_foreign']
+  }
+}
+
+Table resource_curation_notifications {
+  id "bigint unsigned" [pk, not null, increment]
+  event_id "bigint unsigned" [not null]
+  user_id "bigint unsigned" [not null]
+  type varchar(30) [not null]
+  queued_at timestamp
+
+  indexes {
+    (event_id, user_id, type) [name: 'curation_notification_unique', unique]
+    user_id [name: 'resource_curation_notifications_user_id_foreign']
+  }
+}
+
+Table resource_curation_states {
+  resource_id "bigint unsigned" [pk, not null]
+  started_by "bigint unsigned"
+  start_source varchar(30) [not null]
+  started_at timestamp [not null]
+  checklist_version "int unsigned" [not null, default: 1]
+  lead_curator_id "bigint unsigned"
+  waiting_for varchar(20)
+  waiting_text text
+  waiting_since timestamp
+  needs_help_text text
+  deadline date
+  deadline_reason text
+  last_activity_at timestamp [not null]
+  revision "bigint unsigned" [not null, default: 0]
+
+  indexes {
+    lead_curator_id [name: 'resource_curation_states_lead_curator_id_foreign']
+    started_by [name: 'resource_curation_states_started_by_foreign']
+  }
+}
+
+Table resource_curators {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  user_id "bigint unsigned" [not null]
+  assigned_by "bigint unsigned"
+  assigned_at timestamp [not null]
+
+  indexes {
+    assigned_by [name: 'resource_curators_assigned_by_foreign']
+    (resource_id, user_id) [name: 'resource_curators_resource_id_user_id_unique', unique]
+    (user_id, resource_id) [name: 'resource_curators_user_id_resource_id_index']
+  }
+}
+
+Table resource_data_locations {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  type varchar(30) [not null]
+  location text [not null]
+  created_by "bigint unsigned"
+  revision "bigint unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    created_by [name: 'resource_data_locations_created_by_foreign']
+    resource_id [name: 'resource_data_locations_resource_id_foreign']
+  }
+}
+
+Table resource_datacite_sources {
+  resource_id "bigint unsigned" [pk, not null]
+  revision varchar(16) [not null]
+  source_xml longtext [not null]
+  baseline_xml longtext [not null]
+}
+
+Table resource_doi_publications {
+  id "bigint unsigned" [pk, not null, increment]
+  uuid char(36) [not null]
+  resource_id "bigint unsigned" [not null]
+  active_resource_id "bigint unsigned"
+  operation varchar(32) [not null, default: 'doi_publication']
+  user_id "bigint unsigned"
+  test_mode tinyint(1) [not null]
+  endpoint varchar(255) [not null]
+  repository varchar(255) [not null]
+  prefix varchar(64) [not null]
+  doi varchar(255)
+  target_url text [not null]
+  metadata_hash varchar(64) [not null]
+  payload json [not null]
+  previous_state varchar(32)
+  status varchar(40) [not null, default: 'prepared']
+  attempts "int unsigned" [not null, default: 0]
+  last_error text
+  last_error_code varchar(80)
+  completed_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    active_resource_id [name: 'resource_doi_publications_active_resource_id_unique', unique]
+    (resource_id, test_mode, status) [name: 'resource_doi_publications_resource_id_test_mode_status_index']
+    user_id [name: 'resource_doi_publications_user_id_foreign']
+    uuid [name: 'resource_doi_publications_uuid_unique', unique]
+  }
+}
+
+Table resource_doi_registration_evidence {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  doi varchar(255) [not null]
+  environment varchar(20) [not null]
+  state varchar(20) [not null]
+  source varchar(30) [not null]
+  confirmed_at timestamp [not null]
+
+  indexes {
+    (resource_id, doi, environment) [name: 'curation_registration_identity', unique]
+  }
+}
+
+Table resource_instruments {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  instrument_pid varchar(512) [not null]
+  instrument_pid_type varchar(50) [not null, default: 'Handle']
+  instrument_name varchar(1024) [not null]
+  position "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (resource_id, position) [name: 'resource_instruments_resource_id_position_index']
+  }
+}
+
+Table resource_listing_projections {
+  resource_id "bigint unsigned" [pk, not null]
+  is_igsn tinyint(1) [not null, default: 0]
+  has_spdx_license tinyint(1) [not null, default: 0]
+  workflow_status varchar(16) [not null]
+  workflow_status_rank "tinyint unsigned" [not null]
+  is_dashboard_draft tinyint(1) [not null]
+  resource_type_id "bigint unsigned"
+  resource_type_slug varchar(255)
+  resource_type_sort varchar(255) [not null, default: '']
+  community_id "bigint unsigned"
+  curator_user_id "bigint unsigned"
+  curator_name varchar(255) [not null, default: '']
+  publication_year "smallint unsigned"
+  sort_year "smallint unsigned" [not null, default: 0]
+  sort_doi varchar(255) [not null, default: '']
+  main_title varchar(1000) [not null, default: '']
+  main_title_sort varchar(512) [not null, default: '']
+  first_creator_sort varchar(255) [not null, default: '']
+  created_sort varchar(40) [not null]
+  updated_sort varchar(40) [not null]
+  search_text text [not null]
+  party_search_text text
+  party_name_search_text text
+  created_at timestamp
+  updated_at timestamp
+  curation_started tinyint(1) [not null, default: 0]
+  curation_progress "tinyint unsigned" [not null, default: 0]
+  curation_manual_open "tinyint unsigned" [not null, default: 8]
+  curation_open tinyint(1) [not null, default: 0]
+  curation_activity_at timestamp
+  curation_published_at timestamp
+  curation_waiting_since timestamp
+  curation_needs_help tinyint(1) [not null, default: 0]
+  curation_deadline date
+  curation_contact text
+
+  indexes {
+    (curation_started, workflow_status, curation_activity_at, resource_id) [name: 'curation_activity_sort']
+    (curation_started, curation_deadline, resource_id) [name: 'curation_deadline_sort']
+    (curation_started, curation_progress, resource_id) [name: 'curation_progress_sort']
+    (is_igsn, community_id, updated_sort, resource_id) [name: 'rlp_community_idx']
+    (is_igsn, created_sort, resource_id) [name: 'rlp_created_sort_idx']
+    (is_igsn, first_creator_sort, resource_id) [name: 'rlp_creator_sort_idx']
+    (is_igsn, curator_user_id, updated_sort, resource_id) [name: 'rlp_curator_idx']
+    (is_igsn, curator_name, resource_id) [name: 'rlp_curator_name_sort_idx']
+    (is_igsn, is_dashboard_draft) [name: 'rlp_dashboard_draft_idx']
+    (is_igsn, updated_sort, resource_id) [name: 'rlp_default_sort_idx']
+    (is_igsn, sort_doi, resource_id) [name: 'rlp_doi_sort_idx']
+    (is_igsn, resource_id) [name: 'rlp_id_sort_idx']
+    (is_igsn, resource_type_sort, resource_id) [name: 'rlp_resource_type_sort_idx']
+    (is_igsn, has_spdx_license, updated_sort, resource_id) [name: 'rlp_spdx_license_idx']
+    (is_igsn, workflow_status, updated_sort, resource_id) [name: 'rlp_status_idx']
+    (is_igsn, workflow_status_rank, resource_id) [name: 'rlp_status_rank_sort_idx']
+    (is_igsn, main_title_sort, resource_id) [name: 'rlp_title_sort_idx']
+    (is_igsn, resource_type_id, updated_sort, resource_id) [name: 'rlp_type_idx']
+    (is_igsn, publication_year, updated_sort, resource_id) [name: 'rlp_year_idx']
+    (is_igsn, sort_year, resource_id) [name: 'rlp_year_sort_idx']
+  }
+}
+
+Table resource_party_name_terms {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  term text [not null]
+
+  indexes {
+    resource_id [name: 'resource_party_name_terms_resource_id_index']
+  }
+}
+
+Table resource_review_link_dispatches {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  operation_id char(36) [not null]
+  kind varchar(20) [not null]
+  sent_by "bigint unsigned"
+  queued_at timestamp [not null]
+  queued_recipients "int unsigned" [not null]
+  queued_recipient_keys json
+  skipped_recipients "int unsigned" [not null, default: 0]
+
+  indexes {
+    (resource_id, operation_id) [name: 'curation_dispatch_operation', unique]
+    sent_by [name: 'resource_review_link_dispatches_sent_by_foreign']
+  }
+}
+
+Table resource_rights {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  rights_id "bigint unsigned"
+  rights_text text
+  rights_uri varchar(512)
+  rights_identifier varchar(255)
+  rights_identifier_scheme varchar(100)
+  scheme_uri varchar(512)
+  language varchar(10)
+  source varchar(100)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (resource_id, rights_id) [name: 'resource_rights_resource_id_rights_id_unique', unique]
+    (resource_id, source) [name: 'resource_rights_resource_source_idx']
+    rights_id [name: 'resource_rights_rights_id_foreign']
+  }
+}
+
+Table resource_tombstone_transitions {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  user_id "bigint unsigned"
+  revision "int unsigned" [not null]
+  action varchar(30) [not null]
+  reason varchar(40)
+  statement text
+  snapshot json
+  doi varchar(255) [not null]
+  test_mode tinyint(1) [not null]
+  previous_state varchar(20)
+  previous_url text
+  target_state varchar(20) [not null]
+  target_url text [not null]
+  status varchar(20) [not null, default: 'pending']
+  attempts "smallint unsigned" [not null, default: 0]
+  available_at timestamp
+  completed_at timestamp
+  last_error text
+  created_at timestamp
+  updated_at timestamp
+  activity_actor json
+
+  indexes {
+    (resource_id, revision) [name: 'resource_tombstone_transitions_resource_id_revision_unique', unique]
+    (status, available_at) [name: 'resource_tombstone_transitions_status_available_at_index']
+    user_id [name: 'resource_tombstone_transitions_user_id_foreign']
+  }
+}
+
+Table resource_types {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  description text
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    slug [name: 'resource_types_slug_unique', unique]
+  }
+}
+
+Table resources {
+  id "bigint unsigned" [pk, not null, increment]
+  doi varchar(255)
+  identifier_type varchar(50) [not null, default: 'DOI']
+  publisher_id "bigint unsigned"
+  community_id "bigint unsigned"
+  publication_year "smallint unsigned"
+  resource_type_id "bigint unsigned"
+  version varchar(50)
+  language_id "bigint unsigned"
+  created_by_user_id "bigint unsigned"
+  updated_by_user_id "bigint unsigned"
+  legacy_source varchar(50)
+  legacy_source_id "bigint unsigned"
+  legacy_source_status varchar(50)
+  legacy_description_breaks_normalized_at timestamp
+  force_review_status tinyint(1) [not null, default: 0]
+  workflow_status_override varchar(20)
+  created_at timestamp
+  updated_at timestamp
+  access_level varchar(32)
+  embargo_registration_started_at timestamp
+  embargo_registration_prefix varchar(64)
+  embargo_registration_access_level varchar(32)
+  data_embargo_sync_pending tinyint(1) [not null, default: 0]
+
+  indexes {
+    access_level [name: 'resources_access_level_index']
+    community_id [name: 'resources_community_id_foreign']
+    created_by_user_id [name: 'resources_created_by_user_id_foreign']
+    doi [name: 'resources_doi_unique', unique]
+    force_review_status [name: 'resources_force_review_status_index']
+    language_id [name: 'resources_language_id_foreign']
+    (legacy_source, legacy_source_id) [name: 'resources_legacy_source_lookup_idx']
+    legacy_source_status [name: 'resources_legacy_source_status_index']
+    publication_year [name: 'resources_publication_year_index']
+    publisher_id [name: 'resources_publisher_id_foreign']
+    (resource_type_id, created_at) [name: 'resources_resource_type_id_created_at_index']
+    updated_by_user_id [name: 'resources_updated_by_user_id_foreign']
+    workflow_status_override [name: 'resources_workflow_status_override_index']
+  }
+}
+
+Table right_resource_type_exclusions {
+  id "bigint unsigned" [pk, not null, increment]
+  right_id "bigint unsigned" [not null]
+  resource_type_id "bigint unsigned" [not null]
+  created_at timestamp
+  updated_at timestamp
+  editor varchar(16) [not null, default: 'ernie']
+
+  indexes {
+    resource_type_id [name: 'right_resource_type_exclusions_resource_type_id_foreign']
+    (right_id, resource_type_id, editor) [name: 'unique_editor_exclusion', unique]
+  }
+}
+
+Table rights {
+  id "bigint unsigned" [pk, not null, increment]
+  identifier varchar(255) [not null]
+  name varchar(255) [not null]
+  uri varchar(512)
+  scheme_uri varchar(512)
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  usage_count "int unsigned" [not null, default: 0]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    identifier [name: 'rights_identifier_unique', unique]
+  }
+}
+
+Table sessions {
+  id varchar(255) [pk, not null]
+  user_id "bigint unsigned"
+  ip_address varchar(45)
+  user_agent text
+  payload longtext [not null]
+  last_activity int [not null]
+
+  indexes {
+    last_activity [name: 'sessions_last_activity_index']
+    user_id [name: 'sessions_user_id_index']
+  }
+}
+
+Table settings {
+  id "bigint unsigned" [pk, not null, increment]
+  key varchar(255) [not null]
+  value text
+
+  indexes {
+    key [name: 'settings_key_unique', unique]
+  }
+}
+
+Table sizes {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  numeric_value decimal(20,4)
+  unit varchar(255)
+  type varchar(100)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    resource_id [name: 'sizes_resource_id_index']
+  }
+}
+
+Table subjects {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  value varchar(255) [not null]
+  language varchar(10) [not null, default: 'en']
+  subject_scheme varchar(255)
+  scheme_uri varchar(512)
+  value_uri varchar(512)
+  classification_code varchar(255)
+  breadcrumb_path text
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    resource_id [name: 'subjects_resource_id_index']
+    subject_scheme [name: 'subjects_subject_scheme_index']
+  }
+}
+
+Table suggested_orcids {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  person_id "bigint unsigned" [not null]
+  suggested_orcid varchar(19) [not null]
+  similarity_score decimal(5,4) [not null, default: 0.0000]
+  candidate_first_name varchar(255)
+  candidate_last_name varchar(255)
+  candidate_affiliations json
+  source_context varchar(20) [not null]
+  discovered_at timestamp [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (discovered_at, id) [name: 'suggested_orcids_discovered_at_id_index']
+    (person_id, suggested_orcid) [name: 'suggested_orcids_person_orcid_index']
+    (resource_id, person_id, suggested_orcid) [name: 'suggested_orcids_unique', unique]
+  }
+}
+
+Table suggested_relations {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  identifier varchar(2183) [not null]
+  identifier_hash char(64) [note: 'MySQL stores the generated value of sha2(identifier, 256).']
+  identifier_type_id "bigint unsigned" [not null]
+  relation_type_id "bigint unsigned" [not null]
+  source varchar(255) [not null]
+  source_title text
+  source_type varchar(255)
+  source_publisher varchar(255)
+  source_publication_date varchar(255)
+  discovered_at timestamp [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (discovered_at, id) [name: 'suggested_relations_discovered_at_id_index']
+    identifier_type_id [name: 'suggested_relations_identifier_type_id_foreign']
+    relation_type_id [name: 'suggested_relations_relation_type_id_foreign']
+    (resource_id, identifier_hash, relation_type_id) [name: 'suggested_relations_unique', unique]
+  }
+}
+
+Table suggested_rors {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  entity_type varchar(30) [not null]
+  entity_id "bigint unsigned" [not null]
+  entity_name varchar(512) [not null]
+  suggested_ror_id varchar(255) [not null]
+  suggested_name varchar(512) [not null]
+  similarity_score decimal(5,4) [not null, default: 0.0000]
+  ror_aliases json
+  locations json
+  existing_identifier varchar(512)
+  existing_identifier_type varchar(100)
+  discovered_at timestamp [not null]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (discovered_at, id) [name: 'suggested_rors_discovered_at_id_index']
+    (entity_type, entity_id, suggested_ror_id) [name: 'suggested_rors_entity_ror_unique', unique]
+    (resource_id, entity_type) [name: 'suggested_rors_resource_id_entity_type_index']
+  }
+}
+
+Table system_metric_samples {
+  id "bigint unsigned" [pk, not null, increment]
+  recorded_at timestamp [not null]
+  cpu_usage_percent decimal(5,2)
+  memory_usage_percent decimal(5,2) [not null]
+  memory_used_bytes "bigint unsigned" [not null]
+  memory_total_bytes "bigint unsigned" [not null]
+  cpu_total_ticks "bigint unsigned" [not null]
+  cpu_idle_ticks "bigint unsigned" [not null]
+
+  indexes {
+    recorded_at [name: 'system_metric_samples_recorded_at_unique', unique]
+  }
+}
+
+Table thesaurus_settings {
+  id "bigint unsigned" [pk, not null, increment]
+  type varchar(255) [not null]
+  display_name varchar(255) [not null]
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  version varchar(255)
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    type [name: 'thesaurus_settings_type_unique', unique]
+  }
+}
+
+Table title_types {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  slug varchar(255) [not null]
+  is_active tinyint(1) [not null, default: 1]
+  is_elmo_active tinyint(1) [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+  is_elmo_msl_active tinyint(1) [not null, default: 1]
+
+  indexes {
+    slug [name: 'title_types_slug_unique', unique]
+  }
+}
+
+Table titles {
+  id "bigint unsigned" [pk, not null, increment]
+  resource_id "bigint unsigned" [not null]
+  title_type_id "bigint unsigned" [not null]
+  value varchar(1000) [not null]
+  language varchar(10)
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    resource_id [name: 'titles_resource_id_index']
+    title_type_id [name: 'titles_title_type_id_foreign']
+  }
+}
+
+Table usage_aggregation_days {
+  day date [pk, not null]
+  finalized_at timestamp
+  incomplete tinyint(1) [not null, default: 0]
+}
+
+Table usage_daily_metrics {
+  id "bigint unsigned" [pk, not null, increment]
+  landing_page_id "bigint unsigned" [not null]
+  day date [not null]
+  access_method varchar(8) [not null]
+  total_investigations "bigint unsigned" [not null]
+  unique_investigations "bigint unsigned" [not null]
+  total_requests "bigint unsigned"
+  unique_requests "bigint unsigned"
+
+  indexes {
+    day [name: 'usage_daily_metrics_day_index']
+    (landing_page_id, day, access_method) [name: 'usage_day_unique', unique]
+  }
+}
+
+Table usage_events {
+  id "bigint unsigned" [pk, not null, increment]
+  landing_page_id "bigint unsigned" [not null]
+  event_type varchar(16) [not null]
+  access_method varchar(8) [not null]
+  session_hash char(64) [not null]
+  target_hash char(64) [not null]
+  day date [not null]
+  occurred_at_ms "bigint unsigned" [not null]
+  list_version_id "bigint unsigned" [not null]
+
+  indexes {
+    (day, landing_page_id, access_method) [name: 'usage_events_aggregate']
+    day [name: 'usage_events_day_index']
+    landing_page_id [name: 'usage_events_landing_page_id_foreign']
+    list_version_id [name: 'usage_events_list_version_id_foreign']
+  }
+}
+
+Table usage_list_versions {
+  id "bigint unsigned" [pk, not null, increment]
+  checksum char(64) [not null]
+  rules json [not null]
+  sources json [not null]
+  created_at timestamp [not null]
+
+  indexes {
+    checksum [name: 'usage_list_versions_checksum_unique', unique]
+  }
+}
+
+Table usage_monthly_metrics {
+  id "bigint unsigned" [pk, not null, increment]
+  landing_page_id "bigint unsigned" [not null]
+  month date [not null]
+  access_method varchar(8) [not null]
+  total_investigations "bigint unsigned" [not null]
+  unique_investigations "bigint unsigned" [not null]
+  total_requests "bigint unsigned"
+  unique_requests "bigint unsigned"
+
+  indexes {
+    (landing_page_id, month, access_method) [name: 'usage_month_unique', unique]
+    month [name: 'usage_monthly_metrics_month_index']
+  }
+}
+
+Table usage_search_daily_metrics {
+  id "bigint unsigned" [pk, not null, increment]
+  day date [not null]
+  portal_scope varchar(8) [not null]
+  normalized_term text [not null]
+  term_hash char(64) [not null]
+  access_method varchar(8) [not null]
+  search_count "bigint unsigned" [not null]
+
+  indexes {
+    day [name: 'usage_search_daily_metrics_day_index']
+    (day, portal_scope, term_hash, access_method) [name: 'usage_search_day_unique', unique]
+  }
+}
+
+Table usage_search_events {
+  id "bigint unsigned" [pk, not null, increment]
+  portal_scope varchar(8) [not null]
+  normalized_term text [not null]
+  term_hash char(64) [not null]
+  access_method varchar(8) [not null]
+  session_hash char(64) [not null]
+  day date [not null]
+  occurred_at_ms "bigint unsigned" [not null]
+  list_version_id "bigint unsigned" [not null]
+
+  indexes {
+    day [name: 'usage_search_events_day_index']
+    list_version_id [name: 'usage_search_events_list_version_id_foreign']
+  }
+}
+
+Table usage_tracking_state {
+  id "tinyint unsigned" [pk, not null]
+  started_at timestamp(6)
+  paused tinyint(1) [not null, default: 0]
+  paused_at timestamp(6)
+  list_version_id "bigint unsigned"
+  metrics_revision "bigint unsigned" [not null, default: 0]
+  last_aggregated_at timestamp
+  data_through date
+
+  indexes {
+    list_version_id [name: 'usage_tracking_state_list_version_id_foreign']
+  }
+}
+
+Table user_guided_tour_assignments {
+  id "bigint unsigned" [pk, not null, increment]
+  user_id "bigint unsigned" [not null]
+  guided_tour_id "bigint unsigned" [not null]
+  status varchar(32) [not null, default: 'pending']
+  assignment_source varchar(32) [not null, default: 'automatic']
+  assigned_by "bigint unsigned"
+  assigned_at timestamp
+  started_at timestamp
+  completed_at timestamp
+  last_triggered_at timestamp
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    assigned_by [name: 'user_guided_tour_assignments_assigned_by_foreign']
+    guided_tour_id [name: 'user_guided_tour_assignments_guided_tour_id_foreign']
+    (user_id, guided_tour_id) [name: 'user_guided_tour_assignments_user_id_guided_tour_id_unique', unique]
+    (user_id, status) [name: 'user_guided_tour_assignments_user_id_status_index']
+  }
+}
+
+Table users {
+  id "bigint unsigned" [pk, not null, increment]
+  name varchar(255) [not null]
+  email varchar(255) [not null]
+  email_verified_at timestamp
+  password varchar(255) [not null]
+  password_set_at timestamp
+  remember_token varchar(100)
+  font_size_preference varchar(255) [not null, default: 'regular']
+  curation_accordion_open_items json
+  curation_accordion_revision "bigint unsigned"
+  assistance_collapsed_assistant_ids json
+  role varchar(255) [not null, default: 'curator']
+  is_active tinyint(1) [not null, default: 1]
+  deactivated_at timestamp
+  deactivated_by "bigint unsigned"
+  last_seen_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  session_revision "bigint unsigned" [not null, default: 0]
+  pending_email varchar(255)
+  email_change_hash varchar(64)
+  email_change_expires_at timestamp
+
+  indexes {
+    deactivated_by [name: 'users_deactivated_by_foreign']
+    email [name: 'users_email_unique', unique]
+  }
+}
+
+// Foreign keys
+Ref alternate_identifiers_resource_id_foreign: alternate_identifiers.resource_id > resources.id [delete: cascade, update: no action]
+Ref assessment_run_items_resource_id_foreign: assessment_run_items.resource_id > resources.id [delete: set null, update: no action]
+Ref assessment_run_items_run_id_foreign: assessment_run_items.run_id > assessment_runs.id [delete: cascade, update: no action]
+Ref assessment_runs_initiated_by_user_id_foreign: assessment_runs.initiated_by_user_id > users.id [delete: set null, update: no action]
+Ref assessment_runs_last_controlled_by_user_id_foreign: assessment_runs.last_controlled_by_user_id > users.id [delete: set null, update: no action]
+Ref assistant_dismissed_dismissed_by_foreign: assistant_dismissed.dismissed_by > users.id [delete: set null, update: no action]
+Ref assistant_suggestions_resource_id_foreign: assistant_suggestions.resource_id > resources.id [delete: cascade, update: no action]
+Ref communities_igsn_landing_page_template_id_foreign: communities.igsn_landing_page_template_id > landing_page_templates.id [delete: restrict, update: no action]
+Ref communities_landing_page_template_id_foreign: communities.landing_page_template_id > landing_page_templates.id [delete: restrict, update: no action]
+Ref community_name_aliases_community_id_foreign: community_name_aliases.community_id > communities.id [delete: cascade, update: no action]
+Ref contact_messages_resource_contributor_id_foreign: contact_messages.resource_contributor_id > resource_contributors.id [delete: set null, update: no action]
+Ref contact_messages_resource_creator_id_foreign: contact_messages.resource_creator_id > resource_creators.id [delete: set null, update: no action]
+Ref contact_messages_resource_id_foreign: contact_messages.resource_id > resources.id [delete: cascade, update: no action]
+Ref content_metadata_import_rows_user_id_foreign: content_metadata_import_rows.user_id > users.id [delete: cascade, update: no action]
+Ref data_embargo_notifications_resource_id_foreign: data_embargo_notifications.resource_id > resources.id [delete: cascade, update: no action]
+Ref db_dump_downloads_export_fk: database_dump_downloads.database_dump_export_id > database_dump_exports.id [delete: cascade, update: no action]
+Ref db_dump_downloads_user_fk: database_dump_downloads.user_id > users.id [delete: cascade, update: no action]
+Ref database_dump_exports_user_id_foreign: database_dump_exports.user_id > users.id [delete: cascade, update: no action]
+Ref datacite_url_update_items_resource_id_foreign: datacite_url_update_items.resource_id > resources.id [delete: set null, update: no action]
+Ref datacite_url_update_items_run_id_foreign: datacite_url_update_items.run_id > datacite_url_update_runs.id [delete: cascade, update: no action]
+Ref datacite_url_update_runs_initiated_by_user_id_foreign: datacite_url_update_runs.initiated_by_user_id > users.id [delete: set null, update: no action]
+Ref datacite_url_update_runs_last_controlled_by_user_id_foreign: datacite_url_update_runs.last_controlled_by_user_id > users.id [delete: set null, update: no action]
+Ref dates_date_type_id_foreign: dates.date_type_id > date_types.id [delete: restrict, update: cascade]
+Ref dates_resource_id_foreign: dates.resource_id > resources.id [delete: cascade, update: cascade]
+Ref descriptions_description_type_id_foreign: descriptions.description_type_id > description_types.id [delete: restrict, update: cascade]
+Ref descriptions_resource_id_foreign: descriptions.resource_id > resources.id [delete: cascade, update: cascade]
+Ref dismissed_orcids_dismissed_by_foreign: dismissed_orcids.dismissed_by > users.id [delete: set null, update: no action]
+Ref dismissed_orcids_person_id_foreign: dismissed_orcids.person_id > persons.id [delete: cascade, update: no action]
+Ref dismissed_relations_dismissed_by_foreign: dismissed_relations.dismissed_by > users.id [delete: set null, update: no action]
+Ref dismissed_relations_relation_type_id_foreign: dismissed_relations.relation_type_id > relation_types.id [delete: restrict, update: no action]
+Ref dismissed_relations_resource_id_foreign: dismissed_relations.resource_id > resources.id [delete: cascade, update: no action]
+Ref dismissed_rors_dismissed_by_foreign: dismissed_rors.dismissed_by > users.id [delete: set null, update: no action]
+Ref formats_resource_id_foreign: formats.resource_id > resources.id [delete: cascade, update: cascade]
+Ref funding_award_uri_reviews_resource_id_foreign: funding_award_uri_reviews.resource_id > resources.id [delete: set null, update: no action]
+Ref funding_award_uri_reviews_reviewed_by_user_id_foreign: funding_award_uri_reviews.reviewed_by_user_id > users.id [delete: set null, update: no action]
+Ref funding_references_funder_identifier_type_id_foreign: funding_references.funder_identifier_type_id > funder_identifier_types.id [delete: set null, update: cascade]
+Ref funding_references_resource_id_foreign: funding_references.resource_id > resources.id [delete: cascade, update: cascade]
+Ref geo_locations_resource_id_foreign: geo_locations.resource_id > resources.id [delete: cascade, update: cascade]
+Ref guided_tours_created_by_foreign: guided_tours.created_by > users.id [delete: set null, update: no action]
+Ref homepage_news_state_ibfk_1: homepage_news_state.active_news_id > news.id [delete: restrict, update: no action]
+Ref identifier_type_patterns_identifier_type_id_foreign: identifier_type_patterns.identifier_type_id > identifier_types.id [delete: cascade, update: no action]
+Ref igsn_classifications_resource_id_foreign: igsn_classifications.resource_id > resources.id [delete: cascade, update: no action]
+Ref igsn_csv_import_rows_import_id_foreign: igsn_csv_import_rows.import_id > igsn_csv_imports.id [delete: cascade, update: no action]
+Ref igsn_csv_imports_user_id_foreign: igsn_csv_imports.user_id > users.id [delete: cascade, update: no action]
+Ref igsn_geological_ages_resource_id_foreign: igsn_geological_ages.resource_id > resources.id [delete: cascade, update: no action]
+Ref igsn_geological_units_resource_id_foreign: igsn_geological_units.resource_id > resources.id [delete: cascade, update: no action]
+Ref igsn_landing_page_setup_items_run_id_foreign: igsn_landing_page_setup_items.run_id > igsn_landing_page_setup_runs.id [delete: cascade, update: no action]
+Ref igsn_landing_page_setup_runs_user_id_foreign: igsn_landing_page_setup_runs.user_id > users.id [delete: set null, update: no action]
+Ref igsn_measurements_resource_id_foreign: igsn_measurements.resource_id > resources.id [delete: cascade, update: no action]
+Ref igsn_metadata_parent_resource_id_foreign: igsn_metadata.parent_resource_id > resources.id [delete: set null, update: no action]
+Ref igsn_metadata_resource_id_foreign: resources.id - igsn_metadata.resource_id [delete: cascade, update: no action]
+Ref igsn_metadata_values_resource_id_foreign: igsn_metadata_values.resource_id > resources.id [delete: cascade, update: no action]
+Ref igsn_methods_resource_id_foreign: igsn_methods.resource_id > resources.id [delete: cascade, update: no action]
+Ref igsn_operators_resource_id_foreign: igsn_operators.resource_id > resources.id [delete: cascade, update: no action]
+Ref igsn_registration_items_resource_id_foreign: igsn_registration_items.resource_id > resources.id [delete: set null, update: no action]
+Ref igsn_registration_items_run_id_foreign: igsn_registration_items.run_id > igsn_registration_runs.id [delete: cascade, update: no action]
+Ref igsn_registration_runs_initiated_by_user_id_foreign: igsn_registration_runs.initiated_by_user_id > users.id [delete: set null, update: no action]
+Ref igsn_registration_runs_last_controlled_by_user_id_foreign: igsn_registration_runs.last_controlled_by_user_id > users.id [delete: set null, update: no action]
+Ref igsn_wfo_names_release_id_foreign: igsn_wfo_names.release_id > igsn_wfo_releases.id [delete: cascade, update: no action]
+Ref igsn_wfo_usage_name_fk: igsn_wfo_usages.(release_id, name_id) > igsn_wfo_names.(release_id, name_id) [delete: cascade, update: no action]
+Ref landing_page_daily_statistics_landing_page_id_foreign: landing_page_daily_statistics.landing_page_id > landing_pages.id [delete: cascade, update: no action]
+Ref landing_page_files_format_id_foreign: landing_page_files.format_id > formats.id [delete: set null, update: no action]
+Ref landing_page_files_landing_page_id_foreign: landing_page_files.landing_page_id > landing_pages.id [delete: cascade, update: no action]
+Ref landing_page_files_size_id_foreign: landing_page_files.size_id > sizes.id [delete: set null, update: no action]
+Ref landing_page_links_format_id_foreign: landing_page_links.format_id > formats.id [delete: set null, update: no action]
+Ref landing_page_links_landing_page_id_foreign: landing_page_links.landing_page_id > landing_pages.id [delete: cascade, update: no action]
+Ref landing_page_links_size_id_foreign: landing_page_links.size_id > sizes.id [delete: set null, update: no action]
+Ref lpt_date_type_exclusions_template_fk: landing_page_template_date_type_exclusions.landing_page_template_id > landing_page_templates.id [delete: cascade, update: no action]
+Ref lpt_date_type_exclusions_type_fk: landing_page_template_date_type_exclusions.date_type_id > date_types.id [delete: cascade, update: no action]
+Ref lpt_relation_type_exclusions_template_fk: landing_page_template_relation_type_exclusions.landing_page_template_id > landing_page_templates.id [delete: cascade, update: no action]
+Ref lpt_relation_type_exclusions_type_fk: landing_page_template_relation_type_exclusions.relation_type_id > relation_types.id [delete: cascade, update: no action]
+Ref landing_page_templates_created_by_foreign: landing_page_templates.created_by > users.id [delete: set null, update: no action]
+Ref landing_pages_external_domain_id_foreign: landing_pages.external_domain_id > landing_page_domains.id [delete: restrict, update: no action]
+Ref landing_pages_ftp_format_id_foreign: landing_pages.ftp_format_id > formats.id [delete: set null, update: no action]
+Ref landing_pages_ftp_size_id_foreign: landing_pages.ftp_size_id > sizes.id [delete: set null, update: no action]
+Ref landing_pages_landing_page_template_id_foreign: landing_pages.landing_page_template_id > landing_page_templates.id [delete: set null, update: no action]
+Ref landing_pages_resource_id_foreign: resources.id - landing_pages.resource_id [delete: cascade, update: no action]
+Ref landing_pages_tombstoned_by_user_id_foreign: landing_pages.tombstoned_by_user_id > users.id [delete: set null, update: no action]
+Ref news_ibfk_1: news.created_by_user_id > users.id [delete: set null, update: no action]
+Ref news_ibfk_2: news.updated_by_user_id > users.id [delete: set null, update: no action]
+Ref oai_pmh_harvest_items_harvest_id_foreign: oai_pmh_harvest_items.harvest_id > oai_pmh_harvests.id [delete: cascade, update: no action]
+Ref oai_pmh_resumption_tokens_harvest_id_foreign: oai_pmh_resumption_tokens.harvest_id > oai_pmh_harvests.id [delete: cascade, update: no action]
+Ref related_identifiers_identifier_type_id_foreign: related_identifiers.identifier_type_id > identifier_types.id [delete: restrict, update: cascade]
+Ref related_identifiers_relation_type_id_foreign: related_identifiers.relation_type_id > relation_types.id [delete: restrict, update: cascade]
+Ref related_identifiers_resource_id_foreign: related_identifiers.resource_id > resources.id [delete: cascade, update: cascade]
+Ref ri_contrib_aff_fk: related_item_contributor_affiliations.related_item_contributor_id > related_item_contributors.id [delete: cascade, update: cascade]
+Ref related_item_contributors_related_item_id_foreign: related_item_contributors.related_item_id > related_items.id [delete: cascade, update: cascade]
+Ref ri_creator_aff_fk: related_item_creator_affiliations.related_item_creator_id > related_item_creators.id [delete: cascade, update: cascade]
+Ref related_item_creators_related_item_id_foreign: related_item_creators.related_item_id > related_items.id [delete: cascade, update: cascade]
+Ref related_item_titles_related_item_id_foreign: related_item_titles.related_item_id > related_items.id [delete: cascade, update: cascade]
+Ref related_items_relation_type_id_foreign: related_items.relation_type_id > relation_types.id [delete: restrict, update: cascade]
+Ref related_items_resource_id_foreign: related_items.resource_id > resources.id [delete: cascade, update: cascade]
+Ref relation_type_correction_reviews_actor_id_foreign: relation_type_correction_reviews.actor_id > users.id [delete: set null, update: no action]
+Ref relation_type_correction_reviews_related_identifier_id_foreign: relation_type_correction_reviews.related_identifier_id > related_identifiers.id [delete: set null, update: no action]
+Ref relation_type_correction_reviews_resource_id_foreign: relation_type_correction_reviews.resource_id > resources.id [delete: set null, update: no action]
+Ref resource_assessment_refreshes_resource_id_foreign: resources.id - resource_assessment_refreshes.resource_id [delete: cascade, update: no action]
+Ref resource_assessments_resource_id_foreign: resources.id - resource_assessments.resource_id [delete: cascade, update: no action]
+Ref resource_checklist_items_changed_by_foreign: resource_checklist_items.changed_by > users.id [delete: set null, update: no action]
+Ref resource_checklist_items_resource_id_foreign: resource_checklist_items.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_contact_points_resource_id_foreign: resource_contact_points.resource_id > resources.id [delete: cascade, update: no action]
+Ref rc_ct_contributor_fk: resource_contributor_contributor_type.resource_contributor_id > resource_contributors.id [delete: cascade, update: no action]
+Ref rc_ct_type_fk: resource_contributor_contributor_type.contributor_type_id > contributor_types.id [delete: restrict, update: cascade]
+Ref resource_contributors_resource_id_foreign: resource_contributors.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_creators_resource_id_foreign: resource_creators.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_curation_events_resource_id_foreign: resource_curation_events.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_curation_events_user_id_foreign: resource_curation_events.user_id > users.id [delete: set null, update: no action]
+Ref resource_curation_mentions_event_id_foreign: resource_curation_mentions.event_id > resource_curation_events.id [delete: cascade, update: no action]
+Ref resource_curation_mentions_user_id_foreign: resource_curation_mentions.user_id > users.id [delete: cascade, update: no action]
+Ref resource_curation_notifications_event_id_foreign: resource_curation_notifications.event_id > resource_curation_events.id [delete: cascade, update: no action]
+Ref resource_curation_notifications_user_id_foreign: resource_curation_notifications.user_id > users.id [delete: cascade, update: no action]
+Ref resource_curation_states_lead_curator_id_foreign: resource_curation_states.lead_curator_id > users.id [delete: set null, update: no action]
+Ref resource_curation_states_resource_id_foreign: resources.id - resource_curation_states.resource_id [delete: cascade, update: no action]
+Ref resource_curation_states_started_by_foreign: resource_curation_states.started_by > users.id [delete: set null, update: no action]
+Ref resource_curators_assigned_by_foreign: resource_curators.assigned_by > users.id [delete: set null, update: no action]
+Ref resource_curators_resource_id_foreign: resource_curators.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_curators_user_id_foreign: resource_curators.user_id > users.id [delete: cascade, update: no action]
+Ref resource_data_locations_created_by_foreign: resource_data_locations.created_by > users.id [delete: set null, update: no action]
+Ref resource_data_locations_resource_id_foreign: resource_data_locations.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_datacite_sources_resource_id_foreign: resources.id - resource_datacite_sources.resource_id [delete: cascade, update: no action]
+Ref resource_doi_publications_resource_id_foreign: resource_doi_publications.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_doi_publications_user_id_foreign: resource_doi_publications.user_id > users.id [delete: set null, update: no action]
+Ref resource_doi_registration_evidence_resource_id_foreign: resource_doi_registration_evidence.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_instruments_resource_id_foreign: resource_instruments.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_listing_projections_resource_id_foreign: resources.id - resource_listing_projections.resource_id [delete: cascade, update: no action]
+Ref resource_party_name_terms_resource_id_foreign: resource_party_name_terms.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_review_link_dispatches_resource_id_foreign: resource_review_link_dispatches.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_review_link_dispatches_sent_by_foreign: resource_review_link_dispatches.sent_by > users.id [delete: set null, update: no action]
+Ref resource_rights_resource_id_foreign: resource_rights.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_rights_rights_id_foreign: resource_rights.rights_id > rights.id [delete: set null, update: no action]
+Ref resource_tombstone_transitions_resource_id_foreign: resource_tombstone_transitions.resource_id > resources.id [delete: cascade, update: no action]
+Ref resource_tombstone_transitions_user_id_foreign: resource_tombstone_transitions.user_id > users.id [delete: set null, update: no action]
+Ref resources_community_id_foreign: resources.community_id > communities.id [delete: restrict, update: no action]
+Ref resources_created_by_user_id_foreign: resources.created_by_user_id > users.id [delete: set null, update: no action]
+Ref resources_language_id_foreign: resources.language_id > languages.id [delete: set null, update: cascade]
+Ref resources_publisher_id_foreign: resources.publisher_id > publishers.id [delete: set null, update: cascade]
+Ref resources_resource_type_id_foreign: resources.resource_type_id > resource_types.id [delete: restrict, update: cascade]
+Ref resources_updated_by_user_id_foreign: resources.updated_by_user_id > users.id [delete: set null, update: no action]
+Ref right_resource_type_exclusions_resource_type_id_foreign: right_resource_type_exclusions.resource_type_id > resource_types.id [delete: cascade, update: no action]
+Ref right_resource_type_exclusions_right_id_foreign: right_resource_type_exclusions.right_id > rights.id [delete: cascade, update: no action]
+Ref sizes_resource_id_foreign: sizes.resource_id > resources.id [delete: cascade, update: cascade]
+Ref subjects_resource_id_foreign: subjects.resource_id > resources.id [delete: cascade, update: cascade]
+Ref suggested_orcids_person_id_foreign: suggested_orcids.person_id > persons.id [delete: cascade, update: no action]
+Ref suggested_orcids_resource_id_foreign: suggested_orcids.resource_id > resources.id [delete: cascade, update: no action]
+Ref suggested_relations_identifier_type_id_foreign: suggested_relations.identifier_type_id > identifier_types.id [delete: restrict, update: no action]
+Ref suggested_relations_relation_type_id_foreign: suggested_relations.relation_type_id > relation_types.id [delete: restrict, update: no action]
+Ref suggested_relations_resource_id_foreign: suggested_relations.resource_id > resources.id [delete: cascade, update: no action]
+Ref suggested_rors_resource_id_foreign: suggested_rors.resource_id > resources.id [delete: cascade, update: no action]
+Ref titles_resource_id_foreign: titles.resource_id > resources.id [delete: cascade, update: cascade]
+Ref titles_title_type_id_foreign: titles.title_type_id > title_types.id [delete: restrict, update: cascade]
+Ref usage_daily_metrics_landing_page_id_foreign: usage_daily_metrics.landing_page_id > landing_pages.id [delete: cascade, update: no action]
+Ref usage_events_landing_page_id_foreign: usage_events.landing_page_id > landing_pages.id [delete: cascade, update: no action]
+Ref usage_events_list_version_id_foreign: usage_events.list_version_id > usage_list_versions.id [delete: no action, update: no action]
+Ref usage_monthly_metrics_landing_page_id_foreign: usage_monthly_metrics.landing_page_id > landing_pages.id [delete: cascade, update: no action]
+Ref usage_search_events_list_version_id_foreign: usage_search_events.list_version_id > usage_list_versions.id [delete: no action, update: no action]
+Ref usage_tracking_state_list_version_id_foreign: usage_tracking_state.list_version_id > usage_list_versions.id [delete: no action, update: no action]
+Ref user_guided_tour_assignments_assigned_by_foreign: user_guided_tour_assignments.assigned_by > users.id [delete: set null, update: no action]
+Ref user_guided_tour_assignments_guided_tour_id_foreign: user_guided_tour_assignments.guided_tour_id > guided_tours.id [delete: cascade, update: no action]
+Ref user_guided_tour_assignments_user_id_foreign: user_guided_tour_assignments.user_id > users.id [delete: cascade, update: no action]
+Ref users_deactivated_by_foreign: users.deactivated_by > users.id [delete: set null, update: no action]

@@ -5,6 +5,7 @@ use App\Models\DescriptionType;
 use App\Models\LandingPage;
 use App\Models\Resource;
 use App\Models\User;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteRegistrationService;
 use App\Services\DataCiteRequestLimiter;
 use App\Support\DataCiteSchemaVersion;
@@ -76,6 +77,23 @@ test('updateMetadata preserves state and kernel 4 while sending to the encoded D
         && $r['data']['attributes']['schemaVersion'] === DataCiteSchemaVersion::KERNEL_4
         && ! array_key_exists('event', $r['data']['attributes'])
         && $r['data']['attributes']['url'] === $this->resource->landingPage->public_url);
+});
+
+test('sends a four-digit string year in registration and metadata updates for a retained dataset', function () {
+    $doi = '10.83279/year-test';
+    $this->resource->update(['doi' => $doi, 'publication_year' => 7]);
+    $xml = str_replace(['10.9999/pegel', '>2026<'], [$doi, '>0007<'], file_get_contents(__DIR__.'/../../Fixtures/DataCiteProfile/minimal.xml'));
+    app(DataCiteProfileResourceService::class)->remember($this->resource, $xml);
+    fakeIgsnMemberApi();
+
+    $service = app(DataCiteRegistrationService::class);
+    expect($service->registerDoi($this->resource, '10.83279')['complete'])->toBeTrue();
+    $service->updateMetadata($this->resource);
+    foreach (['POST', 'PUT'] as $method) {
+        Http::assertSent(fn (Request $request) => $request->method() === $method
+            && $request['data']['attributes']['doi'] === $doi
+            && $request['data']['attributes']['publicationYear'] === '0007');
+    }
 });
 
 test('updateMetadata requires a DOI', function () {

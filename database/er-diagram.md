@@ -263,7 +263,7 @@ erDiagram
         varchar doi UK "DataCite #1"
         varchar identifier_type
         bigint publisher_id FK
-        bigint datacenter_id FK "nullable"
+        bigint community_id FK "nullable"
         smallint publication_year "DataCite #5"
         bigint resource_type_id FK "nullable"
         varchar access_level "32, nullable, indexed"
@@ -283,6 +283,13 @@ erDiagram
         boolean data_embargo_sync_pending "default false"
         timestamp created_at
         timestamp updated_at
+    }
+
+    resource_datacite_sources {
+        bigint_unsigned resource_id PK,FK "resources.id, ON DELETE CASCADE"
+        varchar(16) revision
+        longtext source_xml "retained DataCite XML"
+        longtext baseline_xml "last editor projection"
     }
 
     data_embargo_notifications {
@@ -309,7 +316,7 @@ erDiagram
         bigint resource_type_id "nullable, indexed"
         varchar resource_type_slug "nullable"
         varchar resource_type_sort "indexed sort"
-        bigint datacenter_id "nullable, indexed"
+        bigint community_id "nullable, indexed"
         bigint curator_user_id "nullable, indexed"
         varchar curator_name "indexed sort"
         smallint publication_year "nullable, indexed"
@@ -491,6 +498,7 @@ erDiagram
         varchar creatorable_type "Person|Institution"
         bigint creatorable_id
         int position
+        boolean keep_separate_in_editor "default false"
         boolean is_contact
         varchar email
         varchar website
@@ -1253,10 +1261,10 @@ erDiagram
     }
 
     %% =========================================================================
-    %% DATACENTER TABLES
+    %% COMMUNITY TABLES
     %% =========================================================================
 
-    datacenters {
+    communities {
         bigint id PK
         varchar name UK
         bigint landing_page_template_id FK "nullable"
@@ -1265,9 +1273,9 @@ erDiagram
         timestamp updated_at
     }
 
-    datacenter_name_aliases {
+    community_name_aliases {
         bigint id PK
-        bigint datacenter_id FK
+        bigint community_id FK
         varchar name
         varchar name_key UK
     }
@@ -1324,6 +1332,27 @@ erDiagram
     %% IGSN TABLES (Physical Sample Management)
     %% =========================================================================
 
+    igsn_csv_imports {
+        uuid id PK
+        bigint user_id FK "unsigned, CASCADE on delete"
+        uuid request_id "nullable, UK(user_id, request_id)"
+        char sha256 "64"
+        varchar filename "255"
+        varchar status "12"
+        int_unsigned sequence "default 0"
+        int_unsigned next_offset "nullable"
+        int_unsigned next_row "default 2"
+        int_unsigned total "nullable"
+        int_unsigned created "default 0"
+        int_unsigned failed "default 0"
+        json error "nullable"
+        timestamp created_at "nullable"
+        timestamp updated_at "nullable"
+        json wfo_release_snapshot "nullable"
+        int_unsigned last_written_row "default 0"
+        smallint_unsigned datacite_mapping_version "nullable, legacy mapping when NULL"
+    }
+
     igsn_metadata {
         bigint id PK
         bigint resource_id FK "1:1 unique"
@@ -1351,6 +1380,7 @@ erDiagram
         varchar coordinate_system
         varchar user_code "255"
         json description_json
+        json datacite_csv_metadata "nullable, DataCite subjects from CSV"
         varchar sample_image_source_url "2048"
         varchar sample_image_external_url "2048"
         varchar sample_image_storage_path "2048"
@@ -1364,6 +1394,21 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+
+    igsn_listing_hierarchy {
+        bigint resource_id PK "unsigned"
+        varchar identifier_key "255, nullable, indexed"
+        varchar declared_parent_key "255, nullable, indexed"
+        bigint declared_parent_id "unsigned, nullable, indexed"
+        bigint candidate_parent_id "unsigned, nullable, before cycle handling"
+        bigint parent_id "unsigned, nullable, displayed parent"
+        boolean has_parent_declaration "default false"
+        boolean parent_unavailable "default false"
+        boolean indexed "default false"
+        boolean dirty "default true"
+    }
+    %% igsn_listing_hierarchy igsn_hierarchy_children_idx: index(parent_id, indexed, resource_id)
+    %% igsn_listing_hierarchy igsn_hierarchy_dirty_idx: index(dirty, resource_id)
 
     igsn_operators {
         bigint id PK
@@ -1598,6 +1643,27 @@ erDiagram
         timestamp updated_at
     }
 
+    igsn_landing_page_setup_runs {
+        uuid id PK
+        bigint_unsigned user_id FK "nullable, set null on user deletion"
+        boolean publish
+        bigint_unsigned landing_page_template_id "nullable, explicit template ID snapshot"
+        timestamp created_at "nullable"
+        timestamp updated_at "nullable"
+    }
+    %% igsn_lp_setup_user_created: index(user_id, created_at)
+
+    igsn_landing_page_setup_items {
+        bigint_unsigned id PK
+        uuid run_id FK "cascade on run deletion"
+        bigint_unsigned resource_id "resource ID snapshot, unique per run"
+        varchar identifier "255, selected IGSN"
+        varchar status "10"
+        varchar error "255, nullable"
+    }
+    %% igsn_lp_setup_resource: unique(run_id, resource_id)
+    %% igsn_lp_setup_progress: index(run_id, status, id)
+
     igsn_registration_runs {
         uuid id PK
         bigint initiated_by_user_id FK "nullable"
@@ -1792,6 +1858,10 @@ erDiagram
     datacite_url_update_runs ||--o{ datacite_url_update_items : "contains"
     resources |o--o{ datacite_url_update_items : "migration candidate"
 
+    %% IGSN landing page setup relationships
+    users |o--o{ igsn_landing_page_setup_runs : "initiates"
+    igsn_landing_page_setup_runs ||--o{ igsn_landing_page_setup_items : "contains"
+
     %% IGSN registration relationships
     users |o--o{ igsn_registration_runs : "initiates"
     users |o--o{ igsn_registration_runs : "last controls"
@@ -1826,6 +1896,7 @@ erDiagram
     users ||--o{ resource_curation_notifications : "user_id"
 
     %% Resource core relationships
+    resources ||--o| resource_datacite_sources : "retains DataCite source"
     resources ||--o| resource_listing_projections : "has listing projection"
     resources ||--o{ resource_party_name_terms : "has searchable party names"
     resources ||--o{ resource_contact_points : "has contact variants"
@@ -1904,11 +1975,11 @@ erDiagram
     %% PID4INST instrument relationships
     resources ||--o{ resource_instruments : "has"
 
-    %% Datacenter relationships
-    resources }o--o| datacenters : "assigned to"
-    datacenters ||--o{ datacenter_name_aliases : "has names"
-    datacenters }o--o| landing_page_templates : "inherits resource template"
-    datacenters }o--o| landing_page_templates : "inherits IGSN template"
+    %% Community relationships
+    resources }o--o| communities : "assigned to"
+    communities ||--o{ community_name_aliases : "has names"
+    communities }o--o| landing_page_templates : "inherits resource template"
+    communities }o--o| landing_page_templates : "inherits IGSN template"
 
     %% Landing page relationships
     landing_pages }o--o| landing_page_domains : "external domain"
@@ -1935,8 +2006,14 @@ erDiagram
     landing_page_template_relation_type_exclusions }o--|| relation_types : "excludes relation type"
 
     %% IGSN relationships
+    users ||--o{ igsn_csv_imports : "uploads"
     igsn_metadata ||--|| resources : "extends"
     igsn_metadata }o--o| resources : "parent (hierarchy)"
+    %% The dotted index links are logical. Pending rows can outlive deleted resources until reconciliation.
+    resources |o..o| igsn_listing_hierarchy : "indexed sample (resource_id)"
+    resources |o..o{ igsn_listing_hierarchy : "explicit parent (declared_parent_id)"
+    resources |o..o{ igsn_listing_hierarchy : "candidate parent (candidate_parent_id)"
+    resources |o..o{ igsn_listing_hierarchy : "displayed parent (parent_id)"
     igsn_classifications }o--|| resources : "for sample"
     igsn_geological_ages }o--|| resources : "for sample"
     igsn_geological_units }o--|| resources : "for sample"

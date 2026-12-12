@@ -54,6 +54,7 @@ export interface AssessmentAverageSummary {
 
 export interface SharedData {
     publicHomeEnabled: boolean;
+    publicCommunitiesEnabled: boolean;
     pathPrefix?: string;
     serverToday?: string;
     canReleaseData?: boolean;

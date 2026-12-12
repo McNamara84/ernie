@@ -56,7 +56,7 @@ vi.mock('@/hooks/use-portal-filters', () => ({
     usePortalFilters: () => ({
         setSearch: setSearchMock,
         setType: setTypeMock,
-        setDatacenter: vi.fn(),
+        setCommunity: vi.fn(),
         setKeywords: setKeywordsMock,
         addKeyword: vi.fn(),
         removeKeyword: vi.fn(),
@@ -227,12 +227,14 @@ vi.mock('@/components/portal/PortalResultList', () => ({
         resources,
         pagination,
         onPageChange,
+        onPageSizeChange,
         isLoading,
         onRetryCount,
     }: {
         resources: unknown[];
         pagination: PortalPagination;
         onPageChange: (page: number) => void;
+        onPageSizeChange: (perPage: number) => void;
         isLoading?: boolean;
         onRetryCount?: () => void;
     }) => (
@@ -251,6 +253,7 @@ vi.mock('@/components/portal/PortalResultList', () => ({
             <button data-testid="next-page" onClick={() => onPageChange(pagination.current_page + 1)}>
                 Next
             </button>
+            <button onClick={() => onPageSizeChange(100)}>Show 100 results per page</button>
         </div>
     ),
 }));
@@ -318,10 +321,10 @@ const defaultProps: PortalPageProps = {
     pagination: {
         current_page: 1,
         last_page: 3,
-        per_page: 25,
+        per_page: 20,
         total: 50,
         from: 1,
-        to: 25,
+        to: 20,
         has_more: true,
         count_status: 'ready',
         filter_fingerprint: 'default-fingerprint',
@@ -337,7 +340,7 @@ const defaultProps: PortalPageProps = {
         classifications: [],
         geologicalAges: [],
         geologicalUnits: [],
-        datacenter: [],
+        community: [],
         bounds: null,
         temporal: null,
     },
@@ -347,7 +350,7 @@ const defaultProps: PortalPageProps = {
         { slug: 'software', name: 'Software', count: 15 },
         { slug: 'physical-object', name: 'IGSN Samples', count: 5 },
     ],
-    datacenterFacets: [],
+    communityFacets: [],
 };
 
 const pendingPagination: PortalPagination = {
@@ -364,14 +367,14 @@ const countResponse = { data: { filter_fingerprint: 'current-filter', total: 45,
 
 function resultPage(pagination: PortalPagination) {
     const props = { ...defaultProps, pagination };
-    usePageMock.mockReturnValue({ props });
+    usePageMock.mockReturnValue({ url: '/doi-search', props });
     return <Portal {...props} />;
 }
 
 describe('Portal', () => {
     beforeEach(() => {
         axiosGetMock.mockReset();
-        usePageMock.mockReturnValue({ props: defaultProps });
+        usePageMock.mockReturnValue({ url: '/doi-search', props: defaultProps });
         headTitleMock.mockReset();
         localStorage.clear();
         window.history.replaceState(null, '', '/doi-search');
@@ -566,7 +569,7 @@ describe('Portal', () => {
 
     it.each([
         { change: 'filters', pagination: { ...pendingPagination, filter_fingerprint: 'new-filter' }, portal: defaultProps.portal },
-        { change: 'page size', pagination: { ...pendingPagination, per_page: 10 }, portal: defaultProps.portal },
+        { change: 'page size', pagination: { ...pendingPagination, per_page: 50 }, portal: defaultProps.portal },
         {
             change: 'portal',
             pagination: pendingPagination,
@@ -581,7 +584,10 @@ describe('Portal', () => {
 
         rerender(<Portal {...defaultProps} portal={portal} pagination={pagination} />);
         expect(signal.aborted).toBe(true);
-        expect(axiosGetMock).toHaveBeenLastCalledWith(`${portal.basePath}/count`, expect.objectContaining({ signal: expect.anything() }));
+        expect(axiosGetMock).toHaveBeenLastCalledWith(
+            `${portal.basePath}/count?per_page=${pagination.per_page}`,
+            expect.objectContaining({ signal: expect.anything() }),
+        );
         newRequest.resolve({ data: { ...countResponse.data, filter_fingerprint: pagination.filter_fingerprint, total: 7, last_page: 1 } });
         await screen.findByText('7 results');
 
@@ -656,6 +662,7 @@ describe('Portal', () => {
         expect(countUrl.searchParams.get('q')).toBe(' climate ');
         expect(countUrl.searchParams.get('north')).toBe('53.123456789');
         expect(countUrl.searchParams.has('page')).toBe(false);
+        expect(countUrl.searchParams.get('per_page')).toBe('20');
     });
 
     it('retries a failed count on a directly opened second page', async () => {
@@ -671,7 +678,10 @@ describe('Portal', () => {
         expect(screen.getByTestId('current-page')).toHaveTextContent('2');
         expect(screen.getByTestId('page-range')).toHaveTextContent('21-40');
         expect(screen.getByTestId('last-page')).toHaveTextContent('3');
-        expect(axiosGetMock.mock.calls.map(([url]) => url)).toEqual(['/doi-search/count?q=climate', '/doi-search/count?q=climate']);
+        expect(axiosGetMock.mock.calls.map(([url]) => url)).toEqual([
+            '/doi-search/count?q=climate&per_page=20',
+            '/doi-search/count?q=climate&per_page=20',
+        ]);
     });
 
     it('shows refresh feedback when portal navigation is pending', () => {
@@ -701,35 +711,176 @@ describe('Portal', () => {
         const nextButtons = screen.getAllByTestId('next-page');
         await user.click(nextButtons[0]);
 
-        expect(routerMock.get).toHaveBeenCalledWith('/doi-search', { page: 2 }, expect.any(Object));
+        expect(routerMock.get).toHaveBeenCalledWith('/doi-search', { page: 2, per_page: 20 }, expect.any(Object));
     });
 
     it('navigates with query param preserved on page change', async () => {
         const user = userEvent.setup();
         const propsWithQuery = {
             ...defaultProps,
-            filters: { ...defaultProps.filters, query: 'climate', type: [] as string[], keywords: [], datacenter: [], bounds: null, temporal: null },
+            filters: { ...defaultProps.filters, query: 'climate', type: [] as string[], keywords: [], community: [], bounds: null, temporal: null },
         };
         render(<Portal {...propsWithQuery} />);
 
         const nextButtons = screen.getAllByTestId('next-page');
         await user.click(nextButtons[0]);
 
-        expect(routerMock.get).toHaveBeenCalledWith('/doi-search?q=climate', { page: 2 }, expect.any(Object));
+        expect(routerMock.get).toHaveBeenCalledWith('/doi-search?q=climate', { page: 2, per_page: 20 }, expect.any(Object));
     });
 
     it('navigates with type param preserved on page change', async () => {
         const user = userEvent.setup();
         const propsWithType = {
             ...defaultProps,
-            filters: { ...defaultProps.filters, query: '', type: ['dataset'], keywords: [], datacenter: [], bounds: null, temporal: null },
+            filters: { ...defaultProps.filters, query: '', type: ['dataset'], keywords: [], community: [], bounds: null, temporal: null },
         };
         render(<Portal {...propsWithType} />);
 
         const nextButtons = screen.getAllByTestId('next-page');
         await user.click(nextButtons[0]);
 
-        expect(routerMock.get).toHaveBeenCalledWith(expect.stringContaining('type%5B%5D=dataset'), { page: 2 }, expect.any(Object));
+        expect(routerMock.get).toHaveBeenCalledWith(expect.stringContaining('type%5B%5D=dataset'), { page: 2, per_page: 20 }, expect.any(Object));
+    });
+
+    it('visits the first page with the current filters and saves the scoped cookie after success', async () => {
+        const cookie = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {});
+        try {
+            render(
+                <Portal
+                    {...defaultProps}
+                    portal={{ kind: 'igsn', title: 'IGSN Portal', basePath: '/igsn-search', showResourceTypeFilter: false }}
+                    filters={{
+                        ...defaultProps.filters,
+                        query: 'core',
+                        sampleTypes: ['Core'],
+                        bounds: { north: 54, south: 50, east: 15, west: 11 },
+                        temporal: { dateType: 'Created', yearFrom: 2010, yearTo: 2020 },
+                    }}
+                    pagination={{ ...defaultProps.pagination, current_page: 3, from: 41, to: 50 }}
+                />,
+            );
+            await userEvent.setup().click(screen.getByRole('button', { name: 'Show 100 results per page' }));
+
+            const [href, data, options] = routerMock.get.mock.lastCall!;
+            const url = new URL(String(href), 'https://ernie.test');
+            expect(url.pathname).toBe('/igsn-search');
+            expect(Object.fromEntries(url.searchParams)).toEqual({
+                q: 'core',
+                'sample_types[]': 'Core',
+                north: '54.000000',
+                south: '50.000000',
+                east: '15.000000',
+                west: '11.000000',
+                date_type: 'Created',
+                year_from: '2010',
+                year_to: '2020',
+            });
+            expect(data).toEqual({ per_page: 100 });
+            expect(options).toMatchObject({ preserveState: true, preserveScroll: false, onSuccess: expect.any(Function) });
+            expect(cookie).not.toHaveBeenCalled();
+
+            act(() => options.onHttpException({ status: 429, headers: {} }));
+            await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+            expect(routerMock.get.mock.lastCall!.slice(0, 2)).toEqual([href, data]);
+            expect(cookie).not.toHaveBeenCalled();
+            routerMock.get.mock.lastCall![2].onSuccess();
+            expect(cookie).toHaveBeenCalledExactlyOnceWith(
+                expect.stringContaining('portal_page_size=100; Path=/igsn-search; Max-Age=31536000; SameSite=Lax'),
+            );
+        } finally {
+            cookie.mockRestore();
+        }
+    });
+
+    it.each([
+        ['delay in seconds', '2', 2],
+        ['HTTP date', 'Tue, 08 Dec 2026 10:00:02 GMT', 2],
+        ['elapsed HTTP date', 'Tue, 08 Dec 2026 09:59:59 GMT', 0],
+        ['zero', '0', 0],
+        ['missing header', undefined, 0],
+        ['invalid header', 'later', 0],
+        ['invalid number', '-1', 0],
+        ['out-of-range number', '999999999999999999999', 0],
+    ] as const)('keeps the active page and retries manually for a 429 with %s', (_case, header, waitSeconds) => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(new Date('2026-12-08T10:00:00Z'));
+            render(<Portal {...defaultProps} />);
+            fireEvent.click(screen.getByTestId('next-page'));
+            const [href, data, options] = routerMock.get.mock.lastCall!;
+            const headers = header === undefined ? {} : { 'retry-after': header };
+            act(() => expect(options.onHttpException({ status: 429, headers })).toBe(false));
+            const button = screen.getByRole('button', { name: 'Try again' });
+            expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+            expect(screen.getByTestId('result-count')).toHaveTextContent('2');
+            expect(screen.getByTestId('current-page')).toHaveTextContent('1');
+            expect(window.location.pathname).toBe('/doi-search');
+            if (waitSeconds) {
+                expect(button).toBeDisabled();
+                expect(screen.getByText('Try again in 2 seconds.')).toBeVisible();
+                act(() => vi.advanceTimersByTime(1000));
+                expect(screen.getByText('Try again in 1 second.')).toBeVisible();
+                act(() => vi.advanceTimersByTime(1000));
+            }
+            expect(routerMock.get).toHaveBeenCalledTimes(1);
+            expect(button).toBeEnabled();
+            fireEvent.click(button);
+            expect(routerMock.get.mock.lastCall!.slice(0, 2)).toEqual([href, data]);
+            expect(screen.queryByRole('alert')).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('keeps a pending retry available across the mobile Results and Map tabs', () => {
+        isDesktopMock.mockReturnValue(false);
+        render(<Portal {...defaultProps} />);
+        fireEvent.click(screen.getByTestId('next-page'));
+        const [href, data, options] = routerMock.get.mock.lastCall!;
+        fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+        act(() => options.onHttpException({ status: 429, headers: {} }));
+
+        const retry = screen.getByRole('button', { name: 'Try again' });
+        expect(screen.getByRole('alert')).toHaveTextContent('Too many requests');
+        expect(retry).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Results' }));
+        expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Map' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+        expect(routerMock.get).toHaveBeenCalledTimes(2);
+        expect(routerMock.get.mock.lastCall!.slice(0, 2)).toEqual([href, data]);
+        expect(screen.getByTestId('portal-mobile-map-view')).toBeVisible();
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('leaves other errors to Inertia and discards a pending retry on browser navigation', () => {
+        const view = render(<Portal {...defaultProps} />);
+        fireEvent.click(screen.getByTestId('next-page'));
+        const onHttpException = routerMock.get.mock.lastCall![2].onHttpException;
+        expect(onHttpException({ status: 503, headers: {} })).toBeUndefined();
+        expect(screen.queryByRole('alert')).toBeNull();
+        act(() => onHttpException({ status: 429, headers: { 'retry-after': '5' } }));
+        usePageMock.mockReturnValue({ url: '/doi-search?q=core', props: defaultProps });
+        view.rerender(<Portal {...defaultProps} />);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+
+    it('keeps the explicit URL size usable when a browser rejects writing the preference', async () => {
+        const cookie = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {
+            throw new DOMException('Cookie storage is unavailable', 'SecurityError');
+        });
+        try {
+            render(<Portal {...defaultProps} />);
+            await userEvent.setup().click(screen.getByRole('button', { name: 'Show 100 results per page' }));
+
+            const [, data, options] = routerMock.get.mock.lastCall!;
+            expect(data).toEqual({ per_page: 100 });
+            expect(() => options.onSuccess()).not.toThrow();
+        } finally {
+            cookie.mockRestore();
+        }
     });
 
     it('preserves free keyword and thesaurus params on page change', async () => {
@@ -743,7 +894,7 @@ describe('Portal', () => {
                 keywords: [],
                 freeKeywords: ['Seismology'],
                 thesaurusKeywords: ['earth-science'],
-                datacenter: [],
+                community: [],
                 bounds: null,
                 temporal: null,
             },
@@ -769,7 +920,7 @@ describe('Portal', () => {
                 keywords: ['Legacy Keyword'],
                 freeKeywords: ['Seismology'],
                 thesaurusKeywords: ['earth-science'],
-                datacenter: [],
+                community: [],
                 bounds: null,
                 temporal: null,
             },
@@ -865,12 +1016,12 @@ describe('Portal', () => {
         expect(screen.getByTestId('portal-layout')).toBeInTheDocument();
     });
 
-    it('handles invalid JSON in localStorage gracefully', () => {
+    it('opens the portal when saved preferences contain invalid JSON', () => {
         localStorage.setItem('portal-panel-layout', '{{invalid');
         expect(() => render(<Portal {...defaultProps} />)).not.toThrow();
     });
 
-    it('counts geo locations correctly', () => {
+    it('counts geo locations', () => {
         render(<Portal {...defaultProps} />);
         fireEvent.click(screen.getAllByTestId('report-location-count')[0]);
         expect(screen.getByText(/2 locations/)).toBeInTheDocument();
@@ -944,7 +1095,7 @@ describe('Portal', () => {
                     query: '',
                     type: [] as string[],
                     keywords: [],
-                    datacenter: [],
+                    community: [],
                     bounds: { north: 53, south: 51, east: 14, west: 12 },
                     temporal: null,
                 },
@@ -1190,7 +1341,7 @@ describe('Portal', () => {
                     query: '',
                     type: [] as string[],
                     keywords: ['Seismology', 'Geology'],
-                    datacenter: [],
+                    community: [],
                     bounds: null,
                     temporal: null,
                 },
@@ -1294,7 +1445,7 @@ describe('Portal', () => {
                     query: '',
                     type: [] as string[],
                     keywords: [],
-                    datacenter: [],
+                    community: [],
                     bounds: null,
                     temporal: { dateType: 'Created' as const, yearFrom: 2010, yearTo: 2020 },
                 },

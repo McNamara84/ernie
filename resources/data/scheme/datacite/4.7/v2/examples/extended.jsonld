@@ -1,0 +1,141 @@
+{
+    "@context": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/context.jsonld",
+    "@type": "Resource",
+    "identifier": {
+        "attrs": {
+            "identifierType": "local"
+        },
+        "value": "A-17"
+    },
+    "creators": {
+        "creator": [
+            {
+                "creatorName": {
+                    "attrs": {
+                        "lang": "de"
+                    },
+                    "value": {
+                        "@value": "Messnetz",
+                        "@language": "de"
+                    }
+                },
+                "nameIdentifier": [
+                    {
+                        "value": "local"
+                    }
+                ],
+                "affiliation": [
+                    {
+                        "gfzXml": {
+                            "content": [
+                                "before",
+                                {
+                                    "name": "unit",
+                                    "prefix": "q",
+                                    "attributes": {
+                                        "q:id": "7"
+                                    }
+                                },
+                                "after"
+                            ]
+                        }
+                    }
+                ]
+            }
+        ]
+    },
+    "titles": {
+        "title": [
+            {
+                "value": "Twice"
+            },
+            {
+                "value": "Twice"
+            }
+        ]
+    },
+    "publisher": {
+        "value": "Archive"
+    },
+    "publicationYear": {
+        "value": " ０００７ "
+    },
+    "resourceType": {
+        "attrs": {
+            "resourceTypeGeneral": "Dataset"
+        },
+        "value": ""
+    },
+    "subjects": {},
+    "dates": {
+        "date": [
+            {
+                "attrs": {
+                    "dateType": "Other"
+                },
+                "value": "circa 1900"
+            }
+        ]
+    },
+    "descriptions": {
+        "description": [
+            {
+                "attrs": {
+                    "descriptionType": "Abstract"
+                },
+                "gfzXml": {
+                    "content": [
+                        "A",
+                        {
+                            "name": "br"
+                        },
+                        "B\nC<br/>"
+                    ]
+                }
+            }
+        ]
+    },
+    "geoLocations": {
+        "geoLocation": [
+            {
+                "geoChildren": [
+                    {
+                        "geoLocationPoint": {
+                            "pointLatitude": {
+                                "value": "+00.0"
+                            },
+                            "pointLongitude": {
+                                "value": "180.000001"
+                            }
+                        }
+                    },
+                    {
+                        "geoLocationPlace": {
+                            "value": "first"
+                        }
+                    },
+                    {
+                        "geoLocationPlace": {
+                            "value": "second"
+                        }
+                    }
+                ]
+            }
+        ]
+    },
+    "relatedItems": {
+        "relatedItem": [
+            {
+                "attrs": {
+                    "relatedItemType": "Poster",
+                    "relationType": "Other"
+                }
+            }
+        ]
+    },
+    "gfzXml": {
+        "namespaces": {
+            "q": "urn:example:terms"
+        }
+    }
+}

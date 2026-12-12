@@ -229,7 +229,7 @@ describe('OrcidController - Search Endpoint', function () {
         $response->assertOk();
     });
 
-    test('handles api error gracefully', function () {
+    test('returns an unsuccessful search response when the ORCID API fails', function () {
         Http::fake([
             'pub.orcid.org/v3.0/search*' => Http::response(null, 500),
         ]);

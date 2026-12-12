@@ -19,7 +19,7 @@ describe('FieldValidationFeedback', () => {
     ];
 
     describe('Rendering', () => {
-        it('should render all messages by default', () => {
+        it('renders all messages by default', () => {
             render(<FieldValidationFeedback messages={mockMessages} />);
 
             expect(screen.getByText('This field is required')).toBeInTheDocument();
@@ -28,7 +28,7 @@ describe('FieldValidationFeedback', () => {
             expect(screen.getByText('Consider adding more detail')).toBeInTheDocument();
         });
 
-        it('should not render success messages when showSuccess is false', () => {
+        it('does not render success messages when showSuccess is false', () => {
             render(<FieldValidationFeedback messages={mockMessages} showSuccess={false} />);
 
             expect(screen.getByText('This field is required')).toBeInTheDocument();
@@ -37,12 +37,12 @@ describe('FieldValidationFeedback', () => {
             expect(screen.getByText('Consider adding more detail')).toBeInTheDocument();
         });
 
-        it('should render nothing when messages array is empty', () => {
+        it('renders nothing when messages array is empty', () => {
             const { container } = render(<FieldValidationFeedback messages={[]} />);
             expect(container.firstChild).toBeNull();
         });
 
-        it('should render with custom className', () => {
+        it('renders with custom className', () => {
             const { container } = render(
                 <FieldValidationFeedback
                     messages={[mockMessages[0]]}
@@ -55,7 +55,7 @@ describe('FieldValidationFeedback', () => {
     });
 
     describe('Message sorting', () => {
-        it('should display errors first, then warnings, info, and success', () => {
+        it('displays errors first, then warnings, info, and success', () => {
             const { container } = render(<FieldValidationFeedback messages={mockMessages} />);
 
             const messageElements = container.querySelectorAll('[data-severity]');
@@ -67,7 +67,7 @@ describe('FieldValidationFeedback', () => {
     });
 
     describe('Accessibility', () => {
-        it('should have role="alert" and aria-live="polite"', () => {
+        it('has role="alert" and aria-live="polite"', () => {
             const { container } = render(
                 <FieldValidationFeedback messages={[mockMessages[0]]} />,
             );
@@ -78,7 +78,7 @@ describe('FieldValidationFeedback', () => {
             expect(alertElement).toHaveAttribute('aria-atomic', 'true');
         });
 
-        it('should have aria-label on icons', () => {
+        it('has aria-label on icons', () => {
             render(<FieldValidationFeedback messages={mockMessages} />);
 
             // Verify that icons have aria-labels
@@ -88,7 +88,7 @@ describe('FieldValidationFeedback', () => {
     });
 
     describe('Compact variant', () => {
-        it('should render in compact mode', () => {
+        it('renders in compact mode', () => {
             render(<CompactFieldValidationFeedback messages={[mockMessages[0]]} />);
 
             const message = screen.getByText('This field is required');
@@ -97,7 +97,7 @@ describe('FieldValidationFeedback', () => {
     });
 
     describe('Data attributes', () => {
-        it('should have data-testid for each severity level', () => {
+        it('has data-testid for each severity level', () => {
             render(<FieldValidationFeedback messages={mockMessages} />);
 
             expect(screen.getByTestId('validation-message-error')).toBeInTheDocument();
@@ -117,41 +117,41 @@ describe('Helper functions', () => {
     ];
 
     describe('getFirstMessageBySeverity', () => {
-        it('should return first message of specified severity', () => {
+        it('returns first message of specified severity', () => {
             const errorMessage = getFirstMessageBySeverity(mockMessages, 'error');
             expect(errorMessage).toEqual({ severity: 'error', message: 'Error 1' });
         });
 
-        it('should return undefined if no message with severity exists', () => {
+        it('returns undefined if no message with severity exists', () => {
             const infoMessage = getFirstMessageBySeverity(mockMessages, 'info');
             expect(infoMessage).toBeUndefined();
         });
     });
 
     describe('hasMessageWithSeverity', () => {
-        it('should return true if message with severity exists', () => {
+        it('returns true if message with severity exists', () => {
             expect(hasMessageWithSeverity(mockMessages, 'error')).toBe(true);
             expect(hasMessageWithSeverity(mockMessages, 'warning')).toBe(true);
         });
 
-        it('should return false if no message with severity exists', () => {
+        it('returns false if no message with severity exists', () => {
             expect(hasMessageWithSeverity(mockMessages, 'info')).toBe(false);
         });
     });
 
     describe('filterMessagesBySeverity', () => {
-        it('should filter messages by single severity', () => {
+        it('filters messages by single severity', () => {
             const errors = filterMessagesBySeverity(mockMessages, ['error']);
             expect(errors).toHaveLength(2);
             expect(errors.every((msg) => msg.severity === 'error')).toBe(true);
         });
 
-        it('should filter messages by multiple severities', () => {
+        it('filters messages by multiple severities', () => {
             const filtered = filterMessagesBySeverity(mockMessages, ['error', 'warning']);
             expect(filtered).toHaveLength(3);
         });
 
-        it('should return empty array if no matches', () => {
+        it('returns empty array if no matches', () => {
             const filtered = filterMessagesBySeverity(mockMessages, ['info']);
             expect(filtered).toHaveLength(0);
         });

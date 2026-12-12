@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
@@ -34,8 +35,10 @@ interface ValidationErrorModalProps {
     errors: ValidationError[];
     /** Type of resource being exported */
     resourceType: 'Resource' | 'IGSN';
+    format?: 'JSON' | 'JSON-LD';
     /** The schema version used for validation */
     schemaVersion?: string;
+    feedbackAction?: ReactNode;
 }
 
 /**
@@ -49,7 +52,9 @@ export function ValidationErrorModal({
     onOpenChange,
     errors,
     resourceType,
+    format = 'JSON',
     schemaVersion = '4.6',
+    feedbackAction,
 }: ValidationErrorModalProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -57,7 +62,7 @@ export function ValidationErrorModal({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-destructive">
                         <AlertTriangle className="size-5" />
-                        JSON Export Failed
+                        {format} Export Failed
                     </DialogTitle>
                     <DialogDescription>
                         The {resourceType} export could not be created because the data does not conform to the DataCite
@@ -102,6 +107,7 @@ export function ValidationErrorModal({
                 </div>
 
                 <DialogFooter>
+                    {feedbackAction}
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
                         Close
                     </Button>

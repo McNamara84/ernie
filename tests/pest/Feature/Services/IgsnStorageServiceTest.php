@@ -387,7 +387,7 @@ describe('IGSN collection date creation', function (): void {
         expect($date->start_date)->toBe('2024-06-15');
     });
 
-    it('extracts publication year from collection start date', function (): void {
+    it('leaves publication year empty when a collection start date is present', function (): void {
         $service = app(IgsnStorageService::class);
 
         $row = buildMinimalIgsnRow('IEDE00051');
@@ -396,7 +396,7 @@ describe('IGSN collection date creation', function (): void {
         $service->storeFromCsv([$row], 'test.csv');
 
         $resource = Resource::where('doi', 'IEDE00051')->first();
-        expect($resource->publication_year)->toBe(2023);
+        expect($resource->publication_year)->toBeNull();
     });
 
     it('sets null publication year when no date', function (): void {

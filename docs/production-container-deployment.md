@@ -1,7 +1,7 @@
 # Production deployment from validated main artifacts
 
 Production does not build ERNIE images on its Portainer host. A published
-stable GitHub release promotes the exact application, Nginx, and F-UJI image digests
+stable GitHub release promotes the exact application, Nginx, F-UJI, MySQL and Redis image digests
 recorded for the tested `main` commit and creates a machine-managed
 `deploy/prod` commit. Portainer follows that branch and therefore deploys only
 immutable, release-approved images.
@@ -11,8 +11,8 @@ immutable, release-approved images.
 1. A normal pull request is merged into `main`.
 2. The Security, Pest, MySQL, Vitest, lint/PHPStan, and Playwright workflows validate
    the `main` commit.
-3. `Publish Validated Images` builds and scans the application, Nginx, and F-UJI
-   images, then records their exact digests and application version in
+3. `Publish Validated Images` builds and scans all five images, then records their
+   exact digests and application version in
    `<source-sha>.json` on `artifacts/main`. Repeated publication reuses that record.
    Stage independently follows `dev` through `deploy/stage`.
 4. Test these exact images in the [isolated release stack](release-candidate-testing.md),
@@ -22,7 +22,7 @@ immutable, release-approved images.
 6. `Promote Production Release`, loaded from the default branch through
    `workflow_run`, verifies the release and exact `main` CI results in `validate`.
 7. Its read-only `inspect` job reads the immutable `artifacts/main` record,
-   requires its version to match the release tag, verifies all three image
+   requires its version to match the release tag, verifies the recorded image
    manifests, and scans them again for HIGH and CRITICAL vulnerabilities.
 8. After those checks pass, `promote` receives repository write access, verifies
    that the release is still the latest and highest stable release, writes those
@@ -31,23 +31,32 @@ immutable, release-approved images.
 9. Portainer detects the changed deployment commit and recreates Production
    from the tested images. No additional approval in Actions is required.
 
-For `v1.2.2`, the Security Checks workflow and image publication skip the
-Trivy runtime image scans when the first changelog entry in the source commit
-is `1.2.2`. For Production promotion, the exception also requires the `v1.2.2`
-tag. The workflows record the exception in their summaries and
-`runtime-image-policy` artifacts.
-Dependency audits, runtime smoke tests, deployment checks, and scheduled scans
-of deployed images follow their normal policy.
-
-The one-time Stage exception covers the `1.3.0dev` build whose first parent is
-`bbf9e5ccf01f98c402f81c681c5b71a0913ae3b6` on `dev` and whose next changelog
-entry is `1.2.2`. Subsequent development builds follow the normal scan policy.
+Historical `v1.2.2` and one-time Stage scan exceptions apply to the legacy image
+workflow. Builds with the patched MySQL and Redis images run the full Trivy scan.
+Historical three-image artifact records take their MySQL and Redis digests from
+the corresponding source Compose file.
 
 No developer works on or merges into `deploy/prod`. Its commits record the
 release tag and source SHA, retain the validated source commit as a parent,
 and form a linear deployment history. The generated Compose file references
-the application, Nginx, and F-UJI images as `ghcr.io/...@sha256:<digest>`; it never deploys from a mutable
-`latest`, `production`, or version tag.
+all five images as `ghcr.io/...@sha256:<digest>`.
+
+## First rollout of the patched MySQL and Redis images
+
+The MySQL image derives from the exact MySQL 9.7 digest pinned in
+`docker-compose.dev.yml`. It updates SQLite libraries, rebuilds `gosu`, and
+removes the optional MySQL Shell. Use `mysql` and `mysqldump` in the container
+for database access and logical backups. CI compares the `mysqld` binary hash
+with the upstream image before starting the candidate on a populated disposable
+volume. It verifies logical dump and restore and starts the original image on
+the same volume again. Deployment pins the runtime manifest digest independently
+of build provenance.
+
+Verify the first rollout on Stage with its existing data volume and confirm
+Portainer can pull `ernie-db` and `ernie-redis`. Before releasing to Production,
+verify a restorable backup, schedule the database restart, and confirm the
+existing `dockerized-laravel-data` volume is mounted at `/var/lib/mysql` under
+the same stack name. Check database health and application reads after the restart.
 
 ## Persistent OAI-PMH identifiers
 
@@ -127,18 +136,31 @@ without `--user` still reports the image's setup identity and does not inspect
 the running worker. Verify that the next UTC day's log is writable by
 `www-data` and that both web and background activity reach it.
 
+## Search portal rate limits
+
+Stage and Production share the search portal limits. Deploy the application and
+Nginx images from the same build. Check the Portainer stack environment for an
+explicit `BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE=20` before upgrading to 1.3.0.
+Remove that override or set it to `90` to enable the new browsing allowance.
+`BOT_PROTECTION_PUBLIC_PORTAL_AUX_PER_MINUTE` defaults to `20` for each of two
+independent quotas, one for result counts and one for previews and analytics.
+Both portals share each quota per IP. Nginx allows 120 list visits per minute
+with a burst of 20. Redeploy after changing stack variables. On Stage, compare
+the list response codes and p95 latency for the same browsing sequence before
+and after the rollout. For rollback, restore the previous images and stack values.
+
 ## Public page routing and feature switches
 
-ERNIE handles the public `/`, `/find`, `/data-centres`, and
-`/data-centres/description` routes on `dataservices.gfz.de`. Each page has its own
+ERNIE handles the public `/`, `/find`, `/communities`, and
+`/communities/description` routes on `dataservices.gfz.de`. Each page has its own
 environment switch applied when the app container is deployed.
 
 | Portainer stack variable | ERNIE route | Production default |
 | --- | --- | --- |
 | `PUBLIC_HOME_ENABLED` | `/` | `false` |
 | `PUBLIC_FIND_ENABLED` | `/find` | `true` |
-| `PUBLIC_DATA_CENTRES_ENABLED` | `/data-centres` | `true` |
-| `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` | `/data-centres/description` | `true` |
+| `PUBLIC_COMMUNITIES_ENABLED` | `/communities` | `true` |
+| `PUBLIC_COMMUNITY_DESCRIPTION_ENABLED` | `/communities/description` | `true` |
 
 With `PUBLIC_HOME_ENABLED=false`, GET and HEAD requests to `/` return HTTP 302
 with `Location: https://gfz-data-services.gfz.de/`, including requests with query
@@ -146,6 +168,35 @@ parameters. The public **Home** menu item links directly to the same address.
 With `true`, both open the local ERNIE homepage. An explicit `true` in Portainer
 takes precedence over the production default. Each of the other three switches
 serves its local page when enabled and returns HTTP 404 when disabled.
+
+The two Community switches fall back to `PUBLIC_DATA_CENTRES_ENABLED` and
+`PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` respectively when their new value is
+absent. An explicit `false` is respected. GET and HEAD requests to
+`/data-centres` and `/data-centres/description` redirect permanently to the
+corresponding enabled page, preserving the query and browser fragment.
+When the catalogue is disabled, the Find menu links to the external GFZ catalogue.
+
+### Deploying the Communities schema change
+
+1. Rehearse the upgrade and rollback on a Stage copy. Record the Resource and IGSN
+   assignments by ID, both landing-page template IDs, alias rows and listing
+   projections and verify a restorable backup. Prepare the previous application
+   image to serve both new catalogue paths directly with its original catalogue
+   controllers. Map the incoming `community` query to `datacenter` before the
+   previous portal's list, count, map and cluster handlers run. Give the new key
+   precedence. On the description page resolve `community-<hash>` to the old
+   `datacenter-<hash>` panel. Check new bookmarks using a browser that already
+   cached the forward 301 redirects.
+2. Take the site into maintenance, drain writes and stop workers and the scheduler.
+   Deploy the matching application and assets and run the migrations. Compare the
+   recorded values, then restart workers and warm both portals with
+   `php artisan portal:cache-warm`. Verify an existing assignment, a template,
+   an old filtered URL in each portal and a bookmarked catalogue description.
+3. For rollback, stop writes and workers again, inspect the applied migrations,
+   and reverse the Communities migration with the new release before switching
+   to the prepared rollback application. Compare the assignments by ID again,
+   including edits made since the upgrade. Restore service after checking cached
+   redirects and both generations of search links.
 
 Configure overrides in the Portainer stack environment and redeploy the stack. Restarting an existing container does not apply changed stack variables. The entrypoint rebuilds configuration and route caches. Other public pages and the two search portals remain independently available.
 
@@ -163,7 +214,7 @@ separate stacks.
 After deployment, check the first GET to `/` for the expected 302 and exact
 destination, or HTTP 200 with local topic images when the ERNIE homepage is
 enabled. Open **Home** from `/doi-search` in the desktop and mobile menus.
-Check the individual Find and data-centre routes, both search portals and the
+Check the individual Find and community routes, both search portals and the
 legacy redirects.
 
 Verify the search redirects with GET requests, including both base paths,
@@ -233,7 +284,7 @@ Automatic Production promotion requires all of the following:
   commit;
 - `artifacts/main` contains a validated record for that exact source SHA;
 - the recorded application version equals the stable release version;
-- all three recorded image manifests still exist and pass the new digest scan;
+- the recorded image manifests still exist and all five runtime images pass the new digest scan;
 - the release remains latest immediately before `deploy/prod` is updated.
 
 Publishing a prerelease, an older release, or a release for an unvalidated or
@@ -248,7 +299,7 @@ A release workflow runs in the context of its tag, whereas the
 `workflow_run` promotion is loaded from the default branch. The promotion
 does not trust the signal workflow's code or artifacts: its read-only jobs
 query the latest release, resolve the tag, check `main` and all CI results,
-inspect the immutable main artifact record, and rescan all three images before a
+inspect the immutable main artifact record, and rescan all five images before a
 separate job receives write access.
 
 Neither workflow offers `workflow_dispatch`. This prevents a branch copy of a
@@ -373,9 +424,11 @@ Portainer must show:
 - `app`, `queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler`:
   `ghcr.io/mcnamara84/ernie-app@sha256:<digest>`;
 - `webserver`: `ghcr.io/mcnamara84/ernie-nginx@sha256:<digest>`;
-- `fuji`: `ghcr.io/mcnamara84/ernie-fuji@sha256:<digest>`.
+- `fuji`: `ghcr.io/mcnamara84/ernie-fuji@sha256:<digest>`;
+- `db`: `ghcr.io/mcnamara84/ernie-db@sha256:<digest>`;
+- `redis`: `ghcr.io/mcnamara84/ernie-redis@sha256:<digest>`.
 
-Compare all three digests with the promoted references in the same
+Compare all five digests with the promoted references in the same
 `deploy/prod` commit before declaring the deployment complete.
 
 There must be no local ERNIE Docker build in the deployment log. Verify that:
@@ -475,12 +528,11 @@ points to a validated commit with matching images and version.
 
 ### Image inspection or the digest scan fails
 
-Confirm that all three GHCR packages (`ernie-app`, `ernie-nginx`, and
-`ernie-fuji`) still contain the digests referenced by the matching
-`artifacts/main` record. Check repository access to each package and inspect the
-vulnerability reports for those images and the pinned MySQL and Redis digests.
+Confirm that the GHCR packages still contain the digests referenced by the
+matching `artifacts/main` record. Check repository access to each package and
+inspect the vulnerability reports for all five runtime images.
 Promotion stops if an image is missing or has an unexcepted HIGH or CRITICAL
-finding, including a finding awaiting a fix. The MySQL deferral applies only to CI.
+finding, including a finding awaiting a fix.
 
 If F-UJI fails the scan, update the affected dependencies through the normal
 pull-request, candidate validation, and stable release process. Re-running the
@@ -490,9 +542,8 @@ promotion with the same vulnerable digest does not fix the finding.
 
 For private packages, verify the existing Portainer custom registry for
 `ghcr.io`, the GitHub username, a classic token with `read:packages`, package
-access to all three packages (`ernie-app`, `ernie-nginx`, and `ernie-fuji`),
-and registry selection on the Production stack. Confirm that each promoted
-digest still exists; successful app and Nginx pulls do not verify F-UJI access.
+access to all five packages, and registry selection on the Production stack.
+Confirm that each promoted digest still exists.
 
 ### Portainer sees the commit but keeps the old image
 
@@ -562,8 +613,8 @@ Nginx access logs on stdout report the method (unlisted methods appear as `OTHER
 
 PHP-FPM access logs emit method and status. The PHP-FPM master log retains errors and alerts. Slow-request and timeout warnings contain raw targets, so use the Nginx status, duration and error cause to diagnose these requests. Use SMTP for account mail. For Stage acceptance, use synthetic markers in invitation, reset and review links and check newly written logs at each collector. Already issued links retain their original validity.
 
-The runtime scan reports include the raw result, exact image identifier, database update time and per-package policy decision. All five images must pass for stage publication and production promotion. An exception in `scripts/ci/image-exceptions.json` applies only to its exact image ID or digest, scan target, advisory, package and installed version. It needs a source, conditions establishing non-applicability, an owner and a valid `reviewBy` date. For a deploy-branch rescan, compare Portainer's effective image overrides to the same five digests.
+## Runtime image security checks
 
-The Security Checks workflow on pull requests and pushes temporarily defers the MySQL findings listed in `scripts/ci/mysql-ci-deferral.json` while waiting for an updated official MySQL 9.7 image. Each entry matches the pinned digest, Linux image ID, scan target, advisory, package, installed version and severity. The findings remain visible in SARIF and are marked `deferredInCI` in `db-policy.json`. New HIGH or CRITICAL findings block CI. A replacement digest gets the full check automatically.
+The same policy gates all five runtime images in Security Checks, image publication, Production promotion and deployed-image rescans. HIGH and CRITICAL findings fail the scan unless a documented non-applicability exception matches the exact image ID or digest, scan target, advisory, package and installed version. An exception in `scripts/ci/image-exceptions.json` requires a source, conditions establishing non-applicability, an owner and a valid `reviewBy` date.
 
-For `v1.2.1`, image publication from `main` and Production promotion accept the 44 findings recorded in `scripts/ci/mysql-v1.2.1-deferral.json` for the MySQL digest already pinned in `deploy/prod`. The scan evidence includes the findings and records `releaseDeferral` as `v1.2.1` in `db-policy.json`. Stage publication, later Production releases and scheduled scans of deployed images apply the full MySQL policy.
+The reports include the raw result, exact image identifier, database update time and per-package policy decision. For a deploy-branch rescan, compare Portainer's effective image overrides to the same five digests.

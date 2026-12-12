@@ -8,11 +8,14 @@ import { toast } from 'sonner';
 
 import { CitationLabelReviewDialog } from '@/components/citations/citation-label-review-dialog';
 import { CitationManagerModal } from '@/components/citations/CitationManagerModal';
+import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import SetupLandingPageModal from '@/components/landing-pages/modals/SetupLandingPageModal';
 import { type ResourcesActionKey, type ResourcesActionState, ResourcesBulkActionsToolbar } from '@/components/resources/bulk-actions-toolbar';
 import RegisterDoiModal from '@/components/resources/modals/RegisterDoiModal';
+import { ReviewLinkDialog, type ReviewLinkEmailKind } from '@/components/resources/review-link-dialog';
+import { WorkflowStatusBadge } from '@/components/resources/workflow-status-badge';
 import { ResourcesFilters } from '@/components/resources-filters';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -33,19 +36,21 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { type ValidationError, ValidationErrorModal } from '@/components/ui/validation-error-modal';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useCitationVocabularies } from '@/hooks/use-citation-vocabularies';
 import AppLayout from '@/layouts/app-layout';
 import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
+import { copyStatusUrl } from '@/lib/copy-status-url';
 import { publicationNeedsAttention } from '@/lib/datacite-registration';
 import { handleXmlFiles } from '@/lib/datacite-upload';
 import { openDetachedTab } from '@/lib/detached-tab';
 import { validateDOIFormat } from '@/lib/doi-validation';
 import {
-    clearStoredResourceDatacenterFilter,
-    persistResourceDatacenterFilter,
-    readStoredResourceDatacenterFilter,
-    storedResourceDatacenterFilterToState,
-} from '@/lib/resources-datacenter-filter-storage';
+    clearStoredResourceCommunityFilter,
+    persistResourceCommunityFilter,
+    readStoredResourceCommunityFilter,
+    storedResourceCommunityFilterToState,
+} from '@/lib/resources-community-filter-storage';
 import { cn } from '@/lib/utils';
 import {
     areResourceColumnWidthsDefault,
@@ -254,16 +259,6 @@ interface BlockedEditorTab {
     label: string;
     url: string;
 }
-
-interface ReviewLinkBatchResponse {
-    message: string;
-    queued_messages: number;
-    successful_resources: Array<{ id: number; queued_recipients: number }>;
-    failed_resources: Array<{ id: number; reason: string }>;
-    skipped_recipients_count: number;
-}
-
-type ReviewLinkEmailKind = 'invitation' | 'migration';
 
 const BATCH_EXPORT_FORMAT_BY_ACTION: Record<ResourceExportAction, 'datacite-json' | 'datacite-xml' | 'jsonld'> = {
     'export-datacite-json': 'datacite-json',
@@ -818,6 +813,8 @@ function ResourcesPage({
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [isBulkRegistering, setIsBulkRegistering] = useState(false);
     const [isBulkExporting, setIsBulkExporting] = useState(false);
+    const [strictProfile, setStrictProfile] = useState(false);
+    const profileQuery = strictProfile ? '?revision=v2' : '';
     const [filters, setFilters] = useState<ResourceFilterState>(() => initialFilters ?? {});
     const [filterOptions, setFilterOptions] = useState<ResourceFilterOptions | null>(null);
     const [filterOptionsLoaded, setFilterOptionsLoaded] = useState(false);
@@ -936,15 +933,15 @@ function ResourcesPage({
 
         const serverFilters = initialFilters ?? {};
         let restoredFilters = serverFilters;
-        const storedFilter = window.location.pathname === '/resources' && window.location.search === '' ? readStoredResourceDatacenterFilter() : null;
-        if (storedFilter?.type === 'datacenter' && !filterOptionsLoaded) return;
-        if (storedFilter?.type === 'without_datacenter') {
-            restoredFilters = storedResourceDatacenterFilterToState(storedFilter);
-        } else if (storedFilter?.type === 'datacenter' && filterOptions) {
-            if ((filterOptions.datacenters ?? []).some((datacenter) => datacenter.id === storedFilter.datacenterId)) {
-                restoredFilters = storedResourceDatacenterFilterToState(storedFilter);
+        const storedFilter = window.location.pathname === '/resources' && window.location.search === '' ? readStoredResourceCommunityFilter() : null;
+        if (storedFilter?.type === 'community' && !filterOptionsLoaded) return;
+        if (storedFilter?.type === 'without_community') {
+            restoredFilters = storedResourceCommunityFilterToState(storedFilter);
+        } else if (storedFilter?.type === 'community' && filterOptions) {
+            if ((filterOptions.communities ?? []).some((community) => community.id === storedFilter.communityId)) {
+                restoredFilters = storedResourceCommunityFilterToState(storedFilter);
             } else {
-                clearStoredResourceDatacenterFilter();
+                clearStoredResourceCommunityFilter();
             }
         }
 
@@ -1120,7 +1117,7 @@ function ResourcesPage({
 
     const handleFilterChange = useCallback(
         (newFilters: ResourceFilterState) => {
-            persistResourceDatacenterFilter(newFilters);
+            persistResourceCommunityFilter(newFilters);
             visitListing(sortState, newFilters);
         },
         [sortState, visitListing],
@@ -1307,108 +1304,42 @@ function ResourcesPage({
             setIsUpdateMetadataDialogOpen(false);
         }
     }, [selectedResourceIds]);
-    /**
-     * Copy text to clipboard with toast notification
-     */
-    const copyToClipboard = useCallback(
-        async (
-            text: string,
-            successMessage: string,
-            successDescription?: string,
-            errorMessage = 'Failed to copy URL to clipboard',
-        ): Promise<boolean> => {
-            if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
-                toast.error(errorMessage);
+    const handleDoiCopy = useCallback(async (doi: string): Promise<void> => {
+        const normalizedDoi = doi.trim();
 
-                return false;
-            }
+        if (normalizedDoi === '') {
+            return;
+        }
 
-            try {
-                await navigator.clipboard.writeText(text);
-                toast.success(successMessage, {
-                    description: successDescription,
-                    duration: 3000,
-                });
+        const copied = await copyStatusUrl(normalizedDoi, 'DOI copied to clipboard', normalizedDoi, 'Failed to copy DOI to clipboard');
 
-                return true;
-            } catch {
-                toast.error(errorMessage);
+        if (!copied) {
+            return;
+        }
 
-                return false;
-            }
-        },
-        [],
-    );
+        setCopiedDoi(normalizedDoi);
 
-    const handleDoiCopy = useCallback(
-        async (doi: string): Promise<void> => {
-            const normalizedDoi = doi.trim();
+        if (doiCopyResetTimeoutRef.current !== null) {
+            clearTimeout(doiCopyResetTimeoutRef.current);
+        }
 
-            if (normalizedDoi === '') {
-                return;
-            }
-
-            const copied = await copyToClipboard(normalizedDoi, 'DOI copied to clipboard', normalizedDoi, 'Failed to copy DOI to clipboard');
-
-            if (!copied) {
-                return;
-            }
-
-            setCopiedDoi(normalizedDoi);
-
-            if (doiCopyResetTimeoutRef.current !== null) {
-                clearTimeout(doiCopyResetTimeoutRef.current);
-            }
-
-            doiCopyResetTimeoutRef.current = setTimeout(() => {
-                setCopiedDoi(null);
-                doiCopyResetTimeoutRef.current = null;
-            }, DOI_COPY_FEEDBACK_DURATION_MS);
-        },
-        [copyToClipboard],
-    );
-
-    const handleStatusBadgeClick = useCallback(
-        (resource: Resource, status: string) => {
-            if (status === 'embargo' && resource.landingPage?.is_published && resource.landingPage.public_url) {
-                const publicUrl = resource.landingPage.public_url;
-                void copyToClipboard(publicUrl, 'Landing page URL copied to clipboard', publicUrl);
-                window.open(publicUrl, '_blank', 'noopener,noreferrer');
-            } else if ((status === 'published' || status === 'dead') && resource.doi) {
-                // Published: Open DOI URL and copy to clipboard
-                const doiUrl = `https://doi.org/${resource.doi}`;
-
-                void copyToClipboard(doiUrl, 'DOI URL copied to clipboard', doiUrl);
-
-                // Open in new tab
-                window.open(doiUrl, '_blank', 'noopener,noreferrer');
-            } else if ((status === 'embargo' || (canSendReviewLinks && status === 'review')) && resource.landingPage?.preview_url) {
-                // Review: Open preview landing page and copy URL to clipboard
-                const previewUrl = resource.landingPage.preview_url;
-
-                void copyToClipboard(previewUrl, 'Preview URL copied to clipboard', 'URL with access token copied for sharing with reviewers');
-
-                // Open in new tab
-                window.open(previewUrl, '_blank', 'noopener,noreferrer');
-            }
-        },
-        [canSendReviewLinks, copyToClipboard],
-    );
+        doiCopyResetTimeoutRef.current = setTimeout(() => {
+            setCopiedDoi(null);
+            doiCopyResetTimeoutRef.current = null;
+        }, DOI_COPY_FEEDBACK_DURATION_MS);
+    }, []);
 
     const [selectedResourceForLandingPage, setSelectedResourceForLandingPage] = useState<Resource | null>(null);
     const [isLandingPageModalOpen, setIsLandingPageModalOpen] = useState(false);
     const [selectedResourceForDoi, setSelectedResourceForDoi] = useState<Resource | null>(null);
     const [isDoiModalOpen, setIsDoiModalOpen] = useState(false);
-    const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
-    const [isValidationModalOpen, setIsValidationModalOpen] = useState(false);
-    const [validationSchemaVersion, setValidationSchemaVersion] = useState<string>('4.6');
+    const [exportValidation, setExportValidation] = useState<{ errors: ValidationError[]; resourceId: number; schemaVersion?: string } | null>(null);
     const [citationReviewIds, setCitationReviewIds] = useState<number[] | null>(null);
     const [citationManagerResourceId, setCitationManagerResourceId] = useState<number | null>(null);
     const [isUpdateMetadataDialogOpen, setIsUpdateMetadataDialogOpen] = useState(false);
     const [reviewLinkEmailKind, setReviewLinkEmailKind] = useState<ReviewLinkEmailKind | null>(null);
     const [isSendingReviewLinks, setIsSendingReviewLinks] = useState(false);
-    const isReviewLinkDialogOpen = reviewLinkEmailKind !== null;
-    const isReviewLinkMigration = reviewLinkEmailKind === 'migration';
+
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
     const [isDeletingResource, setIsDeletingResource] = useState(false);
     const [selectedDeleteStatuses, setSelectedDeleteStatuses] = useState<Record<ResourceDeleteStatus, boolean>>(createDefaultDeleteStatusSelection);
@@ -1484,76 +1415,6 @@ function ResourcesPage({
         [executeUpdateMetadata],
     );
 
-    const handleReviewLinkDialogOpenChange = useCallback(
-        (open: boolean) => {
-            if (!open && !isSendingReviewLinks) {
-                setReviewLinkEmailKind(null);
-            }
-        },
-        [isSendingReviewLinks],
-    );
-
-    const handleConfirmSendReviewLinks = useCallback(
-        async (event: ReactMouseEvent<HTMLButtonElement>) => {
-            event.preventDefault();
-
-            if (isSendingReviewLinks || reviewLinkEmailKind === null || selectedResourceIds.length === 0) {
-                return;
-            }
-
-            setIsSendingReviewLinks(true);
-
-            try {
-                const endpoint = reviewLinkEmailKind === 'migration' ? '/resources/send-review-link-migrations' : '/resources/send-review-links';
-                const response = await axios.post<ReviewLinkBatchResponse>(endpoint, {
-                    ids: selectedResourceIds,
-                });
-                const result = response.data;
-                const queuedMessages = result.queued_messages ?? 0;
-                const successfulResources = result.successful_resources?.length ?? 0;
-                const failedResources = result.failed_resources?.length ?? 0;
-                const skippedRecipients = result.skipped_recipients_count ?? 0;
-                const singularEmail = reviewLinkEmailKind === 'migration' ? 'migration notice' : 'review invitation';
-                const emailLabel = queuedMessages === 1 ? singularEmail : `${singularEmail}s`;
-
-                if (failedResources > 0 || skippedRecipients > 0) {
-                    toast.warning(
-                        `${queuedMessages} ${emailLabel} queued for ${successfulResources} ${successfulResources === 1 ? 'resource' : 'resources'}; ${skippedRecipients} ${skippedRecipients === 1 ? 'recipient was' : 'recipients were'} skipped and ${failedResources} ${failedResources === 1 ? 'resource has' : 'resources have'} no queued email.`,
-                    );
-                } else {
-                    toast.success(
-                        `${queuedMessages} ${emailLabel} queued for ${successfulResources} ${successfulResources === 1 ? 'resource' : 'resources'}.`,
-                    );
-                }
-
-                if (queuedMessages > 0) {
-                    setSelectedIds(new Set());
-                }
-
-                setReviewLinkEmailKind(null);
-            } catch (error) {
-                console.error('Failed to queue review emails:', error);
-
-                let message = reviewLinkEmailKind === 'migration' ? 'Failed to send review-link migration notices.' : 'Failed to send review links.';
-                if (isAxiosError(error) && error.response?.data && typeof error.response.data === 'object') {
-                    const responseData = error.response.data as { message?: unknown; errors?: Record<string, unknown> };
-                    const idsError = normalizeValidationMessage(responseData.errors?.ids);
-
-                    if (idsError) {
-                        message = idsError;
-                    } else if (typeof responseData.message === 'string' && responseData.message.trim() !== '') {
-                        message = responseData.message;
-                    }
-                }
-
-                toast.error(message);
-            } finally {
-                setIsSendingReviewLinks(false);
-            }
-        },
-        [isSendingReviewLinks, reviewLinkEmailKind, selectedResourceIds],
-    );
-
     const handleConfirmDelete = useCallback(
         (event: ReactMouseEvent<HTMLButtonElement>) => {
             event.preventDefault();
@@ -1585,164 +1446,175 @@ function ResourcesPage({
         },
         [selectedDeletableDeleteResourceIds],
     );
-    const handleExportDataCiteJson = useCallback(async (resource: Resource) => {
-        if (!resource.id) {
-            toast.error('Cannot export resource without ID');
-            return;
-        }
-
-        try {
-            const response = await axios.get(`/resources/${resource.id}/export-datacite-json`, {
-                responseType: 'blob',
-            });
-
-            const blob = new Blob([response.data], { type: 'application/json' });
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            let filename = `resource-${resource.id}-datacite.json`;
-
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                if (filenameMatch) {
-                    filename = filenameMatch[1];
-                }
+    const handleExportDataCiteJson = useCallback(
+        async (resource: Resource) => {
+            if (!resource.id) {
+                toast.error('Cannot export resource without ID');
+                return;
             }
 
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
+            try {
+                const response = await axios.get(`/resources/${resource.id}/export-datacite-json${profileQuery}`, {
+                    responseType: 'blob',
+                });
 
-            toast.success('DataCite JSON exported successfully');
-        } catch (error) {
-            console.error('Failed to export DataCite JSON:', error);
+                const blob = new Blob([response.data], { type: 'application/json' });
+                const contentDisposition = response.headers['content-disposition'] as string | undefined;
+                let filename = `resource-${resource.id}-datacite.json`;
 
-            if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
-                const validationError = await parseValidationErrorFromBlob(error.response.data);
-                if (validationError) {
-                    setValidationErrors(validationError.errors);
-                    setValidationSchemaVersion(validationError.schema_version || '4.6');
-                    setIsValidationModalOpen(true);
-                    return;
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch) {
+                        filename = filenameMatch[1];
+                    }
                 }
+
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+
+                toast.success('DataCite JSON exported successfully');
+            } catch (error) {
+                console.error('Failed to export DataCite JSON:', error);
+
+                if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
+                    const validationError = await parseValidationErrorFromBlob(error.response.data);
+                    if (validationError) {
+                        setExportValidation({
+                            errors: validationError.errors,
+                            resourceId: resource.id,
+                            schemaVersion: validationError.schema_version,
+                        });
+                        return;
+                    }
+                }
+
+                const errorMessage =
+                    isAxiosError(error) && error.response?.data
+                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite JSON')
+                        : 'Failed to export DataCite JSON';
+
+                toast.error(errorMessage);
+            }
+        },
+        [profileQuery],
+    );
+
+    const handleExportJsonLd = useCallback(
+        async (resource: Resource) => {
+            if (!resource.id) {
+                toast.error('Cannot export resource without ID');
+                return;
             }
 
-            const errorMessage =
-                isAxiosError(error) && error.response?.data
-                    ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite JSON')
-                    : 'Failed to export DataCite JSON';
+            try {
+                const response = await axios.get(`/resources/${resource.id}/export-jsonld${profileQuery}`, {
+                    responseType: 'blob',
+                });
 
-            toast.error(errorMessage);
-        }
-    }, []);
+                const blob = new Blob([response.data], { type: 'application/ld+json' });
+                const contentDisposition = response.headers['content-disposition'] as string | undefined;
+                let filename = `resource-${resource.id}-datacite-ld.jsonld`;
 
-    const handleExportJsonLd = useCallback(async (resource: Resource) => {
-        if (!resource.id) {
-            toast.error('Cannot export resource without ID');
-            return;
-        }
-
-        try {
-            const response = await axios.get(`/resources/${resource.id}/export-jsonld`, {
-                responseType: 'blob',
-            });
-
-            const blob = new Blob([response.data], { type: 'application/ld+json' });
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            let filename = `resource-${resource.id}-datacite-ld.jsonld`;
-
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                if (filenameMatch) {
-                    filename = filenameMatch[1];
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch) {
+                        filename = filenameMatch[1];
+                    }
                 }
+
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+
+                toast.success('JSON-LD exported successfully');
+            } catch (error) {
+                console.error('Failed to export JSON-LD:', error);
+
+                const errorMessage =
+                    isAxiosError(error) && error.response?.data
+                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export JSON-LD')
+                        : 'Failed to export JSON-LD';
+
+                toast.error(errorMessage);
+            }
+        },
+        [profileQuery],
+    );
+
+    const handleExportDataCiteXml = useCallback(
+        async (resource: Resource) => {
+            if (!resource.id) {
+                toast.error('Cannot export resource without ID');
+                return;
             }
 
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
+            try {
+                const response = await axios.get(`/resources/${resource.id}/export-datacite-xml${profileQuery}`, {
+                    responseType: 'blob',
+                });
 
-            toast.success('JSON-LD exported successfully');
-        } catch (error) {
-            console.error('Failed to export JSON-LD:', error);
-
-            const errorMessage =
-                isAxiosError(error) && error.response?.data
-                    ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export JSON-LD')
-                    : 'Failed to export JSON-LD';
-
-            toast.error(errorMessage);
-        }
-    }, []);
-
-    const handleExportDataCiteXml = useCallback(async (resource: Resource) => {
-        if (!resource.id) {
-            toast.error('Cannot export resource without ID');
-            return;
-        }
-
-        try {
-            const response = await axios.get(`/resources/${resource.id}/export-datacite-xml`, {
-                responseType: 'blob',
-            });
-
-            const validationWarning = response.headers['x-validation-warning'];
-            if (validationWarning) {
-                try {
-                    const warningMessage = atob(validationWarning);
-                    toast.warning('XML Validation Warning', {
-                        description: warningMessage,
-                        duration: 10000,
-                    });
-                } catch (e) {
-                    console.debug('Failed to decode validation warning:', e);
-                    toast.error('Backend Communication Error', {
-                        description: 'Failed to decode validation warning from server. The response format may be incorrect.',
-                        duration: 8000,
-                    });
+                const validationWarning = response.headers['x-validation-warning'];
+                if (validationWarning) {
+                    try {
+                        const warningMessage = atob(validationWarning);
+                        toast.warning('XML Validation Warning', {
+                            description: warningMessage,
+                            duration: 10000,
+                        });
+                    } catch (e) {
+                        console.debug('Failed to decode validation warning:', e);
+                        toast.error('Backend Communication Error', {
+                            description: 'Failed to decode validation warning from server. The response format may be incorrect.',
+                            duration: 8000,
+                        });
+                    }
                 }
-            }
 
-            const blob = new Blob([response.data], { type: 'application/xml' });
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            let filename = `resource-${resource.id}-datacite.xml`;
+                const blob = new Blob([response.data], { type: 'application/xml' });
+                const contentDisposition = response.headers['content-disposition'] as string | undefined;
+                let filename = `resource-${resource.id}-datacite.xml`;
 
-            if (contentDisposition) {
-                const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                if (filenameMatch) {
-                    filename = filenameMatch[1];
+                if (contentDisposition) {
+                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
+                    if (filenameMatch) {
+                        filename = filenameMatch[1];
+                    }
                 }
+
+                const url = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                window.URL.revokeObjectURL(url);
+
+                toast.success(validationWarning ? 'DataCite XML exported with validation warnings' : 'DataCite XML exported successfully');
+            } catch (error) {
+                console.error('Failed to export DataCite XML:', error);
+
+                const errorMessage =
+                    isAxiosError(error) && error.response?.data
+                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite XML')
+                        : 'Failed to export DataCite XML';
+
+                toast.error(errorMessage);
             }
-
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
-
-            toast.success(validationWarning ? 'DataCite XML exported with validation warnings' : 'DataCite XML exported successfully');
-        } catch (error) {
-            console.error('Failed to export DataCite XML:', error);
-
-            const errorMessage =
-                isAxiosError(error) && error.response?.data
-                    ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite XML')
-                    : 'Failed to export DataCite XML';
-
-            toast.error(errorMessage);
-        }
-    }, []);
+        },
+        [profileQuery],
+    );
 
     const openResourceEditorTab = useCallback((resource: Resource): BlockedEditorTab | null => {
         if (typeof resource.id !== 'number') {
@@ -1825,7 +1697,11 @@ function ResourcesPage({
             const format = BATCH_EXPORT_FORMAT_BY_ACTION[action];
 
             try {
-                const response = await axios.post('/resources/batch-export', { ids: selectedResourceIds, format }, { responseType: 'blob' });
+                const response = await axios.post(
+                    '/resources/batch-export' + profileQuery,
+                    { ids: selectedResourceIds, format },
+                    { responseType: 'blob' },
+                );
                 const contentDisposition = response.headers['content-disposition'] as string | undefined;
                 const filename = getFilenameFromContentDisposition(contentDisposition, `resources-export-${format}.zip`);
 
@@ -1842,7 +1718,7 @@ function ResourcesPage({
                 toast.error(errorMessage);
             }
         },
-        [selectedResourceIds],
+        [selectedResourceIds, profileQuery],
     );
     const handleExportSelectedResources = useCallback(
         async (action: ResourceExportAction) => {
@@ -2238,67 +2114,15 @@ function ResourcesPage({
                 const curator = resource.curator ?? '-';
                 const status = resource.publicstatus ?? 'curation';
 
-                // Determine if badge is clickable
-                const isClickable =
-                    (status === 'embargo' && resource.landingPage?.is_published && resource.landingPage.public_url) ||
-                    ((status === 'published' || status === 'dead') && resource.doi) ||
-                    ((status === 'embargo' || (canSendReviewLinks && status === 'review')) && resource.landingPage?.preview_url);
-
-                // Determine badge style based on status
-                let statusClasses = 'text-sm px-2 py-0.5 rounded-md font-medium inline-flex items-center justify-center';
-                if (status === 'published') {
-                    statusClasses += ' bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400';
-                    if (isClickable) {
-                        statusClasses += ' cursor-pointer hover:bg-green-200 dark:hover:bg-green-900/50 transition-colors';
-                    }
-                } else if (status === 'dead') {
-                    statusClasses += ' bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400 cursor-pointer';
-                } else if (status === 'embargo') {
-                    statusClasses += ' bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400 cursor-pointer';
-                } else if (status === 'review') {
-                    statusClasses += ' bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400';
-                    if (isClickable) {
-                        statusClasses += ' cursor-pointer hover:bg-blue-200 dark:hover:bg-blue-900/50 transition-colors';
-                    }
-                } else if (status === 'draft') {
-                    statusClasses += ' bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400';
-                } else {
-                    statusClasses += ' bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300';
-                }
-
-                const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
-                const ariaLabel = isClickable
-                    ? status === 'published' || status === 'dead'
-                        ? `${statusLabel} - Click to open DOI and copy URL to clipboard`
-                        : resource.landingPage?.is_published
-                          ? `${statusLabel} - Click to open public landing page and copy URL to clipboard`
-                          : `${statusLabel} - Click to open preview page and copy URL to clipboard`
-                    : statusLabel;
-
                 return (
                     <div className="flex min-w-0 flex-col gap-1 text-center text-gray-600 dark:text-gray-300">
                         <OverflowTooltipText value={curator} className="hidden text-sm lg:block" />
-                        <span
-                            className={cn(statusClasses, 'max-w-full')}
-                            onClick={isClickable ? () => handleStatusBadgeClick(resource, status) : undefined}
-                            role={isClickable ? 'button' : undefined}
-                            tabIndex={isClickable ? 0 : undefined}
-                            onKeyDown={
-                                isClickable
-                                    ? (e) => {
-                                          if (e.key === 'Enter' || e.key === ' ') {
-                                              e.preventDefault();
-                                              handleStatusBadgeClick(resource, status);
-                                          }
-                                      }
-                                    : undefined
-                            }
-                            aria-label={ariaLabel}
-                            title={ariaLabel}
-                            data-resource-row-action={isClickable ? 'true' : undefined}
-                        >
-                            <span className="truncate">{statusLabel}</span>
-                        </span>
+                        <WorkflowStatusBadge
+                            status={status}
+                            doi={resource.doi}
+                            publicUrl={resource.landingPage?.is_published ? resource.landingPage.public_url : null}
+                            previewUrl={status === 'embargo' || canSendReviewLinks ? resource.landingPage?.preview_url : null}
+                        />
                     </div>
                 );
             },
@@ -2435,6 +2259,7 @@ function ResourcesPage({
                                 onAction={handleResourceAction}
                                 onUnavailableAction={handleUnavailableAction}
                             />
+                            <DataCiteProfileSelect strict={strictProfile} onChange={setStrictProfile} />
                             {(canCreateResource || canUpdateDataCiteLandingPageUrls) && (
                                 <div className="ml-auto flex flex-wrap items-center gap-2">
                                     {canCreateResource && (
@@ -2723,6 +2548,7 @@ function ResourcesPage({
                         ))}
                     </div>
                     <DialogFooter>
+                        <ResourceFeedbackButton resourceId={blockedEditorTabs.length === 1 ? blockedEditorTabs[0]?.id : undefined} />
                         <DialogClose asChild>
                             <Button type="button">Done</Button>
                         </DialogClose>
@@ -2740,6 +2566,7 @@ function ResourcesPage({
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
+                        <ResourceFeedbackButton resourceId={singleSelectedResource?.id} disabled={isBulkRegistering} />
                         <AlertDialogCancel disabled={isBulkRegistering}>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={handleConfirmUpdateMetadata} disabled={isBulkRegistering}>
                             {isBulkRegistering ? 'Updating...' : 'Update metadata'}
@@ -2748,42 +2575,14 @@ function ResourcesPage({
                 </AlertDialogContent>
             </AlertDialog>
 
-            <AlertDialog open={isReviewLinkDialogOpen} onOpenChange={handleReviewLinkDialogOpenChange}>
-                <AlertDialogContent
-                    data-testid={
-                        isReviewLinkMigration ? 'resources-review-link-migration-confirmation-dialog' : 'resources-review-link-confirmation-dialog'
-                    }
-                >
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{isReviewLinkMigration ? 'Send review-link migration notices?' : 'Send review links?'}</AlertDialogTitle>
-                        {isReviewLinkMigration ? (
-                            <AlertDialogDescription>
-                                Use this only when the ContactPerson previously received a review link that became invalid during the server
-                                migration. The email explicitly says that the old link no longer works and provides the replacement link for{' '}
-                                {selectedCount} {selectedCount === 1 ? 'resource' : 'resources'}.
-                            </AlertDialogDescription>
-                        ) : (
-                            <AlertDialogDescription>
-                                This will queue review invitations for {selectedCount} {selectedCount === 1 ? 'resource' : 'resources'}. Every
-                                ContactPerson contributor with a valid email address receives one separate invitation per resource. The GFZ Data
-                                Services contact address is included in Cc on every message.
-                            </AlertDialogDescription>
-                        )}
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isSendingReviewLinks}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={(event) => void handleConfirmSendReviewLinks(event)}
-                            disabled={isSendingReviewLinks}
-                            data-testid={
-                                isReviewLinkMigration ? 'resources-confirm-send-review-link-migrations' : 'resources-confirm-send-review-links'
-                            }
-                        >
-                            {isSendingReviewLinks ? 'Queuing...' : isReviewLinkMigration ? 'Send migration notices' : 'Send review links'}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ReviewLinkDialog
+                reviewLinkEmailKind={reviewLinkEmailKind}
+                selectedResourceIds={selectedResourceIds}
+                isSendingReviewLinks={isSendingReviewLinks}
+                setIsSendingReviewLinks={setIsSendingReviewLinks}
+                onClose={() => setReviewLinkEmailKind(null)}
+                onQueued={() => setSelectedIds(new Set())}
+            />
 
             <AlertDialog open={isDeleteDialogOpen} onOpenChange={handleDeleteDialogOpenChange}>
                 <AlertDialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
@@ -2873,6 +2672,7 @@ function ResourcesPage({
                     </div>
 
                     <AlertDialogFooter>
+                        <ResourceFeedbackButton resourceId={singleSelectedResource?.id} disabled={isDeletingResource} />
                         <AlertDialogCancel disabled={isDeletingResource}>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             variant="destructive"
@@ -2888,14 +2688,16 @@ function ResourcesPage({
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-            {/* JSON Validation Error Modal */}
-            <ValidationErrorModal
-                open={isValidationModalOpen}
-                onOpenChange={setIsValidationModalOpen}
-                errors={validationErrors}
-                resourceType="Resource"
-                schemaVersion={validationSchemaVersion}
-            />
+            {exportValidation && (
+                <ValidationErrorModal
+                    open
+                    onOpenChange={(open) => !open && setExportValidation(null)}
+                    errors={exportValidation.errors}
+                    resourceType="Resource"
+                    schemaVersion={exportValidation.schemaVersion}
+                    feedbackAction={<ResourceFeedbackButton resourceId={exportValidation.resourceId} />}
+                />
+            )}
 
             {/* Related Item Manager Modal (DataCite 4.7 relatedItem) */}
             {citationManagerResourceId !== null && (

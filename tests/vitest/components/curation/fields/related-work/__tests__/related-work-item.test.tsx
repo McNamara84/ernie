@@ -46,16 +46,38 @@ describe('RelatedWorkItem', () => {
         expect(screen.queryByTestId('related-work-identifier-input')).not.toBeInTheDocument();
     });
 
-    it('renders DOI identifiers as clickable preview links', () => {
+    it('displays stored types and the relation description after those choices have been deactivated', () => {
+        render(<RelatedWorkItem {...defaultProps} activeIdentifierTypes={['Handle']} activeRelationTypes={['Cites']} />);
+
+        expect(screen.getByRole('combobox', { name: 'Type' })).toHaveTextContent('DOI');
+        const relation = screen.getByRole('combobox', { name: 'Relation type' });
+        expect(relation).toHaveTextContent('References');
+        expect(relation).toHaveTextContent('This resource references another resource');
+    });
+
+    it('puts the two-line citation field first and displays the identifier only in the input', () => {
         render(<RelatedWorkItem {...defaultProps} />);
 
-        const link = screen.getByRole('link', { name: /10\.5880\/test\.2024\.001/i });
+        const citation = screen.getByRole('textbox', { name: 'Citation label' });
+        const identifier = screen.getByRole('textbox', { name: 'Identifier' });
+        expect(screen.getAllByRole('textbox')).toEqual([citation, identifier]);
+        expect(citation).toHaveAttribute('rows', '2');
+        expect(citation).toHaveValue('');
+        expect(identifier).toHaveValue(defaultItem.identifier);
+        expect(screen.queryByText('Preview')).not.toBeInTheDocument();
+        expect(screen.queryByText(defaultItem.identifier)).not.toBeInTheDocument();
+    });
+
+    it('opens the DOI from an accessible icon link', () => {
+        render(<RelatedWorkItem {...defaultProps} />);
+
+        const link = screen.getByRole('link', { name: 'Open 10.5880/test.2024.001 in a new tab' });
         expect(link).toHaveAttribute('href', 'https://doi.org/10.5880/test.2024.001');
         expect(link).toHaveAttribute('target', '_blank');
         expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     });
 
-    it('renders URL identifiers as clickable preview links', () => {
+    it('links directly to an HTTP(S) URL', () => {
         render(
             <RelatedWorkItem
                 {...defaultProps}
@@ -67,41 +89,21 @@ describe('RelatedWorkItem', () => {
             />,
         );
 
-        const link = screen.getByRole('link', { name: /https:\/\/example\.com\/resource/i });
+        const link = screen.getByRole('link', { name: 'Open https://example.com/resource in a new tab' });
         expect(link).toHaveAttribute('href', 'https://example.com/resource');
         expect(screen.getByRole('combobox', { name: /relation type/i })).toHaveTextContent('Is Cited By');
     });
 
-    it('suppresses clickable preview links for non-http URL identifiers', () => {
-        render(
-            <RelatedWorkItem
-                {...defaultProps}
-                item={{
-                    identifier: 'javascript:alert(1)',
-                    identifier_type: 'URL',
-                    relation_type: 'IsCitedBy',
-                }}
-            />,
-        );
+    it.each([
+        ['DOI', ''],
+        ['DOI', 'invalid DOI'],
+        ['URL', 'javascript:alert(1)'],
+        ['ISBN', '978-3-16-148410-0'],
+    ])('keeps %s value "%s" editable without an external link', (identifierType, identifier) => {
+        render(<RelatedWorkItem {...defaultProps} item={{ ...defaultItem, identifier_type: identifierType, identifier }} />);
 
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
-        expect(screen.getByText('javascript:alert(1)')).toBeInTheDocument();
-    });
-
-    it('renders non-clickable identifier types as plain preview text', () => {
-        render(
-            <RelatedWorkItem
-                {...defaultProps}
-                item={{
-                    identifier: '978-3-16-148410-0',
-                    identifier_type: 'ISBN',
-                    relation_type: 'IsPartOf',
-                }}
-            />,
-        );
-
-        expect(screen.queryByRole('link')).not.toBeInTheDocument();
-        expect(screen.getByDisplayValue('978-3-16-148410-0')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Identifier' })).toHaveValue(identifier);
     });
 
     it('calls onRemove with the item index', async () => {
@@ -221,6 +223,14 @@ describe('RelatedWorkItem', () => {
         );
     });
 
+    it('keeps the existing type while editing the identifier when no type is active', () => {
+        render(<RelatedWorkItem {...defaultProps} activeIdentifierTypes={[]} />);
+        fireEvent.change(screen.getByLabelText('Identifier'), { target: { value: 'https://example.org/resource' } });
+        expect(mockOnChange).toHaveBeenLastCalledWith(
+            expect.objectContaining({ identifier_type: 'DOI', identifier: 'https://example.org/resource' }),
+        );
+    });
+
     it('resets the manual identifier type override without changing the type after clearing the identifier', () => {
         render(
             <RelatedWorkItem
@@ -267,15 +277,17 @@ describe('RelatedWorkItem', () => {
         );
     });
 
-    it('calls onChange when the citation label is edited', async () => {
-        render(<RelatedWorkItem {...defaultProps} />);
+    it('preserves line breaks and clears the lookup proof when editing a citation', () => {
+        render(<RelatedWorkItem {...defaultProps} item={{ ...defaultItem, citation_proof: 'previous-proof' }} />);
 
         const citationLabel = screen.getByLabelText('Citation label');
-        fireEvent.change(citationLabel, { target: { value: 'Smith, J. (2024). Test Dataset.' } });
+        const citation = 'Smith, J. (2024).\nTest Dataset.';
+        fireEvent.change(citationLabel, { target: { value: citation } });
 
         expect(mockOnChange).toHaveBeenLastCalledWith(
             expect.objectContaining({
-                citation_label: 'Smith, J. (2024). Test Dataset.',
+                citation_label: citation,
+                citation_proof: undefined,
             }),
         );
     });
@@ -295,6 +307,13 @@ describe('RelatedWorkItem', () => {
             <RelatedWorkItem {...defaultProps} citationResolutionStatus="unavailable" citationResolutionMessage="No cached URL citation found." />,
         );
         expect(screen.getByText('No cached URL citation found.')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Citation label' })).toHaveAccessibleDescription('No cached URL citation found.');
+
+        rerender(<RelatedWorkItem {...defaultProps} citationResolutionStatus="unavailable" />);
+        expect(screen.getByRole('textbox', { name: 'Citation label' })).toHaveAccessibleDescription('No automatic citation label found.');
+
+        rerender(<RelatedWorkItem {...defaultProps} />);
+        expect(screen.getByRole('textbox', { name: 'Citation label' })).not.toHaveAccessibleDescription();
     });
 
     it('does not render the removed resolved title helper UI', () => {
@@ -314,14 +333,17 @@ describe('RelatedWorkItem', () => {
         expect((await screen.findAllByText('Identifier validated successfully')).length).toBeGreaterThan(0);
     });
 
-    it('renders validation tooltips for invalid items', async () => {
+    it.each([
+        ['DOI not found', 'DOI not found'],
+        [undefined, 'Validation failed'],
+    ] as const)('renders the invalid identifier tooltip with message %s', async (message, expected) => {
         const user = userEvent.setup();
-        render(<RelatedWorkItem {...defaultProps} validationStatus="invalid" validationMessage="DOI not found" />);
+        render(<RelatedWorkItem {...defaultProps} validationStatus="invalid" validationMessage={message} />);
 
         const invalidIcon = screen.getByLabelText('Invalid');
         await user.hover(invalidIcon);
 
-        expect((await screen.findAllByText('DOI not found')).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText(expected)).length).toBeGreaterThan(0);
     });
 
     it('renders warning tooltips with the default message when no warning text is provided', async () => {
@@ -350,19 +372,33 @@ describe('RelatedWorkItem', () => {
         expect(screen.getByLabelText('Citation label')).toBeInTheDocument();
     });
 
-    it('shows the relation type information field for Other', () => {
+    it.each([
+        ['Custom relation', 'Custom relation'],
+        [null, ''],
+    ])('shows the stored explanation for Other when it is %s', (information, expected) => {
         render(
             <RelatedWorkItem
                 {...defaultProps}
                 item={{
                     ...defaultItem,
                     relation_type: 'Other',
-                    relation_type_information: 'Custom relation',
+                    relation_type_information: information,
                 }}
             />,
         );
 
-        expect(screen.getByLabelText('Relation type information')).toHaveValue('Custom relation');
+        expect(screen.getByLabelText('Relation type information')).toHaveValue(expected);
+    });
+
+    it.each([
+        ['Imported note', 'Imported note'],
+        [null, ''],
+    ])('initializes the explanation when selecting Other with existing information %s', async (information, expected) => {
+        const user = userEvent.setup();
+        render(<RelatedWorkItem {...defaultProps} item={{ ...defaultItem, relation_type_information: information }} />);
+        await user.click(screen.getByRole('combobox', { name: 'Relation type' }));
+        await user.click(screen.getByRole('option', { name: /^Other/i }));
+        expect(mockOnChange).toHaveBeenLastCalledWith(expect.objectContaining({ relation_type: 'Other', relation_type_information: expected }));
     });
 
     it('clears relation type information when switching away from Other', async () => {

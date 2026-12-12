@@ -68,19 +68,23 @@ describe('SetupIgsnLandingPageModal', () => {
         title: 'Rock Sample Core XYZ',
     };
 
-    const mockExistingConfig: LandingPageConfig = {
+    const mockRedactedConfig: LandingPageConfig = {
         id: 1,
         resource_id: 456,
         template: 'default_gfz_igsn',
         ftp_url: null, // No FTP URL for IGSN
         status: 'draft',
-        preview_token: 'test-preview-token-for-vitest-unit-tests-only-not-a-real-secret',
         view_count: 5,
         created_at: '2025-01-01T00:00:00Z',
         updated_at: '2025-01-02T00:00:00Z',
         public_url: 'http://localhost/draft-456/rock-sample-core-xyz',
-        preview_url: 'http://localhost/draft-456/rock-sample-core-xyz?preview=token',
         contact_url: 'http://localhost/draft-456/rock-sample-core-xyz/contact',
+    };
+
+    const mockExistingConfig: LandingPageConfig = {
+        ...mockRedactedConfig,
+        preview_token: 'test-preview-token-for-vitest-unit-tests-only-not-a-real-secret',
+        preview_url: 'http://localhost/draft-456/rock-sample-core-xyz?preview=token',
     };
 
     const mockOnClose = vi.fn();
@@ -93,10 +97,10 @@ describe('SetupIgsnLandingPageModal', () => {
             if (url === '/api/landing-page-domains/list') return Promise.resolve({ data: { domains: [] } });
             if (url.endsWith('/landing-page/template-options')) {
                 return inheritanceError ? Promise.reject(inheritanceError) : Promise.resolve({ data: {
-                    templates: [], datacenter: null, datacenter_template: null,
+                    templates: [], community: null, community_template: null,
                     system_default: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
                     automatic_template: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
-                    automatic_source: 'system_default', supports_datacenter_inheritance: true,
+                    automatic_source: 'system_default', supports_community_inheritance: true,
                 } });
             }
             return Promise.reject({ isAxiosError: true, response: { status: 404 } });
@@ -184,18 +188,18 @@ describe('SetupIgsnLandingPageModal', () => {
             });
         });
 
-        it('shows the automatic IGSN template inherited from the datacenter', async () => {
+        it('shows the automatic IGSN template inherited from the community', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
                 if (url.endsWith('/landing-page/template-options')) {
                     return Promise.resolve({
                         data: {
                             templates: [],
-                            datacenter: { id: 9, name: 'ICDP' },
-                            datacenter_template: { id: 12, name: 'ICDP Samples', slug: 'icdp-samples' },
+                            community: { id: 9, name: 'ICDP' },
+                            community_template: { id: 12, name: 'ICDP Samples', slug: 'icdp-samples' },
                             system_default: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
                             automatic_template: { id: 12, name: 'ICDP Samples', slug: 'icdp-samples' },
-                            automatic_source: 'datacenter',
-                            supports_datacenter_inheritance: true,
+                            automatic_source: 'community',
+                            supports_community_inheritance: true,
                         },
                     });
                 }
@@ -216,7 +220,7 @@ describe('SetupIgsnLandingPageModal', () => {
 
             render(<SetupIgsnLandingPageModal resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
-            expect(await screen.findByText(/Automatic layout: Datacenter template: ICDP Samples/i)).toBeInTheDocument();
+            expect(await screen.findByText(/Automatic layout: Community template: ICDP Samples/i)).toBeInTheDocument();
             expect(mockedAxiosGet).toHaveBeenCalledWith('/resources/456/landing-page/template-options');
         });
 
@@ -717,6 +721,39 @@ describe('SetupIgsnLandingPageModal', () => {
     });
 
     describe('Preview Functionality', () => {
+        it('opens a session preview for a Beginner viewing an unchanged internal draft', async () => {
+            mockNewLandingPageRequests();
+            mockUsePage.mockReturnValue({ props: { auth: { user: { can_delete_landing_pages: false } } } });
+            const sessionUrl = 'http://localhost/resources/456/landing-page/preview';
+            mockedAxiosPost.mockResolvedValue({ data: { preview_url: sessionUrl } });
+            using open = vi.spyOn(window, 'open').mockImplementation(() => null);
+            const user = userEvent.setup();
+
+            render(<SetupIgsnLandingPageModal resource={mockResource} isOpen onClose={mockOnClose} existingConfig={mockRedactedConfig} />);
+            expect(screen.queryByTitle('Copy preview URL')).not.toBeInTheDocument();
+            expect(screen.queryByText(/You have unsaved changes/i)).not.toBeInTheDocument();
+            await user.click(screen.getByRole('button', { name: /^Preview$/i }));
+
+            expect(mockedAxiosPost).toHaveBeenCalledExactlyOnceWith(
+                '/resources/456/landing-page/preview',
+                expect.objectContaining({ template: 'default_gfz_igsn' }),
+            );
+            expect(open).toHaveBeenCalledExactlyOnceWith(sessionUrl, '_blank', 'noopener,noreferrer');
+        });
+
+        it('opens the public URL of a published sample when the review link is redacted', async () => {
+            mockNewLandingPageRequests();
+            using open = vi.spyOn(window, 'open').mockImplementation(() => null);
+            const user = userEvent.setup();
+            const config: LandingPageConfig = { ...mockRedactedConfig, status: 'published' };
+
+            render(<SetupIgsnLandingPageModal resource={mockResource} isOpen onClose={mockOnClose} existingConfig={config} />);
+            await user.click(screen.getByRole('button', { name: /^Preview$/i }));
+
+            expect(open).toHaveBeenCalledExactlyOnceWith(config.public_url, '_blank', 'noopener,noreferrer');
+            expect(mockedAxiosPost).not.toHaveBeenCalled();
+        });
+
         it('opens preview without ftp_url in payload', async () => {
             mockNewLandingPageRequests();
             mockedAxiosPost.mockResolvedValue({
@@ -1137,7 +1174,7 @@ describe('SetupIgsnLandingPageModal', () => {
         });
     });
 
-    describe('Long Title Layout (Issue #670)', () => {
+    describe('Long Title Layout', () => {
         // Regression tests for issue #670 applied to the IGSN modal variant.
         // Physical sample descriptions can also be long; the modal must not
         // overflow horizontally, footer buttons must stay visible, only the

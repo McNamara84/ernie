@@ -47,8 +47,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
 
       - name: Setup Docker Buildx
         id: builder
@@ -112,16 +110,34 @@ jobs:
             ernie-fuji-security-scan:${{ github.sha }} < scripts/check-fuji-runtime.py
           bash scripts/ci/check-fuji-parser.sh "ernie-fuji-security-scan:$GITHUB_SHA"
 
-      - name: Resolve runtime image scan policy
-        id: runtime-scan-policy
-        env:
-          SOURCE_BRANCH: ${{ github.base_ref || github.ref_name }}
-        run: |
-          SOURCE_FIRST_PARENT="$(git show -s --format=%P HEAD | cut -d ' ' -f1)" \
-            node scripts/ci/runtime-scan-release.mjs < resources/data/changelog.json
+      - name: Build patched MySQL image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/infrastructure
+          target: db
+          load: true
+          tags: ernie-db-security-scan:${{ github.sha }}
+          build-args: |
+            SYSTEM_PACKAGES_REFRESH=${{ steps.system-packages-refresh.outputs.date }}
+          cache-from: type=gha,scope=security-db
+          cache-to: type=gha,mode=max,scope=security-db
+
+      - name: Build patched Redis image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: docker/infrastructure
+          target: redis
+          load: true
+          tags: ernie-redis-security-scan:${{ github.sha }}
+          build-args: |
+            SYSTEM_PACKAGES_REFRESH=${{ steps.system-packages-refresh.outputs.date }}
+          cache-from: type=gha,scope=security-redis
+          cache-to: type=gha,mode=max,scope=security-redis
+
+      - name: Check MySQL volume compatibility and Redis startup
+        run: bash scripts/ci/check-infrastructure-runtime.sh "ernie-db-security-scan:$GITHUB_SHA" "ernie-redis-security-scan:$GITHUB_SHA"
 
       - name: Export runtime images
-        if: steps.runtime-scan-policy.outputs.skip != 'true'
         env:
           BUILDER: ${{ steps.builder.outputs.name }}
         run: |
@@ -130,9 +146,10 @@ jobs:
           docker save -o ernie-app-security-scan.tar ernie-app-security-scan:${{ github.sha }}
           docker save -o ernie-nginx-security-scan.tar ernie-nginx-security-scan:${{ github.sha }}
           docker save -o ernie-fuji-security-scan.tar ernie-fuji-security-scan:${{ github.sha }}
+          docker save -o ernie-db-security-scan.tar ernie-db-security-scan:${{ github.sha }}
+          docker save -o ernie-redis-security-scan.tar ernie-redis-security-scan:${{ github.sha }}
 
       - name: Cache Trivy databases
-        if: steps.runtime-scan-policy.outputs.skip != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .trivy-cache
@@ -141,18 +158,11 @@ jobs:
             ${{ runner.os }}-trivy-
 
       - name: Prepare Trivy cache
-        if: steps.runtime-scan-policy.outputs.skip != 'true'
         run: mkdir -p .trivy-cache
 
       - name: Scan and gate all runtime images
         id: runtime-scan
-        if: steps.runtime-scan-policy.outputs.skip != 'true'
-        env:
-          BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
-        run: |
-          manifest=docker-compose.prod.yml
-          if [[ "$BASE_BRANCH" = dev ]]; then manifest=docker-compose.stage.yml; fi
-          bash scripts/ci/scan-runtime-images.sh archives "$manifest" --defer-known-mysql
+        run: bash scripts/ci/scan-runtime-images.sh archives
 
       - name: Verify application and document-parser scan coverage
         if: ${{ !cancelled() && steps.runtime-scan.outcome != 'skipped' }}

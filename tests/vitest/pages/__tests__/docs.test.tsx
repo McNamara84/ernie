@@ -8,7 +8,7 @@ import Docs from '@/pages/docs';
 import type { UserRole } from '@/types';
 import type { DataCiteDocsSettings, EditorSettings } from '@/types/docs';
 
-const pageProps = vi.hoisted(() => ({ pathPrefix: '' }));
+const pageProps = vi.hoisted(() => ({ pathPrefix: '', publicCommunitiesEnabled: true }));
 
 vi.mock('@inertiajs/react', () => ({
     Head: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
@@ -169,6 +169,20 @@ describe('Docs page', () => {
         expect(screen.getAllByText('API Documentation').length).toBeGreaterThan(0);
     });
 
+    it('documents how beginners can move a contributor to Authors', async () => {
+        const { user } = renderDocsPage('beginner');
+        await openDatasetsTab(user);
+
+        const heading = screen.getByRole('heading', { name: 'Moving Contributors to Authors' });
+        const instructions = heading.parentElement?.textContent;
+
+        expect(instructions).toMatch(/roles that will be discarded/i);
+        expect(instructions).toMatch(/choose Yes to move the entry/i);
+        expect(instructions).toMatch(/choose No.*to cancel/i);
+        expect(instructions).toMatch(/contact checkbox selected.*keeps the email address and website/i);
+        expect(instructions).toMatch(/separate card.*even if the person or institution is already listed/i);
+    });
+
     it('documents the complete feedback workflow for beginner users', () => {
         render(<Docs userRole="beginner" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
 
@@ -178,7 +192,9 @@ describe('Docs page', () => {
         expect(sectionContent?.textContent).toMatch(/Give feedback near the bottom/i);
         expect(sectionContent?.textContent).toMatch(/Expand Technical details to review the context/i);
         expect(sectionContent?.textContent).toMatch(/up to the last 10 navigation or error events/i);
-        expect(sectionContent?.textContent).toMatch(/Screenshots, form contents, IP addresses, and global server logs are not collected/i);
+        expect(sectionContent?.textContent).toMatch(/Attach screenshots or paste an image into the feedback field/i);
+        expect(sectionContent?.textContent).toMatch(/three PNG or JPEG images with a combined size of 5 MB/i);
+        expect(sectionContent?.textContent).toMatch(/the details show its database ID/i);
     });
 
     it('documents changelog GitHub references for beginner users', () => {
@@ -308,7 +324,7 @@ describe('Docs page', () => {
         expect(screen.queryByText('Keep broader tagging with a reason')).not.toBeInTheDocument();
     });
 
-    it('documents DOI, Datacenter, and indirect Assistance filtering for group leaders', () => {
+    it('documents DOI, Community, and indirect Assistance filtering for group leaders', () => {
         render(<Docs userRole="group_leader" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
 
         expect(screen.getByText('Filter Pending Suggestions')).toBeInTheDocument();
@@ -318,7 +334,7 @@ describe('Docs page', () => {
 
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-                return text.includes('The Datacenter dropdown lists only datacenters that have resources affected');
+                return text.includes('The Community dropdown lists only communities that have resources affected');
             }),
         ).toBeInTheDocument();
         expect(
@@ -476,11 +492,11 @@ describe('Docs page', () => {
         ).toBeInTheDocument();
     });
 
-    it('documents persistent IGSN datacenter filtering for all physical-sample users', async () => {
+    it('documents persistent IGSN community filtering for all physical-sample users', async () => {
         const { user } = renderDocsPage('beginner');
         await openPhysicalSamplesTab(user);
 
-        expect(screen.getByRole('heading', { name: 'Filtering by Datacenter', level: 4 })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Filtering by Community', level: 4 })).toBeInTheDocument();
         expect(
             screen.getByText((_, element) => {
                 if (element?.tagName !== 'P') return false;
@@ -488,9 +504,9 @@ describe('Docs page', () => {
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
                 return (
-                    text.includes('dropdown lists only Datacenters assigned to at least one IGSN') &&
-                    text.includes('Without Datacenter') &&
-                    text.includes('search, IGSN prefix, upload status, sorting, and pagination')
+                    text.includes('dropdown lists only Communities assigned to at least one IGSN') &&
+                    text.includes('Without Community') &&
+                    text.includes('search, IGSN prefix, workflow status, sorting, and pagination')
                 );
             }),
         ).toBeInTheDocument();
@@ -501,15 +517,15 @@ describe('Docs page', () => {
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
                 return (
-                    text.includes('remembers the selected Datacenter or Without Datacenter in this browser') &&
-                    text.includes('A Datacenter supplied in the URL takes precedence') &&
+                    text.includes('remembers the selected Community or Without Community in this browser') &&
+                    text.includes('A Community supplied in the URL takes precedence') &&
                     text.includes('clearing all filters removes the saved selection')
                 );
             }),
         ).toBeInTheDocument();
     });
 
-    it('documents composable DOI and Datacenter Assessment filters for curators', () => {
+    it('documents composable DOI and Community Assessment filters for curators', () => {
         render(<Docs userRole="curator" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
 
         expect(screen.getByText('Filter Assessment Results')).toBeInTheDocument();
@@ -519,7 +535,7 @@ describe('Docs page', () => {
 
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
-                return text.includes('The Datacenter dropdown lists only datacenters represented by stored assessment results');
+                return text.includes('The Community dropdown lists only communities represented by stored assessment results');
             }),
         ).toBeInTheDocument();
         expect(screen.getByText(/starting a check still assesses its full selected scope/i)).toBeInTheDocument();
@@ -620,7 +636,7 @@ describe('Docs page', () => {
 
         await openDatasetsTab(user);
         expect(screen.queryByText(/Administrators can configure which resource types/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Administrators and Group Leaders can manage the list of available datacenters/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Administrators and Group Leaders can manage the list of available communities/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Curators and above can also delete draft landing pages/)).not.toBeInTheDocument();
         expect(screen.queryByText(/Selecting the badge opens and copies the tokenized landing-page preview link/)).not.toBeInTheDocument();
 
@@ -842,7 +858,7 @@ describe('Docs page', () => {
         expect(screen.getByText(/Unsaved values remain intact when you switch sections/i)).toBeInTheDocument();
         expect(screen.getByText(/editor tables and activation controls use the sticky/i)).toHaveTextContent('Save changes');
         expect(screen.getByText(/Adding or deleting/i)).toHaveTextContent('Landing Page Domains');
-        expect(screen.getByText(/Adding or deleting/i)).toHaveTextContent('Datacenters');
+        expect(screen.getByText(/Adding or deleting/i)).toHaveTextContent('Communities');
         expect(settings).toHaveTextContent('Update Now starts a background download immediately');
         expect(settings).toHaveTextContent('A completed download or a saved version change updates only the affected row');
         expect(settings).toHaveTextContent('You keep your open sections, scroll position, and unsaved activation settings');
@@ -867,19 +883,25 @@ describe('Docs page', () => {
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
                 return (
-                    text.includes('display 10, 100, or 1000 IGSNs at a time') &&
+                    text.includes('Choose 10, 100, or 1000 entries') &&
+                    text.includes('Rows per page') &&
+                    text.includes('Top-level samples per page') &&
+                    text.includes('Matches per page') &&
                     text.includes('stores this choice only in the current browser') &&
-                    text.includes('Bulk selection applies to the rows on the currently loaded page') &&
                     text.includes('returns to the first page')
                 );
             }),
         ).toBeInTheDocument();
         expect(screen.getByText(/first, previous, next, or last page/i)).toBeInTheDocument();
+        expect(screen.getByText(/Collapsing a branch clears the selection of its hidden descendants/i)).toBeInTheDocument();
         expect(screen.getByRole('heading', { name: 'Bulk Actions for up to 1000 IGSNs', level: 4 })).toBeInTheDocument();
         expect(screen.getByText(/starts a persistent background run/i)).toBeInTheDocument();
-        expect(screen.getByText(/close the dialog, navigate away, or close the browser without stopping the run/i)).toBeInTheDocument();
-        expect(screen.getByText(/Closing the finished preview marks successful samples/i)).toBeInTheDocument();
-        expect(screen.getByText(/Draft landing pages stay private/i)).toBeInTheDocument();
+        expect(
+            screen.getByText(/registers each parent before its children, and the limit of 1,000 applies to manually selected samples/i),
+        ).toBeInTheDocument();
+        expect(screen.getByText(/close the progress dialog, navigate away, or close the browser without stopping the run/i)).toBeInTheDocument();
+        expect(screen.getByText(/Closing the finished preview saves the simulation result/i)).toBeInTheDocument();
+        expect(screen.getByText(/send review links to invite their ContactPerson contributors/i)).toBeInTheDocument();
     });
 
     it('shows landing pages documentation for beginner training', async () => {
@@ -1080,21 +1102,21 @@ describe('Docs page', () => {
         ).toBeInTheDocument();
     });
 
-    it('documents datacenter-filter persistence for beginners', async () => {
+    it('documents community-filter persistence for beginners', async () => {
         const { user } = renderDocsPage('beginner');
 
         await openDatasetsTab(user);
 
-        expect(screen.getByRole('heading', { name: 'Filtering by Datacenter', level: 4 })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Filtering by Community', level: 4 })).toBeInTheDocument();
         expect(
             screen.getByText((_, element) => {
                 const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
                 return (
                     element?.tagName === 'P' &&
-                    text.includes('remembers a selected datacenter or Without Datacenter in this browser') &&
-                    text.includes('A datacenter supplied in the URL takes precedence') &&
-                    text.includes('clearing the datacenter badge or all filters removes the saved selection')
+                    text.includes('remembers a selected community or Without Community in this browser') &&
+                    text.includes('A community supplied in the URL takes precedence') &&
+                    text.includes('clearing the community badge or all filters removes the saved selection')
                 );
             }),
         ).toBeInTheDocument();
@@ -1339,6 +1361,8 @@ describe('Docs page', () => {
         await openDatasetsTab(user);
 
         expect(screen.getByRole('heading', { name: 'Starting with an Empty Related Work List', level: 4 })).toBeInTheDocument();
+        expect(screen.getByText(/The Citation Label is the first field in each card/i)).toHaveTextContent('drag its resize handle');
+        expect(screen.getByText(/Use the link icon beside a DOI/i)).toHaveTextContent('valid SWHID to open its destination in a new tab');
         expect(
             screen.getByText((_, element) => {
                 if (element?.tagName !== 'P') return false;
@@ -1372,7 +1396,9 @@ describe('Docs page', () => {
                 );
             }),
         ).toBeInTheDocument();
-        expect(screen.getByText(/An exact duplicate with the same identifier and relation type is skipped and reported/i)).toBeInTheDocument();
+        expect(screen.getByText(/Other exact duplicates are skipped/i)).toBeInTheDocument();
+        expect(screen.getByText(/Comma and semicolon files are supported/i)).toHaveTextContent('In Excel, save the worksheet as CSV UTF-8 (.csv)');
+        expect(screen.getByText(/To apply a CSV label to earlier records/i)).toHaveTextContent('Save Draft or Validate');
     });
 
     it('hides resource types documentation when no resource types are active', async () => {
@@ -1632,8 +1658,8 @@ describe('Docs page', () => {
 
                 return (
                     text.includes('Filter groups without an active URL filter start collapsed') &&
-                    text.includes('Datacenter, Resource Type, Location, Thesaurus Keywords, and Time') &&
-                    text.includes('Datacenter, Sample Type, Material, Classification, Geological Age, Geological Unit, Location, and Time') &&
+                    text.includes('Community, Resource Type, Location, Thesaurus Keywords, and Time') &&
+                    text.includes('Community, Sample Type, Material, Classification, Geological Age, Geological Unit, Location, and Time') &&
                     text.includes('every group containing an active filter opens automatically')
                 );
             }),
@@ -1657,19 +1683,19 @@ describe('Docs page', () => {
         expect(screen.getByRole('link', { name: 'Find overview' })).toHaveAttribute('href', '/find');
         expect(screen.getByRole('link', { name: 'Data Portal' })).toHaveAttribute('href', '/doi-search');
         expect(screen.getByRole('link', { name: 'IGSN Portal' })).toHaveAttribute('href', '/igsn-search');
-        expect(screen.getByRole('heading', { name: 'Exploring Data Centres', level: 4 })).toBeVisible();
-        expect(screen.getByRole('link', { name: 'Find → Data Centres' })).toHaveAttribute('href', 'https://gfz-data-services.gfz.de/find/data-centres');
-        const catalogue = screen.getByRole('link', { name: 'local Data Centres catalogue' });
-        expect(catalogue).toHaveAttribute('href', '/data-centres');
-        expect(catalogue.closest('p')).toHaveTextContent('select Data Centres on the Find overview or under Services on the homepage');
-        expect(screen.getByRole('link', { name: 'Data Centre Descriptions' })).toHaveAttribute('href', '/data-centres/description');
+        expect(screen.getByRole('heading', { name: 'Exploring Communities', level: 4 })).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Find → Communities' })).toHaveAttribute('href', '/communities');
+        const catalogue = screen.getByRole('link', { name: 'local Communities catalogue' });
+        expect(catalogue).toHaveAttribute('href', '/communities');
+        expect(catalogue.closest('p')).toHaveTextContent('select Communities on the Find overview or under Services on the homepage');
+        expect(screen.getByRole('link', { name: 'Community Descriptions' })).toHaveAttribute('href', '/communities/description');
         const heading = screen.getByRole('heading', { name: 'Starting with a Science Topic', level: 4 });
         expect(screen.getByRole('link', { name: 'GFZ Data Services homepage' })).toHaveAttribute('href', '/');
         expect(screen.getByRole('link', { name: 'Volcanism' })).toHaveAttribute('href', '/doi-search?topic=volcanism');
         const content = heading.parentElement?.textContent?.replace(/\s+/g, ' ');
         expect(content).toContain('open Find and select Overview');
-        expect(content).toContain('Data Portal, Data Centres, and IGSN Portal');
-        expect(content).toContain('Each hexagon opens the Data Portal with that data centre selected');
+        expect(content).toContain('Data Portal, Communities, and IGSN Portal');
+        expect(content).toContain('Each hexagon opens the Data Portal with that community selected');
         expect(content).toContain('several descriptions can stay open together');
         expect(content).toContain('opens and focuses the corresponding heading automatically');
         expect(content).toContain('On smaller screens, open the menu and select Overview in the Find group');
@@ -1749,6 +1775,16 @@ describe('Docs page', () => {
         const register = document.getElementById('editor-register')?.closest('article');
         expect(register?.textContent).toMatch(/checks the saved DOI state but sends no write/);
         expect(register?.textContent).toMatch(/publishes and checks the landing page/);
+
+        const editorUpdate = document.getElementById('editor-update-metadata')?.closest('article')?.textContent;
+        expect(editorUpdate).toMatch(/missing or in draft.*offers Publish DOI and landing page/);
+        expect(editorUpdate).toContain('the update or publication you explicitly confirmed');
+        expect(editorUpdate).toContain('without changing DOI visibility');
+
+        expect(document.getElementById('curation-workflow')?.textContent).toMatch(
+            /missing at DataCite or in draft.*Publish DOI and landing page\. Confirm that action to publish the assigned DOI/,
+        );
+
         for (const id of ['editor-register', 'editor-update-metadata']) {
             const action = document.getElementById(id)?.closest('article');
             expect(action?.textContent).toMatch(/successful local save remains stored/i);
@@ -1784,6 +1820,16 @@ describe('Docs page', () => {
         await user.type(screen.getByRole('searchbox', { name: 'Search documentation' }), 'Notify changed review link');
         expect(screen.getByRole('status')).toHaveTextContent('0 results');
         expect(screen.queryByRole('link', { name: 'Notify changed review link' })).not.toBeInTheDocument();
+    });
+
+    it('opens the bulk landing page action in the physical samples tab for a beginner', async () => {
+        window.history.replaceState(null, '', '/docs?tab=physical-samples&section=igsns-setup-landing-pages');
+        renderDocsPage('beginner');
+
+        const heading = screen.getByRole('heading', { name: 'Set up landing pages' });
+        await waitFor(() => expect(heading).toHaveFocus());
+        expect(screen.getByRole('tab', { name: /Physical Samples/i })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText(/New pages are drafts by default/)).toBeInTheDocument();
     });
 
     it('opens a permitted action deep link in its tab and focuses its heading', async () => {

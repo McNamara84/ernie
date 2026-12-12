@@ -39,7 +39,7 @@ describe('PublicationYearChart', () => {
         expect(chartWrapper).toBeInTheDocument();
     });
 
-    it('handles empty data gracefully', () => {
+    it('renders the chart container for an empty dataset', () => {
         render(<PublicationYearChart data={[]} />);
 
         expect(screen.getByTestId('responsive-container')).toBeInTheDocument();

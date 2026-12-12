@@ -19,17 +19,22 @@ function recorder(version = '9.7.2', failSlice) {
     };
 }
 
-test('complete MySQL inventory retains 33 reset boundaries including news concurrency checks', () => {
+test('complete MySQL inventory retains 35 reset boundaries including the community migration', () => {
     const slices = resolveMysqlSlices();
-    assert.equal(slices.length, 33);
-    assert.equal(new Set(slices.map(({ name }) => name)).size, 33);
+    assert.equal(slices.length, 35);
+    assert.equal(new Set(slices.map(({ name }) => name)).size, 35);
     assert.deepEqual(
         slices.find(({ name }) => name === 'editor-background'),
         resolveMysqlSlices('editor-background')[0],
     );
     assert.deepEqual(slices.find(({ name }) => name === 'doi-publication'), resolveMysqlSlices('doi-publication')[0]);
     assert.deepEqual(slices.find(({ name }) => name === 'data-embargo'), resolveMysqlSlices('data-embargo')[0]);
+    assert.deepEqual(slices.find(({ name }) => name === 'igsn-hierarchy')?.paths, [
+        'tests/pest/Feature/IgsnHierarchyTest.php',
+        'tests/pest/Feature/Igsn/IgsnCsvImportRunTest.php',
+    ]);
     for (const { paths } of slices) for (const path of paths) assert.ok(existsSync(path), path);
+    assert.deepEqual(resolveMysqlSlices('communities')[0].paths, ['tests/pest/Feature/Database/CommunityRenameMigrationTest.php']);
     assert.deepEqual(slices.at(-1), resolveMysqlSlices('news')[0]);
     assert.ok(resolveMysqlSlices('news')[0].paths.includes('tests/pest/Feature/Database/NewsConcurrencyTest.php'));
     assert.ok(resolveMysqlSlices('curation')[0].paths.includes('tests/pest/Feature/Database/CurationConcurrencyTest.php'));
@@ -55,20 +60,47 @@ test('refuses unknown slices, parallel workers, and incompatible servers before 
     }
 });
 
-test('starts services once and preserves isolated reset-before-test ordering and memory', () => {
+test('isolated MySQL groups start from the same migrated schema and seed rows', () => {
     const recording = recorder();
     runMysqlTests({ execute: recording.execute });
     assert.equal(recording.calls.filter((args) => args[0] === 'up').length, 1);
     const tests = recording.calls.filter((args) => args.includes('./vendor/bin/pest'));
-    assert.equal(tests.length, 33);
-    for (const args of tests) {
-        const reset = recording.calls[recording.calls.indexOf(args) - 1];
+    assert.equal(tests.length, 35);
+    let previousTest = -1;
+    const dump = recording.calls.find((args) => args.includes('mysqldump'));
+    const snapshot = dump.find((arg) => arg.startsWith('--result-file=')).slice('--result-file='.length);
+    assert.ok(dump.includes('db-test') && dump.at(-1) === 'ernie_test' && !dump.includes('--no-data'));
+    for (const [index, args] of tests.entries()) {
+        const testIndex = recording.calls.indexOf(args);
+        const preparation = recording.calls.slice(previousTest + 1, testIndex);
+        const reset = preparation.find((call) => call.at(-1).startsWith('DROP DATABASE'));
         assert.ok(reset.at(-1).startsWith('DROP DATABASE IF EXISTS ernie_test; CREATE DATABASE ernie_test;'));
         assert.ok(reset.includes('db-test'));
+        const afterReset = preparation.slice(preparation.indexOf(reset) + 1);
+        if (index === 0) {
+            assert.ok(afterReset[0].includes('migrate') && afterReset[0].includes('DB_HOST=db-test') && afterReset[0].includes('DB_DATABASE=ernie_test'));
+            assert.ok(afterReset[0].includes('memory_limit=2G'));
+            assert.deepEqual(afterReset.slice(1), [dump]);
+        } else {
+            assert.equal(afterReset.length, 1);
+            assert.ok(afterReset[0].includes('restore-schema') && afterReset[0].includes('db-test') && afterReset[0].includes(snapshot));
+        }
+        assert.ok(args.includes('ERNIE_MYSQL_SCHEMA_PREPARED=1'));
         assert.ok(args.includes('ERNIE_TEST_DB_DATABASE=ernie_test'));
         assert.ok(args.includes('ERNIE_TEST_DB_HOST=db-test'));
         assert.ok(args.includes('memory_limit=2G'));
         assert.ok(args.includes('/var/www/pest-workspace'));
+        previousTest = testIndex;
+    }
+    assert.deepEqual(recording.calls.at(-1).slice(-5), ['db-test', 'rm', '-f', '--', snapshot]);
+});
+
+test('a failed snapshot or restore stops before running tests against a partial schema', () => {
+    for (const [stage, completed] of [['mysqldump', 0], ['restore-schema', 1]]) {
+        const recording = recorder('9.7.4', stage);
+        assert.throws(() => runMysqlTests({ execute: recording.execute }), /test failed/);
+        assert.equal(recording.calls.filter((args) => args.includes('./vendor/bin/pest')).length, completed);
+        assert.ok(recording.calls.at(-1).includes('rm'));
     }
 });
 
@@ -118,5 +150,6 @@ test('prepare preserves data, reset only addresses the test server, and exec doe
     const execute = recorder();
     runMysqlTests({ action: 'exec', pestArgs: ['tests/pest/Feature/Database/EditorSettingsMigrationTest.php'], execute: execute.execute });
     assert.ok(execute.calls.at(-1).includes('./vendor/bin/pest'));
+    assert.ok(!execute.calls.at(-1).includes('ERNIE_MYSQL_SCHEMA_PREPARED=1'));
     assert.ok(execute.calls.every((args) => !args.some((arg) => arg.includes('DROP DATABASE'))));
 });

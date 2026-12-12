@@ -1,0 +1,15 @@
+<!DOCTYPE resource [
+<!NOTATION png SYSTEM "image/png">
+<!ENTITY graphic SYSTEM "graphic.png" NDATA png>
+]>
+<resource xmlns="http://datacite.org/schema/kernel-4" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <identifier identifierType="DOI">10.9999/entity</identifier>
+  <creators><creator><creatorName>Example</creatorName>
+    <nameIdentifier xmlns:q="urn:zz" xsi:type="xs:QName">q:value</nameIdentifier>
+    <affiliation xsi:type="xs:ENTITY">graphic</affiliation>
+  </creator></creators>
+  <titles><title>A&#13;B</title></titles>
+  <publisher>Archive</publisher>
+  <publicationYear>2026</publicationYear>
+  <resourceType resourceTypeGeneral="Dataset"/>
+</resource>

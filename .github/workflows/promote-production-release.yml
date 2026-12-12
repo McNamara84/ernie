@@ -257,6 +257,8 @@ jobs:
       current: ${{ steps.latest.outputs.current }}
       nginx_digest: ${{ steps.artifacts.outputs.nginx_digest }}
       fuji_digest: ${{ steps.artifacts.outputs.fuji_digest }}
+      db_ref: ${{ steps.artifacts.outputs.db_ref }}
+      redis_ref: ${{ steps.artifacts.outputs.redis_ref }}
 
     steps:
       - name: Checkout the trusted default branch
@@ -295,14 +297,21 @@ jobs:
           APP_REF: ${{ needs.validate.outputs.app_image }}@${{ steps.artifacts.outputs.app_digest }}
           NGINX_REF: ${{ needs.validate.outputs.nginx_image }}@${{ steps.artifacts.outputs.nginx_digest }}
           FUJI_REF: ${{ needs.validate.outputs.fuji_image }}@${{ steps.artifacts.outputs.fuji_digest }}
+          DB_REF: ${{ steps.artifacts.outputs.db_ref }}
+          REDIS_REF: ${{ steps.artifacts.outputs.redis_ref }}
         run: |
           set -euo pipefail
           docker buildx imagetools inspect "$APP_REF" >/dev/null
           docker buildx imagetools inspect "$NGINX_REF" >/dev/null
           docker buildx imagetools inspect "$FUJI_REF" >/dev/null
+          if [[ -n "$DB_REF" ]]; then
+            docker buildx imagetools inspect "$DB_REF" >/dev/null
+            docker buildx imagetools inspect "$REDIS_REF" >/dev/null
+          fi
 
       - name: Resolve runtime image scan policy
         id: runtime-scan-policy
+        if: steps.artifacts.outputs.db_ref == '' && steps.artifacts.outputs.redis_ref == ''
         env:
           SOURCE_SHA: ${{ needs.validate.outputs.sha }}
           RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
@@ -317,15 +326,14 @@ jobs:
           APP_IMAGE_REF: ${{ needs.validate.outputs.app_image }}@${{ steps.artifacts.outputs.app_digest }}
           NGINX_IMAGE_REF: ${{ needs.validate.outputs.nginx_image }}@${{ steps.artifacts.outputs.nginx_digest }}
           FUJI_IMAGE_REF: ${{ needs.validate.outputs.fuji_image }}@${{ steps.artifacts.outputs.fuji_digest }}
+          DB_IMAGE_REF: ${{ steps.artifacts.outputs.db_ref }}
+          REDIS_IMAGE_REF: ${{ steps.artifacts.outputs.redis_ref }}
           SOURCE_SHA: ${{ needs.validate.outputs.sha }}
-          RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
         run: |
           set -euo pipefail
           manifest=docker-compose.prod.yml
-          scan_options=()
-          if [[ "$RELEASE_TAG" = v1.2.1 ]]; then scan_options+=(--defer-mysql-v1.2.1); fi
           git show "${SOURCE_SHA}:$manifest" > "$RUNNER_TEMP/source-compose.yml"
-          bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml" "${scan_options[@]}"
+          bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml"
 
       - name: Upload runtime scan evidence
         if: always()
@@ -387,6 +395,8 @@ jobs:
           NGINX_IMAGE: ${{ needs.validate.outputs.nginx_image }}
           FUJI_DIGEST: ${{ needs.inspect.outputs.fuji_digest }}
           FUJI_IMAGE: ${{ needs.validate.outputs.fuji_image }}
+          DB_IMAGE_REF: ${{ needs.inspect.outputs.db_ref }}
+          REDIS_IMAGE_REF: ${{ needs.inspect.outputs.redis_ref }}
           RELEASE_TAG: ${{ needs.validate.outputs.release_tag }}
           SOURCE_SHA: ${{ needs.validate.outputs.sha }}
         run: |
@@ -465,6 +475,8 @@ jobs:
             echo "Production image templates remain after digest pinning." >&2
             exit 1
           fi
+
+          node scripts/ci/runtime-images.mjs pin-infrastructure "$PROD_COMPOSE"
 
           # Validate the template without a deployment secret; do not persist this value.
           APP_KEY=validation-only docker compose -f "$PROD_COMPOSE" config --quiet

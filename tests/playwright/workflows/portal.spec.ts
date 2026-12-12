@@ -10,6 +10,7 @@ import type { PortalBasePath, PortalPageProps, PortalResource } from '../../../r
  */
 
 const searchInput = (page: Page) => page.getByRole('combobox', { name: 'Search' });
+const pageSizeSelect = (page: Page) => page.getByRole('combobox', { name: 'Results per page' });
 
 async function openPortal(page: Page, path = '/doi-search') {
     const navigate = () => page.goto(path, { waitUntil: 'domcontentloaded' as const, timeout: 60_000 });
@@ -28,15 +29,12 @@ async function openPortal(page: Page, path = '/doi-search') {
     await expect(page.getByTestId('portal-workspace')).toBeVisible();
 }
 
-async function openFilterSection(page: Page, name: 'Resource Type' | 'Datacenter' | 'Location') {
+async function openFilterSection(page: Page, name: 'Resource Type' | 'Community' | 'Location') {
     const trigger = page.getByRole('button', { name: new RegExp(`^${name}(?: \\d+)?$`) });
-    await trigger.scrollIntoViewIfNeeded();
-
-    if ((await trigger.getAttribute('data-state')) !== 'open') {
-        await trigger.click();
-    }
-
-    await expect(trigger).toHaveAttribute('data-state', 'open');
+    await expect(async () => {
+        if ((await trigger.getAttribute('data-state')) !== 'open') await trigger.click();
+        await expect(trigger).toHaveAttribute('data-state', 'open', { timeout: 1500 });
+    }).toPass({ timeout: 15_000 });
 }
 
 async function expectFilterLayout(page: Page, expectedValues: readonly string[]) {
@@ -50,42 +48,34 @@ async function expectFilterLayout(page: Page, expectedValues: readonly string[])
 }
 
 test.describe('Portal Page', () => {
-    test.beforeEach(async ({ page }) => {
+    test('opens the DOI portal with its search, filters, map and results', async ({ page }) => {
         await openPortal(page);
-    });
-
-    test.describe('Page Loading', () => {
-        test('portal page loads successfully', async ({ page }) => {
+        await test.step('Identify the portal and its accessible search control', async () => {
             await expect(page.getByTestId('portal-wordmark')).toBeVisible();
             await expect(page.getByRole('heading', { level: 1, name: 'GFZ Data Services Portal' })).toBeVisible();
+            await expect(searchInput(page)).toBeVisible();
         });
 
-        test('displays filters sidebar', async ({ page }) => {
+        await test.step('Show the DOI filters in order with every group collapsed', async () => {
             const sidebar = page.getByTestId('portal-filter-sidebar');
-
             await expect(sidebar).toBeVisible();
             await expect(sidebar.getByText('Filters', { exact: true })).toBeVisible();
             await expect(sidebar.getByRole('button', { name: 'Resource Type', exact: true })).toBeVisible();
+            await expectFilterLayout(page, ['community', 'resource-type', 'geographic', 'thesaurus', 'temporal']);
         });
 
-        test('orders DOI filters and keeps every group collapsed by default', async ({ page }) => {
-            await expectFilterLayout(page, ['datacenter', 'resource-type', 'geographic', 'thesaurus', 'temporal']);
-        });
-
-        test('displays map component', async ({ page }) => {
+        await test.step('Show the map and resource cards or their empty state', async () => {
             await expect(page.getByTestId('portal-map-container')).toBeVisible();
             await expect(page.locator('.leaflet-container').first()).toBeVisible();
-        });
-
-        test('displays results area', async ({ page }) => {
-            const hasResults = await page.getByTestId('portal-results-list').first().isVisible();
-            const hasEmptyState = await page.getByText(/no results/i).isVisible();
-            expect(hasResults || hasEmptyState).toBe(true);
+            const results = page.getByTestId('portal-results-list').first();
+            const empty = page.getByText(/no results found/i);
+            await expect.poll(async () => (await results.isVisible()) || (await empty.isVisible())).toBe(true);
         });
     });
 
     test.describe('Find Navigation', () => {
         test('offers both portal destinations and navigates to the IGSN portal', async ({ page }) => {
+            await openPortal(page);
             await page.getByRole('button', { name: 'Find', exact: true }).click();
 
             const dataPortalLink = page.getByRole('menuitem', { name: 'Data Portal' });
@@ -102,6 +92,7 @@ test.describe('Portal Page', () => {
 
     test.describe('Search Functionality', () => {
         test('search input is focusable and accepts text', async ({ page }) => {
+            await openPortal(page);
             const input = searchInput(page);
             await expect(input).toBeVisible();
 
@@ -110,6 +101,7 @@ test.describe('Portal Page', () => {
         });
 
         test('search updates URL with query parameter', async ({ page }) => {
+            await openPortal(page);
             await searchInput(page).fill('test query');
             await page.getByRole('button', { name: 'Search', exact: true }).click();
 
@@ -118,6 +110,7 @@ test.describe('Portal Page', () => {
         });
 
         test('clear search button clears the draft query', async ({ page }) => {
+            await openPortal(page);
             await searchInput(page).fill('something');
 
             await page.evaluate(() => {
@@ -141,27 +134,18 @@ test.describe('Portal Page', () => {
     });
 
     test.describe('Type Filter', () => {
-        test('displays resource type filter popover trigger', async ({ page }) => {
-            await openFilterSection(page, 'Resource Type');
-            await expect(page.getByRole('button', { name: 'All Resource Types' })).toBeVisible();
-        });
-
-        test('default selection shows All Resource Types', async ({ page }) => {
+        test('opens the default All Resource Types selector and shows its search field', async ({ page }) => {
+            await openPortal(page);
             await openFilterSection(page, 'Resource Type');
             const trigger = page.getByRole('button', { name: 'All Resource Types' });
-
             await expect(trigger).toBeVisible();
             await expect(trigger).toContainText('All Resource Types');
-        });
-
-        test('popover opens and shows search input', async ({ page }) => {
-            await openFilterSection(page, 'Resource Type');
-            await page.getByRole('button', { name: 'All Resource Types' }).click();
-
+            await trigger.click();
             await expect(page.getByPlaceholder('Search types...')).toBeVisible();
         });
 
         test('selecting a type updates URL with type parameter', async ({ page }) => {
+            await openPortal(page);
             await openFilterSection(page, 'Resource Type');
             await page.getByRole('button', { name: 'All Resource Types' }).click();
 
@@ -193,28 +177,32 @@ test.describe('Portal Page', () => {
         });
     });
 
-    test.describe('Datacenter Filter', () => {
+    test.describe('Community Filter', () => {
         test('scrolls only the sidebar and shows filtered results from the top', async ({ page }) => {
+            await openPortal(page);
             await page.setViewportSize({ width: 1280, height: 500 });
 
             const sidebar = page.getByTestId('portal-filter-sidebar');
             const sidebarViewport = sidebar.locator(':scope > [data-slot="scroll-area"] > [data-slot="scroll-area-viewport"]');
 
-            await openFilterSection(page, 'Datacenter');
-            const search = sidebar.getByPlaceholder('Search datacenters...');
-            const checkbox = sidebar.getByRole('checkbox', { name: /Select Playwright: Portal Datacenter/ });
+            await openFilterSection(page, 'Community');
+            const search = sidebar.getByPlaceholder('Search communities...');
+            const checkbox = sidebar.locator('[data-accordion-value="community"]').getByRole('checkbox').first();
 
             await expect(search).toBeVisible();
-            await expect(page.getByRole('button', { name: 'All Datacenters' })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'All Communities' })).toHaveCount(0);
 
             await sidebarViewport.evaluate((element) => element.scrollTo(0, element.scrollHeight));
             await expect.poll(() => sidebarViewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
             expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
             await expect(checkbox).toBeVisible();
+            const selectedName = (await checkbox.getAttribute('aria-label'))!.replace(/^Select /, '');
             await checkbox.click();
 
-            await expect(page).toHaveURL(/datacenter/);
+            await expect(page).toHaveURL((url) =>
+                [...url.searchParams.entries()].some(([key, value]) => /^community\[\d*\]$/.test(key) && value === selectedName),
+            );
             await expect(page.getByTestId('portal-results-list').first()).toBeVisible();
             await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
         });
@@ -222,6 +210,7 @@ test.describe('Portal Page', () => {
 
     test.describe('Map Interaction', () => {
         test('map can be collapsed and expanded', async ({ page }) => {
+            await openPortal(page);
             await page.getByRole('button', { name: 'Collapse map' }).click();
             await expect(page.getByTestId('portal-map-container')).toHaveCount(0);
 
@@ -231,6 +220,7 @@ test.describe('Portal Page', () => {
         });
 
         test('map shows OpenFreeMap, OpenMapTiles, and OpenStreetMap attribution', async ({ page }) => {
+            await openPortal(page);
             await expect(page.getByRole('link', { name: /OpenFreeMap/ }).first()).toBeVisible();
             await expect(page.getByRole('link', { name: /OpenMapTiles/ }).first()).toBeVisible();
             await expect(page.getByRole('link', { name: /OpenStreetMap/ }).first()).toBeVisible();
@@ -239,6 +229,7 @@ test.describe('Portal Page', () => {
 
     test.describe('Filter Sidebar Toggle', () => {
         test('sidebar can be collapsed', async ({ page }) => {
+            await openPortal(page);
             await page.getByRole('button', { name: 'Collapse filters' }).click();
 
             await expect(searchInput(page)).toHaveCount(0);
@@ -246,6 +237,7 @@ test.describe('Portal Page', () => {
         });
 
         test('collapsed sidebar can be expanded', async ({ page }) => {
+            await openPortal(page);
             await page.getByRole('button', { name: 'Collapse filters' }).click();
             await page.getByRole('button', { name: 'Expand filters' }).click();
 
@@ -264,6 +256,7 @@ test.describe('Portal Page', () => {
         });
 
         test('URL state survives page refresh', async ({ page }) => {
+            await openPortal(page);
             await searchInput(page).fill('test');
             await page.getByRole('button', { name: 'Search', exact: true }).click();
             await expect(page).toHaveURL(/q=test/);
@@ -275,17 +268,6 @@ test.describe('Portal Page', () => {
     });
 
     test.describe('Results Display', () => {
-        test('results show resource cards or empty state', async ({ page }) => {
-            const resultsArea = page.getByTestId('portal-results-list').first();
-            const emptyState = page.getByText(/no results found/i);
-
-            await expect(async () => {
-                const hasResults = await resultsArea.isVisible();
-                const hasEmpty = await emptyState.isVisible();
-                expect(hasResults || hasEmpty).toBe(true);
-            }).toPass();
-        });
-
         test('keeps pagination visible while the result cards scroll inside the workspace', async ({ page }) => {
             await page.setViewportSize({ width: 1280, height: 500 });
             await openPortal(page);
@@ -319,21 +301,8 @@ test.describe('Portal Page', () => {
     });
 
     test.describe('Accessibility', () => {
-        test('page has proper heading structure', async ({ page }) => {
-            const heading = page.getByRole('heading', { level: 1, name: 'GFZ Data Services Portal' });
-            await expect(heading).toBeVisible();
-        });
-
-        test('search input has associated label', async ({ page }) => {
-            await expect(searchInput(page)).toBeVisible();
-        });
-
-        test('resource type filter is accessible via button', async ({ page }) => {
-            await openFilterSection(page, 'Resource Type');
-            await expect(page.getByRole('button', { name: 'All Resource Types' })).toBeVisible();
-        });
-
-        test('interactive elements are keyboard accessible', async ({ page }) => {
+        test('accepts a search query from the keyboard', async ({ page }) => {
+            await openPortal(page);
             const input = searchInput(page);
             await input.focus();
             await page.keyboard.type('keyboard test');
@@ -346,10 +315,9 @@ test.describe('Portal Page', () => {
 test.describe('Numbered result pages', () => {
     const query = 'pagination-fixture';
 
-    async function provideResults(page: Page, path: PortalBasePath) {
+    async function provideResults(page: Page, path: PortalBasePath, total = 45) {
         const isIgsn = path === '/igsn-search';
-        let perPage: number;
-        const resources: PortalResource[] = Array.from({ length: 45 }, (_, i) => ({
+        const resources: PortalResource[] = Array.from({ length: total }, (_, i) => ({
             id: i + 1,
             title: `Result ${i + 1}`,
             creators: [],
@@ -368,7 +336,7 @@ test.describe('Numbered result pages', () => {
                 const response = await route.fetch();
                 const payload: { props: PortalPageProps } = await response.json();
                 const { pagination } = payload.props;
-                perPage = pagination.per_page;
+                const perPage = pagination.per_page;
                 const offset = (pagination.current_page - 1) * perPage;
                 payload.props.resources = resources.slice(offset, offset + perPage);
                 pagination.from = offset + 1;
@@ -381,6 +349,7 @@ test.describe('Numbered result pages', () => {
             (url) => url.pathname === `${path}/count` && url.searchParams.get('q') === query,
             async (route) => {
                 const response = await route.fetch();
+                const perPage = Number(new URL(route.request().url()).searchParams.get('per_page'));
                 await route.fulfill({
                     response,
                     json: { ...(await response.json()), total: resources.length, last_page: Math.max(1, Math.ceil(resources.length / perPage)) },
@@ -391,6 +360,103 @@ test.describe('Numbered result pages', () => {
     }
 
     for (const path of ['/doi-search', '/igsn-search'] as const) {
+        test(`retains the current results and retries a rate-limited visit on ${path}`, async ({ page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await openPortal(page, path);
+            await provideResults(page, path);
+            await searchInput(page).fill(query);
+            await page.getByRole('button', { name: 'Search', exact: true }).click();
+            const results = page.getByTestId('portal-results-list');
+            await expect(results).toContainText('Showing 1-20 of 45 results');
+            const previousUrl = page.url();
+            const pageTurn = path === '/doi-search';
+            if (pageTurn) await page.clock.install();
+            const target = (url: URL) => url.pathname === path && url.searchParams.get(pageTurn ? 'page' : 'map_filter') === (pageTurn ? '2' : '0');
+            await page.route(
+                target,
+                (route) => route.fulfill({
+                    status: 429,
+                    contentType: 'text/html',
+                    headers: pageTurn ? { 'Retry-After': '60' } : {},
+                    body: '<h1>Too Many Requests</h1>',
+                }),
+                { times: 1 },
+            );
+            if (pageTurn) {
+                await results.getByRole('button', { name: 'Next', exact: true }).click();
+            } else {
+                await openFilterSection(page, 'Location');
+                await page.getByRole('switch', { name: 'Filter by map area' }).click();
+            }
+            const rateLimitAlert = page.getByRole('alert').filter({ hasText: 'Too many requests' });
+            await expect(rateLimitAlert).toBeVisible();
+            await expect(page).toHaveURL(previousUrl);
+            await expect(results.locator('[aria-current="page"]')).toHaveText('1');
+            await expect(results.getByTestId('portal-result-title').first()).toHaveText('Result 1');
+            const retry = page.getByRole('button', { name: 'Try again' });
+            if (pageTurn) {
+                await expect(retry).toBeDisabled();
+                await page.clock.fastForward(60_000);
+            }
+            await expect(retry).toBeEnabled();
+            if (pageTurn) {
+                // The minute-long wait also expires the cached count. Let its
+                // real refresh finish before tearing down the fixture routes.
+                const [count] = await Promise.all([
+                    page.waitForResponse((response) => new URL(response.url()).pathname === `${path}/count`),
+                    retry.click(),
+                ]);
+                expect(count.status()).toBe(200);
+            } else {
+                await retry.click();
+            }
+            await expect(page).toHaveURL(target);
+            await expect(results.getByTestId('portal-result-title').first()).toHaveText(pageTurn ? 'Result 21' : 'Result 1');
+            await expect(rateLimitAlert).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+        });
+
+        test(`changes results per page and returns to the first result on ${path}`, async ({ page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await openPortal(page, path);
+            await provideResults(page, path, 121);
+            await searchInput(page).fill(query);
+            await page.getByRole('button', { name: 'Search', exact: true }).click();
+
+            const results = page.getByTestId('portal-results-list');
+            const select = pageSizeSelect(page);
+            await expect(results.getByText('Showing 1-20 of 121 results')).toBeVisible();
+            await expect(select).toHaveText('20');
+            await results.getByRole('button', { name: 'Next', exact: true }).click();
+            await expect(results.getByText('Showing 21-40 of 121 results')).toBeVisible();
+
+            const viewport = results.locator('[data-slot="scroll-area-viewport"]');
+            await viewport.evaluate((element) => element.scrollTo(0, 300));
+            await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+            await select.click();
+            await page.getByRole('option', { name: '100', exact: true }).click();
+            await expect(page).toHaveURL(
+                (url) => url.searchParams.get('q') === query && url.searchParams.get('per_page') === '100' && !url.searchParams.has('page'),
+            );
+            await expect(results.getByText('Showing 1-100 of 121 results')).toBeVisible();
+            await expect(results.getByTestId('portal-result-title')).toHaveCount(100);
+            await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(0);
+            await expect(select).toHaveText('100');
+
+            await page.goBack();
+            await expect(results.getByText('Showing 21-40 of 121 results')).toBeVisible();
+            await expect(select).toHaveText('20');
+            await page.goForward();
+            await expect(results.getByText('Showing 1-100 of 121 results')).toBeVisible();
+            await expect(select).toHaveText('100');
+
+            await openFilterSection(page, 'Location');
+            await page.getByRole('switch', { name: 'Filter by map area' }).click();
+            await expect(page).toHaveURL((url) => url.searchParams.get('map_filter') === '0' && url.searchParams.get('per_page') === '100');
+            await expect(results.getByText('Showing 1-100 of 121 results')).toBeVisible();
+        });
+
         test(`keeps numbered pages and the result count visible when browsing ${path}`, async ({ page }) => {
             await page.setViewportSize({ width: 1440, height: 900 });
             await openPortal(page, path);
@@ -423,7 +489,9 @@ test.describe('Numbered result pages', () => {
             await expectPage(2, 21, 40);
             await expect(page).toHaveURL((url) => url.searchParams.get('map_filter') === '0' && url.searchParams.get('page') === '2');
             await page.getByRole('switch', { name: 'Filter by map area' }).click();
-            await expect(page).toHaveURL((url) => !url.searchParams.has('map_filter') && url.searchParams.get('q') === query && url.searchParams.get('page') === '2');
+            await expect(page).toHaveURL(
+                (url) => !url.searchParams.has('map_filter') && url.searchParams.get('q') === query && url.searchParams.get('page') === '2',
+            );
             await expectPage(2, 21, 40);
         });
 
@@ -452,19 +520,93 @@ test.describe('Numbered result pages', () => {
     }
 });
 
-test.describe('IGSN Portal Page', () => {
-    test.beforeEach(async ({ page }) => {
-        await openPortal(page, '/igsn-search');
-    });
+test('keeps the restored page size when searching and filtering after Back', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPortal(page, '/doi-search?q=core');
 
-    test('uses the IGSN title and omits the resource type filter', async ({ page }) => {
+    const select = pageSizeSelect(page);
+    await expect(select).toHaveText('20');
+    await select.click();
+    await page.getByRole('option', { name: '100', exact: true }).click();
+    await expect(select).toHaveText('100');
+    await expect.poll(async () => (await page.context().cookies(page.url())).find((cookie) => cookie.name === 'portal_page_size')?.value).toBe('100');
+
+    async function restoreInitialView() {
+        await page.goBack();
+        await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'core' && !url.searchParams.has('per_page'));
+        await expect(select).toHaveText('20');
+    }
+
+    await restoreInitialView();
+    await searchInput(page).fill('granite');
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'granite');
+    await expect(select).toHaveText('20');
+    await expect(page).toHaveURL((url) => url.searchParams.get('per_page') === '20');
+
+    await restoreInitialView();
+    await openFilterSection(page, 'Location');
+    await page.getByRole('switch', { name: 'Filter by map area' }).click();
+    await expect(page).toHaveURL((url) => url.searchParams.get('map_filter') === '0' && url.searchParams.get('per_page') === '20');
+    await expect(select).toHaveText('20');
+
+    await restoreInitialView();
+    await page.getByRole('button', { name: 'Clear all filters' }).click();
+    await expect(page).toHaveURL((url) => url.pathname === '/doi-search' && url.search === '?per_page=20');
+    await expect(select).toHaveText('20');
+
+    await openPortal(page);
+    await expect(select).toHaveText('100');
+});
+
+test('remembers results per page independently in both portals on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 852 });
+    await openPortal(page);
+    const select = pageSizeSelect(page);
+    await expect(select).toHaveText('20');
+    await expect(select).toBeInViewport();
+
+    await select.press('ArrowDown');
+    await expect(page.getByRole('option', { name: '20', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: '50', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(select).toHaveText('50');
+
+    await openPortal(page, '/igsn-search');
+    await expect(select).toHaveText('20');
+    await select.click();
+    await page.getByRole('option', { name: '100', exact: true }).click();
+    await expect(select).toHaveText('100');
+    await expect(select).toBeInViewport();
+
+    const secure = new URL(page.url()).protocol === 'https:';
+    await expect
+        .poll(async () => (await page.context().cookies()).filter((cookie) => cookie.name === 'portal_page_size'))
+        .toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ path: '/doi-search', value: '50', sameSite: 'Lax', secure }),
+                expect.objectContaining({ path: '/igsn-search', value: '100', sameSite: 'Lax', secure }),
+            ]),
+        );
+
+    await openPortal(page, '/doi-search?per_page=20');
+    await expect(select).toHaveText('20');
+    await openPortal(page);
+    await expect(select).toHaveText('50');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(select).toHaveText('50');
+    await openPortal(page, '/igsn-search');
+    await expect(select).toHaveText('100');
+});
+
+test.describe('IGSN Portal Page', () => {
+    test('shows IGSN filters in collapsed groups and omits the resource type filter', async ({ page }) => {
+        await openPortal(page, '/igsn-search');
         await expect(page).toHaveTitle(/IGSN Portal/);
         await expect(page.getByRole('button', { name: 'Resource Type', exact: true })).toHaveCount(0);
-    });
-
-    test('orders IGSN filters and keeps every group collapsed by default', async ({ page }) => {
         await expectFilterLayout(page, [
-            'datacenter',
+            'community',
             'sample-type',
             'material',
             'classification',
@@ -484,10 +626,13 @@ test.describe('IGSN Portal Page', () => {
     });
 
     test('keeps searches inside the IGSN portal', async ({ page }) => {
+        await openPortal(page, '/igsn-search');
         await searchInput(page).fill('sample');
         await page.getByRole('button', { name: 'Search', exact: true }).click();
 
-        await expect(page).toHaveURL(/\/igsn-search\?q=sample/);
+        await expect(page).toHaveURL(
+            (url) => url.pathname === '/igsn-search' && url.searchParams.get('q') === 'sample' && url.searchParams.get('per_page') === '20',
+        );
     });
 });
 
@@ -516,12 +661,12 @@ for (const portal of [
         await page.reload({ waitUntil: 'domcontentloaded' });
         await expect(north).toHaveValue('53.0000');
         await page.getByRole('button', { name: 'Clear', exact: true }).click();
-        await expect(page).toHaveURL((url) => url.search === '?map_filter=0');
+        await expect(page).toHaveURL((url) => url.search === '?map_filter=0&per_page=20');
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openFilterSection(page, 'Location');
         await expect(toggle).not.toBeChecked();
         await page.getByRole('button', { name: 'Clear all filters' }).click();
-        await expect(page).toHaveURL((url) => url.pathname === portal.path && url.search === '');
+        await expect(page).toHaveURL((url) => url.pathname === portal.path && url.search === '?per_page=20');
         await openFilterSection(page, 'Location');
         await expect(toggle).toBeChecked();
         await expect(north).toHaveValue('90.0000');
@@ -544,6 +689,37 @@ for (const portal of [
 
         await input.press('Escape');
         await expect(drawer).toBeHidden();
+    });
+
+    test(`${portal.path} retries a rate-limited pan from the mobile map`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openPortal(page, `${portal.path}?north=53&south=52&east=14&west=13`);
+        const mapView = page.getByTestId('portal-mobile-map-view');
+        await Promise.all([
+            page.waitForRequest((request) => new URL(request.url()).pathname === `${portal.path}/map`),
+            page.getByTestId('portal-mobile-map-tab').click(),
+        ]);
+        const previousUrl = new URL(page.url());
+        const previousWest = Number(previousUrl.searchParams.get('west'));
+        const movedBounds = (url: URL) => url.pathname === portal.path && url.searchParams.has('west') && Number(url.searchParams.get('west')) !== previousWest;
+        await page.route(movedBounds, (route) => route.fulfill({ status: 429, contentType: 'text/html', body: 'Too Many Requests' }), { times: 1 });
+        const [blocked] = await Promise.all([
+            page.waitForResponse((response) => movedBounds(new URL(response.url()))),
+            mapView.locator('.leaflet-container').press('ArrowRight'),
+        ]);
+        expect(blocked.status()).toBe(429);
+        await expect(page).toHaveURL(previousUrl.href);
+        const notice = page.getByRole('alert').filter({ hasText: 'Too many requests' });
+        const retry = page.getByRole('button', { name: 'Try again', description: /Too many requests/ });
+        await expect(notice).toBeInViewport();
+        await expect(retry).toBeInViewport();
+        const [retried] = await Promise.all([page.waitForResponse((response) => response.url() === blocked.url()), retry.click()]);
+        expect(retried.status()).toBe(200);
+        const requestedParams = Object.fromEntries(new URL(blocked.url()).searchParams);
+        await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual(requestedParams);
+        expect(new URL(page.url()).pathname).toBe(portal.path);
+        await expect(mapView).toBeVisible();
+        await expect(notice).toHaveCount(0);
     });
 
     test(`${portal.path} opens a saved regional map from the mobile results tab`, async ({ page }) => {
@@ -586,28 +762,25 @@ for (const portal of [
                         clusterId: 'z18:140812:37114',
                         total: 39,
                         members: Array.from({ length: 39 }, (_, index) => ({
-                                kind: 'resource',
-                                id: String(1263 + index),
-                                position: { lat: 78.3901, lng: 14.976 },
-                                bounds: { north: 78.3901, south: 78.3901, east: 14.976, west: 14.976 },
-                                geometry: { type: 'point', latitude: 78.3901, longitude: 14.976 },
-                                resource: {
-                                    id: 1263 + index,
-                                    identifier: `10.5880/issue-1263-${index + 1}`,
-                                    title: index === 0 ? 'Issue 1263 colocated record' : `Colocated record ${index + 1}`,
-                                    creators: [],
-                                    resourceType: { slug: portal.typeSlug, name: portal.typeName },
-                                    presentation:
-                                        portal.typeSlug === 'physical-object'
-                                            ? { dimension: 'material', key: 'rock', label: 'Rock', status: 'value' }
-                                            : { dimension: 'resource-type', key: 'dataset', label: 'Dataset', status: 'value' },
-                                    igsn:
-                                        portal.typeSlug === 'physical-object'
-                                            ? { sampleType: 'Core', material: 'Rock', materialLabel: 'Rock' }
-                                            : null,
-                                    landingPageUrl: '/landing/issue-1263',
-                                },
-                            })),
+                            kind: 'resource',
+                            id: String(1263 + index),
+                            position: { lat: 78.3901, lng: 14.976 },
+                            bounds: { north: 78.3901, south: 78.3901, east: 14.976, west: 14.976 },
+                            geometry: { type: 'point', latitude: 78.3901, longitude: 14.976 },
+                            resource: {
+                                id: 1263 + index,
+                                identifier: `10.5880/issue-1263-${index + 1}`,
+                                title: index === 0 ? 'Issue 1263 colocated record' : `Colocated record ${index + 1}`,
+                                creators: [],
+                                resourceType: { slug: portal.typeSlug, name: portal.typeName },
+                                presentation:
+                                    portal.typeSlug === 'physical-object'
+                                        ? { dimension: 'material', key: 'rock', label: 'Rock', status: 'value' }
+                                        : { dimension: 'resource-type', key: 'dataset', label: 'Dataset', status: 'value' },
+                                igsn: portal.typeSlug === 'physical-object' ? { sampleType: 'Core', material: 'Rock', materialLabel: 'Rock' } : null,
+                                landingPageUrl: '/landing/issue-1263',
+                            },
+                        })),
                         pagination: { currentPage: 1, lastPage: 1, perPage: 50 },
                     }),
                 });

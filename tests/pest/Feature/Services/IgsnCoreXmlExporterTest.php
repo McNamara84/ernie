@@ -174,6 +174,9 @@ test('exports imported titles and descriptions without language annotations', fu
     expect($import['errors'])->toBe([])->and($import['created'])->toBe(1);
     $resource = Resource::where('doi', '10.58052/IEIMPORTED001')->firstOrFail();
     expect($resource->language_id)->toBeNull()->and($resource->titles()->first()->language)->toBeNull();
+    expect($resource->publication_year)->toBeNull();
+    $resource->update(['publication_year' => 2031]);
+    $resource->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
 
     $result = app(IgsnCoreXmlExporter::class)->export($resource);
     $xpath = coreXpath($result->xml);
@@ -444,8 +447,10 @@ test('exports public parent handles once and hides private or unpublished parent
         expect($xpath->evaluate('string(//i:parentIdentifier)'))->toBe('IEPARENT001')
             ->and($xpath->evaluate('count(//i:relatedIdentifier)'))->toBe(0.0);
     } else {
-        expect($xpath->evaluate('count(//i:parentIdentifier)'))->toBe(0.0)
-            ->and($xpath->evaluate('string(//i:relatedIdentifier)'))->toBe($doi);
+        expect($xpath->evaluate('string(//i:parentIdentifier)'))->toBe($doi)
+            ->and($xpath->evaluate('string(//i:parentIdentifier/@i:identifierType)'))->toBe('IGSN')
+            ->and($xpath->evaluate('string(//i:parentIdentifier/@i:relationType)'))->toBe('IsPartOf')
+            ->and($xpath->evaluate('count(//i:relatedIdentifier)'))->toBe(0.0);
     }
 })->with([[true, false, '10.58052/IEPARENT001'], [false, false, '10.58052/IEPARENT001'], [true, true, '10.58052/IEPARENT001'], [true, false, '10.9999/IEPARENT001']]);
 

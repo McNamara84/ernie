@@ -35,7 +35,11 @@ final class IgsnMetadataObserver
             $this->listingCountService->scheduleInternalInvalidationAfterCommit();
         }
 
-        if (! $metadata->wasChanged(self::PUBLIC_IMAGE_FIELDS)) {
+        if ($metadata->wasChanged(['is_private', 'upload_status', 'registration_needs_verification', 'simulated_registered_at', 'csv_filename'])) {
+            $this->landingPageCache->forgetForIgsnParentAfterCommit($metadata->resource);
+        }
+
+        if (! $metadata->wasChanged([...self::PUBLIC_IMAGE_FIELDS, 'collector'])) {
             return;
         }
 

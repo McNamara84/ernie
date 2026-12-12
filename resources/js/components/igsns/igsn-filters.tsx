@@ -1,10 +1,12 @@
-import { Search, X } from 'lucide-react';
+import { List, ListTree, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { IgsnsView } from '@/lib/igsns-view-storage';
 import { type ContactSelection, contactSelectionLabel } from '@/types/contact-persons';
 
 /**
@@ -26,7 +28,7 @@ const SEARCH_DEBOUNCE_MS = 1000;
 export interface IgsnFilterOptions {
     prefixes: string[];
     statuses: string[];
-    datacenters: Array<{ id: number; name: string }>;
+    communities: Array<{ id: number; name: string }>;
 }
 
 export interface IgsnFilterState {
@@ -34,8 +36,8 @@ export interface IgsnFilterState {
     prefix?: string;
     status?: string;
     search?: string;
-    datacenter_id?: number;
-    without_datacenter?: boolean;
+    community_id?: number;
+    without_community?: boolean;
 }
 
 interface IgsnFiltersProps {
@@ -54,6 +56,8 @@ interface IgsnFiltersProps {
     countStatus: 'pending' | 'ready' | 'failed';
     /** Disables the controls during loading */
     isLoading?: boolean;
+    view?: IgsnsView;
+    onViewChange?: (view: IgsnsView, search: string) => void;
 }
 
 // ============================================================================
@@ -69,6 +73,8 @@ export function IgsnFilters({
     countStatus,
     isLoading = false,
     contactSelection,
+    view,
+    onViewChange,
 }: IgsnFiltersProps) {
     // Local state for search input (for immediate UI feedback)
     const [searchInput, setSearchInput] = useState(filters.search || '');
@@ -83,17 +89,17 @@ export function IgsnFilters({
 
     // Local states for Select components to ensure proper synchronization
     const [prefixValue, setPrefixValue] = useState(filters.prefix || 'all');
-    const [datacenterValue, setDatacenterValue] = useState(
-        filters.without_datacenter ? 'without' : filters.datacenter_id ? String(filters.datacenter_id) : 'all',
+    const [communityValue, setCommunityValue] = useState(
+        filters.without_community ? 'without' : filters.community_id ? String(filters.community_id) : 'all',
     );
     const [statusValue, setStatusValue] = useState(filters.status || 'all');
 
     // Sync Select values when filters change externally
     useEffect(() => {
         setPrefixValue(filters.prefix || 'all');
-        setDatacenterValue(filters.without_datacenter ? 'without' : filters.datacenter_id ? String(filters.datacenter_id) : 'all');
+        setCommunityValue(filters.without_community ? 'without' : filters.community_id ? String(filters.community_id) : 'all');
         setStatusValue(filters.status || 'all');
-    }, [filters.prefix, filters.datacenter_id, filters.without_datacenter, filters.status]);
+    }, [filters.prefix, filters.community_id, filters.without_community, filters.status]);
 
     // Sync search input with filters when filters change externally
     useEffect(() => {
@@ -210,22 +216,22 @@ export function IgsnFilters({
         [onFilterChange],
     );
 
-    const handleDatacenterChange = useCallback(
+    const handleCommunityChange = useCallback(
         (value: string) => {
             // Flush any pending debounced search instead of dropping it
             if (searchTimeoutRef.current) {
                 clearTimeout(searchTimeoutRef.current);
                 searchTimeoutRef.current = undefined;
             }
-            setDatacenterValue(value);
+            setCommunityValue(value);
             const newFilters = { ...filtersRef.current };
-            delete newFilters.datacenter_id;
-            delete newFilters.without_datacenter;
+            delete newFilters.community_id;
+            delete newFilters.without_community;
 
             if (value === 'without') {
-                newFilters.without_datacenter = true;
+                newFilters.without_community = true;
             } else if (value && value !== 'all') {
-                newFilters.datacenter_id = Number(value);
+                newFilters.community_id = Number(value);
             }
 
             // Include pending search term if it meets minimum length
@@ -256,10 +262,10 @@ export function IgsnFilters({
             if (key === 'status') {
                 setStatusValue('all');
             }
-            if (key === 'datacenter_id' || key === 'without_datacenter') {
-                delete newFilters.datacenter_id;
-                delete newFilters.without_datacenter;
-                setDatacenterValue('all');
+            if (key === 'community_id' || key === 'without_community') {
+                delete newFilters.community_id;
+                delete newFilters.without_community;
+                setCommunityValue('all');
             }
             filtersRef.current = newFilters;
             onFilterChange(newFilters);
@@ -270,7 +276,7 @@ export function IgsnFilters({
     const clearAllFilters = useCallback(() => {
         setSearchInput('');
         setPrefixValue('all');
-        setDatacenterValue('all');
+        setCommunityValue('all');
         setStatusValue('all');
         if (searchTimeoutRef.current) {
             clearTimeout(searchTimeoutRef.current);
@@ -296,7 +302,7 @@ export function IgsnFilters({
                 prefix: 'Prefix',
                 status: 'Status',
                 search: 'Search',
-                datacenter_id: 'Datacenter',
+                community_id: 'Community',
             };
 
             const label = labelMap[key] || key;
@@ -305,13 +311,13 @@ export function IgsnFilters({
                 return `${label}: ${value.charAt(0).toUpperCase() + value.slice(1)}`;
             }
 
-            if (key === 'datacenter_id' && filterOptions?.datacenters) {
-                const datacenter = filterOptions.datacenters.find((option) => option.id === value);
-                return `${label}: ${datacenter?.name ?? String(value)}`;
+            if (key === 'community_id' && filterOptions?.communities) {
+                const community = filterOptions.communities.find((option) => option.id === value);
+                return `${label}: ${community?.name ?? String(value)}`;
             }
 
-            if (key === 'without_datacenter') {
-                return 'Datacenter: Without Datacenter';
+            if (key === 'without_community') {
+                return 'Community: Without Community';
             }
 
             return `${label}: ${String(value)}`;
@@ -353,17 +359,17 @@ export function IgsnFilters({
                     </SelectContent>
                 </Select>
 
-                {/* Datacenter Select */}
-                <Select value={datacenterValue} onValueChange={handleDatacenterChange} disabled={isLoading || !filterOptions}>
-                    <SelectTrigger size="sm" className="w-full sm:w-[180px]" aria-label="Filter by datacenter">
-                        <SelectValue placeholder="Datacenter" />
+                {/* Community Select */}
+                <Select value={communityValue} onValueChange={handleCommunityChange} disabled={isLoading || !filterOptions}>
+                    <SelectTrigger size="sm" className="w-full sm:w-[180px]" aria-label="Filter by community">
+                        <SelectValue placeholder="Community" />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="all">All Datacenters</SelectItem>
-                        <SelectItem value="without">Without Datacenter</SelectItem>
-                        {filterOptions?.datacenters?.map((datacenter) => (
-                            <SelectItem key={datacenter.id} value={String(datacenter.id)}>
-                                {datacenter.name}
+                        <SelectItem value="all">All Communities</SelectItem>
+                        <SelectItem value="without">Without Community</SelectItem>
+                        {filterOptions?.communities?.map((community) => (
+                            <SelectItem key={community.id} value={String(community.id)}>
+                                {community.name}
                             </SelectItem>
                         ))}
                     </SelectContent>
@@ -371,7 +377,7 @@ export function IgsnFilters({
 
                 {/* Status Select */}
                 <Select value={statusValue} onValueChange={handleStatusChange} disabled={isLoading || !filterOptions}>
-                    <SelectTrigger size="sm" className="w-full sm:w-[180px]" aria-label="Filter by upload status">
+                    <SelectTrigger size="sm" className="w-full sm:w-[180px]" aria-label="Filter by workflow status">
                         <SelectValue placeholder="All Statuses" />
                     </SelectTrigger>
                     <SelectContent>
@@ -395,6 +401,32 @@ export function IgsnFilters({
                     >
                         Clear All
                     </Button>
+                )}
+
+                {view && onViewChange && (
+                    <ToggleGroup
+                        type="single"
+                        aria-label="IGSN view"
+                        value={view}
+                        disabled={isLoading}
+                        spacing={1}
+                        className="rounded-md border bg-muted p-0.5 sm:ml-auto"
+                        onValueChange={(next) => {
+                            if ((next !== 'list' && next !== 'hierarchy') || next === view) return;
+                            clearTimeout(searchTimeoutRef.current);
+                            const search = searchInput.trim();
+                            onViewChange(next, search.length >= MIN_SEARCH_LENGTH ? search : '');
+                        }}
+                    >
+                        <ToggleGroupItem value="list" className="h-7 px-2.5 data-[state=on]:bg-background data-[state=on]:shadow-xs">
+                            <List aria-hidden="true" />
+                            List
+                        </ToggleGroupItem>
+                        <ToggleGroupItem value="hierarchy" className="h-7 px-2.5 data-[state=on]:bg-background data-[state=on]:shadow-xs">
+                            <ListTree aria-hidden="true" />
+                            Hierarchy
+                        </ToggleGroupItem>
+                    </ToggleGroup>
                 )}
             </div>
 

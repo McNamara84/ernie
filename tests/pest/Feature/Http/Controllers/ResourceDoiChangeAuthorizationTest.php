@@ -6,8 +6,8 @@ use App\Enums\AccessLevel;
 use App\Enums\EditorDraftSaveIntent;
 use App\Enums\UserRole;
 use App\Http\Requests\StoreResourceRequest;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DescriptionType;
 use App\Models\LandingPage;
 use App\Models\Resource;
@@ -46,7 +46,7 @@ function doiChangePayload(Resource $resource, string $doi, bool $draft, array $o
         'descriptions' => [
             ['descriptionType' => 'abstract', 'description' => 'A complete abstract.'],
         ],
-        'datacenter_id' => test()->datacenter->id,
+        'community_id' => test()->community->id,
     ];
 
     if ($draft) {
@@ -57,7 +57,7 @@ function doiChangePayload(Resource $resource, string $doi, bool $draft, array $o
 }
 
 beforeEach(function (): void {
-    $this->datacenter = Datacenter::factory()->create();
+    $this->community = Community::factory()->create();
     $this->resourceType = ResourceType::factory()->create();
     $this->right = Right::factory()->create();
 

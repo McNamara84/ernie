@@ -114,12 +114,26 @@ function Responsibility({ data, save, busy }: { data: CurationPanelData; save: S
                 </p>
             ))}
             {data.can_write && data.started && (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                     <Button type="button" variant="outline" onClick={() => void begin('assign')}>
                         Assign curators
                     </Button>
                     <Button type="button" variant="outline" onClick={() => void begin('handover')}>
                         Hand over
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        title="Mark all open manual checklist steps as done"
+                        disabled={busy || data.summary.manual_open === 0}
+                        onClick={() => {
+                            const revisions = Object.fromEntries(
+                                data.items.filter((item) => !item.automatic).map((item) => [item.key, item.revision]),
+                            );
+                            void save('/checklist/complete-all', { revisions }, 'post');
+                        }}
+                    >
+                        Check all
                     </Button>
                 </div>
             )}
@@ -689,7 +703,7 @@ export function CurationContent({ resourceId, refreshKey = false }: { resourceId
             if (current !== resourceGeneration.current) return false;
             const message = axios.isAxiosError<{ message?: string; errors?: Record<string, string[]> }>(failure)
                 ? failure.response?.status === 409
-                    ? 'This entry changed in another session. Reload curation, then reopen the form and apply your changes.'
+                    ? 'This entry changed in another session. Reload curation and reopen any form you were editing before trying again.'
                     : Object.values(failure.response?.data.errors ?? {})
                           .flat()
                           .join(' ') || failure.response?.data.message

@@ -11,7 +11,7 @@ describe('EditorSettingsSaveBar', () => {
 
         expect(screen.getByRole('heading', { name: 'Editor Settings', level: 1 })).toBeInTheDocument();
         expect(screen.getByTestId('settings-save-status')).toHaveTextContent('No unsaved changes');
-        expect(screen.getByText('Domains and datacenters save immediately.')).toBeInTheDocument();
+        expect(screen.getByText('Domains and communities save immediately.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     });
 

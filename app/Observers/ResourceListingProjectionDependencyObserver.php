@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Observers;
 
 use App\Jobs\RefreshResourceListingProjectionsForDependencyJob;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\DescriptionType;
 use App\Models\Institution;
+use App\Models\LandingPageDomain;
 use App\Models\Person;
 use App\Models\ResourceRight;
 use App\Models\ResourceType;
@@ -30,7 +31,7 @@ final class ResourceListingProjectionDependencyObserver
 
     public function updated(Model $model): void
     {
-        if ($model instanceof Datacenter) {
+        if ($model instanceof Community) {
             if ($model->wasChanged('name')) {
                 $this->filterOptionsCacheInvalidationService->scheduleAfterCommit();
             }
@@ -77,6 +78,7 @@ final class ResourceListingProjectionDependencyObserver
     private function updatedChangeAffectsProjection(Model $model): bool
     {
         return match (true) {
+            $model instanceof LandingPageDomain => $model->wasChanged('domain'),
             $model instanceof ResourceType => $model->wasChanged(['name', 'slug']),
             $model instanceof User => $model->wasChanged(['name', 'role', 'is_active']),
             $model instanceof Person => $model->wasChanged(['family_name', 'given_name', 'name_identifier', 'name_identifier_scheme']),

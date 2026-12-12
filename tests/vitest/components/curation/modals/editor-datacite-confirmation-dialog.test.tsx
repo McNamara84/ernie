@@ -8,6 +8,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EditorDataCiteConfirmationDialog } from '@/components/curation/modals/editor-datacite-confirmation-dialog';
 
+vi.mock('@/components/user-feedback-dialog', () => ({ ResourceFeedbackButton: () => null }));
+
 const render = settleRender(rawRender);
 
 vi.mock('axios');
@@ -43,16 +45,14 @@ describe('EditorDataCiteConfirmationDialog', () => {
 
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} onConfirm={onConfirm} />);
 
-        expect(
-            screen.getByText(/publish the landing page, then publish the DOI at DataCite/i),
-        ).toBeInTheDocument();
+        expect(screen.getByText(/publish the landing page, then publish the DOI at DataCite/i)).toBeInTheDocument();
         expect(onConfirm).not.toHaveBeenCalled();
 
         const confirmButton = await screen.findByTestId('confirm-editor-datacite-action');
         await waitFor(() => expect(confirmButton).toBeEnabled());
         await user.click(confirmButton);
 
-        expect(onConfirm).toHaveBeenCalledWith({ prefix: '10.83279', force: false, submittingAction: 'submit' });
+        expect(onConfirm).toHaveBeenCalledWith({ action: 'register', prefix: '10.83279', force: false, submittingAction: 'submit' });
     });
 
     it('explains that an update changes the existing DOI and a local save may remain on failure', async () => {
@@ -118,22 +118,49 @@ describe('EditorDataCiteConfirmationDialog', () => {
         await user.click(screen.getByTestId('editor-orcid-preflight-retry'));
         await user.click(screen.getByTestId('editor-orcid-preflight-override'));
 
-        expect(onConfirm).toHaveBeenNthCalledWith(1, { prefix: '10.83279', force: false, submittingAction: 'retry' });
-        expect(onConfirm).toHaveBeenNthCalledWith(2, { prefix: '10.83279', force: true, submittingAction: 'override' });
+        expect(onConfirm).toHaveBeenNthCalledWith(1, { action: 'register', prefix: '10.83279', force: false, submittingAction: 'retry' });
+        expect(onConfirm).toHaveBeenNthCalledWith(2, { action: 'register', prefix: '10.83279', force: true, submittingAction: 'override' });
     });
-    it.each(['missing', 'draft'])('blocks ordinary updates for a remote %s even with a local DOI', async (state) => {
-        vi.mocked(axios.get).mockImplementation((url) => Promise.resolve({ data: url.endsWith('/datacite-status')
-            ? { state, mode: 'test', can_update: false, can_publish: true, publication: null }
-            : { test: ['10.83279'], production: ['10.5880'], test_mode: true } }));
+
+    it.each(['missing', 'draft'])('offers explicit publication for an existing DOI with DataCite state %s', async (state) => {
+        const user = userEvent.setup();
+        const onConfirm = vi.fn();
+        vi.mocked(axios.get).mockImplementation((url) =>
+            Promise.resolve({
+                data: url.endsWith('/datacite-status')
+                    ? { state, mode: 'test', can_update: false, can_publish: true, publication: null }
+                    : { test: ['10.83279'], production: ['10.5880'], test_mode: true },
+            }),
+        );
+
+        await render(<EditorDataCiteConfirmationDialog {...defaultProps} action="update" resourceId={42} doi="10.83279/preassigned" onConfirm={onConfirm} />);
+
+        const confirmButton = await screen.findByRole('button', { name: 'Publish DOI and landing page' });
+        expect(screen.getByRole('heading', { name: 'Confirm DOI and landing page publication' })).toBeVisible();
+        expect(screen.queryByRole('button', { name: 'Update DataCite metadata' })).not.toBeInTheDocument();
+        expect(onConfirm).not.toHaveBeenCalled();
+        await user.click(confirmButton);
+
+        expect(onConfirm).toHaveBeenCalledWith({ action: 'register', prefix: '', force: false, submittingAction: 'submit' });
+    });
+
+    it('keeps the action disabled when the DOI is missing and publication is unavailable', async () => {
+        vi.mocked(axios.get).mockImplementation((url) =>
+            Promise.resolve({
+                data: url.endsWith('/datacite-status')
+                    ? { state: 'missing', mode: 'test', can_update: false, can_publish: false, publication: null }
+                    : { test: ['10.83279'], production: ['10.5880'], test_mode: true },
+            }),
+        );
+
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} action="update" resourceId={42} doi="10.83279/preassigned" />);
-        expect(await screen.findByText(/Metadata updates require a registered DOI/)).toBeVisible();
+
+        expect(await screen.findByRole('status')).toHaveTextContent('missing');
         expect(screen.getByTestId('confirm-editor-datacite-action')).toBeDisabled();
-        expect(defaultProps.onConfirm).not.toHaveBeenCalled();
     });
 
     it('does not load remote state until an explicit action opens', async () => {
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} open={false} resourceId={42} doi="10.83279/preassigned" />);
         expect(axios.get).not.toHaveBeenCalled();
     });
-
 });

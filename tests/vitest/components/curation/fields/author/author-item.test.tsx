@@ -100,7 +100,7 @@ describe('AuthorItem Component', () => {
         });
     });
 
-    it('renders person author correctly', () => {
+    it('renders person author', () => {
         render(<AuthorItem author={mockPersonAuthor} {...mockProps} />);
         
         expect(screen.getByText('Author 1')).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe('AuthorItem Component', () => {
         // Email only shows when isContact is true, so we don't check for it here
     });
 
-    it('renders institution author correctly', () => {
+    it('renders institution author', () => {
         render(<AuthorItem author={mockInstitutionAuthor} {...mockProps} />);
         
         expect(screen.getByText('Author 1')).toBeInTheDocument();

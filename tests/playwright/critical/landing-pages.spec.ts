@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+import type { LandingPageSubject } from '../../../resources/js/types/landing-page';
+import { test as clientTest } from '../fixtures/client-identity';
+import { navigateWithTlsRetry, prepareHtmlInterception } from '../helpers/navigation';
 import { LandingPage } from '../helpers/page-objects/LandingPage';
 
 /**
@@ -16,7 +19,7 @@ import { LandingPage } from '../helpers/page-objects/LandingPage';
  */
 
 test.describe('Landing Page - Basic Display', () => {
-  test('displays mandatory fields only page correctly', async ({ page }) => {
+  test('displays mandatory fields only page', async ({ page }) => {
     const landingPage = new LandingPage(page);
     await landingPage.goto('mandatory-fields-only');
     await landingPage.verifyPageLoaded();
@@ -41,7 +44,7 @@ test.describe('Landing Page - Basic Display', () => {
     await landingPage.verifyMapNotVisible();
   });
 
-  test('displays fully populated page correctly', async ({ page }) => {
+  test('displays fully populated page', async ({ page }) => {
     const landingPage = new LandingPage(page);
     await landingPage.goto('fully-populated');
     await landingPage.verifyPageLoaded();
@@ -342,17 +345,30 @@ test.describe('Landing Page - Keywords/Subjects', () => {
 });
 
 test.describe('Landing Page - Licenses', () => {
-  test('displays single CC-BY-4.0 license with full name', async ({ page }) => {
+  test('displays the CC-BY-4.0 badge, license link and SPDX tooltip', async ({ page }) => {
     const landingPage = new LandingPage(page);
     await landingPage.goto('single-license');
     await landingPage.verifyPageLoaded();
 
-    // Verify the independent license section and full license name are displayed
-    await landingPage.verifyLicenseVisible('Creative Commons Attribution 4.0 International');
+    await test.step('shows the name and Creative Commons badge', async () => {
+      await landingPage.verifyLicenseVisible('Creative Commons Attribution 4.0 International');
+      const ccIcon = landingPage.licenseSection.locator('img[alt*="Creative Commons"]');
+      await expect(ccIcon.first()).toBeVisible();
+    });
 
-    // Verify the official CC badge image is displayed for Creative Commons license
-    const ccIcon = landingPage.licenseSection.locator('img[alt*="Creative Commons"]');
-    await expect(ccIcon.first()).toBeVisible();
+    await test.step('links to the license in a new tab', async () => {
+      const licenseLink = landingPage.licenseSection.locator('a[data-testid="license-and-rights-entry"]');
+      await expect(licenseLink).toBeVisible();
+      await expect(licenseLink).toHaveAttribute('href', /^https:\/\/(?:spdx\.org\/licenses\/CC-BY-4\.0\.html|creativecommons\.org\/licenses\/by\/4\.0\/?)$/);
+      await expect(licenseLink).toHaveAttribute('target', '_blank');
+      await expect(licenseLink).toHaveAttribute('rel', /noopener/);
+    });
+
+    await test.step('shows the SPDX identifier in the tooltip', async () => {
+      const licenseLink = landingPage.licenseSection.locator('a[data-testid="license-and-rights-entry"]');
+      await expect(licenseLink).toHaveAttribute('title', /CC-/);
+      await expect(licenseLink).not.toHaveAttribute('title', /SPDX:/);
+    });
   });
 
   test('displays multiple licenses', async ({ page }) => {
@@ -371,29 +387,6 @@ test.describe('Landing Page - Licenses', () => {
     await expect(licenseBadges).toHaveCount(3);
     const ccIcon = landingPage.licenseSection.locator('img[alt*="Creative Commons"]');
     await expect(ccIcon.first()).toBeVisible();
-  });
-
-  test('license links open in new tab with correct URL', async ({ page }) => {
-    const landingPage = new LandingPage(page);
-    await landingPage.goto('single-license');
-    await landingPage.verifyPageLoaded();
-
-    // Verify license link has target="_blank" and correct href pattern
-    const licenseLink = landingPage.licenseSection.locator('a[data-testid="license-and-rights-entry"]');
-    await expect(licenseLink).toBeVisible();
-    await expect(licenseLink).toHaveAttribute('target', '_blank');
-    await expect(licenseLink).toHaveAttribute('rel', /noopener/);
-  });
-
-  test('license shows SPDX identifier in tooltip', async ({ page }) => {
-    const landingPage = new LandingPage(page);
-    await landingPage.goto('single-license');
-    await landingPage.verifyPageLoaded();
-
-    // Verify tooltip contains the SPDX identifier without the removed prefix
-    const licenseLink = landingPage.licenseSection.locator('a[data-testid="license-and-rights-entry"]');
-    await expect(licenseLink).toHaveAttribute('title', /CC-/);
-    await expect(licenseLink).not.toHaveAttribute('title', /SPDX:/);
   });
 });
 
@@ -451,7 +444,7 @@ test.describe('Landing Page - Sizes and Formats', () => {
   });
 });
 
-test.describe('Landing Page - Files and Data Requests (Issues #373 and #1280)', () => {
+test.describe('Landing Page - Files and Data Requests', () => {
   test('displays download button when FTP URL is configured', async ({ page }) => {
     const landingPage = new LandingPage(page);
     await landingPage.goto('files-with-download-url');
@@ -507,4 +500,75 @@ test.describe('Landing Page - Files and Data Requests (Issues #373 and #1280)', 
     await expect(page.getByRole('dialog')).toBeVisible();
     await expect(page.getByText('Data publication team', { exact: true })).toBeVisible();
   });
+});
+
+// The PHP import/roundtrip tests verify these server projections against real stored rows.
+// This browser test checks their rendered badges and portal filter targets.
+clientTest('renders repaired keyword identities and retains distinct same-label subjects', async ({ page }) => {
+    const aquifer = 'https://gcmd.earthdata.nasa.gov/kms/concept/a957363b-2f2c-4169-a656-c2f24933eb72';
+    const instrument = 'https://gcmd.earthdata.nasa.gov/kms/concept/ff564c87-78f2-47eb-a857-a4bdc0a71ae5';
+    const subjects: LandingPageSubject[] = [
+        {
+            id: 1,
+            subject: 'AQUIFERS',
+            subject_scheme: 'Science Keywords',
+            scheme_uri: null,
+            value_uri: aquifer,
+            classification_code: null,
+            breadcrumb_path: 'EARTH SCIENCE > TERRESTRIAL HYDROSPHERE > GROUND WATER > GROUND WATER FEATURES > AQUIFERS',
+        },
+        {
+            id: 2,
+            subject: 'In Situ/Laboratory Instruments',
+            subject_scheme: 'Instruments',
+            scheme_uri: null,
+            value_uri: instrument,
+            classification_code: null,
+            breadcrumb_path: 'In Situ/Laboratory Instruments',
+        },
+        { id: 3, subject: 'heat storage', subject_scheme: null, scheme_uri: null, value_uri: null, classification_code: null, breadcrumb_path: null },
+        {
+            id: 4,
+            subject: 'heat storage',
+            subject_scheme: 'GEMET',
+            scheme_uri: null,
+            value_uri: 'http://www.eionet.europa.eu/gemet/concept/4026',
+            classification_code: null,
+            breadcrumb_path: null,
+        },
+    ];
+    await prepareHtmlInterception(page);
+    let injected = false;
+    await page.route('**/10.5880/**', async (route) => {
+        if (route.request().resourceType() !== 'document') return route.continue();
+        const response = await route.fetch();
+        const html = (await response.text()).replace(
+            /(<script[^>]*data-page="app"[^>]*>)([\s\S]*?)(<\/script>)/,
+            (_match, open: string, raw: string, close: string) => {
+                const payload = JSON.parse(raw);
+                if (payload.component === 'LandingPages/default_gfz') {
+                    payload.props.resource.subjects = subjects;
+                    injected = true;
+                }
+                return open + JSON.stringify(payload).replaceAll('<', '\\u003c') + close;
+            },
+        );
+        await route.fulfill({ status: response.status(), contentType: 'text/html', body: html });
+    });
+    const lookup = await page.request.get('/_test/landing-page-by-slug/fully-populated');
+    expect(lookup.ok()).toBe(true);
+    const urls = (await lookup.json()) as { public_url: string };
+    const target = new URL(urls.public_url, 'https://example.test');
+    await navigateWithTlsRetry(page, target.pathname, { waitUntil: 'domcontentloaded' });
+    expect(injected).toBe(true);
+    const section = page.getByTestId('subjects-section');
+    await expect(section.locator('[data-slot="keyword-badge"]')).toHaveCount(4);
+    const aquiferLink = section.getByRole('link', { name: 'EARTH SCIENCE > ... > GROUND WATER FEATURES > AQUIFERS', exact: true });
+    await expect(aquiferLink).toHaveCount(1);
+    await expect(section.getByRole('link', { name: 'In Situ/Laboratory Instruments', exact: true })).toHaveCount(1);
+    await expect(section.getByRole('link', { name: 'heat storage', exact: true })).toHaveCount(2);
+    const expectedUrl = `/doi-search?${new URLSearchParams({ 'thesaurus_keywords[]': aquifer })}`;
+    await expect(aquiferLink).toHaveAttribute('href', expectedUrl);
+    await aquiferLink.click();
+    await expect(page).toHaveURL(expectedUrl);
 });

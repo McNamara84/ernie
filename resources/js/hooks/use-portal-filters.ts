@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useCallback, useMemo } from 'react';
 
+import type { PortalVisit } from '@/hooks/use-portal-navigation';
 import { buildPortalFilterUrl, mergePortalFilters } from '@/lib/portal-filter-url';
 import type { GeoBounds, PortalBasePath, PortalFilters, TemporalFilterValue } from '@/types/portal';
 
@@ -8,13 +9,17 @@ interface UsePortalFiltersOptions {
     filters: PortalFilters;
     currentPage: number;
     basePath?: PortalBasePath;
+    perPage?: number | null;
+    navigate?: PortalVisit;
 }
+
+const defaultVisit: PortalVisit = (url, data, options) => router.get(url, data, options);
 
 interface UsePortalFiltersReturn {
     filters: PortalFilters;
     setSearch: (query: string) => void;
     setType: (type: string[]) => void;
-    setDatacenter: (datacenter: string[]) => void;
+    setCommunity: (community: string[]) => void;
     setKeywords: (keywords: string[]) => void;
     addKeyword: (keyword: string) => void;
     removeKeyword: (keyword: string) => void;
@@ -40,15 +45,21 @@ interface UsePortalFiltersReturn {
  * All filter changes are persisted to the URL for bookmarking/sharing
  * and trigger an Inertia page reload to fetch filtered results.
  */
-export function usePortalFilters({ filters, currentPage, basePath = '/doi-search' }: UsePortalFiltersOptions): UsePortalFiltersReturn {
+export function usePortalFilters({
+    filters,
+    currentPage,
+    basePath = '/doi-search',
+    perPage = null,
+    navigate = defaultVisit,
+}: UsePortalFiltersOptions): UsePortalFiltersReturn {
     const updateFilters = useCallback(
         (newFilters: Partial<PortalFilters>, resetPage = true, preserveScroll = true, searchSubmit = false) => {
             const resolvedFilters = mergePortalFilters(filters, newFilters);
-            const url = buildPortalFilterUrl(resolvedFilters, basePath, !resetPage && currentPage > 1 ? currentPage : null);
+            const url = buildPortalFilterUrl(resolvedFilters, basePath, !resetPage && currentPage > 1 ? currentPage : null, perPage);
 
-            router.get(url, {}, { preserveState: true, preserveScroll, ...(searchSubmit ? { headers: { 'X-Ernie-Search-Intent': 'submit' } } : {}) });
+            navigate(url, {}, { preserveState: true, preserveScroll, ...(searchSubmit ? { headers: { 'X-Ernie-Search-Intent': 'submit' } } : {}) });
         },
-        [basePath, filters, currentPage],
+        [basePath, filters, currentPage, perPage, navigate],
     );
 
     const setSearch = useCallback(
@@ -65,9 +76,9 @@ export function usePortalFilters({ filters, currentPage, basePath = '/doi-search
         [updateFilters],
     );
 
-    const setDatacenter = useCallback(
-        (datacenter: string[]) => {
-            updateFilters({ datacenter }, true, false);
+    const setCommunity = useCallback(
+        (community: string[]) => {
+            updateFilters({ community }, true, false);
         },
         [updateFilters],
     );
@@ -148,8 +159,8 @@ export function usePortalFilters({ filters, currentPage, basePath = '/doi-search
     );
 
     const clearFilters = useCallback(() => {
-        router.get(basePath, {}, { preserveState: true, preserveScroll: true });
-    }, [basePath]);
+        navigate(basePath, perPage === null ? {} : { per_page: perPage }, { preserveState: true, preserveScroll: true });
+    }, [basePath, perPage, navigate]);
 
     const clearTopic = useCallback(() => {
         // Inertia updates the URL before React commits new props. Read that URL
@@ -157,9 +168,12 @@ export function usePortalFilters({ filters, currentPage, basePath = '/doi-search
         const params = new URLSearchParams(window.location.search);
         params.delete('topic');
         params.delete('page');
+        if (perPage !== null && !params.has('per_page')) {
+            params.set('per_page', String(perPage));
+        }
         const query = params.toString();
-        router.get(`${basePath}${query ? `?${query}` : ''}`, {}, { preserveState: true, preserveScroll: true });
-    }, [basePath]);
+        navigate(`${basePath}${query ? `?${query}` : ''}`, {}, { preserveState: true, preserveScroll: true });
+    }, [basePath, perPage, navigate]);
 
     const hasActiveFilters = useMemo(() => {
         return (
@@ -167,7 +181,7 @@ export function usePortalFilters({ filters, currentPage, basePath = '/doi-search
             (filters.query !== null && filters.query.trim() !== '') ||
             (filters.type !== undefined && filters.type.length > 0) ||
             filters.exclude_type != null ||
-            (filters.datacenter !== undefined && filters.datacenter.length > 0) ||
+            (filters.community !== undefined && filters.community.length > 0) ||
             (filters.keywords !== undefined && filters.keywords.length > 0) ||
             (filters.freeKeywords !== undefined && filters.freeKeywords.length > 0) ||
             (filters.thesaurusKeywords !== undefined && filters.thesaurusKeywords.length > 0) ||
@@ -185,7 +199,7 @@ export function usePortalFilters({ filters, currentPage, basePath = '/doi-search
         filters,
         setSearch,
         setType,
-        setDatacenter,
+        setCommunity,
         setKeywords,
         addKeyword,
         removeKeyword,

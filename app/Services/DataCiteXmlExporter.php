@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\AccessLevel;
-use App\Models\ContributorType;
 use App\Models\IgsnMetadata;
 use App\Models\Institution;
 use App\Models\Person;
@@ -14,6 +13,7 @@ use App\Models\Resource;
 use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\Right;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\Rights\CustomRightCatalogService;
 use App\Services\SizeFormat\SizeFormatFormatNormalizerService;
 use App\Services\Spdx\SpdxLicenseLookup;
@@ -21,6 +21,7 @@ use App\Services\Traits\DataCiteExporterHelpers;
 use App\Support\LanguageTag;
 use DOMDocument;
 use DOMElement;
+use DOMNode;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -35,6 +36,8 @@ use Illuminate\Support\Facades\Log;
  * - relatedIdentifierType: RAiD, SWHID
  * - relationType: Other
  * - New sub-property: relationTypeInformation (12.g, 20.c)
+ *
+ * @phpstan-import-type Relationships from IgsnParentExportService
  */
 class DataCiteXmlExporter
 {
@@ -59,10 +62,11 @@ class DataCiteXmlExporter
      * Export a Resource to DataCite XML format
      *
      * @param  Resource  $resource  The resource to export
+     * @param  Relationships|null  $relationships
      * @return string The DataCite XML string
      */
     #[\NoDiscard('Exported XML string must be used')]
-    public function export(Resource $resource): string
+    public function export(Resource $resource, ?array $relationships = null): string
     {
         // Load only missing relationships to honor caller's eager-loading
         $resource->loadMissing($this->getRequiredRelations());
@@ -100,7 +104,7 @@ class DataCiteXmlExporter
         $this->buildDates($resource);
         $this->buildLanguage($resource);
         $this->buildAlternateIdentifiers($resource);
-        $this->buildRelatedIdentifiers($resource);
+        $this->buildRelatedIdentifiers($resource, $relationships ?? app(IgsnParentExportService::class)->relationships($resource));
         $this->buildSizes($resource);
         $this->buildFormats($resource);
         $this->buildVersion($resource);
@@ -137,7 +141,20 @@ class DataCiteXmlExporter
         $creators = $this->dom->createElement('creators');
 
         $hasCreators = false;
+        $unresolved = $resource->igsnMetadata?->unresolvedCollectorName();
+        $legacyCreator = $resource->igsnMetadata?->collector['legacy_creator_id'] ?? null;
+        if ($unresolved !== null) {
+            $creator = $this->dom->createElement('creator');
+            $name = $this->dom->createElement('creatorName');
+            $name->appendChild($this->dom->createTextNode($unresolved));
+            $creator->appendChild($name);
+            $creators->appendChild($creator);
+            $hasCreators = true;
+        }
         foreach ($resource->creators as $creator) {
+            if ($unresolved !== null && $creator->id === $legacyCreator) {
+                continue;
+            }
             $creatorElement = null;
 
             if ($creator->creatorable_type === Person::class) {
@@ -323,19 +340,7 @@ class DataCiteXmlExporter
      */
     private function buildPublisher(Resource $resource): void
     {
-        $publisherModel = $resource->publisher ?? Publisher::getDefault();
-
-        if (! $publisherModel) {
-            // Ultimate fallback if no default publisher exists in database
-            $publisher = $this->dom->createElement('publisher', htmlspecialchars('GFZ Data Services'));
-            $publisher->setAttribute('publisherIdentifier', 'https://doi.org/10.17616/R3VQ0S');
-            $publisher->setAttribute('publisherIdentifierScheme', 're3data');
-            $publisher->setAttribute('schemeURI', 'https://re3data.org/');
-            $publisher->setAttributeNS(self::XML_NAMESPACE, 'xml:lang', 'en');
-            $this->root->appendChild($publisher);
-
-            return;
-        }
+        $publisherModel = $resource->publisher ?? Publisher::defaultForDataCite();
 
         $publisher = $this->dom->createElement('publisher', htmlspecialchars($publisherModel->name));
 
@@ -440,32 +445,22 @@ class DataCiteXmlExporter
      */
     private function buildSubjects(Resource $resource): void
     {
-        if ($resource->subjects->isEmpty()) {
+        $entries = $this->dataCiteSubjects($resource);
+        if ($entries === []) {
             return;
         }
 
         $subjects = $this->dom->createElement('subjects');
+        $attributes = ['subjectScheme' => 'subjectScheme', 'schemeUri' => 'schemeURI', 'valueUri' => 'valueURI', 'classificationCode' => 'classificationCode'];
+        foreach ($entries as $entry) {
+            $subject = $this->dom->createElement('subject');
+            $subject->appendChild($this->dom->createTextNode($entry['subject']));
+            $subject->setAttributeNS(self::XML_NAMESPACE, 'xml:lang', $entry['lang']);
 
-        foreach ($resource->subjects as $subjectModel) {
-            $subject = $this->dom->createElement('subject', htmlspecialchars($this->dataCiteSubjectValue($subjectModel)));
-            $language = trim((string) $subjectModel->language);
-
-            $subject->setAttributeNS(self::XML_NAMESPACE, 'xml:lang', $language !== '' ? $language : 'en');
-
-            if ($subjectModel->subject_scheme) {
-                $subject->setAttribute('subjectScheme', htmlspecialchars($subjectModel->subject_scheme));
-            }
-
-            if ($subjectModel->scheme_uri) {
-                $subject->setAttribute('schemeURI', htmlspecialchars($subjectModel->scheme_uri));
-            }
-
-            if ($subjectModel->value_uri) {
-                $subject->setAttribute('valueURI', htmlspecialchars($subjectModel->value_uri));
-            }
-
-            if ($subjectModel->classification_code !== null && $subjectModel->classification_code !== '') {
-                $subject->setAttribute('classificationCode', htmlspecialchars($subjectModel->classification_code));
+            foreach ($attributes as $field => $attribute) {
+                if (isset($entry[$field])) {
+                    $subject->setAttribute($attribute, htmlspecialchars($entry[$field]));
+                }
             }
 
             $subjects->appendChild($subject);
@@ -479,13 +474,13 @@ class DataCiteXmlExporter
      */
     private function buildContributors(Resource $resource): void
     {
-        if ($resource->contributors->isEmpty()) {
+        $operator = trim((string) $resource->igsnMetadata?->operator);
+        if ($resource->contributors->isEmpty() && $operator === '') {
             return;
         }
 
         $contributors = $this->dom->createElement('contributors');
         $hasContributors = false;
-        $fallbackOtherType = ContributorType::where('slug', 'Other')->first();
 
         foreach ($resource->contributors as $contributor) {
             $contributorElement = null;
@@ -506,31 +501,13 @@ class DataCiteXmlExporter
             }
 
             // Regular contributor - emit one element per role (DataCite allows only one contributorType per element)
-            $types = $contributor->contributorTypes;
-            if ($types->isEmpty()) {
-                $types = $fallbackOtherType ? collect([$fallbackOtherType]) : collect();
+            $roles = $contributor->contributorTypes->pluck('slug');
+            if ($roles->isEmpty()) {
+                $roles->push('Other');
             }
 
-            // If still empty (no 'Other' type in DB), emit with hardcoded 'Other' fallback
-            if ($types->isEmpty()) {
+            foreach ($roles as $contributorType) {
                 $contributorElement = null;
-                $contributorType = 'Other';
-                if ($contributor->contributorable_type === Person::class) {
-                    $contributorElement = $this->buildPersonContributor($contributor, $contributorType);
-                } elseif ($contributor->contributorable_type === Institution::class) {
-                    $contributorElement = $this->buildInstitutionContributor($contributor, $contributorType);
-                }
-                if ($contributorElement) {
-                    $contributors->appendChild($contributorElement);
-                    $hasContributors = true;
-                }
-
-                continue;
-            }
-
-            foreach ($types as $type) {
-                $contributorElement = null;
-                $contributorType = $type->slug ?? 'Other';
 
                 if ($contributor->contributorable_type === Person::class) {
                     $contributorElement = $this->buildPersonContributor($contributor, $contributorType);
@@ -543,6 +520,19 @@ class DataCiteXmlExporter
                     $hasContributors = true;
                 }
             }
+        }
+
+        if ($operator !== '' && ! collect($contributors->childNodes)->contains(
+            fn (DOMNode $contributor): bool => $contributor instanceof DOMElement && $contributor->getAttribute('contributorType') === 'Other'
+                && strcasecmp(trim((string) $contributor->getElementsByTagName('contributorName')->item(0)?->textContent), $operator) === 0,
+        )) {
+            $contributor = $this->dom->createElement('contributor');
+            $contributor->setAttribute('contributorType', 'Other');
+            $name = $this->dom->createElement('contributorName');
+            $name->appendChild($this->dom->createTextNode($operator));
+            $contributor->appendChild($name);
+            $contributors->appendChild($contributor);
+            $hasContributors = true;
         }
 
         if ($hasContributors) {
@@ -748,8 +738,9 @@ class DataCiteXmlExporter
             $dateElement = $this->dom->createElement('date', htmlspecialchars($dateValue));
             $dateElement->setAttribute('dateType', $date->dateType->slug);
 
-            if ($date->date_information !== null && $date->date_information !== '') {
-                $dateElement->setAttribute('dateInformation', htmlspecialchars($date->date_information));
+            $information = $this->dateInformation($resource, $date);
+            if ($information !== null && $information !== '') {
+                $dateElement->setAttribute('dateInformation', htmlspecialchars($information));
             }
 
             $dates->appendChild($dateElement);
@@ -849,10 +840,13 @@ class DataCiteXmlExporter
      * Build relatedIdentifiers element (optional)
      *
      * Includes both explicit relatedIdentifiers and instrument PIDs (IsCollectedBy).
+     *
+     * @param  Relationships  $relationships
      */
-    private function buildRelatedIdentifiers(Resource $resource): void
+    private function buildRelatedIdentifiers(Resource $resource, array $relationships): void
     {
-        $hasRelatedIdentifiers = $resource->relatedIdentifiers->isNotEmpty();
+        $parent = $relationships['parent'];
+        $hasRelatedIdentifiers = $parent !== null || $relationships['related']->isNotEmpty();
         $hasInstruments = $resource->instruments->isNotEmpty();
 
         if (! $hasRelatedIdentifiers && ! $hasInstruments) {
@@ -860,8 +854,16 @@ class DataCiteXmlExporter
         }
 
         $relatedIdentifiers = $this->dom->createElement('relatedIdentifiers');
+        if ($parent !== null) {
+            $relatedElement = $this->dom->createElement('relatedIdentifier');
+            $relatedElement->appendChild($this->dom->createTextNode($parent['identifier']));
+            $relatedElement->setAttribute('relatedIdentifierType', $parent['type']);
+            $relatedElement->setAttribute('relationType', 'IsPartOf');
+            $relatedElement->setAttribute('resourceTypeGeneral', 'PhysicalObject');
+            $relatedIdentifiers->appendChild($relatedElement);
+        }
 
-        foreach ($resource->relatedIdentifiers as $relatedIdentifier) {
+        foreach ($relationships['related'] as $relatedIdentifier) {
             $relatedElement = $this->dom->createElement(
                 'relatedIdentifier',
                 htmlspecialchars($relatedIdentifier->identifier)
@@ -1275,40 +1277,69 @@ class DataCiteXmlExporter
      */
     private function buildDescriptions(Resource $resource): void
     {
-        if ($resource->descriptions->isEmpty()) {
+        $locationDescriptions = $this->igsnLocationDescriptions($resource);
+        $methodDescription = $this->igsnCollectionMethodDescription($resource);
+        $csvDescriptions = $this->igsnCsvDescriptions($resource);
+        $samplePurpose = $this->igsnSamplePurposeDescription($resource);
+        if ($resource->descriptions->isEmpty() && $locationDescriptions === [] && $methodDescription === null && $csvDescriptions === [] && $samplePurpose === null) {
             return;
         }
 
         $descriptions = $this->dom->createElement('descriptions');
 
         foreach ($resource->descriptions as $description) {
+            $descriptions->appendChild($this->createDescriptionElement(
+                $description->value,
+                $description->descriptionType->slug ?? 'Abstract',
+                LanguageTag::validOrNull($description->language),
+            ));
+        }
+
+        foreach ($locationDescriptions as $text) {
+            if ($resource->descriptions->contains(fn ($description): bool => $description->descriptionType->slug === 'Other' && $description->value === $text)) {
+                continue;
+            }
             $descriptionElement = $this->dom->createElement('description');
-            $descriptionElement->setAttribute('descriptionType', $description->descriptionType->slug ?? 'Abstract');
-
-            $descriptionLanguage = LanguageTag::validOrNull($description->language);
-
-            if ($descriptionLanguage !== null) {
-                $descriptionElement->setAttributeNS(
-                    self::XML_NAMESPACE,
-                    'xml:lang',
-                    $descriptionLanguage
-                );
-            }
-
-            foreach ($this->dataCiteDescriptionMapper()->segments($description->value) as $index => $segment) {
-                if ($index > 0) {
-                    $descriptionElement->appendChild($this->dom->createElement('br'));
-                }
-
-                if ($segment !== '') {
-                    $descriptionElement->appendChild($this->dom->createTextNode($segment));
-                }
-            }
-
+            $descriptionElement->setAttribute('descriptionType', 'Other');
+            $descriptionElement->appendChild($this->dom->createTextNode($text));
             $descriptions->appendChild($descriptionElement);
         }
 
+        if ($methodDescription !== null) {
+            $descriptions->appendChild($this->createDescriptionElement($methodDescription, 'Methods'));
+        }
+
+        foreach ($csvDescriptions as $text) {
+            $descriptions->appendChild($this->createDescriptionElement($text, 'Other'));
+        }
+
+        if ($samplePurpose !== null) {
+            $descriptions->appendChild($this->createDescriptionElement($samplePurpose, 'Other', 'en'));
+        }
+
         $this->root->appendChild($descriptions);
+    }
+
+    private function createDescriptionElement(string $text, string $type, ?string $language = null): DOMElement
+    {
+        $element = $this->dom->createElement('description');
+        $element->setAttribute('descriptionType', $type);
+
+        if ($language !== null) {
+            $element->setAttributeNS(self::XML_NAMESPACE, 'xml:lang', $language);
+        }
+
+        foreach ($this->dataCiteDescriptionMapper()->segments($text) as $index => $segment) {
+            if ($index > 0) {
+                $element->appendChild($this->dom->createElement('br'));
+            }
+
+            if ($segment !== '') {
+                $element->appendChild($this->dom->createTextNode($segment));
+            }
+        }
+
+        return $element;
     }
 
     /**

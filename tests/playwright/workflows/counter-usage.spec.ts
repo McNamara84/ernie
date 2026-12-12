@@ -126,14 +126,20 @@ test.describe('Usage statistics', () => {
         test(`exports ${range.access} usage for ${range.label}`, async ({ page }, testInfo) => {
             await page.goto(`/statistics?access_method=${range.access}`);
             await expect(page.getByRole('combobox', { name: 'Access method' })).toHaveText(range.access === 'machine' ? 'Machine' : 'Regular');
-            await page.getByLabel('From month').fill(range.from);
-            await page.getByLabel('To month').fill(range.to);
-
+            const fromMonth = page.getByLabel('From month');
+            const toMonth = page.getByLabel('To month');
             const exportButton = page.getByRole('button', { name: 'Export monthly CSV' });
+            await fromMonth.fill(range.from);
+            await toMonth.fill(range.to);
+            // Finish editing the month inputs before activating the native submit button.
+            await exportButton.focus();
+            await expect(fromMonth).toHaveValue(range.from);
+            await expect(toMonth).toHaveValue(range.to);
+
             const filenamePattern = new RegExp(
                 `^usage-${range.from || 'start'}-${range.to || 'latest'}-through-(?:pending|\\d{4}-\\d{2}-\\d{2})\\.csv$`,
             );
-            const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()]);
+            const [download] = await Promise.all([page.waitForEvent('download'), exportButton.press('Enter')]);
             expect(download.suggestedFilename()).toMatch(filenamePattern);
             expect(await download.failure()).toBeNull();
             const exportUrl = new URL(download.url());

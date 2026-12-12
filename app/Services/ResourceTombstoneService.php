@@ -94,12 +94,13 @@ final class ResourceTombstoneService
     /** @param array<string, mixed> $data */
     public function activate(Resource $resource, User $user, array $data): LandingPage
     {
-        if (! $resource->doi || $resource->isIgsn()) {
+        $doi = $resource->doi;
+        if (! $doi || $resource->isIgsn()) {
             throw ValidationException::withMessages(['doi' => 'Tombstone pages require an existing resource DOI.']);
         }
         $client = app(DataCiteMemberApiClient::class);
-        $writeRevision = DataCiteDoiWriteLockService::run($resource->doi, $client->isTestMode(),
-            fn (): string => DataCiteDoiWriteLockService::observeWrite($resource->doi, $client->isTestMode()));
+        $writeRevision = DataCiteDoiWriteLockService::run($doi, $client->isTestMode(),
+            fn (): string => DataCiteDoiWriteLockService::observeWrite($doi, $client->isTestMode()));
 
         // Reads and their admission waits must not retain the lifecycle lock.
         $registration = $this->registration($resource);
@@ -114,12 +115,12 @@ final class ResourceTombstoneService
         $remoteState = $registration['state'];
         $remoteUrl = $registration['url'];
 
-        return DataCiteDoiWriteLockService::run($resource->doi, $client->isTestMode(), function () use ($resource, $user, $data, $client, $writeRevision, $remoteState, $remoteUrl): LandingPage {
-            DataCiteDoiWriteLockService::assertCurrentWrite($resource->doi, $client->isTestMode(), $writeRevision);
+        return DataCiteDoiWriteLockService::run($doi, $client->isTestMode(), function () use ($resource, $doi, $user, $data, $client, $writeRevision, $remoteState, $remoteUrl): LandingPage {
+            DataCiteDoiWriteLockService::assertCurrentWrite($doi, $client->isTestMode(), $writeRevision);
 
-            return DB::transaction(function () use ($resource, $user, $data, $client, $remoteState, $remoteUrl): LandingPage {
+            return DB::transaction(function () use ($resource, $doi, $user, $data, $client, $remoteState, $remoteUrl): LandingPage {
                 $locked = Resource::whereKey($resource->id)->lockForUpdate()->firstOrFail();
-                abort_if($locked->doi !== $resource->doi, 409, 'The resource DOI changed. Reload the setup modal.');
+                abort_if($locked->doi !== $doi, 409, 'The resource DOI changed. Reload the setup modal.');
                 $locked->load(['titles.titleType', 'creators', 'publisher', 'resourceType']);
                 if (! $locked->main_title || $locked->creators->isEmpty() || ! $locked->publication_year || $locked->publisher === null) {
                     throw ValidationException::withMessages(['resource' => 'A title, creators, publication year and publisher are required for the tombstone citation.']);

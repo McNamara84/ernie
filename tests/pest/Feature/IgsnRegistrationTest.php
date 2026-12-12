@@ -14,15 +14,23 @@ use App\Models\ResourceCreator;
 use App\Models\ResourceTombstoneTransition;
 use App\Models\ResourceType;
 use App\Models\User;
+use App\Services\Citations\LandingPageCslItemMapperService;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteRegistrationService;
+use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Services\IgsnRegistrationExclusionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 
 require_once __DIR__.'/../Support/DataCitePublicationFixtures.php';
 
@@ -87,7 +95,7 @@ function createIgsnWithMetadata(array $resourceOverrides = [], array $metadataOv
 
 test('a team preview of a draft persists only on dismissal and matches the production request', function (string $identifier, string $doi) {
     config(['datacite.test_mode' => true, 'datacite.test.username' => null, 'datacite.test.password' => null]);
-    $resource = createIgsnWithMetadata(['doi' => $identifier]);
+    $resource = createIgsnWithMetadata(['doi' => $identifier], ['csv_filename' => 'older.csv']);
     $page = LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => false]);
     fakeIgsnMemberApi();
 
@@ -113,14 +121,15 @@ test('a team preview of a draft persists only on dismissal and matches the produ
         ->and($resource->fresh()->igsnMetadata->upload_status)->toBe('uploaded')
         ->and($resource->fresh()->doi)->toBe($identifier)->and($resource->fresh()->publication_year)->toBe(2024)
         ->and($page->fresh()->is_published)->toBeFalse();
-    $this->actingAs($colleague)->get('/igsns?status=registered&sort=upload_status')->assertInertia(fn ($page) => $page
-        ->where('igsns.0.upload_status', 'registered')->where('igsns.0.registration_operation', 'register')
-        ->where('filterOptions.statuses', ['registered']));
-    $this->getJson('/igsns/count?status=registered')->assertOk()->assertJsonPath('filtered_total', 1);
+    $this->actingAs($colleague)->get('/igsns?status=curation&sort=upload_status')->assertInertia(fn ($page) => $page
+        ->where('igsns.0.publicstatus', 'curation')->where('igsns.0.registration_operation', 'register')
+        ->where('filterOptions.statuses', ['curation']));
+    $this->getJson('/igsns/count?status=curation')->assertOk()->assertJsonPath('filtered_total', 1);
+    $this->getJson('/igsns/count?status=published')->assertOk()->assertJsonPath('filtered_total', 0);
     Http::assertNothingSent();
 
     config(['datacite.test_mode' => false]);
-    $this->getJson('/igsns/count?status=registered')->assertOk()->assertJsonPath('filtered_total', 0);
+    $this->getJson('/igsns/count?status=curation')->assertOk()->assertJsonPath('filtered_total', 1);
     $this->get('/igsns')->assertInertia(fn ($page) => $page->where('igsns.0.upload_status', 'uploaded'));
     $this->postJson("/igsns/{$resource->id}/register")->assertOk()->assertJsonPath('updated', false);
     Http::assertSent(fn (Request $request) => $request->method() === 'POST' && $request->data() == $payload);
@@ -152,7 +161,7 @@ test('an existing IGSN previews the update with its original publication year an
             'action' => 'activate', 'test_mode' => false, 'target_state' => 'registered', 'target_url' => $target, 'status' => 'succeeded']);
     }
     fakeIgsnMemberApi([$resource->doi => $withdrawn ? 'registered' : 'findable']);
-    $id = $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/register")->assertOk()->json('run.id');
+    $id = $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/update-metadata")->assertOk()->json('run.id');
     $item = $this->getJson("/igsns/batch-register/{$id}/items")->assertJsonPath('items.0.operation', 'update')->json('items.0.id');
     $payload = $this->getJson("/igsns/batch-register/{$id}/items/{$item}/preview")
         ->assertJsonPath('payload.data.id', $resource->doi)->assertJsonPath('payload.data.attributes.publicationYear', '2024')
@@ -160,17 +169,24 @@ test('an existing IGSN previews the update with its original publication year an
     Http::assertNothingSent();
 
     config(['datacite.test_mode' => false]);
-    $this->postJson("/igsns/{$resource->id}/register")->assertOk()->assertJsonPath('updated', true);
+    $this->postJson("/igsns/{$resource->id}/update-metadata")->assertOk()->assertJsonPath('updated', true);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request->data() == $payload);
 })->with([false, true]);
 
 test('production checks the IGSN repository before choosing a write for a historical badge', function (bool $alreadyRegistered) {
-    $resource = createIgsnWithMetadata(['doi' => 'ICDP1001'], ['upload_status' => IgsnMetadata::STATUS_UNVERIFIED]);
+    $resource = createIgsnWithMetadata(['doi' => 'ICDP1001'], ['upload_status' => IgsnMetadata::STATUS_UPLOADED, 'registration_needs_verification' => true]);
     $doi = '10.60510/icdp1001';
     LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => $alreadyRegistered]);
     fakeIgsnMemberApi($alreadyRegistered ? [$doi => 'findable'] : []);
 
-    $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/register")->assertOk()->assertJsonPath('updated', $alreadyRegistered);
+    $response = $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/register");
+    if ($alreadyRegistered) {
+        $response->assertConflict()->assertJsonPath('error', 'igsn_already_registered');
+        Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
+        $this->postJson("/igsns/{$resource->id}/update-metadata")->assertOk()->assertJsonPath('updated', true);
+    } else {
+        $response->assertOk()->assertJsonPath('updated', false);
+    }
 
     $writes = Http::recorded(fn (Request $request): bool => in_array($request->method(), ['POST', 'PUT'], true));
     expect($writes)->toHaveCount(1);
@@ -216,7 +232,8 @@ test('a CSV handle has a routable public target when DataCite receives the reque
     });
 
     config(['datacite.test_mode' => true]);
-    $runId = $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/register")->assertOk()->json('run.id');
+    $action = $update ? 'update-metadata' : 'register';
+    $runId = $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/{$action}")->assertOk()->json('run.id');
     $preview = IgsnRegistrationRun::findOrFail($runId)->items()->sole()->preview_payload;
     expect($preview['data']['attributes']['url'])->toBe($expectedTarget)
         ->and($page->fresh()->doi_prefix)->toBe($expectedPrefix)
@@ -479,8 +496,327 @@ describe('IgsnController@registerAtDataCite', function () {
         expect($resource->publication_year)->toBe((int) date('Y'));
     });
 
+    test('a dashboard upload keeps its collection date and obtains the publication year only on confirmed registration', function () {
+        Queue::swap(Queue::getFacadeRoot()->queue);
+        Storage::fake('local');
+        foreach (['TitleType', 'ResourceType', 'DateType', 'IdentifierType'] as $name) {
+            $this->seed($name.'Seeder');
+        }
+        $this->travelTo(Carbon::parse('2031-02-01 12:00:00'));
+        $file = UploadedFile::fake()->createWithContent('samples.csv', "igsn|name|collection_start_date|publicationYear\nSAMPLE123|Sample 123|2021-08-06|1999\n");
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])
+            ->assertOk()->assertJsonPath('created', 1);
+        $sample = Resource::where('doi', 'SAMPLE123')->sole();
+        expect($sample->publication_year)->toBeNull()->and($sample->dates()->sole()->start_date)->toBe('2021-08-06');
+        LandingPage::factory()->create(['resource_id' => $sample->id, 'is_published' => false]);
+        fakeIgsnMemberApi();
+        $this->postJson("/igsns/{$sample->id}/update-metadata")->assertConflict();
+        $this->postJson("/igsns/{$sample->id}/register")->assertOk();
+        $sample->igsnMetadata()->update(['upload_status' => IgsnMetadata::STATUS_ERROR]);
+        $this->postJson("/igsns/{$sample->id}/register")->assertConflict()->assertJsonPath('error', 'igsn_already_registered');
+        $writes = Http::recorded(fn (Request $r): bool => in_array($r->method(), ['POST', 'PUT'], true));
+        expect($writes->sole()[0]['data']['attributes']['publicationYear'])->toBe('2031')
+            ->and($sample->fresh()->publication_year)->toBe(2031);
+    });
+
+    test('keeps the first IGSN write pending until DataCite confirms the submitted year', function (string $method, int|string|null $returnedYear) {
+        $this->travelTo(Carbon::parse('2031-12-31 12:00:00'));
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv']);
+        LandingPage::factory()->create(['resource_id' => $sample->id, 'is_published' => false]);
+        $remote = $method === 'PUT' ? dataCiteRecord($sample->doi, 'draft', 'igsn.repo') : null;
+        Http::fake(function (Request $request) use ($sample, $method, $returnedYear, &$remote) {
+            if ($request->method() === 'GET') {
+                return $remote === null ? Http::response([], 404) : Http::response($remote);
+            }
+            if ($request->method() === 'HEAD') {
+                return Http::response();
+            }
+            expect($request->method())->toBe($method)->and($request['data']['attributes']['publicationYear'])->toBe('2031');
+            $remote = dataCiteRecord($sample->doi, 'findable', 'igsn.repo', $request['data']['attributes']);
+            if ($returnedYear === null) {
+                unset($remote['data']['attributes']['publicationYear']);
+            } else {
+                $remote['data']['attributes']['publicationYear'] = $returnedYear;
+            }
+
+            return Http::response($remote, $method === 'POST' ? 201 : 200);
+        });
+
+        Log::spy();
+        $endpoint = "/igsns/{$sample->id}/register";
+        $this->actingAs($this->user)->postJson($endpoint)->assertAccepted()->assertJsonPath('success', false)
+            ->assertJsonPath('publication.status', 'pending_reconciliation')->assertJsonPath('publication.last_error_code', 'doi_publication_unconfirmed');
+        $publication = $sample->latestDoiPublication()->firstOrFail();
+        expect($publication->payload['data']['attributes']['publicationYear'])->toBe('2031')
+            ->and($sample->fresh()->publication_year)->toBeNull()->and($sample->fresh()->hasConfirmedIgsnRegistration())->toBeFalse();
+
+        $this->travelTo(Carbon::parse('2032-01-01 12:00:00'));
+        $this->postJson($endpoint)->assertAccepted()->assertJsonPath('publication.status', 'pending_reconciliation');
+        expect($sample->fresh()->publication_year)->toBeNull();
+        $registrationActivity = fn (string $message, array $context = []): bool => ($context['activity']['action'] ?? null) === 'igsns.register';
+        Log::shouldNotHaveReceived('info', $registrationActivity);
+        $remote['data']['attributes']['publicationYear'] = 2031;
+        $this->postJson($endpoint)->assertOk()->assertJsonPath('success', true);
+        expect($sample->fresh()->publication_year)->toBe(2031)->and($publication->fresh()->status)->toBe('succeeded')
+            ->and(Http::recorded(fn (Request $request): bool => in_array($request->method(), ['POST', 'PUT'], true)))->toHaveCount(1);
+        Log::shouldHaveReceived('info')->withArgs($registrationActivity)->once();
+    })->with([
+        'POST omits the year' => ['POST', null], 'POST returns the collection year' => ['POST', 1984],
+        'PUT omits the year' => ['PUT', null], 'PUT returns a different year' => ['PUT', '2030'],
+        'PUT returns a malformed year' => ['PUT', '2031.0'],
+    ]);
+
+    test('reconciles an accepted first write after New Year using the year sent before the timeout', function (bool $legacyAttempt, bool $metadataChanged, array $unconfirmedAttributes = []) {
+        $this->travelTo(Carbon::parse('2031-12-31 12:00:00'));
+        $sample = createIgsnWithMetadata(['publication_year' => 1995], ['csv_filename' => $legacyAttempt ? null : 'historical.csv']);
+        LandingPage::factory()->create(['resource_id' => $sample->id, 'is_published' => false]);
+        $remote = null;
+        Http::fake(function (Request $request) use ($sample, $legacyAttempt, &$remote) {
+            if ($request->method() === 'GET') {
+                return $remote === null ? Http::response([], 404) : Http::response($remote);
+            }
+            if ($request->method() === 'HEAD') {
+                return Http::response();
+            }
+            expect($request->method())->toBe('POST')->and($request['data']['attributes']['publicationYear'])->toBe('2031')
+                ->and($sample->fresh()->publication_year)->toBe($legacyAttempt ? 1995 : null);
+            $remote = dataCiteRecord($sample->doi, 'findable', 'igsn.repo', $request['data']['attributes']);
+
+            return Http::response([], 504);
+        });
+        $endpoint = "/igsns/{$sample->id}/register";
+        $this->actingAs($this->user)->postJson($endpoint)->assertAccepted()->assertJsonPath('success', false);
+        $publication = $sample->latestDoiPublication()->firstOrFail();
+        $sentPayload = $publication->payload;
+        expect($sentPayload['data']['attributes']['publicationYear'])->toBe('2031');
+        if ($legacyAttempt) {
+            // Recreate a pre-fix journal whose approval still includes the imported collection year.
+            $sample->igsnMetadata()->update(['csv_filename' => 'historical.csv']);
+            $remote['data']['attributes']['publicationYear'] = (int) $sentPayload['data']['attributes']['publicationYear'];
+        }
+        if ($metadataChanged) {
+            $sample->titles()->update(['value' => 'Edited since registration']);
+        }
+        expect($sample->fresh()->publication_year)->toBe($legacyAttempt ? 1995 : null);
+        $this->travelTo(Carbon::parse('2032-01-01 12:00:00'));
+        if ($unconfirmedAttributes !== []) {
+            $accepted = $remote;
+            $remote['data']['attributes'] = array_replace($accepted['data']['attributes'], $unconfirmedAttributes);
+            $this->postJson($endpoint)->assertAccepted()->assertJsonPath('publication.status', 'pending_reconciliation');
+            expect($sample->fresh()->publication_year)->toBeNull()->and($publication->fresh()->payload)->toBe($sentPayload);
+            $remote = $accepted;
+        }
+        $this->postJson($endpoint)->assertStatus($metadataChanged ? 202 : 200);
+        expect($sample->fresh()->publication_year)->toBe($metadataChanged ? null : 2031)
+            ->and($publication->fresh()->payload)->toBe($sentPayload)
+            ->and(Http::recorded(fn (Request $r): bool => in_array($r->method(), ['POST', 'PUT'], true)))->toHaveCount(1);
+    })->with([
+        'current import' => [false, false], 'pre-fix journal' => [true, false], 'outdated approval' => [true, true],
+        'DataCite reports the collection year' => [true, false, ['publicationYear' => 1995]],
+        'DataCite returns no year' => [true, false, ['publicationYear' => null]],
+        'DataCite returns a malformed year' => [true, false, ['publicationYear' => '2031.0']],
+    ]);
+
+    test('reconciliation preserves the year of a stored legacy request that DataCite already accepted', function () {
+        $this->travelTo(Carbon::parse('2032-01-01 12:00:00'));
+        $sample = createIgsnWithMetadata(['publication_year' => 1995], ['csv_filename' => 'historical.csv']);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        $attributes = app(DataCiteProfileResourceService::class)->registrationAttributes($sample);
+        $target = url('/datasets/'.$sample->id);
+        $sent = [...$attributes, 'publicationYear' => '1995', 'url' => $target, 'event' => 'publish'];
+        $journal = $sample->latestDoiPublication()->create([
+            'uuid' => (string) Str::uuid(), 'operation' => 'igsn_publication', 'status' => 'pending_reconciliation', 'attempts' => 1,
+            'test_mode' => false, 'endpoint' => 'https://api.datacite.org', 'repository' => 'igsn.repo', 'prefix' => '10.60510',
+            'doi' => $sample->doi, 'target_url' => $target, 'metadata_hash' => hash('sha256', json_encode($attributes, JSON_THROW_ON_ERROR)),
+            'payload' => ['data' => ['type' => 'dois', 'attributes' => $sent]],
+        ]);
+        $record = dataCiteRecord($sample->doi, 'findable', 'igsn.repo', [...$sent, 'publicationYear' => 1995]);
+        Http::fake(fn (Request $request) => $request->method() === 'HEAD' ? Http::response() : Http::response($record));
+
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/register")->assertOk()->assertJsonPath('success', true);
+        expect($sample->fresh()->publication_year)->toBe(1995)->and($journal->fresh()->status)->toBe('succeeded')
+            ->and($journal->fresh()->payload['data']['attributes']['publicationYear'])->toBe('1995');
+        Http::assertNotSent(fn (Request $request): bool => in_array($request->method(), ['POST', 'PUT'], true));
+    });
+
+    test('uses the year at the first write when the landing page check crosses New Year', function () {
+        $this->travelTo(Carbon::parse('2031-12-31 12:00:00'));
+        $sample = createIgsnWithMetadata(['publication_year' => null]);
+        LandingPage::factory()->create(['resource_id' => $sample->id, 'is_published' => false]);
+        Http::fake(function (Request $request) use ($sample) {
+            if ($request->method() === 'GET') {
+                return Http::response([], 404);
+            }
+            if ($request->method() === 'HEAD') {
+                $this->travelTo(Carbon::parse('2032-01-01 12:00:00'));
+
+                return Http::response();
+            }
+            expect($request['data']['attributes']['publicationYear'])->toBe('2032')
+                ->and($sample->fresh()->publication_year)->toBeNull();
+
+            return Http::response(dataCiteRecord($sample->doi, 'findable', 'igsn.repo', [...$request['data']['attributes'], 'publicationYear' => 2032]));
+        });
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/register")->assertOk();
+        expect($sample->fresh()->publication_year)->toBe(2032);
+    });
+
+    test('a previously registered CSV sample keeps its verified remote year and status on update failure', function () {
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv']);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        Http::fake(function (Request $r) use ($sample) {
+            if ($r->method() === 'GET') {
+                return Http::response(dataCiteRecord($sample->doi, 'registered', 'igsn.repo', ['publicationYear' => 2017]));
+            }
+            expect($r->method())->toBe('PUT')->and($r['data']['attributes']['publicationYear'])->toBe('2017');
+
+            return Http::response([], 422);
+        });
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/register")->assertConflict();
+        Http::assertNotSent(fn (Request $r): bool => $r->method() !== 'GET');
+        Log::spy();
+        $this->postJson("/igsns/{$sample->id}/update-metadata")->assertUnprocessable();
+        Log::shouldNotHaveReceived('info', fn (string $message, array $context = []): bool => ($context['activity']['action'] ?? null) === 'igsns.update-metadata');
+        $this->postJson("/igsns/{$sample->id}/register")->assertConflict();
+        expect($sample->fresh()->publication_year)->toBe(2017)->and($sample->fresh()->igsnMetadata->isRegistered())->toBeTrue();
+    });
+
+    test('audits a successful IGSN metadata update or its offline preview', function (bool $simulation, string $verb) {
+        config(['datacite.test_mode' => $simulation]);
+        $sample = createIgsnWithMetadata(['doi' => '10.60510/audit'], ['upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        fakeIgsnMemberApi([$sample->doi => 'findable']);
+        Log::spy();
+
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/update-metadata")
+            ->assertOk()->assertJsonPath('mode', $simulation ? 'simulation' : 'production');
+        Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context = []): bool => ($context['activity']['action'] ?? null) === 'igsns.update-metadata'
+            && $context['activity']['actor']['id'] === $this->user->id && $context['activity']['subject']['id'] === $sample->id
+            && $context['activity']['test_mode'] === $simulation && str_contains($message, "{$verb} IGSN #{$sample->id}"))->once();
+    })->with(['production' => [false, 'updated DataCite metadata for'], 'simulation' => [true, 'previewed a DataCite metadata update for']]);
+
+    test('an offline legacy metadata preview rejects an unconfirmed publication year', function (array $overrides) {
+        config(['datacite.test_mode' => true]);
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv', 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        if ($overrides !== []) {
+            $sample->igsnMetadata->publication_check = array_replace([
+                'doi' => $sample->doi, 'state' => 'registered', 'environment' => 'production', 'owned' => true, 'publication_year' => 2017,
+            ], $overrides);
+            $sample->igsnMetadata->save();
+        }
+        Http::fake();
+
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/update-metadata")
+            ->assertUnprocessable()->assertJsonPath('error', 'igsn_publication_year_unconfirmed');
+        expect(IgsnRegistrationRun::count())->toBe(0)->and($sample->fresh()->publication_year)->toBe(1984);
+        Http::assertNothingSent();
+    })->with([
+        'no observation' => [[]], 'older inventory without year' => [['publication_year' => null]],
+        'another DOI' => [['doi' => '10.60510/other']], 'another repository' => [['owned' => false]],
+        'test environment' => [['environment' => 'test']], 'draft DOI' => [['state' => 'draft']],
+    ]);
+
+    test('the offline legacy metadata preview and subsequent PUT use the publication year verified by the inventory', function () {
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv']);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        $record = dataCiteRecord($sample->doi, 'registered', 'igsn.repo', ['publicationYear' => 2017]);
+        Http::fake(fn () => Http::response($record));
+        $inventory = app(IgsnPublicationCheckService::class);
+        $check = $inventory->observe($sample);
+        expect($inventory->apply($sample->id, $check))->toBeTrue();
+        Http::assertSentCount(1);
+
+        config(['datacite.test_mode' => true]);
+        $endpoint = "/igsns/{$sample->id}/update-metadata";
+        $id = $this->actingAs($this->user)->postJson($endpoint)->assertOk()->json('run.id');
+        $item = IgsnRegistrationRun::findOrFail($id)->items()->sole();
+        $payload = $this->getJson("/igsns/batch-register/{$id}/items/{$item->id}/preview")->assertOk()
+            ->assertJsonPath('payload.data.attributes.publicationYear', '2017')->json('payload');
+        expect($sample->fresh()->publication_year)->toBe(1984);
+        Http::assertSentCount(1);
+
+        config(['datacite.test_mode' => false]);
+        $this->postJson($endpoint)->assertOk()->assertJsonPath('updated', true);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request->data() == $payload);
+        $sample->refresh();
+        expect($sample->publication_year)->toBe(2017)->and($sample->igsnMetadata->publication_check['result'])->toBe($check['result'])
+            ->and($sample->igsnMetadata->publication_check['checked_at'])->toBe($check['checked_at']);
+    });
+
+    test('a changed DataCite year invalidates stored legacy metadata previews before display or confirmation', function () {
+        config(['datacite.test_mode' => true]);
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv']);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        $check = ['doi' => $sample->doi, 'state' => 'registered', 'owned' => true, 'environment' => 'production', 'result' => 'not_findable'];
+        $sample->igsnMetadata->recordPublicationCheck($check + ['publication_year' => 2017]);
+        $sample->igsnMetadata->save();
+        Http::fake();
+        $id = $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/update-metadata")->assertOk()->json('run.id');
+        $item = IgsnRegistrationRun::findOrFail($id)->items()->sole();
+        $base = "/igsns/batch-register/{$id}";
+        $sample->igsnMetadata->recordPublicationCheck($check + ['publication_year' => 2018]);
+        $sample->igsnMetadata->save();
+
+        $this->getJson("{$base}/items/{$item->id}/preview")->assertConflict();
+        $this->getJson("{$base}/items/{$item->id}/preview/core.xml")->assertConflict();
+        $this->postJson("{$base}/confirm-preview")->assertOk()->assertJsonPath('run.failed', 1);
+        expect($sample->fresh()->publication_year)->toBe(1984);
+        Http::assertNothingSent();
+    });
+
+    test('discovering an assigned CSV handle exposes its verified DOI and public metadata on reload', function (string $storedPageIdentifier) {
+        $doi = '10.60510/sample123';
+        $sample = createIgsnWithMetadata(['doi' => 'SAMPLE123', 'publication_year' => 1984], ['csv_filename' => 'legacy.csv']);
+        $page = LandingPage::factory()->published()->withDoi($storedPageIdentifier)->create(['resource_id' => $sample->id]);
+        Http::fake(fn () => Http::response(dataCiteRecord($doi, 'findable', 'igsn.repo', ['publicationYear' => 2017])));
+        expect($sample->assignedIgsnDoi())->toBeNull();
+
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/register")
+            ->assertConflict()->assertJsonPath('error', 'igsn_already_registered');
+        $sample->refresh();
+        expect($sample->assignedIgsnDoi())->toBe($doi)->and($sample->publication_year)->toBe(2017)
+            ->and($sample->publicStatus())->not->toBe('published')
+            ->and(app(LandingPageCslItemMapperService::class)->map($sample)['DOI'])->toBe($doi);
+        $path = $page->fresh()->getPublicPath();
+        $this->get($path)->assertOk()->assertInertia(fn ($props) => $props->where('resource.doi', $doi));
+        $this->getJson($path.'/metadata/datacite.json')->assertOk()->assertJsonPath('data.attributes.doi', $doi);
+        $this->get($path.'/metadata/igsn-core-2.0.xml')->assertOk()->assertSee($doi);
+        $this->get('/igsns')->assertInertia(fn ($props) => $props->where('igsns.0.registration_operation', 'update'));
+        Http::assertNotSent(fn (Request $request): bool => $request->method() !== 'GET');
+    })->with(['SAMPLE123', '10.60510/sample123']);
+
+    test('a draft registered by another writer before the publish PUT is skipped', function () {
+        $sample = createIgsnWithMetadata(['publication_year' => null]);
+        LandingPage::factory()->create(['resource_id' => $sample->id, 'is_published' => false]);
+        $lookups = 0;
+        Http::fake(function (Request $r) use ($sample, &$lookups) {
+            if ($r->method() === 'HEAD') {
+                return Http::response();
+            }
+            expect($r->method())->toBe('GET');
+
+            return Http::response(dataCiteRecord($sample->doi, ++$lookups === 1 ? 'draft' : 'findable', 'igsn.repo', ['publicationYear' => 2025]));
+        });
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/register")
+            ->assertConflict()->assertJsonPath('error', 'igsn_already_registered');
+        expect($sample->fresh()->publication_year)->toBe(2025)->and($sample->fresh()->igsnMetadata->isRegistered())->toBeTrue();
+        Http::assertNotSent(fn (Request $r): bool => in_array($r->method(), ['POST', 'PUT'], true));
+    });
+
+    test('a historical metadata update requires a valid publication year from DataCite', function () {
+        $sample = createIgsnWithMetadata(['publication_year' => 1984], ['csv_filename' => 'legacy.csv', 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        Http::fake(fn () => Http::response(dataCiteRecord($sample->doi, 'findable', 'igsn.repo', ['publicationYear' => 'unknown'])));
+
+        $this->actingAs($this->user)->postJson("/igsns/{$sample->id}/update-metadata")
+            ->assertStatus(503)->assertJsonPath('error', 'igsn_publication_year_unconfirmed');
+        expect($sample->fresh()->publication_year)->toBe(1984)->and($sample->fresh()->igsnMetadata->isRegistered())->toBeTrue();
+        Http::assertNotSent(fn (Request $r): bool => $r->method() !== 'GET');
+    });
+
     test('rejects registration without landing page', function () {
-        $resource = createIgsnWithMetadata();
+        $resource = createIgsnWithMetadata(['publication_year' => 1995], ['csv_filename' => 'legacy.csv']);
         // No landing page
 
         $response = $this->actingAs($this->user)
@@ -490,6 +826,7 @@ describe('IgsnController@registerAtDataCite', function () {
             ->assertJson([
                 'error' => 'Landing page required',
             ]);
+        expect($resource->fresh()->publication_year)->toBeNull();
     });
 
     test('rejects single registration while the IGSN is queued in an active batch run', function () {
@@ -540,7 +877,7 @@ describe('IgsnController@registerAtDataCite', function () {
         fakeIgsnMemberApi([$resource->doi => 'findable']);
 
         $response = $this->actingAs($this->user)
-            ->postJson("/igsns/{$resource->id}/register");
+            ->postJson("/igsns/{$resource->id}/update-metadata");
 
         $response->assertOk()
             ->assertJson([
@@ -598,7 +935,8 @@ describe('IgsnController@registerAtDataCite', function () {
             return $verificationUnavailable ? Http::response($record) : null;
         });
 
-        $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/register")
+        $action = $registered ? 'update-metadata' : 'register';
+        $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/{$action}")
             ->assertStatus(503)
             ->assertJsonPath('error', 'doi_verification_unavailable')
             ->assertJsonPath('message', 'DataCite did not confirm the DOI identity, repository and state. No publication can be inferred.');
@@ -612,31 +950,55 @@ describe('IgsnController@registerAtDataCite', function () {
 
         $verificationUnavailable = false;
         fakeIgsnMemberApi($registered ? [$resource->doi => 'findable'] : []);
-        $this->postJson("/igsns/{$resource->id}/register")
+        $this->postJson("/igsns/{$resource->id}/{$action}")
             ->assertOk()->assertJsonPath('updated', $registered);
         expect($resource->fresh()->igsnMetadata->upload_status)->toBe(IgsnMetadata::STATUS_REGISTERED);
     })->with(['data.id', 'data.attributes.state', 'data.relationships.client.data.id'])
         ->with([IgsnMetadata::STATUS_UPLOADED, IgsnMetadata::STATUS_REGISTERED, IgsnMetadata::STATUS_ERROR]);
+
+    test('registration actions require an owned production observation for the selected DOI', function (array $observation, bool $confirmed): void {
+        $sample = createIgsnWithMetadata(['doi' => 'SAMPLE123'], ['csv_filename' => 'samples.csv']);
+        $sample->igsnMetadata->publication_check = $observation + ['doi' => '10.60510/SAMPLE123', 'state' => 'findable', 'environment' => 'production'];
+        $sample->igsnMetadata->save();
+        LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+        Http::fake();
+
+        expect($sample->hasConfirmedIgsnRegistration())->toBe($confirmed);
+        $this->actingAs($this->user)->get('/igsns')->assertInertia(fn ($props) => $props
+            ->where('igsns.0.registration_operation', $confirmed ? 'update' : 'register'));
+        $this->postJson('/igsns/registration-plan', ['ids' => [$sample->id]])->assertOk()
+            ->assertJsonPath('plan.already_registered', (int) $confirmed)->assertJsonPath('plan.total', (int) ! $confirmed);
+        if (! $confirmed) {
+            $this->postJson("/igsns/{$sample->id}/update-metadata")->assertConflict()->assertJsonPath('error', 'igsn_registration_required');
+        }
+        Http::assertNothingSent();
+    })->with([
+        'foreign findable' => [['owned' => false], false], 'foreign registered' => [['owned' => false, 'state' => 'registered'], false],
+        'unknown ownership' => [[], false], 'test environment' => [['owned' => true, 'environment' => 'test'], false],
+        'another DOI' => [['owned' => true, 'doi' => '10.60510/other'], false], 'draft' => [['owned' => true, 'state' => 'draft'], false],
+        'owned findable' => [['owned' => true], true], 'owned registered' => [['owned' => true, 'state' => 'registered'], true],
+    ]);
 
     test('returns a definitive verification failure for a foreign IGSN repository', function (string $status): void {
         $resource = createIgsnWithMetadata([], ['upload_status' => $status]);
         LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => $status === IgsnMetadata::STATUS_REGISTERED]);
         Http::fake(fn () => Http::response(dataCiteRecord($resource->doi, repository: 'foreign.repo')));
 
-        $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/register")
+        $action = $status === IgsnMetadata::STATUS_REGISTERED ? 'update-metadata' : 'register';
+        $this->actingAs($this->user)->postJson("/igsns/{$resource->id}/{$action}")
             ->assertUnprocessable()
             ->assertJsonPath('error', 'doi_repository_mismatch')
             ->assertJsonPath('message', 'This DOI belongs to another DataCite repository.');
 
         $resource->refresh();
-        expect($resource->igsnMetadata->upload_status)->toBe(IgsnMetadata::STATUS_ERROR)
+        expect($resource->igsnMetadata->upload_status)->toBe($status === IgsnMetadata::STATUS_REGISTERED ? $status : IgsnMetadata::STATUS_ERROR)
             ->and($resource->igsnMetadata->upload_error_message)->toBe('This DOI belongs to another DataCite repository.');
         Http::assertSentCount(1);
         Http::assertNotSent(fn (Request $request) => $request->method() !== 'GET');
     })->with([IgsnMetadata::STATUS_UPLOADED, IgsnMetadata::STATUS_REGISTERED]);
 
     test('allows retrying IGSN publication after a temporarily unreachable landing page', function (): void {
-        $resource = createIgsnWithMetadata(['publication_year' => 2020]);
+        $resource = createIgsnWithMetadata(['publication_year' => 2020], ['csv_filename' => 'older.csv']);
         LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => false]);
         $targetUnavailable = true;
         Http::fake(function (Request $request) use (&$targetUnavailable) {
@@ -651,7 +1013,7 @@ describe('IgsnController@registerAtDataCite', function () {
         $resource->refresh();
         expect($resource->igsnMetadata->upload_status)->toBe(IgsnMetadata::STATUS_UPLOADED)
             ->and($resource->igsnMetadata->upload_error_message)->toBeNull()
-            ->and($resource->publication_year)->toBe(2020)
+            ->and($resource->publication_year)->toBeNull()
             ->and($resource->landingPage->is_published)->toBeTrue();
         Http::assertSent(fn (Request $request) => $request->method() === 'HEAD');
         Http::assertNotSent(fn (Request $request) => in_array($request->method(), ['POST', 'PUT'], true));
@@ -663,7 +1025,7 @@ describe('IgsnController@registerAtDataCite', function () {
     });
 
     test('does not persist publicationYear on API failure', function () {
-        $resource = createIgsnWithMetadata(['publication_year' => 2020]);
+        $resource = createIgsnWithMetadata(['publication_year' => 2020], ['csv_filename' => 'older.csv']);
         LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => $resource->igsnMetadata?->isRegistered() ?? false]);
 
         Http::fake(fn (Request $request) => match ($request->method()) {
@@ -676,8 +1038,7 @@ describe('IgsnController@registerAtDataCite', function () {
             ->postJson("/igsns/{$resource->id}/register");
 
         $resource->refresh();
-        // publication_year should NOT have been updated because the DataCite call failed
-        expect($resource->publication_year)->toBe(2020);
+        expect($resource->publication_year)->toBeNull();
     });
 
     test('returns 404 for non-IGSN resource', function () {

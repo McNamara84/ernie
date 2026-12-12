@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\CacheKey;
 use App\Http\Controllers\LandingPagePublicController;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
@@ -150,6 +150,7 @@ describe('Public Landing Page Access', function () {
 
         $this->get(landingPageUrl($landingPage))
             ->assertOk()
+            ->assertHeader('X-ERNIE-Resource-Id', (string) $resource->id)
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz_igsn')
                 ->where('documentTitle', 'Local sample GFZ-001 | GFZ Data Services')
@@ -278,6 +279,7 @@ describe('Preview Token Access', function () {
             ->assertInertia(fn ($page) => $page
                 ->where('documentTitle', 'Preview: Draft research dataset | GFZ Data Services')
                 ->where('isPreview', true)
+                ->missing('feedbackResourceId')
             )
             ->assertSee('<title inertia>Preview: Draft research dataset | GFZ Data Services</title>', false)
             ->assertSee('<meta data-inertia="landing-page-robots" name="robots" content="noindex, nofollow">', false)
@@ -1023,7 +1025,7 @@ describe('External Landing Page Redirect', function () {
 });
 
 describe('Landing Page with Custom Template', function () {
-    test('inherits a cross-column Resource layout from the resource datacenter', function () {
+    test('inherits a cross-column Resource layout from the resource community', function () {
         $left = [
             'abstract',
             'methods',
@@ -1050,12 +1052,12 @@ describe('Landing Page with Custom Template', function () {
             'left_column_order' => $left,
             'right_column_order' => $right,
         ]);
-        $datacenter = Datacenter::factory()->create([
+        $community = Community::factory()->create([
             'landing_page_template_id' => $template->id,
         ]);
         $resource = Resource::factory()->create([
             'doi' => '10.5880/test.public.resource.inherited',
-            'datacenter_id' => $datacenter->id,
+            'community_id' => $community->id,
         ]);
         $landingPage = LandingPage::factory()
             ->published()
@@ -1071,25 +1073,25 @@ describe('Landing Page with Custom Template', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
-                ->where('landingPageTemplateSource', 'datacenter')
+                ->where('landingPageTemplateSource', 'community')
                 ->where('effectiveLandingPageTemplate.id', $template->id)
                 ->where('sectionOrder.leftColumn', $left)
                 ->where('sectionOrder.rightColumn', [...$right, 'usage'])
             );
     });
 
-    test('inherits a custom Resource template and header logo from the GFZ datacenter', function () {
+    test('inherits a custom Resource template and header logo from the GFZ community', function () {
         $template = LandingPageTemplate::factory()->create([
             'logo_path' => 'landing-page-logos/gfz-resource/header.png',
             'creator_display_limit' => 17,
         ]);
-        $gfz = Datacenter::factory()->create([
-            'name' => Datacenter::GFZ_NAME,
+        $gfz = Community::factory()->create([
+            'name' => Community::GFZ_NAME,
             'landing_page_template_id' => $template->id,
         ]);
         $resource = Resource::factory()->create([
             'doi' => '10.5880/test.public.gfz.resource',
-            'datacenter_id' => $gfz->id,
+            'community_id' => $gfz->id,
         ]);
         $landingPage = LandingPage::factory()
             ->published()
@@ -1105,14 +1107,14 @@ describe('Landing Page with Custom Template', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
-                ->where('landingPageTemplateSource', 'datacenter')
+                ->where('landingPageTemplateSource', 'community')
                 ->where('effectiveLandingPageTemplate.id', $template->id)
                 ->where('displayLimits.creators', 17)
                 ->where('customLogoUrl', fn ($url) => str_contains($url, 'landing-page-logos/gfz-resource/header.png'))
             );
     });
 
-    test('inherits a custom IGSN template and header logo from the GFZ datacenter', function () {
+    test('inherits a custom IGSN template and header logo from the GFZ community', function () {
         $physicalObjectType = ResourceType::firstOrCreate(
             ['slug' => 'physical-object'],
             ['name' => 'Physical Object', 'slug' => 'physical-object', 'is_active' => true]
@@ -1120,14 +1122,14 @@ describe('Landing Page with Custom Template', function () {
         $template = LandingPageTemplate::factory()->igsn()->create([
             'logo_path' => 'landing-page-logos/gfz-igsn/header.png',
         ]);
-        $gfz = Datacenter::factory()->create([
-            'name' => Datacenter::GFZ_NAME,
+        $gfz = Community::factory()->create([
+            'name' => Community::GFZ_NAME,
             'igsn_landing_page_template_id' => $template->id,
         ]);
         $resource = Resource::factory()->create([
             'doi' => '10.5880/test.public.gfz.igsn',
             'resource_type_id' => $physicalObjectType->id,
-            'datacenter_id' => $gfz->id,
+            'community_id' => $gfz->id,
         ]);
         $landingPage = LandingPage::factory()
             ->published()
@@ -1143,7 +1145,7 @@ describe('Landing Page with Custom Template', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz_igsn')
-                ->where('landingPageTemplateSource', 'datacenter')
+                ->where('landingPageTemplateSource', 'community')
                 ->where('effectiveLandingPageTemplate.id', $template->id)
                 ->where('sectionOrder.hiddenSections', LandingPageTemplate::IGSN_HIDDEN_SECTIONS)
                 ->where('customLogoUrl', fn ($url) => str_contains($url, 'landing-page-logos/gfz-igsn/header.png'))

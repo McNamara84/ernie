@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import AppLayout from '@/layouts/app-layout';
 import type { CurationPanelData, CurationRow, CurationUser } from '@/types/curation';
 
@@ -16,7 +17,7 @@ type Props = {
     filters: Filters;
     counts: Record<string, number>;
     curators: CurationUser[];
-    datacenters: { id: number; name: string }[];
+    communities: { id: number; name: string }[];
 };
 
 function Details({ id }: { id: number }) {
@@ -69,7 +70,7 @@ function Details({ id }: { id: number }) {
     );
 }
 
-export default function CurationOverview({ resources, filters: serverFilters, counts, curators, datacenters }: Props) {
+export default function CurationOverview({ resources, filters: serverFilters, counts, curators, communities }: Props) {
     const [expanded, setExpanded] = useState<number[]>([]);
     const [filters, setFilters] = useState(serverFilters);
     const currentFilters = useRef(serverFilters);
@@ -159,17 +160,17 @@ export default function CurationOverview({ resources, filters: serverFilters, co
                         </Select>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="curation-filter-datacenter">Data centre</Label>
+                        <Label htmlFor="curation-filter-community">Community</Label>
                         <Select
-                            value={String(filters.datacenter || 'all')}
-                            onValueChange={(value) => update({ datacenter: value === 'all' ? null : value })}
+                            value={String(filters.community || 'all')}
+                            onValueChange={(value) => update({ community: value === 'all' ? null : value })}
                         >
-                            <SelectTrigger id="curation-filter-datacenter" className="w-auto">
+                            <SelectTrigger id="curation-filter-community" className="w-auto">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="all">All data centres</SelectItem>
-                                {datacenters.map((centre) => (
+                                <SelectItem value="all">All communities</SelectItem>
+                                {communities.map((centre) => (
                                     <SelectItem key={centre.id} value={String(centre.id)}>
                                         {centre.name}
                                     </SelectItem>
@@ -233,7 +234,7 @@ export default function CurationOverview({ resources, filters: serverFilters, co
                                 {[
                                     'Resource',
                                     'DOI',
-                                    'Data centre / Contact',
+                                    'Community / Contact',
                                     'First saved',
                                     'Status',
                                     'Curators',
@@ -273,7 +274,7 @@ export default function CurationOverview({ resources, filters: serverFilters, co
                                         </td>
                                         <td className={cell}>{row.doi ?? '—'}</td>
                                         <td className={cell}>
-                                            {row.datacenter ?? '—'}
+                                            {row.community ?? '—'}
                                             <p className="text-muted-foreground">{row.contact}</p>
                                         </td>
                                         <td className={cell}>{dateLabel(row.created_at)}</td>
@@ -301,6 +302,9 @@ export default function CurationOverview({ resources, filters: serverFilters, co
                                         <tr id={`curation-details-${row.id}`} className="border-t bg-muted/30">
                                             <td colSpan={10}>
                                                 <Details id={row.id} />
+                                                <div className="px-3 pb-3">
+                                                    <ResourceFeedbackButton resourceId={row.id} />
+                                                </div>
                                             </td>
                                         </tr>
                                     )}

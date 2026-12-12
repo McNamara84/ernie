@@ -107,7 +107,7 @@ describe('useScrollSpy', () => {
         expect(result.current).toBe('section-2');
     });
 
-    it('handles missing elements gracefully', () => {
+    it('observes only the sections present in the document', () => {
         // section-missing doesn't exist in DOM
         const { result } = renderHook(() => useScrollSpy(['section-1', 'section-missing', 'section-2']));
 

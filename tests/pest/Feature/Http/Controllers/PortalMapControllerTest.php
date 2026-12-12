@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Community;
 use App\Models\GeoLocation;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
@@ -900,3 +901,31 @@ it('rate limits map requests independently from page loads', function (): void {
         ->getJson(route('portal.doi.map', portalMapRequestQuery()))
         ->assertTooManyRequests();
 });
+
+it('uses identical community selections for maps and cluster members of bookmarked searches', function (string $scope): void {
+    $type = $scope === 'doi' ? $this->datasetType : $this->physicalObjectType;
+    $selected = Community::factory()->create();
+    $ids = [];
+    foreach ([$selected, $selected, Community::factory()->create()] as $community) {
+        $resource = createPublishedPortalMapResource($type);
+        $resource->update(['community_id' => $community->id]);
+        GeoLocation::factory()->withPoint(13.4, 52.5)->create(['resource_id' => $resource->id]);
+        if ($community->is($selected)) {
+            $ids[] = $resource->id;
+        }
+    }
+
+    $expectedMap = null;
+    foreach (['community', 'datacenter'] as $key) {
+        $filters = [$key => [$selected->name]];
+        $query = portalMapRequestQuery(['zoom' => 18, 'include_extent' => 1, ...$filters]);
+        $map = $this->getJson(route('portal.'.$scope.'.map', $query))->assertOk()->assertJsonPath('features.0.count', 2);
+        $expectedMap ??= $map->json();
+        expect($map->json())->toBe($expectedMap);
+        $members = $this->getJson(route('portal.'.$scope.'.map-cluster-members', [
+            'clusterId' => $map->json('features.0.id'),
+            ...portalMapClusterMembersRequestQuery($query),
+        ]))->assertOk()->assertJsonPath('total', 2);
+        expect(collect($members->json('members'))->pluck('resource.id')->sort()->values()->all())->toBe($ids);
+    }
+})->with(['doi', 'igsn']);

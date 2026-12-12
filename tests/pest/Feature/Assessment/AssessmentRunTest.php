@@ -719,26 +719,10 @@ test('a resource deleted during assessment is skipped without storing the stale 
         ->and(ResourceAssessment::query()->where('resource_id', $resource->id)->exists())->toBeFalse();
 });
 
-test('a transient F-UJI failure is deferred without losing the item', function (): void {
+test('a transient F-UJI failure locks the run and schedules the pending item for retry', function (): void {
+    $this->freezeSecond();
     $resource = Resource::factory()->withDoi('10.5880/assessment.retry')->create();
     [$run, $item] = queuedAssessmentItem($resource);
-    Http::fake(['https://fuji.test/*' => Http::response(['error' => 'Unavailable'], 500)]);
-
-    handleAssessmentItem(new AssessResourceRunItemJob($item->id));
-
-    expect($item->fresh()->status)->toBe(AssessmentRunItemStatus::PENDING)
-        ->and($item->fresh()->attempts)->toBe(1)
-        ->and($item->fresh()->last_http_status)->toBe(500)
-        ->and($item->fresh()->failure_type)->toBe(AssessmentFailureType::SERVICE)
-        ->and($item->fresh()->error_code)->toBe('http_500')
-        ->and($item->fresh()->available_at?->isFuture())->toBeTrue()
-        ->and($run->fresh()->processed)->toBe(0)
-        ->and(ResourceAssessment::query()->where('resource_id', $resource->id)->exists())->toBeFalse();
-});
-
-test('a transient F-UJI failure locks the run before moving its item back to pending', function (): void {
-    $resource = Resource::factory()->withDoi('10.5880/assessment.retry-lock-order')->create();
-    [, $item] = queuedAssessmentItem($resource);
     Http::fake(['https://fuji.test/*' => Http::response(['error' => 'Unavailable'], 500)]);
     DB::flushQueryLog();
     DB::enableQueryLog();
@@ -760,12 +744,21 @@ test('a transient F-UJI failure locks the run before moving its item back to pen
     $runLockQuery = $queries->get($deferUpdateIndex - 1);
 
     expect($runLockQuery)->toBeString()
-        ->and($runLockQuery)->toContain('assessment_runs')
-        ->and($item->fresh()->status)->toBe(AssessmentRunItemStatus::PENDING);
+        ->and($runLockQuery)->toContain('assessment_runs');
 
     if (DB::connection()->getDriverName() !== 'sqlite') {
         expect(strtolower($runLockQuery))->toContain('for update');
     }
+
+    $item->refresh();
+    expect($item->status)->toBe(AssessmentRunItemStatus::PENDING)
+        ->and($item->attempts)->toBe(1)
+        ->and($item->last_http_status)->toBe(500)
+        ->and($item->failure_type)->toBe(AssessmentFailureType::SERVICE)
+        ->and($item->error_code)->toBe('http_500')
+        ->and($item->available_at?->equalTo(now()->addSecond()))->toBeTrue()
+        ->and($run->fresh()->processed)->toBe(0)
+        ->and(ResourceAssessment::query()->where('resource_id', $resource->id)->exists())->toBeFalse();
 });
 
 test('a rate-limit response honors Retry-After and imposes a shared cooldown', function (): void {

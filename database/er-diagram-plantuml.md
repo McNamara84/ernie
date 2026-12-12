@@ -294,7 +294,7 @@ entity "resources" as resources {
     doi : VARCHAR <<UK>> //DataCite #1//
     * identifier_type : VARCHAR(50) = 'DOI'
     publisher_id : BIGINT <<FK>>
-    datacenter_id : BIGINT <<FK>> <<nullable>>
+    community_id : BIGINT <<FK>> <<nullable>>
     publication_year : SMALLINT //DataCite #5//
     resource_type_id : BIGINT <<FK>> //nullable//
     access_level : VARCHAR(32) <<nullable>> //indexed//
@@ -314,6 +314,14 @@ entity "resources" as resources {
     * data_embargo_sync_pending : BOOLEAN = false
     created_at : TIMESTAMP
     updated_at : TIMESTAMP
+}
+
+entity "resource_datacite_sources" as resource_datacite_sources {
+    * **resource_id** : BIGINT UNSIGNED <<PK, FK>> //resources.id, ON DELETE CASCADE//
+    --
+    * revision : VARCHAR(16)
+    * source_xml : LONGTEXT //retained DataCite XML//
+    * baseline_xml : LONGTEXT //last editor projection//
 }
 
 entity "data_embargo_notifications" as data_embargo_notifications {
@@ -343,7 +351,7 @@ entity "resource_listing_projections" as resource_listing_projections {
     resource_type_id : BIGINT <<nullable>> //indexed//
     resource_type_slug : VARCHAR <<nullable>>
     * resource_type_sort : VARCHAR //indexed sort//
-    datacenter_id : BIGINT <<nullable>> //indexed//
+    community_id : BIGINT <<nullable>> //indexed//
     curator_user_id : BIGINT <<nullable>> //indexed//
     * curator_name : VARCHAR //indexed sort//
     publication_year : SMALLINT <<nullable>> //indexed//
@@ -538,6 +546,7 @@ entity "resource_creators" as resource_creators {
     * creatorable_type : VARCHAR //Person|Institution//
     * creatorable_id : BIGINT
     * position : INT = 0
+    * keep_separate_in_editor : BOOLEAN = false
     * is_contact : BOOLEAN = false
     email : VARCHAR
     website : VARCHAR
@@ -1355,10 +1364,10 @@ entity "system_metric_samples" as system_metric_samples {
 }
 
 ' ==========================================================================
-' DATACENTER TABLES
+' COMMUNITY TABLES
 ' ==========================================================================
 
-entity "datacenters" as datacenters {
+entity "communities" as communities {
     * **id** : BIGINT <<PK>>
     --
     * name : VARCHAR <<UK>>
@@ -1368,10 +1377,10 @@ entity "datacenters" as datacenters {
     updated_at : TIMESTAMP
 }
 
-entity "datacenter_name_aliases" as datacenter_name_aliases {
+entity "community_name_aliases" as community_name_aliases {
     * **id** : BIGINT <<PK>>
     --
-    * datacenter_id : BIGINT <<FK>>
+    * community_id : BIGINT <<FK>>
     * name : VARCHAR
     * name_key : VARCHAR <<UK>>
 }
@@ -1433,6 +1442,28 @@ entity "failed_jobs" as failed_jobs {
 ' IGSN TABLES (Physical Sample Management)
 ' ==========================================================================
 
+entity "igsn_csv_imports" as igsn_csv_imports {
+    * **id** : UUID <<PK>>
+    --
+    * user_id : BIGINT UNSIGNED <<FK>> //cascade on user deletion//
+    request_id : UUID <<nullable>> <<UK(user_id, request_id)>>
+    * sha256 : CHAR(64)
+    * filename : VARCHAR(255)
+    * status : VARCHAR(12)
+    * sequence : INT UNSIGNED = 0
+    next_offset : INT UNSIGNED <<nullable>>
+    * next_row : INT UNSIGNED = 2
+    total : INT UNSIGNED <<nullable>>
+    * created : INT UNSIGNED = 0
+    * failed : INT UNSIGNED = 0
+    error : JSON <<nullable>>
+    created_at : TIMESTAMP <<nullable>>
+    updated_at : TIMESTAMP <<nullable>>
+    wfo_release_snapshot : JSON <<nullable>>
+    * last_written_row : INT UNSIGNED = 0
+    datacite_mapping_version : SMALLINT UNSIGNED <<nullable>> //legacy mapping when NULL//
+}
+
 entity "igsn_metadata" as igsn_metadata {
     * **id** : BIGINT <<PK>>
     --
@@ -1461,6 +1492,7 @@ entity "igsn_metadata" as igsn_metadata {
     coordinate_system : VARCHAR(50)
     user_code : VARCHAR(255)
     description_json : JSON
+    datacite_csv_metadata : JSON <<nullable>> //DataCite subjects from CSV//
     sample_image_source_url : VARCHAR(2048)
     sample_image_external_url : VARCHAR(2048)
     sample_image_storage_path : VARCHAR(2048)
@@ -1474,6 +1506,22 @@ entity "igsn_metadata" as igsn_metadata {
     created_at : TIMESTAMP
     updated_at : TIMESTAMP
 }
+
+entity "igsn_listing_hierarchy" as igsn_listing_hierarchy {
+    * **resource_id** : BIGINT <<PK>> <<unsigned>>
+    --
+    identifier_key : VARCHAR(255) <<nullable>> <<INDEX>>
+    declared_parent_key : VARCHAR(255) <<nullable>> <<INDEX>>
+    declared_parent_id : BIGINT <<unsigned>> <<nullable>> <<INDEX>>
+    candidate_parent_id : BIGINT <<unsigned>> <<nullable>> //before cycle handling//
+    parent_id : BIGINT <<unsigned>> <<nullable>> //displayed parent//
+    * has_parent_declaration : BOOLEAN = false
+    * parent_unavailable : BOOLEAN = false
+    * indexed : BOOLEAN = false
+    * dirty : BOOLEAN = true
+}
+' igsn_listing_hierarchy igsn_hierarchy_children_idx: index(parent_id, indexed, resource_id)
+' igsn_listing_hierarchy igsn_hierarchy_dirty_idx: index(dirty, resource_id)
 
 entity "igsn_operators" as igsn_operators {
     * **id** : BIGINT <<PK>>
@@ -1727,6 +1775,29 @@ entity "datacite_url_update_items" as datacite_url_update_items {
     updated_at : TIMESTAMP
 }
 
+entity "igsn_landing_page_setup_runs" as igsn_landing_page_setup_runs {
+    * **id** : UUID <<PK>>
+    --
+    user_id : BIGINT UNSIGNED <<FK>> <<nullable>> //set null on user deletion//
+    * publish : BOOLEAN
+    landing_page_template_id : BIGINT UNSIGNED <<nullable>> //explicit template ID snapshot//
+    created_at : TIMESTAMP <<nullable>>
+    updated_at : TIMESTAMP <<nullable>>
+}
+' igsn_lp_setup_user_created: index(user_id, created_at)
+
+entity "igsn_landing_page_setup_items" as igsn_landing_page_setup_items {
+    * **id** : BIGINT UNSIGNED <<PK>>
+    --
+    * run_id : UUID <<FK>> //cascade on run deletion//
+    * resource_id : BIGINT UNSIGNED //resource ID snapshot, unique per run//
+    * identifier : VARCHAR(255) //selected IGSN//
+    * status : VARCHAR(10)
+    error : VARCHAR(255) <<nullable>>
+}
+' igsn_lp_setup_resource: unique(run_id, resource_id)
+' igsn_lp_setup_progress: index(run_id, status, id)
+
 entity "igsn_registration_runs" as igsn_registration_runs {
     * **id** : UUID <<PK>>
     --
@@ -1937,6 +2008,10 @@ users |o--o{ datacite_url_update_runs : "last_controlled_by_user_id"
 datacite_url_update_runs ||--o{ datacite_url_update_items
 resources |o--o{ datacite_url_update_items
 
+' IGSN landing page setup relationships
+users |o--o{ igsn_landing_page_setup_runs : "user_id"
+igsn_landing_page_setup_runs ||--o{ igsn_landing_page_setup_items : "run_id"
+
 ' IGSN registration relationships
 users |o--o{ igsn_registration_runs : "initiated_by_user_id"
 users |o--o{ igsn_registration_runs : "last_controlled_by_user_id"
@@ -1971,6 +2046,7 @@ resource_curation_events ||--o{ resource_curation_notifications : "event_id"
 users ||--o{ resource_curation_notifications : "user_id"
 
 ' Resource core relationships
+resources ||--o| resource_datacite_sources : "retains DataCite source"
 resources ||--o| resource_listing_projections
 resources ||--o{ resource_party_name_terms
 resources ||--o{ resource_contact_points
@@ -1995,10 +2071,10 @@ users |o--o{ resource_tombstone_transitions : "user_id"
 users |o--o{ landing_pages : "tombstoned_by_user_id"
 resources ||--o{ alternate_identifiers
 resources ||--o{ resource_instruments
-resources }o--o| datacenters
-datacenters ||--o{ datacenter_name_aliases : "has names"
-datacenters }o--o| landing_page_templates : "inherits resource template"
-datacenters }o--o| landing_page_templates : "inherits IGSN template"
+resources }o--o| communities
+communities ||--o{ community_name_aliases : "has names"
+communities }o--o| landing_page_templates : "inherits resource template"
+communities }o--o| landing_page_templates : "inherits IGSN template"
 
 ' Lookup table relationships
 resources }o--o| resource_types
@@ -2073,8 +2149,14 @@ landing_page_template_relation_type_exclusions }o--|| landing_page_templates
 landing_page_template_relation_type_exclusions }o--|| relation_types
 
 ' IGSN relationships
+users ||--o{ igsn_csv_imports : "uploads"
 igsn_metadata ||--|| resources
 igsn_metadata }o--o| resources : "parent"
+' The dotted index links are logical. Pending rows can outlive deleted resources until reconciliation.
+resources |o..o| igsn_listing_hierarchy : "indexed sample (resource_id)"
+resources |o..o{ igsn_listing_hierarchy : "explicit parent (declared_parent_id)"
+resources |o..o{ igsn_listing_hierarchy : "candidate parent (candidate_parent_id)"
+resources |o..o{ igsn_listing_hierarchy : "displayed parent (parent_id)"
 igsn_classifications }o--|| resources
 igsn_geological_ages }o--|| resources
 igsn_geological_units }o--|| resources

@@ -222,12 +222,26 @@ describe('ContactModal', () => {
             expect(screen.getByText('Please enter your name.')).toBeInTheDocument();
         });
 
-        it('has HTML5 email validation on email field', async () => {
+        it('marks empty required fields after submission and rejects a malformed email address', async () => {
+            const user = userEvent.setup();
             render(<ContactModal {...defaultProps} />);
 
-            const emailInput = screen.getByLabelText(/your email/i);
-            expect(emailInput).toHaveAttribute('type', 'email');
-            expect(emailInput).toHaveAttribute('required');
+            const email = screen.getByRole<HTMLInputElement>('textbox', { name: /your email/i });
+            const fields = [screen.getByRole('textbox', { name: /your name/i }), email, screen.getByRole('textbox', { name: /^message/i })];
+            for (const field of fields) {
+                expect(field).toBeRequired();
+                expect(field.matches(':user-invalid')).toBe(false);
+            }
+
+            await user.click(screen.getByRole('button', { name: /send message/i }));
+            for (const field of fields) {
+                expect(field.matches(':user-invalid')).toBe(true);
+            }
+            await user.type(email, 'invalid');
+            expect(email.validity.typeMismatch).toBe(true);
+            await user.type(email, '@example.org');
+            expect(email).toBeValid();
+            expect(mockFetch).not.toHaveBeenCalled();
         });
 
         it('shows error when message is too short', async () => {

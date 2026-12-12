@@ -90,8 +90,8 @@ trait ResolvesResourceListing
             'status' => ['nullable', 'array'],
             'status.*' => ['nullable', 'string', Rule::in(self::ALLOWED_STATUSES)],
 
-            'datacenter_id' => ['nullable', 'integer', 'exists:datacenters,id', 'prohibited_if:without_datacenter,1'],
-            'without_datacenter' => ['nullable', 'boolean'],
+            'community_id' => ['nullable', 'integer', 'exists:communities,id', 'prohibited_if:without_community,1'],
+            'without_community' => ['nullable', 'boolean'],
             'without_spdx_license' => ['nullable', 'boolean'],
 
             'year_from' => ['nullable', 'integer', 'between:1000,9999'],
@@ -157,12 +157,12 @@ trait ResolvesResourceListing
         $filters = $this->collectMultiValueFilter($filters, 'curator');
         $filters = $this->collectMultiValueFilter($filters, 'status');
 
-        if ($this->boolean('without_datacenter')) {
-            $filters['without_datacenter'] = true;
+        if ($this->boolean('without_community')) {
+            $filters['without_community'] = true;
         } else {
-            $datacenterId = $this->input('datacenter_id');
-            if ($datacenterId !== null && $datacenterId !== '' && is_numeric($datacenterId)) {
-                $filters['datacenter_id'] = (int) $datacenterId;
+            $communityId = $this->input('community_id');
+            if ($communityId !== null && $communityId !== '' && is_numeric($communityId)) {
+                $filters['community_id'] = (int) $communityId;
             }
         }
 

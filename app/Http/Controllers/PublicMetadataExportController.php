@@ -7,13 +7,12 @@ namespace App\Http\Controllers;
 use App\Enums\DcatApFormat;
 use App\Models\LandingPage;
 use App\Models\Resource;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataCiteXmlExporter;
 use App\Services\DcatAp\DcatApReadinessService;
-use App\Services\Igsn\Export\IgsnCoreMetadataException;
-use App\Services\Igsn\Export\IgsnCoreXmlExporter;
-use App\Services\Igsn\Export\IgsnCoreXmlValidator;
+use App\Services\Igsn\Export\IgsnCoreDownloadService;
 use App\Services\Iso19115\Iso19115JsonExporter;
 use App\Services\Iso19115\Iso19115JsonValidator;
 use App\Services\Iso19115\Iso19115ResourceProfileService;
@@ -46,48 +45,20 @@ class PublicMetadataExportController extends Controller
         return $this->xmlDownload($format->exporter()->export($resource), $slug.'-'.$format->slug().'.rdf', 'application/rdf+xml');
     }
 
-    public function igsnCore(string $doiPrefix, string $slug, IgsnCoreXmlExporter $exporter, IgsnCoreXmlValidator $validator): Response
+    public function igsnCore(string $doiPrefix, string $slug, IgsnCoreDownloadService $downloads): Response
     {
-        [$resource] = $this->resolvePublishedResource($doiPrefix, $slug);
+        [$resource] = $this->resolvePublishedResource($doiPrefix, $slug, allowUnassignedIgsn: true);
         abort_unless($resource->isIgsn(), Response::HTTP_NOT_FOUND, 'Metadata representation not found');
 
-        try {
-            $result = $exporter->export($resource);
-            $validation = $validator->validate($result->xml);
-        } catch (IgsnCoreMetadataException $exception) {
-            return response()->json([
-                'code' => 'igsn_core_metadata_incomplete',
-                'message' => 'This sample cannot be exported as IGSN Core yet. Required metadata is missing or unsupported.',
-                'fields' => $exception->fields,
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
-        } catch (\Throwable $exception) {
-            Log::error('IGSN Core export failed', ['resource_id' => $resource->id, 'exception_type' => $exception::class]);
-
-            return $this->igsnCoreFailure();
-        }
-        if (! $validation->isValid()) {
-            Log::error('IGSN Core XML failed local validation', ['resource_id' => $resource->id, 'error_count' => count($validation->errors), 'revision' => config('igsn_core.revision')]);
-
-            return $this->igsnCoreFailure();
-        }
-        if ($result->omissions !== []) {
-            Log::notice('IGSN Core export omitted unsupported optional metadata', ['resource_id' => $resource->id, 'codes' => $result->omissions]);
-        }
-
-        return $this->xmlDownload($result->xml, "{$slug}-igsn-core-2.0.xml");
-    }
-
-    private function igsnCoreFailure(): JsonResponse
-    {
-        return response()->json([
-            'code' => 'igsn_core_export_failed',
-            'message' => 'A valid IGSN Core metadata file could not be generated. Please try again later.',
-        ], Response::HTTP_INTERNAL_SERVER_ERROR);
+        return $downloads->download($downloads->publicResource($resource), "{$slug}-igsn-core-2.0.xml");
     }
 
     public function dataCiteXml(string $doiPrefix, string $slug): Response
     {
         [$resource] = $this->resolvePublishedResource($doiPrefix, $slug);
+        if (request()->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'xml');
+        }
         $xml = app(DataCiteXmlExporter::class)->export($resource);
 
         return $this->xmlDownload(
@@ -97,9 +68,12 @@ class PublicMetadataExportController extends Controller
         );
     }
 
-    public function dataCiteJson(string $doiPrefix, string $slug): JsonResponse
+    public function dataCiteJson(string $doiPrefix, string $slug): Response
     {
         [$resource] = $this->resolvePublishedResource($doiPrefix, $slug);
+        if (request()->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'json');
+        }
         $json = app(DataCiteJsonExporter::class)->export($resource);
 
         return response()->json($json, Response::HTTP_OK, [
@@ -108,9 +82,12 @@ class PublicMetadataExportController extends Controller
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
-    public function dataCiteJsonLd(string $doiPrefix, string $slug): JsonResponse
+    public function dataCiteJsonLd(string $doiPrefix, string $slug): Response
     {
         [$resource] = $this->resolvePublishedResource($doiPrefix, $slug);
+        if (request()->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'jsonld');
+        }
         $jsonLd = app(DataCiteLinkedDataExporter::class)->export($resource);
 
         return response()->json($jsonLd, Response::HTTP_OK, [
@@ -188,7 +165,7 @@ class PublicMetadataExportController extends Controller
     /**
      * @return array{0: Resource, 1: LandingPage}
      */
-    private function resolvePublishedResource(string $doiPrefix, string $slug): array
+    private function resolvePublishedResource(string $doiPrefix, string $slug, bool $allowUnassignedIgsn = false): array
     {
         $landingPage = LandingPage::query()
             ->where('doi_prefix', $doiPrefix)
@@ -200,6 +177,10 @@ class PublicMetadataExportController extends Controller
 
         $resource = Resource::query()->find($landingPage->resource_id);
         abort_if($resource === null, Response::HTTP_NOT_FOUND, 'Resource not found');
+        if (! $allowUnassignedIgsn && $resource->isIgsn()) {
+            $resource->doi = $resource->assignedIgsnDoi();
+            abort_if($resource->doi === null, Response::HTTP_NOT_FOUND, 'Metadata representation not found');
+        }
 
         return [$resource, $landingPage];
     }

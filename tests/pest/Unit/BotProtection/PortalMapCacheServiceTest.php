@@ -101,7 +101,7 @@ it('shares extent scans across technical viewports with the same semantic filter
     $firstFilters = [
         'query' => 'gravity',
         'type' => ['dataset', 'physical-object'],
-        'datacenter' => ['GFZ', 'PANGAEA'],
+        'community' => ['GFZ', 'PANGAEA'],
         'bounds' => null,
         'temporal' => null,
         'page' => 1,
@@ -111,7 +111,7 @@ it('shares extent scans across technical viewports with the same semantic filter
     $secondFilters = [
         ...$firstFilters,
         'type' => ['physical-object', 'dataset'],
-        'datacenter' => ['PANGAEA', 'GFZ'],
+        'community' => ['PANGAEA', 'GFZ'],
         'page' => 9,
         'per_page' => 100,
         'viewport' => ['north' => 20, 'south' => -20, 'east' => -170, 'west' => 170, 'width' => 360, 'height' => 640],

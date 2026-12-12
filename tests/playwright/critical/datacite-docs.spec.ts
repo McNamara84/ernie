@@ -1,6 +1,29 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
+test('the v2 field switch keeps the XSD property and links its fixed schema, context and offline validator', async ({ page }) => {
+    const root = '/schemas/datacite/4.7/v2/';
+    const anchor = '#datacite-resource-resourceType-attr-resourceTypeGeneral';
+    await page.goto(root + 'docs/json' + anchor);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('DataCite 4.7 JSON (XSD profile)');
+    await expect(page.getByRole('heading', { name: 'resourceTypeGeneral', level: 2 })).toBeVisible();
+    await page.getByRole('link', { name: 'JSON-LD', exact: true }).click();
+    await expect(page).toHaveURL(new RegExp('/v2/docs/jsonld' + anchor + '$'));
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('DataCite 4.7 JSON-LD (XSD profile)');
+    await expect(page.getByText('$.resourceType.attrs.resourceTypeGeneral', { exact: true })).toBeVisible();
+    await page.goto('/schemas/docs');
+    const card = page.getByRole('article', { name: 'DataCite 4.7 JSON-LD (XSD profile)', exact: true });
+    for (const [label, file] of [
+        ['JSON-LD context', 'context.jsonld'],
+        ['Fixed revision file', 'schema-jsonld.json'],
+        ['Offline validator (ZIP)', 'datacite-4.7-v2.zip'],
+    ]) {
+        const href = await card.getByRole('link', { name: label, exact: true }).getAttribute('href');
+        expect(href).toContain(root + file);
+        expect((await page.request.get(href!)).ok()).toBe(true);
+    }
+});
+
 for (const format of ['json', 'jsonld']) {
     test(`the ${format} guide explains the exclusive polygon alternatives`, async ({ page }, testInfo) => {
         const id = 'datacite-geoLocations-geoLocationPolygon';

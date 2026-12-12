@@ -7,6 +7,7 @@ namespace App\Http\Requests;
 use App\Models\Resource;
 use App\Policies\ResourceCurationPolicy;
 use App\Services\Curation\CurationService;
+use App\Support\Curation\CurationChecklist;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -43,6 +44,15 @@ final class CurationRequest extends FormRequest
         $text = ['nullable', 'string', 'max:2000'];
         $operation = $this->route('operation');
 
+        if ($operation === 'completeChecklist') {
+            $keys = CurationChecklist::manualKeys();
+
+            return [
+                'revisions' => ['required', Rule::array($keys), 'required_array_keys:'.implode(',', $keys)],
+                'revisions.*' => ['required', 'integer:strict', 'min:0'],
+            ];
+        }
+
         return match ($operation) {
             'checklist' => ['revision' => $revision, 'state' => ['required', Rule::in(['open', 'done', 'not_applicable'])], 'reason' => $text],
             'assign', 'handover' => ['revision' => $revision, 'lead' => ['required', 'integer', 'exists:users,id'], 'members' => ['sometimes', 'array', 'max:100'], 'members.*' => ['integer', 'distinct', 'exists:users,id'], 'note' => $text],
@@ -54,7 +64,7 @@ final class CurationRequest extends FormRequest
                 'mine' => ['sometimes', 'boolean'], 'open' => ['sometimes', 'boolean'],
                 'waiting' => ['sometimes', 'boolean'], 'waiting_overdue' => ['sometimes', 'boolean'],
                 'help' => ['sometimes', 'boolean'], 'overdue' => ['sometimes', 'boolean'], 'unassigned' => ['sometimes', 'boolean'],
-                'curator' => ['sometimes', 'nullable', 'integer', 'exists:users,id'], 'datacenter' => ['sometimes', 'nullable', 'integer', 'exists:datacenters,id'],
+                'curator' => ['sometimes', 'nullable', 'integer', 'exists:users,id'], 'community' => ['sometimes', 'nullable', 'integer', 'exists:communities,id'],
                 'sort' => ['sometimes', Rule::in(['activity', 'created', 'deadline', 'progress'])],
                 'direction' => ['sometimes', Rule::in(['asc', 'desc'])], 'page' => ['sometimes', 'integer', 'min:1'],
                 'cursor' => ['sometimes', 'nullable', 'integer', 'min:1'], 'notes_only' => ['sometimes', 'boolean'],

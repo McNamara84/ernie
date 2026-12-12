@@ -193,7 +193,7 @@ it('maintains performance with pagination', function () {
     $response2->assertStatus(200);
 });
 
-it('does not eager-load contributors on list endpoints (Issue: PR #679 review)', function () {
+it('does not eager-load contributors on list endpoints', function () {
     // Regression: ResourceListItemResource::toArray() does not surface any
     // contributor data, so the list query builder must not eager-load the
     // contributors relation (or its nested contributorable / contributorTypes

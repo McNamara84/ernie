@@ -21,12 +21,13 @@ use Illuminate\Support\Carbon;
  * @property int $resource_id
  * @property string $value
  * @property IgsnClassificationType|null $classification_type
+ * @property array<string, mixed>|null $taxon_reference
  * @property int $position
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Resource $resource
  */
-#[Fillable(['resource_id', 'value', 'classification_type', 'position'])]
+#[Fillable(['resource_id', 'value', 'classification_type', 'position', 'taxon_reference'])]
 #[Table('igsn_classifications')]
 class IgsnClassification extends Model
 {
@@ -38,6 +39,7 @@ class IgsnClassification extends Model
     protected $casts = [
         'classification_type' => IgsnClassificationType::class,
         'position' => 'integer',
+        'taxon_reference' => 'array',
     ];
 
     /**

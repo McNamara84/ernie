@@ -70,7 +70,7 @@ final class RelationCorrectionDiscoveryService
                     $pending = AssistantSuggestion::where('assistant_id', self::ID)->where('target_type', 'related_identifier')->where('target_id', $live->id);
                     $value = $metadata === null ? null : $metadata['proposed']['slug'].':'.$metadata['context_fingerprint'];
                     $this->details['stale_suggestions_removed'] += (clone $pending)->when($value !== null, fn ($query) => $query->where('suggested_value', '!=', $value))->delete();
-                    if ($metadata !== null && $value !== null && $store($live->resource_id, 'related_identifier', $live->id, $value,
+                    if ($metadata !== null && $store($live->resource_id, 'related_identifier', $live->id, $value,
                         $metadata['proposed']['name'], $metadata['confidence']['score'], $metadata)) {
                         $created++;
                     }
@@ -80,7 +80,7 @@ final class RelationCorrectionDiscoveryService
         });
         if ($created > 0 || $this->details['stale_suggestions_removed'] > 0) {
             CacheKey::ASSISTANCE_TOTAL_PENDING_COUNT->forget();
-            CacheKey::ASSISTANCE_DATACENTER_OPTIONS->forget();
+            CacheKey::ASSISTANCE_COMMUNITY_OPTIONS->forget();
         }
 
         return $created;

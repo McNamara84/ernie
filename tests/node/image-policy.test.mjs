@@ -8,9 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { evaluate } from '../../scripts/ci/image-findings.mjs';
-import mysqlCiDeferral from '../../scripts/ci/mysql-ci-deferral.json' with { type: 'json' };
-import mysqlReleaseDeferral from '../../scripts/ci/mysql-v1.2.1-deferral.json' with { type: 'json' };
-import { infrastructureImages, runtimeImages } from '../../scripts/ci/runtime-images.mjs';
+import { infrastructureImages, pinInfrastructureImages, runtimeImages } from '../../scripts/ci/runtime-images.mjs';
 
 const ref = (prefix) => prefix + '@sha256:' + '1'.repeat(64);
 const services = {
@@ -24,6 +22,25 @@ test('resolves five immutable digests including old artifact records and checks 
     assert.throws(() => infrastructureImages({}), /MySQL/u);
     assert.throws(() => runtimeImages({ ...services, redis: {} }, {}, 'example'), /Redis/u);
     assert.throws(() => runtimeImages({ ...services, queue: { image: 'different' } }, {}, 'example'), /queue/u);
+});
+
+test('scans and deploys the same patched infrastructure digests', () => {
+    const overrides = { db: ref('ghcr.io/example/ernie-db'), redis: ref('ghcr.io/example/ernie-redis') };
+    const templates = {
+        db: { image: 'ghcr.io/example/ernie-db:deployment-template' },
+        redis: { image: 'ghcr.io/example/ernie-redis:deployment-template' },
+    };
+    const source = { ...services, ...templates };
+    const manifest = `services:\n  db:\n    image: ${templates.db.image}\n    volumes: [mysql-data:/var/lib/mysql]\n  redis:\n    image: ${templates.redis.image}\n`;
+    assert.deepEqual(runtimeImages(source, overrides, 'example'), { ...runtimeImages(services, {}, 'example'), ...overrides });
+    assert.equal(pinInfrastructureImages(manifest, overrides, 'example'), manifest.replace(templates.db.image, overrides.db).replace(templates.redis.image, overrides.redis));
+    assert.deepEqual(infrastructureImages({ db: { image: overrides.db }, redis: { image: overrides.redis } }, {}, 'example'), overrides);
+    for (const invalid of [{}, { ...overrides, redis: ref('ghcr.io/another/ernie-redis') }]) {
+        assert.throws(() => runtimeImages(source, invalid, 'example'), /pinned/u);
+        assert.throws(() => pinInfrastructureImages(manifest, invalid, 'example'), /validated digest/u);
+    }
+    assert.throws(() => runtimeImages(services, overrides, 'example'), /pinned/u);
+    assert.throws(() => pinInfrastructureImages(manifest + templates.db.image, overrides, 'example'), /deployment template/u);
 });
 
 test('high and critical findings require current digest-specific evidence, even without a fix', () => {
@@ -44,8 +61,8 @@ test('high and critical findings require current digest-specific evidence, even 
     assert.throws(() => evaluate({ ...report, Results: [] }, image, [], date), /Incomplete/u);
 });
 
-test('the v1.2.1 release option accepts only its recorded MySQL findings', (t) => {
-    const directory = mkdtempSync(join(tmpdir(), 'ernie-mysql-release-policy-'));
+test('the runtime image gate writes MySQL findings and exits unsuccessfully', (t) => {
+    const directory = mkdtempSync(join(tmpdir(), 'ernie-image-policy-'));
     const script = fileURLToPath(new URL('../../scripts/ci/image-findings.mjs', import.meta.url));
     const raw = join(directory, 'db.json');
     const output = join(directory, 'db-policy.json');
@@ -56,75 +73,23 @@ test('the v1.2.1 release option accepts only its recorded MySQL findings', (t) =
     });
     writeFileSync(database, JSON.stringify({ UpdatedAt: new Date().toISOString() }));
 
-    const { image, imageID, packages } = mysqlReleaseDeferral;
-    const report = {
-        SchemaVersion: 2,
-        Metadata: { OS: { Family: 'oracle' }, ImageID: imageID },
-        Results: packages.map((entry) => ({
-            Class: 'os-pkgs',
-            Packages: [{}],
-            Target: entry.target,
-            Vulnerabilities: entry.advisories.map((advisory) => ({
-                VulnerabilityID: advisory, PkgName: entry.package, InstalledVersion: entry.version, Severity: entry.severity,
-            })),
-        })),
-    };
-
-    function scan(option, expectedStatus, reference = image) {
-        writeFileSync(raw, JSON.stringify(report));
-        const command = spawnSync(execPath, [script, raw, reference, output, database, option], { encoding: 'utf8' });
-        assert.equal(command.status, expectedStatus, command.stderr);
-        return JSON.parse(readFileSync(output, 'utf8'));
-    }
-
-    const accepted = scan('--defer-mysql-v1.2.1', 0);
-    assert.equal(accepted.releaseDeferral, 'v1.2.1');
-    assert.equal(accepted.deferredInCI, 44);
-    assert.equal(scan('--defer-mysql-v1.2.2', 1).deferredInCI, 0);
-    assert.equal(scan('--defer-mysql-v1.2.1', 1, ref('mysql:9.7.4')).deferredInCI, 0);
-
-    const [existing] = report.Results[0].Vulnerabilities;
-    report.Results[0].Vulnerabilities.push({ ...existing, VulnerabilityID: 'TEST-NEW' });
-    const changed = scan('--defer-mysql-v1.2.1', 1);
-    assert.equal(changed.deferredInCI, 44);
-    assert.equal(changed.blocking, 1);
-});
-
-test('CI defers exact MySQL findings while keeping new advisories and changes blocking', () => {
-    const { image, imageID } = mysqlCiDeferral;
-    const known = { VulnerabilityID: 'CVE-2026-69247', PkgName: 'cryptography', InstalledVersion: '46.0.5', Severity: 'HIGH' };
-    const changed = [
-        { ...known, VulnerabilityID: 'TEST-NEW' },
-        { ...known, PkgName: 'other-package' },
-        { ...known, InstalledVersion: '46.0.6' },
-        { ...known, Severity: 'CRITICAL' },
+    const image = services.db.image;
+    const findings = [
+        { VulnerabilityID: 'TEST-1', PkgName: 'component', InstalledVersion: '1', Severity: 'HIGH', FixedVersion: '2' },
+        { VulnerabilityID: 'TEST-2', PkgName: 'other-component', InstalledVersion: '1', Severity: 'CRITICAL' },
     ];
     const report = {
         SchemaVersion: 2,
-        Metadata: { OS: { Family: 'oracle' }, ImageID: imageID },
-        Results: [
-            { Class: 'os-pkgs', Packages: [{}] },
-            { Class: 'lang-pkgs', Target: 'Python', Vulnerabilities: [known, ...changed] },
-            { Class: 'lang-pkgs', Target: 'another-target', Vulnerabilities: [known] },
-        ],
+        Metadata: { OS: { Family: 'oracle' }, ImageID: 'sample-id' },
+        Results: [{ Class: 'os-pkgs', Packages: [{}], Target: 'package-set', Vulnerabilities: findings }],
     };
-    const date = new Date('2026-11-30T00:00:00Z');
-    const ci = evaluate(report, image, [], date, mysqlCiDeferral);
-    assert.equal(ci.deferredInCI, 1);
-    assert.equal(ci.blocking, 5);
-    assert.deepEqual(ci.findings.filter((item) => item.deferredInCI), [{
-        target: 'Python', advisory: known.VulnerabilityID, package: known.PkgName, version: known.InstalledVersion,
-        severity: known.Severity, fix: null, evidence: null, deferredInCI: true,
-    }]);
 
-    for (const strict of [
-        evaluate(report, image, []),
-        evaluate(report, ref('mysql:9.7.4'), [], date, mysqlCiDeferral),
-        evaluate(report, services.redis.image, [], date, mysqlCiDeferral),
-        evaluate({ ...report, Metadata: { ...report.Metadata, ImageID: 'other-id' } }, image, [], date, mysqlCiDeferral),
-    ]) {
-        assert.equal(strict.blocking, 6);
-        assert.equal(strict.deferredInCI, 0);
-    }
-    assert.throws(() => evaluate({ ...report, Results: [] }, image, [], date, mysqlCiDeferral), /Incomplete/u);
+    writeFileSync(raw, JSON.stringify(report));
+    const command = spawnSync(execPath, [script, raw, image, output, database], { encoding: 'utf8' });
+    assert.equal(command.status, 1, command.stderr);
+    assert.match(command.stderr, /TEST-1.*HIGH 2/u);
+    assert.match(command.stderr, /TEST-2.*CRITICAL no fix/u);
+    const assessment = JSON.parse(readFileSync(output, 'utf8'));
+    assert.equal(assessment.blocking, 2);
+    assert.deepEqual(assessment.findings.map((item) => item.advisory), ['TEST-1', 'TEST-2']);
 });

@@ -32,8 +32,8 @@ services:
       # Use the GFZ website for / and the public Home link by default.
       - PUBLIC_HOME_ENABLED=${PUBLIC_HOME_ENABLED:-false}
       - PUBLIC_FIND_ENABLED=${PUBLIC_FIND_ENABLED:-true}
-      - PUBLIC_DATA_CENTRES_ENABLED=${PUBLIC_DATA_CENTRES_ENABLED:-true}
-      - PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED=${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}
+      - PUBLIC_COMMUNITIES_ENABLED=${PUBLIC_COMMUNITIES_ENABLED:-${PUBLIC_DATA_CENTRES_ENABLED:-true}}
+      - PUBLIC_COMMUNITY_DESCRIPTION_ENABLED=${PUBLIC_COMMUNITY_DESCRIPTION_ENABLED:-${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}}
       - ERNIE_CONTAINER_ROLE=app
       - ERNIE_RUN_MIGRATIONS=1
       - SYSTEM_METRICS_ENABLED=${SYSTEM_METRICS_ENABLED:-true}
@@ -68,6 +68,7 @@ services:
       - DATACITE_IGSN_PASSWORD=${DATACITE_IGSN_PASSWORD}
       - DATACITE_USER_AGENT_EMAIL=${DATACITE_USER_AGENT_EMAIL:-datapub@gfz.de}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - SESSION_DRIVER=file
@@ -128,7 +129,8 @@ services:
       - BOT_PROTECTION_AI_BOT_PUBLIC_PER_MINUTE=${BOT_PROTECTION_AI_BOT_PUBLIC_PER_MINUTE:-6}
       - BOT_PROTECTION_PUBLIC_LANDING_PER_MINUTE=${BOT_PROTECTION_PUBLIC_LANDING_PER_MINUTE:-60}
       - BOT_PROTECTION_PUBLIC_LANDING_JSONLD_PER_MINUTE=${BOT_PROTECTION_PUBLIC_LANDING_JSONLD_PER_MINUTE:-30}
-      - BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE:-20}
+      - BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE:-90}
+      - BOT_PROTECTION_PUBLIC_PORTAL_AUX_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_AUX_PER_MINUTE:-20}
       - BOT_PROTECTION_PUBLIC_PORTAL_MAP_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_MAP_PER_MINUTE:-120}
       - BOT_PROTECTION_LANDING_CACHE_TTL=${BOT_PROTECTION_LANDING_CACHE_TTL:-600}
       - BOT_PROTECTION_PORTAL_CACHE_TTL=${BOT_PROTECTION_PORTAL_CACHE_TTL:-120}
@@ -276,7 +278,7 @@ services:
       - "traefik.docker.network=traefik"
 
   db:
-    image: mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: ghcr.io/mcnamara84/ernie-db:deployment-template
     container_name: dockerized-laravel-db
     restart: unless-stopped
     environment:
@@ -299,7 +301,7 @@ services:
       start_period: 30s
 
   redis:
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: ghcr.io/mcnamara84/ernie-redis:deployment-template
     container_name: dockerized-laravel-redis
     restart: unless-stopped
     networks:
@@ -339,7 +341,7 @@ services:
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
-    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default --verbose --tries=3 --timeout=7200
+    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default,${IGSN_IMPORT_QUEUE:-igsn-imports} --verbose --tries=3 --timeout=7200
     volumes:
       - storage-data:/var/www/html/storage
     networks:
@@ -378,6 +380,7 @@ services:
       - DATACITE_IGSN_PASSWORD=${DATACITE_IGSN_PASSWORD}
       - DATACITE_USER_AGENT_EMAIL=${DATACITE_USER_AGENT_EMAIL:-datapub@gfz.de}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - DB_HOST=db
@@ -646,6 +649,7 @@ services:
       - PUBLIC_TRAFFIC_DEDUPLICATION_GRACE_SECONDS=${PUBLIC_TRAFFIC_DEDUPLICATION_GRACE_SECONDS:-300}
       - INERTIA_SSR_ENABLED=false
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - FUJI_ENABLED=${FUJI_ENABLED:-false}

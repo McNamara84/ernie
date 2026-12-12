@@ -31,6 +31,126 @@ describe('Description JSON Parsing', function () {
     })->with(['', 'not-json', '{}', '{"descriptions":[]}']);
 });
 
+describe('CSV descriptions for DataCite', function () {
+    it('splits free text at unescaped semicolons', function (string $cell, array $expected): void {
+        $quoted = '"'.str_replace('"', '""', $cell).'"';
+        $result = $this->parser->parse("igsn|name|description\nSYNTH.CORE|Core|{$quoted}");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and(array_column($result['warnings'], 'field'))->not->toContain('description')
+            ->and($result['rows'][0]['_description_metadata'])
+            ->toBe($expected === [] ? null : ['datacite_descriptions' => $expected]);
+    })->with([
+        'quoted text with a pipe and bare semicolon separators' => [
+            'direction: NW;inclination: 10°;note: "A | B" & below < 15°',
+            ['direction: NW', 'inclination: 10°', 'note: "A | B" & below < 15°'],
+        ],
+        'escaped semicolons and literal path backslashes' => [
+            'comment: first\; more;path: C:\Lab;end\;',
+            ['comment: first; more', 'path: C:\Lab', 'end;'],
+        ],
+        'escaped semicolon beside a separator' => ['\;;next', [';', 'next']],
+        'leading bracket as prose' => ['[Core] compact;0', ['[Core] compact', '0']],
+        'unlabelled fragments and repeated values' => ['A; B; A', ['A', 'B', 'A']],
+        'blank segments and placeholders' => [';  ; N/a; n/a ;', []],
+        'empty quoted cell' => ['', []],
+    ]);
+
+    it('keeps normalized JSON descriptions and schemes without splitting their values', function (string $cell, array $groups): void {
+        $quoted = '"'.str_replace('"', '""', $cell).'"';
+        $result = $this->parser->parse("igsn|name|description\nSYNTH.CORE|Core|{$quoted}");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and(array_column($result['warnings'], 'field'))->not->toContain('description')
+            ->and($result['rows'][0]['_description_metadata'])->toBe([
+                'description_groups' => $groups,
+                'material_descriptions' => ['Core; compact', 'Quartzite'],
+                'datacite_descriptions' => ['Texture: Core; compact', 'Quartzite'],
+            ]);
+    })->with([
+        'descriptions object' => [
+            '{"descriptions":[{"description":" Core; compact ","descriptionScheme":" Texture "},{"description":"Quartzite"}]}',
+            [['entries' => [
+                ['value' => 'Core; compact', 'scheme' => 'Texture'],
+                ['value' => 'Quartzite', 'scheme' => null],
+            ]]],
+        ],
+        'flat entry list' => [
+            '[{"value":"Core; compact","scheme":"Texture"},{"value":"Quartzite","scheme":"N/A"}]',
+            [['entries' => [
+                ['value' => 'Core; compact', 'scheme' => 'Texture'],
+                ['value' => 'Quartzite', 'scheme' => null],
+            ]]],
+        ],
+        'groups with a misspelled DOVE key' => [
+            '{"description_groups":[{"decriptions":[{"description":"Core; compact","descriptionScheme":"Texture"}]},{"entries":[{"value":"Quartzite"}],"decriptions":[{"description":"Alias ignored"}]}]}',
+            [
+                ['entries' => [['value' => 'Core; compact', 'scheme' => 'Texture']]],
+                ['entries' => [['value' => 'Quartzite', 'scheme' => null]]],
+            ],
+        ],
+    ]);
+
+    it('does not warn for empty description groups or placeholders in JSON', function (string $cell): void {
+        $quoted = '"'.str_replace('"', '""', $cell).'"';
+        $result = $this->parser->parse("igsn|name|description\nSYNTH.CORE|Core|{$quoted}");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and(array_column($result['warnings'], 'field'))->not->toContain('description')
+            ->and($result['rows'][0]['_description_metadata'])->toBeNull();
+    })->with([
+        'empty list' => ['[]'],
+        'empty description wrapper' => ['{"descriptions":[]}'],
+        'empty group wrapper' => ['{"description_groups":[]}'],
+        'empty group in a list' => ['[{"descriptions":[]}]'],
+        'placeholder in a flat list' => ['[{"description":"N/A"}]'],
+        'blank and null placeholders in a group' => ['{"description_groups":[{"entries":[{"value":" "},{"value":null}]}]}'],
+    ]);
+
+    it('keeps valid descriptions in column order and warns about a malformed structured cell', function (string $invalid): void {
+        $quoted = '"'.str_replace('"', '""', $invalid).'"';
+        $result = $this->parser->parse(
+            "igsn|name|description|description|description|description_php_array|description\n".
+            'SYNTH.CORE|Core|"{""descriptions"":[{""description"":""Quartzite"",""descriptionScheme"":""Rock Type""}]}"|'.
+            $quoted.'|depth: 1 m;dry|ignored|"[{""decriptions"":[{""description"":""Quartzite""}]}]"',
+        );
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['_description_metadata'])->toBe([
+                'description_groups' => [
+                    ['entries' => [['value' => 'Quartzite', 'scheme' => 'Rock Type']]],
+                    ['entries' => [['value' => 'Quartzite', 'scheme' => null]]],
+                ],
+                'material_descriptions' => ['Quartzite'],
+                'datacite_descriptions' => ['Rock Type: Quartzite', 'depth: 1 m', 'dry', 'Quartzite'],
+            ])
+            ->and(array_values(array_filter($result['warnings'], fn (array $warning): bool => $warning['field'] === 'description')))
+            ->toBe([[
+                'row' => 2,
+                'field' => 'description',
+                'message' => 'An invalid structured description was omitted. Use valid description JSON or plain text.',
+            ]]);
+    })->with([
+        'invalid JSON' => ['[{"description":"incomplete"'],
+        'object with an unquoted key' => ['{descriptions: [}'],
+        'truncated object after whitespace' => ['  {'],
+        'unknown JSON object' => ['{"metadata":[{"description":"not a supported wrapper"}]}'],
+        'unknown JSON list' => ['[{"note":"not a description"}]'],
+        'description wrapper with a missing text field' => ['{"descriptions":[{"note":"Quartzite"}]}'],
+        'group wrapper with a missing entry list' => ['{"description_groups":[{"note":"Quartzite"}]}'],
+        'entry list with a valid entry and a malformed entry' => ['[{"description":"omitted with the invalid cell"},{"note":"Quartzite"}]'],
+        'group list with a malformed nested entry' => ['[{"entries":[{"note":"Quartzite"}]}]'],
+        'DOVE alias with a malformed nested entry' => ['{"decriptions":[{"note":"Quartzite"}]}'],
+        'JSON object where an entry list is required' => ['{"descriptions":{}}'],
+        'JSON object where a group list is required' => ['{"description_groups":{}}'],
+        'group list with a scalar member' => ['{"description_groups":[{"entries":[]},0]}'],
+        'entry list with a scalar member' => ['{"descriptions":["Quartzite"]}'],
+        'numeric JSON text' => ['{"descriptions":[{"description":42}]}'],
+        'non-string scheme' => ['{"descriptions":[{"description":"Quartzite","descriptionScheme":["Rock Type"]}]}'],
+        'legacy PHP array notation' => ["'[[[''description'' => ''Experimental PHP array'']]]'"],
+    ]);
+});
+
 describe('CSV Header Parsing', function () {
     it('parses valid CSV headers', function () {
         $csv = "igsn|title|name\n10.58052/IGSN.1234|Test Title|Sample Name";
@@ -55,6 +175,31 @@ describe('CSV Header Parsing', function () {
 
         expect($result['errors'])->toHaveCount(1)
             ->and($result['errors'][0]['message'])->toContain('name');
+    });
+
+    it('uses the sample name as title when an older CSV omits the title column', function () {
+        $result = $this->parser->parse("\xEF\xBB\xBF\"IGSN\"| Name |material\r\nOLD.TEST|Water sample|Liquid>aqueous\r\n");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['headers'])->toBe(['igsn', 'name', 'material'])
+            ->and($result['rows'][0]['title'])->toBe('Water sample')
+            ->and($result['rows'][0]['_row_number'])->toBe(2);
+    });
+
+    it('uses an explicit title and rejects a blank cell in the title column', function () {
+        $csv = "igsn|TITLE|name\nEXPLICIT.TEST|Full title|Sample name\nBLANK.TEST||Another name";
+        $result = $this->parser->parse($csv);
+
+        expect($result['rows'])->toHaveCount(1)
+            ->and($result['rows'][0]['title'])->toBe('Full title')
+            ->and($result['errors'])->toBe([['row' => 3, 'message' => 'Missing required field: title']]);
+    });
+
+    it('reports the missing identifier column on the header row', function () {
+        $result = $this->parser->parse("name|material\nSample name|Soil");
+
+        expect($result['rows'])->toBeEmpty()
+            ->and($result['errors'])->toBe([['row' => 1, 'message' => 'Missing required columns: igsn']]);
     });
 });
 
@@ -86,7 +231,7 @@ CSV;
         expect($result['rows'])->toHaveCount(2);
     });
 
-    it('handles empty rows gracefully', function () {
+    it('skips blank CSV rows and retains both data rows', function () {
         $csv = <<<'CSV'
 igsn|title|name
 10.58052/IGSN.1234|Title 1|Name 1
@@ -99,7 +244,7 @@ CSV;
         expect($result['rows'])->toHaveCount(2);
     });
 
-    it('tracks row numbers correctly', function () {
+    it('tracks row numbers', function () {
         $csv = <<<'CSV'
 igsn|title|name
 10.58052/IGSN.1234|Title 1|Name 1
@@ -114,6 +259,35 @@ CSV;
 });
 
 describe('IGSN Controlled Vocabularies', function () {
+    it('normalizes known ODM2 material identifiers', function (string $uri, string $material) {
+        $result = $this->parser->parse("igsn|name|material\nODM2.TEST|Sample|{$uri}");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['material'])->toBe($material)
+            ->and($result['rows'][0]['_datacite_csv_metadata']['subjects'])->toBe([
+                ['subject' => $material, 'lang' => 'en', 'valueUri' => $uri],
+            ]);
+    })->with([
+        ['http://vocabulary.odm2.org/medium/soil/', 'Soil'],
+        ['https://vocabulary.odm2.org/medium/soil/', 'Soil'],
+        ['http://vocabulary.odm2.org/medium/vegetation/', 'Biology'],
+        ['https://vocabulary.odm2.org/medium/vegetation/', 'Biology'],
+    ]);
+
+    it('reports an unknown ODM2 material on the affected row', function () {
+        $uri = 'http://vocabulary.odm2.org/medium/unmapped/';
+        $result = $this->parser->parse("igsn|name|material\nODM2.TEST|Sample|{$uri}");
+
+        expect($result['errors'])->toBe([['row' => 2, 'message' => "Unsupported IGSN material: {$uri}"]]);
+    });
+
+    it('keeps the approved project labels available before the WFO sync', function () {
+        $result = $this->parser->parse("igsn|name|material|classification\nBIOLOGY.TEST|Sample|Biology|leaf; BETULA I; Betula II; berry; N/A");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['classification'])->toBe(['leaf', 'Betula I', 'Betula II', 'Berry']);
+    });
+
     it('canonicalizes material aliases and material-specific classifications', function () {
         $csv = <<<'CSV'
 igsn|title|name|material|classification
@@ -137,8 +311,59 @@ CSV;
         $result = $this->parser->parse($csv);
 
         expect($result['errors'])->toBeEmpty()
-            ->and($result['rows'][0]['material'])->toBe('NotApplicable');
+            ->and($result['rows'][0]['material'])->toBe('NotApplicable')
+            ->and($result['rows'][0]['_datacite_csv_metadata'])->toBe(['subjects' => []]);
     });
+
+    it('splits material and repeated classification fields while retaining original subject text and order', function (): void {
+        $result = $this->parser->parse(<<<'CSV'
+igsn|name|classification|material|classification
+SYNTH.MULTI|Sample|sedimentary;Igneous>Volcanic;; N/A|Rock; Mineral;Rock;notapplicable| Quartz; NOT APPLICABLE; Quartz
+CSV);
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['material'])->toBeNull()
+            ->and($result['rows'][0]['_normalized_classifications'])->toBe([
+                ['value' => 'Sedimentary', 'taxon_reference' => null, 'classification_type' => 'rock'],
+                ['value' => 'Igneous>Volcanic', 'taxon_reference' => null, 'classification_type' => 'rock'],
+                ['value' => 'Quartz', 'taxon_reference' => null, 'classification_type' => 'mineral'],
+            ])
+            ->and($result['rows'][0]['_datacite_csv_metadata']['subjects'])->toBe([
+                ['subject' => 'Rock', 'lang' => 'en'],
+                ['subject' => 'Mineral', 'lang' => 'en'],
+                ['subject' => 'sedimentary', 'lang' => 'en'],
+                ['subject' => 'Igneous>Volcanic', 'lang' => 'en'],
+                ['subject' => 'Quartz', 'lang' => 'en'],
+            ]);
+    });
+
+    it('keeps one canonical material for equivalent tokens and distinct subjects for distinct URIs', function (): void {
+        $http = 'http://vocabulary.odm2.org/medium/soil/';
+        $https = 'https://vocabulary.odm2.org/medium/soil/';
+        $result = $this->parser->parse("igsn|name|material|classification\nSYNTH.SOIL|Sample|{$http}; Soil; {$https}|sand  & clay; 0; 0.0");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['material'])->toBe('Soil')
+            ->and($result['rows'][0]['classification'])->toBe(['sand & clay', '0', '0.0'])
+            ->and($result['rows'][0]['_datacite_csv_metadata']['subjects'])->toBe([
+                ['subject' => 'Soil', 'lang' => 'en', 'valueUri' => $http],
+                ['subject' => 'Soil', 'lang' => 'en'],
+                ['subject' => 'Soil', 'lang' => 'en', 'valueUri' => $https],
+                ['subject' => 'sand  & clay', 'lang' => 'en'],
+                ['subject' => '0', 'lang' => 'en'],
+                ['subject' => '0.0', 'lang' => 'en'],
+            ]);
+    });
+
+    it('validates every material and classification in a material list', function (string $material, string $classification, string $message): void {
+        $result = $this->parser->parse("igsn|name|material|classification\nSYNTH.MULTI|Sample|{$material}|{$classification}");
+
+        expect($result['rows'])->toBeEmpty()->and($result['errors'])->toBe([['row' => 2, 'message' => $message]]);
+    })->with([
+        'unknown material' => ['Rock; Granite', '', 'Unsupported IGSN material: Granite'],
+        'one controlled material' => ['Sediment; Rock', 'Quartz', 'Unsupported IGSN rock classification: Quartz'],
+        'two controlled materials' => ['Rock; Mineral', 'bogus term', 'Unsupported IGSN classification for Rock, Mineral: bogus term'],
+    ]);
 
     it('rejects unsupported materials without returning a partially parsed row', function () {
         $csv = <<<'CSV'
@@ -358,7 +583,7 @@ CSV;
             ->and($entry['type'])->toBe('Total Cored Length');
     });
 
-    it('preserves small decimal values correctly', function () {
+    it('preserves small decimal values', function () {
         $csv = <<<'CSV'
 igsn|title|name|size|size_unit
 10.58052/IGSN.1234|Title|Name|57.2|Total Cored Length [m]
@@ -372,7 +597,7 @@ CSV;
             ->and($entry['type'])->toBe('Total Cored Length');
     });
 
-    it('preserves integer zero correctly', function () {
+    it('preserves integer zero', function () {
         $csv = <<<'CSV'
 igsn|title|name|size|size_unit
 10.58052/IGSN.1234|Title|Name|0|Drilled Length [m]
@@ -414,7 +639,7 @@ CSV;
             ->and($result['rows'][0]['_contributors'][1]['identifier'])->toBe('https://orcid.org/0000-0002-3456-7890');
     });
 
-    it('handles more contributors than identifiers without misalignment (Issue #485)', function () {
+    it('handles more contributors than identifiers without misalignment', function () {
         $csv = <<<'CSV'
 igsn|title|name|contributor|contributorType|identifier
 10.58052/IGSN.1234|Title|Name|Greenwood, Andrew; Hetényi, György; Pistone, Mattia; Ziberna, Luca; Zanetti, Alberto; Giovannelli, Donato; Venier, Marco|ProjectLeader; ProjectLeader; Other; Other; Other; Other; Other|https://orcid.org/0000-0001-9699-561X; https://orcid.org/0000-0001-9036-4761
@@ -444,7 +669,7 @@ CSV;
             ->and($contributors[6]['identifier'])->toBeNull();
     });
 
-    it('skips empty contributor positions while preserving alignment (Issue #485)', function () {
+    it('skips empty contributor positions while preserving alignment', function () {
         $csv = <<<'CSV'
 igsn|title|name|contributor|contributorType|identifier|identifierType
 10.58052/IGSN.1234|Title|Name|John Doe; ; Jane Smith|ContactPerson; ; DataManager|0000-0001-2345-6789; ; 0000-0002-3456-7890|ORCID; ; ORCID
@@ -464,54 +689,13 @@ CSV;
 });
 
 describe('Creator (Collector) Parsing', function () {
-    it('parses collector name and splits into family/given (comma format)', function () {
-        $csv = <<<'CSV'
-igsn|title|name|collector
-10.58052/IGSN.1234|Title|Name|Doe, John
-CSV;
+    it('preserves unstructured collector names without assigning name parts', function (string $collector) {
+        $result = $this->parser->parse("igsn|title|name|collector\nSYNTH.TEST|Title|Name|{$collector}");
 
-        $result = $this->parser->parse($csv);
-
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Doe')
-            ->and($result['rows'][0]['_creator']['givenName'])->toBe('John');
-    });
-
-    it('parses collector name in "GivenName FamilyName" format', function () {
-        $csv = <<<'CSV'
-igsn|title|name|collector
-10.58052/IGSN.1234|Title|Name|John Doe
-CSV;
-
-        $result = $this->parser->parse($csv);
-
-        // Format: "GivenName FamilyName" - last word is family name
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Doe')
-            ->and($result['rows'][0]['_creator']['givenName'])->toBe('John');
-    });
-
-    it('handles collector name with multiple given names', function () {
-        $csv = <<<'CSV'
-igsn|title|name|collector
-10.58052/IGSN.1234|Title|Name|John Paul Smith
-CSV;
-
-        $result = $this->parser->parse($csv);
-
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Smith')
-            ->and($result['rows'][0]['_creator']['givenName'])->toBe('John Paul');
-    });
-
-    it('handles single-word collector name as family name', function () {
-        $csv = <<<'CSV'
-igsn|title|name|collector
-10.58052/IGSN.1234|Title|Name|Darwin
-CSV;
-
-        $result = $this->parser->parse($csv);
-
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Darwin')
+        expect($result['rows'][0]['_creator']['name'])->toBe($collector)
+            ->and($result['rows'][0]['_creator']['familyName'])->toBeNull()
             ->and($result['rows'][0]['_creator']['givenName'])->toBeNull();
-    });
+    })->with(['Synthetic, Jamie', 'Jamie Synthetic', 'Jamie Lee Synthetic', 'Test Collective', 'Exampleunit']);
 
     it('parses collector with ORCID and affiliation', function () {
         $csv = <<<'CSV'
@@ -594,8 +778,9 @@ CSV;
 
         $result = $this->parser->parse($csv);
 
-        expect($result['rows'][0]['_creator']['familyName'])->toBe('Fallback')
-            ->and($result['rows'][0]['_creator']['givenName'])->toBe('User');
+        expect($result['rows'][0]['_creator']['name'])->toBe('Fallback, User')
+            ->and($result['rows'][0]['_creator']['familyName'])->toBeNull()
+            ->and($result['rows'][0]['_creator']['givenName'])->toBeNull();
     });
 
     it('handles only givenName without familyName', function () {
@@ -698,7 +883,7 @@ CSV;
             ->toBe('Winterstettenstadt, Biberach, Baden-Württemberg, Germany');
     });
 
-    it('handles missing city and province gracefully', function () {
+    it('joins the site and country when city and province are missing', function () {
         $csv = <<<'CSV'
 igsn|title|name|locality|country
 10.58052/IGSN.1234|Title|Name|Research Station|Antarctica
@@ -735,7 +920,7 @@ CSV;
             ->and($result['rows'][0]['_geo_location']['place'])->toBeNull();
     });
 
-    it('parses negative coordinates correctly', function () {
+    it('parses negative coordinates', function () {
         $csv = <<<'CSV'
 igsn|title|name|latitude|longitude
 10.58052/IGSN.1234|Title|Name|-33.8688|151.2093
@@ -748,15 +933,17 @@ CSV;
             ->and($result['rows'][0]['_geo_location']['longitude'])->toBe(151.2093);
     });
 
-    it('handles location_description in place field', function () {
+    it('keeps location_description separate from the place name', function () {
         $csv = <<<'CSV'
 igsn|title|name|location_description
-10.58052/IGSN.1234|Title|Name|50m depth in borehole ICDP5068
+SYNTH.GEO|Synthetic site sample|Specimen Delta|Reference trench profile
 CSV;
 
         $result = $this->parser->parse($csv);
 
-        expect($result['rows'][0]['_geo_location']['place'])->toBe('50m depth in borehole ICDP5068');
+        $location = $result['rows'][0]['_geo_location'];
+        expect($location['place'])->toBeNull()
+            ->and($location['locationDescription'])->toBe('Reference trench profile');
     });
 });
 
@@ -990,7 +1177,7 @@ describe('Collection Date Parsing', function () {
     });
 });
 
-describe('ISO 8601 Datetime Parsing (Issue #508)', function () {
+describe('ISO 8601 Datetime Parsing', function () {
     it('preserves datetime with timezone offset', function () {
         $dates = $this->parser->parseCollectionDates('2022-10-06T09:35+01:00', '');
 
@@ -1184,7 +1371,7 @@ describe('ISO 8601 Datetime Parsing (Issue #508)', function () {
     });
 });
 
-describe('Duplicate Column Headers (Issue #487)', function () {
+describe('Duplicate Column Headers', function () {
     it('merges duplicate relatedIdentifier columns into combined values', function () {
         $csv = <<<'CSV'
 igsn|title|name|parent_igsn|relatedIdentifier|relatedIdentifierType|relationtype|relatedIdentifier|relatedIdentifierType|relationtype
@@ -1283,7 +1470,7 @@ CSV;
     });
 });
 
-describe('Positional Alignment with Empty Values (Issue #489)', function () {
+describe('Positional Alignment with Empty Values', function () {
     it('preserves positional alignment when first funderIdentifier is empty', function () {
         $csv = <<<'CSV'
 igsn|title|name|funderName|funderIdentifier
@@ -1374,7 +1561,7 @@ CSV;
             ->and($contributors[1]['identifierType'])->toBe('ORCID');
     });
 
-    it('correctly aligns relatedIdentifier types with corresponding identifiers', function () {
+    it('keeps each related identifier paired with its CSV type', function () {
         $csv = <<<'CSV'
 igsn|title|name|relatedIdentifier|relatedIdentifierType|relationtype
 10.58052/IGSN.1234|Title|Name|10.1234/test1; 10.5678/test2|DOI; IGSN|IsCitedBy; IsPartOf
@@ -1404,7 +1591,7 @@ CSV;
             ->and($relatedIds[1]['identifier'])->toBe('10.9999/test4');
     });
 
-    it('reproduces exact Issue #489 scenario (ICDP5071EC0100)', function () {
+    it('keeps later funder identifiers aligned when the first identifier is blank', function () {
         // Exact reproduction: 4 funders, first has no identifier (space before semicolon)
         $csv = <<<'CSV'
 igsn|title|name|funderName|funderIdentifier
@@ -1459,7 +1646,7 @@ CSV;
             ->and($funders[1]['identifier'])->toBe('https://doi.org/10.13039/501100001659');
     });
 
-    it('reproduces exact Issue #487 scenario (ICDP5071EC01001 with parent_igsn and two DOI columns)', function () {
+    it('imports the parent IGSN and both cited DOIs in column order', function () {
         // Exact reproduction from issue: parent_igsn + two separate relatedIdentifier columns for DOIs
         $csv = <<<'CSV'
 igsn|title|name|parent_igsn|relatedIdentifier|relatedIdentifierType|relationtype|relatedIdentifier|relatedIdentifierType|relationtype
@@ -1548,7 +1735,7 @@ CSV;
             ->and($funders[2]['identifier'])->toBeNull();
     });
 
-    it('handles more funder identifiers than funder names gracefully', function () {
+    it('ignores surplus funder identifiers without adding unnamed funders', function () {
         $csv = <<<'CSV'
 igsn|title|name|funderName|funderIdentifier
 IGSN001|Title|Name|DFG|https://doi.org/10.13039/501100001659; https://doi.org/10.13039/extra
@@ -1565,7 +1752,7 @@ CSV;
             ->and($funders[0]['identifier'])->toBe('https://doi.org/10.13039/501100001659');
     });
 
-    it('handles fewer funder identifiers than funder names gracefully', function () {
+    it('keeps all funder names when fewer identifiers are supplied', function () {
         $csv = <<<'CSV'
 igsn|title|name|funderName|funderIdentifier
 IGSN001|Title|Name|DFG; EU; NSF|https://doi.org/10.13039/501100001659
@@ -1634,4 +1821,17 @@ describe('Error Handling', function () {
 
         expect($result['errors'])->not->toBeEmpty();
     });
+});
+
+it('keeps related identifier slots within mixed-case column blocks', function (): void {
+    $csv = <<<'CSV'
+igsn|name|RelatedIdentifier|relatedidentifierType|RELATIONTYPE|relatedIdentifier|relatedIdentifierType|relationType
+IMPORT.MIXED|Sample|; 10.9999/second|URL; DOI|References; IsCitedBy|https://example.test/work; 10.9999/fourth|URL; DOI|IsDescribedBy; IsReferencedBy
+CSV;
+
+    expect($this->parser->parse($csv)['rows'][0]['_related_identifiers'])->toBe([
+        ['identifier' => '10.9999/second', 'type' => 'DOI', 'relationType' => 'IsCitedBy'],
+        ['identifier' => 'https://example.test/work', 'type' => 'URL', 'relationType' => 'IsDescribedBy'],
+        ['identifier' => '10.9999/fourth', 'type' => 'DOI', 'relationType' => 'IsReferencedBy'],
+    ]);
 });

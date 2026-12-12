@@ -33,6 +33,11 @@ final class ResourceCurationController extends Controller
         return $this->write($request, $resource, $service, $collaboration);
     }
 
+    public function completeChecklistPost(CurationRequest $request, Resource $resource, CurationService $service, CurationCollaborationService $collaboration): JsonResponse
+    {
+        return $this->write($request, $resource, $service, $collaboration);
+    }
+
     public function assignPut(CurationRequest $request, Resource $resource, CurationService $service, CurationCollaborationService $collaboration): JsonResponse
     {
         return $this->write($request, $resource, $service, $collaboration);
@@ -90,6 +95,8 @@ final class ResourceCurationController extends Controller
             $service->start($resource, $user, 'explicit', true);
         } elseif ($operation === 'checklist') {
             $service->checklist($resource, $user, (string) $request->route('key'), $data['state'], $data['reason'] ?? null, $revision);
+        } elseif ($operation === 'completeChecklist') {
+            $service->completeChecklist($resource, $user, $data['revisions']);
         } elseif ($operation === 'state') {
             $service->state($resource, $user, $data);
         } elseif ($operation === 'assign' || $operation === 'handover') {

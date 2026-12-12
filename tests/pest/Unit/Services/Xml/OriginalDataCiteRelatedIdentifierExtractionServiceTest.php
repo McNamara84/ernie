@@ -53,7 +53,7 @@ XML;
     ]]);
 });
 
-it('extracts all three related works from the issue 1077 XML fixture', function (): void {
+it('extracts all three supplementary dataset DOIs in document order', function (): void {
     $xml = <<<'XML'
 <resource xmlns="http://datacite.org/schema/kernel-4">
   <relatedIdentifiers>

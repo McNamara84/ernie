@@ -1,0 +1,44 @@
+{
+    "@context": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/context.jsonld",
+    "@type": "Resource",
+    "identifier": {
+        "attrs": {
+            "identifierType": "DOI"
+        },
+        "value": "10.9999/pegel"
+    },
+    "creators": {
+        "creator": [
+            {
+                "creatorName": {
+                    "value": "Messnetz A"
+                }
+            }
+        ]
+    },
+    "titles": {
+        "title": [
+            {
+                "attrs": {
+                    "lang": "de"
+                },
+                "value": {
+                    "@value": "Pegelstand",
+                    "@language": "de"
+                }
+            }
+        ]
+    },
+    "publisher": {
+        "value": "Datenarchiv"
+    },
+    "publicationYear": {
+        "value": "2026"
+    },
+    "resourceType": {
+        "attrs": {
+            "resourceTypeGeneral": "Dataset"
+        },
+        "value": ""
+    }
+}

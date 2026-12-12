@@ -12,8 +12,8 @@ covers(UploadErrorCode::class, UploadError::class);
 // =========================================================================
 
 describe('UploadErrorCode', function () {
-    it('has 23 error codes', function () {
-        expect(UploadErrorCode::cases())->toHaveCount(23);
+    it('has 25 error codes', function () {
+        expect(UploadErrorCode::cases())->toHaveCount(25);
     });
 
     it('returns a human-readable message for every code', function () {
@@ -22,7 +22,7 @@ describe('UploadErrorCode', function () {
         }
     });
 
-    it('categorizes validation errors correctly', function (UploadErrorCode $code, string $expected) {
+    it('categorizes validation errors', function (UploadErrorCode $code, string $expected) {
         expect($code->category())->toBe($expected);
     })->with([
         [UploadErrorCode::FILE_TOO_LARGE, 'validation'],
@@ -30,9 +30,10 @@ describe('UploadErrorCode', function () {
         [UploadErrorCode::FILE_UNREADABLE, 'validation'],
         [UploadErrorCode::FILE_REQUIRED, 'validation'],
         [UploadErrorCode::MISSING_REQUIRED_FIELD, 'validation'],
+        [UploadErrorCode::REQUEST_CONFLICT, 'validation'],
     ]);
 
-    it('categorizes data errors correctly', function (UploadErrorCode $code, string $expected) {
+    it('categorizes data errors', function (UploadErrorCode $code, string $expected) {
         expect($code->category())->toBe($expected);
     })->with([
         [UploadErrorCode::XML_PARSE_ERROR, 'data'],
@@ -44,7 +45,7 @@ describe('UploadErrorCode', function () {
         [UploadErrorCode::NO_VALID_ROWS, 'data'],
     ]);
 
-    it('categorizes server errors correctly', function (UploadErrorCode $code, string $expected) {
+    it('categorizes server errors', function (UploadErrorCode $code, string $expected) {
         expect($code->category())->toBe($expected);
     })->with([
         [UploadErrorCode::DATABASE_ERROR, 'server'],

@@ -48,12 +48,12 @@ beforeEach(function (): void {
     $this->igsnDefaultTemplate = $systemTemplates[LandingPageTemplate::TEMPLATE_TYPE_IGSN];
 });
 
-it('maps each template type to its datacenter assignment column', function (): void {
-    expect(LandingPageTemplate::datacenterAssignmentColumnForType(LandingPageTemplate::TEMPLATE_TYPE_RESOURCE))
+it('maps each template type to its community assignment column', function (): void {
+    expect(LandingPageTemplate::communityAssignmentColumnForType(LandingPageTemplate::TEMPLATE_TYPE_RESOURCE))
         ->toBe('landing_page_template_id')
-        ->and(LandingPageTemplate::datacenterAssignmentColumnForType(LandingPageTemplate::TEMPLATE_TYPE_IGSN))
+        ->and(LandingPageTemplate::communityAssignmentColumnForType(LandingPageTemplate::TEMPLATE_TYPE_IGSN))
         ->toBe('igsn_landing_page_template_id')
-        ->and(fn () => LandingPageTemplate::datacenterAssignmentColumnForType('unsupported'))
+        ->and(fn () => LandingPageTemplate::communityAssignmentColumnForType('unsupported'))
         ->toThrow(InvalidArgumentException::class, 'Unsupported landing-page template type [unsupported].');
 });
 
@@ -809,7 +809,7 @@ describe('Update', function (): void {
             ->putJson("/landing-pages/{$this->defaultTemplate->id}", ['name' => 'Hacked'])
             ->assertForbidden()
             ->assertJson([
-                'message' => 'Only display settings and datacenter assignments can be updated on built-in copy templates.',
+                'message' => 'Only display settings and community assignments can be updated on built-in copy templates.',
                 'error' => 'default_template_immutable',
             ]);
     });
@@ -965,6 +965,8 @@ describe('Update', function (): void {
                 'creator_display_limit' => 45,
                 'contributor_display_limit' => 55,
                 'citation_author_display_limit' => 65,
+                'excluded_date_type_ids' => [],
+                'excluded_relation_type_ids' => [],
             ])
             ->assertOk();
 
@@ -1519,7 +1521,7 @@ describe('Model', function (): void {
         expect($template->logo_url)->toContain('storage/landing-page-logos/test/logo.png');
     });
 
-    it('identifies default template correctly', function (): void {
+    it('identifies default template', function (): void {
         expect($this->defaultTemplate->isDefault())->toBeTrue();
 
         $custom = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
@@ -1974,7 +1976,7 @@ describe('Delete with Logo Cleanup', function (): void {
             ->assertJson(['message' => 'Failed to store logo file']);
     });
 
-    it('handles logo upload without file gracefully', function (): void {
+    it('returns a logo validation error when the uploaded file is absent', function (): void {
         $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
 
         $this->actingAs($this->admin)

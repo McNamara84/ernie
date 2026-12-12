@@ -72,8 +72,8 @@ interface EditorProps {
     formatUsage?: Readonly<Record<string, number>>;
     activeRelationTypes?: string[];
     activeIdentifierTypes?: string[];
-    initialDatacenterId?: number | null;
-    availableDatacenters?: { id: number; name: string }[];
+    initialCommunityId?: number | null;
+    availableCommunities?: { id: number; name: string }[];
     editorLoad?: EditorLoadContext;
     refreshSavedDraftOnRestore?: boolean;
     hasUnpersistedPrefill?: boolean;
@@ -128,8 +128,8 @@ export default function Editor({
     formatUsage,
     activeRelationTypes,
     activeIdentifierTypes,
-    initialDatacenterId = null,
-    availableDatacenters = [],
+    initialCommunityId = null,
+    availableCommunities = [],
     editorLoad,
     refreshSavedDraftOnRestore = false,
     hasUnpersistedPrefill = false,
@@ -375,8 +375,8 @@ export default function Editor({
                         isUserAdmin={isUserAdmin}
                         activeRelationTypes={activeRelationTypes}
                         activeIdentifierTypes={activeIdentifierTypes}
-                        initialDatacenterId={initialDatacenterId}
-                        availableDatacenters={availableDatacenters}
+                        initialCommunityId={initialCommunityId}
+                        availableCommunities={availableCommunities}
                     />
                 )}
             </div>

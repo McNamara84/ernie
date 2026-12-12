@@ -23,13 +23,14 @@ class DataCiteJsonLdToJsonConverterService
      * Convert DataCite JSON-LD to standard DataCite JSON attributes.
      *
      * @param  array<string, mixed>  $jsonLd  The JSON-LD data
+     * @param  bool  $numericCoordinates  Project coordinate literals as JSON numbers for schema validation
      * @return array<string, mixed> DataCite JSON attributes (the content of data.attributes)
      */
-    public function convert(array $jsonLd): array
+    public function convert(array $jsonLd, ?DataCiteJsonLdContextService $context = null, bool $numericCoordinates = false): array
     {
         $jsonLd = $this->normalizeUriAliases($jsonLd);
         $attributes = [];
-        $context = app(DataCiteJsonLdContextService::class);
+        $context ??= app(DataCiteJsonLdContextService::class);
 
         // Extract DOI from @id
         if (array_key_exists('@id', $jsonLd)) {
@@ -138,7 +139,7 @@ class DataCiteJsonLdToJsonConverterService
 
         // Geo Locations
         if (isset($jsonLd['geoLocations'])) {
-            $attributes['geoLocations'] = $this->convertGeoLocations($jsonLd['geoLocations']);
+            $attributes['geoLocations'] = $this->convertGeoLocations($jsonLd['geoLocations'], $numericCoordinates);
         }
 
         // Funding References
@@ -796,22 +797,36 @@ class DataCiteJsonLdToJsonConverterService
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function convertGeoLocations(mixed $data): array
+    private function convertGeoLocations(mixed $data, bool $numericCoordinates): array
     {
         if (! is_array($data)) {
             return [];
         }
 
         $items = $this->unwrapSingularKey($data, 'geoLocation');
+        $unwrapCoordinate = $numericCoordinates ? $this->unwrapNumericCoordinate(...) : $this->unwrapValue(...);
 
-        return array_values(array_map(fn (array $geo): array => $this->convertSingleGeoLocation($geo), $items));
+        return array_values(array_map(fn (array $geo): array => $this->convertSingleGeoLocation($geo, $unwrapCoordinate), $items));
+    }
+
+    private function unwrapNumericCoordinate(mixed $data): mixed
+    {
+        $value = is_array($data) && array_key_exists('value', $data) ? $data['value'] : $data;
+        if (! is_string($value) || ! is_numeric($value)) {
+            return $value;
+        }
+
+        $number = (float) $value;
+
+        return is_finite($number) ? $number : $value;
     }
 
     /**
      * @param  array<string, mixed>  $geo
+     * @param  callable(mixed): mixed  $unwrapCoordinate
      * @return array<string, mixed>
      */
-    private function convertSingleGeoLocation(array $geo): array
+    private function convertSingleGeoLocation(array $geo, callable $unwrapCoordinate): array
     {
         $result = [];
 
@@ -822,18 +837,18 @@ class DataCiteJsonLdToJsonConverterService
         if (isset($geo['geoLocationPoint'])) {
             $point = $geo['geoLocationPoint'];
             $result['geoLocationPoint'] = [
-                'pointLongitude' => $this->unwrapValue($point['pointLongitude'] ?? ''),
-                'pointLatitude' => $this->unwrapValue($point['pointLatitude'] ?? ''),
+                'pointLongitude' => $unwrapCoordinate($point['pointLongitude'] ?? ''),
+                'pointLatitude' => $unwrapCoordinate($point['pointLatitude'] ?? ''),
             ];
         }
 
         if (isset($geo['geoLocationBox'])) {
             $box = $geo['geoLocationBox'];
             $result['geoLocationBox'] = [
-                'westBoundLongitude' => $this->unwrapValue($box['westBoundLongitude'] ?? ''),
-                'eastBoundLongitude' => $this->unwrapValue($box['eastBoundLongitude'] ?? ''),
-                'southBoundLatitude' => $this->unwrapValue($box['southBoundLatitude'] ?? ''),
-                'northBoundLatitude' => $this->unwrapValue($box['northBoundLatitude'] ?? ''),
+                'westBoundLongitude' => $unwrapCoordinate($box['westBoundLongitude'] ?? ''),
+                'eastBoundLongitude' => $unwrapCoordinate($box['eastBoundLongitude'] ?? ''),
+                'southBoundLatitude' => $unwrapCoordinate($box['southBoundLatitude'] ?? ''),
+                'northBoundLatitude' => $unwrapCoordinate($box['northBoundLatitude'] ?? ''),
             ];
         }
 
@@ -845,8 +860,8 @@ class DataCiteJsonLdToJsonConverterService
                 $polygonPoints = $this->ensureList($polygon['polygonPoint']);
                 $geoPolygon = array_map(fn (array $pt): array => [
                     'polygonPoint' => [
-                        'pointLongitude' => $this->unwrapValue($pt['pointLongitude'] ?? ''),
-                        'pointLatitude' => $this->unwrapValue($pt['pointLatitude'] ?? ''),
+                        'pointLongitude' => $unwrapCoordinate($pt['pointLongitude'] ?? ''),
+                        'pointLatitude' => $unwrapCoordinate($pt['pointLatitude'] ?? ''),
                     ],
                 ], $polygonPoints);
             }
@@ -854,8 +869,8 @@ class DataCiteJsonLdToJsonConverterService
             if (isset($polygon['inPolygonPoint'])) {
                 $geoPolygon[] = [
                     'inPolygonPoint' => [
-                        'pointLongitude' => $this->unwrapValue($polygon['inPolygonPoint']['pointLongitude'] ?? ''),
-                        'pointLatitude' => $this->unwrapValue($polygon['inPolygonPoint']['pointLatitude'] ?? ''),
+                        'pointLongitude' => $unwrapCoordinate($polygon['inPolygonPoint']['pointLongitude'] ?? ''),
+                        'pointLatitude' => $unwrapCoordinate($polygon['inPolygonPoint']['pointLatitude'] ?? ''),
                     ],
                 ];
             }

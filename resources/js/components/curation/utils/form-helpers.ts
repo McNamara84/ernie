@@ -261,6 +261,17 @@ export const createEmptyInstitutionContributor = (): InstitutionContributorEntry
 // Initial Data Mappers
 // ============================================================================
 
+const mapInitialInstitutionIdentifier = (institution: Extract<InitialAuthor, { type: 'institution' }>) => {
+    const identifier = typeof institution.identifier === 'string' ? institution.identifier.trim() : '';
+    if (identifier) {
+        const identifierType = typeof institution.identifierType === 'string' ? institution.identifierType.trim() : '';
+        return { identifier, identifierType: identifierType || undefined };
+    }
+
+    const rorId = typeof institution.rorId === 'string' ? institution.rorId.trim() : '';
+    return rorId ? { identifier: rorId, identifierType: 'ROR' } : {};
+};
+
 /**
  * Map initial author data from backend/XML to AuthorEntry format.
  */
@@ -271,12 +282,15 @@ export const mapInitialAuthorToEntry = (author: InitialAuthor): AuthorEntry | nu
 
     const affiliations = normaliseInitialAffiliations(author.affiliations ?? null);
     const affiliationsInput = affiliations.map((item) => item.value).join(',');
+    const separateEntry = author.keepSeparateInEditor === true ? { keepSeparateInEditor: true } : {};
 
     if (author.type === 'institution') {
         const base = createEmptyInstitutionAuthor();
 
         return {
             ...base,
+            ...separateEntry,
+            ...mapInitialInstitutionIdentifier(author),
             institutionName: typeof author.institutionName === 'string' ? author.institutionName.trim() : '',
             affiliations,
             affiliationsInput,
@@ -287,6 +301,7 @@ export const mapInitialAuthorToEntry = (author: InitialAuthor): AuthorEntry | nu
 
     return {
         ...base,
+        ...separateEntry,
         resourceCreatorId: typeof author.resourceCreatorId === 'number' ? author.resourceCreatorId : undefined,
         orcid: normalizeOrcid(author.orcid),
         firstName: typeof author.firstName === 'string' ? author.firstName.trim() : '',
@@ -318,10 +333,11 @@ export const mapInitialContributorToEntry = (contributor: InitialContributor): C
 
     if (resolvedType === 'institution') {
         const base = createEmptyInstitutionContributor();
-        const institutionContributor = contributor as { type: 'institution'; institutionName?: string | null };
+        const institutionContributor = contributor as Extract<InitialContributor, { type: 'institution' }>;
 
         return {
             ...base,
+            ...mapInitialInstitutionIdentifier(institutionContributor),
             institutionName: typeof institutionContributor.institutionName === 'string' ? institutionContributor.institutionName.trim() : '',
             affiliations,
             affiliationsInput,

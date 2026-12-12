@@ -545,7 +545,7 @@ it('rejects when revalidation resolves the stored path to a different concept', 
         ->and(AssistantSuggestion::find($suggestion->id))->not->toBeNull();
 });
 
-it('rejects when the resource already has the proposed controlled concept on another row', function (): void {
+it('rejects when the resource already has the proposed controlled concept on another row', function (string $existingScheme): void {
     subjectAcceptancePutVocabulary('gcmd-science-keywords.json', subjectAcceptanceGcmdData());
 
     $resource = Resource::factory()->withDoi('10.5880/GFZ.2026.81412')->create();
@@ -556,7 +556,7 @@ it('rejects when the resource already has the proposed controlled concept on ano
 
     subjectAcceptanceCreateSubject($resource, [
         'value' => 'PARTICULATE MATTER',
-        'subject_scheme' => 'Science Keywords',
+        'subject_scheme' => $existingScheme,
         'scheme_uri' => 'https://gcmd.earthdata.nasa.gov/kms/concepts/concept_scheme/sciencekeywords',
         'value_uri' => 'https://gcmd.earthdata.nasa.gov/kms/concept/0e916c3b-d9ac-4fe1-bc7c-18772784f7fb',
         'breadcrumb_path' => 'EARTH SCIENCE > ATMOSPHERE > AEROSOLS > PARTICULATE MATTER',
@@ -569,7 +569,10 @@ it('rejects when the resource already has the proposed controlled concept on ano
         ->and($result['message'])->toContain('already has this controlled subject concept')
         ->and($subject->value_uri)->toBeNull()
         ->and(AssistantSuggestion::find($suggestion->id))->not->toBeNull();
-});
+})->with([
+    'recognized scheme name' => 'Science Keywords',
+    'same scheme URI under a local name' => 'Local science vocabulary',
+]);
 
 it('removes duplicate pending suggestions for the same subject after successful acceptance', function (): void {
     subjectAcceptancePutVocabulary('gcmd-science-keywords.json', subjectAcceptanceGcmdData());

@@ -1,4 +1,4 @@
-import type { ResourceImpactDatacenterOption, ResourceImpactFilterState } from '@/types/resource-impact-filters';
+import type { ResourceImpactCommunityOption, ResourceImpactFilterState } from '@/types/resource-impact-filters';
 
 export interface SuggestedRelationItem {
     id: number;
@@ -104,7 +104,7 @@ export interface SuggestionReviewMetadata {
         kind: 'indirect';
         matched_resource_count: number;
         matched_doi: string | null;
-        matched_datacenter_name: string | null;
+        matched_community_name: string | null;
     };
 }
 
@@ -352,13 +352,13 @@ export interface AssistancePageProps {
     manifests: AssistantManifest[];
     relationTypes?: AssistanceRelationTypeOption[];
     filters?: ResourceImpactFilterState;
-    datacenterOptions?: ResourceImpactDatacenterOption[];
+    communityOptions?: ResourceImpactCommunityOption[];
     perPage?: number;
 }
 
 export interface AssistanceSummary {
     pendingCounts: Record<string, number>;
-    datacenterOptions: ResourceImpactDatacenterOption[];
+    communityOptions: ResourceImpactCommunityOption[];
 }
 
 export interface BatchSuggestionResult {

@@ -177,10 +177,10 @@ final readonly class ResourceQueryBuilder
             $query->whereIn('listing.curator_name', $filters['curator']);
         }
 
-        if (! empty($filters['without_datacenter'])) {
-            $query->whereNull('listing.datacenter_id');
-        } elseif (isset($filters['datacenter_id'])) {
-            $query->where('listing.datacenter_id', $filters['datacenter_id']);
+        if (! empty($filters['without_community'])) {
+            $query->whereNull('listing.community_id');
+        } elseif (isset($filters['community_id'])) {
+            $query->where('listing.community_id', $filters['community_id']);
         }
 
         if (! empty($filters['status'])) {

@@ -40,8 +40,8 @@
         },
         {
             "name": "DataCite",
-            "summary": "Citation and DOI metadata lookup endpoints",
-            "description": "Endpoints for retrieving citation metadata and author information for DOIs via the DataCite API and doi.org Content Negotiation"
+            "summary": "DataCite metadata downloads and DOI lookups",
+            "description": "Download DataCite metadata for published ERNIE resources and retrieve citation and author information via the DataCite API and doi.org Content Negotiation."
         },
         {
             "name": "Portal",
@@ -61,6 +61,37 @@
     ],
     "security": [],
     "paths": {
+        "/{doiPrefix}/{slug}/metadata/datacite.{format}": {
+            "get": {
+                "tags": ["DataCite"],
+                "summary": "Download published DataCite resource metadata",
+                "description": "Select revision=v2 for XSD-validated GFZ XML, JSON or compact JSON-LD. The historic default JSON response uses the DataCite API envelope. The DOI path can contain a slash.",
+                "operationId": "downloadPublishedDataCiteMetadata",
+                "security": [],
+                "parameters": [
+                    { "name": "doiPrefix", "in": "path", "required": true, "schema": { "type": "string" }, "example": "10.5880/example" },
+                    { "name": "slug", "in": "path", "required": true, "schema": { "type": "string" }, "example": "dataset" },
+                    { "name": "format", "in": "path", "required": true, "schema": { "type": "string", "enum": ["xml", "json", "jsonld"] } },
+                    { "name": "revision", "in": "query", "schema": { "type": "string", "enum": ["v1", "v2"], "default": "v1" } }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Metadata file for the selected format and revision.",
+                        "content": {
+                            "application/xml": { "schema": { "type": "string" } },
+                            "application/json": { "schema": { "type": "object" } },
+                            "application/ld+json": { "schema": { "type": "object" } },
+                            "application/vnd.datacite.datacite+json": { "schema": { "type": "object" } },
+                            "application/vnd.datacite.datacite+xml": { "schema": { "type": "string" } }
+                        }
+                    },
+                    "404": { "description": "Published metadata unavailable." },
+                    "409": { "description": "Editor changes conflict with the preserved XML source." },
+                    "422": { "description": "The resource does not meet the DataCite 4.7 XSD requirements." },
+                    "503": { "description": "The pinned validation dependencies are unavailable." }
+                }
+            }
+        },
         "/api/changelog": {
             "get": {
                 "tags": ["Changelog"],
@@ -1862,7 +1893,7 @@
             "get": {
                 "tags": ["DataCite"],
                 "summary": "Resolve a citation label for a related identifier",
-                "description": "Resolves a citation label for a DOI or retrieves the exact cached label for a URL. Used by the Related Work editor after an identifier field loses focus. A 404 response is an authoritative miss and may be cached by clients; rate-limit and other transient failures should remain retryable. Requires an authenticated, verified ERNIE browser session and is rate-limited to 30 requests per minute per user.",
+                "description": "Resolves a citation label for a DOI or retrieves the exact cached label for a URL. Used by the Related Work editor after an identifier field loses focus. A 404 response is an authoritative miss and may be cached by clients. Rate-limit and other transient failures should remain retryable. Requires an authenticated, verified ERNIE browser session. This lookup and the Related Works CSV URL preview share a limit of 30 requests per minute per user.",
                 "security": [
                     {
                         "LaravelSession": []
@@ -2229,9 +2260,9 @@
                         }
                     },
                     {
-                        "name": "datacenter[]",
+                        "name": "community[]",
                         "in": "query",
-                        "description": "Selected datacenter names.",
+                        "description": "Selected community names.",
                         "schema": {
                             "$ref": "#/components/schemas/PortalFilterValues"
                         }
@@ -2403,6 +2434,15 @@
                         "description": "The asset version from the current Inertia page, when present.",
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "datacenter[]",
+                        "in": "query",
+                        "deprecated": true,
+                        "description": "Legacy alias for community[]. When both are present, community[] takes precedence.",
+                        "schema": {
+                            "$ref": "#/components/schemas/PortalFilterValues"
                         }
                     }
                 ],
@@ -2627,10 +2667,10 @@
                         "explode": true
                     },
                     {
-                        "name": "datacenter[]",
+                        "name": "community[]",
                         "in": "query",
                         "required": false,
-                        "description": "Selected datacenter names.",
+                        "description": "Selected community names.",
                         "schema": {
                             "type": "array",
                             "maxItems": 20,
@@ -2858,6 +2898,23 @@
                     },
                     {
                         "$ref": "#/components/parameters/PortalMapFilter"
+                    },
+                    {
+                        "name": "datacenter[]",
+                        "in": "query",
+                        "required": false,
+                        "deprecated": true,
+                        "description": "Legacy alias for community[]. When both are present, community[] takes precedence.",
+                        "schema": {
+                            "type": "array",
+                            "maxItems": 20,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 255
+                            }
+                        },
+                        "style": "form",
+                        "explode": true
                     }
                 ],
                 "responses": {
@@ -3187,10 +3244,10 @@
                         "explode": true
                     },
                     {
-                        "name": "datacenter[]",
+                        "name": "community[]",
                         "in": "query",
                         "required": false,
-                        "description": "Selected datacenter names.",
+                        "description": "Selected community names.",
                         "schema": {
                             "type": "array",
                             "maxItems": 20,
@@ -3418,6 +3475,23 @@
                     },
                     {
                         "$ref": "#/components/parameters/PortalMapFilter"
+                    },
+                    {
+                        "name": "datacenter[]",
+                        "in": "query",
+                        "required": false,
+                        "deprecated": true,
+                        "description": "Legacy alias for community[]. When both are present, community[] takes precedence.",
+                        "schema": {
+                            "type": "array",
+                            "maxItems": 20,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 255
+                            }
+                        },
+                        "style": "form",
+                        "explode": true
                     }
                 ],
                 "responses": {
@@ -3634,10 +3708,10 @@
                         "explode": true
                     },
                     {
-                        "name": "datacenter[]",
+                        "name": "community[]",
                         "in": "query",
                         "required": false,
-                        "description": "Selected datacenter names.",
+                        "description": "Selected community names.",
                         "schema": {
                             "type": "array",
                             "maxItems": 20,
@@ -3865,6 +3939,23 @@
                     },
                     {
                         "$ref": "#/components/parameters/PortalMapFilter"
+                    },
+                    {
+                        "name": "datacenter[]",
+                        "in": "query",
+                        "required": false,
+                        "deprecated": true,
+                        "description": "Legacy alias for community[]. When both are present, community[] takes precedence.",
+                        "schema": {
+                            "type": "array",
+                            "maxItems": 20,
+                            "items": {
+                                "type": "string",
+                                "maxLength": 255
+                            }
+                        },
+                        "style": "form",
+                        "explode": true
                     }
                 ],
                 "responses": {

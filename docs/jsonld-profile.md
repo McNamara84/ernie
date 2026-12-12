@@ -1,5 +1,11 @@
 # ERNIE DataCite JSON-LD profile
 
+## GFZ revision v2
+
+Use **DataCite 4.7 JSON-LD (XSD profile)** for XSD-validated interchange. Each v2 format has a structural schema. The CLI checks the reconstructed XML, preserves duplicates and XML-only content, and compares canonical re-encoding. Download an existing resource with `?revision=v2`, or upload a document with its fixed JSON profile identifier. For XML uploads select `revision=v2` to retain the source. [JSON-LD reference](https://dataservices.gfz.de/schemas/datacite/4.7/v2/docs/jsonld) · [Migration table, commands and examples](../packages/datacite-profile/README.md)
+
+## Historical v1 profile and default exports
+
 The public [JSON-LD field guide](https://dataservices.gfz.de/schemas/datacite/4.7/docs/jsonld)
 provides a searchable browser reference, a format switch to the
 [JSON guide](https://dataservices.gfz.de/schemas/datacite/4.7/docs/json), and validated

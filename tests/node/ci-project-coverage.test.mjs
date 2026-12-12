@@ -6,8 +6,14 @@ import { checkCiProjectCoverage, latestPestRun } from '../../scripts/check-ci-pr
 const commit = 'a'.repeat(40);
 const selection = { commit, event: 'pull_request', branch: 'refactor', pullRequest: '12' };
 const run = { head_sha: commit, event: 'pull_request', head_branch: 'refactor', pull_requests: [{ number: 12 }], run_number: 3, run_attempt: 1, status: 'completed', conclusion: 'success' };
-const baseline = { commit, totals: { lines: 10, hits: 8, misses: 2, partials: 0, sessions: 2 } };
-const coverage = { commitid: commit, state: 'complete', ci_passed: false, totals: baseline.totals, report: { files: [{ name: 'app/Foo.php' }, { name: 'resources/js/foo.ts' }] } };
+const baseline = { commit, totals: { lines: 10, hits: 8, misses: 2, partials: 0, sessions: 4 } };
+const coverage = {
+    commitid: commit,
+    state: 'complete',
+    ci_passed: false,
+    totals: { ...baseline.totals, sessions: 2 },
+    report: { files: [{ name: 'app/Foo.php' }, { name: 'resources/js/foo.ts' }] },
+};
 const pr = { head: { sha: commit, ref: selection.branch, repo: { full_name: 'contributor/repo' } }, base: { repo: { full_name: 'owner/repo' } } };
 
 test('latest run selection never hides a failed rerun behind an older success or another PR', () => {
@@ -35,7 +41,7 @@ function options(replies) {
     };
 }
 
-test('waits for the backend and both uploads without waiting on its own running workflow', async () => {
+test('waits for Pest and both current uploads when the reference report had four sessions', async () => {
     const { args, urls } = options([
         { workflow_runs: [{ ...run, status: 'in_progress' }] },
         { workflow_runs: [run] }, { ...coverage, totals: { ...coverage.totals, sessions: 1 } },
@@ -44,6 +50,16 @@ test('waits for the backend and both uploads without waiting on its own running 
     assert.equal((await checkCiProjectCoverage(args)).coveredLines, 8);
     assert.equal(urls.length, 6);
     assert.ok(urls.at(-1).includes(`/github/owner/repos/repo/commits/${commit}/`));
+});
+
+test('additional backend sessions cannot satisfy the frontend upload prerequisite', async () => {
+    const backendOnly = { ...coverage, totals: baseline.totals, report: { files: [{ name: 'app/Foo.php' }] } };
+    const { args, urls } = options([
+        { workflow_runs: [run] }, backendOnly,
+        { workflow_runs: [run] }, coverage,
+    ]);
+    assert.equal((await checkCiProjectCoverage(args)).coveredLines, 8);
+    assert.equal(urls.length, 5);
 });
 
 test('empty GitHub PR associations require the independently verified head repository', async () => {

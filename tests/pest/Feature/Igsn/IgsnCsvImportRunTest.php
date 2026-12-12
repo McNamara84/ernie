@@ -1,0 +1,521 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Enums\IgsnCsvImportStatus;
+use App\Exceptions\WfoPlantListUnavailable;
+use App\Jobs\ProcessIgsnCsvImport;
+use App\Models\IgsnCsvImport;
+use App\Models\IgsnCsvImportRow;
+use App\Models\IgsnMetadata;
+use App\Models\Resource;
+use App\Models\User;
+use App\Services\DataCiteJsonExporter;
+use App\Services\Igsn\IgsnCsvImportService;
+use App\Support\IgsnCsvDataCiteMapping;
+use Database\Seeders\DateTypeSeeder;
+use Database\Seeders\IdentifierTypeSeeder;
+use Database\Seeders\RelationTypeSeeder;
+use Database\Seeders\ResourceTypeSeeder;
+use Database\Seeders\TitleTypeSeeder;
+use Illuminate\Contracts\Queue\Job;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\Support\WfoPlantListFixture;
+
+function nextIgsnCsvImportJob(): Job
+{
+    $job = Queue::connection('database')->pop(ProcessIgsnCsvImport::QUEUE);
+    expect($job)->not->toBeNull();
+
+    return $job;
+}
+
+function igsnCsvImportFile(string $contents = "igsn|name\nIMPORT.TEST|Sample\n"): UploadedFile
+{
+    return UploadedFile::fake()->createWithContent('samples.csv', $contents);
+}
+
+beforeEach(function (): void {
+    Storage::fake('local');
+    config(['queue.default' => 'sync']);
+    $this->seed([ResourceTypeSeeder::class, TitleTypeSeeder::class, DateTypeSeeder::class, IdentifierTypeSeeder::class, RelationTypeSeeder::class]);
+    $this->owner = User::factory()->create();
+    $this->actingAs($this->owner);
+});
+
+it('adds and rolls back the DataCite mapping columns without changing older CSV imports', function (): void {
+    $migration = require database_path('migrations/2026_12_11_000001_add_datacite_mapping_to_igsn_csv_imports.php');
+    $migration->down();
+    try {
+        expect(Schema::hasColumn('igsn_csv_imports', 'datacite_mapping_version'))->toBeFalse()
+            ->and(Schema::hasColumn('igsn_metadata', 'datacite_csv_metadata'))->toBeFalse();
+        $run = IgsnCsvImport::create([
+            'id' => (string) Str::uuid7(),
+            'user_id' => $this->owner->id,
+            'sha256' => hash('sha256', 'older CSV'),
+            'filename' => 'older.csv',
+            'status' => IgsnCsvImportStatus::VALIDATING,
+            'next_row' => 202,
+        ]);
+        $resource = Resource::factory()->create();
+        $sample = $resource->igsnMetadata()->create([
+            'upload_status' => IgsnMetadata::STATUS_UPLOADED,
+            'csv_filename' => 'older.csv',
+            'material' => 'Rock',
+            'sample_purpose' => 'Microbiology',
+        ]);
+    } finally {
+        $migration->up();
+    }
+
+    $run->refresh();
+    $sample->refresh();
+    expect($run->datacite_mapping_version)->toBeNull()->and($run->next_row)->toBe(202)
+        ->and($sample->datacite_csv_metadata)->toBeNull()->and($sample->sample_purpose)->toBe('Microbiology')
+        ->and($sample->material)->toBe('Rock');
+});
+
+it('queues the real upload and exposes its progress to the owner', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|parent_igsn|relatedIdentifier|relatedIdentifierType|relationType|relatedIdentifier|relatedIdentifierType|relationType
+IMPORT.TEST|Core section|10.9999/PARENT|https://doi.org/10.48440/ICDP.5071.001; https://doi.org/10.48440/ICDP.5071.002|DOI; DOI|IsCitedBy; IsCitedBy|https://doi.org/10.5880/ICDP.5071.001|DOI|IsCitedBy
+CSV);
+    $response = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $url = $response->json('status_url');
+    $run = IgsnCsvImport::findOrFail($response->json('id'));
+    Storage::disk('local')->assertExists($run->filePath());
+    $this->getJson($url)->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+        ->assertJsonPath('status', 'queued')->assertJsonPath('total', null);
+    expect(Resource::where('doi', 'IMPORT.TEST')->exists())->toBeFalse();
+
+    $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
+    $this->actingAs($this->owner);
+
+    nextIgsnCsvImportJob()->fire();
+    $this->getJson($url)->assertOk()->assertJsonPath('status', 'importing')->assertJsonPath('total', 1)->assertJsonPath('processed', 0);
+    expect(Resource::where('doi', 'IMPORT.TEST')->exists())->toBeFalse();
+
+    nextIgsnCsvImportJob()->fire();
+    $this->getJson($url)->assertOk()->assertJsonPath('status', 'completed')
+        ->assertJsonPath('created', 1)->assertJsonPath('processed', 1)->assertJsonPath('errors', [])->assertJsonPath('warnings', []);
+    Storage::disk('local')->assertMissing($run->filePath());
+
+    $expectedWorks = [
+        'https://doi.org/10.48440/ICDP.5071.001',
+        'https://doi.org/10.48440/ICDP.5071.002',
+        'https://doi.org/10.5880/ICDP.5071.001',
+    ];
+    $sample = Resource::where('doi', 'IMPORT.TEST')->sole();
+    $related = $sample->relatedIdentifiers()->with(['identifierType', 'relationType'])->orderBy('position')->get();
+    expect($related->pluck('identifier')->all())->toBe(['10.9999/PARENT', ...$expectedWorks])
+        ->and($related->pluck('identifierType.slug')->all())->toBe(['IGSN', 'DOI', 'DOI', 'DOI'])
+        ->and($related->pluck('relationType.slug')->all())->toBe(['IsPartOf', 'IsCitedBy', 'IsCitedBy', 'IsCitedBy'])
+        ->and($sample->igsnMetadata->csv_row_number)->toBe(2);
+
+    $export = app(DataCiteJsonExporter::class)->export($sample);
+    $relationships = collect($export['data']['attributes']['relatedIdentifiers']);
+    expect($relationships->where('relationType', 'IsCitedBy')->pluck('relatedIdentifier')->all())->toBe($expectedWorks)
+        ->and($relationships->where('relationType', 'IsPartOf')->sole()['relatedIdentifier'])->toBe('10.9999/PARENT');
+});
+
+it('persists ordered CSV descriptions while reporting malformed description cells', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|description|description|description
+IMPORT.DESCRIPTION|Core|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"|"{""descriptions"":[{""note"":""Quartzite""}]}"
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')
+        ->assertJsonPath('created', 1)
+        ->assertJsonPath('errors', [])
+        ->assertJsonCount(1, 'warnings')
+        ->assertJsonPath('warnings.0.row', 2)
+        ->assertJsonPath('warnings.0.field', 'description');
+
+    $sample = Resource::where('doi', 'IMPORT.DESCRIPTION')->sole();
+    $texts = ['comment: first; second', 'inclination: 10°', 'Rock Type: Quartzite; compact'];
+    expect($sample->igsnMetadata()->sole()->description_json)->toEqual([
+        'description_groups' => [['entries' => [['value' => 'Quartzite; compact', 'scheme' => 'Rock Type']]]],
+        'material_descriptions' => ['Quartzite; compact'],
+        'datacite_descriptions' => $texts,
+    ]);
+
+    $export = app(DataCiteJsonExporter::class)->export($sample);
+    expect(data_get($export, 'data.attributes.descriptions'))->toBe([
+        ['description' => $texts[0], 'descriptionType' => 'Other'],
+        ['description' => $texts[1], 'descriptionType' => 'Other'],
+        ['description' => $texts[2], 'descriptionType' => 'Other'],
+    ]);
+});
+
+it('can store a checkpoint from before CSV descriptions and subjects were mapped to DataCite', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|description|material|classification|sample_purpose
+IMPORT.LEGACY|Core|"{""descriptions"":[{""description"":""Quartzite"",""descriptionScheme"":""Rock Type""}]}"|Rock|Sedimentary|Microbiology
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    $run->update(['datacite_mapping_version' => null]);
+    nextIgsnCsvImportJob()->fire();
+
+    $row = $run->rows()->sole();
+    $payload = $row->payload;
+    expect($payload)->not->toHaveKey('_datacite_csv_metadata');
+    unset($payload['_description_metadata']);
+    $row->update(['payload' => $payload]);
+
+    nextIgsnCsvImportJob()->fire();
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')
+        ->assertJsonPath('created', 1);
+
+    $sample = Resource::where('doi', 'IMPORT.LEGACY')->sole();
+    $metadata = $sample->igsnMetadata()->sole();
+    expect($metadata->description_json)->toEqual([
+        'description_groups' => [['entries' => [['value' => 'Quartzite', 'scheme' => 'Rock Type']]]],
+        'material_descriptions' => ['Quartzite'],
+    ])->and($metadata->datacite_csv_metadata)->toBeNull()
+        ->and($metadata->sample_purpose)->toBe('Microbiology')
+        ->and($sample->igsnClassifications()->sole()->classification_type?->value)->toBe('rock');
+
+    $export = app(DataCiteJsonExporter::class)->export($sample);
+    expect($export['data']['attributes'])->not->toHaveKey('descriptions')->not->toHaveKey('subjects');
+});
+
+it('reports a classification shared by multiple material vocabularies and stores it without a type', function (): void {
+    $file = igsnCsvImportFile("igsn|name|material|classification\nIMPORT.AMBIGUOUS|Core|Rock; Mineral|Unknown; Unknown");
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')->assertJsonPath('created', 1)
+        ->assertJsonPath('warnings', [[
+            'row' => 2,
+            'field' => 'classification',
+            'message' => "Classification 'Unknown' matches multiple material vocabularies. Review the classification.",
+        ]]);
+
+    $sample = Resource::where('doi', 'IMPORT.AMBIGUOUS')->sole();
+    $classification = $sample->igsnClassifications()->sole();
+    expect($classification->value)->toBe('Unknown')
+        ->and($classification->classification_type)->toBeNull()
+        ->and($sample->igsnMetadata->material)->toBeNull()
+        ->and($sample->igsnMetadata->datacite_csv_metadata['subjects'])->toEqual([
+            ['subject' => 'Rock', 'lang' => 'en'],
+            ['subject' => 'Mineral', 'lang' => 'en'],
+            ['subject' => 'Unknown', 'lang' => 'en'],
+        ]);
+});
+
+it('reports an unknown classification from a mixed-material row before storing any samples', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|material|classification
+IMPORT.VALID|Core|Rock|Sedimentary
+IMPORT.INVALID|Core|Rock; Mineral|bogus term
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'failed')->assertJsonPath('created', 0)
+        ->assertJsonPath('errors.0.row', 3)
+        ->assertJsonPath('errors.0.message', 'Unsupported IGSN classification for Rock, Mineral: bogus term');
+    expect(Resource::whereIn('doi', ['IMPORT.VALID', 'IMPORT.INVALID'])->exists())->toBeFalse();
+});
+
+it('returns the same run for an idempotent retry and rejects conflicting contents', function (): void {
+    $requestId = (string) Str::uuid();
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile(), 'request_id' => $requestId])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    expect($run->datacite_mapping_version)->toBe(IgsnCsvDataCiteMapping::VERSION);
+    $run->update(['datacite_mapping_version' => null]);
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile(), 'request_id' => $requestId])->assertAccepted()
+        ->assertJsonPath('id', $receipt->json('id'));
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile("igsn|name\nIMPORT.OTHER|Other"), 'request_id' => $requestId])
+        ->assertConflict()->assertJsonPath('error.code', 'request_conflict');
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile(), 'request_id' => 'invalid'])
+        ->assertUnprocessable()->assertJsonPath('error.field', 'request_id');
+
+    expect(IgsnCsvImport::count())->toBe(1)
+        ->and($run->fresh()->datacite_mapping_version)->toBeNull()
+        ->and(DB::table('jobs')->where('queue', ProcessIgsnCsvImport::QUEUE)->count())->toBe(1);
+});
+
+it('keeps test import jobs and their successors off the development queue', function (): void {
+    $queueName = 'igsn-imports-playwright';
+    config(['queue.igsn_import_queue' => $queueName]);
+    $queue = Queue::connection('database');
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted();
+
+    expect($queue->pop(ProcessIgsnCsvImport::QUEUE))->toBeNull();
+    $queue->pop($queueName)->fire();
+    expect($queue->pop(ProcessIgsnCsvImport::QUEUE))->toBeNull();
+    $queue->pop($queueName)->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('created', 1)->assertJsonPath('status', 'completed');
+});
+
+it('rolls back admission and removes the private file when queuing fails', function (): void {
+    Bus::partialMock()->shouldReceive('dispatch')->andThrow(new RuntimeException('Queue storage unavailable'));
+
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertServiceUnavailable()
+        ->assertJsonPath('error.code', 'storage_error');
+    expect(IgsnCsvImport::count())->toBe(0)
+        ->and(Storage::disk('local')->files(IgsnCsvImport::STORAGE_DIRECTORY))->toBe([]);
+});
+
+it('validates all sections of the file before creating resources', function (): void {
+    $lines = array_map(fn (int $number): string => "IMPORT.{$number}|Section {$number}", range(1, 200));
+    $file = igsnCsvImportFile("\xEF\xBB\xBFigsn|name\r\n".implode("\r", $lines)."\r\r\nIMPORT.INVALID|");
+    $response = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $url = $response->json('status_url');
+    nextIgsnCsvImportJob()->fire();
+    $this->getJson($url)->assertOk()->assertJsonPath('status', 'validating')->assertJsonPath('processed', 0);
+
+    nextIgsnCsvImportJob()->fire();
+    $this->getJson($url)->assertOk()->assertJsonPath('status', 'failed')->assertJsonPath('created', 0)
+        ->assertJsonPath('errors.0.row', 203)->assertJsonPath('errors.0.code', 'csv_parse_error');
+    expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(0);
+});
+
+it('uses one WFO release across validation batches and retries', function (string $resume): void {
+    $first = WfoPlantListFixture::archive();
+    $second = WfoPlantListFixture::archive([
+        'taxon.tsv' => "ID\tnameID\nwfo-9000000201\twfo-9000000001",
+        'synonym.tsv' => "nameID\ttaxonID\nwfo-9000000002\twfo-9000000201",
+    ]);
+    Http::preventStrayRequests()->fake([
+        WfoPlantListFixture::LATEST_URL => Http::sequence()
+            ->push(WfoPlantListFixture::record($first))
+            ->push(WfoPlantListFixture::record($second, '2026-12', 1629002)),
+        WfoPlantListFixture::archiveUrl() => Http::response($first),
+        WfoPlantListFixture::archiveUrl('2026-12', 1629002) => Http::response($second),
+    ]);
+    $this->artisan('igsn:sync-plant-list')->expectsOutput('Activated WFO Plant List 2026-06.')->assertSuccessful();
+
+    $rows = array_map(fn (int $number): string => "IMPORT.{$number}|Section {$number}|Biology|leaf", range(1, 201));
+    $rows[0] = 'IMPORT.1|First plant|Rock; Biology|Picea fixtureana';
+    $rows[200] = 'IMPORT.201|Last plant|Rock; Biology|Picea fixtureana';
+    $file = igsnCsvImportFile("igsn|name|material|classification\n".implode("\n", $rows));
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    $firstJob = nextIgsnCsvImportJob();
+
+    if ($resume === 'retry') {
+        $dispatcher = Bus::getFacadeRoot();
+        Bus::partialMock()->shouldReceive('dispatch')->andThrow(new RuntimeException('Successor could not be queued'));
+        expect(fn () => app(IgsnCsvImportService::class)->process($run->id, 0))
+            ->toThrow(RuntimeException::class, 'Successor could not be queued');
+        expect($run->rows()->count())->toBe(0);
+        Bus::swap($dispatcher);
+        $firstJob->release();
+    } else {
+        $firstJob->fire();
+        expect($run->rows()->count())->toBe(200);
+    }
+    expect($run->refresh()->wfo_release_snapshot['release']['version'])->toBe('2026-06');
+
+    if ($resume === 'legacy') {
+        $run->update(['wfo_release_snapshot' => null]);
+    }
+    $this->artisan('igsn:sync-plant-list')->expectsOutput('Activated WFO Plant List 2026-12.')->assertSuccessful();
+
+    if ($resume !== 'next batch') {
+        nextIgsnCsvImportJob()->fire();
+    }
+    nextIgsnCsvImportJob()->fire();
+    expect($run->refresh()->status->value)->toBe('importing')->and($run->total)->toBe(201);
+
+    $classifications = $run->rows()->whereIn('row_number', [2, 202])->orderBy('row_number')->get()
+        ->map(fn (IgsnCsvImportRow $row) => data_get($row->payload, '_normalized_classifications.0'));
+    $expectedTaxon = $resume === 'legacy' ? 'wfo-9000000201' : 'wfo-9000000101';
+    expect($classifications->pluck('taxon_reference.taxon_id')->all())->toBe([$expectedTaxon, $expectedTaxon])
+        ->and($classifications->pluck('classification_type')->all())->toBe(['biology', 'biology']);
+})->with([
+    'release change between batches' => ['next batch'],
+    'release change before retrying the first batch' => ['retry'],
+    'resuming a checkpoint created before snapshot support' => ['legacy'],
+]);
+
+it('can pin the first WFO release when retrying after the catalog was unavailable', function (): void {
+    $file = igsnCsvImportFile("igsn|name|material|classification\nIMPORT.TEST|Plant sample|Biology|Picea fixtureana\n");
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    $job = nextIgsnCsvImportJob();
+
+    expect(fn () => $job->fire())->toThrow(WfoPlantListUnavailable::class);
+    expect($run->refresh()->wfo_release_snapshot)->toBe(['release' => null]);
+
+    $archive = WfoPlantListFixture::archive();
+    Http::preventStrayRequests()->fake([
+        WfoPlantListFixture::LATEST_URL => Http::response(WfoPlantListFixture::record($archive)),
+        WfoPlantListFixture::archiveUrl() => Http::response($archive),
+    ]);
+    $this->artisan('igsn:sync-plant-list')->assertSuccessful();
+
+    $job->release();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    expect($run->refresh()->wfo_release_snapshot['release']['version'])->toBe('2026-06');
+    $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('created', 1)->assertJsonPath('status', 'completed');
+});
+
+it('resumes interrupted jobs from their committed batch and ignores an old delivery', function (): void {
+    // Keep diagnostics for the processed prefix so resuming needs a bounded range query.
+    $rows = array_map(fn (int $number): string => "IMPORT.{$number}|Core {$number}|10.9999/work", range(1, 25));
+    $rows[20] .= '|Rock; Mineral|Sedimentary;Quartz|Petrography';
+    $contents = "igsn|name|relatedIdentifier|material|classification|sample_purpose\n".implode("\n", $rows);
+    $subjects = [
+        ['subject' => 'Rock', 'lang' => 'en'],
+        ['subject' => 'Mineral', 'lang' => 'en'],
+        ['subject' => 'Sedimentary', 'lang' => 'en'],
+        ['subject' => 'Quartz', 'lang' => 'en'],
+    ];
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile($contents)])->assertAccepted();
+    $url = $receipt->json('status_url');
+    $id = $receipt->json('id');
+    nextIgsnCsvImportJob()->fire(); // validation
+    nextIgsnCsvImportJob()->fire(); // first 20 samples
+    $this->getJson($url)->assertOk()->assertJsonPath('created', 20)->assertJsonPath('status', 'importing');
+    $run = IgsnCsvImport::findOrFail($id);
+    expect($run->last_written_row)->toBe(21)->and($run->rows()->whereNull('payload')->count())->toBe(20);
+    expect($run->rows()->where('row_number', 22)->sole()->payload['_datacite_csv_metadata'])->toEqual(['subjects' => $subjects]);
+
+    $oldDelivery = new ProcessIgsnCsvImport($id, 1);
+    $oldDelivery->handle(app(IgsnCsvImportService::class));
+    $oldDelivery->failed(new RuntimeException('Old worker exited'));
+    expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(20);
+
+    $interrupted = nextIgsnCsvImportJob();
+    Queue::connection('database')->pushOn('default', new ProcessIgsnCsvImport($id, 0));
+    $other = Queue::connection('database')->pop('default');
+    app(IgsnCsvImportService::class)->releaseInterruptedJobs();
+    expect(DB::table('jobs')->where('id', $interrupted->getJobId())->value('reserved_at'))->not->toBeNull();
+    $this->travel(4)->minutes();
+    app(IgsnCsvImportService::class)->releaseInterruptedJobs();
+    $current = nextIgsnCsvImportJob();
+    expect($current->getJobId())->toBe($interrupted->getJobId())
+        ->and($current->attempts())->toBe(2)
+        ->and(DB::table('jobs')->where('id', $other->getJobId())->value('reserved_at'))->not->toBeNull();
+    DB::enableQueryLog();
+    try {
+        $current->fire();
+        $rowQuery = collect(DB::getQueryLog())->first(fn (array $entry) => str_starts_with($entry['query'], 'select')
+            && str_contains($entry['query'], 'igsn_csv_import_rows') && str_contains($entry['query'], ' order by '));
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+    expect($rowQuery['query'])->toMatch('/row_number["`]? > \\?/')->and($rowQuery['bindings'])->toContain(21);
+
+    $this->getJson($url)->assertOk()->assertJsonPath('status', 'completed')->assertJsonPath('created', 25)->assertJsonCount(25, 'warnings');
+    $sample = Resource::where('doi', 'IMPORT.21')->sole();
+    $classifications = $sample->igsnClassifications()->get();
+    expect($sample->igsnMetadata->datacite_csv_metadata)->toEqual(['subjects' => $subjects])
+        ->and($sample->igsnMetadata->material)->toBeNull()
+        ->and($classifications->pluck('value')->all())->toBe(['Sedimentary', 'Quartz'])
+        ->and($classifications->map(fn ($entry) => $entry->classification_type?->value)->all())->toBe(['rock', 'mineral']);
+    $sample->subjects()->create(['value' => 'Rock', 'language' => 'en']);
+    $attributes = app(DataCiteJsonExporter::class)->export($sample)['data']['attributes'];
+    expect($attributes['subjects'])->toBe($subjects)->and($attributes['descriptions'])->toBe([
+        ['description' => 'Sample Purpose: Petrography', 'descriptionType' => 'Other', 'lang' => 'en'],
+    ]);
+    expect($run->refresh()->last_written_row)->toBe(26);
+    expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(25);
+});
+
+it('keeps already committed rows in the result after retries are exhausted', function (): void {
+    $contents = "igsn|name\n".implode("\n", array_map(fn (int $number): string => "IMPORT.{$number}|Core {$number}", range(1, 21)));
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile($contents)])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fail(new RuntimeException('Retries exhausted'));
+
+    $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('status', 'failed')
+        ->assertJsonPath('created', 20)->assertJsonPath('processed', 20)->assertJsonPath('total', 21);
+    Storage::disk('local')->assertMissing(IgsnCsvImport::sole()->filePath());
+});
+
+it('handles two independently validated runs with the same IGSN', function (): void {
+    $first = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted();
+    $second = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($first->json('status_url'))->assertOk()->assertJsonPath('created', 1);
+    $this->getJson($second->json('status_url'))->assertOk()->assertJsonPath('created', 0)->assertJsonPath('failed', 1)
+        ->assertJsonPath('errors.0.row', 2)->assertJsonPath('errors.0.message', "IGSN 'IMPORT.TEST' already exists in the database.");
+    expect(Resource::where('doi', 'IMPORT.TEST')->count())->toBe(1);
+});
+
+it('paginates warnings for missing and unknown relation types while saving valid works', function (): void {
+    $file = igsnCsvImportFile(
+        "igsn|name|relatedIdentifier|relatedIdentifierType|relationType\n".
+        implode("\n", array_map(fn (int $number): string => "IMPORT.{$number}|Core|10.9999/first; 10.9999/second; 10.9999/third|DOI; DOI; DOI|; Unknown; IsCitedBy", range(1, 51))),
+    );
+    $response = uploadIgsnCsvAndReadResult($this, ['file' => $file]);
+    $response->assertJsonPath('created', 51)->assertJsonPath('last_page', 2)
+        ->assertJsonPath('warnings.0.row', 2)->assertJsonPath('warnings.0.message', "Related identifier '10.9999/first' was omitted (missing relation type).")
+        ->assertJsonPath('warnings.1.message', "Related identifier '10.9999/second' was omitted (unknown relation type 'Unknown').");
+    $run = IgsnCsvImport::sole();
+    $this->getJson(route('dashboard.igsn-csv-imports.show', $run).'?page=2')->assertOk()
+        ->assertJsonPath('page', 2)->assertJsonCount(2, 'warnings')->assertJsonPath('warnings.0.row', 52);
+    expect(Resource::where('doi', 'IMPORT.51')->sole()->relatedIdentifiers()->sole()->identifier)->toBe('10.9999/third');
+});
+
+it('rolls back samples and their progress when scheduling the next write batch fails', function (): void {
+    $contents = "igsn|name\n".implode("\n", array_map(fn (int $number): string => "IMPORT.{$number}|Core {$number}", range(1, 21)));
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile($contents)])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+
+    $dispatcher = Bus::getFacadeRoot();
+    Bus::partialMock()->shouldReceive('dispatch')->andThrow(new RuntimeException('Successor could not be queued'));
+    $batch = nextIgsnCsvImportJob();
+    expect(fn () => app(IgsnCsvImportService::class)->process($receipt->json('id'), 1))
+        ->toThrow(RuntimeException::class, 'Successor could not be queued');
+    $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('created', 0)->assertJsonPath('processed', 0);
+    expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(0)
+        ->and(IgsnCsvImport::findOrFail($receipt->json('id'))->last_written_row)->toBe(0);
+    Bus::swap($dispatcher);
+
+    $batch->release();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('created', 21)->assertJsonPath('status', 'completed');
+});
+
+it('reports when the queued file is missing', function (): void {
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted();
+    Storage::disk('local')->delete(IgsnCsvImport::sole()->filePath());
+
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('status', 'failed')
+        ->assertJsonPath('created', 0)->assertJsonPath('error.code', 'file_unreadable');
+});
+
+it('cleans up abandoned private files and keeps the file of an active run', function (): void {
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted();
+    $activeFile = IgsnCsvImport::findOrFail($receipt->json('id'))->filePath();
+    $orphan = IgsnCsvImport::STORAGE_DIRECTORY.'/'.Str::uuid7().'.csv';
+    Storage::disk('local')->put($orphan, 'orphaned upload');
+
+    $this->travel(2)->days();
+    app(IgsnCsvImportService::class)->pruneFiles();
+
+    Storage::disk('local')->assertMissing($orphan)->assertExists($activeFile);
+});

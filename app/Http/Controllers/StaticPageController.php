@@ -7,9 +7,10 @@ namespace App\Http\Controllers;
 use App\Enums\ScienceTopic;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
-use App\Services\DataCentreCatalogService;
+use App\Services\CommunityCatalogService;
 use App\Services\News\HomepageNewsService;
 use App\Services\Usage\CounterReadService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,18 +37,33 @@ final class StaticPageController extends Controller
         return Inertia::render('find');
     }
 
-    public function dataCentres(DataCentreCatalogService $catalog): Response
+    public function communities(CommunityCatalogService $catalog): Response
     {
-        abort_unless(config('public_pages.data_centres_enabled'), 404);
+        abort_unless(config('public_pages.communities_enabled'), 404);
 
-        return Inertia::render('data-centres/index', ['dataCentres' => $catalog->published()]);
+        return Inertia::render('communities/index', ['communities' => $catalog->published()]);
     }
 
-    public function dataCentreDescription(DataCentreCatalogService $catalog): Response
+    public function communityDescription(CommunityCatalogService $catalog): Response
     {
-        abort_unless(config('public_pages.data_centre_description_enabled'), 404);
+        abort_unless(config('public_pages.community_description_enabled'), 404);
 
-        return Inertia::render('data-centres/description', ['dataCentres' => $catalog->published()]);
+        return Inertia::render('communities/description', ['communities' => $catalog->published()]);
+    }
+
+    public function redirectDataCentres(Request $request): RedirectResponse
+    {
+        $description = $request->routeIs('data-centres.description');
+        abort_unless(config()->boolean($description ? 'public_pages.community_description_enabled' : 'public_pages.communities_enabled'), 404);
+
+        return $this->redirectWithQuery($request, route($description ? 'communities.description' : 'communities.index'));
+    }
+
+    public function redirectCommunityImage(Request $request, ?string $logo = null): RedirectResponse
+    {
+        $target = $logo === null ? '/images/find/communities.png' : '/images/communities/'.$logo;
+
+        return $this->redirectWithQuery($request, $target);
     }
 
     public function about(): Response
@@ -82,5 +98,12 @@ final class StaticPageController extends Controller
     public function changelog(): Response
     {
         return Inertia::render('changelog');
+    }
+
+    private function redirectWithQuery(Request $request, string $target): RedirectResponse
+    {
+        $query = $request->server->getString('QUERY_STRING');
+
+        return new RedirectResponse($query === '' ? $target : $target.'?'.$query, 301);
     }
 }

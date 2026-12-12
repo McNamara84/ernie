@@ -106,7 +106,7 @@ describe('Size export_string accessor', function () {
         expect($size->export_string)->toBe('15 pages');
     });
 
-    it('formats zero numeric_value correctly', function () {
+    it('formats zero numeric_value', function () {
         $size = new Size([
             'numeric_value' => 0,
             'type' => null,

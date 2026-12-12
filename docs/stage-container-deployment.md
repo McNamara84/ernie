@@ -1,9 +1,8 @@
 # Stage deployment from prebuilt container images
 
-Stage does not build ERNIE images on RZ-VM182. GitHub Actions builds the
-application, Nginx, and F-UJI images, publishes them to GitHub Container Registry
-(GHCR), and creates a machine-managed `deploy/stage` commit whose Compose file
-pins all three images by immutable digest.
+GitHub Actions builds the application, Nginx, F-UJI, MySQL and Redis images,
+publishes them to GitHub Container Registry (GHCR), and creates a machine-managed
+`deploy/stage` commit whose Compose file pins all five images by immutable digest.
 
 Production promotion remains separate from this workflow. It promotes a
 published latest stable release from the immutable `artifacts/main` records,
@@ -25,23 +24,20 @@ above for initial key creation and preserving the key across deployments.
 1. Features are reviewed and merged into `dev`. Stable-line fixes enter `main`
    and are synchronized automatically into `dev` through a reviewed PR.
 2. The Security, Pest, MySQL, Vitest, lint/PHPStan, and Playwright workflows validate
-   the merged commit. The security gate builds the Wolfi PHP app, Nginx and
-   Ubuntu F-UJI images and scans them alongside the pinned MySQL and Redis images.
+   the merged commit. The security gate builds and scans all five runtime images.
    HIGH and CRITICAL findings block validation, including those awaiting a fix.
-   CI defers only the recorded findings for the exact MySQL image. Runtime checks
-   cover database dumps and restores, the proxy boundary, Chromium and offline
-   document parsing with Tika.
+   Runtime checks cover reuse of a MySQL data volume, database dumps and restores,
+   Redis startup, the proxy boundary, Chromium and offline document parsing with Tika.
 3. `Publish Validated Images` verifies that all six workflows succeeded for the
    exact current `dev` commit, then builds and pushes the images under
    traceable `sha-<full-commit-sha>` tags.
 4. The publication job scans the exact digests for all five images with the
-   strict deployment policy. A blocking finding stops the workflow before it
-   can change `deploy/stage`.
-5. The workflow records the three digests in `artifacts/dev/<source-sha>.json`
+   strict deployment policy and runs the database and Redis checks on the published
+   images. These checks must pass before it can change `deploy/stage`.
+5. The workflow records the five digests in `artifacts/dev/<source-sha>.json`
    (file `<source-sha>.json` on branch `artifacts/dev`) and creates a deployment
    commit derived from that source commit.
-   Its Stage Compose file pins the application, Nginx, and F-UJI images as
-   `ghcr.io/...@sha256:<digest>`.
+   Its Stage Compose file pins each image as `ghcr.io/...@sha256:<digest>`.
 6. If the source commit is still the head of `dev`, the workflow advances
    `deploy/stage` to the digest-pinned deployment commit.
 7. Portainer's existing outbound Git polling detects the new
@@ -58,6 +54,8 @@ The published images are:
 - `ghcr.io/mcnamara84/ernie-app:sha-<full-commit-sha>`
 - `ghcr.io/mcnamara84/ernie-nginx:sha-<full-commit-sha>`
 - `ghcr.io/mcnamara84/ernie-fuji:sha-<full-commit-sha>` (F-UJI 4.0.1 with Chromium)
+- `ghcr.io/mcnamara84/ernie-db:sha-<full-commit-sha>` (MySQL 9.7 with runtime security updates)
+- `ghcr.io/mcnamara84/ernie-redis:sha-<full-commit-sha>` (Redis with Alpine package updates)
 
 The generated deployment Compose file does not use mutable `stage` tags. It
 references the exact digest produced by each image build. Therefore a manual
@@ -127,13 +125,15 @@ builds.
 
 ### 4. Choose GHCR visibility
 
-After their first publication, open all three package settings on GitHub:
+After their first publication, open the settings for the GHCR packages on GitHub.
 
-- `ernie-app`;
-- `ernie-nginx`;
-- `ernie-fuji`.
+- `ernie-app`
+- `ernie-nginx`
+- `ernie-fuji`
+- `ernie-db`
+- `ernie-redis`
 
-Either make all three packages public or keep all three private.
+Use the same visibility for all five packages.
 
 For private packages, add `ghcr.io` as a custom registry in Portainer. Use
 the GitHub username and a classic personal access token with at least
@@ -164,12 +164,12 @@ exact validated manifests.
 Save and redeploy the stack, then re-enable automatic polling if changing the
 Git reference did not already enable it.
 
-Stage enables the ERNIE homepage, Find overview and both data-centre pages by
+Stage enables the ERNIE homepage, Find overview and both community pages by
 default. To preview the production homepage behavior, set `PUBLIC_HOME_ENABLED=false`
 in the Portainer stack environment and redeploy. Direct visits to `/` then return
 HTTP 302 to `https://gfz-data-services.gfz.de/`, and **Home** in the public menu
 opens that site directly. Set the switch to `true` and redeploy to preview the
-ERNIE homepage again. The three Find and data-centre switches each return HTTP
+ERNIE homepage again. The three Find and community switches each return HTTP
 404 for their own page when disabled. [Public page routing and feature switches](production-container-deployment.md#public-page-routing-and-feature-switches)
 
 The portal basemap uses the keyless OpenFreeMap public instance by default. No account, API key, or additional Stage variable is required. To use a compatible self-hosted instance instead, configure its style URL in the Stage stack environment:
@@ -199,7 +199,9 @@ Portainer must show these image references:
 - `app`, `queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler`:
   `ghcr.io/mcnamara84/ernie-app@sha256:<digest>`;
 - `webserver`: `ghcr.io/mcnamara84/ernie-nginx@sha256:<digest>`;
-- `fuji`: `ghcr.io/mcnamara84/ernie-fuji@sha256:<digest>`.
+- `fuji`: `ghcr.io/mcnamara84/ernie-fuji@sha256:<digest>`;
+- `db`: `ghcr.io/mcnamara84/ernie-db@sha256:<digest>`;
+- `redis`: `ghcr.io/mcnamara84/ernie-redis@sha256:<digest>`.
 
 There must be no local ERNIE Docker build in the Portainer deployment log.
 Verify that:
@@ -211,6 +213,9 @@ Verify that:
 - CPU and RAM remain stable during the update.
 
 ## Normal operation
+
+For the 1.3.0 search portal rollout, check the existing Portainer override for
+list visits and deploy the matching app and Nginx images. [Portal rate-limit settings](production-container-deployment.md#search-portal-rate-limits)
 
 If `Scan exact published image digests` fails, inspect the findings for each
 image before retrying. A repeat run against the same pinned dependencies will
@@ -268,19 +273,20 @@ change.
 
 ## Troubleshooting
 
-### Docker reports an existing endpoint on the old Stage network
+### Docker reports an existing endpoint during a Stage redeploy
 
 Once the updated manifest reaches `deploy/stage`, select **Pull and redeploy**
 on the existing `ernie-test` stack in Portainer. Compose creates the bridge
-`ernie-test_backend` for communication between services. The stack name lets
+`ernie-test_backend-v2` for communication between services. The stack name lets
 Compose reuse `ernie-test_dockerized-laravel-data` for MySQL and
 `ernie-test_storage-data` for application files. The webserver also joins the
 external `traefik` network.
 
-In Portainer, check that `dockerized-laravel-db` and `dockerized-laravel-app`
-become healthy, then open a known Stage record. The old bridge
-`ernie-test_dockerized-laravel-network` can be cleaned up separately once the
-Docker administrator has checked its remaining endpoints.
+In **Containers**, check that `dockerized-laravel-db` and `dockerized-laravel-app`
+are healthy and that the curation and assessment workers are running. Open
+**Networks → ernie-test_backend-v2** to confirm the workers have IP addresses,
+then open a known Stage record. The Docker administrator can inspect any
+remaining endpoints on the retired `ernie-test_backend` bridge separately.
 
 ### The GHCR push fails with permission denied
 
@@ -289,8 +295,8 @@ workflow uses the repository's built-in `GITHUB_TOKEN`.
 
 ### Portainer reports manifest unknown or unauthorized
 
-Confirm that all three pinned digests exist in `ernie-app`, `ernie-nginx`, and
-`ernie-fuji`. For private packages, verify the Portainer GHCR username, the
+Confirm that the five pinned digests exist in the packages listed above.
+For private packages, verify the Portainer GHCR username, the
 token's `read:packages` scope, access to each package, and that the registry is
 selected for the stack.
 

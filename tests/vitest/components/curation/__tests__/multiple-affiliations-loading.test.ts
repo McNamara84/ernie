@@ -19,7 +19,7 @@ describe('Multiple Affiliations Loading', () => {
         return affiliations.map((item) => item.value).join(',');
     };
 
-    it('should join multiple author affiliations with comma (no space)', () => {
+    it('joins multiple author affiliations with comma (no space)', () => {
         const affiliations = [
             {
                 value: 'GFZ German Research Centre for Geosciences, Potsdam, Germany',
@@ -42,7 +42,7 @@ describe('Multiple Affiliations Loading', () => {
         expect(result).not.toContain('Germany, Seismological');
     });
 
-    it('should join multiple contributor affiliations with comma (no space)', () => {
+    it('joins multiple contributor affiliations with comma (no space)', () => {
         const affiliations = [
             {
                 value: 'Luxembourg Institute of Science and Technology',
@@ -62,7 +62,7 @@ describe('Multiple Affiliations Loading', () => {
         );
     });
 
-    it('should handle single affiliation correctly', () => {
+    it('handles single affiliation', () => {
         const affiliations = [
             {
                 value: 'Single University',
@@ -77,7 +77,7 @@ describe('Multiple Affiliations Loading', () => {
         expect(result).not.toContain(',');
     });
 
-    it('should handle three affiliations correctly', () => {
+    it('handles three affiliations', () => {
         const affiliations = [
             {
                 value: 'University A',
@@ -103,7 +103,7 @@ describe('Multiple Affiliations Loading', () => {
         expect(commaCount).toBe(2);
     });
 
-    it('should handle empty affiliations array', () => {
+    it('handles empty affiliations array', () => {
         const affiliations: Array<{ value: string; rorId: string | null }> = [];
 
         const result = mapAffiliationsToInput(affiliations);
@@ -111,7 +111,7 @@ describe('Multiple Affiliations Loading', () => {
         expect(result).toBe('');
     });
 
-    it('should preserve commas within affiliation names', () => {
+    it('preserves commas within affiliation names', () => {
         const affiliations = [
             {
                 value: 'GFZ German Research Centre for Geosciences, Potsdam, Germany',

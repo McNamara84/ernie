@@ -68,7 +68,7 @@ function formatConfiguredList(values: string[]): string {
 }
 
 export default function Docs({ userRole, editorSettings, dataCite, capabilities }: DocsProps) {
-    const { pathPrefix = '' } = usePage<SharedData>().props;
+    const { pathPrefix = '', publicCommunitiesEnabled } = usePage<SharedData>().props;
     const permissions = useMemo<DocsCapabilities>(
         () =>
             capabilities ?? {
@@ -111,6 +111,7 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
     const visibleActions = useMemo(() => DOCS_ACTIONS.filter((action) => !action.capability || permissions[action.capability]), [permissions]);
     const editorActions = useMemo(() => visibleActions.filter((action) => action.area === 'editor'), [visibleActions]);
     const resourceActions = useMemo(() => visibleActions.filter((action) => action.area === 'resources'), [visibleActions]);
+    const igsnActions = useMemo(() => visibleActions.filter((action) => action.area === 'igsns'), [visibleActions]);
 
     // ===========================================
     // TAB 1: Getting Started Sections
@@ -283,13 +284,18 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <p>
                             Positive feedback, problems, and improvement ideas are all useful. While signed in, open the main sidebar and select{' '}
                             <strong>Give feedback</strong> near the bottom. On a small screen, first use the menu button in the sticky page header to
-                            open the sidebar.
+                            open the sidebar. A dialog for a specific resource can also have its own <strong>Give feedback</strong> button.
                         </p>
 
                         <h4>Review and Submit</h4>
                         <ol className="list-inside list-decimal space-y-1">
                             <li>Choose the category that best describes your feedback.</li>
                             <li>Describe what worked well or what should change using at least 10 characters.</li>
+                            <li>
+                                Optionally select <strong>Attach screenshots</strong> or paste an image into the feedback field. You can attach up to
+                                three PNG or JPEG images with a combined size of 5 MB. Review the previews and remove any images you do not want to
+                                send.
+                            </li>
                             <li>
                                 Expand <strong>Technical details</strong> to review the context that will be included.
                             </li>
@@ -301,15 +307,16 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
                             <p className="text-sm text-blue-900 dark:text-blue-100">
                                 <strong>Included diagnostics:</strong> ERNIE shows the current page, browser, color mode, viewport, locale, timezone,
-                                and up to the last 10 navigation or error events from this browser session before you submit. Queries, fragments,
-                                email addresses, and token-like values are removed from diagnostics. Screenshots, form contents, IP addresses, and
-                                global server logs are not collected.
+                                and up to the last 10 navigation or error events from this browser session before you submit. When the feedback is
+                                about a specific saved resource, the details show its database ID. The email also includes a link to that resource in
+                                the Data Editor. Diagnostics omit queries, fragments, email addresses, tokens, form contents, IP addresses, and global
+                                server logs. ERNIE includes only the screenshots you select or paste.
                             </p>
                         </div>
 
                         <p className="mt-4">
-                            Closing the dialog or encountering a submission error keeps your draft in memory so you can try again. A successful
-                            submission clears the draft and displays a confirmation.
+                            Closing and reopening the dialog in the same context or encountering a submission error keeps your draft and attached
+                            screenshots in memory so you can try again. A successful submission clears the draft and displays a confirmation.
                         </p>
                     </>
                 ),
@@ -388,6 +395,11 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             work independently of the metadata form. Automatic checks follow saved metadata, the landing page, queued review emails
                             and confirmed DOI registration. They can become open again when the resource changes. A queued review is not a delivery
                             confirmation.
+                        </p>
+                        <p>
+                            Choose <strong>Check all</strong> beside <strong>Hand over</strong> to immediately mark every open manual step as done.
+                            Each completed step records who checked it and when. Steps marked Not applicable keep their reasons, and automatic checks
+                            follow the saved evidence.
                         </p>
                         <p>
                             Beginners have read-only access to every curation function. Active Curators, Group Leaders and Admins can change the
@@ -605,7 +617,7 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <p>With reduced motion enabled on your device, settings sections open and close immediately.</p>
                         <p>
                             Changes to the editor tables and activation controls use the sticky <strong>Save changes</strong> action. Adding or
-                            deleting <strong>Landing Page Domains</strong> and <strong>Datacenters</strong> is saved immediately instead.
+                            deleting <strong>Landing Page Domains</strong> and <strong>Communities</strong> is saved immediately instead.
                         </p>
                         <p>
                             In <strong>Thesauri</strong> and <strong>Persistent Identifiers</strong>, <strong>Check for Updates</strong> shows the
@@ -654,17 +666,17 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                                 <strong>Landing Page Domains:</strong> Manage the domains available for external landing pages
                             </li>
                             <li>
-                                <strong>Datacenters:</strong> Manage the list of available datacenters for resource assignment
+                                <strong>Communities:</strong> Manage the list of available communities for resource assignment
                             </li>
                         </ul>
 
-                        <h4>Datacenter Management</h4>
-                        <p>The Datacenters section allows you to:</p>
+                        <h4>Community Management</h4>
+                        <p>The Communities section allows you to:</p>
                         <ul className="list-inside list-disc space-y-1">
-                            <li>Add new datacenters by entering a name and clicking &quot;Add&quot;</li>
-                            <li>View how many resources are assigned to each datacenter</li>
-                            <li>Rename any datacenter, including one already assigned to resources or IGSNs. The assignments stay with it.</li>
-                            <li>Delete datacenters that have no assigned resources (the delete button is disabled otherwise)</li>
+                            <li>Add new communities by entering a name and clicking &quot;Add&quot;</li>
+                            <li>View how many resources are assigned to each community</li>
+                            <li>Rename any community, including one already assigned to resources or IGSNs. The assignments stay with it.</li>
+                            <li>Delete communities that have no assigned resources (the delete button is disabled otherwise)</li>
                         </ul>
 
                         <h4>Bulk Selection</h4>
@@ -1156,8 +1168,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Filter Pending Suggestions</h4>
                         <p>
                             Use the <strong>DOI</strong> field to show only pending suggestions that would affect one exact resource. You may enter a
-                            bare DOI or a <code>doi.org</code> URL; ERNIE normalizes the value before matching it. The <strong>Datacenter</strong>{' '}
-                            dropdown lists only datacenters that have resources affected by at least one pending suggestion. When both filters are
+                            bare DOI or a <code>doi.org</code> URL; ERNIE normalizes the value before matching it. The <strong>Community</strong>{' '}
+                            dropdown lists only communities that have resources affected by at least one pending suggestion. When both filters are
                             selected, the same affected resource must match both. The filters apply to the <strong>All assistants</strong> and{' '}
                             <strong>By assistant</strong> views, their counts, and their pagination. Use <strong>Clear all</strong> to return to the
                             complete review backlog.
@@ -1165,7 +1177,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             ORCID and ROR suggestions can affect more than the resource on which they were discovered because a person or institution
                             may be shared by several resources. Such results remain grouped under the suggestion&apos;s origin resource and are marked{' '}
-                            <strong>Indirect match</strong>; the label identifies the DOI or Datacenter resource that would also be changed. Running
+                            <strong>Indirect match</strong>; the label identifies the DOI or Community resource that would also be changed. Running
                             checks and the Assistance sidebar badge continue to cover the complete backlog, independent of these display filters.
                         </p>
 
@@ -1422,14 +1434,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Filter Assessment Results</h4>
                         <p>
                             Use the <strong>DOI</strong> field to select one exact assessed resource. A bare DOI and a <code>doi.org</code> URL are
-                            treated as the same value. The <strong>Datacenter</strong> dropdown lists only datacenters represented by stored
-                            assessment results. If both filters are active, a result must match both. The filters apply to the Resource and IGSN
-                            attention cards and to their assessed, failed, skipped, and remaining summaries.
+                            treated as the same value. The <strong>Community</strong> dropdown lists only communities represented by stored assessment
+                            results. If both filters are active, a result must match both. The filters apply to the Resource and IGSN attention cards
+                            and to their assessed, failed, skipped, and remaining summaries.
                         </p>
                         <p>
-                            The DOI and Datacenter filters can be combined with the Resource-only ranking options{' '}
+                            The DOI and Community filters can be combined with the Resource-only ranking options{' '}
                             <strong>Include resources with external landing pages</strong> and{' '}
-                            <strong>Include resources with Draft or Review status</strong>. DOI and Datacenter change the displayed results and
+                            <strong>Include resources with Draft or Review status</strong>. DOI and Community change the displayed results and
                             summaries; the two Include options change only the Resource attention ranking. Starting a check still assesses its full
                             selected scope, and the FAIR averages shown in the sidebar remain global.
                         </p>
@@ -1692,8 +1704,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <ul className="list-inside list-disc space-y-1">
                             <li>DataCite XML v4.x</li>
                             <li>DataCite JSON (standard API format)</li>
+                            <li>DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile), both with lossless XML conversion</li>
                             <li>
-                                ERNIE DataCite JSON-LD (versioned profile or supported legacy export with <code>@context</code>)
+                                Historical ERNIE DataCite JSON-LD with a supported <code>@context</code>
                             </li>
                             <li>ELMO's legacy DataCite {LEGACY_ELMO_ENVELOPE_SCHEMA_VERSION} + ISO envelope format</li>
                         </ul>
@@ -1822,7 +1835,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     </li>
                                     <li>
                                         <strong>"Validate"</strong> – Validate and save the complete dataset locally without contacting DataCite or
-                                        leaving the editor. All mandatory fields (title, year, resource type, datacenter, license, authors, abstract)
+                                        leaving the editor. All mandatory fields (title, year, resource type, community, license, authors, abstract)
                                         must be filled. Language of Data is optional.
                                     </li>
                                     <li>
@@ -1836,10 +1849,22 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     </li>
                                 </ul>
                                 <p className="mt-3">
-                                    For a published record the action bar instead shows <strong>"Update Metadata"</strong> and{' '}
-                                    <strong>"Show LP"</strong>. Updating DataCite always requires confirmation; cancelling that confirmation performs
-                                    neither the action-specific save nor an external write. Blocking validation issues appear in a clickable summary
-                                    above the form.
+                                    For a published record, <strong>Show LP</strong> opens the landing page. Choose{' '}
+                                    <strong>Update DataCite metadata</strong> to validate your edits and check the assigned DOI at DataCite.
+                                </p>
+                                <ul>
+                                    <li>
+                                        If DataCite confirms that the DOI is registered or findable, confirm <strong>Update DataCite metadata</strong>{' '}
+                                        to update its metadata without changing DOI visibility.
+                                    </li>
+                                    <li>
+                                        If the DOI is missing at DataCite or in draft and publication is available, the dialog offers{' '}
+                                        <strong>Publish DOI and landing page</strong>. Confirm that action to publish the assigned DOI.
+                                    </li>
+                                </ul>
+                                <p>
+                                    After confirmation, ERNIE saves your validated edits before the DataCite write. Choose <strong>Cancel</strong> to
+                                    keep editing. Blocking validation issues appear in a clickable summary above the form.
                                 </p>
                             </WorkflowSteps.Step>
                         </WorkflowSteps>
@@ -2006,43 +2031,42 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                 ),
             },
             {
-                id: 'datacenters',
-                title: 'Datacenters',
+                id: 'communities',
+                title: 'Communities',
                 icon: Database,
                 minRole: 'beginner',
                 content: (
                     <>
-                        <h3>Assigning Datacenters</h3>
+                        <h3>Assigning Communities</h3>
                         <p>
-                            When saving a validated (non-draft) resource, exactly one datacenter must be selected. The datacenter indicates which GFZ
-                            data center or project database is responsible for storing or managing the dataset. Drafts can be saved without a
-                            datacenter assignment, but can have at most one.
+                            When saving a validated (non-draft) resource, exactly one community must be selected. A community groups records from a
+                            project, network, service or institution. Drafts can be saved without a community assignment, but can have at most one.
                         </p>
 
-                        <h4>How to Select a Datacenter</h4>
+                        <h4>How to Select a Community</h4>
                         <p>
-                            In the <strong>Resource Information</strong> section of the Data Editor, click the &quot;Select a datacenter...&quot;
+                            In the <strong>Resource Information</strong> section of the Data Editor, click the &quot;Select a community...&quot;
                             button next to Resource Type. A searchable dropdown appears where you can:
                         </p>
                         <ul className="list-inside list-disc space-y-1">
-                            <li>Search for a datacenter by typing in the search field</li>
-                            <li>Select one datacenter from the result list</li>
-                            <li>Change the assignment by selecting a different datacenter</li>
+                            <li>Search for a community by typing in the search field</li>
+                            <li>Select one community from the result list</li>
+                            <li>Change the assignment by selecting a different community</li>
                         </ul>
 
                         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950">
                             <p className="text-sm text-amber-900 dark:text-amber-100">
-                                <strong>Required:</strong> Exactly one datacenter must be selected before saving a validated resource. Drafts can be
-                                saved without a datacenter assignment.
+                                <strong>Required:</strong> Exactly one community must be selected before saving a validated resource. Drafts can be
+                                saved without a community assignment.
                             </p>
                         </div>
 
                         <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
                             <p className="text-sm text-blue-900 dark:text-blue-100">
-                                <strong>Note:</strong> Datacenters are for internal categorization only and are not included in DataCite metadata
+                                <strong>Note:</strong> Communities are for internal categorization only and are not included in DataCite metadata
                                 exports.
                                 {permissions.accessEditorSettings &&
-                                    ' Administrators and Group Leaders can manage the list of available datacenters in Editor Settings.'}
+                                    ' Administrators and Group Leaders can manage the list of available communities in Editor Settings.'}
                             </p>
                         </div>
                     </>
@@ -2127,6 +2151,21 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                 content: (
                     <>
                         <h3>Managing Authors & Contributors</h3>
+
+                        <h4>Moving Contributors to Authors</h4>
+                        <p>
+                            Select <strong>Make Author</strong> next to the trash icon on a contributor card. The dialog lists the roles that will be
+                            discarded. Choose <strong>Yes</strong> to move the entry. Choose <strong>No</strong>, press <kbd>Escape</kbd>, or close
+                            the dialog to cancel.
+                        </p>
+                        <p>
+                            For a person with the <strong>Contact Person</strong> role, the new author card has its contact checkbox selected and
+                            keeps the email address and website. All assigned roles are discarded when you move an institution.
+                        </p>
+                        <p>
+                            Each confirmed move adds a separate card at the end of <strong>Authors</strong>, even if the person or institution is
+                            already listed there. The change is stored when you save the resource or when the draft autosaves.
+                        </p>
 
                         <h4>Removing Contributors</h4>
                         <p>
@@ -2548,8 +2587,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Starting with an Empty Related Work List</h4>
                         <p>
                             When the <strong>Related Work</strong> section has no entries, the Data Editor presents two actions instead of an empty
-                            form. Choose <strong>Add Related Work</strong> to create a complete editable card immediately, including the Citation
-                            Label field, or choose <strong>Import CSV</strong> to start a bulk import immediately.
+                            form. Choose <strong>Add Related Work</strong> to create an editable card, or choose <strong>Import CSV</strong> to start
+                            a bulk import immediately. The Citation Label is the first field in each card. It shows two lines. Scroll inside the field
+                            to read a longer citation, or drag its resize handle to make more lines visible.
                         </p>
                         <p>
                             Card values remain available when you collapse and reopen the section. Only one card without an identifier can exist at a
@@ -2568,14 +2608,15 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={2} title="Leave the Identifier Field">
                                 <p>
-                                    When you leave the field, ERNIE normalizes DOI input, shows a safe preview link, and tries to fill an empty
-                                    Citation Label for DOI and URL identifiers. You can continue editing while the best-effort lookup runs.
+                                    Use the link icon beside a DOI, URL, Handle or valid SWHID to open its destination in a new tab. When you leave
+                                    the identifier field, ERNIE normalizes DOI input and tries to fill an empty Citation Label for DOI and URL
+                                    identifiers. You can continue editing while the lookup runs.
                                 </p>
                                 <p>
                                     Software Heritage identifiers (SWHIDs) and supported archive URLs are also detected and normalized when you leave
                                     the field. Qualifiers such as origin, path and line ranges are preserved. Invalid SWHIDs show a specific error and
-                                    block <strong>Validate</strong>; <strong>Save Draft</strong> remains available. A valid preview link confirms the
-                                    format, without checking whether the object exists in the archive.
+                                    block <strong>Validate</strong>. You can still use <strong>Save Draft</strong>. ERNIE checks the SWHID format
+                                    locally. Open the link to check object availability in the Software Heritage archive.
                                 </p>
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={3} title="Pick the Relation Type">
@@ -2615,16 +2656,25 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             Start the importer with <strong>Import CSV</strong> in the empty state or <strong>Import from CSV</strong> beside the
                             related-work cards. Drop a CSV file onto the upload area or select one from your device. The required columns are{' '}
                             <code>identifier</code> and <code>relation_type</code>; <code>identifier_type</code> is optional and is auto-detected when
-                            omitted. An example file is available from <strong>Download Example</strong> in the importer.
+                            omitted. Add <code>label</code> as the final column to import a citation label for any identifier type. Download a working
+                            template with <strong>Download Example</strong>.
                         </p>
                         <p>
-                            Quote CSV fields containing commas, including SWHID origins or paths. SWHIDs receive the same normalization and qualifier
-                            validation as manually entered values.
+                            In Excel, save the worksheet as CSV UTF-8 (.csv) before uploading it. Comma and semicolon files are supported. Quote
+                            identifier fields that contain the file delimiter, including SWHID origins or paths. An unquoted final label can contain
+                            further delimiters. Quoted labels can span lines and use two double quotes for a literal quotation mark. SWHIDs receive
+                            the same normalization and qualifier validation as manually entered values.
                         </p>
                         <p>
-                            Review the preview and resolve every reported validation error before importing. An exact duplicate with the same
-                            identifier and relation type is skipped and reported, while the same identifier may still be imported with a different
-                            relation type. Use <strong>Cancel</strong> or close the importer to return without adding any rows.
+                            The preview shows stored citation labels for the same URL and relation type as the CSV row. A single stored label fills an
+                            empty CSV label. If texts differ, choose the label for each relationship in <strong>Review URL labels</strong>. An
+                            existing card for the same URL and relation type can be updated in place. Other exact duplicates are skipped. The same
+                            identifier can have several relation types.
+                        </p>
+                        <p>
+                            To apply a CSV label to earlier records, check individual occurrences by resource title and current text. The editor
+                            applies the selection on the next manual <strong>Save Draft</strong> or <strong>Validate</strong>. Autosave and the
+                            landing page preview save the open resource. You can review or discard pending updates in Related Works.
                         </p>
 
                         <h4>DOI and URL Citation Labels</h4>
@@ -2899,39 +2949,40 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             The public Data Portal at <code>/doi-search</code> lets you explore published DOI resources, while the IGSN Portal at{' '}
                             <code>/igsn-search</code> is the supported search and map interface for published physical samples. Both support text,
-                            free-keyword, spatial, temporal, and datacenter filters. Each portal also offers filters tailored to its records. Every
+                            free-keyword, spatial, temporal, and community filters. Each portal also offers filters tailored to its records. Every
                             filter state is stored in the URL, so filtered views can be bookmarked and shared.
                         </p>
 
                         <h4>Finding the Right Service</h4>
                         <p>
                             The public <a href="/find">Find overview</a> at <code>/find</code> introduces the <a href="/doi-search">Data Portal</a>{' '}
-                            for research data and scientific software, the <a href="/igsn-search">IGSN Portal</a> for physical samples, Data Centres,
+                            for research data and scientific software, the <a href="/igsn-search">IGSN Portal</a> for physical samples, Communities,
                             and Research Infrastructures at GFZ. Follow the links on the overview to open the service you need. No sign-in is required
                             to use the overview or either portal.
                         </p>
                         <p>
                             On the public homepage and in either portal, open <strong>Find</strong> and select <strong>Overview</strong>. Overview is
-                            the first entry, followed by Data Portal, Data Centres, and IGSN Portal. On smaller screens, open the menu and select
+                            the first entry, followed by Data Portal, Communities, and IGSN Portal. On smaller screens, open the menu and select
                             Overview in the Find group. You can return to the overview from either portal using the same navigation.
                         </p>
 
-                        <h4>Exploring Data Centres</h4>
+                        <h4>Exploring Communities</h4>
                         <p>
-                            In the main menu, <a href={gfzDataServicesUrls.dataCentres}>Find → Data Centres</a> opens the Data Centres page on the GFZ
-                            Data Services website.
+                            In the main menu,{' '}
+                            <a href={publicCommunitiesEnabled ? '/communities' : gfzDataServicesUrls.communities}>Find → Communities</a>
+                            opens the catalogue. When the local catalogue is disabled, this link opens the GFZ Data Services website.
                         </p>
                         <p>
-                            To open the <a href="/data-centres">local Data Centres catalogue</a>, select <strong>Data Centres</strong> on the Find
-                            overview or under <strong>Services</strong> on the homepage. The catalogue includes centres with published DOI resources.
-                            Each hexagon opens the Data Portal with that data centre selected in the Datacenters filter. You can refine the search
-                            while keeping the selection, share its URL, or use Clear to reset the filters.
+                            To open the <a href="/communities">local Communities catalogue</a>, select <strong>Communities</strong> on the Find
+                            overview or under <strong>Services</strong> on the homepage. The catalogue lists communities with published DOI resources.
+                            Each hexagon opens the Data Portal with that community selected in the Communities filter. You can refine the search while
+                            keeping the selection, share its URL, or use Clear to reset the filters.
                         </p>
                         <p>
-                            Follow About this data centre or open the <a href="/data-centres/description">Data Centre Descriptions</a> to learn about
-                            the participating communities. Select a heading to open or close its description; several descriptions can stay open
-                            together. Use Direct link to bookmark or share an individual description. Following that link opens and focuses the
-                            corresponding heading automatically. These pages are public and require no sign-in.
+                            Follow About this community or open the <a href="/communities/description">Community Descriptions</a> to learn about the
+                            participating communities. Select a heading to open or close its description; several descriptions can stay open together.
+                            Use Direct link to bookmark or share an individual description. Following that link opens and focuses the corresponding
+                            heading automatically. These pages are public and require no sign-in.
                         </p>
 
                         <h4>Starting with a Science Topic</h4>
@@ -2963,8 +3014,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Filter Order and Active Selections</h4>
                         <p>
                             Filter groups without an active URL filter start collapsed. Below the <strong>Search</strong> field, the Data Portal
-                            orders them as <strong>Datacenter</strong>, <strong>Resource Type</strong>, <strong>Location</strong>,{' '}
-                            <strong>Thesaurus Keywords</strong>, and <strong>Time</strong>. The IGSN Portal uses <strong>Datacenter</strong>,{' '}
+                            orders them as <strong>Community</strong>, <strong>Resource Type</strong>, <strong>Location</strong>,{' '}
+                            <strong>Thesaurus Keywords</strong>, and <strong>Time</strong>. The IGSN Portal uses <strong>Community</strong>,{' '}
                             <strong>Sample Type</strong>, <strong>Material</strong>, <strong>Classification</strong>, <strong>Geological Age</strong>,{' '}
                             <strong>Geological Unit</strong>, <strong>Location</strong>, and <strong>Time</strong>. When you open a bookmarked or
                             shared URL, every group containing an active filter opens automatically so its applied selections remain visible.
@@ -3075,11 +3126,22 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <h4>Other Portal Filters</h4>
                         <p>
-                            Datacenter, temporal range, and spatial map filters work in both portals. Resource Type and Thesaurus Keywords are
+                            Community, temporal range, and spatial map filters work in both portals. Resource Type and Thesaurus Keywords are
                             DOI-specific; the IGSN scope is fixed to physical samples and uses the five sample-metadata filters instead. All controls
-                            work together with the unified search. Open the Datacenter section to browse its alphabetically ordered values and current
+                            work together with the unified search. Open the Community section to browse its alphabetically ordered values and current
                             resource counts directly, or narrow the list with the inline search. When the result set refreshes, the current results
                             stay visible until the new response arrives.
+                        </p>
+
+                        <h4>Choosing Results per Page</h4>
+                        <p>
+                            Use <strong>Results per page</strong> above the results list in either portal to choose 20, 50, or 100 results per page.
+                            The default is 20. Changing the page size opens the first page of your current search with its filters applied.
+                        </p>
+                        <p>
+                            Each portal remembers its own selection in your browser. The current page size applies when you search, change filters, or
+                            choose <strong>Clear all filters</strong>. If a bookmark or shared link specifies a page size, the portal opens with that
+                            size.
                         </p>
 
                         <h4>Result Preview</h4>
@@ -3502,12 +3564,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             Admins and Group Leaders can create custom landing page templates to control the layout, branding, and type visibility of
                             landing pages. Custom templates are cloned from the built-in <strong>Templates Resources</strong> or{' '}
                             <strong>Templates IGSN</strong> copy template and allow customization of section order, module visibility, header logo,
-                            displayed Date Types, and displayed Relation Types. Both template types can be assigned to any number of datacenters
-                            through independent assignment slots, including the GFZ datacenter. Custom templates may also remain unassigned. Every
-                            datacenter always has one persistent Resource assignment and one persistent IGSN assignment. New datacenters start on the
-                            matching copy templates; removing a datacenter from a custom template moves it back to that type's copy template
-                            automatically. A landing page in automatic mode inherits the compatible template assigned to its datacenter. An explicit
-                            landing-page selection always overrides datacenter inheritance. The two copy templates stay pinned at the top of template
+                            displayed Date Types, and displayed Relation Types. Both template types can be assigned to any number of communities
+                            through independent assignment slots, including the GFZ community. Custom templates may also remain unassigned. Every
+                            community always has one persistent Resource assignment and one persistent IGSN assignment. New communities start on the
+                            matching copy templates; removing a community from a custom template moves it back to that type's copy template
+                            automatically. A landing page in automatic mode inherits the compatible template assigned to its community. An explicit
+                            landing-page selection always overrides community inheritance. The two copy templates stay pinned at the top of template
                             management.
                         </p>
 
@@ -3629,9 +3691,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={6} title="Use in Landing Pages">
                                 <p>
-                                    Assign Resource or IGSN templates to datacenters in template management. In the landing-page setup modal, choose{' '}
+                                    Assign Resource or IGSN templates to communities in template management. In the landing-page setup modal, choose{' '}
                                     <strong>Use automatic template</strong> to inherit the assignment from the matching slot, or select an explicit
-                                    compatible template to override it. Selecting a datacenter moves only the matching Resource or IGSN assignment;
+                                    compatible template to override it. Selecting a community moves only the matching Resource or IGSN assignment;
                                     clearing it from a custom template restores the matching copy template automatically.
                                 </p>
                             </WorkflowSteps.Step>
@@ -3639,9 +3701,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950">
                             <p className="text-sm text-amber-900 dark:text-amber-100">
-                                <strong>Note:</strong> Built-in copy templates only allow display-limit and datacenter-assignment changes and cannot
-                                be deleted. Clone one to customize its layout or Hidden cards. A custom template cannot be deleted while a landing
-                                page uses it explicitly or a datacenter inherits it.
+                                <strong>Note:</strong> Built-in copy templates only allow display-limit and community-assignment changes and cannot be
+                                deleted. Clone one to customize its layout or Hidden cards. A custom template cannot be deleted while a landing page
+                                uses it explicitly or a community inherits it.
                             </p>
                         </div>
                     </>
@@ -3905,16 +3967,16 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             calculated exact result count.
                         </p>
 
-                        <h4>Filtering by Datacenter</h4>
+                        <h4>Filtering by Community</h4>
                         <p>
-                            Use the <strong>Datacenter</strong> dropdown to show resources assigned to one datacenter. The dropdown lists only
-                            datacenters assigned to at least one regular resource; datacenters used exclusively by physical-sample IGSNs and unused
-                            datacenters are omitted. Choose <strong>Without Datacenter</strong> to find resources that still need a datacenter
-                            assignment, or <strong>All Datacenters</strong> to remove the filter. The selected value appears with the other active
+                            Use the <strong>Community</strong> dropdown to show resources assigned to one community. The dropdown lists only
+                            communities assigned to at least one regular resource; communities used exclusively by physical-sample IGSNs and unused
+                            communities are omitted. Choose <strong>Without Community</strong> to find resources that still need a community
+                            assignment, or <strong>All Communities</strong> to remove the filter. The selected value appears with the other active
                             filter badges and remains applied when you change the sorting or load more results. ERNIE also remembers a selected
-                            datacenter or <strong>Without Datacenter</strong> in this browser and restores it the next time you open the unfiltered{' '}
-                            <code>/resources</code> page. A datacenter supplied in the URL takes precedence. Choosing <strong>All Datacenters</strong>{' '}
-                            or clearing the datacenter badge or all filters removes the saved selection; other filters remain URL-based and are not
+                            community or <strong>Without Community</strong> in this browser and restores it the next time you open the unfiltered{' '}
+                            <code>/resources</code> page. A community supplied in the URL takes precedence. Choosing <strong>All Communities</strong>{' '}
+                            or clearing the community badge or all filters removes the saved selection; other filters remain URL-based and are not
                             stored as this browser preference.
                         </p>
 
@@ -3929,7 +3991,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         </p>
                         <p>
                             The selection appears as a <strong>Without SPDX License</strong> active-filter badge and combines with the current search,
-                            Resource Type, Datacenter, Status, Curator, year, and date filters. Turn off the toggle or remove its badge to clear only
+                            Resource Type, Community, Status, Curator, year, and date filters. Turn off the toggle or remove its badge to clear only
                             this filter while keeping the others; <strong>Clear All</strong> removes every active filter. The selection remains
                             applied when you change sorting or load more results, and the displayed exact total uses the same criteria.
                         </p>
@@ -4097,6 +4159,17 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             From <code>/resources</code>, export any dataset's metadata as DataCite JSON.
                         </p>
+                        <p>
+                            On the Resources page, open <strong>DataCite profile</strong> and choose <strong>4.7 (XSD profile)</strong> for XML, JSON
+                            and JSON-LD downloads that preserve the DataCite XML structure, including batch exports. The selector starts at{' '}
+                            <strong>Default</strong>. In the editor, choose the profile before uploading a complete XML record. Read the field guides
+                            for DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile) for the offline validator and the official full
+                            example. <a href="/schemas/datacite/4.7/v2/docs">Read the XSD profile guides</a>.
+                        </p>
+                        <p>
+                            Single and batch IGSN downloads include a local parent identifier only if the parent sample is public and its landing page
+                            is published. This also applies to parent links in imported DataCite files.
+                        </p>
 
                         <h4>Export Process</h4>
                         <p>Click the JSON export button (file icon) on any resource row.</p>
@@ -4197,7 +4270,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                 ),
             },
         ],
-        [userRole, editorSettings, dataCite, editorActions, resourceActions, permissions, pathPrefix],
+        [userRole, editorSettings, dataCite, editorActions, resourceActions, permissions, pathPrefix, publicCommunitiesEnabled],
     );
 
     // ===========================================
@@ -4279,13 +4352,13 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>
                                 <code>name</code> – Sample name
                             </li>
-                            <li>
-                                <code>title</code> – Full title for the record
-                            </li>
                         </ul>
 
                         <h4>Optional Columns</h4>
                         <ul className="list-inside list-disc space-y-1">
+                            <li>
+                                <code>title</code> – Full title for the record. If the column is absent, ERNIE uses the sample name as the title.
+                            </li>
                             <li>
                                 <code>sample_type</code> – Type (e.g., Borehole, Core)
                             </li>
@@ -4293,23 +4366,55 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <code>material</code> – Material type (e.g., Sediment, Rock)
                             </li>
                             <li>
-                                <code>collection_start_date</code> / <code>collection_end_date</code>
+                                <code>classification</code> – Material classification. For <code>Biology</code>, ERNIE also accepts published plant
+                                names, synonyms and genus identifications such as <code>Alnus sp.</code> from the World Flora Online Plant List. When
+                                a name matches several taxa, the Import Hub flags the row for review.
+                            </li>
+                            <li>
+                                <code>sample_purpose</code> – Text describing the purpose of the sample.
+                            </li>
+                            <li>
+                                <code>collection_end_date</code> records a single collection date when supplied alone. Fill both date fields for an
+                                interval and supply only <code>collection_start_date</code> for an ongoing collection.
                             </li>
                             <li>
                                 <code>latitude</code> / <code>longitude</code>
                             </li>
                             <li>
-                                <code>collector</code> – Person who collected the sample
+                                <code>collector</code> – Name of the person or organization that collected the sample. Supply <code>givenName</code>{' '}
+                                and <code>familyName</code> if known. Curators can review an unresolved collector type in the IGSN list before
+                                exporting Core XML.
                             </li>
                             <li>
-                                <code>parent_igsn</code> – For hierarchical relationships
+                                <code>parent_igsn</code> – Identifier of the parent sample. Use the complete DOI when it is available.
                             </li>
                         </ul>
 
                         <h4>Multi-Value Fields</h4>
                         <p>
-                            Use semicolon (<code>;</code>) to separate multiple values within a field.
+                            Use a semicolon (<code>;</code>) to separate values in multi-value fields, including <code>material</code> and{' '}
+                            <code>classification</code>. The <code>size</code> and <code>size_unit</code> entries are paired by position.
                         </p>
+
+                        <h4>DataCite Mapping for New Imports</h4>
+                        <p>
+                            Each <code>material</code> or <code>classification</code> value becomes a separate DataCite subject tagged <code>en</code>
+                            . ERNIE exports materials before classifications, preserves the spelling and order within each field, and includes
+                            identical subjects once. For a supported ODM2 material URL, ERNIE uses the material name as the subject label and keeps
+                            the original URL as its value URI.
+                        </p>
+                        <p>
+                            For distinct materials such as <code>Rock; Sediment</code>, the export lists both subjects and ERNIE leaves the single
+                            Material field empty. If a classification matches multiple material vocabularies, ERNIE keeps the submitted text and the
+                            Import Hub shows a row warning for review. An unsupported material or a classification outside all applicable controlled
+                            vocabularies causes a row error.
+                        </p>
+                        <p>
+                            ERNIE exports <code>sample_purpose</code> as a separate DataCite <code>Other</code> description tagged <code>en</code>,
+                            for example <code>Sample Purpose: Thin-section analysis</code>. Blank values and the placeholders <code>N/A</code>,{' '}
+                            <code>Not Applicable</code> and <code>NotApplicable</code> are skipped for these subjects and descriptions.
+                        </p>
+                        <p>CSV imports started before this change keep their previous DataCite mapping, even if they finish later.</p>
                     </>
                 ),
             },
@@ -4370,7 +4475,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>Title</li>
                             <li>Sample Type and Material</li>
                             <li>Collection Date range</li>
-                            <li>Upload Status</li>
+                            <li>Workflow status: Draft, Curation, Review, or Published</li>
                         </ul>
 
                         <h4>Features</h4>
@@ -4378,7 +4483,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>Click column headers to sort</li>
                             <li>Search by IGSN identifier or title</li>
                             <li>
-                                Filter by IGSN prefix or upload status using the dropdown menus — active filters are shown as badges that can be
+                                Filter by IGSN prefix or workflow status using the dropdown menus — active filters are shown as badges that can be
                                 individually removed
                             </li>
                             <li>Export individual IGSNs as DataCite JSON</li>
@@ -4386,11 +4491,24 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>Register or update IGSNs at DataCite. Test mode and Beginner accounts open a local JSON preview.</li>
                         </ul>
 
+                        <h4>Browsing Sample Families</h4>
+                        <p>
+                            Switch to <strong>Hierarchy</strong> above the table to see top-level and standalone samples. A parent shows the number of
+                            its direct children. Open its branch to load children, and use <strong>Load more</strong> for larger branches. ERNIE
+                            remembers your chosen view in this browser.
+                        </p>
+                        <p>
+                            With search or filters active, the hierarchy shows matching samples and their available parent paths. Parents added for
+                            context may belong to another community or prefix. They are labeled <strong>Context</strong>, and the result count and
+                            bulk selection include matching samples only.
+                        </p>
+
                         <h4>Pagination</h4>
                         <p>
-                            Use <strong>Rows per page</strong> to display 10, 100, or 1000 IGSNs at a time; new browsers default to 100. ERNIE stores
-                            this choice only in the current browser and restores it on later visits. Changing the page size returns to the first page
-                            while keeping the active search, filters, and sorting. Bulk selection applies to the rows on the currently loaded page.
+                            Choose 10, 100, or 1000 entries using <strong>Rows per page</strong> in List view,{' '}
+                            <strong>Top-level samples per page</strong> while browsing the hierarchy, or <strong>Matches per page</strong> while
+                            filtering it. New browsers default to 100. ERNIE stores this choice only in the current browser. Changing the page size
+                            returns to the first page and keeps the active search, filters, and sorting.
                         </p>
                         <p>
                             The pagination controls show the current page and total page count. Use the arrow buttons to go to the first, previous,
@@ -4398,17 +4516,17 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             are hidden.
                         </p>
 
-                        <h4>Filtering by Datacenter</h4>
+                        <h4>Filtering by Community</h4>
                         <p>
-                            Use the <strong>Datacenter</strong> dropdown to show IGSNs assigned to one Datacenter. The dropdown lists only Datacenters
-                            assigned to at least one IGSN; Datacenters used only by regular Resources and unused Datacenters are omitted. Choose{' '}
-                            <strong>Without Datacenter</strong> to find imported samples that still require an assignment. The Datacenter filter can
-                            be combined with search, IGSN prefix, upload status, sorting, and pagination.
+                            Use the <strong>Community</strong> dropdown to show IGSNs assigned to one Community. The dropdown lists only Communities
+                            assigned to at least one IGSN; Communities used only by regular Resources and unused Communities are omitted. Choose{' '}
+                            <strong>Without Community</strong> to find imported samples that still require an assignment. The Community filter can be
+                            combined with search, IGSN prefix, workflow status, sorting, and pagination.
                         </p>
                         <p>
-                            ERNIE remembers the selected Datacenter or <strong>Without Datacenter</strong> in this browser and restores it the next
-                            time you open the unfiltered <code>/igsns</code> page. A Datacenter supplied in the URL takes precedence. Choosing
-                            <strong>All Datacenters</strong>, removing the Datacenter badge, or clearing all filters removes the saved selection;
+                            ERNIE remembers the selected Community or <strong>Without Community</strong> in this browser and restores it the next time
+                            you open the unfiltered <code>/igsns</code> page. A Community supplied in the URL takes precedence. Choosing
+                            <strong>All Communities</strong>, removing the Community badge, or clearing all filters removes the saved selection;
                             search, prefix, and status remain URL-based and are not stored.
                         </p>
 
@@ -4416,11 +4534,18 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>You can select multiple IGSNs at once using the checkboxes:</p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Click the checkbox in each row to select individual IGSNs</li>
-                            <li>Use the checkbox in the table header to select all IGSNs on the current page</li>
+                            <li>Use the checkbox in the table header to select the visible, loaded samples on the current page</li>
+                            <li>Collapsing a branch clears the selection of its hidden descendants</li>
                             <li>When items are selected, a toolbar appears showing the selection count and available actions</li>
                             <li>The table header remains fixed while scrolling, so actions are always visible</li>
                         </ul>
 
+                        <p>
+                            Published means production DataCite lists the DOI as findable and the DOI resolves to this sample’s published landing
+                            page. Select Published to open the DOI in a new tab and copy its URL. For a saved draft preview, enable Resource in review
+                            in landing page setup. Admins, Group Leaders and Curators can open and copy its Review link, or select up to 100 samples
+                            in Review and choose Send review links to invite their ContactPerson contributors.
+                        </p>
                         <h4>Bulk Actions for up to 1000 IGSNs</h4>
                         <p>A complete 1000-row page can be selected and processed at once.</p>
                         {userRole === 'admin' && (
@@ -4430,12 +4555,20 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </p>
                         )}
                         <p>
-                            <strong>Register Selected</strong> starts a persistent background run for the selected samples. You can close the dialog,
-                            navigate away, or close the browser without stopping the run. In test mode, choose a sample to inspect or copy its
-                            DataCite JSON. Closing the finished preview marks successful samples as <strong>Registered</strong> for the testing team.
-                            Draft landing pages stay private. In production, a sample with only a simulated registration can be registered at
-                            DataCite. Use <strong>View registration progress</strong> to reopen a batch or review individual errors.
+                            CSV imports leave the publication year empty. A successful DataCite registration sets it to the current year. Use{' '}
+                            <strong>Update Metadata at DataCite</strong> to correct a registered sample’s metadata and retain its publication year.
                         </p>
+                        <p>
+                            <strong>Register Selected</strong> starts a persistent background run for new samples and reports how many selected
+                            samples were already registered. If additional parent IGSNs need registration, review them and confirm the selection.
+                            ERNIE registers each parent before its children, and the limit of 1,000 applies to manually selected samples. If a parent
+                            cannot be registered, ERNIE reports the issue before starting the run. You can close the progress dialog, navigate away,
+                            or close the browser without stopping the run. In test mode, choose a sample to inspect or copy its DataCite JSON. Closing
+                            the finished preview saves the simulation result. A complete imported sample stays in Curation until it enters review or
+                            its publication is verified. Use <strong>View registration progress</strong> to reopen a batch or review individual
+                            errors.
+                        </p>
+                        {igsnActions.length > 0 && <DocsActionReference actions={igsnActions} mode={dataCite.currentMode} />}
                     </>
                 ),
             },
@@ -4469,12 +4602,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                 content: (
                     <>
                         <h3>Exporting IGSN Metadata</h3>
-                        <p>Each IGSN row has a JSON export button for downloading DataCite JSON format.</p>
+                        <p>The JSON download button appears for IGSNs with a confirmed DataCite registration and a valid publication year.</p>
 
                         <h4>Use Cases</h4>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Archiving metadata locally</li>
-                            <li>Manual submission to DataCite</li>
+                            <li>Manual metadata updates in DataCite</li>
                             <li>Integration with other systems</li>
                         </ul>
 
@@ -4496,25 +4629,24 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                     <>
                         <h3>JSON-LD (Linked Data) Export for IGSNs</h3>
                         <p>
-                            Export IGSN metadata using <strong>ERNIE&apos;s DataCite 4.7 JSON-LD profile</strong> by clicking the JSON-LD button
-                            (braces icon) on any IGSN row. The same context and upload compatibility rules documented under{' '}
-                            <em>Datasets → JSON-LD Export</em> apply.
+                            Click the JSON-LD button (braces icon) to download metadata for an IGSN with a confirmed DataCite registration and a valid
+                            publication year.
                         </p>
 
                         <h4>Format Details</h4>
                         <ul className="list-inside list-disc space-y-1">
-                            <li>Uses the same versioned, public JSON-LD 1.1 context as Resource exports</li>
+                            <li>Uses a versioned DataCite JSON-LD context</li>
                             <li>
                                 Downloaded as <code>.jsonld</code> file
                             </li>
                             <li>Includes the stored DataCite metadata for the physical sample</li>
-                            <li>No validation required — generated directly from stored data</li>
+                            <li>Validates the generated JSON-LD document before download</li>
                         </ul>
                     </>
                 ),
             },
         ],
-        [userRole],
+        [userRole, igsnActions, dataCite.currentMode],
     );
 
     // ===========================================
@@ -4552,21 +4684,19 @@ DATACITE_TEST_PASSWORD=your_test_password`}
     }, [activeTab, filteredGettingStarted, filteredDatasets, filteredPhysicalSamples]);
 
     // Navigation and search share the same permission-filtered section list.
-    const sidebarItems: DocsSidebarItem[] = useMemo(
-        () =>
-            currentSections.map((section) => ({
-                id: section.id,
-                label: section.title,
-                icon: section.icon,
-                children:
-                    section.id === 'editor-actions'
-                        ? editorActions.map((action) => ({ id: action.id, label: action.label }))
-                        : section.id === 'resources-actions'
-                          ? resourceActions.map((action) => ({ id: action.id, label: action.label }))
-                          : undefined,
-            })),
-        [currentSections, editorActions, resourceActions],
-    );
+    const sidebarItems: DocsSidebarItem[] = useMemo(() => {
+        const actionsBySection = new Map([
+            ['editor-actions', editorActions],
+            ['resources-actions', resourceActions],
+            ['igsn-list', igsnActions],
+        ]);
+        return currentSections.map((section) => ({
+            id: section.id,
+            label: section.title,
+            icon: section.icon,
+            children: actionsBySection.get(section.id)?.map((action) => ({ id: action.id, label: action.label })),
+        }));
+    }, [currentSections, editorActions, resourceActions, igsnActions]);
 
     const sectionIds = useMemo(() => sidebarItems.flatMap((item) => [item.id, ...(item.children?.map((child) => child.id) ?? [])]), [sidebarItems]);
     const activeId = useScrollSpy(sectionIds);
@@ -4644,7 +4774,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
             ...visibleActions.map((action) => ({
                 id: action.id,
                 label: action.label,
-                tab: 'datasets' as const,
+                tab: action.area === 'igsns' ? ('physical-samples' as const) : ('datasets' as const),
                 text: [action.label, action.requirements, action.onClick, action.afterConfirmation, action.externalEffect].join(' '),
             })),
         ];

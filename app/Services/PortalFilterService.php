@@ -16,6 +16,10 @@ use Illuminate\Http\Request;
  */
 final class PortalFilterService
 {
+    public const PAGE_SIZE_COOKIE = 'portal_page_size';
+
+    private const PAGE_SIZES = ['20', '50', '100'];
+
     private const WORLD_BOUNDS = ['north' => 90.0, 'south' => -90.0, 'east' => 180.0, 'west' => -180.0];
 
     /**
@@ -34,7 +38,7 @@ final class PortalFilterService
      *     classifications: list<string>,
      *     geological_ages: list<string>,
      *     geological_units: list<string>,
-     *     datacenter: list<string>,
+     *     community: list<string>,
      *     bounds: array{north: float, south: float, east: float, west: float}|null,
      *     temporal: array{dateType: string, yearFrom: int, yearTo: int}|null,
      *     page: int,
@@ -96,12 +100,23 @@ final class PortalFilterService
             'geological_units' => $scope === PortalScope::IGSN
                 ? $this->normalizeStringFilters($request->query('geological_units', []))
                 : [],
-            'datacenter' => $this->normalizeStringFilters($request->query('datacenter', [])),
+            'community' => $this->normalizeStringFilters($request->query('community', [])),
             'bounds' => $this->mapFilterEnabled($request) ? $this->parseBounds($request) : null,
             'temporal' => $this->parseTemporal($request, $temporalRange),
             'page' => max(1, (int) $request->query('page', 1)),
-            'per_page' => 20,
+            'per_page' => self::perPage($request),
         ];
+    }
+
+    public static function perPage(Request $request): int
+    {
+        foreach ([$request->query('per_page'), $request->cookie(self::PAGE_SIZE_COOKIE)] as $size) {
+            if (in_array($size, self::PAGE_SIZES, true)) {
+                return (int) $size;
+            }
+        }
+
+        return PortalSearchService::DEFAULT_PER_PAGE;
     }
 
     /**
@@ -125,7 +140,7 @@ final class PortalFilterService
             'classifications' => array_values($filters['classifications']),
             'geologicalAges' => array_values($filters['geological_ages']),
             'geologicalUnits' => array_values($filters['geological_units']),
-            'datacenter' => array_values($filters['datacenter']),
+            'community' => array_values($filters['community']),
             'mapFilterEnabled' => $mapFilterEnabled,
             'bounds' => $filters['bounds'],
             'temporal' => $filters['temporal'],

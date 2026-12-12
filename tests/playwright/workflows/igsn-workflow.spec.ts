@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { expect, type Locator, type Page, test as base } from '@playwright/test';
+import { expect, type Locator, mergeTests, type Page, test as base } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
+import { test as authenticated } from '../fixtures/authenticated';
+import { LoginPage } from '../helpers/page-objects/LoginPage';
 
 /**
  * IGSN Workflow Tests
@@ -14,9 +16,9 @@ import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
  * 1. Upload CSV files via dashboard dropzone
  * 2. Verify data appears in /igsns table
  * 3. Verify data is correctly stored in database
- * 4. Export IGSN as DataCite JSON and verify download succeeds
+ * 4. Export registered IGSNs as DataCite JSON and JSON-LD
  *
- * Each test imports the complete CSV fixtures with its own unique IGSNs.
+ * Each test uses CSV fixtures with its own unique IGSNs.
  * Parallel deletion/export and repeated runs must not share mutable resources.
  * The duplicate scenario deliberately uploads its own payload twice.
  */
@@ -34,11 +36,23 @@ async function openIgsnListAfterDashboardUpload(page: Page): Promise<void> {
     await page.waitForURL(/\/igsns/, { timeout: 30000 });
 }
 
-async function exportIgsnJsonThroughUi(page: Page, exportButton: Locator) {
+const newestIgsnsPath = '/igsns?sort=id&direction=desc&per_page=10';
+
+async function openIgsnHierarchy(page: Page): Promise<void> {
+    await page.goto(newestIgsnsPath);
+    await expect(page.getByRole('radio', { name: 'List', exact: true })).toBeChecked();
+    const hierarchy = page.getByRole('radio', { name: 'Hierarchy', exact: true });
+    await Promise.all([page.waitForURL((url) => url.searchParams.get('view') === 'hierarchy'), hierarchy.click()]);
+    await expect(hierarchy).toBeChecked();
+    await expect(page.getByText('Top-level samples per page')).toBeVisible();
+}
+
+async function exportIgsnMetadataThroughUi(page: Page, exportButton: Locator, format: 'json' | 'jsonld') {
+    const exportPath = new RegExp(`^/igsns/\\d+/export/${format}$`);
     const exportResponsePromise = page.waitForResponse(
         (response) => {
             const url = new URL(response.url());
-            return response.request().method() === 'GET' && /\/igsns\/\d+\/export\/json$/.test(url.pathname);
+            return response.request().method() === 'GET' && exportPath.test(url.pathname);
         },
         { timeout: 30000 },
     );
@@ -48,7 +62,7 @@ async function exportIgsnJsonThroughUi(page: Page, exportButton: Locator) {
     const exportResponse = await exportResponsePromise;
     const responseText = await exportResponse.text();
 
-    expect(exportResponse.ok(), `Expected successful IGSN JSON export, got ${exportResponse.status()}: ${responseText}`).toBeTruthy();
+    expect(exportResponse.ok(), `Expected successful IGSN ${format} export, got ${exportResponse.status()}: ${responseText}`).toBeTruthy();
 
     return {
         exportResponse,
@@ -93,6 +107,16 @@ type CsvFixture = {
     file: { name: string; mimeType: string; buffer: Buffer };
 };
 
+const csvUploadPath = '/dashboard/upload-igsn-csv';
+
+async function uploadCsvThroughUi(page: Page, file: CsvFixture['file']) {
+    const [response] = await Promise.all([
+        page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === csvUploadPath),
+        page.getByTestId('unified-file-input').setInputFiles(file),
+    ]);
+    return response;
+}
+
 function isolatedCsv(original: { filename: string; igsn: string }, suffix: string): CsvFixture {
     const igsn = original.igsn + suffix;
     // Keep every CSV field and its embedded descriptions/relations intact;
@@ -125,6 +149,11 @@ async function prepareRegistrationSample(page: Page, sample: CsvFixture, expecte
     await page.getByTestId('unified-file-input').setInputFiles(sample.file);
     await openIgsnListAfterDashboardUpload(page);
     const row = await findImportedSample(page, sample, expectedSamples);
+    await createRegistrationLandingPage(page, row);
+    return row;
+}
+
+async function createRegistrationLandingPage(page: Page, row: Locator): Promise<void> {
     await row.getByRole('button', { name: 'Setup Landing Page' }).click();
     const dialog = page.getByRole('dialog');
     const [creation] = await Promise.all([
@@ -137,10 +166,9 @@ async function prepareRegistrationSample(page: Page, sample: CsvFixture, expecte
     await expect(dialog.getByRole('button', { name: 'Update', exact: true })).toBeEnabled();
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(row.getByRole('button', { name: 'Register at DataCite' })).toBeEnabled();
-    return row;
 }
 
-const test = base.extend<{ sampleSuffix: string; doveCsv: CsvFixture; diveCsv: CsvFixture }>({
+const samples = base.extend<{ sampleSuffix: string; doveCsv: CsvFixture; diveCsv: CsvFixture }>({
     // Playwright requires an object pattern for dependency-free fixtures.
     // eslint-disable-next-line no-empty-pattern
     sampleSuffix: async ({}, provide) => {
@@ -154,14 +182,51 @@ const test = base.extend<{ sampleSuffix: string; doveCsv: CsvFixture; diveCsv: C
     },
 });
 
+const test = mergeTests(samples, authenticated);
+
 test.describe('IGSN Workflow', () => {
-    test.beforeEach(async ({ page }) => {
-        // Login
-        await page.goto('/login');
-        await page.getByLabel('Email address').fill(TEST_USER_EMAIL);
-        await page.getByLabel('Password').fill(TEST_USER_PASSWORD);
-        await page.getByRole('button', { name: 'Log in' }).click();
-        await page.waitForURL(/\/dashboard/, { timeout: 15000 });
+    test('browses and searches a three-level IGSN hierarchy imported from CSV', async ({ page, sampleSuffix }) => {
+        await page.goto('/dashboard');
+        const root = `ROOT-${sampleSuffix}`;
+        const section = `SECTION-${sampleSuffix}`;
+        const leaf = `ARCHIVE-${sampleSuffix}`;
+        const csv = [
+            'igsn|name|title|parent_igsn|material|collector',
+            `${leaf}|AS-1|Archive split|${section}|Rock|Fixture, Jo`,
+            `${section}|CORE-1|Core section|${root}|Rock|Fixture, Jo`,
+            `${root}|BORE-1|Borehole core||Rock|Fixture, Jo`,
+        ].join('\n');
+        await page.getByTestId('unified-file-input').setInputFiles({
+            name: 'sample-family.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from(csv),
+        });
+        await openIgsnListAfterDashboardUpload(page);
+
+        await openIgsnHierarchy(page);
+
+        const expandRoot = page.getByRole('button', { name: `Expand children of ${root}` });
+        await expect(page.getByText(section, { exact: true })).toHaveCount(0);
+        await expandRoot.press('Enter');
+        await page.getByRole('button', { name: `Expand children of ${section}` }).click();
+        const selectLeaf = page.getByRole('checkbox', { name: `Select ${leaf}` });
+        await selectLeaf.check();
+        await expect(selectLeaf).toBeChecked();
+        await page.getByRole('button', { name: `Collapse children of ${root}` }).click();
+        await expect(selectLeaf).toHaveCount(0);
+        await expandRoot.click();
+        await expect(selectLeaf).not.toBeChecked();
+
+        await page.getByRole('searchbox', { name: 'Search IGSNs by IGSN or title' }).fill(leaf);
+        await expect(page).toHaveURL((url) => url.searchParams.get('search') === leaf && url.searchParams.get('view') === 'hierarchy');
+        await expect(page.getByText('1 match · 2 parent samples shown for context')).toBeVisible();
+        await expect(page.getByText('Context', { exact: true })).toHaveCount(2);
+        await expect(page.getByRole('checkbox', { name: `Select ${root}` })).toHaveCount(0);
+        await expect(selectLeaf).toBeVisible();
+
+        await page.goto(newestIgsnsPath);
+        await expect(page.getByRole('radio', { name: 'Hierarchy' })).toBeChecked();
+        await expect(page.getByRole('button', { name: `Expand children of ${root}` })).toBeVisible();
     });
 
     test('can upload DOVE CSV file and see data in /igsns table', async ({ page, doveCsv }) => {
@@ -180,7 +245,7 @@ test.describe('IGSN Workflow', () => {
         await expect(igsnCell).toBeVisible({ timeout: 10000 });
         await expect(page.getByRole('button', { name: 'Import all IGSNs', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Import single IGSN', exact: true })).toHaveCount(0);
-        await expect(page.getByRole('button', { name: 'Import by datacenter', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Import by community', exact: true })).toHaveCount(0);
 
         // Verify sample type (appears only once per row in its column)
         await expect(page.getByRole('cell', { name: DOVE_CSV_DATA.sampleType }).first()).toBeVisible();
@@ -191,8 +256,8 @@ test.describe('IGSN Workflow', () => {
         // Verify collection date (shown in Date column)
         await expect(page.getByText(DOVE_CSV_DATA.collectionStartDate).first()).toBeVisible();
 
-        // Verify status is 'uploaded'
-        await expect(page.getByRole('cell', { name: 'uploaded' }).first()).toBeVisible();
+        // A complete imported sample starts in curation.
+        await expect(page.getByRole('cell', { name: 'Curation' }).first()).toBeVisible();
     });
 
     test('can upload DIVE CSV file and see data in /igsns table', async ({ page, diveCsv }) => {
@@ -212,34 +277,140 @@ test.describe('IGSN Workflow', () => {
         await expect(page.getByText(DIVE_CSV_DATA.collectionStartDate).first()).toBeVisible();
     });
 
-    test('can upload both CSV files and see all data', async ({ page, doveCsv, diveCsv }) => {
-        // Upload first file (DOVE)
+    test('can upload two Parent CSVs in the same Import Hub session', async ({ page, doveCsv, diveCsv }) => {
         await page.goto('/dashboard');
-        let fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
+        const first = await uploadCsvThroughUi(page, doveCsv.file);
+        expect(first.status()).toBe(202);
+        expect(await first.json()).toMatchObject({ filename: doveCsv.file.name });
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(doveCsv.file.name);
+        await page.getByRole('button', { name: 'Upload another file' }).click();
 
+        const second = await uploadCsvThroughUi(page, diveCsv.file);
+        expect(second.status()).toBe(202);
+        expect(await second.json()).toMatchObject({ filename: diveCsv.file.name });
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(diveCsv.file.name);
         await openIgsnListAfterDashboardUpload(page);
 
-        // Go back to dashboard and upload second file (DIVE)
-        await page.goto('/dashboard');
-        fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(diveCsv.file);
-
-        await openIgsnListAfterDashboardUpload(page);
-
-        // Navigate to IGSNs page
-        await page.goto('/igsns');
-
-        // Verify both IGSNs are displayed (use exact match)
-        await expect(page.getByRole('cell', { name: doveCsv.igsn, exact: true }).first()).toBeVisible({ timeout: 10000 });
-        await expect(page.getByRole('cell', { name: diveCsv.igsn, exact: true }).first()).toBeVisible();
-
-        // Verify both materials are displayed
-        await expect(page.getByRole('cell', { name: 'Sediment' }).first()).toBeVisible();
-        await expect(page.getByRole('cell', { name: 'Rock' }).first()).toBeVisible();
+        const doveRow = await findImportedSample(page, doveCsv, 2);
+        const diveRow = await findImportedSample(page, diveCsv, 2);
+        await expect(doveRow.getByRole('cell', { name: DOVE_CSV_DATA.material, exact: true })).toBeVisible();
+        await expect(diveRow.getByRole('cell', { name: DIVE_CSV_DATA.material, exact: true })).toBeVisible();
     });
 
-    test('previews a CSV sample with a draft page and persists the simulated badge', async ({ page, doveCsv }) => {
+    test('uses the sample name as the title when an older Parent CSV omits the title column', async ({ page, doveCsv }) => {
+        await page.goto('/dashboard');
+        const response = await uploadCsvThroughUi(page, {
+            name: 'legacy-parent.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from(`igsn|name|sample_type\n${doveCsv.igsn}|${DOVE_CSV_DATA.name}|${DOVE_CSV_DATA.sampleType}\n`),
+        });
+        expect(response.status()).toBe(202);
+        await openIgsnListAfterDashboardUpload(page);
+
+        const row = await findImportedSample(page, doveCsv);
+        await expect(row.getByRole('cell', { name: DOVE_CSV_DATA.name, exact: true })).toBeVisible();
+    });
+
+    test('can reload and select a Parent CSV again after HTTP 419', async ({ page, doveCsv }) => {
+        await page.goto('/dashboard');
+        await page.route(`**${csvUploadPath}`, (route) => route.fulfill({ status: 419, contentType: 'text/html', body: '<h1>Page expired</h1>' }), {
+            times: 1,
+        });
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(419);
+        await expect(page.getByTestId('dropzone-error-alert')).toContainText('Reload the page to refresh your session');
+        const [dashboard] = await Promise.all([
+            page.waitForResponse((response) => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/dashboard'),
+            page.getByRole('button', { name: 'Reload page', exact: true }).press('Enter'),
+        ]);
+        expect(dashboard.status()).toBe(200);
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(202);
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(doveCsv.file.name);
+    });
+
+    test('shows an unconfirmed import for an HTML gateway error and allows a manual retry', async ({ page, doveCsv }) => {
+        await page.goto('/dashboard');
+        await page.route(`**${csvUploadPath}`, (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }), {
+            times: 1,
+        });
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(502);
+        const alert = page.getByTestId('dropzone-error-alert');
+        await expect(alert).toContainText('Import status unknown');
+        await expect(alert).toContainText('We could not confirm whether the file was queued.');
+        const [retried] = await Promise.all([
+            page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === csvUploadPath),
+            page.getByRole('button', { name: 'Retry upload' }).click(),
+        ]);
+        expect(retried.status()).toBe(202);
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(doveCsv.file.name);
+    });
+
+    test('recovers an accepted Parent CSV upload when the browser loses the receipt', async ({ page, doveCsv }) => {
+        await page.goto('/dashboard');
+        await page.evaluate((uploadPath) => {
+            const originalFetch = window.fetch;
+            window.fetch = async (...args) => {
+                const response = await originalFetch.apply(window, args);
+                if (response.status !== 202 || new URL(response.url, window.location.origin).pathname !== uploadPath) return response;
+
+                const receipt = await response.json();
+                sessionStorage.setItem('playwright-accepted-igsn-import', receipt.id);
+                window.fetch = originalFetch;
+                return new Response('Gateway error', { status: 502 });
+            };
+        }, csvUploadPath);
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(202);
+        await expect(page.getByTestId('dropzone-error-alert')).toContainText('Import status unknown');
+        const acceptedId = await page.evaluate(() => sessionStorage.getItem('playwright-accepted-igsn-import'));
+        expect(acceptedId).toBeTruthy();
+
+        const [retry] = await Promise.all([
+            page.waitForResponse((value) => value.request().method() === 'POST' && new URL(value.url()).pathname === csvUploadPath),
+            page.getByRole('button', { name: 'Retry upload' }).click(),
+        ]);
+        expect(retry.status()).toBe(202);
+        expect(await retry.json()).toMatchObject({ id: acceptedId });
+        await openIgsnListAfterDashboardUpload(page);
+        await findImportedSample(page, doveCsv);
+    });
+
+    test('restores a queued import after reloading the dashboard', async ({ page, doveCsv }) => {
+        await page.goto('/dashboard');
+        await page.route(
+            '**/dashboard/igsn-csv-imports/*?page=1',
+            async (route) => {
+                const id = new URL(route.request().url()).pathname.split('/').at(-1);
+                await route.fulfill({
+                    json: {
+                        id,
+                        filename: doveCsv.file.name,
+                        status: 'queued',
+                        total: null,
+                        processed: 0,
+                        created: 0,
+                        failed: 0,
+                        message: null,
+                        errors: [],
+                        warnings: [],
+                        page: 1,
+                        last_page: 1,
+                    },
+                });
+            },
+            { times: 1 },
+        );
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(202);
+        await expect(page.getByText('Waiting for an import worker')).toBeVisible();
+
+        await page.reload();
+        await openIgsnListAfterDashboardUpload(page);
+        await findImportedSample(page, doveCsv);
+    });
+
+    test('previews a CSV sample with a draft page and preserves its workflow status', async ({ page, doveCsv }) => {
         expect((await (await page.request.get('/api/datacite/prefixes')).json()).test_mode).toBe(true);
         const row = await prepareRegistrationSample(page, doveCsv);
         await row.getByRole('button', { name: 'Register at DataCite' }).click();
@@ -249,13 +420,227 @@ test.describe('IGSN Workflow', () => {
         expect(JSON.parse(await json.innerText()).data.attributes).toMatchObject({
             doi: `10.60510/${doveCsv.igsn.toLowerCase()}`,
             types: { resourceTypeGeneral: 'PhysicalObject' },
+            publicationYear: expect.stringMatching(/^\d{4}$/),
+            contributors: expect.arrayContaining([expect.objectContaining({ contributorType: 'ProjectLeader' })]),
+            relatedIdentifiers: expect.arrayContaining([expect.objectContaining({ relationType: 'IsCitedBy' })]),
+            geoLocations: expect.arrayContaining([
+                expect.objectContaining({
+                    geoLocationPoint: { pointLongitude: expect.any(Number), pointLatitude: expect.any(Number) },
+                }),
+            ]),
             event: 'publish',
         });
+        const downloaded = page.waitForEvent('download');
+        await dialog.getByRole('button', { name: 'Download IGSN Core XML preview' }).click();
+        expect((await downloaded).suggestedFilename()).toBe('igsn-core-preview.xml');
         await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
-        await expect(row.getByText('Registered', { exact: true })).toBeVisible();
+        await expect(row.getByText('Curation', { exact: true })).toBeVisible();
         await page.reload();
-        await expect(row.getByText('Registered', { exact: true })).toBeVisible();
+        await expect(row.getByText('Curation', { exact: true })).toBeVisible();
     });
+
+    test('opens the verified DOI in a new tab for Published', async ({ context, page, doveCsv }) => {
+        await page.goto('/dashboard');
+        await uploadCsvThroughUi(page, doveCsv.file);
+        await openIgsnListAfterDashboardUpload(page);
+        const doi = '10.60510/' + doveCsv.igsn.toLowerCase();
+        // The browser stack uses simulated registrations. Supply the verified list response at the HTTP boundary.
+        await page.route(
+            (url) => url.pathname === '/igsns' && url.searchParams.has('search'),
+            async (route) => {
+                const response = await route.fetch();
+                if (!route.request().headers()['x-inertia']) return route.fulfill({ response });
+                const payload = await response.json();
+                for (const sample of payload.props.igsns ?? []) {
+                    if (sample.igsn === doveCsv.igsn) Object.assign(sample, { publicstatus: 'published', published_doi: doi });
+                }
+                await route.fulfill({ response, json: payload });
+            },
+        );
+        const row = await findImportedSample(page, doveCsv);
+        await context.route('https://doi.org/' + doi, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Sample landing page</h1>' }));
+        const popup = context.waitForEvent('page');
+        await row.getByRole('button', { name: /Published - Click to open DOI/i }).click();
+        const tab = await popup;
+        await expect(tab).toHaveURL('https://doi.org/' + doi);
+        await expect(tab.getByRole('heading', { name: 'Sample landing page' })).toBeVisible();
+        await tab.close();
+    });
+
+    test('starts review on a saved preview, opens the status link and confirms a review invitation', async ({ page, doveCsv }) => {
+        const row = await prepareRegistrationSample(page, doveCsv);
+        await row.getByRole('button', { name: 'Setup Landing Page' }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('switch', { name: 'Resource in review' }).click();
+        await expect(dialog.getByRole('switch', { name: 'Resource in review' })).toBeChecked();
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+        const link = row.getByRole('button', { name: /Review - Click to open preview page/i });
+        const popup = page.context().waitForEvent('page');
+        await link.click();
+        const preview = await popup;
+        await expect(preview).toHaveURL(/[?&]preview=/);
+        await preview.close();
+        await row.getByRole('checkbox').check();
+        await page.getByRole('button', { name: 'Send review link', exact: true }).click();
+        const confirmation = page.getByRole('alertdialog');
+        await expect(confirmation).toContainText('ContactPerson');
+        const result = page.waitForResponse(
+            (response) => response.url().endsWith('/resources/send-review-links') && response.request().method() === 'POST',
+        );
+        await confirmation.getByRole('button', { name: 'Send review links', exact: true }).click();
+        expect([200, 207]).toContain((await result).status());
+    });
+
+    test('asks before adding a sample family and keeps the selected child on cancel', async ({ page, sampleSuffix }, info) => {
+        await page.goto('/dashboard');
+        test.setTimeout(150_000);
+        const root = `BORE-${sampleSuffix}`;
+        const parent = `CORE-${sampleSuffix}`;
+        const child = `LEAF-${sampleSuffix}`;
+        await page.getByTestId('unified-file-input').setInputFiles({
+            name: 'registration-family.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from(
+                [
+                    'igsn|name|title|parent_igsn|material|collector',
+                    `${root}|BORE-1|Borehole||Rock|Fixture, Jo`,
+                    `${parent}|CORE-1|Core section|${root}|Rock|Fixture, Jo`,
+                    `${child}|SAMPLE-1|Individual sample|${parent}|Rock|Fixture, Jo`,
+                ].join('\n'),
+            ),
+        });
+        await openIgsnListAfterDashboardUpload(page);
+        await page.goto(`/igsns?view=list&search=${sampleSuffix}`);
+        const row = (identifier: string) => page.getByRole('row').filter({ has: page.getByRole('cell', { name: identifier, exact: true }) });
+        await createRegistrationLandingPage(page, row(child));
+
+        const selection = row(child).getByRole('checkbox');
+        await selection.check();
+        await page.getByRole('button', { name: 'Register Selected' }).click();
+        const blocked = page.getByRole('alertdialog', { name: 'IGSN registration blocked' });
+        await expect(blocked).toContainText(parent.toLowerCase());
+        await expect(blocked).toContainText('landing page');
+        await blocked.getByRole('button', { name: 'Close' }).click();
+        await expect(selection).toBeChecked();
+
+        await createRegistrationLandingPage(page, row(root));
+        await createRegistrationLandingPage(page, row(parent));
+        await selection.check();
+        await page.getByRole('button', { name: 'Register Selected' }).click();
+        const approval = page.getByRole('alertdialog', { name: 'Register required parent IGSNs' });
+        await expect(approval.getByRole('listitem').nth(0)).toContainText(root.toLowerCase());
+        await expect(approval.getByRole('listitem').nth(1)).toContainText(parent.toLowerCase());
+        await approval.getByRole('button', { name: 'Cancel' }).click();
+        await expect(selection).toBeChecked();
+        await expect(row(child).getByText('Curation', { exact: true })).toBeVisible();
+
+        await row(child).getByRole('button', { name: 'Register at DataCite' }).click();
+        const started = page.waitForResponse(
+            (response) => response.request().method() === 'POST' && /^\/igsns\/\d+\/register$/.test(new URL(response.url()).pathname),
+        );
+        await approval.getByRole('button', { name: 'Preview with parents' }).click();
+        const run = await started;
+        if (run.status() === 422 && !info.config.configFile?.endsWith('playwright.docker.config.ts')) {
+            expect((await run.json()).errors.queue).toContain('A persistent queue connection is required for IGSN batch registration.');
+            return;
+        }
+        expect(run.status()).toBe(202);
+        expect((await run.json()).run.total).toBe(3);
+        const preview = page.getByRole('dialog', { name: 'IGSN registration preview' });
+        await expect(preview.getByRole('combobox', { name: 'IGSN' })).toBeVisible({ timeout: 60_000 });
+        await preview.getByRole('button', { name: 'Close preview', exact: true }).click();
+        for (const identifier of [root, parent, child]) {
+            await expect(row(identifier).getByText('Curation', { exact: true })).toBeVisible();
+        }
+    });
+
+    for (const publish of [false, true]) {
+        test(`bulk landing page setup ${publish ? 'publishes confirmed pages' : 'creates drafts'} and preserves selected children`, async ({
+            page,
+            request,
+            sampleSuffix,
+        }, info) => {
+            await page.goto('/dashboard');
+            test.setTimeout(150_000);
+            const parent = `BORE-${sampleSuffix}`;
+            const existing = `CORE-A-${sampleSuffix}`;
+            const missing = `CORE-B-${sampleSuffix}`;
+            await page.getByTestId('unified-file-input').setInputFiles({
+                name: 'landing-page-setup-family.csv',
+                mimeType: 'text/csv',
+                buffer: Buffer.from(
+                    [
+                        'igsn|name|title|parent_igsn|material|collector',
+                        `${parent}|BORE|Borehole||Rock|Fixture, Jo`,
+                        `${existing}|CORE-A|First core|${parent}|Rock|Fixture, Jo`,
+                        `${missing}|CORE-B|Second core|${parent}|Rock|Fixture, Jo`,
+                    ].join('\n'),
+                ),
+            });
+            await openIgsnListAfterDashboardUpload(page);
+            const row = (identifier: string) =>
+                page.getByRole('row').filter({ has: page.getByRole('checkbox', { name: `Select ${identifier}`, exact: true }) });
+            await page.goto(`/igsns?view=list&search=${sampleSuffix}`);
+            await createRegistrationLandingPage(page, row(existing));
+            await openIgsnHierarchy(page);
+            const [children] = await Promise.all([
+                page.waitForResponse(
+                    (response) => response.request().method() === 'GET' && /^\/igsns\/\d+\/children$/.test(new URL(response.url()).pathname),
+                ),
+                row(parent)
+                    .getByRole('button', { name: `Expand children of ${parent}` })
+                    .click(),
+            ]);
+            expect(children.ok()).toBe(true);
+            const family = (await children.json()) as { igsns: { igsn: string }[] };
+            expect(family.igsns.map((sample) => sample.igsn).sort()).toEqual([existing, missing].sort());
+            await row(existing).getByRole('checkbox').check();
+            await row(missing).getByRole('checkbox').check();
+            const check = page.waitForRequest((req) => req.url().endsWith('/igsns/landing-page-setup/preview'));
+            await page.getByRole('button', { name: 'Set up landing pages' }).click();
+            const { ids } = (await check).postDataJSON() as { ids: number[] };
+            const dialog = page.getByRole('dialog');
+            await expect(dialog).toContainText('2 selected · 1 to create · 1 already set up');
+            if (publish) {
+                await dialog.getByRole('switch', { name: 'Publish in ERNIE' }).click();
+                await dialog.getByRole('button', { name: 'Review publication' }).click();
+                await expect(dialog).toContainText('publicly accessible in ERNIE');
+            }
+            const [accepted] = await Promise.all([
+                page.waitForResponse((response) => response.url().endsWith('/igsns/landing-page-setup/runs')),
+                dialog.getByRole('button', { name: publish ? 'Create and publish 1 landing page' : 'Create 1 draft' }).click(),
+            ]);
+            if (accepted.status() === 422 && !info.config.configFile?.endsWith('playwright.docker.config.ts')) {
+                await expect(dialog.getByRole('alert')).toContainText('A persistent queue connection is required');
+                await dialog.getByRole('button', { name: 'Cancel' }).click();
+                await expect(row(missing).getByRole('checkbox')).toBeChecked();
+                return;
+            }
+            expect(accepted.status()).toBe(202);
+            await expect(dialog).toContainText('1 created · 1 skipped · 0 failed · 0 pending', { timeout: 60_000 });
+            await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+            for (const name of [missing, existing]) {
+                await expect(row(name).getByRole('checkbox')).toBeChecked();
+                await expect(row(name).getByRole('button', { name: 'Register at DataCite' })).toBeEnabled();
+            }
+            await expect(row(parent).getByRole('button', { name: 'Register at DataCite' })).toBeDisabled();
+            for (const [index, id] of ids.entries()) {
+                const config = await page.request.get(`/resources/${id}/landing-page`);
+                expect(config.ok()).toBe(true);
+                const { landing_page: landingPage } = await config.json();
+                const isPublic = publish && index === 1;
+                expect(landingPage.status).toBe(isPublic ? 'published' : 'draft');
+                const publicPage = await request.get(new URL(landingPage.public_url).pathname);
+                expect(publicPage.status()).toBe(isPublic ? 200 : 404);
+            }
+            await page.getByRole('button', { name: 'View setup progress' }).click();
+            await expect(dialog).toContainText('Setup finished');
+            await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+            const registration = page.waitForRequest((req) => req.url().endsWith('/igsns/registration-plan'));
+            await page.getByRole('button', { name: 'Register Selected' }).click();
+            expect((await registration).postDataJSON().ids).toEqual(ids);
+        });
+    }
 
     test('confirms both checkbox-selected samples with the persistent Docker worker', async ({ page, doveCsv, diveCsv }, info) => {
         test.setTimeout(150_000);
@@ -274,8 +659,8 @@ test.describe('IGSN Workflow', () => {
             const message = 'A persistent queue connection is required for IGSN batch registration.';
             expect((await response.json()).errors.queue).toContain(message);
             await expect(page.getByText(message, { exact: true })).toBeVisible();
-            await expect(first.getByText('Uploaded', { exact: true })).toBeVisible();
-            await expect(second.getByText('Uploaded', { exact: true })).toBeVisible();
+            await expect(first.getByText('Curation', { exact: true })).toBeVisible();
+            await expect(second.getByText('Curation', { exact: true })).toBeVisible();
             return;
         }
         expect(response.status()).toBe(202);
@@ -294,23 +679,15 @@ test.describe('IGSN Workflow', () => {
             await expect(dialog.getByLabel('DataCite JSON request')).toContainText(sample.igsn.toLowerCase());
         }
         await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
-        await expect(first.getByText('Registered', { exact: true })).toBeVisible();
-        await expect(second.getByText('Registered', { exact: true })).toBeVisible();
+        await expect(first.getByText('Curation', { exact: true })).toBeVisible();
+        await expect(second.getByText('Curation', { exact: true })).toBeVisible();
     });
 
     test('rejects duplicate IGSN upload with clear error message', async ({ page, doveCsv }) => {
-        // First, ensure the IGSN exists by uploading
         await page.goto('/dashboard');
-        let fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
-
-        await openIgsnListAfterDashboardUpload(page);
-
-        // The first import must succeed; the same per-test payload must now fail.
-        // This MUST fail because IGSNs must be globally unique
-        await page.goto('/dashboard');
-        fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(202);
+        await page.getByRole('button', { name: 'Upload another file' }).click();
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(202);
 
         // Wait for error state - duplicate IGSNs are now validated before storage
         await expect(page.getByTestId('dropzone-error-state')).toBeVisible({ timeout: 15000 });
@@ -343,10 +720,14 @@ test.describe('IGSN Workflow', () => {
 
         // Confirm deletion in dialog
         const confirmButton = page.getByRole('alertdialog').getByRole('button', { name: /delete/i });
-        const deletion = page.waitForResponse((response) => response.request().method() === 'DELETE'
-            && new URL(response.url()).pathname === '/igsns/batch', { timeout: 15000 });
-        const refreshedList = page.waitForResponse((response) => response.request().method() === 'GET'
-            && new URL(response.url()).pathname === '/igsns', { timeout: 15000 });
+        const deletion = page.waitForResponse(
+            (response) => response.request().method() === 'DELETE' && new URL(response.url()).pathname === '/igsns/batch',
+            { timeout: 15000 },
+        );
+        const refreshedList = page.waitForResponse(
+            (response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/igsns',
+            { timeout: 15000 },
+        );
         await confirmButton.click();
         expect([302, 303]).toContain((await deletion).status());
         const listResponse = await refreshedList;
@@ -357,104 +738,83 @@ test.describe('IGSN Workflow', () => {
         await expect(row).not.toBeVisible({ timeout: 10000 });
     });
 
-    test('can export IGSN as DataCite JSON after upload', async ({ page, doveCsv }) => {
+    test('hides DataCite downloads for a newly imported sample', async ({ page, doveCsv }) => {
         await page.goto('/dashboard');
-        const fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
+        await page.getByTestId('unified-file-input').setInputFiles(doveCsv.file);
         await openIgsnListAfterDashboardUpload(page);
-
         const row = await findImportedSample(page, doveCsv);
-        const exportButton = row.getByRole('button', { name: 'Export as DataCite JSON' });
-        await expect(exportButton).toBeVisible();
-
-        // Export through the UI and validate the HTTP response directly.
-        // The page triggers the download via Axios + Blob URL, which is less stable
-        // to observe via Playwright's browser download event in CI.
-        const { exportResponse, jsonData } = await exportIgsnJsonThroughUi(page, exportButton);
-
-        // Verify filename metadata from the response header
-        const contentDisposition = exportResponse.headers()['content-disposition'];
-        expect(contentDisposition).toContain('.json');
-        expect(contentDisposition?.toLowerCase()).toContain('igsn');
-        expect(contentDisposition).toContain(doveCsv.igsn);
-
-        // Verify basic DataCite JSON structure
-        expect(jsonData).toHaveProperty('data');
-        expect(jsonData.data).toHaveProperty('type', 'dois');
-        expect(jsonData.data).toHaveProperty('attributes');
-
-        // Verify attributes contain required DataCite fields
-        const attributes = jsonData.data.attributes;
-        expect(attributes).toHaveProperty('doi', doveCsv.igsn);
-        expect(attributes).toHaveProperty('titles');
-        expect(attributes).toHaveProperty('creators');
-        expect(attributes).toHaveProperty('publisher');
-        expect(attributes).toHaveProperty('publicationYear');
-        expect(attributes).toHaveProperty('types');
-        expect(attributes.types).toHaveProperty('resourceTypeGeneral', 'PhysicalObject');
-
-        // Verify no validation error modal appeared
-        const validationModal = page.locator('[role="dialog"]').filter({ hasText: /validation.*failed|export.*failed/i });
-        await expect(validationModal).not.toBeVisible();
-
-        // Verify success toast appeared (optional - toast might have already disappeared)
-        // Just verify no error toast is visible
-        const errorToast = page.locator('[data-sonner-toast][data-type="error"]');
-        await expect(errorToast).not.toBeVisible();
+        await expect(row.getByRole('button', { name: 'Export as DataCite JSON' })).toHaveCount(0);
+        await expect(row.getByRole('button', { name: 'Export as JSON-LD' })).toHaveCount(0);
+        await expect(row.getByRole('button', { name: 'Setup Landing Page' })).toBeVisible();
     });
 
-    test('exported JSON passes DataCite schema validation (no validation modal)', async ({ page, doveCsv }) => {
-        // This test specifically verifies that the fix for contributorType, relationType,
-        // and geoLocation coordinate types works correctly
+    test('downloads schema-valid DataCite JSON and JSON-LD for a registered sample', async ({ page }) => {
+        const doi = '10.60510/gfbno7002exz3001';
+        await page.goto(`/igsns?view=list&search=${encodeURIComponent(doi)}`);
+        await expect(page.getByRole('combobox', { name: 'DataCite profile' })).toHaveCount(0);
+        const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: doi, exact: true }) });
+        await expect(row.getByRole('button', { name: 'Update Metadata at DataCite' })).toBeVisible();
 
-        // Upload the DOVE CSV (which has contributors and geo coordinates)
-        await page.goto('/dashboard');
-        const fileInput = page.getByTestId('unified-file-input');
-        await fileInput.setInputFiles(doveCsv.file);
-        await openIgsnListAfterDashboardUpload(page);
+        const { exportResponse, jsonData } = await exportIgsnMetadataThroughUi(
+            page,
+            row.getByRole('button', { name: 'Export as DataCite JSON' }),
+            'json',
+        );
+        expect(exportResponse.headers()['content-disposition']).toContain(`igsn-${doi.replace('/', '-')}.json`);
+        expect(jsonData.data.type).toBe('dois');
+        expect(jsonData.data.attributes).toMatchObject({
+            doi,
+            titles: expect.any(Array),
+            creators: expect.any(Array),
+            publisher: expect.anything(),
+            publicationYear: expect.stringMatching(/^\d{4}$/),
+            types: { resourceTypeGeneral: 'PhysicalObject' },
+        });
+        await expect(page.getByRole('dialog', { name: 'JSON Export Failed' })).toHaveCount(0);
 
-        const row = await findImportedSample(page, doveCsv);
-        const exportButton = row.getByRole('button', { name: 'Export as DataCite JSON' });
-
-        const { jsonData } = await exportIgsnJsonThroughUi(page, exportButton);
-
-        // Check if validation error modal appeared (this would indicate our fix didn't work)
-        const validationModal = page.locator('[role="dialog"]').filter({ hasText: /JSON Export Failed/i });
-        const modalVisible = await validationModal.isVisible();
-
-        if (modalVisible) {
-            // If modal is visible, the test should fail with details about what went wrong
-            const errorText = await validationModal.textContent();
-            throw new Error(`DataCite JSON validation failed! Validation errors detected:\n${errorText}`);
-        }
-
-        const attributes = jsonData.data.attributes;
-        expect(attributes).toHaveProperty('doi', doveCsv.igsn);
-
-        // Verify contributors have correct contributorType format (PascalCase, no spaces)
-        if (attributes.contributors) {
-            for (const contributor of attributes.contributors) {
-                expect(contributor.contributorType).toMatch(/^[A-Z][a-zA-Z]+$/);
-                expect(contributor.contributorType).not.toContain(' ');
-            }
-        }
-
-        // Verify relatedIdentifiers have correct relationType format (PascalCase, no spaces)
-        if (attributes.relatedIdentifiers) {
-            for (const ri of attributes.relatedIdentifiers) {
-                expect(ri.relationType).toMatch(/^[A-Z][a-zA-Z]+$/);
-                expect(ri.relationType).not.toContain(' ');
-            }
-
-            // Verify geoLocations have numeric coordinates (not strings)
-            if (attributes.geoLocations) {
-                for (const geo of attributes.geoLocations) {
-                    if (geo.geoLocationPoint) {
-                        expect(typeof geo.geoLocationPoint.pointLongitude).toBe('number');
-                        expect(typeof geo.geoLocationPoint.pointLatitude).toBe('number');
-                    }
-                }
-            }
-        }
+        const linkedData = await exportIgsnMetadataThroughUi(page, row.getByRole('button', { name: 'Export as JSON-LD' }), 'jsonld');
+        expect(linkedData.exportResponse.headers()['content-disposition']).toContain(`igsn-${doi.replace('/', '-')}.jsonld`);
+        expect(linkedData.exportResponse.headers()['content-type']).toContain('application/ld+json');
+        expect(linkedData.jsonData).toMatchObject({
+            '@id': `https://doi.org/${doi}`,
+            publicationYear: { value: jsonData.data.attributes.publicationYear },
+            resourceType: { attrs: { resourceTypeGeneral: 'PhysicalObject' } },
+        });
+        await expect(page.getByRole('dialog', { name: 'JSON-LD Export Failed' })).toHaveCount(0);
     });
+});
+
+samples('resumes a Parent CSV upload after signing back in', async ({ context, page, doveCsv }) => {
+    await page.goto('/login');
+    await page.getByLabel('Email address').fill(TEST_USER_EMAIL);
+    await page.getByLabel('Password').fill(TEST_USER_PASSWORD);
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.waitForURL(/\/dashboard/, { timeout: 15000 });
+    const logoutTab = await context.newPage();
+    await logoutTab.goto('/dashboard');
+    await logoutTab.getByRole('button', { name: /Test User/ }).click();
+    const [logoutResponse] = await Promise.all([
+        logoutTab.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/logout'),
+        logoutTab.getByRole('menuitem', { name: 'Log out' }).click(),
+    ]);
+    expect([302, 303]).toContain(logoutResponse.status());
+    await logoutResponse.finished();
+    // A protected request in another tab can set a different intended destination.
+    await logoutTab.goto('/docs');
+    await expect(logoutTab).toHaveURL('/login');
+    await logoutTab.close();
+
+    const response = await uploadCsvThroughUi(page, doveCsv.file);
+    expect(response.status()).toBe(401);
+    expect(response.headers()['content-type']).toContain('application/json');
+    await expect(page.getByTestId('dropzone-error-alert')).toContainText('Your session has expired.');
+
+    await page.getByRole('link', { name: 'Log in again' }).click();
+    const loginPage = new LoginPage(page);
+    await loginPage.verifyOnLoginPage();
+    await loginPage.loginAndWaitForDashboard(TEST_USER_EMAIL, TEST_USER_PASSWORD);
+
+    expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(202);
+    await openIgsnListAfterDashboardUpload(page);
+    await findImportedSample(page, doveCsv);
 });

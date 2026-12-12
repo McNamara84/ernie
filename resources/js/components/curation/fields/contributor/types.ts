@@ -50,6 +50,8 @@ export interface PersonContributorEntry extends BaseContributorEntry {
 export interface InstitutionContributorEntry extends BaseContributorEntry {
     type: 'institution';
     institutionName: string;
+    identifier?: string;
+    identifierType?: string;
 }
 
 /**
@@ -63,6 +65,7 @@ export type ContributorEntry = PersonContributorEntry | InstitutionContributorEn
 export interface ContributorFieldProps {
     contributors: ContributorEntry[];
     onChange: (contributors: ContributorEntry[]) => void;
+    onMakeAuthor?: (contributorId: string) => void;
     affiliationSuggestions: AffiliationSuggestion[];
     personRoleOptions: readonly string[];
     institutionRoleOptions: readonly string[];

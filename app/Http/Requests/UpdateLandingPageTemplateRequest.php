@@ -49,8 +49,8 @@ class UpdateLandingPageTemplateRequest extends FormRequest
             'excluded_date_type_ids.*' => ['required', 'integer', 'distinct', Rule::exists('date_types', 'id')],
             'excluded_relation_type_ids' => ['sometimes', 'array'],
             'excluded_relation_type_ids.*' => ['required', 'integer', 'distinct', Rule::exists('relation_types', 'id')],
-            'datacenter_ids' => ['sometimes', 'array'],
-            'datacenter_ids.*' => ['integer', 'distinct', Rule::exists('datacenters', 'id')],
+            'community_ids' => ['sometimes', 'array'],
+            'community_ids.*' => ['integer', 'distinct', Rule::exists('communities', 'id')],
         ];
     }
 
@@ -127,6 +127,10 @@ class UpdateLandingPageTemplateRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        if (! $this->has('community_ids') && $this->has('datacenter_ids')) {
+            $this->merge(['community_ids' => $this->input('datacenter_ids')]);
+        }
+
         if ($this->has('name') && is_string($this->input('name'))) {
             $this->merge(['name' => trim($this->input('name'))]);
         }

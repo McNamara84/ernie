@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Enums\AccessLevel;
 use App\Enums\ResourceWorkflowStatus;
+use App\Services\DataCitePayloadService;
 use App\Services\EmbargoService;
 use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -32,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $version
  * @property int|null $language_id
  * @property int|null $publisher_id
- * @property int|null $datacenter_id
+ * @property int|null $community_id
  * @property int|null $created_by_user_id
  * @property int|null $updated_by_user_id
  * @property string|null $legacy_source
@@ -79,7 +80,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, IgsnMetadataValue> $igsnMetadataValues
  * @property-read Collection<int, AlternateIdentifier> $alternateIdentifiers
  * @property-read Collection<int, ResourceInstrument> $instruments
- * @property-read Datacenter|null $datacenter
+ * @property-read Community|null $community
  * @property-read ResourceCurationState|null $curationState
  * @property-read Collection<int, ResourceChecklistItem> $checklistItems
  * @property-read Collection<int, User> $curators
@@ -88,7 +89,7 @@ use Illuminate\Support\Carbon;
  *
  * @see https://datacite-metadata-schema.readthedocs.io/en/4.7/
  */
-#[Fillable(['doi', 'publication_year', 'resource_type_id', 'version', 'language_id', 'publisher_id', 'datacenter_id', 'created_by_user_id', 'updated_by_user_id', 'legacy_source', 'legacy_source_id', 'legacy_source_status', 'legacy_description_breaks_normalized_at', 'force_review_status', 'workflow_status_override', 'access_level'])]
+#[Fillable(['doi', 'publication_year', 'resource_type_id', 'version', 'language_id', 'publisher_id', 'community_id', 'created_by_user_id', 'updated_by_user_id', 'legacy_source', 'legacy_source_id', 'legacy_source_status', 'legacy_description_breaks_normalized_at', 'force_review_status', 'workflow_status_override', 'access_level'])]
 class Resource extends Model
 {
     protected $hidden = ['curationState', 'curation_state', 'checklistItems', 'checklist_items', 'curators', 'registrationEvidence', 'registration_evidence', 'reviewDispatches', 'review_dispatches'];
@@ -358,11 +359,11 @@ class Resource extends Model
         return $relation;
     }
 
-    /** @return BelongsTo<Datacenter, static> */
-    public function datacenter(): BelongsTo
+    /** @return BelongsTo<Community, static> */
+    public function community(): BelongsTo
     {
-        /** @var BelongsTo<Datacenter, static> $relation */
-        $relation = $this->belongsTo(Datacenter::class);
+        /** @var BelongsTo<Community, static> $relation */
+        $relation = $this->belongsTo(Community::class);
 
         return $relation;
     }
@@ -508,6 +509,12 @@ class Resource extends Model
         return $this->hasOne(ResourceDoiPublication::class)->latestOfMany();
     }
 
+    /** @return HasMany<ResourceDoiPublication, $this> */
+    public function successfulDoiPublications(): HasMany
+    {
+        return $this->hasMany(ResourceDoiPublication::class)->where('status', 'succeeded')->where('test_mode', false);
+    }
+
     /** @return HasOne<LandingPage, static> */
     public function landingPage(): HasOne
     {
@@ -619,6 +626,74 @@ class Resource extends Model
         return $this->doi;
     }
 
+    /** A route prefix and a simulated registration do not establish DOI assignment. */
+    public function assignedIgsnDoi(): ?string
+    {
+        $doi = IgsnIdentifier::completeDoi($this->doi);
+        $proof = $this->igsnMetadata?->publication_check;
+        $candidate = IgsnIdentifier::completeDoi(IgsnIdentifier::forRegistration((string) $this->doi));
+        if ($candidate !== null && strcasecmp((string) ($proof['doi'] ?? ''), $candidate) === 0) {
+            if (in_array($proof['state'] ?? '', ['registered', 'findable'], true)) {
+                return $candidate;
+            }
+            if (($proof['owned'] ?? false) && in_array($proof['state'] ?? '', ['draft', 'missing'], true) && ! $this->igsnMetadata?->isRegistered()) {
+                return null;
+            }
+        }
+        if ($doi === null) {
+            return null;
+        }
+
+        $metadata = $this->igsnMetadata;
+        if ($metadata === null || ($metadata->isRegistered() && ($proof === null || strcasecmp((string) ($proof['doi'] ?? ''), $doi) === 0))) {
+            return $doi;
+        }
+        if ($metadata->csv_filename === null && $metadata->simulated_registered_at === null
+            && ! $metadata->registration_needs_verification && $metadata->publication_check === null) {
+            return $doi;
+        }
+
+        return $this->hasSuccessfulPublicationFor($doi) ? $doi : null;
+    }
+
+    public function hasSuccessfulPublicationFor(string $doi): bool
+    {
+        return $this->relationLoaded('successfulDoiPublications')
+            ? $this->successfulDoiPublications->contains(fn (ResourceDoiPublication $publication): bool => strcasecmp((string) $publication->doi, $doi) === 0)
+            : $this->successfulDoiPublications()->whereRaw('LOWER(doi) = ?', [strtolower($doi)])->exists();
+    }
+
+    public function needsVerifiedIgsnPublicationYear(string $doi): bool
+    {
+        return $this->igsnMetadata?->csv_filename !== null && ! $this->hasSuccessfulPublicationFor($doi);
+    }
+
+    public function needsHistoricalIgsnVerification(): bool
+    {
+        return $this->igsnMetadata?->registration_needs_verification === true && ! $this->needsIgsnReconciliation();
+    }
+
+    public function needsIgsnReconciliation(): bool
+    {
+        $attempt = $this->latestDoiPublication;
+
+        return $attempt?->operation === 'igsn_publication' && in_array($attempt->status, ['remote_write_started', 'pending_reconciliation'], true);
+    }
+
+    public function hasConfirmedIgsnRegistration(): bool
+    {
+        $metadata = $this->igsnMetadata;
+        if ($metadata === null || $this->needsIgsnReconciliation()) {
+            return false;
+        }
+        if ($metadata->isRegistered()) {
+            return true;
+        }
+        $doi = IgsnIdentifier::forRegistration((string) $this->doi);
+
+        return $metadata->hasRegistrationCheckFor($doi, owned: true) || $this->hasSuccessfulPublicationFor($doi);
+    }
+
     /**
      * @param  Builder<static>  $query
      * @return Builder<static>
@@ -686,12 +761,37 @@ class Resource extends Model
         );
     }
 
+    /** The public target is independent of the host serving the curator's request. */
+    public function igsnPublicationTarget(): ?string
+    {
+        $page = $this->landingPage;
+        if ($page === null || ! $page->is_published || $page->is_tombstone) {
+            return null;
+        }
+
+        return $page->isExternal() ? $page->external_url : rtrim((string) config('app.url'), '/').$page->getPublicPath();
+    }
+
+    public function igsnPublicationFingerprint(): string
+    {
+        return hash('sha256', json_encode([strtolower(IgsnIdentifier::forRegistration((string) $this->doi)),
+            $this->landingPage?->id, $this->landingPage?->published_at?->toISOString(), $this->igsnPublicationTarget()], JSON_THROW_ON_ERROR));
+    }
+
+    public function workflowMetadataComplete(): bool
+    {
+        return $this->isIgsn()
+            ? $this->igsnMetadata !== null && app(DataCitePayloadService::class)->completeIgsnMetadata($this)
+            : $this->isComplete();
+    }
+
     /**
      * Determine the publication status of this resource (Issue #548).
      *
      * Status precedence:
      * 1. An active tombstone is dead, regardless of completeness or workflow overrides.
-     *    Other DOIs with a published landing page are published or under data embargo.
+     *    IGSNs require a current production publication check. Other DOIs with a
+     *    published landing page are published or under data embargo.
      * 2. Explicit legacy review overrides select review. A manual review on a
      *    complete draft preview can take precedence over an explicit draft.
      * 3. A resource missing any mandatory field is draft.
@@ -700,11 +800,23 @@ class Resource extends Model
      */
     public function publicStatus(): string
     {
-        if ($this->landingPage?->is_tombstone) {
+        $isIgsn = $this->isIgsn();
+        if (! $isIgsn && $this->landingPage?->is_tombstone) {
             return 'dead';
         }
 
-        if ($this->doi && $this->landingPage?->is_published) {
+        if ($isIgsn) {
+            $check = $this->igsnMetadata?->publication_check;
+            if (($check['result'] ?? null) === 'published'
+                && ($check['environment'] ?? null) === 'production'
+                && ($check['state'] ?? null) === 'findable'
+                && $this->igsnPublicationTarget() !== null
+                && ($check['fingerprint'] ?? null) === $this->igsnPublicationFingerprint()) {
+                return 'published';
+            }
+        }
+
+        if (! $isIgsn && $this->doi && $this->landingPage?->is_published) {
             return app(EmbargoService::class)->isEmbargoed($this) ? 'embargo' : 'published';
         }
 
@@ -717,12 +829,18 @@ class Resource extends Model
             return 'draft';
         }
 
-        if (! $this->isComplete()) {
+        if (! $this->workflowMetadataComplete()) {
             return 'draft';
         }
 
-        if ($manualReview || ($this->doi && $this->landingPage)) {
+        if ($manualReview) {
             return 'review';
+        }
+        if ($this->landingPage !== null) {
+            $assigned = $isIgsn ? $this->landingPage->isDraft() && $this->assignedIgsnDoi() !== null : (bool) $this->doi;
+            if ($assigned) {
+                return 'review';
+            }
         }
 
         return 'curation';

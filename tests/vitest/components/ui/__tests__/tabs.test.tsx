@@ -96,7 +96,7 @@ describe('Tabs', () => {
         expect(contentPanel).toHaveClass('custom-content-class');
     });
 
-    it('marks the active tab correctly', () => {
+    it('marks the active tab', () => {
         render(
             <Tabs defaultValue="tab1">
                 <TabsList>

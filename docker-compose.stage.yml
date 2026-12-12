@@ -7,7 +7,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - backend
+      - backend-v2
     depends_on:
       db:
         condition: service_healthy
@@ -29,8 +29,8 @@ services:
       # Preview each public page before enabling it in production.
       - PUBLIC_HOME_ENABLED=${PUBLIC_HOME_ENABLED:-true}
       - PUBLIC_FIND_ENABLED=${PUBLIC_FIND_ENABLED:-true}
-      - PUBLIC_DATA_CENTRES_ENABLED=${PUBLIC_DATA_CENTRES_ENABLED:-true}
-      - PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED=${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}
+      - PUBLIC_COMMUNITIES_ENABLED=${PUBLIC_COMMUNITIES_ENABLED:-${PUBLIC_DATA_CENTRES_ENABLED:-true}}
+      - PUBLIC_COMMUNITY_DESCRIPTION_ENABLED=${PUBLIC_COMMUNITY_DESCRIPTION_ENABLED:-${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}}
       - ERNIE_CONTAINER_ROLE=app
       - ERNIE_RUN_MIGRATIONS=1
       - SYSTEM_METRICS_ENABLED=${SYSTEM_METRICS_ENABLED:-true}
@@ -60,6 +60,7 @@ services:
       - DATACITE_TEST_USERNAME=${DATACITE_TEST_USERNAME:-}
       - DATACITE_TEST_PASSWORD=${DATACITE_TEST_PASSWORD:-}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - SESSION_DRIVER=file
@@ -120,7 +121,8 @@ services:
       - BOT_PROTECTION_AI_BOT_PUBLIC_PER_MINUTE=${BOT_PROTECTION_AI_BOT_PUBLIC_PER_MINUTE:-6}
       - BOT_PROTECTION_PUBLIC_LANDING_PER_MINUTE=${BOT_PROTECTION_PUBLIC_LANDING_PER_MINUTE:-60}
       - BOT_PROTECTION_PUBLIC_LANDING_JSONLD_PER_MINUTE=${BOT_PROTECTION_PUBLIC_LANDING_JSONLD_PER_MINUTE:-30}
-      - BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE:-20}
+      - BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE:-90}
+      - BOT_PROTECTION_PUBLIC_PORTAL_AUX_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_AUX_PER_MINUTE:-20}
       - BOT_PROTECTION_PUBLIC_PORTAL_MAP_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_MAP_PER_MINUTE:-120}
       - BOT_PROTECTION_LANDING_CACHE_TTL=${BOT_PROTECTION_LANDING_CACHE_TTL:-600}
       - BOT_PROTECTION_PORTAL_CACHE_TTL=${BOT_PROTECTION_PORTAL_CACHE_TTL:-120}
@@ -190,7 +192,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage:ro
     networks:
-      - backend
+      - backend-v2
       - traefik
     depends_on:
       - app
@@ -206,7 +208,7 @@ services:
       - "traefik.docker.network=traefik"
 
   db:
-    image: mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: ghcr.io/mcnamara84/ernie-db:deployment-template
     container_name: dockerized-laravel-db
     restart: unless-stopped
     environment:
@@ -220,7 +222,7 @@ services:
     volumes:
       - dockerized-laravel-data:/var/lib/mysql
     networks:
-      - backend
+      - backend-v2
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\" --silent"]
       interval: 10s
@@ -229,11 +231,11 @@ services:
       start_period: 30s
 
   redis:
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: ghcr.io/mcnamara84/ernie-redis:deployment-template
     container_name: dockerized-laravel-redis
     restart: unless-stopped
     networks:
-      - backend
+      - backend-v2
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -256,7 +258,7 @@ services:
       - FUJI_PASSWORD=${FUJI_PASSWORD:-}
       - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}
     networks:
-      - backend
+      - backend-v2
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:1071/fuji/api/v1/ui/')"]
       interval: 30s
@@ -269,11 +271,11 @@ services:
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
-    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default --verbose --tries=3 --timeout=7200
+    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default,${IGSN_IMPORT_QUEUE:-igsn-imports} --verbose --tries=3 --timeout=7200
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - backend
+      - backend-v2
     depends_on:
       app:
         condition: service_healthy
@@ -301,6 +303,7 @@ services:
       - DATACITE_TEST_USERNAME=${DATACITE_TEST_USERNAME:-}
       - DATACITE_TEST_PASSWORD=${DATACITE_TEST_PASSWORD:-}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - DB_HOST=db
@@ -422,7 +425,7 @@ services:
     volumes:
       - storage-data:/var/www/html/storage
     networks:
-      - backend
+      - backend-v2
     depends_on:
       app:
         condition: service_healthy
@@ -538,7 +541,7 @@ services:
         bind:
           create_host_path: false
     networks:
-      - backend
+      - backend-v2
     depends_on:
       app:
         condition: service_healthy
@@ -567,6 +570,7 @@ services:
       - PUBLIC_TRAFFIC_DEDUPLICATION_GRACE_SECONDS=${PUBLIC_TRAFFIC_DEDUPLICATION_GRACE_SECONDS:-300}
       - INERTIA_SSR_ENABLED=false
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
@@ -619,7 +623,7 @@ services:
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
 
 networks:
-  backend:
+  backend-v2:
     driver: bridge
   traefik:
     external: true

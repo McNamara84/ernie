@@ -13,6 +13,8 @@ of a merged pull request, use
 
 ## Process
 
+For a DataCite profile release, run the focused PHP and RDF checks from the development guide followed by `npm run check:backend`, `npm run check:frontend` and the schema catalogue and documentation Playwright specs. Verify the public v2 manifest, cached GET/HEAD responses, both schemas and the context. Extract the published ZIP and run all five commands in its README, including the failing publisher example. Import the release example, edit a supported field and re-download each format with `revision=v2`. Confirm that the fixed v1 URL and the unversioned context alias still have the v1 checksum. The catalogue recommendation is controlled by `datacite.schemas.recommended_revision`. [Development commands](local-development.md) · [Offline validation](../packages/datacite-profile/README.md)
+
 1. Read the general information and prepare the test run.
 2. After every stage deployment, run the smoke test in section 2.
 3. Before a Production deployment, prepare the exact `main` candidate using
@@ -214,7 +216,7 @@ Stop immediately if:
 - [ ] The curator test account and synthetic test data are available.
 
 - [ ] Record `PUBLIC_HOME_ENABLED`, `PUBLIC_FIND_ENABLED`,
-      `PUBLIC_DATA_CENTRES_ENABLED`, and `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED`
+      `PUBLIC_COMMUNITIES_ENABLED`, and `PUBLIC_COMMUNITY_DESCRIPTION_ENABLED`
       for this deployment. Stage enables all four pages by default. Production
       defaults only `PUBLIC_HOME_ENABLED` to `false`. Enable the relevant
       switch before testing an ERNIE page's content, and redeploy after changes.
@@ -227,7 +229,7 @@ Stop immediately if:
 
 - [ ] A topic opens `/doi-search?topic=...`; its label is visible in the filters,
       can be removed, and remains selected during search and map interactions.
-      Scientific Drilling filters the SDDB datacenter. Keyboard focus reveals
+      Scientific Drilling filters the SDDB community. Keyboard focus reveals
       topic labels, and touch devices show them without requiring a first tap.
 
 - [ ] With `PUBLIC_HOME_ENABLED=false`, GET and HEAD on `/` return HTTP 302
@@ -519,8 +521,13 @@ verify them after reopening:
       the section. Confirm that a second empty card cannot be added and that an empty
       card is omitted after saving and reloading.
 
+- [ ] With the editor at 988 × 676 CSS pixels, enter two different Handles with
+      two-line Citation Labels. Scroll to the top of the first card. Both cards
+      and their controls should be fully visible. A longer label scrolls in its
+      field and can be enlarged vertically.
+
 - [ ] Enter related work using a DOI and URL, then leave the Identifier field. Confirm
-      type detection, a safe Preview link, and best-effort Citation Label resolution
+      type detection, the link icon beside the identifier, and best-effort Citation Label resolution
       (URL labels require an exact cached URL). Confirm that a manually entered label
       is not overwritten and that no `Did you mean ... instead?` relation prompt is
       shown.
@@ -641,14 +648,14 @@ verify them after reopening:
       behavior and both search portals remain available. Restore the intended
       switch values before continuing the content checks.
 
-- [ ] `Find → Data Centres` opens `https://gfz-data-services.gfz.de/find/data-centres`
+- [ ] `Find → Communities` opens `https://gfz-data-services.gfz.de/find/data-centres`
       on desktop and mobile. The homepage and Find overview link to the local
-      `/data-centres` catalogue. Every tile opens
-      `/doi-search` with exactly its datacenter selected; GEOFON Events and
+      `/communities` catalogue. Every tile opens
+      `/doi-search` with exactly its community selected; GEOFON Events and
       GEOFON Networks remain separate. Compare the catalogue with the portal's
-      published DOI datacenter facet.
+      published DOI community facet.
 
-- [ ] `/data-centres/description` starts with collapsed descriptions. Keyboard
+- [ ] `/communities/description` starts with collapsed descriptions. Keyboard
       users can open several panels independently. An individual Direct link
       opens and focuses its heading after reload and browser Back/Forward. Check
       logos, visible labels, focus indicators, and text at narrow widths, enlarged
@@ -659,10 +666,10 @@ verify them after reopening:
 
 - [ ] Free-text search returns matching results and can be cleared.
 
-- [ ] Visible filters for data centre, resource type, keyword, thesaurus, time,
+- [ ] Visible filters for community, resource type, keyword, thesaurus, time,
       and geography work individually and in combination.
 
-- [ ] In both DOI and IGSN portals, opening `Datacenter` once displays the
+- [ ] In both DOI and IGSN portals, opening `Community` once displays the
       alphabetically ordered checkbox list and resource counts directly. Verify
       its inline search, multiple selection, and removable selection chips on a
       desktop and a narrow mobile viewport without a nested popover or inner
@@ -838,7 +845,7 @@ Modify only purpose-created `MANUAL-TEST` users.
       preserves the open cards. Keyboard focus returns to the same card heading
       after a bulk action.
 
-- [ ] A clearly labelled temporary setting, domain, or data centre can be created,
+- [ ] A clearly labelled temporary setting, domain, or community can be created,
       selected in the editor, and then removed.
 
 - [ ] Contributor roles and licence/resource-type mappings can be viewed, and a
@@ -863,13 +870,13 @@ Modify only purpose-created `MANUAL-TEST` users.
       `Templates IGSN` throughout template management and landing-page setup.
 
 - [ ] `GFZ German Research Centre for Geosciences` and at least one other
-      datacenter can each be selected for both a custom Resource template and a
+      community can each be selected for both a custom Resource template and a
       custom IGSN template; the two assignment slots remain independent.
 
-- [ ] One custom template can serve multiple datacenters, while another custom
+- [ ] One custom template can serve multiple communities, while another custom
       template of the same type can remain assigned to none.
 
-- [ ] Removing a datacenter from a custom Resource or IGSN template immediately
+- [ ] Removing a community from a custom Resource or IGSN template immediately
       restores `Templates Resources` or `Templates IGSN`, respectively, without
       changing the other template type's assignment.
 
@@ -940,8 +947,8 @@ reason.
       both Assistance views to exact, case-insensitive matches only; applying the
       filter resets result pagination and clearing it restores the full lists.
 
-- [ ] The Assistance Datacenter dropdown contains only datacenters affected by
-      pending suggestions. Combining DOI and Datacenter uses AND semantics, and
+- [ ] The Assistance Community dropdown contains only communities affected by
+      pending suggestions. Combining DOI and Community uses AND semantics, and
       the displayed task counts and pagination match the filtered suggestions.
 
 - [ ] An ORCID or ROR suggestion that would also update the filtered resource via
@@ -965,8 +972,8 @@ reason.
       both Resource and IGSN results exactly; the visible summaries and empty
       states reflect the filter and clearing it restores the unfiltered results.
 
-- [ ] The Assessment Datacenter dropdown contains only datacenters with completed
-      assessments. Combining DOI and Datacenter uses AND semantics without
+- [ ] The Assessment Community dropdown contains only communities with completed
+      assessments. Combining DOI and Community uses AND semantics without
       changing the scope of `Check` or `Check all` jobs.
 
 - [ ] Draft and Review Resources are excluded from the attention ranking by
@@ -1261,9 +1268,9 @@ count.
 ## 5. GEOFON Event Landing-Page URL Repair Runbook
 
 This is a one-time controlled production repair for external landing pages of
-the `GEOFON Seismic Events` datacenter. It is independent of the APP_URL domain
+the `GEOFON Seismic Events` community. It is independent of the APP_URL domain
 migration above and must not include GEOFON Seismic Networks or another
-datacenter.
+community.
 
 ### 5.1 Audit and Pilot
 
@@ -1274,7 +1281,7 @@ datacenter.
 - [ ] Confirm that every candidate belongs to `GEOFON Seismic Events`, uses a
       supported GEOFON event DOI, and has the same event ID in its DOI, local
       URL, DataCite URL, and proposed target.
-- [ ] Stop for every wrong-datacenter, unknown-URL, ID-mismatch, unreachable,
+- [ ] Stop for every wrong-community, unknown-URL, ID-mismatch, unreachable,
       remote-missing, authentication, or API result.
 - [ ] Confirm every target uses exactly
       `https://geofon.gfz.de/eqinfo/event.php?id=<event-id>` and is reachable.

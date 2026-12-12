@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\EditorController;
+use App\Jobs\ProcessIgsnCsvImport;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Assert;
@@ -9,6 +11,17 @@ use Tests\TestCase;
 require_once __DIR__.'/Helpers/ZipFixture.php';
 require_once __DIR__.'/Helpers/NativeSleep.php';
 require_once __DIR__.'/Helpers/NativeServiceDelays.php';
+
+/** @param array<string, mixed> $data */
+function uploadIgsnCsvAndReadResult(TestCase $test, array $data): TestResponse
+{
+    $receipt = $test->postJson('/dashboard/upload-igsn-csv', $data)->assertAccepted();
+    while ($job = Queue::connection('database')->pop(ProcessIgsnCsvImport::QUEUE)) {
+        $job->fire();
+    }
+
+    return $test->getJson($receipt->json('status_url'))->assertOk();
+}
 
 /**
  * Exercise native file metadata or fsync while Pest TIA instruments file:// reads.

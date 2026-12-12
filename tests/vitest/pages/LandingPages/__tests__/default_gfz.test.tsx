@@ -72,6 +72,28 @@ describe('DefaultGfzTemplate', () => {
         expect(screen.getByRole('dialog', { name: 'Metadata download unavailable' })).toBeInTheDocument();
     });
 
+    it.each([undefined, 1])('offers feedback in previews only when the server supplies a resource ID (%s)', (feedbackResourceId) => {
+        mockUsePage.mockReturnValue({
+            props: {
+                resource: mockResource,
+                landingPage: mockLandingPage,
+                isPreview: true,
+                feedbackResourceId,
+                auth: { user: { id: 2, name: 'Jane Curator', email: 'jane@example.org' } },
+            },
+        } as unknown as ReturnType<typeof usePage>);
+        render(<DefaultGfzTemplate />);
+
+        if (feedbackResourceId === undefined) {
+            expect(screen.queryByRole('button', { name: 'Give feedback' })).not.toBeInTheDocument();
+            return;
+        }
+
+        fireEvent.click(screen.getByRole('button', { name: 'Give feedback' }));
+        fireEvent.click(screen.getByRole('button', { name: /Technical details included/ }));
+        expect(screen.getByText('Resource database ID').nextElementSibling).toHaveTextContent(String(mockResource.id));
+    });
+
     it('renders a tombstone with metadata and no data access even when URLs are retained', () => {
         mockUsePage.mockReturnValue({
             props: {
@@ -418,7 +440,7 @@ describe('DefaultGfzTemplate', () => {
         expect(screen.getByText('Other')).toBeInTheDocument();
     });
 
-    it('handles null landingPage gracefully', () => {
+    it('shows the dataset title without a landing page configuration', () => {
         mockUsePage.mockReturnValue({
             props: {
                 resource: mockResource,

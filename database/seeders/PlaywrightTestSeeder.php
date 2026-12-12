@@ -18,7 +18,7 @@ use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\Title;
 use App\Models\User;
-use App\Services\DatacenterNameService;
+use App\Services\CommunityNameService;
 use App\Services\DataCiteServiceInterface;
 use App\Services\FakeDataCiteRegistrationService;
 use Illuminate\Database\Seeder;
@@ -235,8 +235,9 @@ class PlaywrightTestSeeder extends Seeder
             ]);
         }
 
-        $portalDatacenter = app(DatacenterNameService::class)->findOrCreate('Playwright: Portal Datacenter');
-        $publishedResource->update(['datacenter_id' => $portalDatacenter->id]);
+        $names = app(CommunityNameService::class);
+        $portalCommunity = $names->find('Playwright: Portal Datacenter') ?? $names->findOrCreate('Playwright: Portal Community');
+        $publishedResource->update(['community_id' => $portalCommunity->id]);
 
         // Use updateOrCreate to ensure doi_prefix is correctly set on every seeder run.
         // This intentionally overwrites any manual changes because Playwright tests
@@ -417,6 +418,7 @@ class PlaywrightTestSeeder extends Seeder
                 'original_archive' => 'Playwright Legacy Archive',
                 'original_archive_contact' => 'playwright-original-repository@example.org',
                 'upload_status' => IgsnMetadata::STATUS_REGISTERED,
+                'registration_needs_verification' => false,
             ],
         );
         RelatedIdentifier::query()->updateOrCreate(

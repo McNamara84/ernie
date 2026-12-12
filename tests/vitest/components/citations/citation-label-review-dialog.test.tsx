@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CitationLabelReviewDialog } from '@/components/citations/citation-label-review-dialog';
 
 vi.mock('axios', () => ({ default: { post: vi.fn() } }));
+vi.mock('@/components/user-feedback-dialog', () => ({ ResourceFeedbackButton: () => null }));
 const post = vi.mocked(axios.post);
 const skipped = { other_type: 0, changed_text: 0, insufficient_metadata: 0, lookup_failed: 0 };
 function candidate(id: number) {

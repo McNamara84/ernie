@@ -18,6 +18,7 @@ enum UploadErrorCode: string
     case FILE_UNREADABLE = 'file_unreadable';
     case FILE_REQUIRED = 'file_required';
     case MISSING_REQUIRED_FIELD = 'missing_required_field';
+    case REQUEST_CONFLICT = 'request_conflict';
 
     // XML-specific errors
     case XML_PARSE_ERROR = 'xml_parse_error';
@@ -45,6 +46,7 @@ enum UploadErrorCode: string
     case DATABASE_ERROR = 'database_error';
     case SESSION_ERROR = 'session_error';
     case STORAGE_ERROR = 'storage_error';
+    case TAXON_REFERENCE_UNAVAILABLE = 'taxon_reference_unavailable';
     case UNEXPECTED_ERROR = 'unexpected_error';
 
     /**
@@ -58,6 +60,7 @@ enum UploadErrorCode: string
             self::FILE_UNREADABLE => 'The file could not be read.',
             self::FILE_REQUIRED => 'Please upload a file.',
             self::MISSING_REQUIRED_FIELD => 'A required field is missing.',
+            self::REQUEST_CONFLICT => 'This upload request already belongs to a different file.',
             self::XML_PARSE_ERROR => 'The XML file could not be parsed.',
             self::INVALID_XML_STRUCTURE => 'The XML structure is invalid or does not conform to DataCite schema.',
             self::INVALID_DOI_FORMAT => 'The DOI format is invalid.',
@@ -75,6 +78,7 @@ enum UploadErrorCode: string
             self::DATABASE_ERROR => 'A database error occurred while saving data.',
             self::SESSION_ERROR => 'A session error occurred. Please reload the page.',
             self::STORAGE_ERROR => 'Failed to store the uploaded data.',
+            self::TAXON_REFERENCE_UNAVAILABLE => 'The World Flora Online reference is unavailable. Please try again later.',
             self::UNEXPECTED_ERROR => 'An unexpected error occurred. Please try again.',
         };
     }
@@ -94,6 +98,7 @@ enum UploadErrorCode: string
             self::INVALID_FILE_TYPE,
             self::FILE_UNREADABLE,
             self::FILE_REQUIRED,
+            self::REQUEST_CONFLICT,
             self::MISSING_REQUIRED_FIELD => 'validation',
 
             self::XML_PARSE_ERROR,
@@ -114,6 +119,7 @@ enum UploadErrorCode: string
             self::DATABASE_ERROR,
             self::SESSION_ERROR,
             self::STORAGE_ERROR,
+            self::TAXON_REFERENCE_UNAVAILABLE,
             self::UNEXPECTED_ERROR => 'server',
         };
     }

@@ -19,7 +19,7 @@ import { parseContributorName } from '@/utils/nameParser';
 
 describe('parseContributorName', () => {
     describe('with explicit givenName and familyName', () => {
-        it('should use explicit names when both are provided', () => {
+        it('uses explicit names when both are provided', () => {
             // Real data from dataset 4: Barthelmes, Franz
             const result = parseContributorName(
                 'Barthelmes, Franz',
@@ -33,7 +33,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should use explicit familyName even if givenName is null', () => {
+        it('uses explicit familyName even if givenName is null', () => {
             // Edge case: only familyName provided
             const result = parseContributorName(
                 'Some Name',
@@ -47,7 +47,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should use explicit givenName even if familyName is null', () => {
+        it('uses explicit givenName even if familyName is null', () => {
             // Edge case: only givenName provided
             const result = parseContributorName(
                 'Some Name',
@@ -63,7 +63,7 @@ describe('parseContributorName', () => {
     });
 
     describe('with comma-separated name string', () => {
-        it('should parse "LastName, FirstName" format correctly', () => {
+        it('parses "LastName, FirstName" format', () => {
             // Real data from dataset 4: Förste, Christoph
             const result = parseContributorName(
                 'Förste, Christoph',
@@ -77,7 +77,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should handle names with middle initials', () => {
+        it('handles names with middle initials', () => {
             // Real data from dataset 4: Bruinsma, Sean.L.
             const result = parseContributorName(
                 'Bruinsma, Sean.L.',
@@ -91,7 +91,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should trim whitespace around comma-separated parts', () => {
+        it('trims whitespace around comma-separated parts', () => {
             const result = parseContributorName(
                 'LastName  ,   FirstName  ',
                 null,
@@ -104,7 +104,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should handle comma with no first name part', () => {
+        it('handles comma with no first name part', () => {
             const result = parseContributorName(
                 'OnlyLastName,',
                 null,
@@ -119,7 +119,7 @@ describe('parseContributorName', () => {
     });
 
     describe('with single name (no comma)', () => {
-        it('should treat single name as lastName only', () => {
+        it('treats single name as lastName only', () => {
             // Real data from dataset 8: institution name
             const result = parseContributorName(
                 'UNESCO',
@@ -133,7 +133,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should handle names with spaces as single lastName', () => {
+        it('handles names with spaces as single lastName', () => {
             // Real data from dataset 8: Centre for Early Warning System
             const result = parseContributorName(
                 'Centre for Early Warning System',
@@ -149,7 +149,7 @@ describe('parseContributorName', () => {
     });
 
     describe('with null or empty values', () => {
-        it('should return empty strings when all inputs are null', () => {
+        it('returns empty strings when all inputs are null', () => {
             const result = parseContributorName(null, null, null);
 
             expect(result).toEqual({
@@ -158,7 +158,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should return empty strings when name is empty string', () => {
+        it('returns empty strings when name is empty string', () => {
             const result = parseContributorName('', null, null);
 
             expect(result).toEqual({
@@ -169,7 +169,7 @@ describe('parseContributorName', () => {
     });
 
     describe('real-world test cases from metaworks database', () => {
-        it('should correctly parse dataset 4 contributors', () => {
+        it('parses dataset 4 contributors', () => {
             // Barthelmes, Franz (has explicit names)
             expect(parseContributorName('Barthelmes, Franz', 'Franz', 'Barthelmes')).toEqual({
                 firstName: 'Franz',
@@ -195,7 +195,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should correctly parse dataset 8 contributors', () => {
+        it('parses dataset 8 contributors', () => {
             // Centre for Early Warning System (institution, no comma)
             expect(parseContributorName('Centre for Early Warning System', null, null)).toEqual({
                 firstName: '',
@@ -215,7 +215,7 @@ describe('parseContributorName', () => {
             });
         });
 
-        it('should correctly parse dataset 2396 contributors', () => {
+        it('parses dataset 2396 contributors', () => {
             // CELTIC Cardiff (institution, no comma)
             expect(parseContributorName('CELTIC Cardiff', null, null)).toEqual({
                 firstName: '',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\IgsnCsvDataCiteMapping;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Collection;
@@ -50,12 +51,17 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $coordinate_system
  * @property string|null $user_code
  * @property array<mixed>|null $description_json
+ * @property array{subjects: list<CsvSubject>}|null $datacite_csv_metadata
+ * @property array<string, mixed>|null $collector
  * @property string|null $sample_image_source_url
  * @property string|null $sample_image_external_url
  * @property string|null $sample_image_storage_path
  * @property string|null $sample_image_mime_type
  * @property int|null $sample_image_size
  * @property Carbon|null $simulated_registered_at
+ * @property bool $registration_needs_verification
+ * @property array<string, mixed>|null $publication_last_attempt
+ * @property array<string, mixed>|null $publication_check
  * @property string $upload_status
  * @property string|null $upload_error_message
  * @property string|null $csv_filename
@@ -65,6 +71,8 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Resource $resource
  * @property-read Resource|null $parentResource
  * @property-read Collection<int, IgsnMetadata> $children
+ *
+ * @phpstan-import-type CsvSubject from IgsnCsvDataCiteMapping
  */
 #[Fillable([
     'resource_id', 'parent_resource_id', 'sample_type', 'material', 'is_private',
@@ -72,14 +80,16 @@ use Illuminate\Support\Facades\Storage;
     'collection_method', 'collection_method_description', 'collection_date_precision',
     'cruise_field_program', 'platform_type', 'platform_name', 'platform_description',
     'current_archive', 'current_archive_contact', 'original_archive', 'original_archive_contact', 'sample_access', 'operator',
-    'coordinate_system', 'user_code', 'description_json',
+    'coordinate_system', 'user_code', 'description_json', 'datacite_csv_metadata', 'collector',
     'sample_image_source_url', 'sample_image_external_url', 'sample_image_storage_path',
     'sample_image_mime_type', 'sample_image_size',
-    'simulated_registered_at', 'upload_status', 'upload_error_message', 'csv_filename', 'csv_row_number',
+    'registration_needs_verification', 'simulated_registered_at', 'upload_status', 'upload_error_message', 'csv_filename', 'csv_row_number',
 ])]
 #[Table('igsn_metadata')]
 class IgsnMetadata extends Model
 {
+    protected $hidden = ['collector', 'datacite_csv_metadata', 'publication_check', 'publication_last_attempt', 'registration_needs_verification', 'legacy_unverified_pending'];
+
     /**
      * The attributes that should be cast.
      *
@@ -87,10 +97,15 @@ class IgsnMetadata extends Model
      */
     protected $casts = [
         'simulated_registered_at' => 'datetime',
+        'publication_check' => 'array',
+        'publication_last_attempt' => 'array',
+        'registration_needs_verification' => 'boolean',
         'is_private' => 'boolean',
         'depth_min' => 'decimal:2',
         'depth_max' => 'decimal:2',
         'description_json' => 'array',
+        'datacite_csv_metadata' => 'array',
+        'collector' => 'array',
         'csv_row_number' => 'integer',
         'sample_image_size' => 'integer',
     ];
@@ -109,8 +124,6 @@ class IgsnMetadata extends Model
     public const STATUS_REGISTERING = 'registering';
 
     public const STATUS_REGISTERED = 'registered';
-
-    public const STATUS_UNVERIFIED = 'unverified';
 
     public const STATUS_ERROR = 'error';
 
@@ -190,14 +203,68 @@ class IgsnMetadata extends Model
      */
     public function isRegistered(): bool
     {
-        return $this->upload_status === self::STATUS_REGISTERED;
+        return ! $this->registration_needs_verification && $this->upload_status === self::STATUS_REGISTERED;
+    }
+
+    public function hasRegistrationCheckFor(string $doi, bool $owned): bool
+    {
+        $check = $this->publication_check;
+
+        return ($check['environment'] ?? null) === 'production' && ($check['owned'] ?? null) === $owned
+            && $doi !== '' && is_string($check['doi'] ?? null) && strcasecmp($check['doi'], $doi) === 0
+            && in_array($check['state'] ?? null, ['registered', 'findable'], true);
+    }
+
+    public function verifiedPublicationYearFor(string $doi): ?int
+    {
+        if (! $this->hasRegistrationCheckFor($doi, owned: true)) {
+            return null;
+        }
+
+        $year = $this->publication_check['publication_year'] ?? null;
+
+        return is_int($year) && $year >= 1000 && $year <= 9999 ? $year : null;
+    }
+
+    public function setRegistrationNeedsVerificationAttribute(bool $value): void
+    {
+        $this->attributes['registration_needs_verification'] = $value;
+        // A live decision supersedes the pending verification recorded by the legacy backfill.
+        if (! empty($this->attributes['legacy_unverified_pending'])) {
+            $this->attributes['legacy_unverified_pending'] = false;
+        }
+    }
+
+    /** @param array<string, mixed> $check */
+    public function recordPublicationCheck(array $check): void
+    {
+        $this->publication_last_attempt = $check;
+        if ($check['result'] === 'retry') {
+            return;
+        }
+
+        $this->publication_check = $check;
+        if ($check['owned'] ?? false) {
+            $registered = in_array($check['state'], ['registered', 'findable'], true);
+            if ($registered || $this->registration_needs_verification || $this->isRegistered()) {
+                $this->upload_status = $registered ? self::STATUS_REGISTERED : self::STATUS_UPLOADED;
+            }
+            $this->registration_needs_verification = false;
+        }
+    }
+
+    public function unresolvedCollectorName(): ?string
+    {
+        $name = $this->collector['name'] ?? null;
+
+        return isset($this->collector['type']) || ! is_string($name) || trim($name) === '' ? null : $name;
     }
 
     public function registrationOperation(): string
     {
-        return match ($this->upload_status) {
-            self::STATUS_REGISTERED => 'update',
-            self::STATUS_UNVERIFIED => 'verify',
+        return match (true) {
+            $this->registration_needs_verification => 'verify',
+            $this->isRegistered() => 'update',
             default => 'register',
         };
     }
@@ -205,10 +272,10 @@ class IgsnMetadata extends Model
     /**
      * Mark the upload as having an error.
      */
-    public function markAsError(string $message): void
+    public function markAsError(string $message, bool $metadataUpdate = false): void
     {
         $this->update([
-            'upload_status' => self::STATUS_ERROR,
+            'upload_status' => $metadataUpdate ? self::STATUS_REGISTERED : self::STATUS_ERROR,
             'upload_error_message' => $message,
         ]);
     }
@@ -227,7 +294,6 @@ class IgsnMetadata extends Model
             self::STATUS_VALIDATED,
             self::STATUS_REGISTERING,
             self::STATUS_REGISTERED,
-            self::STATUS_UNVERIFIED,
             self::STATUS_ERROR,
         ];
     }
@@ -247,6 +313,7 @@ class IgsnMetadata extends Model
 
         $this->update([
             'upload_status' => $status,
+            'registration_needs_verification' => $status !== self::STATUS_REGISTERED && $this->registration_needs_verification,
             'upload_error_message' => null,
         ]);
     }

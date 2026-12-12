@@ -1,18 +1,22 @@
 {
-  "schemaVersion": 1,
-  "commit": "f05d239567f427155b1df4e75bdf0f74b8f27261",
-  "capturedAt": "2026-10-06",
-  "source": "https://api.codecov.io/api/v2/github/McNamara84/repos/ernie/commits/f05d239567f427155b1df4e75bdf0f74b8f27261/",
+  "schemaVersion": 2,
+  "commit": "9956c4de0ed57af5bc60016844bff21d6d4e5ee9",
+  "capturedAt": "2026-12-08",
+  "source": "https://api.codecov.io/api/v2/github/McNamara84/repos/ernie/commits/9956c4de0ed57af5bc60016844bff21d6d4e5ee9/",
   "ci": {
-    "pest": "https://github.com/McNamara84/ernie/actions/runs/37432898110",
-    "vitest": "https://github.com/McNamara84/ernie/actions/runs/37432897978"
+    "pest": "https://github.com/McNamara84/ernie/actions/runs/48127610982",
+    "vitest": "https://github.com/McNamara84/ernie/actions/runs/48127611315"
   },
   "totals": {
-    "files": 1322,
-    "lines": 95483,
-    "hits": 84482,
-    "misses": 8989,
-    "partials": 2012,
-    "sessions": 2
+    "files": 1550,
+    "lines": 98669,
+    "hits": 88668,
+    "misses": 7954,
+    "partials": 2047,
+    "sessions": 4
+  },
+  "areas": {
+    "php": { "hits": 68181, "lines": 74123 },
+    "frontend": { "hits": 20487, "lines": 24546 }
   }
 }

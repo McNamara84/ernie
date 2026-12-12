@@ -2,9 +2,9 @@ import { expect, type Page, type Response, test } from '@playwright/test';
 
 import { loginAsTestUser } from '../helpers/test-helpers';
 
-// Use the existing PlaywrightTestSeeder resources; a page size of one exercises
-// several real cursor transitions without creating or modifying resources.
-const listingUrl = '/resources?search=Playwright&per_page=1';
+// The three file-delivery fixtures have stable titles across local and CI databases.
+const fixtureSearch = 'TEST: Files With';
+const listingUrl = '/resources?' + new URLSearchParams({ search: fixtureSearch, per_page: '1' });
 const rows = (page: Page) => page.locator('[data-testid^="resources-row-checkbox-"]');
 
 async function scrollToEnd(page: Page) {
@@ -23,7 +23,7 @@ test('restores saved sorting and scrolls through real cursor pages without dupli
     await loginAsTestUser(page);
     await page.evaluate(() => {
         localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'desc' }));
-        localStorage.removeItem('ernie.resources.datacenter-filter.v1');
+        localStorage.removeItem('ernie.resources.community-filter.v1');
     });
     const responses: Response[] = [];
     page.on('response', (response) => {
@@ -47,11 +47,11 @@ test('restores saved sorting and scrolls through real cursor pages without dupli
         expect(params.get('sort_key')).toBe('id');
         expect(params.get('sort_direction')).toBe('desc');
         expect(params.get('per_page')).toBe('1');
-        expect(params.get('search')).toBe('Playwright');
+        expect(params.get('search')).toBe(fixtureSearch);
         expect(params.get('cursor')).toBeTruthy();
     }
     const ids = await rows(page).evaluateAll((elements) => elements.map((element) => Number(element.getAttribute('data-testid')!.split('-').at(-1))));
-    expect(ids.length).toBeGreaterThanOrEqual(3);
+    expect(ids).toHaveLength(3);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([...ids].sort((a, b) => b - a));
     await expect(page.getByText('Failed to load more resources', { exact: true })).toHaveCount(0);
@@ -61,7 +61,7 @@ test('honors explicit sorting and pauses a rejected cursor until the user reload
     await loginAsTestUser(page);
     await page.evaluate(() => {
         localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'asc' }));
-        localStorage.removeItem('ernie.resources.datacenter-filter.v1');
+        localStorage.removeItem('ernie.resources.community-filter.v1');
     });
     let attempts = 0;
     let rejectCursor = true;
@@ -100,11 +100,12 @@ test('honors explicit sorting and pauses a rejected cursor until the user reload
         sort_key: 'updated_at',
         sort_direction: 'desc',
         per_page: '1',
-        search: 'Playwright',
+        search: fixtureSearch,
     });
     await expect(page.getByRole('button', { name: 'Reload list', exact: true })).toHaveCount(0);
     await scrollToEnd(page);
     expect(attempts).toBeGreaterThanOrEqual(3);
     const ids = await rows(page).evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
+    expect(ids).toHaveLength(3);
     expect(new Set(ids).size).toBe(ids.length);
 });

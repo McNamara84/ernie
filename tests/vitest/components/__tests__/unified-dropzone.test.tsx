@@ -11,17 +11,21 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 // Mock routes
+vi.mock('@/routes', () => ({
+    dashboard: { url: () => '/dashboard' },
+    login: { url: () => '/login' },
+}));
 vi.mock('@/routes/dashboard', () => ({
-    uploadIgsnCsv: { url: () => '/api/igsns/upload' },
-    uploadJson: { url: () => '/dashboard/upload-json' },
+    uploadIgsnCsv: { url: () => '/dashboard/upload-igsn-csv' },
 }));
 vi.mock('@/routes/igsns', () => ({
     index: { url: () => '/igsns' },
 }));
 
 // Mock CSRF
+const { mockBuildCsrfHeaders } = vi.hoisted(() => ({ mockBuildCsrfHeaders: vi.fn<() => Record<string, string>>() }));
 vi.mock('@/lib/csrf-token', () => ({
-    buildCsrfHeaders: () => ({ 'X-CSRF-TOKEN': 'test-token', 'X-Requested-With': 'XMLHttpRequest' }),
+    buildCsrfHeaders: mockBuildCsrfHeaders,
 }));
 
 // Mock sonner - the module exports toast as a function with methods
@@ -39,24 +43,34 @@ vi.mock('sonner', () => {
     return { toast };
 });
 
-// Mock UploadErrorModal
-vi.mock('@/components/upload-error-modal', () => ({
-    UploadErrorModal: ({ open }: { open: boolean }) => (open ? <div data-testid="error-modal">Error Modal</div> : null),
-}));
-
-// Mock upload types
-vi.mock('@/types/upload', () => ({
-    getUploadErrors: (response: Record<string, unknown>) => response.errors ?? (response.error ? [response.error] : []),
-    hasMultipleErrors: (response: Record<string, unknown>, threshold = 3) => {
-        const errors = response.errors ?? (response.error ? [response.error] : []);
-        return Array.isArray(errors) && errors.length > threshold;
-    },
-}));
-
 import { UnifiedDropzone } from '@/components/unified-dropzone';
 
 function createFile(name: string, type: string, content = 'dummy') {
     return new File([content], name, { type });
+}
+
+const statusUrl = '/dashboard/igsn-csv-imports/run-1';
+
+function receipt() {
+    return Response.json({ id: 'run-1', status_url: statusUrl }, { status: 202 });
+}
+
+function status(overrides: Record<string, unknown> = {}) {
+    return Response.json({
+        id: 'run-1',
+        filename: 'samples.csv',
+        status: 'completed',
+        total: 3,
+        processed: 3,
+        created: 3,
+        failed: 0,
+        message: '3 IGSN(s) successfully imported.',
+        errors: [],
+        warnings: [],
+        page: 1,
+        last_page: 1,
+        ...overrides,
+    });
 }
 
 describe('UnifiedDropzone', () => {
@@ -64,6 +78,12 @@ describe('UnifiedDropzone', () => {
     const mockOnJsonUpload = vi.fn();
 
     beforeEach(() => {
+        vi.restoreAllMocks();
+        mockVisit.mockClear();
+        mockOnXmlUpload.mockClear();
+        mockOnJsonUpload.mockClear();
+        window.localStorage.clear();
+        mockBuildCsrfHeaders.mockReturnValue({ 'X-CSRF-TOKEN': 'test-token' });
         mockOnXmlUpload.mockImplementation(async (files: File[]) => ({
             success: true,
             uploadKind: 'datacite',
@@ -243,166 +263,202 @@ describe('UnifiedDropzone', () => {
         });
     });
 
-    describe('CSV upload', () => {
-        it('uploads CSV files via fetch', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-                new Response(JSON.stringify({ success: true, created: 3 }), {
-                    status: 200,
-                    headers: { 'Content-Type': 'application/json' },
+    describe('CSV import', () => {
+        it.each(['X-CSRF-TOKEN', 'X-XSRF-TOKEN'])('submits multipart CSV with %s and renders the committed result', async (csrfHeader) => {
+            mockBuildCsrfHeaders.mockReturnValue({ [csrfHeader]: 'test-token' });
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(receipt()).mockResolvedValueOnce(status());
+            const file = createFile('samples.csv', 'text/csv');
+
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), file);
+
+            expect(await screen.findByTestId('dropzone-success-alert')).toHaveTextContent('samples.csv imported 3 IGSN resource(s)');
+            expect(fetchSpy).toHaveBeenNthCalledWith(
+                1,
+                '/dashboard/upload-igsn-csv',
+                expect.objectContaining({
+                    method: 'POST',
+                    headers: { [csrfHeader]: 'test-token', Accept: 'application/json' },
+                    credentials: 'same-origin',
+                }),
+            );
+            const body = fetchSpy.mock.calls[0][1]?.body as FormData;
+            expect(body.get('file')).toEqual(file);
+            expect(body.get('request_id')).toMatch(/^[a-f0-9-]{36}$/);
+            expect(fetchSpy).toHaveBeenNthCalledWith(
+                2,
+                statusUrl + '?page=1',
+                expect.objectContaining({
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
                 }),
             );
 
-            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            const input = screen.getByTestId('unified-file-input');
-
-            await userEvent.upload(input, createFile('samples.csv', 'text/csv'));
-
-            await waitFor(() => {
-                expect(globalThis.fetch).toHaveBeenCalledWith('/api/igsns/upload', expect.any(Object));
-            });
-        });
-
-        it('shows success state after successful CSV upload without navigating automatically', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-                new Response(JSON.stringify({ success: true, created: 3, filename: 'test.csv' }), {
-                    status: 200,
-                    headers: { 'Content-Type': 'application/json' },
-                }),
-            );
-
-            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('test.csv', 'text/csv'));
-
-            await waitFor(() => {
-                expect(screen.getByTestId('dropzone-success-state')).toBeInTheDocument();
-            });
-
-            expect(screen.getByText('IGSN import complete')).toBeInTheDocument();
-            expect(screen.getByTestId('dropzone-success-alert').textContent).toMatch(/test\.csv imported 3 IGSN resource/i);
-            expect(screen.getByRole('button', { name: /view igsns/i })).toBeInTheDocument();
-            expect(mockVisit).not.toHaveBeenCalled();
-
-            await userEvent.click(screen.getByRole('button', { name: /view igsns/i }));
+            await userEvent.click(screen.getByRole('button', { name: 'View IGSNs' }));
             expect(mockVisit).toHaveBeenCalledWith('/igsns');
+            expect(window.localStorage.getItem('ernie.igsn-csv-import.standalone')).toBeNull();
         });
 
-        it('shows error state when CSV upload fails', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-                new Response(JSON.stringify({ success: false, message: 'Invalid format' }), {
-                    status: 422,
-                    headers: { 'Content-Type': 'application/json' },
-                }),
-            );
-
+        it('shows queued, validating and measured writing progress before the final result', async () => {
+            vi.spyOn(globalThis, 'fetch')
+                .mockResolvedValueOnce(receipt())
+                .mockResolvedValueOnce(status({ status: 'queued', total: null, processed: 0, created: 0, message: null }))
+                .mockResolvedValueOnce(status({ status: 'validating', total: null, processed: 0, created: 0, message: null }))
+                .mockResolvedValueOnce(status({ status: 'importing', processed: 1, created: 1, message: null }))
+                .mockResolvedValueOnce(status());
             render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('bad.csv', 'text/csv'));
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
 
-            await waitFor(() => {
-                expect(screen.getByTestId('dropzone-error-state')).toBeInTheDocument();
-            });
+            expect(await screen.findByText('Waiting for an import worker')).toBeInTheDocument();
+            expect(await screen.findByText('Validating CSV', {}, { timeout: 3000 })).toBeInTheDocument();
+            expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+            expect(await screen.findByText('1 of 3 rows processed', {}, { timeout: 3000 })).toBeInTheDocument();
+            expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '33.33333333333333');
+            expect(screen.queryByTestId('dropzone-success-state')).not.toBeInTheDocument();
+            expect(await screen.findByTestId('dropzone-success-state', {}, { timeout: 3000 })).toBeInTheDocument();
         });
 
-        it('shows row errors for structured CSV upload failures', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-                new Response(
-                    JSON.stringify({
-                        success: false,
-                        message: 'Invalid CSV data',
-                        errors: [{ row: 2, igsn: 'TEST001', message: 'Duplicate IGSN' }],
+        it('resumes the saved run after remount and stops polling after completion', async () => {
+            const fetchSpy = vi
+                .spyOn(globalThis, 'fetch')
+                .mockResolvedValueOnce(receipt())
+                .mockResolvedValueOnce(status({ status: 'importing', processed: 1, created: 1, message: null }))
+                .mockResolvedValueOnce(status());
+            const props = { userId: 7, onXmlUpload: mockOnXmlUpload, onJsonUpload: mockOnJsonUpload };
+            const { unmount } = render(<UnifiedDropzone {...props} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+            expect(await screen.findByText('1 of 3 rows processed')).toBeInTheDocument();
+            unmount();
+            render(<UnifiedDropzone {...props} />);
+
+            expect(await screen.findByTestId('dropzone-success-alert')).toHaveTextContent('imported 3 IGSN');
+            expect(fetchSpy).toHaveBeenCalledTimes(3);
+            await userEvent.click(screen.getByRole('button', { name: 'Upload another file' }));
+            expect(screen.getByTestId('unified-dropzone')).toBeInTheDocument();
+            expect(window.localStorage.getItem('ernie.igsn-csv-import.7')).toBeNull();
+        });
+
+        it('retries an unconfirmed POST with the original file and idempotency key', async () => {
+            const fetchSpy = vi
+                .spyOn(globalThis, 'fetch')
+                .mockResolvedValueOnce(new Response('<h1>Gateway error</h1>', { status: 502 }))
+                .mockResolvedValueOnce(receipt())
+                .mockResolvedValueOnce(status());
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+
+            expect(await screen.findByText('Import status unknown')).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', { name: 'Retry upload' }));
+            expect(await screen.findByTestId('dropzone-success-state')).toBeInTheDocument();
+            const first = fetchSpy.mock.calls[0][1]?.body as FormData;
+            const retry = fetchSpy.mock.calls[1][1]?.body as FormData;
+            expect(retry.get('file')).toEqual(first.get('file'));
+            expect(retry.get('request_id')).toBe(first.get('request_id'));
+        });
+
+        it('retries a failed status request without submitting another upload', async () => {
+            const fetchSpy = vi
+                .spyOn(globalThis, 'fetch')
+                .mockResolvedValueOnce(receipt())
+                .mockRejectedValueOnce(new Error('offline'))
+                .mockResolvedValueOnce(status());
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+
+            expect(await screen.findByText('The current import status could not be loaded.')).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', { name: 'Check status again' }));
+            expect(await screen.findByTestId('dropzone-success-state')).toBeInTheDocument();
+            expect(fetchSpy.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1);
+        });
+
+        it('renders committed partial results and paginated row errors and warnings', async () => {
+            const fetchSpy = vi
+                .spyOn(globalThis, 'fetch')
+                .mockResolvedValueOnce(receipt())
+                .mockResolvedValueOnce(
+                    status({
+                        created: 2,
+                        failed: 1,
+                        last_page: 2,
+                        errors: [{ row: 3, identifier: 'SAMPLE-3', message: 'A sample could not be saved.' }],
                     }),
+                )
+                .mockResolvedValueOnce(
+                    status({
+                        created: 2,
+                        failed: 1,
+                        page: 2,
+                        last_page: 2,
+                        warnings: [{ row: 4, message: 'An unknown relation type was omitted.' }],
+                    }),
+                );
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+
+            expect(await screen.findByText('IGSN import completed with errors')).toBeInTheDocument();
+            expect(screen.getByText('1 row(s) could not be saved.')).toBeInTheDocument();
+            expect(screen.getByText('SAMPLE-3')).toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+            expect(await screen.findByTestId('igsn-import-warnings')).toHaveTextContent('Row 4: An unknown relation type was omitted.');
+            expect(fetchSpy.mock.calls[2][0]).toBe(statusUrl + '?page=2');
+        });
+
+        it('shows confirmed rows and outstanding rows after a fatal import failure', async () => {
+            vi.spyOn(globalThis, 'fetch')
+                .mockResolvedValueOnce(receipt())
+                .mockResolvedValueOnce(
+                    status({
+                        status: 'failed',
+                        total: 3,
+                        processed: 1,
+                        created: 1,
+                        message: 'The import was interrupted.',
+                    }),
+                );
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+
+            expect(await screen.findByTestId('dropzone-error-alert')).toHaveTextContent('samples.csv imported 1 IGSN resource(s).');
+            expect(screen.getByText('2 row(s) were not processed.')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'View IGSNs' })).toBeInTheDocument();
+        });
+
+        it('displays a structured file rejection and allows a different file', async () => {
+            vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+                Response.json(
                     {
-                        status: 422,
-                        headers: { 'Content-Type': 'application/json' },
+                        message: 'The file must be a CSV file.',
+                        error: { message: 'The file must be a CSV file.' },
+                        errors: { file: ['CSV required'] },
                     },
+                    { status: 422 },
                 ),
             );
-
             render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('bad.csv', 'text/csv'));
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
 
-            await waitFor(() => {
-                expect(screen.getByTestId('dropzone-error-state')).toBeInTheDocument();
-            });
-
-            expect(screen.getByText('Row Errors:')).toBeInTheDocument();
-            expect(screen.getByText(/Row 2:/)).toBeInTheDocument();
-            expect(screen.getByText('TEST001')).toBeInTheDocument();
-            expect(screen.getByText('Duplicate IGSN')).toBeInTheDocument();
-        });
-        it('shows the error modal for CSV upload failures with many row errors', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-                new Response(
-                    JSON.stringify({
-                        success: false,
-                        message: 'Multiple CSV rows failed',
-                        errors: [
-                            { row: 2, igsn: 'TEST001', message: 'Duplicate IGSN' },
-                            { row: 3, igsn: 'TEST002', message: 'Missing sample type' },
-                            { row: 4, igsn: 'TEST003', message: 'Invalid date' },
-                            { row: 5, igsn: 'TEST004', message: 'Missing material' },
-                        ],
-                    }),
-                    {
-                        status: 422,
-                        headers: { 'Content-Type': 'application/json' },
-                    },
-                ),
-            );
-
-            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('bad.csv', 'text/csv'));
-
-            await waitFor(() => {
-                expect(screen.getByTestId('dropzone-error-state')).toBeInTheDocument();
-            });
-
-            expect(screen.getByTestId('error-modal')).toBeInTheDocument();
-            expect(screen.queryByText('Row Errors:')).not.toBeInTheDocument();
-        });
-        it('shows error when fetch rejects', async () => {
-            vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network error'));
-
-            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('test.csv', 'text/csv'));
-
-            await waitFor(() => {
-                expect(screen.getByTestId('dropzone-error-state')).toBeInTheDocument();
-            });
-        });
-    });
-
-    describe('reset behavior', () => {
-        it('resets to idle when "Upload another file" button is clicked', async () => {
-            vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-                new Response(JSON.stringify({ success: true, created: 1 }), {
-                    status: 200,
-                    headers: { 'Content-Type': 'application/json' },
-                }),
-            );
-
-            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('test.csv', 'text/csv'));
-
-            await waitFor(() => {
-                expect(screen.getByTestId('dropzone-success-state')).toBeInTheDocument();
-            });
-
-            await userEvent.click(screen.getByText('Upload another file'));
+            expect(await screen.findByTestId('dropzone-error-alert')).toHaveTextContent('The file must be a CSV file.');
+            await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
             expect(screen.getByTestId('unified-dropzone')).toBeInTheDocument();
         });
 
-        it('resets to idle when "Try Again" button is clicked after error', async () => {
-            vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('fail'));
-
+        it.each([
+            { code: 401, action: 'Log in again' },
+            { code: 419, action: 'Reload page' },
+        ])('offers the session recovery action for an HTTP $code response', async ({ code, action }) => {
+            vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<h1>Session expired</h1>', { status: code }));
             render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('test.csv', 'text/csv'));
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+            expect(await screen.findByText(action)).toBeInTheDocument();
+        });
 
-            await waitFor(() => {
-                expect(screen.getByTestId('dropzone-error-state')).toBeInTheDocument();
-            });
-
-            await userEvent.click(screen.getByText('Try Again'));
-            expect(screen.getByTestId('unified-dropzone')).toBeInTheDocument();
+        it('asks the user to reload before sending a CSV without a CSRF token', async () => {
+            mockBuildCsrfHeaders.mockReturnValue({});
+            const fetchSpy = vi.spyOn(globalThis, 'fetch');
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+            expect(await screen.findByRole('button', { name: 'Reload page' })).toBeInTheDocument();
+            expect(fetchSpy).not.toHaveBeenCalled();
         });
     });
 

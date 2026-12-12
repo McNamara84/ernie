@@ -6,8 +6,8 @@ use App\Enums\Igsn\IgsnClassificationType;
 use App\Enums\Igsn\IgsnMeasurementType;
 use App\Enums\Igsn\IgsnMetadataValueType;
 use App\Models\AlternateIdentifier;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DateType;
 use App\Models\Description;
 use App\Models\DescriptionType;
@@ -319,24 +319,24 @@ test('transformation is null-safe for optional relationships', function () {
         ->and($data['contributors'][0]['contributor_types'])->toBeArray();
 });
 
-test('exposes the canonical resource datacenter without leaking the full relation', function () {
+test('exposes the canonical resource community without leaking the full relation', function () {
     $transformer = new LandingPageResourceTransformer;
-    $datacenter = Datacenter::factory()->create(['name' => Datacenter::ICDP_NAME]);
-    $resource = Resource::factory()->create(['datacenter_id' => $datacenter->id]);
+    $community = Community::factory()->create(['name' => Community::ICDP_NAME]);
+    $resource = Resource::factory()->create(['community_id' => $community->id]);
     $resource->load($transformer->requiredRelations());
 
     $data = $transformer->transform($resource);
 
-    expect($transformer->requiredRelations())->toContain('datacenter')
-        ->and($data['datacenter'])->toBe([
-            'id' => $datacenter->id,
-            'name' => Datacenter::ICDP_NAME,
+    expect($transformer->requiredRelations())->toContain('community')
+        ->and($data['community'])->toBe([
+            'id' => $community->id,
+            'name' => Community::ICDP_NAME,
         ]);
 
-    $resourceWithoutDatacenter = Resource::factory()->create(['datacenter_id' => null]);
-    $resourceWithoutDatacenter->load($transformer->requiredRelations());
+    $resourceWithoutCommunity = Resource::factory()->create(['community_id' => null]);
+    $resourceWithoutCommunity->load($transformer->requiredRelations());
 
-    expect($transformer->transform($resourceWithoutDatacenter)['datacenter'])->toBeNull();
+    expect($transformer->transform($resourceWithoutCommunity)['community'])->toBeNull();
 });
 
 test('transforms landing page html alongside plain text descriptions', function () {
@@ -799,7 +799,7 @@ test('falls back to an unresolved rights URI when text and identifier are missin
         ]);
 });
 
-test('transforms multiple licenses correctly', function () {
+test('transforms multiple licenses', function () {
     $transformer = new LandingPageResourceTransformer;
 
     $resource = new Resource;
@@ -1628,18 +1628,19 @@ test('exposes locality description separately from location description', functi
     ]);
 });
 
-test('omits parent landing_page when parent is unpublished', function () {
+test('omits the parent identifier from the landing page when the parent is unpublished or private', function (bool $published, bool $private): void {
     $transformer = new LandingPageResourceTransformer;
 
     $resource = new Resource;
     $resource->forceFill(['id' => 1]);
 
     $parentLandingPage = new LandingPage;
-    $parentLandingPage->forceFill(['id' => 7, 'slug' => 'parent-slug', 'is_published' => false]);
+    $parentLandingPage->forceFill(['id' => 7, 'slug' => 'parent-slug', 'is_published' => $published]);
 
     $parent = new Resource;
     $parent->forceFill(['id' => 99, 'doi' => '10.60510/igsn-parent']);
     $parent->setRelation('landingPage', $parentLandingPage);
+    $parent->setRelation('igsnMetadata', new IgsnMetadata(['is_private' => $private]));
 
     $igsn = new IgsnMetadata;
     $igsn->forceFill(['id' => 1, 'sample_type' => 'Rock']);
@@ -1660,9 +1661,8 @@ test('omits parent landing_page when parent is unpublished', function () {
 
     $data = $transformer->transform($resource);
 
-    expect($data['igsn_metadata']['parent']['doi'])->toBe('10.60510/igsn-parent');
-    expect($data['igsn_metadata']['parent']['landing_page'])->toBeNull();
-});
+    expect($data['igsn_metadata']['parent'])->toBeNull();
+})->with(['unpublished' => [false, false], 'private' => [true, true]]);
 
 test('exposes the complete persisted IGSN sample family in the frontend contract', function (): void {
     $root = Resource::factory()->create([

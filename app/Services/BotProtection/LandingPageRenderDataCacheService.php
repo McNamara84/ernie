@@ -7,6 +7,8 @@ namespace App\Services\BotProtection;
 use App\Enums\CacheKey;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
+use App\Models\Resource;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\IgsnSampleFamilyService;
 use App\Services\Usage\CounterTrackingStateService;
 use App\Support\Traits\ChecksCacheTagging;
@@ -19,6 +21,12 @@ use Illuminate\Support\Facades\Cache;
 class LandingPageRenderDataCacheService
 {
     use ChecksCacheTagging;
+
+    /** @var array<int, true> */
+    private array $pendingFamilyIds = [];
+
+    /** @var array<string, true> */
+    private array $pendingParentIdentifiers = [];
 
     public function __construct(
         private readonly IgsnSampleFamilyService $sampleFamilyService = new IgsnSampleFamilyService,
@@ -85,6 +93,11 @@ class LandingPageRenderDataCacheService
      */
     public function forgetForIgsnFamilies(array $seedResourceIds): void
     {
+        if ($this->pendingFamilyIds !== []) {
+            $this->pendingFamilyIds += array_fill_keys($seedResourceIds, true);
+
+            return;
+        }
         $familyResourceIds = [];
 
         foreach (array_values(array_unique(array_map('intval', $seedResourceIds))) as $resourceId) {
@@ -101,14 +114,51 @@ class LandingPageRenderDataCacheService
             return;
         }
 
-        LandingPage::query()
-            ->select('landing_pages.id')
-            ->whereIn('resource_id', array_keys($familyResourceIds))
-            ->chunkById(500, function (Collection $landingPages): void {
-                foreach ($landingPages as $landingPage) {
-                    $this->forgetById((int) $landingPage->id);
-                }
-            }, 'landing_pages.id', 'id');
+        $this->forgetMatchingPages(LandingPage::query()->whereIn('resource_id', array_keys($familyResourceIds)));
+    }
+
+    public function forgetForIgsnParentAfterCommit(Resource $parent, ?string $previousIdentifier = null): void
+    {
+        $scheduled = $this->pendingFamilyIds !== [];
+        $this->pendingFamilyIds[$parent->id] = true;
+        foreach ([$parent->doi, $previousIdentifier] as $identifier) {
+            if ($identifier !== null) {
+                $this->pendingParentIdentifiers[$identifier] = true;
+            }
+        }
+        if ($scheduled) {
+            return;
+        }
+
+        $connection = $parent->getConnection();
+        $connection->afterRollBack($this->clearPendingFamilies(...));
+        $connection->afterCommit(function (): void {
+            $ids = array_keys($this->pendingFamilyIds);
+            $identifiers = array_map('strval', array_keys($this->pendingParentIdentifiers));
+            $this->clearPendingFamilies();
+            $this->forgetForIgsnFamilies($ids);
+            // Each identifier expands into several bound DOI and handle spellings.
+            foreach (array_chunk($identifiers, 25) as $batch) {
+                $children = app(IgsnParentExportService::class)->declaredChildren(...$batch)->select('igsn_metadata.resource_id');
+                $this->forgetMatchingPages(LandingPage::query()->where('is_published', true)->whereIn('resource_id', $children));
+            }
+        });
+    }
+
+    private function clearPendingFamilies(): void
+    {
+        $this->pendingFamilyIds = [];
+        $this->pendingParentIdentifiers = [];
+    }
+
+    /** @param Builder<LandingPage> $pages */
+    private function forgetMatchingPages(Builder $pages): void
+    {
+        $pages->select('landing_pages.id')->chunkById(500, function (Collection $landingPages): void {
+            foreach ($landingPages as $landingPage) {
+                $this->forgetById((int) $landingPage->id);
+            }
+        }, 'landing_pages.id', 'id');
     }
 
     public function forgetForTemplate(LandingPageTemplate $template): void
@@ -133,16 +183,16 @@ class LandingPageRenderDataCacheService
                 });
             }
         } else {
-            $datacenterTemplateColumn = $template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN
+            $communityTemplateColumn = $template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN
                 ? 'igsn_landing_page_template_id'
                 : 'landing_page_template_id';
 
-            $query->where(function (Builder $query) use ($template, $datacenterTemplateColumn): void {
+            $query->where(function (Builder $query) use ($template, $communityTemplateColumn): void {
                 $query->where('landing_page_template_id', $template->id)
-                    ->orWhere(function (Builder $query) use ($template, $datacenterTemplateColumn): void {
+                    ->orWhere(function (Builder $query) use ($template, $communityTemplateColumn): void {
                         $query->whereNull('landing_page_template_id')
-                            ->whereHas('resource.datacenter', function (Builder $query) use ($template, $datacenterTemplateColumn): void {
-                                $query->where($datacenterTemplateColumn, $template->id);
+                            ->whereHas('resource.community', function (Builder $query) use ($template, $communityTemplateColumn): void {
+                                $query->where($communityTemplateColumn, $template->id);
                             });
                     });
             });
@@ -156,21 +206,21 @@ class LandingPageRenderDataCacheService
     }
 
     /**
-     * Forget published landing pages whose resources belong to the given datacenters.
+     * Forget published landing pages whose resources belong to the given communities.
      *
-     * @param  list<int>  $datacenterIds
+     * @param  list<int>  $communityIds
      */
-    public function forgetForDatacenters(array $datacenterIds): void
+    public function forgetForCommunities(array $communityIds): void
     {
-        $datacenterIds = array_values(array_unique(array_map('intval', $datacenterIds)));
-        if ($datacenterIds === []) {
+        $communityIds = array_values(array_unique(array_map('intval', $communityIds)));
+        if ($communityIds === []) {
             return;
         }
 
         LandingPage::query()
             ->select('landing_pages.id')
             ->where('is_published', true)
-            ->whereHas('resource', fn (Builder $query) => $query->whereIn('datacenter_id', $datacenterIds))
+            ->whereHas('resource', fn (Builder $query) => $query->whereIn('community_id', $communityIds))
             ->chunkById(500, function (Collection $landingPages): void {
                 foreach ($landingPages as $landingPage) {
                     $this->forgetById((int) $landingPage->id);

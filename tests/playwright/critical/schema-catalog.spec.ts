@@ -49,7 +49,7 @@ test('visitors can find every metadata guide and fetch the published files from 
         expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations).toEqual([]);
         await page.screenshot({ path: testInfo.outputPath('schema-catalog-desktop.png'), fullPage: true });
     }
-    for (const name of ['IGSN Core XML', 'DataCite JSON', 'DataCite JSON-LD']) {
+    for (const name of ['IGSN Core XML', 'DataCite 4.7 JSON (XSD profile)', 'DataCite 4.7 JSON-LD (XSD profile)']) {
         const card = page.getByRole('article', { name, exact: true });
         for (const link of [
             card.locator('dl a').first(),
@@ -82,7 +82,7 @@ test('the catalogue and its return link work on a phone without horizontal overf
     await page.getByRole('button', { name: 'Close menu', exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (testInfo.project.name === 'chromium') await page.screenshot({ path: testInfo.outputPath('schema-catalog-phone.png'), fullPage: true });
-    await page.getByRole('link', { name: 'Read documentation: DataCite JSON-LD' }).click();
+    await page.getByRole('link', { name: 'Read documentation: DataCite 4.7 JSON-LD (XSD profile)' }).click();
     await expect(page.getByRole('link', { name: 'All schemas', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.getByRole('link', { name: 'All schemas', exact: true }).click();

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\ResourceController;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\Language;
 use App\Models\Resource;
@@ -28,7 +28,7 @@ function validPayloadWithLanguage(array $overrides = []): array
             ['title' => 'Test Resource', 'titleType' => 'main-title', 'language' => 'en'],
         ],
         'licenses' => ['cc-by-4'],
-        'datacenters' => [test()->datacenter->id],
+        'communities' => [test()->community->id],
         'authors' => [
             [
                 'type' => 'person',
@@ -72,7 +72,7 @@ beforeEach(function () {
         'name' => 'Abstract',
         'slug' => 'Abstract',
     ]);
-    $this->datacenter = Datacenter::create(['name' => 'Test Datacenter']);
+    $this->community = Community::create(['name' => 'Test Community']);
 });
 
 describe('Resource language persistence', function () {

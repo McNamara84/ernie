@@ -13,6 +13,7 @@ use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
+use App\Services\IgsnRegistrationDependenciesService;
 use App\Services\IgsnRegistrationExclusionService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunService;
@@ -144,24 +145,34 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
             ? null
             : Resource::query()->with(Resource::DATACITE_EXPORT_RELATIONS)->find($item->resource_id);
 
-        if (! $resource instanceof Resource || $resource->igsnMetadata === null) {
+        $metadata = $resource?->igsnMetadata;
+        if ($resource === null || $metadata === null) {
             $this->finishItem($run, $item, IgsnRegistrationItemStatus::FAILED, 'IGSN not found.');
 
             return;
         }
 
+        if ($resource->hasConfirmedIgsnRegistration() || $item->operation === 'update') {
+            $this->finishItem($run, $item, IgsnRegistrationItemStatus::ALREADY_REGISTERED);
+
+            return;
+        }
         if ($run->is_simulation) {
             $previews = app(IgsnRegistrationPreviewService::class);
             try {
-                $fingerprint = $previews->fingerprint($resource);
+                $fingerprint = $previews->fingerprint($resource, planned: $run->parent_dependencies !== null);
                 if ($item->approval_fingerprint !== null && $fingerprint !== $item->approval_fingerprint) {
                     throw new DataCiteVerificationException('stale_preview', 'The sample or its landing page changed. Start a new preview.');
                 }
-                $payload = $previews->payload($resource);
+                $parent = $this->readyParent($run, $item, $resource, preparingPreview: true);
+                if ($parent === false) {
+                    return;
+                }
+                $payload = $previews->payload($resource, $parent);
                 if ($item->approval_fingerprint === null) {
                     // A requested retry previews the corrected sample before it can be confirmed.
                     $item->update(['approval_fingerprint' => $fingerprint, 'identifier' => $resource->doi,
-                        'operation' => $resource->igsnMetadata->isRegistered() ? 'update' : 'register']);
+                        'operation' => 'register']);
                 }
                 $this->finishItem($run, $item, IgsnRegistrationItemStatus::PREVIEW_READY, payload: $payload);
             } catch (\InvalidArgumentException|DataCiteVerificationException $exception) {
@@ -173,13 +184,13 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
 
         if (trim((string) $resource->doi) !== $item->identifier) {
             $message = 'The IGSN identifier changed after this registration run was queued.';
-            $this->markMetadataError($resource->igsnMetadata, $message);
+            $this->markMetadataError($metadata, $message);
             $this->finishItem($run, $item, IgsnRegistrationItemStatus::FAILED, $message);
 
             return;
         }
 
-        $metadata = $resource->igsnMetadata;
+        ResourceDoiPublicationService::clearImportedIgsnYear($resource, $item);
         if ($resource->landingPage === null) {
             $message = 'No landing page configured.';
             $this->markMetadataError($metadata, $message);
@@ -188,9 +199,8 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
             return;
         }
 
-        $operation = $item->operation ?? $metadata->registrationOperation();
-        if ($operation !== 'update' && $item->approval_fingerprint !== ResourceDoiPublicationService::approvalFingerprint($resource)
-            && ! $resource->latestDoiPublication()->whereIn('status', ['remote_write_started', 'pending_reconciliation'])->exists()) {
+        if ($item->approval_fingerprint !== ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: $run->parent_dependencies !== null)
+            && ! $resource->needsIgsnReconciliation()) {
             $message = 'The approved metadata or landing page changed after this registration was queued. Start a new confirmed registration.';
             $this->markMetadataError($metadata, $message);
             $this->finishItem($run, $item, IgsnRegistrationItemStatus::FAILED, $message);
@@ -198,15 +208,15 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
             return;
         }
         $service = $registrations->forMode($run->test_mode);
-        $originalPublicationYear = $resource->publication_year;
 
         try {
-            $operation = $service->shouldUpdateIgsn($resource, $operation) ? 'update' : 'register';
-            $item->update(['operation' => $operation]);
+            $service->verifyHistoricalIgsn($resource);
+            if (! $resource->needsIgsnReconciliation() && $this->readyParent($run, $item, $resource) === false) {
+                return;
+            }
+            $item->update(['operation' => 'register']);
             $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERING);
-            $response = $operation === 'update'
-                ? $service->updateMetadata($resource)
-                : $service->registerIgsn($resource, $run->initiated_by_user_id);
+            $response = $service->registerIgsn($resource, $run->initiated_by_user_id, $run);
             if (($response['complete'] ?? true) !== true) {
                 $message = 'DOI publication needs reconciliation. Resume registration to check the saved attempt.';
                 $this->markMetadataError($metadata, $message);
@@ -218,32 +228,30 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
 
             $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
 
-            $status = $operation === 'update'
-                ? IgsnRegistrationItemStatus::UPDATED
-                : IgsnRegistrationItemStatus::REGISTERED;
-            $this->finishItem($run, $item, $status);
+            $this->finishItem($run, $item, IgsnRegistrationItemStatus::REGISTERED);
 
             Log::info('Queued IGSN registration item completed.', [
                 'run_id' => $run->id,
                 'item_id' => $item->id,
                 'resource_id' => $resource->id,
                 'identifier' => $resource->doi,
-                'operation' => $operation,
             ]);
         } catch (RequestException $exception) {
-            $resource->publication_year = $originalPublicationYear;
             $response = $exception->response;
             $status = $response->status();
             $message = $this->responseMessage($response->json(), 'Failed to communicate with DataCite API.');
             $this->markMetadataError($metadata, $message);
             $this->finishItem($run, $item, IgsnRegistrationItemStatus::FAILED, $message, $status);
         } catch (\InvalidArgumentException|\RuntimeException $exception) {
-            $resource->publication_year = $originalPublicationYear;
+            if ($exception instanceof DataCiteVerificationException && $exception->reason === DataCiteVerificationException::IGSN_ALREADY_REGISTERED) {
+                $this->finishItem($run, $item, IgsnRegistrationItemStatus::ALREADY_REGISTERED);
+
+                return;
+            }
             $message = $this->sanitize($exception->getMessage());
             $this->markMetadataError($metadata, $message);
             $this->finishItem($run, $item, IgsnRegistrationItemStatus::FAILED, $message);
         } catch (Throwable $exception) {
-            $resource->publication_year = $originalPublicationYear;
             $message = config('app.debug')
                 ? $this->sanitize($exception->getMessage())
                 : 'An unexpected error occurred during registration.';
@@ -256,6 +264,24 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
                 'resource_id' => $resource->id,
                 'error' => $exception->getMessage(),
             ]);
+        }
+    }
+
+    private function readyParent(IgsnRegistrationRun $run, IgsnRegistrationItem $item, Resource $resource, bool $preparingPreview = false): string|false|null
+    {
+        try {
+            return app(IgsnRegistrationDependenciesService::class)->assertReady($resource, $run->is_simulation, $run, $preparingPreview);
+        } catch (DataCiteVerificationException $exception) {
+            if ($run->parent_dependencies === null) {
+                $this->pause($run, $exception->getMessage().' Cancel this run and start a newly confirmed registration.');
+            } else {
+                if (! $run->is_simulation && $resource->igsnMetadata !== null) {
+                    $this->markMetadataError($resource->igsnMetadata, $exception->getMessage());
+                }
+                $this->finishItem($run, $item, IgsnRegistrationItemStatus::FAILED, $exception->getMessage());
+            }
+
+            return false;
         }
     }
 
@@ -306,6 +332,9 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
     private function advance(IgsnRegistrationRun $run): void
     {
         $run->refresh();
+        if ($run->status === IgsnRegistrationRunStatus::PAUSED) {
+            return;
+        }
 
         if ($run->status === IgsnRegistrationRunStatus::CANCEL_REQUESTED) {
             $this->scheduleNext();

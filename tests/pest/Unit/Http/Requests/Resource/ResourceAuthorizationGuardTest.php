@@ -41,7 +41,7 @@ function makeRequestWithRouteResource(string $class, mixed $routeResource, ?User
 }
 
 describe('DestroyResourceRequest::authorize() route-binding guard', function () {
-    it('returns false when the route parameter is not a Resource (Issue: PR #679 review)', function () {
+    it('returns false when the route parameter is not a Resource', function () {
         $user = User::factory()->create();
 
         // Simulates a misconfigured route or failed binding where the parameter
@@ -62,7 +62,7 @@ describe('DestroyResourceRequest::authorize() route-binding guard', function () 
 });
 
 describe('ExportResourceRequest::authorize() route-binding guard', function () {
-    it('returns false when the route parameter is not a Resource (Issue: PR #679 review)', function () {
+    it('returns false when the route parameter is not a Resource', function () {
         $user = User::factory()->create();
 
         // Without the guard, ResourcePolicy::view(User, Resource) would throw

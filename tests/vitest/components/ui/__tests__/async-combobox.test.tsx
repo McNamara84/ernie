@@ -250,7 +250,7 @@ describe('AsyncCombobox', () => {
         });
     });
 
-    it('handles search errors gracefully', async () => {
+    it('logs a failed search once', async () => {
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
         using consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         const failure = new Error('Network error');

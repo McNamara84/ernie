@@ -12,10 +12,12 @@ use App\Models\Resource;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\BotProtection\LandingPageViewCounterService;
 use App\Services\Citations\LandingPageCitationService;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataPublicationTeamRecipientService;
 use App\Services\DcatAp\DcatApResourceProfileService;
 use App\Services\EmbargoService;
+use App\Services\Igsn\Export\IgsnCoreDownloadService;
 use App\Services\Iso19115\Iso19115ResourceProfileService;
 use App\Services\LandingPageDocumentMetadataService;
 use App\Services\LandingPageDownloadAvailabilityService;
@@ -26,7 +28,6 @@ use App\Services\LandingPageTemplateResolverService;
 use App\Services\PublicTraffic\PublicTrafficRecorderService;
 use App\Services\Usage\CounterEventRecorderService;
 use App\Services\Usage\CounterReadService;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -241,7 +242,7 @@ class LandingPagePublicController extends Controller
         Request $request,
         string $doiPrefix,
         string $slug
-    ): JsonResponse {
+    ): HttpResponse {
         $this->validateSlugFormat($slug, ['doi_prefix_length' => strlen($doiPrefix)]);
         $this->validateDoiPrefixFormat($doiPrefix);
 
@@ -257,7 +258,14 @@ class LandingPagePublicController extends Controller
         }
 
         $resource = Resource::findOrFail($landingPage->resource_id);
+        if ($resource->isIgsn()) {
+            $resource->doi = $resource->assignedIgsnDoi();
+            abort_if($resource->doi === null, HttpResponse::HTTP_NOT_FOUND, 'Metadata representation not found');
+        }
 
+        if ($request->query('revision') === 'v2') {
+            return app(DataCiteProfileResourceService::class)->download($resource, 'jsonld');
+        }
         $exporter = new DataCiteLinkedDataExporter;
         $jsonLd = $exporter->export($resource);
 
@@ -394,9 +402,12 @@ class LandingPagePublicController extends Controller
             }
             $customLogoUrl = $templateConfig->logo_url;
 
+            $coreFields = ! $isPreview && $resource->isIgsn()
+                ? app(IgsnCoreDownloadService::class)->publicFields($resource)
+                : null;
             $machineMetadata = $isPreview
                 ? null
-                : $machineMetadataService->for($resource, $landingPage);
+                : $machineMetadataService->for($resource, $landingPage, $coreFields);
 
             $landingPageData = $this->applyDownloadsUnavailableDisplayPolicy(
                 LandingPageController::serializeLandingPagePayload($resource, $landingPage)
@@ -425,6 +436,7 @@ class LandingPagePublicController extends Controller
                     'citationStyles' => $citationService->format($resource),
                     'landingPage' => $landingPageData,
                     'metadataLinks' => $machineMetadata['metadataLinks'] ?? [],
+                    'igsnCoreMissingFields' => $coreFields,
                     'supportsIso19115' => $isoProfile->supports($resource),
                     'supportsIso19115Json' => $isoProfile->supportsJson($resource),
                     'supportsDcatAp' => app(DcatApResourceProfileService::class)->supports($resource),
@@ -501,6 +513,9 @@ class LandingPagePublicController extends Controller
         }
 
         $response = $inertiaResponse->toResponse($request);
+        if ($isPublished && ! $landingPage->is_tombstone && $landingPage->resource->isIgsn()) {
+            $response->headers->set('X-ERNIE-Resource-Id', (string) $landingPage->resource_id);
+        }
         $machineMetadata = is_array($viewData['landingPageMachineMetadata'] ?? null)
             ? $viewData['landingPageMachineMetadata']
             : [];

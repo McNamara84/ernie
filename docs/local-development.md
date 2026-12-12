@@ -1,5 +1,20 @@
 # Local Development
 
+## Rebuild the DataCite 4.7 v2 profile
+
+Use Python 3.9+ with the installed Composer lockfile and the project PHP container. The generator reads the local XSD and all its includes. Rebuild the structural schemas, examples and portable package in order.
+
+```sh
+python scripts/build_datacite_profile.py --package
+docker compose --env-file .env.docker -f docker-compose.dev.yml exec -T app php -d memory_limit=2G scripts/build-datacite-profile-examples.php
+python scripts/build_datacite_profile.py --package
+python scripts/build_datacite_profile.py --package --check
+npm run test:php -- tests/pest/Unit/Services/DataCiteProfileTest.php tests/pest/Feature/DataCiteProfileWorkflowTest.php
+node --test tests/node/datacite-profile-v2.test.mjs
+```
+
+For an independent XSD processor use JDK 17+ with `java scripts/CheckDataCiteXsd.java resources/data/scheme/datacite-4.7/metadata.xsd tests/pest/Fixtures/DataCiteProfile/typed-entity.xml`. For an upstream refresh, compare the pinned release XML and both test API responses before replacing fixtures. [Portable validator and field mapping](../packages/datacite-profile/README.md)
+
 ## Overview
 
 ERNIE uses a Docker-first local workflow. See [Branching and Releases](branching-and-releases.md)
@@ -775,7 +790,7 @@ Production uses separate Repository accounts for ordinary GFZ DOIs and IGSNs. Co
 
 ### GEOFON seismic-event landing-page repair
 
-Use the authenticated, dry-run-first repair command for existing `GEOFON Seismic Events` Resources whose external landing page still uses the retired `db/eqpage.php` route. It checks the local and DataCite URLs independently, requires the event ID in both URLs to match the DOI suffix, and accepts only the known GEOFON event DOI namespaces and hosts. It also reports a matching retired local URL assigned to any other datacenter as manual review and never updates that Resource.
+Use the authenticated, dry-run-first repair command for existing `GEOFON Seismic Events` Resources whose external landing page still uses the retired `db/eqpage.php` route. It checks the local and DataCite URLs independently, requires the event ID in both URLs to match the DOI suffix, and accepts only the known GEOFON event DOI namespaces and hosts. It also reports a matching retired local URL assigned to any other community as manual review and never updates that Resource.
 
 Start with a complete audit:
 
@@ -784,7 +799,7 @@ npm run artisan -- resources:repair-geofon-event-landing-page-urls \
     --report=storage/app/geofon-event-url-audit.csv
 ```
 
-The dry run performs authenticated DataCite GETs and bounded reachability checks against the canonical `https://geofon.gfz.de/eqinfo/event.php?id=...` target, but it sends no PUT and changes no local row. Review every wrong-datacenter, unknown URL, event-ID mismatch, unreachable target, and API error before applying anything.
+The dry run performs authenticated DataCite GETs and bounded reachability checks against the canonical `https://geofon.gfz.de/eqinfo/event.php?id=...` target, but it sends no PUT and changes no local row. Review every wrong-community, unknown URL, event-ID mismatch, unreachable target, and API error before applying anything.
 
 Apply and verify one representative DOI first:
 
@@ -951,11 +966,27 @@ After a new test DOI is registered, the success dialog displays the number of lo
 
 On `/igsns`, `DATACITE_TEST_MODE=true` prepares the DataCite request locally. Beginners also use this mode when the global setting is off. Set up a landing page, select the row's registration action or check up to 1000 samples and choose **Register Selected**. Local previews work without DataCite credentials and can use a draft landing page.
 
-The preview shows the color-coded JSON that ERNIE prepares for each sample. Choose an IGSN and use **Copy JSON** to copy it. Closing a finished preview marks its successful entries **Registered** for everyone using test mode. A second login or reload shows the same result. A draft landing page stays private. In production, a sample with only a simulated registration offers **Register at DataCite**.
+The preview shows the color-coded JSON that ERNIE prepares for each sample. Choose an IGSN and use **Copy JSON** to copy it. Closing a finished preview saves the simulation result. The sample keeps its workflow status. A draft landing page stays private. In production, a sample with only a simulated registration offers **Register at DataCite**.
 
-A single preview is prepared immediately. A batch uses the persistent `DATACITE_QUEUE` worker (default `datacite`). Closing a running batch lets preparation continue. Select **View registration progress** to return to the results. Errors identify individual samples. If a sample changes before confirmation, start a fresh preview for that sample.
+When a selected IGSN needs additional parent registrations, the confirmation dialog lists the required ancestors. Confirm to process them before their children, or cancel to keep the selection and return to the list. The 1,000-sample limit applies to the manual selection. An unavailable prerequisite stops the selection before the run starts. ERNIE accepts a verified external parent from the DataCite IGSN Catalog or the legacy Handle registry. [DataCite IGSN Catalog](https://support.datacite.org/docs/how-can-i-set-up-an-api-query-to-retrieve-igsn-ids) · [Handle REST API](https://www.handle.net/proxy_servlet.html)
 
-Production registration uses the configured IGSN repository and confirms DataCite's Findable state. The production queue supports cancellation, retries and reconciliation. An **Unverified** status identifies an older registration whose production origin needs checking. ERNIE verifies it with the repository on the next production action.
+A single preview with all prerequisites fulfilled is prepared immediately. A batch or a single action with added parents uses the persistent `DATACITE_QUEUE` worker (default `datacite`). Closing a running batch lets preparation continue. Select **View registration progress** to return to the results. Errors identify individual samples. If a sample changes before confirmation, start a fresh preview for that sample.
+
+New CSV imports have an empty publication year. During the first production registration, ERNIE sends the current year to the configured IGSN repository and stores it when DataCite confirms the Findable state. An older CSV sample keeps its imported year until a real attempt starts. If registration fails, its year is empty. If a response is lost, reconciliation can still confirm the year of the original request.
+
+The production queue supports cancellation, retries and reconciliation. **Register Selected** skips already registered samples and reports their count. ERNIE checks the responsible repository when a historical registration is uncertain. Use **Update Metadata at DataCite** on a registered sample to send corrections with its confirmed publication year.
+
+### Verify IGSN publications after deployment
+
+After applying the migrations, start the **one-time production inventory check** from the application directory. Set `DATACITE_TEST_MODE=false`, configure the production IGSN repository credentials and set `APP_URL` to the canonical public application URL.
+
+```sh
+php artisan igsn:verify-publication --apply --report=storage/logs/igsn-publication.csv
+```
+
+The command snapshots the sample IDs, prints a run UUID, checks production DataCite and follows each findable DOI to its configured published landing page. It reads the remote services and applies results locally. Run it in a persistent terminal. To sample the first 25 records without applying results, use `php artisan igsn:verify-publication --dry-run --limit=25`. Start a fresh run without a limit to cover the full inventory.
+
+After an interruption or an **Open** count above zero, wait for the reported retries to become due and run the same command with `--resume=<run-uuid>` and `--apply`. Resuming also checks samples whose DOI or published landing page has changed since their previous result. The CSV contains a result for each sample. A temporary outage preserves the last definitive result for the same DOI and target. New production registrations and changes to a sample's published target enqueue individual checks on the existing persistent `DATACITE_QUEUE` worker (default `datacite`). The historical inventory check starts manually.
 
 ### Migrated IGSN metadata and images
 
@@ -1077,53 +1108,53 @@ Each of the four public pages has an independent switch in `.env.docker`.
 | --- | --- |
 | `PUBLIC_HOME_ENABLED` | `/` |
 | `PUBLIC_FIND_ENABLED` | `/find` |
-| `PUBLIC_DATA_CENTRES_ENABLED` | `/data-centres` |
-| `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` | `/data-centres/description` |
+| `PUBLIC_COMMUNITIES_ENABLED` | `/communities` |
+| `PUBLIC_COMMUNITY_DESCRIPTION_ENABLED` | `/communities/description` |
 
 Local development and Stage default all four switches to `true`. Set
 `PUBLIC_HOME_ENABLED=false` to preview the production default. Direct visits to
 `/` then return HTTP 302 to `https://gfz-data-services.gfz.de/`, and **Home** in
 the public menu links directly there. With `true`, both open the ERNIE homepage.
-The Find and data-centre switches return HTTP 404 for their own page when disabled.
+The Find and community switches return HTTP 404 for their own page when disabled.
 Run `npm run docker:dev:backend:d` after changing `.env.docker` to recreate the app
 container. The switches apply to guests and signed-in users.
 
 For route configuration and Portainer instructions, see [public page routing
 and feature switches](production-container-deployment.md#public-page-routing-and-feature-switches).
 
-## Maintaining the Public Data Centres Catalogue
+## Maintaining the Public Communities Catalogue
 
-The public `/data-centres` and `/data-centres/description` pages use
-`DataCentreCatalogService` to join the local DOI portal's published datacenter
-facets with `resources/data/data-centres.json`. Only centres with published DOI
-resources appear; IGSN-only, unpublished, or empty centres are omitted. New names
+The public `/communities` and `/communities/description` pages use
+`CommunityCatalogService` to join the local DOI portal's published community
+facets with `resources/data/communities.json`. The catalogue lists communities with published
+DOI resources. The IGSN portal offers its own community filter. New names
 automatically receive a neutral text tile and description. There are no runtime
 requests to the production portal or TYPO3.
 
 To update the editorial content:
 
-1. Compare the Datacenters facet at <https://dataservices.gfz.de/doi-search> with
-   `tests/fixtures/data-centres-production.json`. Update the dated snapshot when
+1. Compare the Communities facet at <https://dataservices.gfz.de/doi-search> with
+   `tests/fixtures/communities-production.json`. Update the dated snapshot when
    the production selection changes; do not copy resource counts.
-2. Keep `datacenterName` as the original portal name used to attach reviewed
+2. Keep `communityName` as the original portal name used to attach reviewed
    editorial content. The catalogue resolves that historical name to the current
-   Datacenter ID, and links use the current name as their DOI filter value. Use
+   Community ID, and links use the current name as their DOI filter value. Use
    `displayName` and `shortName` for curated public labels. Preserve existing
    `slug` values so shared description links continue to work.
-   The `datacenter-` slug prefix is reserved for automatic fallbacks.
+   Reserve the `community-` and `datacenter-` prefixes for generated entries and their bookmarked aliases.
 3. Write English plain-text description paragraphs and HTTPS links using official
    project or institution sources. Record `sources`, `reviewedAt`, and `logoSource`
    for review. These provenance fields are not sent to the browser. Use a null
    logo and a `logoNote` if no suitable official asset is available.
-4. Store original logo assets in `public/images/data-centres/`, preserving their
+4. Store original logo assets in `public/images/communities/`, preserving their
    proportions, and record their real pixel dimensions. Refresh the Find preview
-   at `public/images/find/data-centres.png` when the page appearance changes.
+   at `public/images/find/communities.png` when the page appearance changes.
 5. Run the focused checks below, then the normal frontend/backend validation.
 
 ```bash
-npm run test:php -- tests/pest/Feature/DataCentresTest.php
-npm run test:run -- tests/vitest/pages/__tests__/data-centres.test.tsx
-npm run test:e2e:devstack -- critical/data-centres.spec.ts accessibility/data-centres-a11y.spec.ts
+npm run test:php -- tests/pest/Feature/CommunitiesTest.php
+npm run test:run -- tests/vitest/pages/__tests__/communities.test.tsx
+npm run test:e2e:devstack -- critical/communities.spec.ts accessibility/communities-a11y.spec.ts
 ```
 
 Browser layout and accessibility tests inject the repository catalogue into the
@@ -1133,7 +1164,7 @@ backend integration tests cover publication visibility, exact filters, and facet
 cache invalidation.
 
 A later administration interface can replace the repository content source
-behind the service. Keep its public `DataCentre` contract, stable name resolution,
+behind the service. Keep its public `Community` contract, stable name resolution,
 stable slugs, and publication-based selection unchanged.
 
 ## MySQL-Sensitive Pest Slice
@@ -1251,7 +1282,7 @@ npm run test:e2e:devstack -- critical/tombstone-pages.spec.ts --project=chromium
 
 ### Editor date type usage ordering
 
-The Data Editor's **Dates** dropdown orders ERNIE-enabled date types by their repository-wide usage, descending, with alphabetical ties. Each saved entry in `dates` counts once, including multiple entries of the same type on one resource and date ranges. All resource types, datacenters, imports and publication states contribute except `PhysicalObject`, identified by the stable `physical-object` slug. Resources without an assigned type also contribute.
+The Data Editor's **Dates** dropdown orders ERNIE-enabled date types by their repository-wide usage, descending, with alphabetical ties. Each saved entry in `dates` counts once, including multiple entries of the same type on one resource and date ranges. All resource types, communities, imports and publication states contribute except `PhysicalObject`, identified by the stable `physical-object` slug. Resources without an assigned type also contribute.
 
 Only the usage counts are cached for seven days under `editor:date_type_usage:v1`. The next request after expiry refreshes the counts; changes to enabled types and display names take effect on the next editor load. The Dates section continues to exclude system-managed dates and Coverage. New date rows select the first editable option in this order, while saved or imported date selections are preserved.
 

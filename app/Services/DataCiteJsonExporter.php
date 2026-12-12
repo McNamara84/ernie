@@ -16,6 +16,7 @@ use App\Models\Resource;
 use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\Right;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\Rights\CustomRightCatalogService;
 use App\Services\SizeFormat\SizeFormatFormatNormalizerService;
 use App\Services\Spdx\SpdxLicenseLookup;
@@ -44,17 +45,22 @@ class DataCiteJsonExporter
      *
      * @param  Resource  $resource  The resource to export
      * @param  bool  $serializeDescriptionsForDataCite  Whether descriptions should use DataCite-safe markup
-     * @return array<string, mixed> The DataCite JSON structure
+     * @return array{data: array{type: 'dois', attributes: array<string, mixed>}}
      */
-    public function export(Resource $resource, bool $serializeDescriptionsForDataCite = true): array
-    {
+    public function export(
+        Resource $resource,
+        bool $serializeDescriptionsForDataCite = true,
+        bool $resolveIgsnParent = true,
+        ?string $registrationParent = null,
+        bool $registrationPreview = false,
+    ): array {
         // Load only missing relationships to honor caller's eager-loading
         $resource->loadMissing($this->getRequiredRelations());
 
         return [
             'data' => [
                 'type' => 'dois',
-                'attributes' => $this->buildAttributes($resource, $serializeDescriptionsForDataCite),
+                'attributes' => $this->buildAttributes($resource, $serializeDescriptionsForDataCite, $resolveIgsnParent, $registrationParent, $registrationPreview),
             ],
         ];
     }
@@ -64,15 +70,9 @@ class DataCiteJsonExporter
      *
      * @return array<string, mixed>
      */
-    private function buildAttributes(Resource $resource, bool $serializeDescriptionsForDataCite): array
+    private function buildAttributes(Resource $resource, bool $serializeDescriptionsForDataCite, bool $resolveIgsnParent, ?string $registrationParent, bool $registrationPreview): array
     {
-        $attributes = [
-            'titles' => $this->buildTitles($resource),
-            'publisher' => $this->buildPublisher($resource),
-            'publicationYear' => (string) $resource->publication_year,
-            'types' => $this->buildTypes($resource),
-            'creators' => $this->buildCreators($resource),
-        ];
+        $attributes = $this->requiredAttributes($resource);
 
         // Add doi only if it has a value
         if ($resource->doi !== null) {
@@ -84,7 +84,7 @@ class DataCiteJsonExporter
             $attributes['contributors'] = $contributors;
         }
 
-        if ($subjects = $this->buildSubjects($resource)) {
+        if ($subjects = $this->dataCiteSubjects($resource)) {
             $attributes['subjects'] = $subjects;
         }
 
@@ -121,7 +121,7 @@ class DataCiteJsonExporter
             $attributes['alternateIdentifiers'] = $alternateIdentifiers;
         }
 
-        if ($relatedIdentifiers = $this->buildRelatedIdentifiers($resource)) {
+        if ($relatedIdentifiers = $this->buildRelatedIdentifiers($resource, $resolveIgsnParent, $registrationParent, $registrationPreview)) {
             $attributes['relatedIdentifiers'] = $relatedIdentifiers;
         }
 
@@ -142,6 +142,18 @@ class DataCiteJsonExporter
         }
 
         return $attributes;
+    }
+
+    /** @return array<string, mixed> */
+    public function requiredAttributes(Resource $resource): array
+    {
+        return [
+            'titles' => $this->buildTitles($resource),
+            'publisher' => $this->buildPublisher($resource),
+            'publicationYear' => (string) $resource->publication_year,
+            'types' => $this->buildTypes($resource),
+            'creators' => $this->buildCreators($resource),
+        ];
     }
 
     /**
@@ -349,9 +361,17 @@ class DataCiteJsonExporter
     {
         $creators = [];
         $seenIdentifiers = []; // Associative set for O(1) duplicate lookups
+        $unresolved = $resource->igsnMetadata?->unresolvedCollectorName();
+        $legacyCreator = $resource->igsnMetadata?->collector['legacy_creator_id'] ?? null;
+        if ($unresolved !== null) {
+            $creators[] = ['name' => $unresolved];
+        }
 
         // 1. Build original creators
         foreach ($resource->creators as $creator) {
+            if ($unresolved !== null && $creator->id === $legacyCreator) {
+                continue;
+            }
             if ($creator->creatorable_type === Person::class) {
                 /** @var Person|null $person */
                 $person = $creator->creatorable;
@@ -537,7 +557,14 @@ class DataCiteJsonExporter
             }
         }
 
-        return ! empty($contributors) ? $contributors : null;
+        $operator = trim((string) $resource->igsnMetadata?->operator);
+        if ($operator !== '' && ! collect($contributors)->contains(
+            fn (array $entry): bool => $entry['contributorType'] === 'Other' && strcasecmp(trim((string) $entry['name']), $operator) === 0,
+        )) {
+            $contributors[] = ['name' => $operator, 'contributorType' => 'Other'];
+        }
+
+        return $contributors !== [] ? $contributors : null;
     }
 
     /**
@@ -625,44 +652,6 @@ class DataCiteJsonExporter
     }
 
     /**
-     * Build subjects array from subjects table
-     *
-     * @return array<int, array<string, mixed>>|null
-     */
-    private function buildSubjects(Resource $resource): ?array
-    {
-        $subjects = [];
-
-        foreach ($resource->subjects as $subject) {
-            $language = trim((string) $subject->language);
-            $subjectData = [
-                'subject' => $this->dataCiteSubjectValue($subject),
-                'lang' => $language !== '' ? $language : 'en',
-            ];
-
-            if ($subject->subject_scheme) {
-                $subjectData['subjectScheme'] = $subject->subject_scheme;
-            }
-
-            if ($subject->scheme_uri) {
-                $subjectData['schemeUri'] = $subject->scheme_uri;
-            }
-
-            if ($subject->value_uri) {
-                $subjectData['valueUri'] = $subject->value_uri;
-            }
-
-            if ($subject->classification_code !== null && $subject->classification_code !== '') {
-                $subjectData['classificationCode'] = $subject->classification_code;
-            }
-
-            $subjects[] = $subjectData;
-        }
-
-        return ! empty($subjects) ? $subjects : null;
-    }
-
-    /**
      * Build descriptions array
      *
      * @return array<int, array<string, mixed>>|null
@@ -686,6 +675,40 @@ class DataCiteJsonExporter
             }
 
             $descriptions[] = $descriptionData;
+        }
+
+        foreach ($this->igsnLocationDescriptions($resource) as $text) {
+            $entry = [
+                'description' => $serializeForDataCite ? $this->dataCiteDescriptionMapper()->toJsonValue($text) : $text,
+                'descriptionType' => 'Other',
+            ];
+            if (! collect($descriptions)->contains(fn (array $description): bool => $description['descriptionType'] === 'Other' && $description['description'] === $entry['description'])) {
+                $descriptions[] = $entry;
+            }
+        }
+
+        $methodDescription = $this->igsnCollectionMethodDescription($resource);
+        if ($methodDescription !== null) {
+            $descriptions[] = [
+                'description' => $serializeForDataCite ? $this->dataCiteDescriptionMapper()->toJsonValue($methodDescription) : $methodDescription,
+                'descriptionType' => 'Methods',
+            ];
+        }
+
+        foreach ($this->igsnCsvDescriptions($resource) as $text) {
+            $descriptions[] = [
+                'description' => $serializeForDataCite ? $this->dataCiteDescriptionMapper()->toJsonValue($text) : $text,
+                'descriptionType' => 'Other',
+            ];
+        }
+
+        $samplePurpose = $this->igsnSamplePurposeDescription($resource);
+        if ($samplePurpose !== null) {
+            $descriptions[] = [
+                'description' => $serializeForDataCite ? $this->dataCiteDescriptionMapper()->toJsonValue($samplePurpose) : $samplePurpose,
+                'descriptionType' => 'Other',
+                'lang' => 'en',
+            ];
         }
 
         return ! empty($descriptions) ? $descriptions : null;
@@ -721,8 +744,9 @@ class DataCiteJsonExporter
             ];
 
             // Add date information if available
-            if ($date->date_information !== null && $date->date_information !== '') {
-                $dateData['dateInformation'] = $date->date_information;
+            $information = $this->dateInformation($resource, $date);
+            if ($information !== null && $information !== '') {
+                $dateData['dateInformation'] = $information;
             }
 
             $dates[] = $dateData;
@@ -938,11 +962,21 @@ class DataCiteJsonExporter
      *
      * @return array<int, array<string, mixed>>|null
      */
-    private function buildRelatedIdentifiers(Resource $resource): ?array
+    private function buildRelatedIdentifiers(Resource $resource, bool $resolveIgsnParent, ?string $registrationParent, bool $registrationPreview): ?array
     {
         $relatedIdentifiers = [];
+        $relationships = app(IgsnParentExportService::class)->relationships($resource, $registrationParent, $registrationPreview, $resolveIgsnParent);
+        $parent = $relationships['parent'];
+        if ($parent !== null) {
+            $relatedIdentifiers[] = [
+                'relatedIdentifier' => $parent['identifier'],
+                'relatedIdentifierType' => $parent['type'],
+                'relationType' => 'IsPartOf',
+                'resourceTypeGeneral' => 'PhysicalObject',
+            ];
+        }
 
-        foreach ($resource->relatedIdentifiers as $relatedIdentifier) {
+        foreach ($relationships['related'] as $relatedIdentifier) {
             $relatedData = [
                 'relatedIdentifier' => $relatedIdentifier->identifier,
                 'relatedIdentifierType' => $relatedIdentifier->identifierType->name ?? 'DOI',

@@ -9,8 +9,8 @@ function appendArrayParams(params: URLSearchParams, key: string, values: string[
     });
 }
 
-/** Start a fresh DOI search with exactly this stored datacenter name. */
-export function buildDataCentreSearchUrl(datacenterName: string): string {
+/** Start a fresh DOI search with exactly this stored community name. */
+export function buildCommunitySearchUrl(communityName: string): string {
     return buildPortalFilterUrl({
         query: null,
         type: [],
@@ -20,7 +20,7 @@ export function buildDataCentreSearchUrl(datacenterName: string): string {
         classifications: [],
         geologicalAges: [],
         geologicalUnits: [],
-        datacenter: [datacenterName],
+        community: [communityName],
         bounds: null,
         temporal: null,
     });
@@ -67,7 +67,12 @@ export function mergePortalFilters(filters: PortalFilters, nextFilters: Partial<
     };
 }
 
-export function buildPortalFilterUrl(filters: PortalFilters, basePath: PortalBasePath = '/doi-search', page: number | null = null): string {
+export function buildPortalFilterUrl(
+    filters: PortalFilters,
+    basePath: PortalBasePath = '/doi-search',
+    page: number | null = null,
+    perPage: number | null = null,
+): string {
     const params = new URLSearchParams();
     const hasSplitKeywordFilters = (filters.freeKeywords?.length ?? 0) > 0 || (filters.thesaurusKeywords?.length ?? 0) > 0;
 
@@ -85,8 +90,8 @@ export function buildPortalFilterUrl(filters: PortalFilters, basePath: PortalBas
         params.set('type', 'doi');
     }
 
-    if (filters.datacenter.length > 0) {
-        appendArrayParams(params, 'datacenter', filters.datacenter);
+    if (filters.community.length > 0) {
+        appendArrayParams(params, 'community', filters.community);
     }
 
     if (!hasSplitKeywordFilters && filters.keywords.length > 0) {
@@ -128,15 +133,31 @@ export function buildPortalFilterUrl(filters: PortalFilters, basePath: PortalBas
         params.set('page', String(page));
     }
 
+    if (perPage !== null) {
+        params.set('per_page', String(perPage));
+    }
+
     const queryString = params.toString();
 
     return queryString ? `${basePath}?${queryString}` : basePath;
 }
 
 /** Preserve the server's exact filter inputs so its count fingerprint stays identical. */
-export function buildPortalCountUrl(currentSearch: string, basePath: PortalBasePath = '/doi-search'): string {
-    const params = new URLSearchParams(currentSearch);
+export function buildPortalCountUrl(currentSearch: string, basePath: PortalBasePath, perPage: number): string {
+    const original = new URLSearchParams(currentSearch);
+    const params = new URLSearchParams();
+    const hasCommunity = Array.from(original.keys()).some((key) => /^community(?:\[|$)/.test(key));
+    for (const [key, value] of original) {
+        if (/^datacenter(?:\[|$)/.test(key)) {
+            if (!hasCommunity) params.append(key.replace('datacenter', 'community'), value);
+        } else {
+            params.append(key, value);
+        }
+    }
     params.delete('page');
+    // Put the resolved scalar last so it also overrides array values in a copied URL.
+    params.delete('per_page');
+    params.set('per_page', String(perPage));
 
     if (basePath === '/igsn-search') {
         params.delete('type');

@@ -127,12 +127,15 @@ final class ResourceListingProjectorService
         return Resource::query()->with([
             ...(app(CurationService::class)->available() ? ['curationState', 'checklistItems', 'curators', 'registrationEvidence', 'reviewDispatches', 'igsnMetadata', 'contributors.contributorTypes'] : []),
             'resourceType:id,name,slug',
+            'publisher',
+            'language:id,code',
             'createdBy:id,name',
             'updatedBy:id,name',
             'landingPage' => fn ($query) => $query
-                ->select(['id', 'resource_id', 'is_published', 'published_at', 'preview_token', $tombstoneColumn, $reviewColumn]),
+                ->select(['id', 'resource_id', 'is_published', 'published_at', 'preview_token', 'template', 'doi_prefix', 'slug', 'external_domain_id', 'external_path', $tombstoneColumn, $reviewColumn]),
+            'landingPage.externalDomain',
             'titles' => fn ($query) => $query
-                ->select(['id', 'resource_id', 'value', 'title_type_id'])
+                ->select(['id', 'resource_id', 'value', 'title_type_id', 'language'])
                 ->with('titleType:id,slug')
                 ->orderBy('id'),
             'rights:id,scheme_uri',
@@ -142,9 +145,9 @@ final class ResourceListingProjectorService
             'dates' => fn ($query) => $query
                 ->select(['id', 'resource_id', 'date_type_id', 'date_value', 'start_date', 'end_date'])
                 ->with('dateType:id,slug'),
-            'creators' => fn ($query) => $query->with('creatorable')->orderBy('position')->orderBy('id'),
+            'creators' => fn ($query) => $query->with(['creatorable', 'affiliations'])->orderBy('position')->orderBy('id'),
             'contributors' => fn ($query) => $query
-                ->with('contributorable')
+                ->with(['contributorable', 'affiliations'])
                 ->orderBy('position')
                 ->orderBy('id'),
         ]);
@@ -242,6 +245,8 @@ final class ResourceListingProjectorService
         if ($resource->relationLoaded('curationState') && ! $resource->isIgsn() && $resource->igsnMetadata === null) {
             $curator = $resource->curators->firstWhere('id', $resource->curationState?->lead_curator_id) ?? $curator;
         }
+        // Historical backfills run before the resources and projection columns are renamed together.
+        $communityColumn = array_key_exists('datacenter_id', $resource->getAttributes()) ? 'datacenter_id' : 'community_id';
         $resourceType = $resource->resourceType;
         $partyTerms = $this->partySearchTerms($resource);
 
@@ -264,7 +269,7 @@ final class ResourceListingProjectorService
             'resource_type_id' => $resource->resource_type_id,
             'resource_type_slug' => $resourceType?->slug,
             'resource_type_sort' => $resourceType === null ? '' : $resourceType->name,
-            'datacenter_id' => $resource->datacenter_id,
+            $communityColumn => $resource->getAttribute($communityColumn),
             'curator_user_id' => $curator?->id,
             'curator_name' => $curator === null ? '' : $curator->name,
             'publication_year' => $resource->publication_year,

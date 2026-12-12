@@ -10,11 +10,13 @@ use App\Models\ThesaurusSetting;
 use App\Rules\SafeUrl;
 use App\Services\LandingPageDownloadUrlSuggestionService;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\Attributes\RedirectToRoute;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
+#[RedirectToRoute('settings')]
 class UpdateSettingsRequest extends FormRequest
 {
     protected function prepareForValidation(): void

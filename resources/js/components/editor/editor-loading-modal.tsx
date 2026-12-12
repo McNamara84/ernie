@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
@@ -8,9 +10,10 @@ interface EditorLoadingModalProps {
     error?: string | null;
     onRetry?: () => void;
     onGoBack?: () => void;
+    feedbackAction?: ReactNode;
 }
 
-export function EditorLoadingModal({ progress, message, error = null, onRetry, onGoBack }: EditorLoadingModalProps) {
+export function EditorLoadingModal({ progress, message, error = null, onRetry, onGoBack, feedbackAction }: EditorLoadingModalProps) {
     const normalizedProgress = Math.max(0, Math.min(100, Math.round(progress)));
     const hasError = error !== null;
 
@@ -58,6 +61,7 @@ export function EditorLoadingModal({ progress, message, error = null, onRetry, o
 
                 {hasError && (
                     <DialogFooter>
+                        {feedbackAction}
                         {onGoBack && (
                             <Button type="button" variant="outline" onClick={onGoBack}>
                                 Go back

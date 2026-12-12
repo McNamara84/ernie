@@ -19,6 +19,7 @@ import {
     getPreviewableExternalUrl,
     isLandingPageNotFoundError,
 } from '@/components/landing-pages/modals/landing-page-modal-helpers';
+import { ReviewStatusSwitch, useLandingPageReviewStatus } from '@/components/landing-pages/modals/review-status-switch';
 import TombstoneLandingPageControls from '@/components/landing-pages/modals/TombstoneLandingPageControls';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -27,6 +28,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { cn } from '@/lib/utils';
 import type { User as AuthUser } from '@/types';
 import {
@@ -96,12 +98,12 @@ type PersistedLandingPageDraftState = {
 
 type ResourceTemplateOptions = {
     templates: LandingPageTemplateSummary[];
-    datacenter: { id: number; name: string } | null;
-    datacenter_template: { id: number; name: string; slug: string } | null;
+    community: { id: number; name: string } | null;
+    community_template: { id: number; name: string; slug: string } | null;
     system_default: { id: number; name: string; slug: string };
     automatic_template: { id: number; name: string; slug: string };
-    automatic_source: 'datacenter' | 'default';
-    supports_datacenter_inheritance: boolean;
+    automatic_source: 'community' | 'default';
+    supports_community_inheritance: boolean;
 };
 
 function isLandingPageLinkKind(value: unknown): value is NonNullable<LandingPageLink['kind']> {
@@ -462,10 +464,16 @@ export default function SetupLandingPageModal({
     const [previewUrl, setPreviewUrl] = useState<string>(existingConfig?.preview_url ?? '');
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
-    const [isSavingReview, setIsSavingReview] = useState(false);
     const [tombstoneDirty, setTombstoneDirty] = useState(false);
     const [tombstoneBusy, setTombstoneBusy] = useState(false);
     const [currentConfig, setCurrentConfig] = useState<LandingPageConfig | null>(existingConfig ?? null);
+    const { isSavingReview, handleReviewStatusChange } = useLandingPageReviewStatus(
+        resource.id,
+        currentConfig,
+        setCurrentConfig,
+        setPreviewUrl,
+        onReviewStatusChanged,
+    );
 
     // External landing page state
     const [externalDomainId, setExternalDomainId] = useState<string>(String(existingConfig?.external_domain_id ?? ''));
@@ -522,8 +530,8 @@ export default function SetupLandingPageModal({
         [isPhysicalObject, resource.resourcetypegeneral],
     );
     const automaticTemplateDescription =
-        templateOptions?.automatic_source === 'datacenter' && templateOptions.automatic_template
-            ? `Datacenter template: ${templateOptions.automatic_template.name}`
+        templateOptions?.automatic_source === 'community' && templateOptions.automatic_template
+            ? `Community template: ${templateOptions.automatic_template.name}`
             : `Fallback template: ${templateOptions?.system_default?.name ?? 'Templates Resources'}`;
     const importedDownloadFiles = files;
     const hasImportedFiles = importedDownloadFiles.length > 0;
@@ -695,43 +703,6 @@ export default function SetupLandingPageModal({
             setActiveDownloadUrlSuggestionIndex(null);
         }
     }, [hasUsableImportedFiles, supportsFtpUrl]);
-
-    const handleReviewStatusChange = async (enabled: boolean) => {
-        if (!currentConfig?.review_status || isSavingReview) return;
-
-        const pageId = currentConfig.id;
-        const url = `/resources/${resource.id}/landing-page`;
-        const applyReviewStatus = (status?: LandingPageReviewStatus) => {
-            setCurrentConfig((config) => (config?.id === pageId ? { ...config, review_status: status } : config));
-            if (status) onReviewStatusChanged?.(status.public_status);
-        };
-
-        setIsSavingReview(true);
-        try {
-            const { data } = await axios.put<{ review_status: LandingPageReviewStatus }>(`${url}/review-status`, {
-                landing_page_id: pageId,
-                enabled,
-            });
-            applyReviewStatus(data.review_status);
-        } catch (error) {
-            toast.error(getLandingPageRequestErrorMessage(error, 'Failed to update the review status.'));
-            // Reconcile an uncertain write or a changed preview without hydrating over other form edits.
-            try {
-                const { data } = await axios.get<{ landing_page: LandingPageConfig }>(url);
-                const page = data.landing_page;
-                if (page.id === pageId && page.status === 'draft' && !page.is_tombstone) {
-                    applyReviewStatus(page.review_status);
-                    setPreviewUrl(page.preview_url ?? '');
-                } else {
-                    setPreviewUrl('');
-                }
-            } catch (refreshError) {
-                if (isLandingPageNotFoundError(refreshError)) setPreviewUrl('');
-            }
-        } finally {
-            setIsSavingReview(false);
-        }
-    };
 
     const handleSave = async () => {
         if (!resource.id) {
@@ -1218,7 +1189,7 @@ export default function SetupLandingPageModal({
                                                                 <span>{ct.name}</span>
                                                                 <span className="text-xs text-muted-foreground">
                                                                     {ct.is_default
-                                                                        ? 'Explicit copy template (overrides datacenter inheritance)'
+                                                                        ? 'Explicit copy template (overrides community inheritance)'
                                                                         : `Custom section order${ct.logo_url ? ' & logo' : ''}`}
                                                                 </span>
                                                             </div>
@@ -1621,30 +1592,13 @@ export default function SetupLandingPageModal({
                                         >
                                             <Copy className="size-4" />
                                         </Button>
-                                        {currentConfig.review_status && (
-                                            <div className="flex items-center gap-2">
-                                                <Switch
-                                                    id="resource-in-review"
-                                                    aria-describedby="resource-in-review-help"
-                                                    checked={
-                                                        currentConfig.review_status.manual || currentConfig.review_status.public_status === 'review'
-                                                    }
-                                                    disabled={isSavingReview || currentConfig.review_status.disabled_reason !== null}
-                                                    onCheckedChange={handleReviewStatusChange}
-                                                />
-                                                <Label htmlFor="resource-in-review">Resource in review</Label>
-                                            </div>
-                                        )}
                                     </div>
                                     {currentConfig.review_status && (
-                                        <p id="resource-in-review-help" className="text-xs text-blue-700 dark:text-blue-300" aria-live="polite">
-                                            {isSavingReview
-                                                ? 'Saving review status…'
-                                                : (currentConfig.review_status.disabled_reason ??
-                                                  (currentConfig.review_status.manual && currentConfig.review_status.public_status === 'draft'
-                                                      ? 'Review resumes when the required fields are complete. You can turn it off here.'
-                                                      : 'Saves immediately without sending email.'))}
-                                        </p>
+                                        <ReviewStatusSwitch
+                                            state={currentConfig.review_status}
+                                            saving={isSavingReview}
+                                            onChange={handleReviewStatusChange}
+                                        />
                                     )}
                                     <p className="text-xs text-blue-700 dark:text-blue-300">
                                         Share this URL with authors for review (requires preview token)
@@ -1694,6 +1648,7 @@ export default function SetupLandingPageModal({
                 )}
 
                 <DialogFooter data-testid="setup-lp-modal-footer" className="shrink-0 flex-wrap gap-2 border-t px-6 py-4">
+                    <ResourceFeedbackButton resourceId={resource.id} disabled={isSaving || isSavingReview || tombstoneBusy} />
                     {/* Only show Remove Preview for draft landing pages.
                         Published landing pages cannot be removed because DOIs are persistent. */}
                     {canDeleteLandingPages && currentConfig && currentConfig.status === 'draft' && (

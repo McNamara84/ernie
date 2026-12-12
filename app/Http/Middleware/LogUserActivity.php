@@ -34,7 +34,8 @@ final class LogUserActivity
         'igsns.export.jsonld' => 'generated a JSON-LD export for',
         'resources.batch-export' => 'generated a metadata export for',
         'resources.register-doi' => 'registered the DOI or updated DataCite metadata for',
-        'igsns.register' => 'registered or updated DataCite metadata for',
+        'igsns.register' => 'registered at DataCite',
+        'igsns.update-metadata' => 'updated DataCite metadata for',
         'resources.batch-register' => 'registered the DOI or updated DataCite metadata for',
         'resources.send-review-links' => 'queued review-link emails for delivery for',
         'resources.send-review-link-migrations' => 'queued review-link migration emails for delivery for',
@@ -78,6 +79,9 @@ final class LogUserActivity
             return $response;
         }
         $payload = $response instanceof JsonResponse ? $response->getData(true) : [];
+        if ($route === 'igsns.register' && $response->getStatusCode() === 202) {
+            return $response;
+        }
         if ($control) {
             $run = $request->route('registrationRun') ?? $request->route('run');
             $id = $run instanceof Model ? $run->getKey() : $operation;
@@ -97,12 +101,17 @@ final class LogUserActivity
 
         $fields = [];
         $verb = self::ACTIONS[$route];
-        $testMode = ($payload['mode'] ?? null) === 'test' || $testMode;
-        if (in_array($route, ['resources.register-doi', 'igsns.register'], true)) {
+        $mode = $payload['mode'] ?? null;
+        $testMode = in_array($mode, ['test', 'simulation'], true) || $testMode;
+        if ($route === 'resources.register-doi') {
             $verb = ($payload['updated'] ?? false) ? 'updated DataCite metadata for' : 'registered at DataCite';
         }
-        if ($route === 'igsns.register' && ($payload['mode'] ?? null) === 'simulation') {
-            $verb = 'previewed IGSN registration for';
+        if ($mode === 'simulation') {
+            $verb = match ($route) {
+                'igsns.register' => 'previewed IGSN registration for',
+                'igsns.update-metadata' => 'previewed a DataCite metadata update for',
+                default => $verb,
+            };
         }
         if ($route === 'landing-page.destroy' && $resource !== null) {
             $after = $this->activities->snapshot($resource, true);

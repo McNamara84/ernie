@@ -1,5 +1,187 @@
 [
     {
+        "version": "1.3.0dev",
+        "date": "2026-12-02",
+        "features": [
+            {
+                "title": "Set up landing pages for selected IGSNs",
+                "description": "Select up to 1,000 samples in the IGSN list or hierarchy to create their missing landing pages. Use each sample’s community template or choose one shared IGSN template. Pages start as drafts unless you confirm publication in ERNIE. Follow progress and review errors while your selection stays available for DOI registration."
+            },
+            {
+                "title": "Verify published IGSNs and share sample review links",
+                "description": "The IGSN list shows Draft, Curation, Review and Published. Published opens the DOI after production DataCite and the sample landing page have been verified. Curators can enable review, copy a preview link and send invitations to sample contacts. A resumable inventory check covers previously imported samples."
+            },
+            {
+                "title": "Validate and Convert DataCite 4.7 XML, JSON and JSON-LD Offline",
+                "description": "The DataCite 4.7 XSD profile provides two structural schemas, a fixed JSON-LD context, searchable field mappings and an offline validator with DataCite's official full example. Select revision=v2 for validated metadata downloads and for XML imports that retain the complete source."
+            },
+            {
+                "title": "Import Related Work Citation Labels from CSV",
+                "description": "Add a final label column to a comma- or semicolon-separated Related Works CSV, including .csv files exported from Excel. The editor shows labels for the same URL and relation type and lets you choose which matching occurrences to update on Save Draft or Validate.",
+                "references": [{ "type": "issue", "number": 1545, "url": "https://github.com/McNamara84/ernie/issues/1545" }]
+            },
+            {
+                "title": "Browse IGSN Sample Families",
+                "description": "Switch to Hierarchy in the IGSN list to open parent branches and see their direct children. Search and filters show the parent path for each matching sample. Collapsing a branch clears the selection of its hidden samples."
+            },
+            {
+                "title": "Choose Search Results per Page",
+                "description": "Choose 20, 50, or 100 results per page in the Data Portal and IGSN Portal. Each portal remembers its own selection in your browser. Changing the page size opens the first page of your current search."
+            },
+            {
+                "title": "Attach Screenshots and Identify Resources in Feedback",
+                "description": "Choose or paste up to three PNG or JPEG screenshots, with a combined limit of 5 MB. Feedback from the Data Editor or another internal view of one saved resource includes its database ID and a direct link to open it in the Data Editor.",
+                "references": [
+                    { "type": "issue", "number": 1611, "url": "https://github.com/McNamara84/ernie/issues/1611" },
+                    { "type": "issue", "number": 1613, "url": "https://github.com/McNamara84/ernie/issues/1613" }
+                ]
+            },
+            {
+                "title": "Move Contributors to Authors in the Data Editor",
+                "description": "Choose Make Author on a contributor card to move the person or institution to Authors. The confirmation lists the roles that will be removed. Each move adds a separate author entry, and people keep their Contact Person details.",
+                "references": [{ "type": "issue", "number": 1541, "url": "https://github.com/McNamara84/ernie/issues/1541" }]
+            },
+            {
+                "title": "Preview IGSN Core XML in Test Mode",
+                "description": "Download validated IGSN Core XML from the registration preview using the proposed DOI. The public download requires an assigned DOI. If the file cannot be downloaded, the page identifies missing metadata or reports an XML generation or schema error.",
+                "references": [{ "type": "issue", "number": 1637, "url": "https://github.com/McNamara84/ernie/issues/1637" }]
+            },
+            {
+                "title": "Complete Open Curation Steps in One Click",
+                "description": "Choose Check all in the Data Editor's Curation panel to immediately mark every open manual step for the current resource as done. Each change appears in the activity history. Steps marked Not applicable keep their reasons, and automatic checks follow the saved evidence.",
+                "references": [{ "type": "issue", "number": 1601, "url": "https://github.com/McNamara84/ernie/issues/1601" }]
+            }
+        ],
+        "improvements": [
+            {
+                "title": "Clarify DataCite formats and simplify metadata downloads",
+                "description": "The schema catalogue lists DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile). Curators can select 4.7 (XSD profile) for metadata that round-trips through DataCite XML. The Download Metadata card on resource and IGSN landing pages shows the available downloads. Find format guides and schema files under Metadata schemas."
+            },
+            {
+                "title": "Browse and manage Communities",
+                "description": "The editor, resource and IGSN lists, and both public search portals now call these groups Communities. Browse the catalogue at /communities or filter either portal by community. Existing assignments, saved filters and old Data Centres links continue to work."
+            },
+            {
+                "title": "Use a Consistent DataCite Profile Selector",
+                "description": "The editor upload form and the Resources page use the same labelled dropdown to switch between Default and the DataCite 4.7 XSD profile.",
+                "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
+            },
+            {
+                "title": "Scan Related Work Citations on Smaller Screens",
+                "description": "Related Work cards show the citation label first and use less space between fields. Long citations scroll in a resizable field. A link icon beside the identifier opens a DOI, URL, Handle or valid SWHID in a new tab.",
+                "references": [{ "type": "issue", "number": 1546, "url": "https://github.com/McNamara84/ernie/issues/1546" }]
+            }
+        ],
+        "fixes": [
+            {
+                "title": "Include IGSN sample purposes and subjects in DataCite",
+                "description": "New IGSN CSV imports include the sample purpose as a separate Other description and send each material and classification value as its own subject. Known ODM2 material links appear alongside their readable material names. The registration preview and DataCite downloads show the same values.",
+                "references": [
+                    { "type": "issue", "number": 1673, "url": "https://github.com/McNamara84/ernie/issues/1673" },
+                    { "type": "issue", "number": 1674, "url": "https://github.com/McNamara84/ernie/issues/1674" }
+                ]
+            },
+            {
+                "title": "Include CSV sample descriptions in DataCite registration",
+                "description": "New IGSN CSV imports send each entry from the description column to DataCite as a separate Other description. Prefix a semicolon with a backslash to keep it in the text. Descriptions supplied as JSON retain their schema labels. The import report identifies rows with malformed structured descriptions.",
+                "references": [{ "type": "issue", "number": 1671, "url": "https://github.com/McNamara84/ernie/issues/1671" }]
+            },
+            {
+                "title": "Publish Preassigned DOIs from the Data Editor",
+                "description": "When a dataset already has a public landing page and its preassigned DOI still needs registration, the Data Editor offers explicit DOI publication after checking DataCite."
+            },
+            {
+                "title": "Remember the IGSN list page size",
+                "description": "The IGSN list and hierarchy remember your selected page size in this browser when you reload or reopen them. A link with its own page size uses that size for the visit."
+            },
+            {
+                "title": "Export IGSN collection method descriptions to DataCite",
+                "description": "DataCite JSON, JSON-LD and XML include text from the IGSN CSV column collection_method_descr as a Methods description. This also applies to previously imported samples."
+            },
+            {
+                "title": "Import IGSN CSV files with all related works",
+                "description": "The dashboard processes IGSN CSV imports in the background and shows progress and row-level results. Return to the dashboard to check the import. Repeated Related Works columns now retain each identifier and its relation type, including multiple entries in one cell."
+            },
+            {
+                "title": "Validate DataCite downloads for registered IGSNs",
+                "description": "Use the DataCite JSON and JSON-LD buttons in the IGSN list to download metadata for samples with confirmed registration and a valid publication year. ERNIE checks registration and validates metadata before either download."
+            },
+            {
+                "title": "Browse search results without premature rate limits",
+                "description": "You can page quickly through Data Portal and IGSN Portal results and then refine your search. Result counts and previews have separate allowances from page visits. If you reach the browsing limit, the portal keeps your current results. You can retry the same page or filter change from the list or the map after any required wait."
+            },
+            {
+                "title": "Set the IGSN Publication Year on First Registration",
+                "description": "New CSV imports leave the publication year empty until DataCite confirms the year sent with the first registration. Failed first registrations clear any old imported year. After a timeout or an unconfirmed year, ERNIE checks the original request, even after New Year. For legacy samples, including bare handles, ERNIE enables metadata updates when it verifies the DOI in its own DataCite repository. Register Selected locks every selected sample and reports how many were already registered. Metadata updates and their offline previews use the confirmed publication year. The activity log records whether a user previewed or completed an update."
+            },
+            {
+                "title": "Explain GEMET Service Outages in Editor Settings",
+                "description": "When GEMET returns HTTP 503 during an update check, Editor Settings shows a single message explaining that the service is temporarily unavailable. You can retry the check later using the same button."
+            },
+            {
+                "title": "Stay on the Editor Settings Page After Saving",
+                "description": "When you save a change such as enabling the Text resource type, you stay on the Editor Settings page and see the confirmation. If validation fails, your edits remain on that page for correction."
+            },
+            {
+                "title": "Respect Parent Sample Visibility in DataCite v2 Downloads",
+                "description": "Single IGSN downloads and batch archives apply the current parent visibility rules to links in imported metadata. XML, JSON and JSON-LD omit identifiers of private or unpublished local parents.",
+                "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
+            },
+            {
+                "title": "Handle Nested DataCite Profiles and Preserve Four-Digit Registration Years",
+                "description": "JSON uploads and the offline validator apply a shared nesting limit that supports nested XML content. Retained datasets send four-digit publication years for DOI registration and metadata updates. Batch downloads verify the profile dependencies once per request."
+            },
+            {
+                "title": "Save and Register Retained DataCite v2 Imports",
+                "description": "Editing a title preserves imported dates even when ERNIE updates its own workflow dates. IGSN previews and queued registrations retain the approved parent, and related-item scheme URIs use the spelling required by the registration API. A v2 batch download reads all selected records in one database snapshot."
+            },
+            {
+                "title": "Preserve DataCite XML Values in v2 Metadata Downloads",
+                "description": "Repeated titles, free-text dates, language attributes, mixed XML content and repeated geometry survive conversion. The validator rejects empty publishers and orphaned funding attributes and reports conflicts when an editor change overlaps preserved metadata."
+            },
+            {
+                "title": "Register Parent IGSNs Before Child Samples",
+                "description": "The IGSN list asks for confirmation before adding required parent IGSNs to a registration. ERNIE registers parents in order before their children and reports missing or unverifiable prerequisites before starting the selection."
+            },
+            {
+                "title": "Recover from IGSN CSV Upload Errors",
+                "description": "If your session expires during an IGSN CSV upload, the Import Hub offers to refresh the page or sign in again and return to the dashboard to retry your file. If the import status is unknown, you can open the IGSN list to check for your samples before trying again.",
+                "references": [{ "type": "issue", "number": 1628, "url": "https://github.com/McNamara84/ernie/issues/1628" }]
+            },
+            {
+                "title": "Import IGSN CSVs with Plant Classifications",
+                "description": "The Import Hub accepts plant names from the locally synchronized World Flora Online Plant List and flags rows that match multiple taxa for review. It also recognizes the ODM2 identifiers for soil and vegetation and uses the sample name as the title when an older CSV omits the title column.",
+                "references": [{ "type": "issue", "number": 1629, "url": "https://github.com/McNamara84/ernie/issues/1629" }]
+            },
+            {
+                "title": "Show IGSN Publication and Registration Status",
+                "description": "The IGSN list shows the landing page status alongside the registration status. A confirmed local preview is labeled Registration simulated.",
+                "references": [{ "type": "issue", "number": 1632, "url": "https://github.com/McNamara84/ernie/issues/1632" }]
+            },
+            {
+                "title": "Use Assigned DOIs on IGSN Landing Pages",
+                "description": "Landing pages show the IGSN while registration is pending. Once assigned, the DOI appears in the citation and public metadata.",
+                "references": [{ "type": "issue", "number": 1633, "url": "https://github.com/McNamara84/ernie/issues/1633" }]
+            },
+            {
+                "title": "Preserve IGSN CSV Metadata in Exports",
+                "description": "CSV imports preserve single collection dates, location details and the order of measurement units. DataCite exports include operators. IGSN landing pages refresh when a parent sample's visibility or DOI changes. Landing pages and public exports show local parent DOIs once assigned. IGSN Core exports local names as alternative titles."
+            },
+            {
+                "title": "Keep Unreviewed IGSN Collector Names Visible",
+                "description": "Imported collector names appear as entered in Authors and citations until their type is reviewed. In the IGSN list, collector review limits organization names to 255 characters and keeps the review open if an ORCID belongs to a different person."
+            },
+            {
+                "title": "Preserve Institution Identifier Schemes",
+                "description": "The Data Editor keeps institution identifiers when it reloads and reserves MSL laboratory identifiers for laboratory entries. DataCite exports include institution identifiers with a recorded scheme and recognize ROR URLs when a scheme is missing.",
+                "references": [
+                    { "type": "issue", "number": 1541, "url": "https://github.com/McNamara84/ernie/issues/1541" },
+                    { "type": "pull_request", "number": 1645, "url": "https://github.com/McNamara84/ernie/pull/1645" }
+                ]
+            }
+        ]
+    },
+    {
         "version": "1.2.2",
         "date": "2026-12-02",
         "fixes": [

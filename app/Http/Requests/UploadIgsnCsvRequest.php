@@ -37,6 +37,7 @@ class UploadIgsnCsvRequest extends FormRequest
                 'mimes:csv,txt',
                 'max:10240', // 10 MB
             ],
+            'request_id' => ['nullable', 'uuid'],
         ];
     }
 
@@ -109,7 +110,7 @@ class UploadIgsnCsvRequest extends FormRequest
                 'category' => 'validation',
                 'code' => $errorCode,
                 'message' => $firstError,
-                'field' => 'file',
+                'field' => (string) array_key_first($errors),
                 'row' => null,
                 'identifier' => null,
             ],

@@ -23,6 +23,7 @@ export interface DataCiteDocsOverview {
     schemaUrl: string;
     contextUrl: string;
     manifestUrl: string;
+    recommendedUrl?: string;
     sourceUrl: string;
     igsnUrl: string;
     citation?: SchemaCitation;

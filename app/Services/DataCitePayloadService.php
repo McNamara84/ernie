@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Exceptions\DataCiteVerificationException;
 use App\Exceptions\JsonValidationException;
 use App\Models\Resource;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Support\DataCiteSchemaVersion;
 use App\Support\IgsnIdentifier;
 
@@ -14,7 +15,7 @@ final class DataCitePayloadService
 {
     public function __construct(
         private readonly ResourceDoiPublicationTargetService $targets,
-        private readonly DataCiteJsonExporter $exporter,
+        private readonly DataCiteProfileResourceService $profiles,
     ) {}
 
     /**
@@ -23,8 +24,14 @@ final class DataCitePayloadService
      * @param  list<string>  $allowedPrefixes
      * @return array{data: array{type: string, attributes: array<string, mixed>}}
      */
-    public function publication(Resource $resource, string $prefix, array $allowedPrefixes, bool $igsn): array
-    {
+    public function publication(
+        Resource $resource,
+        string $prefix,
+        array $allowedPrefixes,
+        bool $igsn,
+        ?string $registrationParent = null,
+        bool $registrationPreview = false,
+    ): array {
         app(EmbargoService::class)->assertCanRegister($resource);
         if ($igsn && ! $resource->titles->contains(fn ($title): bool => $title->isMainTitle() && trim($title->value) !== '')) {
             throw new DataCiteVerificationException('metadata_incomplete', 'A main title is required for IGSN registration.');
@@ -48,11 +55,9 @@ final class DataCitePayloadService
         }
 
         $target = $this->targets->target($resource);
-        $attributes = $this->exporter->export($resource)['data']['attributes'];
+        $attributes = $this->profiles->registrationAttributes($resource, registrationParent: $registrationParent, registrationPreview: $registrationPreview);
         if ($igsn) {
-            $attributes['doi'] = $doi;
-            $attributes['publicationYear'] = (string) now(config('app.timezone'))->year;
-            $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';
+            $attributes = $this->igsnAttributes($attributes, $doi);
         }
         $this->validateAttributes($attributes, $doi !== '');
         if ($doi === '') {
@@ -61,6 +66,32 @@ final class DataCitePayloadService
         }
 
         return ['data' => ['type' => 'dois', 'attributes' => [...$attributes, 'url' => $target, 'event' => 'publish']]];
+    }
+
+    public function completeIgsnMetadata(Resource $resource): bool
+    {
+        $resource->loadMissing('titles.titleType');
+        $doi = IgsnIdentifier::completeDoi(IgsnIdentifier::forRegistration((string) $resource->doi));
+        if ($doi === null || ! $resource->titles->contains(fn ($title): bool => $title->isMainTitle() && trim($title->value) !== '')) {
+            return false;
+        }
+
+        $attributes = app(DataCiteJsonExporter::class)->requiredAttributes($resource);
+
+        return app(JsonSchemaValidator::class)->isValid($this->igsnAttributes($attributes, $doi), strictMode: true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>
+     */
+    private function igsnAttributes(array $attributes, string $doi): array
+    {
+        $attributes['doi'] = $doi;
+        $attributes['publicationYear'] = (string) now(config('app.timezone'))->year;
+        $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';
+
+        return $attributes;
     }
 
     /** @param array<string, mixed> $attributes */
@@ -97,8 +128,15 @@ final class DataCitePayloadService
             $page = clone $page;
             $page->useRegistrationDoi($identifier, $doi);
         }
-        $attributes = $this->exporter->export($resource)['data']['attributes'];
+        $attributes = $this->profiles->registrationAttributes($resource);
         if ($resource->igsnMetadata !== null) {
+            if ($igsnPrefix !== null && $resource->needsVerifiedIgsnPublicationYear($doi)) {
+                $year = $resource->igsnMetadata->verifiedPublicationYearFor($doi);
+                if ($year === null) {
+                    throw new DataCiteVerificationException('igsn_publication_year_unconfirmed', 'The DataCite publication year for this CSV sample is unconfirmed. Run a production publication check before previewing the metadata update.');
+                }
+                $attributes['publicationYear'] = (string) $year;
+            }
             $attributes['doi'] = $doi;
             $attributes['types']['resourceTypeGeneral'] = 'PhysicalObject';
             $this->validateAttributes($attributes, true);

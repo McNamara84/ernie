@@ -27,6 +27,7 @@ jobs:
             const choices = new Set(answer.flatMap(line => line.split(',')).map(value => value.trim()));
             const areas = [
               { name: 'Data Editor', description: 'Editing and validating Resource metadata in the Data Editor' },
+              { name: 'Editor Settings', description: 'Configuring the Data Editor at /settings' },
               { name: 'Resources List', description: 'Browsing, filtering and managing Resources at /resources' },
               { name: 'IGSN', choice: 'IGSN Curation & Registration', description: 'Physical sample records, relationships and IGSN registration' },
               { name: 'DOI Search Portal', description: 'Public search, filters and maps for Resources at /doi-search' },

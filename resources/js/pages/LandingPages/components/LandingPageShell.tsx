@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { gfzDataServicesUrls } from '@/data/gfz-data-services';
 
 import { BackToTopButton } from './BackToTopButton';
@@ -8,6 +9,7 @@ import { LandingPageToaster } from './LandingPageToaster';
 
 interface LandingPageShellProps {
     isPreview: boolean;
+    feedbackResourceId?: number;
     isDark: boolean;
     mainAriaLabel: string;
     defaultLogo: { src: string; alt: string };
@@ -20,6 +22,7 @@ interface LandingPageShellProps {
 
 export function LandingPageShell({
     isPreview,
+    feedbackResourceId,
     isDark,
     mainAriaLabel,
     defaultLogo,
@@ -43,8 +46,9 @@ export function LandingPageShell({
                 </a>
 
                 {isPreview && (
-                    <div role="status" className="bg-yellow-400 px-4 py-2 text-center text-sm font-medium text-gray-900">
-                        Preview Mode
+                    <div className="flex flex-wrap items-center justify-center gap-2 bg-yellow-400 px-4 py-2 text-center text-sm font-medium text-gray-900">
+                        <span role="status">Preview Mode</span>
+                        <ResourceFeedbackButton resourceId={feedbackResourceId} />
                     </div>
                 )}
 

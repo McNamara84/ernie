@@ -8,7 +8,7 @@ run on a workstation or test host; it does not need a permanent additional serve
 
 Use the Node version in `.node-version`, Docker Compose, and a checkout with
 GitHub as `origin`. For private GHCR packages, authenticate Docker with a token
-that can read all three ERNIE packages. Never put registry credentials in Compose.
+that can read the ERNIE packages in the candidate record. Never put registry credentials in Compose.
 
 Finalize the stable version in the first changelog entry through a reviewed PR
 into `main`. Wait for all six push checks and **Publish Validated Images** for
@@ -24,7 +24,7 @@ The helper reads `<SHA>.json` from `origin/artifacts/main` and the Production
 Compose template from that exact source commit. It checks repository identity
 and `main` ancestry, then writes these files under `.release-candidate/<SHA>/`:
 
-- `artifact.json`: source SHA, version, all three immutable image references,
+- `artifact.json`: source SHA, version, immutable image references,
   and the artifact-record commit;
 - `compose.json`: the isolated runtime configuration;
 - `.env`: newly generated application, database, and F-UJI credentials.
@@ -122,13 +122,13 @@ displayed version too. This runtime check does not replace functional testing.
 
 Run the smoke test and full regression from
 [Pre-Release Testing](pre-release-testing.md) against this candidate URL. In the
-test report record the URL, SHA, version, three image references, verification
+test report record the URL, SHA, version, five runtime image references, verification
 time, test results, and the release Go/No-Go decision. Stage can continue testing
 the next minor release independently.
 
 ## 4. Publish the tested images
 
-Before publishing, compare the candidate SHA and all three digests in its
+Before publishing, compare the candidate SHA and recorded digests in its
 immutable `artifacts/main` record with the test report. Follow
 [Branching and Releases](branching-and-releases.md#7-publish-v111) to tag the tested
 SHA and publish its stable GitHub release. Publishing is the Production release

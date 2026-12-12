@@ -14,6 +14,7 @@ import {
     getPreviewableExternalUrl,
     isLandingPageNotFoundError,
 } from '@/components/landing-pages/modals/landing-page-modal-helpers';
+import { ReviewStatusSwitch, useLandingPageReviewStatus } from '@/components/landing-pages/modals/review-status-switch';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -21,6 +22,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import type { User as AuthUser } from '@/types';
 import {
     getDefaultIgsnTemplate,
@@ -38,12 +40,12 @@ interface IgsnResource {
 }
 
 interface IgsnTemplateOptions {
-    datacenter: { id: number; name: string } | null;
-    datacenter_template: { id: number; name: string; slug: string } | null;
+    community: { id: number; name: string } | null;
+    community_template: { id: number; name: string; slug: string } | null;
     system_default: { id: number; name: string; slug: string };
     automatic_template: { id: number; name: string; slug: string };
-    automatic_source: 'datacenter' | 'default';
-    supports_datacenter_inheritance: boolean;
+    automatic_source: 'community' | 'default';
+    supports_community_inheritance: boolean;
 }
 
 interface SetupIgsnLandingPageModalProps {
@@ -83,6 +85,13 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
         getHydratedLandingPageTemplateId(initialTemplate, existingConfig),
     );
 
+    const { isSavingReview, handleReviewStatusChange } = useLandingPageReviewStatus(
+        resource.id,
+        currentConfig,
+        setCurrentConfig,
+        setPreviewUrl,
+        onSuccess,
+    );
     const isExternal = template === 'external';
 
     const eligibleCustomTemplates = useMemo(
@@ -346,8 +355,7 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
             return;
         }
 
-        // If there are unsaved changes or no saved config, use session-based preview
-        if (hasUnsavedChanges || !currentConfig) {
+        if (hasUnsavedChanges || !currentConfig || (currentConfig.status === 'draft' && !previewUrl)) {
             if (!resource.id) {
                 toast.error('Unable to generate preview');
                 return;
@@ -394,14 +402,14 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
     // Get IGSN-specific template options
     const templateOptions = getIgsnTemplateOptions();
     const automaticTemplateDescription =
-        templateInheritance?.automatic_source === 'datacenter'
-            ? `Datacenter template: ${templateInheritance.automatic_template.name}`
+        templateInheritance?.automatic_source === 'community'
+            ? `Community template: ${templateInheritance.automatic_template.name}`
             : `Fallback template: ${templateInheritance?.system_default?.name ?? 'Templates IGSN'}`;
 
     const displayTitle = resource.title ?? `IGSN #${resource.id}`;
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
+        <Dialog open={isOpen} onOpenChange={isSavingReview ? undefined : onClose}>
             <DialogContent data-testid="setup-igsn-lp-modal-content" className="flex max-h-[90vh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
                 <DialogHeader className="shrink-0 border-b px-6 pt-6 pb-4">
                     <DialogTitle className="flex items-center gap-2">
@@ -564,6 +572,13 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                                             <Copy className="size-4" />
                                         </Button>
                                     </div>
+                                    {currentConfig.review_status && (
+                                        <ReviewStatusSwitch
+                                            state={currentConfig.review_status}
+                                            saving={isSavingReview}
+                                            onChange={handleReviewStatusChange}
+                                        />
+                                    )}
                                     <p className="text-xs text-blue-700 dark:text-blue-300">
                                         Share this URL with authors for review (requires preview token)
                                     </p>
@@ -594,9 +609,16 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                 )}
 
                 <DialogFooter data-testid="setup-igsn-lp-modal-footer" className="shrink-0 flex-wrap gap-2 border-t px-6 py-4">
+                    <ResourceFeedbackButton resourceId={resource.id} disabled={isSaving || isSavingReview} />
                     {/* Only show Remove Preview for draft landing pages */}
                     {canDeleteLandingPages && currentConfig && currentConfig.status === 'draft' && (
-                        <Button type="button" variant="destructive" onClick={handleRemovePreview} disabled={isSaving} className="mr-auto">
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={handleRemovePreview}
+                            disabled={isSaving || isSavingReview}
+                            className="mr-auto"
+                        >
                             Remove Preview
                         </Button>
                     )}
@@ -606,11 +628,11 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                         Preview
                     </Button>
 
-                    <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
+                    <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving || isSavingReview}>
                         Cancel
                     </Button>
 
-                    <Button type="button" onClick={handleSave} disabled={isSaving || isLoading}>
+                    <Button type="button" onClick={handleSave} disabled={isSaving || isSavingReview || isLoading}>
                         {isSaving
                             ? 'Saving...'
                             : currentConfig

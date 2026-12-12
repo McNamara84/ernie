@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Xml\Sections;
 
+use App\Services\Entities\InstitutionService;
 use App\Services\RorLookupService;
 use App\Support\UriHelper;
 use App\Support\Xml\XmlElementHelpers;
@@ -49,7 +50,7 @@ final readonly class AuthorSectionParser
                     'type' => 'institution',
                     'institutionName' => XmlElementHelpers::stringValue($creatorName) ?? '',
                     'affiliations' => $affiliations,
-                ];
+                ] + $this->extractInstitutionIdentifier($content);
 
                 continue;
             }
@@ -177,6 +178,22 @@ final readonly class AuthorSectionParser
         }
 
         return $this->rorLookupService->resolveWithFallback($identifier, $fallback);
+    }
+
+    /**
+     * @param  array<string, mixed>  $content
+     * @return array{identifier?: string, identifierType?: string}
+     */
+    public function extractInstitutionIdentifier(array $content): array
+    {
+        foreach (XmlElementHelpers::allElementsByKey($content, 'nameIdentifier') as $element) {
+            $identifier = InstitutionService::importedIdentifier(XmlElementHelpers::stringValue($element), $element->getAttribute('nameIdentifierScheme'));
+            if ($identifier !== []) {
+                return $identifier;
+            }
+        }
+
+        return [];
     }
 
     public static function isRorIdentifier(string $identifier, ?string $scheme): bool

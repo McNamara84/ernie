@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Igsn\IgsnClassificationType;
 use App\Enums\PortalScope;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\GeoLocation;
 use App\Models\IgsnClassification;
 use App\Models\IgsnGeologicalAge;
@@ -48,12 +48,12 @@ function createPublishedIgsnForPortalFilters(
     array $classifications = [],
     array $ages = [],
     array $units = [],
-    ?Datacenter $datacenter = null,
+    ?Community $community = null,
     bool $published = true,
 ): Resource {
     $resource = Resource::factory()->create([
         'resource_type_id' => $type->id,
-        'datacenter_id' => $datacenter?->id,
+        'community_id' => $community?->id,
     ]);
     LandingPage::factory()->create([
         'resource_id' => $resource->id,
@@ -294,8 +294,8 @@ it('excludes unpublished samples from filter results', function (): void {
 });
 
 it('returns contextual distinct counts and retains selected zero-count values', function (): void {
-    $icdp = Datacenter::factory()->create(['name' => 'ICDP']);
-    $gfz = Datacenter::factory()->create(['name' => 'GFZ']);
+    $icdp = Community::factory()->create(['name' => 'ICDP']);
+    $gfz = Community::factory()->create(['name' => 'GFZ']);
     createPublishedIgsnForPortalFilters(
         $this->physicalObjectType,
         'Core',
@@ -348,7 +348,7 @@ it('returns contextual distinct counts and retains selected zero-count values', 
         ])->and($facets['geologicalUnits'])->toBe([
             ['value' => 'Unit A', 'label' => 'Unit A', 'count' => 2],
             ['value' => 'Unit B', 'label' => 'Unit B', 'count' => 1],
-        ])->and($facets['datacenters'])->toBe([
+        ])->and($facets['communities'])->toBe([
             ['name' => 'GFZ', 'count' => 1],
             ['name' => 'ICDP', 'count' => 1],
         ]);
@@ -358,7 +358,7 @@ it('returns contextual distinct counts and retains selected zero-count values', 
         'classifications' => ['Missing classification'],
         'geological_ages' => ['Missing age'],
         'geological_units' => ['Missing unit'],
-        'datacenter' => ['Missing datacenter'],
+        'community' => ['Missing community'],
     ]));
 
     expect($zeroFacets['sampleTypes'])->toContain([
@@ -369,29 +369,43 @@ it('returns contextual distinct counts and retains selected zero-count values', 
         ->and($zeroFacets['classifications'][0]['options'][0]['count'])->toBe(0)
         ->and($zeroFacets['geologicalAges'][0]['count'])->toBe(0)
         ->and($zeroFacets['geologicalUnits'][0]['count'])->toBe(0)
-        ->and($zeroFacets['datacenters'][0])->toBe(['name' => 'Missing datacenter', 'count' => 0]);
+        ->and($zeroFacets['communities'][0])->toBe(['name' => 'Missing community', 'count' => 0]);
 });
 
-it('sorts datacenter facets naturally by name regardless of contextual count', function (): void {
-    $datacenter2 = Datacenter::factory()->create(['name' => 'Datacenter 2']);
-    $datacenter10 = Datacenter::factory()->create(['name' => 'Datacenter 10']);
+it('intersects the scientific classification with the selected community in IGSN search', function (string $parameter): void {
+    $community = Community::factory()->create();
+    $igneous = [['value' => 'Igneous', 'type' => IgsnClassificationType::ROCK]];
+    $sedimentary = [['value' => 'Sedimentary', 'type' => IgsnClassificationType::ROCK]];
+    $match = createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Core', 'Rock', $igneous, community: $community);
+    createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Core', 'Rock', $sedimentary, community: $community);
+    createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Core', 'Rock', $igneous, community: Community::factory()->create());
 
-    createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Core', 'Rock', datacenter: $datacenter2);
-    createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Core', 'Rock', datacenter: $datacenter10);
-    createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Specimen', 'Rock', datacenter: $datacenter10);
+    $filters = [$parameter => [$community->name], 'classifications' => ['Igneous']];
+    $page = $this->get(route('portal.igsn', $filters))->assertOk();
+    expect(collect($page->inertiaProps('resources'))->pluck('id')->all())->toBe([$match->id]);
+    $this->getJson(route('portal.igsn.count', $filters))->assertOk()->assertJsonPath('total', 1);
+})->with(['community', 'datacenter']);
+
+it('sorts community facets naturally by name regardless of contextual count', function (): void {
+    $community2 = Community::factory()->create(['name' => 'Community 2']);
+    $community10 = Community::factory()->create(['name' => 'Community 10']);
+
+    createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Core', 'Rock', community: $community2);
+    createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Core', 'Rock', community: $community10);
+    createPublishedIgsnForPortalFilters($this->physicalObjectType, 'Specimen', 'Rock', community: $community10);
 
     $facets = $this->facetService->getFacets(igsnPortalFilters([
-        'datacenter' => ['Alpha selected without results'],
+        'community' => ['Alpha selected without results'],
     ]));
     $cachedFacets = $this->facetService->getFacets(igsnPortalFilters([
-        'datacenter' => ['Alpha selected without results'],
+        'community' => ['Alpha selected without results'],
     ]));
 
-    expect($facets['datacenters'])->toBe([
+    expect($facets['communities'])->toBe([
         ['name' => 'Alpha selected without results', 'count' => 0],
-        ['name' => 'Datacenter 2', 'count' => 1],
-        ['name' => 'Datacenter 10', 'count' => 2],
-    ])->and($cachedFacets['datacenters'])->toBe($facets['datacenters']);
+        ['name' => 'Community 2', 'count' => 1],
+        ['name' => 'Community 10', 'count' => 2],
+    ])->and($cachedFacets['communities'])->toBe($facets['communities']);
 });
 
 it('retains a selected classification vocabulary type when other filters produce no rows', function (): void {
@@ -427,7 +441,7 @@ it('uses a constant six queries for all IGSN facets regardless of option count',
             [['value' => "Classification {$number}", 'type' => IgsnClassificationType::ROCK]],
             ["Age {$number}"],
             ["Unit {$number}"],
-            Datacenter::factory()->create(['name' => "Datacenter {$number}"]),
+            Community::factory()->create(['name' => "Community {$number}"]),
         );
     }
 
@@ -442,7 +456,7 @@ it('uses a constant six queries for all IGSN facets regardless of option count',
         ->and($facets['classifications'][0]['options'])->toHaveCount(3)
         ->and($facets['geologicalAges'])->toHaveCount(3)
         ->and($facets['geologicalUnits'])->toHaveCount(3)
-        ->and($facets['datacenters'])->toHaveCount(3);
+        ->and($facets['communities'])->toHaveCount(3);
 });
 
 it('keeps page, count, and map results on one IGSN filter contract', function (): void {
