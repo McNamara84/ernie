@@ -62,11 +62,11 @@ test('keeps format and size controls usable at desktop, tablet, and mobile width
     if (await collapse.isVisible()) await collapse.click();
     const section = page.getByTestId('format-size-section');
     const trigger = section.getByRole('button', { name: /Format & Size/ });
-    if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+    await new DataCiteFormPage(page).expandAccordion(trigger);
 
     for (const [index, mimeType] of ['text/csv', 'application/json'].entries()) {
         await section.getByRole('button', { name: 'Add format', exact: true }).click();
-        await page.getByTestId(`format-select-${index}`).click();
+        await page.getByTestId(`format-select-${index}`).press('Enter');
         await page.getByPlaceholder('Search formats or MIME types...').fill(mimeType);
         await page.getByRole('option', { name: `${mimeType === 'text/csv' ? 'CSV' : 'JSON'} (${mimeType})`, exact: true }).click();
     }
