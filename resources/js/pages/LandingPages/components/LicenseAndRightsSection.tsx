@@ -7,10 +7,11 @@ import { CreativeCommonsIcon, getCreativeCommonsShortName } from './CreativeComm
 import { LandingPageCard } from './LandingPageCard';
 
 interface LicenseAndRightsSectionProps {
+    heading?: string;
     licenses: LandingPageLicense[];
 }
 
-export function LicenseAndRightsSection({ licenses }: LicenseAndRightsSectionProps) {
+export function LicenseAndRightsSection({ heading = 'License & Rights', licenses }: LicenseAndRightsSectionProps) {
     const visibleLicenses = licenses.filter((license) => license.name.trim() !== '');
 
     if (visibleLicenses.length === 0) {
@@ -20,7 +21,7 @@ export function LicenseAndRightsSection({ licenses }: LicenseAndRightsSectionPro
     return (
         <LandingPageCard aria-labelledby="heading-licenses" data-testid="license-and-rights-section">
             <h2 id="heading-licenses" className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                License &amp; Rights
+                {heading}
             </h2>
 
             <ul className="space-y-2">

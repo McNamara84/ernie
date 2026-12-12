@@ -145,25 +145,31 @@ test.describe('Related Work Identifier Type Detection', () => {
         }
 
         const first = cards.first();
-        await first.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
-        const [firstCard, second, floatingActions, citation, identifier, link, type, relation] = await Promise.all([
-            bounds(first),
-            bounds(cards.nth(1)),
-            bounds(page.getByTestId('editor-floating-actions')),
+        // Firefox can finish scrolling the focused link after Tab. Align and measure the cards together.
+        await expect(async () => {
+            await first.evaluate((element) => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
+            const [firstCard, second, floatingActions] = await Promise.all([
+                bounds(first),
+                bounds(cards.nth(1)),
+                bounds(page.getByTestId('editor-floating-actions')),
+            ]);
+            // Scrolling can align a fractional CSS pixel beyond the edge of the viewport.
+            for (const card of [firstCard, second]) {
+                expect(Math.round(card.top)).toBeGreaterThanOrEqual(0);
+                expect(Math.round(card.left)).toBeGreaterThanOrEqual(0);
+                expect(Math.round(card.right)).toBeLessThanOrEqual(988);
+                expect(Math.round(card.bottom)).toBeLessThanOrEqual(676);
+            }
+            expect(second.bottom).toBeLessThanOrEqual(floatingActions.top);
+        }).toPass({ timeout: 5000 });
+
+        const [citation, identifier, link, type, relation] = await Promise.all([
             bounds(first.getByRole('textbox', { name: 'Citation label' })),
             bounds(first.getByRole('textbox', { name: 'Identifier' })),
             bounds(first.getByRole('link', { name: 'Open 2142/103380 in a new tab' })),
             bounds(first.getByRole('combobox', { name: 'Type', exact: true })),
             bounds(first.getByRole('combobox', { name: 'Relation type' })),
         ]);
-        // Scrolling can align a fractional CSS pixel beyond the edge of the viewport.
-        for (const card of [firstCard, second]) {
-            expect(Math.round(card.top)).toBeGreaterThanOrEqual(0);
-            expect(Math.round(card.left)).toBeGreaterThanOrEqual(0);
-            expect(Math.round(card.right)).toBeLessThanOrEqual(988);
-            expect(Math.round(card.bottom)).toBeLessThanOrEqual(676);
-        }
-        expect(second.bottom).toBeLessThanOrEqual(floatingActions.top);
         expect(citation.bottom).toBeLessThan(identifier.top);
         expect(link.left).toBeGreaterThanOrEqual(identifier.right);
         expect(Math.abs(type.top - identifier.top)).toBeLessThanOrEqual(1);

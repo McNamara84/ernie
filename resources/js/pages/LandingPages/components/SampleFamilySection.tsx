@@ -7,6 +7,7 @@ import type { LandingPageIgsnFamilyNode, LandingPageIgsnSampleFamily } from '@/t
 import { LandingPageCard } from './LandingPageCard';
 
 interface SampleFamilySectionProps {
+    heading?: string;
     family: LandingPageIgsnSampleFamily | null | undefined;
     currentResourceId: number;
 }
@@ -320,7 +321,7 @@ export function findExpandedAncestorIds(root: LandingPageIgsnFamilyNode, current
 }
 
 /** Complete locally known parent/child navigation for IGSN landing pages. */
-export function SampleFamilySection({ family, currentResourceId }: SampleFamilySectionProps): ReactNode {
+export function SampleFamilySection({ heading = 'Sample Family', family, currentResourceId }: SampleFamilySectionProps): ReactNode {
     const idPrefix = useId().replace(/:/g, '');
     const [expandedIds, setExpandedIds] = useState<Set<number>>(() => (family ? findExpandedAncestorIds(family.root, currentResourceId) : new Set()));
     const [height, setHeight] = useState<number | null>(null);
@@ -389,7 +390,7 @@ export function SampleFamilySection({ family, currentResourceId }: SampleFamilyS
     return (
         <LandingPageCard aria-labelledby="heading-sample-family">
             <h2 id="heading-sample-family" className="mb-2 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Sample Family
+                {heading}
             </h2>
             <nav
                 ref={navigationRef}

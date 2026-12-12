@@ -6,6 +6,8 @@ import { DataRequestSection } from './DataRequestSection';
 import { LandingPageCard } from './LandingPageCard';
 
 interface FilesSectionProps {
+    heading?: string;
+    requestHeading?: string;
     downloadUrl?: string | null;
     trackedDownloadUrl?: string | null;
     downloadLabel?: string | null;
@@ -25,6 +27,8 @@ const DEFAULT_PRIMARY_DOWNLOAD_LABEL = 'Download data and description';
  * downloads_unavailable flag. They retain the data-request fallback here.
  */
 export function FilesSection({
+    heading = 'Files',
+    requestHeading,
     downloadUrl,
     trackedDownloadUrl,
     downloadLabel,
@@ -55,6 +59,7 @@ export function FilesSection({
     if (effectiveDownloads.length === 0) {
         return (
             <DataRequestSection
+                heading={requestHeading}
                 contactPersons={contactPersons}
                 datasetTitle={datasetTitle}
                 hasDataPublicationTeamRecipient={hasDataPublicationTeamRecipient}
@@ -65,7 +70,7 @@ export function FilesSection({
     return (
         <LandingPageCard aria-labelledby="heading-files" data-testid="files-section">
             <h2 id="heading-files" className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Files
+                {heading}
             </h2>
 
             <div className="space-y-3">

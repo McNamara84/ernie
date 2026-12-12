@@ -9,6 +9,8 @@ import { LandingPageCard } from './LandingPageCard';
 import { getCopyableCitation, hasDisplayableIdentifier, RelatedIdentifierRow, RelatedItemRow } from './RelatedWorkEntries';
 
 interface ResourceRelationHighlightSectionsProps {
+    publicationHeading?: string;
+    descriptionHeading?: string;
     keyPublications: ResourceRelatedWorkGroup;
     datasetDescriptions: ResourceRelatedWorkGroup;
 }
@@ -66,7 +68,12 @@ function HighlightCard({ heading, headingId, testId, group, copiedRelatedIdentif
  * Resource-only highlighted relation cards. The containing Resource layout
  * anchors this pair immediately after License & Rights.
  */
-export function ResourceRelationHighlightSections({ keyPublications, datasetDescriptions }: ResourceRelationHighlightSectionsProps) {
+export function ResourceRelationHighlightSections({
+    keyPublications,
+    datasetDescriptions,
+    publicationHeading = 'Key Publication',
+    descriptionHeading = 'Dataset Description',
+}: ResourceRelationHighlightSectionsProps) {
     const [copiedRelatedIdentifierId, setCopiedRelatedIdentifierId] = useState<number | null>(null);
     const [copyAnnouncementOperationId, setCopyAnnouncementOperationId] = useState<number | null>(null);
     const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -142,7 +149,7 @@ export function ResourceRelationHighlightSections({ keyPublications, datasetDesc
     return (
         <Fragment>
             <HighlightCard
-                heading="Key Publication"
+                heading={publicationHeading}
                 headingId="heading-key-publication"
                 testId="key-publication-section"
                 group={keyPublications}
@@ -150,7 +157,7 @@ export function ResourceRelationHighlightSections({ keyPublications, datasetDesc
                 onCopy={handleCopyCitation}
             />
             <HighlightCard
-                heading="Dataset Description"
+                heading={descriptionHeading}
                 headingId="heading-dataset-description"
                 testId="dataset-description-section"
                 group={datasetDescriptions}

@@ -4,6 +4,7 @@ import { splitHttpsLinks } from '../lib/https-links';
 import { DESCRIPTION_SECTION_CONFIG, type DescriptionSectionKey, filterDescriptionsBySection } from '../lib/metadata-sections';
 
 interface DescriptionSectionProps {
+    heading?: string;
     descriptions: LandingPageDescription[];
     sectionKey: DescriptionSectionKey;
 }
@@ -23,8 +24,7 @@ function PlainDescriptionText({ value }: { value: string }) {
 /**
  * Renders all descriptions belonging to a single DataCite description type.
  */
-export function DescriptionSection({ descriptions, sectionKey }: DescriptionSectionProps) {
-    const { heading } = DESCRIPTION_SECTION_CONFIG[sectionKey];
+export function DescriptionSection({ heading, descriptions, sectionKey }: DescriptionSectionProps) {
     const matchingDescriptions = filterDescriptionsBySection(descriptions, sectionKey);
 
     if (matchingDescriptions.length === 0) {
@@ -34,7 +34,7 @@ export function DescriptionSection({ descriptions, sectionKey }: DescriptionSect
     return (
         <section className="mt-6" data-testid={`${sectionKey}-section`} aria-labelledby={`heading-${sectionKey.replaceAll('_', '-')}`}>
             <h3 id={`heading-${sectionKey.replaceAll('_', '-')}`} className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                {heading}
+                {heading ?? DESCRIPTION_SECTION_CONFIG[sectionKey].heading}
             </h3>
             <div className="prose prose-sm dark:prose-invert max-w-none space-y-4 text-gray-700 dark:text-gray-300">
                 {matchingDescriptions.map((description, index) => {

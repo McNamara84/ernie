@@ -11,6 +11,7 @@ use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\Title;
 use App\Models\User;
+use App\Support\IgsnFieldLayout;
 use Illuminate\Support\Facades\Session;
 
 covers(LandingPagePreviewController::class);
@@ -405,6 +406,7 @@ describe('Session Preview Display', function () {
         $template = LandingPageTemplate::factory()->create([
             'created_by' => $this->user->id,
             'left_column_order' => $storedOrder,
+            'card_titles' => ['contributors' => 'Project partners'],
         ]);
 
         Session::put("landing_page_preview.{$this->resource->id}", [
@@ -418,6 +420,8 @@ describe('Session Preview Display', function () {
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
                 ->where('landingPage.landing_page_template_id', $template->id)
+                ->where('cardTitles.contributors', 'Project partners')
+                ->missing('igsnFieldLayout')
                 ->where('sectionOrder.leftColumn', [
                     'contact',
                     'files',
@@ -498,6 +502,8 @@ describe('Session Preview Display', function () {
             'created_by' => $this->user->id,
             'right_column_order' => ['location', 'abstract', 'methods', 'technical_info', 'series_information', 'table_of_contents', 'other', 'creators', 'contributors', 'funders', 'keywords', 'metadata_download'],
             'left_column_order' => ['contact', 'general', 'acquisition', 'model_description', 'related_work'],
+            'card_titles' => ['general' => 'Sample information'],
+            'igsn_field_layout' => ['general' => ['purpose']] + IgsnFieldLayout::defaults(),
             'logo_path' => 'landing-page-logos/test/custom-igsn-logo.png',
             'creator_display_limit' => 13,
             'contributor_display_limit' => 14,
@@ -532,6 +538,8 @@ describe('Session Preview Display', function () {
                     'model_description',
                     'related_work',
                 ])
+                ->where('cardTitles.general', 'Sample information')
+                ->where('igsnFieldLayout.general.0', 'purpose')
                 ->where('displayLimits.creators', 13)
                 ->where('displayLimits.contributors', 14)
                 ->where('displayLimits.citationAuthors', 15)
@@ -671,6 +679,8 @@ describe('Session Preview Display', function () {
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
                 ->where('landingPage.landing_page_template_id', $defaultTemplate->id)
+                ->where('cardTitles', null)
+                ->missing('igsnFieldLayout')
                 ->where('customLogoUrl', null)
                 ->has('sectionOrder.rightColumn')
                 ->has('sectionOrder.leftColumn')
