@@ -380,27 +380,6 @@ class LandingPagePublicController extends Controller
             );
 
             $resolvedTemplate = $templateResolver->forLandingPage($resource, $landingPage);
-            $templateConfig = $resolvedTemplate['template'];
-            if ($templateConfig->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN) {
-                $igsnOrders = LandingPageTemplate::normalizeIgsnSectionOrders(
-                    $templateConfig->left_column_order,
-                    $templateConfig->right_column_order,
-                    $templateConfig->hidden_sections ?? [],
-                );
-                $sectionOrder = [
-                    'rightColumn' => $igsnOrders['right'],
-                    'leftColumn' => $igsnOrders['left'],
-                    'hiddenSections' => $igsnOrders['hidden'],
-                ];
-            } else {
-                $resourceOrders = LandingPageTemplate::normalizeResourceSectionOrders(
-                    $templateConfig->left_column_order,
-                    $templateConfig->right_column_order,
-                    $templateConfig->hidden_sections ?? [],
-                );
-                $sectionOrder = ['rightColumn' => $resourceOrders['right'], 'leftColumn' => $resourceOrders['left'], 'hiddenSections' => $resourceOrders['hidden']];
-            }
-            $customLogoUrl = $templateConfig->logo_url;
 
             $coreFields = ! $isPreview && $resource->isIgsn()
                 ? app(IgsnCoreDownloadService::class)->publicFields($resource)
@@ -445,19 +424,7 @@ class LandingPagePublicController extends Controller
                     'embargoDate' => $embargoDate,
                     'embargoPending' => $embargoPending,
                     'embargoDue' => $embargoDate !== null && $embargoDate <= now(config('app.timezone'))->toDateString(),
-                    'sectionOrder' => $sectionOrder,
-                    'customLogoUrl' => $customLogoUrl,
-                    'landingPageTemplateSource' => $resolvedTemplate['source'],
-                    'effectiveLandingPageTemplate' => $templateConfig->only(['id', 'name', 'slug']),
-                    'displayLimits' => [
-                        'creators' => $templateConfig->creator_display_limit,
-                        'contributors' => $templateConfig->contributor_display_limit,
-                        'citationAuthors' => $templateConfig->citation_author_display_limit,
-                    ],
-                    'typeVisibility' => [
-                        'excludedDateTypes' => $templateConfig->excludedDateTypeSlugs(),
-                        'excludedRelationTypes' => $templateConfig->excludedRelationTypeSlugs(),
-                    ],
+                    ...$templateResolver->renderProps($resolvedTemplate),
                 ],
                 'viewData' => array_filter([
                     'landingPageDocumentMetadata' => $documentMetadata,

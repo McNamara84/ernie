@@ -10,6 +10,7 @@ import { LandingPageCard } from './LandingPageCard';
 import { OrcidIcon, RorIcon } from './PidIcons';
 
 interface ContactSectionProps {
+    heading?: string;
     contactPersons: LandingPageContactPerson[];
     datasetTitle: string;
 }
@@ -24,7 +25,7 @@ interface ContactSectionProps {
  * by appending '/contact'. This works because landing pages follow the pattern
  * /{doi}/{slug} and the contact endpoint is at /{doi}/{slug}/contact.
  */
-export function ContactSection({ contactPersons, datasetTitle }: ContactSectionProps) {
+export function ContactSection({ heading = 'Contact Information', contactPersons, datasetTitle }: ContactSectionProps) {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedPerson, setSelectedPerson] = useState<LandingPageContactPerson | null>(null);
 
@@ -46,7 +47,7 @@ export function ContactSection({ contactPersons, datasetTitle }: ContactSectionP
         <>
             <LandingPageCard aria-labelledby="heading-contact">
                 <h2 id="heading-contact" className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                    Contact Information
+                    {heading}
                 </h2>
 
                 <div className="space-y-4">

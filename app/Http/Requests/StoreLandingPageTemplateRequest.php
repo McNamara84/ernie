@@ -27,6 +27,8 @@ class StoreLandingPageTemplateRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'card_titles' => ['missing'],
+            'igsn_field_layout' => ['missing'],
             'name' => ['required', 'filled', 'string', 'max:255', 'unique:landing_page_templates,name'],
             'template_type' => ['sometimes', 'string', Rule::in(LandingPageTemplate::TEMPLATE_TYPES)],
             'community_ids' => ['sometimes', 'array'],

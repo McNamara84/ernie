@@ -2,6 +2,7 @@ import { Head, usePage } from '@inertiajs/react';
 import { Fragment, type ReactNode, useMemo } from 'react';
 
 import type {
+    CardTitles,
     LandingPageCitationStyle,
     LandingPageConfig,
     LandingPageDisplayLimits,
@@ -61,6 +62,7 @@ interface DefaultGfzTemplatePageProps {
     supportsIso19115Json?: boolean;
     supportsDcatAp?: boolean;
     supportsEposDcatAp?: boolean;
+    cardTitles?: CardTitles | null;
     sectionOrder?: SectionOrder | null;
     customLogoUrl?: string | null;
     displayLimits?: LandingPageDisplayLimits;
@@ -122,6 +124,7 @@ export default function DefaultGfzTemplate() {
         supportsDcatAp = false,
         supportsEposDcatAp = false,
         metadataLinks,
+        cardTitles,
         sectionOrder,
         customLogoUrl,
         displayLimits,
@@ -160,6 +163,7 @@ export default function DefaultGfzTemplate() {
         const renderMetadataSection = (key: string, metadataOrder: MetadataSectionKey[]): ReactNode =>
             metadataOrder.length === 0 ? null : (
                 <AbstractSection
+                    cardTitles={cardTitles}
                     key={key}
                     descriptions={resource.descriptions || []}
                     creators={resource.creators || []}
@@ -184,6 +188,7 @@ export default function DefaultGfzTemplate() {
             right: renderMetadataSection('right-metadata', rightMetadataOrder),
         };
     }, [
+        cardTitles,
         resource,
         landingPage,
         isPreview,
@@ -202,6 +207,7 @@ export default function DefaultGfzTemplate() {
             files:
                 isTombstone || embargoPending ? null : downloadsUnavailable ? (
                     <DataRequestSection
+                        heading={cardTitles?.data_request}
                         key="files"
                         contactPersons={resource.contact_persons || []}
                         datasetTitle={mainTitle}
@@ -209,6 +215,8 @@ export default function DefaultGfzTemplate() {
                     />
                 ) : (
                     <FilesSection
+                        heading={cardTitles?.files}
+                        requestHeading={cardTitles?.data_request}
                         key="files"
                         downloadUrl={landingPage?.ftp_url}
                         trackedDownloadUrl={landingPage?.tracked_ftp_url}
@@ -220,11 +228,13 @@ export default function DefaultGfzTemplate() {
                         additionalLinks={landingPage?.links}
                     />
                 ),
-            usage: usage ? <UsageSection key="usage" usage={usage} /> : null,
+            usage: usage ? <UsageSection heading={cardTitles?.usage} key="usage" usage={usage} /> : null,
             licenses: (
                 <Fragment key="licenses">
-                    <LicenseAndRightsSection licenses={resource.licenses || []} />
+                    <LicenseAndRightsSection heading={cardTitles?.licenses} licenses={resource.licenses || []} />
                     <ResourceRelationHighlightSections
+                        publicationHeading={cardTitles?.key_publication}
+                        descriptionHeading={cardTitles?.dataset_description}
                         keyPublications={partitionedRelatedWork.keyPublications}
                         datasetDescriptions={partitionedRelatedWork.datasetDescriptions}
                     />
@@ -232,16 +242,32 @@ export default function DefaultGfzTemplate() {
             ),
             citation: (
                 <CiteThisResourceSection
+                    heading={cardTitles?.citation}
                     key="citation"
                     resource={resource}
                     citationStyles={citationStyles}
                     citationAuthorLimit={peopleDisplayLimits.citationAuthors}
                 />
             ),
-            dates: <DatesSection key="dates" dates={resource.dates || []} excludedDateTypes={typeVisibility?.excludedDateTypes} />,
-            contact: <ContactSection key="contact" contactPersons={resource.contact_persons || []} datasetTitle={mainTitle} />,
+            dates: (
+                <DatesSection
+                    heading={cardTitles?.dates}
+                    key="dates"
+                    dates={resource.dates || []}
+                    excludedDateTypes={typeVisibility?.excludedDateTypes}
+                />
+            ),
+            contact: (
+                <ContactSection
+                    heading={cardTitles?.contact}
+                    key="contact"
+                    contactPersons={resource.contact_persons || []}
+                    datasetTitle={mainTitle}
+                />
+            ),
             related_work: (
                 <RelatedWorkSection
+                    heading={cardTitles?.related_work}
                     key="related_work"
                     relatedIdentifiers={partitionedRelatedWork.remaining.relatedIdentifiers}
                     relationBrowserRelatedIdentifiers={resource.related_identifiers || []}
@@ -250,9 +276,10 @@ export default function DefaultGfzTemplate() {
                     excludedRelationTypes={typeVisibility?.excludedRelationTypes}
                 />
             ),
-            location: <LocationSection key="location" geoLocations={resource.geo_locations || []} isDark={isDark} />,
+            location: <LocationSection heading={cardTitles?.location} key="location" geoLocations={resource.geo_locations || []} isDark={isDark} />,
         };
     }, [
+        cardTitles,
         usage,
         resource,
         landingPage,

@@ -2,8 +2,9 @@ import userEvent from '@testing-library/user-event';
 import { render, screen } from '@tests/vitest/utils/render';
 import { describe, expect, it } from 'vitest';
 
-import { RepositoriesSection } from '@/pages/LandingPages/components/RepositoriesSection';
 import type { LandingPageIgsnMetadata } from '@/types/landing-page';
+
+import { SampleCard } from './igsn-card-fixture';
 
 const metadata = (overrides: Partial<LandingPageIgsnMetadata> = {}): LandingPageIgsnMetadata => ({
     igsn: null,
@@ -34,14 +35,15 @@ const metadata = (overrides: Partial<LandingPageIgsnMetadata> = {}): LandingPage
 
 describe('RepositoriesSection', () => {
     it('collapses when every repository value is empty', () => {
-        const { container } = render(<RepositoriesSection igsn={metadata()} datasetTitle="Sample" />);
+        const { container } = render(<SampleCard card="repositories" igsn={metadata()} datasetTitle="Sample" />);
 
         expect(container.firstChild).toBeNull();
     });
 
     it('renders the approved GFLMU repository and sample-access values', () => {
         render(
-            <RepositoriesSection
+            <SampleCard
+                card="repositories"
                 igsn={metadata({
                     current_archive: 'GFZ German Research Centre for Geosciences, Potsdam, Germany',
                     current_archive_contact: 'Lena Muhl',
@@ -62,7 +64,8 @@ describe('RepositoriesSection', () => {
     it('opens independent protected forms without rendering an email address', async () => {
         const user = userEvent.setup();
         render(
-            <RepositoriesSection
+            <SampleCard
+                card="repositories"
                 datasetTitle="Sensitive sample"
                 igsn={metadata({
                     current_archive: 'BGR Berlin',
@@ -92,7 +95,8 @@ describe('RepositoriesSection', () => {
         const repositoryName = "Sawyer's Bay Repository, University of Otago, Dunedin, New Zealand";
 
         render(
-            <RepositoriesSection
+            <SampleCard
+                card="repositories"
                 datasetTitle="Sample"
                 igsn={metadata({
                     current_archive: repositoryName,
@@ -108,7 +112,13 @@ describe('RepositoriesSection', () => {
     });
 
     it('enables a protected legacy contact only for a complete email address', () => {
-        render(<RepositoriesSection igsn={metadata({ current_archive_contact: 'Archive Team <archive@example.org>' })} datasetTitle="Sample" />);
+        render(
+            <SampleCard
+                card="repositories"
+                igsn={metadata({ current_archive_contact: 'Archive Team <archive@example.org>' })}
+                datasetTitle="Sample"
+            />,
+        );
 
         expect(screen.getByText('Current repository contact')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Contact current repository' })).toBeInTheDocument();
@@ -116,7 +126,7 @@ describe('RepositoriesSection', () => {
     });
 
     it.each(['broken@address', 'victim@example.org@attacker.com'])('does not expose or enable malformed legacy contact %s', (contact) => {
-        render(<RepositoriesSection igsn={metadata({ current_archive_contact: contact })} datasetTitle="Sample" />);
+        render(<SampleCard card="repositories" igsn={metadata({ current_archive_contact: contact })} datasetTitle="Sample" />);
 
         expect(screen.getByText('Current repository contact')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Contact current repository' })).not.toBeInTheDocument();

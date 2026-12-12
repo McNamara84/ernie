@@ -2,6 +2,9 @@ import { Head, usePage } from '@inertiajs/react';
 import { type ReactNode, useMemo } from 'react';
 
 import type {
+    CardTitles,
+    IgsnFieldCard,
+    IgsnFieldLayout,
     IgsnSection,
     LandingPageCitationStyle,
     LandingPageConfig,
@@ -13,25 +16,23 @@ import type {
 } from '@/types/landing-page';
 
 import { AbstractSection } from './components/AbstractSection';
-import { AcquisitionSection } from './components/AcquisitionSection';
 import { CiteThisResourceSection } from './components/CiteThisResourceSection';
 import { ContactSection } from './components/ContactSection';
 import { DatesSection } from './components/DatesSection';
-import { GeneralSection } from './components/GeneralSection';
-import { IgsnDrillingSection } from './components/IgsnDrillingSection';
-import { IgsnMethodsSection } from './components/IgsnMethodsSection';
+import { buildIgsnFieldValues } from './components/igsn-field-values';
+import { IgsnMetadataCard } from './components/IgsnMetadataCard';
 import { LandingPageShell } from './components/LandingPageShell';
 import { LicenseAndRightsSection } from './components/LicenseAndRightsSection';
 import { LocationSection } from './components/LocationSection';
 import { ModelDescriptionSection } from './components/ModelDescriptionSection';
 import { RelatedWorkSection } from './components/RelatedWorkSection';
-import { RepositoriesSection } from './components/RepositoriesSection';
 import { ResourceHero } from './components/ResourceHero';
 import { SampleFamilySection } from './components/SampleFamilySection';
 import { SampleImageSection } from './components/SampleImageSection';
 import { type UsageData, UsageSection } from './components/UsageSection';
 import { VersionNotice } from './components/VersionNotice';
 import { useSystemDarkMode } from './hooks/useSystemDarkMode';
+import { DEFAULT_FIELD_LAYOUT } from './lib/igsn-fields';
 import { getLandingPageTemplateData } from './lib/landing-page-template-data';
 import { type MetadataSectionKey } from './lib/metadata-sections';
 import { IGSN_HIDDEN_SECTIONS, IGSN_LEFT_COLUMN_SECTIONS, IGSN_RIGHT_COLUMN_SECTIONS, normalizeIgsnColumnOrders } from './lib/section-catalog';
@@ -52,6 +53,8 @@ interface DefaultGfzIgsnTemplatePageProps {
     embargoPending?: boolean;
     embargoDue?: boolean;
     supportsIso19115?: boolean;
+    cardTitles?: CardTitles | null;
+    igsnFieldLayout?: IgsnFieldLayout | null;
     sectionOrder?: SectionOrder | null;
     customLogoUrl?: string | null;
     displayLimits?: LandingPageDisplayLimits;
@@ -89,6 +92,8 @@ export default function DefaultGfzIgsnTemplate() {
         supportsIso19115 = false,
         metadataLinks,
         igsnCoreMissingFields,
+        cardTitles,
+        igsnFieldLayout,
         sectionOrder,
         customLogoUrl,
         displayLimits,
@@ -103,7 +108,6 @@ export default function DefaultGfzIgsnTemplate() {
     const mainTitle = templateData.mainTitle.trim().toLowerCase() === ':tba' && localName ? localName : templateData.mainTitle;
     const { citation, citationPresentation } = templateData;
     const { status, subtitle } = templateData;
-    const isIcdp = resource.community?.name === 'ICDP';
 
     const orders = sectionOrder
         ? normalizeIgsnColumnOrders(sectionOrder.leftColumn, sectionOrder.rightColumn, sectionOrder.hiddenSections)
@@ -111,8 +115,19 @@ export default function DefaultGfzIgsnTemplate() {
 
     const sectionRegistry = useMemo((): Record<IgsnSection, ReactNode> => {
         const jsonLdExportUrl = landingPage?.public_url ? `${landingPage.public_url}/jsonld` : undefined;
+        const values = buildIgsnFieldValues(resource, mainTitle);
+        const fieldCard = (card: IgsnFieldCard) => (
+            <IgsnMetadataCard
+                key={card}
+                card={card}
+                heading={cardTitles?.[card]}
+                fields={(igsnFieldLayout ?? DEFAULT_FIELD_LAYOUT)[card]}
+                values={values}
+            />
+        );
         const metadataSection = (key: MetadataSectionKey): ReactNode => (
             <AbstractSection
+                cardTitles={cardTitles}
                 key={key}
                 descriptions={resource.descriptions || []}
                 creators={resource.creators || []}
@@ -135,46 +150,49 @@ export default function DefaultGfzIgsnTemplate() {
         );
 
         return {
-            usage: usage ? <UsageSection key="usage" usage={usage} /> : null,
-            licenses: <LicenseAndRightsSection key="licenses" licenses={resource.licenses || []} />,
-            general: <GeneralSection key="general" igsn={resource.igsn_metadata} dates={resource.dates || []} />,
-            sample_family: <SampleFamilySection key="sample_family" family={resource.igsn_sample_family} currentResourceId={resource.id} />,
-            acquisition: (
-                <AcquisitionSection
-                    key="acquisition"
-                    igsn={resource.igsn_metadata}
-                    classifications={resource.igsn_classifications || []}
-                    descriptions={resource.descriptions || []}
-                    contributors={resource.contributors || []}
-                    fundingReferences={resource.funding_references || []}
-                    dates={resource.dates || []}
-                    separateDrillingMetadata={isIcdp}
+            usage: usage ? <UsageSection heading={cardTitles?.usage} key="usage" usage={usage} /> : null,
+            licenses: <LicenseAndRightsSection heading={cardTitles?.licenses} key="licenses" licenses={resource.licenses || []} />,
+            general: fieldCard('general'),
+            sample_family: (
+                <SampleFamilySection
+                    heading={cardTitles?.sample_family}
+                    key="sample_family"
+                    family={resource.igsn_sample_family}
+                    currentResourceId={resource.id}
                 />
             ),
-            igsn_methods: <IgsnMethodsSection key="igsn_methods" igsn={resource.igsn_metadata} />,
-            igsn_drilling: isIcdp ? (
-                <IgsnDrillingSection
-                    key="igsn_drilling"
-                    igsn={resource.igsn_metadata}
-                    contributors={resource.contributors || []}
-                    fundingReferences={resource.funding_references || []}
-                    dates={resource.dates || []}
-                />
-            ) : null,
-            repositories: <RepositoriesSection key="repositories" igsn={resource.igsn_metadata} datasetTitle={mainTitle} />,
+            acquisition: fieldCard('acquisition'),
+            igsn_methods: fieldCard('igsn_methods'),
+            igsn_drilling: fieldCard('igsn_drilling'),
+            repositories: fieldCard('repositories'),
             citation: (
                 <CiteThisResourceSection
                     key="citation"
                     resource={resource}
                     citationStyles={citationStyles}
                     citationAuthorLimit={peopleDisplayLimits.citationAuthors}
-                    heading="Cite This Resource"
+                    heading={cardTitles?.citation ?? 'Cite This Resource'}
                 />
             ),
-            dates: <DatesSection key="dates" dates={resource.dates || []} excludedDateTypes={typeVisibility?.excludedDateTypes} />,
-            contact: <ContactSection key="contact" contactPersons={resource.contact_persons || []} datasetTitle={mainTitle} />,
+            dates: (
+                <DatesSection
+                    heading={cardTitles?.dates}
+                    key="dates"
+                    dates={resource.dates || []}
+                    excludedDateTypes={typeVisibility?.excludedDateTypes}
+                />
+            ),
+            contact: (
+                <ContactSection
+                    heading={cardTitles?.contact}
+                    key="contact"
+                    contactPersons={resource.contact_persons || []}
+                    datasetTitle={mainTitle}
+                />
+            ),
             model_description: (
                 <ModelDescriptionSection
+                    heading={cardTitles?.model_description}
                     key="model_description"
                     relatedIdentifiers={resource.related_identifiers || []}
                     resourceType={resource.resource_type?.name}
@@ -182,6 +200,7 @@ export default function DefaultGfzIgsnTemplate() {
             ),
             related_work: (
                 <RelatedWorkSection
+                    heading={cardTitles?.related_work}
                     key="related_work"
                     relatedIdentifiers={resource.related_identifiers || []}
                     relatedItems={resource.related_items || []}
@@ -201,19 +220,17 @@ export default function DefaultGfzIgsnTemplate() {
             funders: metadataSection('funders'),
             keywords: metadataSection('keywords'),
             metadata_download: metadataSection('metadata_download'),
-            sample_image: <SampleImageSection key="sample_image" igsn={resource.igsn_metadata} />,
-            location: (
+            sample_image: <SampleImageSection heading={cardTitles?.sample_image} key="sample_image" igsn={resource.igsn_metadata} />,
+            location: fieldCard('location'),
+            map: (
                 <LocationSection
-                    key="location"
+                    key="map"
                     geoLocations={resource.geo_locations || []}
                     isDark={isDark}
-                    samplingLocation
-                    igsn={resource.igsn_metadata}
-                    content="details"
-                    heading="Location"
+                    content="map"
+                    heading={cardTitles?.map ?? 'Map'}
                 />
             ),
-            map: <LocationSection key="map" geoLocations={resource.geo_locations || []} isDark={isDark} content="map" heading="Map" />,
             version_notice: (
                 <VersionNotice
                     key="version_notice"
@@ -223,6 +240,7 @@ export default function DefaultGfzIgsnTemplate() {
             ),
         };
     }, [
+        cardTitles,
         usage,
         resource,
         landingPage,
@@ -235,7 +253,7 @@ export default function DefaultGfzIgsnTemplate() {
         mainTitle,
         citationStyles,
         typeVisibility,
-        isIcdp,
+        igsnFieldLayout,
     ]);
 
     return (

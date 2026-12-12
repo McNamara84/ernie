@@ -1,20 +1,27 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { IgsnDrillingSection } from '@/pages/LandingPages/components/IgsnDrillingSection';
-import type {
-    LandingPageContributor,
-    LandingPageFundingReference,
-    LandingPageIgsnMetadata,
-    LandingPageResourceDate,
-} from '@/types/landing-page';
+import { DEFAULT_FIELD_LAYOUT } from '@/pages/LandingPages/lib/igsn-fields';
+import type { LandingPageContributor, LandingPageFundingReference, LandingPageIgsnMetadata, LandingPageResourceDate } from '@/types/landing-page';
+
+import { SampleCard } from './igsn-card-fixture';
 
 const renderSection = (
     igsn: LandingPageIgsnMetadata | null,
     contributors: LandingPageContributor[] = [],
     fundingReferences: LandingPageFundingReference[] = [],
     dates: LandingPageResourceDate[] = [],
-) => render(<IgsnDrillingSection igsn={igsn} contributors={contributors} fundingReferences={fundingReferences} dates={dates} />);
+) =>
+    render(
+        <SampleCard
+            card="igsn_drilling"
+            fields={DEFAULT_FIELD_LAYOUT.acquisition.slice(15)}
+            igsn={igsn}
+            contributors={contributors}
+            fundingReferences={fundingReferences}
+            dates={dates}
+        />,
+    );
 
 describe('IgsnDrillingSection', () => {
     it('renders nothing without drilling metadata', () => {
@@ -23,7 +30,7 @@ describe('IgsnDrillingSection', () => {
         expect(container.firstChild).toBeNull();
     });
 
-    it('renders the complete ICDP drilling metadata in acceptance-criteria order', () => {
+    it('renders the explicitly moved drilling metadata in acceptance-criteria order', () => {
         const igsn = {
             collection_method: ' Coring>RockCorer ',
             collection_method_description: 'wireline diamond coring',
@@ -113,7 +120,7 @@ describe('IgsnDrillingSection', () => {
         expect(screen.queryByText('Launch Platform')).not.toBeInTheDocument();
     });
 
-    it('omits whitespace and N/A values without rendering placeholder rows', () => {
+    it('keeps Acquisition placeholders with the moved fields', () => {
         const igsn = {
             collection_method: 'N/A',
             collection_method_description: '   ',
@@ -128,8 +135,8 @@ describe('IgsnDrillingSection', () => {
 
         const { container } = renderSection(igsn, [], fundingReferences);
 
-        expect(container.firstChild).toBeNull();
-        expect(screen.queryByText(/N\/A/i)).not.toBeInTheDocument();
+        expect(container.querySelectorAll('dt')).toHaveLength(13);
+        expect(screen.getAllByText('N/A')).toHaveLength(13);
     });
 
     it('uses a collected date_value for both missing range boundaries', () => {

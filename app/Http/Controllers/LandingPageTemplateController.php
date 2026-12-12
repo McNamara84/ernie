@@ -17,6 +17,7 @@ use App\Models\Resource;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\LandingPageTemplateResolverService;
 use App\Services\PortalCacheInvalidationService;
+use App\Support\IgsnFieldLayout;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -96,6 +97,8 @@ class LandingPageTemplateController extends Controller
                 'slug' => Str::slug($validated['name']).'-'.Str::random(6),
                 'is_default' => false,
                 'template_type' => $templateType,
+                'card_titles' => null,
+                'igsn_field_layout' => null,
                 'logo_path' => null,
                 'logo_filename' => null,
                 'right_column_order' => $defaultTemplate->right_column_order,
@@ -141,39 +144,33 @@ class LandingPageTemplateController extends Controller
             }
         }
 
-        $updateData = [];
-
-        if (! $landingPageTemplate->isDefault() && isset($validated['name'])) {
-            $updateData['name'] = $validated['name'];
-        }
-
-        if (! $landingPageTemplate->isDefault() && isset($validated['right_column_order'])) {
-            $updateData['right_column_order'] = $validated['right_column_order'];
-        }
-
-        if (! $landingPageTemplate->isDefault() && isset($validated['left_column_order'])) {
-            $updateData['left_column_order'] = $validated['left_column_order'];
-        }
-
-        if (! $landingPageTemplate->isDefault() && isset($validated['hidden_sections'])) {
-            $updateData['hidden_sections'] = $validated['hidden_sections'];
-        }
-
-        if (isset($validated['creator_display_limit'])) {
-            $updateData['creator_display_limit'] = $validated['creator_display_limit'];
-        }
-
-        if (isset($validated['contributor_display_limit'])) {
-            $updateData['contributor_display_limit'] = $validated['contributor_display_limit'];
-        }
-
-        if (isset($validated['citation_author_display_limit'])) {
-            $updateData['citation_author_display_limit'] = $validated['citation_author_display_limit'];
-        }
-
-        DB::transaction(function () use ($landingPageTemplate, $updateData, $validated): void {
+        $landingPageTemplate = DB::transaction(function () use ($landingPageTemplate, $validated): LandingPageTemplate {
+            $landingPageTemplate = LandingPageTemplate::query()->lockForUpdate()->findOrFail($landingPageTemplate->id);
             $renderConfigurationChanged = false;
-            $landingPageTemplate->fill($updateData);
+            $landingPageTemplate->fill(array_intersect_key($validated, array_flip([
+                'creator_display_limit', 'contributor_display_limit', 'citation_author_display_limit',
+            ])));
+
+            if (! $landingPageTemplate->isDefault()) {
+                $landingPageTemplate->fill(array_intersect_key($validated, array_flip([
+                    'name', 'left_column_order', 'right_column_order', 'hidden_sections',
+                ])));
+
+                if (array_key_exists('card_titles', $validated)) {
+                    $landingPageTemplate->card_titles = array_filter(
+                        $validated['card_titles'] ?? [],
+                        static fn (?string $value): bool => $value !== null && $value !== '',
+                    ) ?: null;
+                }
+
+                if (array_key_exists('igsn_field_layout', $validated)) {
+                    $landingPageTemplate->igsn_field_layout = IgsnFieldLayout::forUpdate(
+                        $landingPageTemplate,
+                        $validated['igsn_field_layout'],
+                        $landingPageTemplate->sectionOrders()['hidden'],
+                    );
+                }
+            }
 
             if ($landingPageTemplate->isDirty()) {
                 $landingPageTemplate->save();
@@ -205,6 +202,8 @@ class LandingPageTemplateController extends Controller
                     app(LandingPageRenderDataCacheService::class)->forgetForTemplate($landingPageTemplate);
                 });
             }
+
+            return $landingPageTemplate;
         });
 
         $this->loadTemplateUsage($landingPageTemplate);
@@ -459,19 +458,11 @@ class LandingPageTemplateController extends Controller
             : [];
         unset($payload['igsn_communities']);
         $payload['communities_count'] = count($payload['communities']);
-        if ($template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN) {
-            $orders = LandingPageTemplate::normalizeIgsnSectionOrders(
-                $template->left_column_order,
-                $template->right_column_order,
-                $template->hidden_sections ?? [],
-            );
-        } else {
-            $orders = LandingPageTemplate::normalizeResourceSectionOrders(
-                $template->left_column_order,
-                $template->right_column_order,
-                $template->hidden_sections ?? [],
-            );
+        if (array_key_exists('card_titles', $payload)) {
+            $payload['card_titles'] = $template->customTitles();
+            $payload['igsn_field_layout'] = IgsnFieldLayout::forTemplate($template);
         }
+        $orders = $template->sectionOrders();
         $payload['left_column_order'] = $orders['left'];
         $payload['right_column_order'] = $orders['right'];
         $payload['hidden_sections'] = $orders['hidden'];

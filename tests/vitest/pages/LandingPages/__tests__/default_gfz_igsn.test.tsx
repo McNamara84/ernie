@@ -3,6 +3,8 @@ import { Children, cloneElement, isValidElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEFAULT_FIELD_LAYOUT, moveField } from '@/pages/LandingPages/lib/igsn-fields';
+
 // Mock Inertia's usePage hook
 vi.mock('@inertiajs/react', () => ({
     usePage: vi.fn(),
@@ -74,6 +76,96 @@ describe('DefaultGfzIgsnTemplate', () => {
         document.title = '';
     });
 
+    it.each([false, true])('renders moved fields exactly once, including hidden sources, with stable IDs in preview=%s', (isPreview) => {
+        let layout = moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'acquisition', 2, []);
+        layout = moveField(layout, 'method_entries', 'general', 0, []);
+        layout = moveField(layout, 'description_groups', 'general', 1, []);
+        layout = moveField(layout, 'current_repository_contact', 'general', 2, []);
+        layout = moveField(layout, 'original_repository_contact', 'general', 3, []);
+        layout = moveField(layout, 'country', 'general', 4, []);
+        layout = moveField(layout, 'material', 'repositories', 0, []);
+        mockUsePage.mockReturnValue({
+            props: {
+                resource: {
+                    ...mockResource,
+                    igsn_metadata: {
+                        igsn: 'EXAMPLE1',
+                        sample_purpose: 'Field study',
+                        material: 'Rock',
+                        methods: [
+                            { scheme: 'Method', value: 'Coring' },
+                            { scheme: 'Method', value: 'Coring' },
+                            { scheme: 'Method', value: 'Logging' },
+                        ],
+                        description_groups: [
+                            { entries: [{ scheme: 'rock', value: 'Pale rock' }] },
+                            { entries: [{ scheme: 'texture', value: 'Smooth' }] },
+                        ],
+                        repository_contacts: [
+                            { type: 'current', label: 'GFZ team', has_email: true },
+                            { type: 'original', label: 'Collection team', has_email: true },
+                        ],
+                    },
+                    geo_locations: [{ id: 7, country: 'Germany' }],
+                    igsn_classifications: [{ id: 1, value: 'Granite' }],
+                },
+                landingPage: mockLandingPage,
+                isPreview,
+                sectionOrder: {
+                    leftColumn: ['general', 'repositories'],
+                    rightColumn: ['acquisition', 'version_notice', 'creators'],
+                    hiddenSections: ['location', 'igsn_methods'],
+                },
+                cardTitles: { general: 'Sample facts', acquisition: 'Collection', creators: 'Sample authors' },
+                igsnFieldLayout: layout,
+            },
+        } as unknown as ReturnType<typeof usePage>);
+        render(<DefaultGfzIgsnTemplate />);
+        const facts = screen.getByRole('region', { name: 'Sample facts' });
+        expect(facts).toHaveAttribute('aria-labelledby', 'heading-general');
+        expect(screen.getByRole('heading', { name: 'Sample authors' })).toBeInTheDocument();
+        expect(screen.getAllByText('Coring')).toHaveLength(1);
+        for (const value of ['Coring', 'Logging', 'Pale rock', 'Smooth', 'Germany']) expect(within(facts).getByText(value)).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Location' })).not.toBeInTheDocument();
+        expect(screen.getAllByText('Field study')).toHaveLength(1);
+        const acquisition = screen.getByRole('region', { name: 'Collection' });
+        expect([...acquisition.querySelectorAll('dt')].slice(0, 3).map((node) => node.textContent)).toEqual([
+            'Rock Classification',
+            'Purpose',
+            'Rock Type',
+        ]);
+        expect(within(acquisition).getByText('Granite')).toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'Repositories' })).getByText('Rock')).toBeInTheDocument();
+        expect(within(facts).getByRole('button', { name: 'Contact current repository' })).toBeInTheDocument();
+        fireEvent.click(within(facts).getByRole('button', { name: 'Contact original repository' }));
+        expect(screen.getByRole('dialog')).toHaveTextContent('Collection team');
+    });
+
+    it('shows Purpose in position three and omits the empty Drilling card in every community', () => {
+        mockUsePage.mockReturnValue({
+            props: {
+                resource: {
+                    ...mockResource,
+                    community: { name: 'ICDP' },
+                    igsn_metadata: { igsn: 'TEST', material: 'Rock', sample_purpose: 'Survey' },
+                },
+                landingPage: mockLandingPage,
+                isPreview: false,
+                sectionOrder: allIgsnSectionsVisible,
+                igsnFieldLayout: moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'acquisition', 2, []),
+            },
+        } as unknown as ReturnType<typeof usePage>);
+        render(<DefaultGfzIgsnTemplate />);
+        expect([...screen.getByRole('region', { name: 'Acquisition' }).querySelectorAll('dt')].slice(0, 4).map((n) => n.textContent)).toEqual([
+            'Material',
+            'Rock Classification',
+            'Purpose',
+            'Rock Type',
+        ]);
+        expect(screen.queryByRole('heading', { name: 'Drilling' })).not.toBeInTheDocument();
+        expect(within(screen.getByRole('region', { name: 'General' })).queryByText('Purpose')).not.toBeInTheDocument();
+    });
+
     describe('Layout Structure', () => {
         it.each([
             { embargoDue: false, notice: 'The data is under embargo until 01.01.2027.' },
@@ -133,7 +225,9 @@ describe('DefaultGfzIgsnTemplate', () => {
 
             render(<DefaultGfzIgsnTemplate />);
 
-            expect(screen.queryByText(/^The data is under embargo until|^The data embargo expired on|^The data remains under embargo/)).not.toBeInTheDocument();
+            expect(
+                screen.queryByText(/^The data is under embargo until|^The data embargo expired on|^The data remains under embargo/),
+            ).not.toBeInTheDocument();
             expect(within(screen.getByTestId('landing-page-resource-hero')).getByText('Published')).toBeInTheDocument();
         });
 
@@ -676,7 +770,7 @@ describe('DefaultGfzIgsnTemplate', () => {
             expect(acquisition.getByText('2023-06-30')).toBeInTheDocument();
         });
 
-        it('renders the complete legacy DIF report fields in their semantic modules', () => {
+        it('renders legacy DIF report fields in their explicitly assigned modules', () => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: {
@@ -726,6 +820,11 @@ describe('DefaultGfzIgsnTemplate', () => {
                     landingPage: mockLandingPage,
                     isPreview: false,
                     sectionOrder: allIgsnSectionsVisible,
+                    igsnFieldLayout: {
+                        ...DEFAULT_FIELD_LAYOUT,
+                        acquisition: DEFAULT_FIELD_LAYOUT.acquisition.slice(0, 15),
+                        igsn_drilling: DEFAULT_FIELD_LAYOUT.acquisition.slice(15),
+                    },
                 },
             } as unknown as ReturnType<typeof usePage>);
 
@@ -748,7 +847,7 @@ describe('DefaultGfzIgsnTemplate', () => {
             expect(acquisition.queryByText('Operator')).not.toBeInTheDocument();
         });
 
-        it('hides the ICDP Drilling module when it remains in the default hidden zone', () => {
+        it('shows ICDP drilling values in Acquisition even when Drilling is hidden', () => {
             mockUsePage.mockReturnValue({
                 props: {
                     resource: {
@@ -770,9 +869,9 @@ describe('DefaultGfzIgsnTemplate', () => {
             render(<DefaultGfzIgsnTemplate />);
 
             expect(screen.queryByRole('heading', { name: 'Drilling' })).not.toBeInTheDocument();
-            expect(screen.queryByText('987.6 m')).not.toBeInTheDocument();
+            expect(screen.getByText('987.6 m')).toBeInTheDocument();
             const acquisition = within(screen.getByRole('heading', { name: 'Acquisition' }).closest('section') as HTMLElement);
-            expect(acquisition.queryByText('Total Length')).not.toBeInTheDocument();
+            expect(acquisition.getByText('Total Length')).toBeInTheDocument();
         });
 
         it('keeps drilling metadata in Acquisition for non-ICDP IGSNs', () => {

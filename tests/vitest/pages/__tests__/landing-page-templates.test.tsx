@@ -6,6 +6,7 @@ import axios from 'axios';
 import type { Mock } from 'vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEFAULT_FIELD_LAYOUT, moveField } from '@/pages/LandingPages/lib/igsn-fields';
 import {
     IGSN_HIDDEN_SECTIONS,
     IGSN_LEFT_COLUMN_SECTIONS,
@@ -119,6 +120,8 @@ vi.mock('sonner', () => ({
 // DnD mocks - simplify to avoid complex sensor setup
 vi.mock('@dnd-kit/core', () => ({
     closestCenter: vi.fn(),
+    DragOverlay: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    useDraggable: () => ({ setNodeRef: vi.fn(), attributes: {}, listeners: {} }),
     DndContext: ({
         children,
         onDragEnd,
@@ -291,7 +294,196 @@ describe('LandingPageTemplatesPage', () => {
         mockLogoUploadConstraints.maxSizeKb = 2048;
     });
 
-    // ─── Rendering ───────────────────────────────────────────────────────
+    describe('Clone editor', () => {
+        const clone = { ...defaultIgsnTemplate, id: 5, is_default: false, name: 'Custom IGSN' };
+        const button = (name: string) => screen.getByRole('button', { name });
+        const tab = (name: string) => screen.getByRole('tab', { name });
+        async function open(template: LandingPageTemplateConfig = clone) {
+            mockTemplates = [template];
+            mockedAxiosPut.mockResolvedValue({ data: { template } });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+            await user.click(button(template.is_default ? 'Limits' : 'Edit'));
+            return user;
+        }
+        it.each([defaultTemplate, defaultIgsnTemplate])('keeps new settings off the $name copy', async (template) => {
+            await open(template);
+            expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+            expect(screen.queryByLabelText('Editor section')).not.toBeInTheDocument();
+            await userEvent.click(button('Save Changes'));
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).not.toHaveProperty('card_titles');
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).not.toHaveProperty('igsn_field_layout');
+        });
+        it('allows independent conditional resource headings and saves an active input without IGSN data', async () => {
+            const user = await open(customTemplate);
+            expect(screen.queryByRole('tab', { name: 'Metadata fields' })).not.toBeInTheDocument();
+            await user.click(tab('Cards & titles'));
+            for (const name of ['Key Publication', 'Dataset Description', 'Data Request', 'Contributors']) {
+                await user.click(button('Edit ' + name + ' title'));
+                const input = screen.getByLabelText('Title for ' + name);
+                fireEvent.change(input, { target: { value: '  New ' + name + '  ' } });
+            }
+            await user.click(button('Save Changes'));
+            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            expect(saved.card_titles).toEqual({
+                key_publication: 'New Key Publication',
+                dataset_description: 'New Dataset Description',
+                data_request: 'New Data Request',
+                contributors: 'New Contributors',
+            });
+            expect(saved).not.toHaveProperty('igsn_field_layout');
+        });
+        it('preserves pending edits across tabs and saves Purpose third in Acquisition', async () => {
+            const user = await open();
+            await user.click(tab('Cards & titles'));
+            expect(screen.queryByRole('button', { name: 'Edit Version Notice title' })).not.toBeInTheDocument();
+            await user.click(button('Edit Repositories title'));
+            await user.clear(screen.getByLabelText('Title for Repositories'));
+            await user.keyboard('Sample storage{Enter}');
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Move Purpose from General'));
+            const destination = screen.getByRole('combobox', { name: 'Destination card' });
+            expect(destination).toHaveValue('acquisition');
+            expect(within(destination).queryByText('Drilling')).not.toBeInTheDocument();
+            await user.selectOptions(screen.getByRole('combobox', { name: 'Position' }), '2');
+            await user.click(button('Move field'));
+            expect(screen.getByRole('status')).toHaveTextContent('Purpose moved to Acquisition, position 3');
+            expect(within(screen.getByRole('list', { name: 'Fields in Acquisition' })).getAllByRole('listitem')[2]).toHaveTextContent('Purpose');
+            await user.click(tab('Settings'));
+            await user.click(button('Save Changes'));
+            expect(mockedAxiosPut).toHaveBeenCalledWith(
+                '/landing-pages/5',
+                expect.objectContaining({
+                    card_titles: { repositories: 'Sample storage' },
+                    igsn_field_layout: moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'acquisition', 2, []),
+                }),
+            );
+        });
+        it('ignores a drop outside, rejects hidden targets and adjusts the index when dragging down in a card', async () => {
+            const user = await open();
+            await user.click(tab('Metadata fields'));
+            const active = {
+                id: 'field-project',
+                data: { current: { source: 'general', field: 'project' } },
+                rect: { current: { translated: { top: 21, height: 20 } } },
+            };
+            const drop = (card: string, position: number) => {
+                const over = { id: 'row', data: { current: { card, position } }, rect: { top: 10, height: 20 } };
+                act(() => dndContextMock.startHandlers.at(-1)?.({ active }));
+                act(() => dndContextMock.overHandlers.at(-1)?.({ active, over: card ? over : null }));
+                act(() => dndContextMock.handlers.at(-1)?.({ active, over: card ? over : null }));
+            };
+            drop('', 0);
+            drop('igsn_drilling', 0);
+            expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+            drop('general', 2);
+            expect(screen.getByRole('status')).toHaveTextContent('Project moved to General, position 3');
+            await user.click(button('Undo'));
+            drop('acquisition', 1);
+            expect(screen.getByRole('status')).toHaveTextContent('Project moved to Acquisition, position 3');
+            await user.click(button('Save Changes'));
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1].igsn_field_layout.acquisition.slice(0, 4)).toEqual([
+                'material',
+                'classification',
+                'project',
+                'rock_type',
+            ]);
+        });
+
+        it('can reset both stored customizations and save without changing the order of cards', async () => {
+            const user = await open({
+                ...clone,
+                card_titles: { general: 'Details' },
+                igsn_field_layout: moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'acquisition', 2, []),
+            });
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Reset titles'));
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Reset field layout'));
+            await user.click(button('Save Changes'));
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).toMatchObject({
+                card_titles: null,
+                igsn_field_layout: null,
+                hidden_sections: IGSN_HIDDEN_SECTIONS,
+            });
+        });
+
+        it('cancels a single title and rejects long titles, then resets titles independently', async () => {
+            const user = await open({ ...clone, card_titles: { general: 'Sample facts' } });
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Edit General title'));
+            const input = screen.getByLabelText('Title for General');
+            fireEvent.change(input, { target: { value: 'a'.repeat(121) } });
+            expect(button('Save Changes')).toBeDisabled();
+            await user.keyboard('{Escape}');
+            expect(within(screen.getByRole('dialog')).getByText('Sample facts')).toBeInTheDocument();
+            await user.click(button('Edit General title'));
+            await user.click(button('Reset General title'));
+            expect(button('Save Changes')).toBeEnabled();
+            await user.click(button('Save Changes'));
+            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            expect(saved.card_titles).toBeNull();
+            expect(saved).not.toHaveProperty('igsn_field_layout');
+        });
+        it('can move from a hidden card into an empty card, undo, reset and recover from a hidden reset target', async () => {
+            const user = await open({ ...clone, igsn_field_layout: moveField(DEFAULT_FIELD_LAYOUT, 'method_entries', 'general', 1, []) });
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Reset field layout'));
+            expect(button('Save Changes')).toBeDisabled();
+            expect(screen.getByRole('alert')).toHaveTextContent('Show IGSN Methods');
+            await user.click(button('Undo'));
+            expect(button('Save Changes')).toBeEnabled();
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Show Drilling in right column'));
+            await user.click(button('Show IGSN Methods in left column'));
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Reset field layout'));
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Hide IGSN Methods'));
+            await user.click(tab('Metadata fields'));
+            await user.selectOptions(screen.getByLabelText('First card'), 'igsn_methods');
+            await user.selectOptions(screen.getByLabelText('Second card'), 'igsn_drilling');
+            expect(screen.getByText('Drop a field here')).toBeInTheDocument();
+            await user.click(button('Move Method entries from IGSN Methods'));
+            await user.click(button('Move field'));
+            expect(button('Save Changes')).toBeEnabled();
+            await user.click(button('Save Changes'));
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1].igsn_field_layout.igsn_drilling).toEqual(['method_entries']);
+        });
+        it('keeps the draft on validation failure and clears it on Cancel', async () => {
+            const user = await open();
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Edit General title'));
+            fireEvent.change(screen.getByLabelText('Title for General'), { target: { value: 'Unconfirmed' } });
+            await user.click(tab('Visibility'));
+            mockedAxiosPut.mockRejectedValueOnce({
+                isAxiosError: true,
+                response: { data: { errors: { 'card_titles.general': ['Use a valid title.'] } } },
+            });
+            await user.click(button('Save Changes'));
+            expect(await screen.findByRole('alert')).toHaveTextContent('Use a valid title.');
+            expect(screen.getByLabelText('Title for General')).toHaveValue('Unconfirmed');
+            await user.click(button('Cancel'));
+            await user.click(button('Edit'));
+            await user.click(tab('Cards & titles'));
+            expect(screen.queryByText('Unconfirmed')).not.toBeInTheDocument();
+        });
+        it('offers a direct return to Cards & titles when all field cards are hidden', async () => {
+            const user = await open({
+                ...clone,
+                left_column_order: [],
+                right_column_order: ['version_notice'],
+                hidden_sections: [
+                    ...IGSN_LEFT_COLUMN_SECTIONS,
+                    ...IGSN_HIDDEN_SECTIONS,
+                    ...IGSN_RIGHT_COLUMN_SECTIONS.filter((id) => id !== 'version_notice'),
+                ],
+            });
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Cards & titles'));
+            expect(button('Show General in left column')).toBeEnabled();
+        });
+    });
 
     describe('Rendering', () => {
         it('renders page title and description', () => {
@@ -714,6 +906,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
             await user.click(screen.getByRole('button', { name: 'Show Drilling in left column' }));
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
@@ -745,6 +938,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
             expect(screen.getByText('Hidden cards')).toBeInTheDocument();
             expect(screen.queryByRole('button', { name: 'Hide Version Notice' })).not.toBeInTheDocument();
 
@@ -820,6 +1014,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Visibility' }));
 
             expect(screen.getByRole('group', { name: 'Dates visibility' })).toBeInTheDocument();
             expect(screen.getByRole('group', { name: 'Related Work visibility' })).toBeInTheDocument();
@@ -836,6 +1031,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Visibility' }));
             await user.click(screen.getByRole('checkbox', { name: /Created/i }));
             await user.click(screen.getByRole('checkbox', { name: /Available/i }));
             await user.click(screen.getByRole('checkbox', { name: /Is Cited By/i }));
@@ -857,6 +1053,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Visibility' }));
             const datesGroup = screen.getByRole('group', { name: 'Dates visibility' });
 
             await user.click(within(datesGroup).getByRole('button', { name: 'Hide all' }));
@@ -1088,6 +1285,7 @@ describe('LandingPageTemplatesPage', () => {
 
             const editButtons = screen.getAllByRole('button', { name: /Edit/i });
             await user.click(editButtons[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             const leftEditorTitle = screen.getByText('Left Column (sidebar)');
             const rightEditorTitle = screen.getByText('Right Column (main content)');
@@ -1104,12 +1302,13 @@ describe('LandingPageTemplatesPage', () => {
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
             const hideUsage = screen.getByRole('button', { name: 'Hide Usage' });
-            hideUsage.focus();
+            act(() => hideUsage.focus());
             await user.keyboard('{Enter}');
             expect(within(screen.getByTestId('resource-hidden-column')).getByText('Usage')).toBeInTheDocument();
             const restore = screen.getByRole('button', { name: 'Show Usage in left column' });
-            restore.focus();
+            act(() => restore.focus());
             await user.keyboard('{Enter}');
             expect(within(screen.getByTestId('resource-left-column')).getByText('Usage')).toBeInTheDocument();
             await user.click(screen.getByRole('button', { name: 'Hide License & Rights' }));
@@ -1132,6 +1331,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'files' } }));
             act(() => dndContextMock.overHandlers.at(-1)?.({ active: { id: 'files' }, over: { id: 'abstract' } }));
@@ -1163,6 +1363,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'abstract' } }));
             act(() => dndContextMock.overHandlers.at(-1)?.({ active: { id: 'abstract' }, over: { id: 'files' } }));
@@ -1187,6 +1388,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             const dialog = screen.getByRole('dialog');
             expect(within(dialog).queryByText('General')).not.toBeInTheDocument();
@@ -1205,6 +1407,7 @@ describe('LandingPageTemplatesPage', () => {
 
             const editButtons = screen.getAllByRole('button', { name: /Edit/i });
             await user.click(editButtons[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             expect(dndContextMock.handlers.length).toBeGreaterThan(0);
 
@@ -1251,6 +1454,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             const dialog = screen.getByRole('dialog');
             expect(within(dialog).queryByText('Files & Downloads')).not.toBeInTheDocument();
@@ -1293,6 +1497,7 @@ describe('LandingPageTemplatesPage', () => {
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'general' } }));
             dndContextMock.overColumn = 'igsn-right-column';
@@ -1333,6 +1538,7 @@ describe('LandingPageTemplatesPage', () => {
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'general' } }));
             act(() => dndContextMock.overHandlers.at(-1)?.({ active: { id: 'general' }, over: { id: 'contributors' } }));

@@ -9,6 +9,7 @@ import { DarkModeImage } from './DarkModeImage';
 import { IgsnCoreDownload, igsnCoreUnavailableMessage } from './IgsnCoreDownload';
 
 interface DownloadMetadataSectionProps {
+    heading?: string;
     resourceId: number;
     isPreview?: boolean;
     supportsIso19115?: boolean;
@@ -67,6 +68,7 @@ function MetadataDownloadAction({ href, icon: Icon, label, title, ariaLabel, isP
  * Renders canonical DataCite downloads and selective ISO metadata exports.
  */
 export function DownloadMetadataSection({
+    heading = 'Download Metadata',
     resourceId,
     isPreview = false,
     supportsIso19115 = false,
@@ -100,7 +102,7 @@ export function DownloadMetadataSection({
     return (
         <section className="mt-6" aria-labelledby="heading-download-metadata">
             <h3 id="heading-download-metadata" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Download Metadata
+                {heading}
             </h3>
             {showDataCite && (
                 <div className="flex flex-wrap items-center gap-4">

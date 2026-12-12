@@ -62,6 +62,11 @@ for (const width of [390, 768, 1024, 1440]) {
             if (width >= 1024) {
                 expect((await dialog.boundingBox())!.width).toBeGreaterThanOrEqual(990);
             }
+            if (width < 768) {
+                await dialog.getByLabel('Editor section').selectOption('cards');
+            } else {
+                await dialog.getByRole('tab', { name: 'Cards & titles' }).click();
+            }
             const left = await dialog.getByTestId(`${type}-left-column`).boundingBox();
             const right = await dialog.getByTestId(`${type}-right-column`).boundingBox();
             if (width >= 1024) {
@@ -105,7 +110,81 @@ for (const width of [390, 768, 1024, 1440]) {
             await expectControlsFit();
             await dialog.getByRole('button', { name: 'Show Usage in right column', exact: true }).click();
             await expect(dialog.getByTestId(`${type}-right-column`).getByText('Usage', { exact: true })).toBeVisible();
+            await dialog.getByRole('button', { name: 'Edit Usage title' }).click();
+            await dialog.getByLabel('Title for Usage').fill('LongHeading'.repeat(10));
+            await dialog.getByRole('button', { name: 'Apply Usage title' }).click();
+            await expectControlsFit();
+            if (type === 'igsn') {
+                if (width < 768) await dialog.getByLabel('Editor section').selectOption('fields');
+                else await dialog.getByRole('tab', { name: 'Metadata fields' }).click();
+                await dialog.getByRole('button', { name: 'Move Purpose from General' }).click();
+                const move = page.getByRole('dialog', { name: 'Move Purpose' });
+                await move.getByLabel('Destination card').selectOption('acquisition');
+                await move.getByRole('combobox', { name: 'Position', exact: true }).selectOption('2');
+                await move.getByRole('button', { name: 'Move field' }).click();
+                const third = dialog.getByRole('list', { name: 'Fields in Acquisition' }).getByRole('listitem').nth(2);
+                await expect(third).toContainText('Purpose');
+                await expect(third.getByRole('button', { name: 'Move Purpose from Acquisition' })).toBeFocused();
+                await expect(dialog.getByRole('status', { name: 'Field changes' })).toContainText('position 3');
+                expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+                await dialog.getByRole('button', { name: 'Undo' }).click();
+                await expect(dialog.getByRole('button', { name: 'Move Purpose from General' })).toBeVisible();
+            }
             await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
         });
     }
 }
+
+test('saves and reloads a cloned IGSN title and an exact cross-card drop', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1050 });
+    await page.goto('/landing-pages');
+    const headers = { 'X-CSRF-TOKEN': (await page.locator('meta[name="csrf-token"]').getAttribute('content'))!, Accept: 'application/json' };
+    const name = 'IGSN layout test ' + crypto.randomUUID();
+    const created = await page.request.post('/landing-pages', { headers, data: { template_type: 'igsn', name } });
+    expect(created.status()).toBe(201);
+    const { template } = await created.json();
+    expect(template.name).toBe(name);
+    expect(template.is_default).toBe(false);
+    const url = '/landing-pages/' + template.id;
+    try {
+        await page.reload();
+        const card = page.locator('[data-slot="card"]').filter({ has: page.getByText(name, { exact: true }) });
+        const edit = card.getByRole('button', { name: 'Edit', exact: true });
+        await edit.click();
+        const dialog = page.getByRole('dialog', { name: 'Edit Template', exact: true });
+        await dialog.getByRole('tab', { name: 'Cards & titles' }).click();
+        await dialog.getByRole('button', { name: 'Edit Repositories title' }).click();
+        const title = dialog.getByLabel('Title for Repositories');
+        await title.fill('Sample storage');
+        await title.press('Enter');
+        await dialog.getByRole('tab', { name: 'Metadata fields' }).click();
+
+        const handle = dialog.getByRole('button', { name: 'Drag Purpose' });
+        const rock = dialog.getByRole('list', { name: 'Fields in Acquisition' }).getByText('Rock Type', { exact: true });
+        await handle.scrollIntoViewIfNeeded();
+        await expect(rock).toBeInViewport();
+        await handle.hover();
+        const target = (await rock.boundingBox())!;
+        await page.mouse.down();
+        await page.mouse.move(target.x + 10, target.y + 1, { steps: 20 });
+        await expect(dialog.getByRole('button', { name: 'Drag Purpose' })).toHaveAttribute('aria-pressed', 'true');
+        await page.mouse.up();
+        const third = dialog.getByRole('list', { name: 'Fields in Acquisition' }).getByRole('listitem').nth(2);
+        await expect(third).toContainText('Purpose');
+        const saving = page.waitForResponse((response) => response.request().method() === 'PUT' && new URL(response.url()).pathname === url);
+        await dialog.getByRole('button', { name: 'Save Changes' }).click();
+        expect((await saving).ok()).toBe(true);
+        await expect(dialog).toBeHidden();
+        await page.reload();
+        await edit.click();
+        await dialog.getByRole('tab', { name: 'Cards & titles' }).click();
+        await dialog.getByRole('button', { name: 'Edit Repositories title' }).click();
+        await expect(title).toHaveValue('Sample storage');
+        await dialog.getByRole('tab', { name: 'Metadata fields' }).click();
+        await expect(third).toContainText('Purpose');
+        await expect(dialog.getByRole('button', { name: 'Move Purpose from General' })).toHaveCount(0);
+    } finally {
+        const removed = await page.request.delete(url, { headers });
+        expect(removed.ok()).toBe(true);
+    }
+});
