@@ -62,7 +62,7 @@ final class ResourceListingProjectorService
     }
 
     /** @param iterable<int> $resourceIds */
-    public function refreshMany(iterable $resourceIds): void
+    public function refreshMany(iterable $resourceIds, bool $invalidateCaches = true): void
     {
         if (! $this->tableExists()) {
             return;
@@ -74,10 +74,10 @@ final class ResourceListingProjectorService
             ->unique()
             ->values();
 
-        $ids->chunk(500)->each(function ($chunk): void {
+        $ids->chunk(500)->each(function ($chunk) use ($invalidateCaches): void {
             /** @var Collection<int, Resource> $resources */
             $resources = $this->query()->whereKey($chunk->all())->get();
-            $this->upsert($resources);
+            $this->upsert($resources, $invalidateCaches);
 
             $foundIds = array_fill_keys(array_map(
                 static fn (int|string $id): int => (int) $id,
@@ -154,7 +154,7 @@ final class ResourceListingProjectorService
     }
 
     /** @param Collection<int, Resource> $resources */
-    private function upsert(Collection $resources): void
+    private function upsert(Collection $resources, bool $invalidateCaches = true): void
     {
         if ($resources->isEmpty()) {
             return;
@@ -180,7 +180,7 @@ final class ResourceListingProjectorService
             array_keys($this->valuesForSchema($firstResource, $hasPartySearchColumn, $hasPartyNameSearchColumn, $hasCurationColumns)),
         );
         $this->syncPartyNameTerms($resources);
-        app(ResourceContactProjectorService::class)->refreshMany($resources->modelKeys());
+        app(ResourceContactProjectorService::class)->refreshMany($resources->modelKeys(), $invalidateCaches);
         $this->metricsCacheInvalidationService->scheduleAfterCommit();
     }
 

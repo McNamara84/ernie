@@ -12,6 +12,8 @@ use App\Support\IgsnCsvDataCiteMapping;
 use App\Support\IgsnIdentifier;
 use Generator;
 use Illuminate\Support\Str;
+use RuntimeException;
+use SplFileObject;
 use stdClass;
 
 /**
@@ -114,13 +116,14 @@ class IgsnCsvParserService
      * @return Generator<int, array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>, next_offset: int|null}, mixed, list<string>>
      */
     public function parseRows(
-        string $csvContent,
+        string|SplFileObject $csvContent,
         ?int $offset = null,
         int $rowNumber = 2,
         ?WfoTaxonLookupService $taxa = null,
         ?int $dataCiteMappingVersion = IgsnCsvDataCiteMapping::VERSION,
     ): Generator {
-        [$headerLine, $firstDataOffset] = $this->readLine($csvContent, 0);
+        $header = $this->lines($csvContent, 0);
+        [$headerLine, $firstDataOffset] = $header->valid() ? $header->current() : ['', null];
         if ($firstDataOffset === null) {
             yield 0 => [
                 'data' => [], 'warnings' => [], 'next_offset' => null,
@@ -144,26 +147,45 @@ class IgsnCsvParserService
         $relatedColumns = $this->relatedIdentifierColumns($headers);
         $taxa ??= new WfoTaxonLookupService;
         $mapDataCite = $dataCiteMappingVersion === IgsnCsvDataCiteMapping::VERSION;
-        $length = strlen($csvContent);
-        for ($offset ??= $firstDataOffset; $offset !== null && $offset < $length; $rowNumber++) {
-            [$line, $offset] = $this->readLine($csvContent, $offset);
+        foreach ($this->lines($csvContent, $offset ?? $firstDataOffset) as [$line, $next]) {
             $line = trim($line);
             if ($line !== '') {
-                yield $rowNumber => $this->parseRow($line, $headers, $relatedColumns, $rowNumber, $taxa, $mapDataCite) + ['next_offset' => $offset];
+                yield $rowNumber => $this->parseRow($line, $headers, $relatedColumns, $rowNumber, $taxa, $mapDataCite) + ['next_offset' => $next];
             }
+            $rowNumber++;
         }
 
         return $headers;
     }
 
-    /** @return array{string, int|null} */
-    private function readLine(string $content, int $offset): array
+    /**
+     * Resume directly at the persisted byte position. A physical LF-delimited
+     * line may also contain lone CR separators from older CSV exporters.
+     *
+     * @return Generator<int, array{string, int|null}>
+     */
+    private function lines(string|SplFileObject $content, int $offset): Generator
     {
-        $length = strcspn($content, "\r\n", $offset);
-        $end = $offset + $length;
-        $next = $end < strlen($content) ? $end + (substr($content, $end, 2) === "\r\n" ? 2 : 1) : null;
-
-        return [substr($content, $offset, $length), $next];
+        if ($content instanceof SplFileObject && $content->fseek($offset) !== 0) {
+            throw new RuntimeException('Cannot resume the IGSN import file.');
+        }
+        $size = is_string($content) ? strlen($content) : $content->getSize();
+        while ($offset < $size) {
+            $buffer = is_string($content) ? substr($content, $offset) : $content->fgets();
+            if ($buffer === '') {
+                throw new RuntimeException('Unexpected end of the IGSN import file.');
+            }
+            $position = 0;
+            $length = strlen($buffer);
+            while ($position < $length) {
+                $bytes = strcspn($buffer, "\r\n", $position);
+                $end = $position + $bytes;
+                $next = $end < $length ? $end + (substr($buffer, $end, 2) === "\r\n" ? 2 : 1) : null;
+                yield [substr($buffer, $position, $bytes), $next === null ? null : $offset + $next];
+                $position = $next ?? $length;
+            }
+            $offset += $length;
+        }
     }
 
     /**

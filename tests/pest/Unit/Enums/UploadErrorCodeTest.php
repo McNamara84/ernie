@@ -12,8 +12,8 @@ covers(UploadErrorCode::class, UploadError::class);
 // =========================================================================
 
 describe('UploadErrorCode', function () {
-    it('has 25 error codes', function () {
-        expect(UploadErrorCode::cases())->toHaveCount(25);
+    it('has 26 error codes', function () {
+        expect(UploadErrorCode::cases())->toHaveCount(26);
     });
 
     it('returns a human-readable message for every code', function () {
@@ -31,6 +31,7 @@ describe('UploadErrorCode', function () {
         [UploadErrorCode::FILE_REQUIRED, 'validation'],
         [UploadErrorCode::MISSING_REQUIRED_FIELD, 'validation'],
         [UploadErrorCode::REQUEST_CONFLICT, 'validation'],
+        [UploadErrorCode::CSV_IMPORT_EXPIRED, 'validation'],
     ]);
 
     it('categorizes data errors', function (UploadErrorCode $code, string $expected) {

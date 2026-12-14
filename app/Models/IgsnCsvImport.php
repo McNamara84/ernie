@@ -8,6 +8,7 @@ use App\Enums\IgsnCsvImportStatus;
 use App\Services\Igsn\WfoTaxonLookupService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * @phpstan-import-type ReleaseSnapshot from WfoTaxonLookupService
@@ -27,11 +28,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $total
  * @property int $created
  * @property int $failed
+ * @property Carbon $updated_at
  * @property array{category: string, code: string, message: string, field: string|null, row: int|null, identifier: string|null}|null $error
  */
 final class IgsnCsvImport extends Model
 {
     public const STORAGE_DIRECTORY = 'igsn-csv-imports';
+
+    public const int PAUSE_RETENTION_DAYS = 7;
 
     public $incrementing = false;
 
@@ -64,5 +68,18 @@ final class IgsnCsvImport extends Model
     public function filePath(): string
     {
         return self::STORAGE_DIRECTORY.'/'.$this->id.'.csv';
+    }
+
+    public function pauseExpiresAt(): ?Carbon
+    {
+        // Polling, repeated pause requests and stale jobs leave the pause timestamp unchanged.
+        return $this->status === IgsnCsvImportStatus::PAUSED
+            ? $this->updated_at->copy()->addDays(self::PAUSE_RETENTION_DAYS)
+            : null;
+    }
+
+    public function pauseHasExpired(): bool
+    {
+        return $this->pauseExpiresAt()?->lessThanOrEqualTo(now()) ?? false;
     }
 }

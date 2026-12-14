@@ -62,8 +62,8 @@ final class DcatApRecordService
                         $resources[$id] = ($resources[$id] ?? false) || $requestedTouch;
                     }
                 }
-                foreach ($resources as $id => $requestedTouch) {
-                    $this->reconcile($id, $requestedTouch);
+                foreach (array_chunk($resources, 500, true) as $chunk) {
+                    $this->reconcileBatch($chunk);
                 }
             });
         }
@@ -77,6 +77,24 @@ final class DcatApRecordService
         $requests = $batch[$current];
         $requests[$resourceId] = ($requests[$resourceId] ?? false) || $touch;
         $batch[$current] = $requests;
+    }
+
+    /** @param array<int, bool> $resources */
+    private function reconcileBatch(array $resources): void
+    {
+        // Check the committed aggregate once, including metadata added after Resource::created.
+        // Keep former datasets with harvest history and pages with cached downloads in the normal path.
+        $unpublishedSamples = DB::table('igsn_metadata as samples')
+            ->whereIn('samples.resource_id', array_keys($resources))
+            ->whereNotExists(DB::table('landing_pages')->selectRaw('1')->whereColumn('resource_id', 'samples.resource_id'))
+            ->whereNotExists(DB::table('oai_pmh_format_records')->selectRaw('1')->whereColumn('resource_id', 'samples.resource_id'))
+            ->pluck('samples.resource_id');
+        foreach ($unpublishedSamples as $id) {
+            unset($resources[$id]);
+        }
+        foreach ($resources as $id => $touch) {
+            $this->reconcile($id, $touch);
+        }
     }
 
     public function reconcile(int $resourceId, bool $touch = false, ?DcatApFormat $format = null): void

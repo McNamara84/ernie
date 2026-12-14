@@ -59,6 +59,15 @@ class IgsnStorageService
     /** @var array<string, int> */
     private array $relationTypeIds = [];
 
+    /** @var array<string, int> */
+    private array $contributorTypeIds = [];
+
+    /** @var array<string, int> */
+    private array $funderTypeIds = [];
+
+    /** @var array<string, int> Exact contributor inputs resolved in this batch. */
+    private array $contributorIds = [];
+
     public function __construct(
         protected IgsnCsvParserService $parser,
         protected PersonService $personService,
@@ -83,6 +92,7 @@ class IgsnStorageService
         $actor = $activities->actor($userId);
 
         return DB::transaction(function () use ($parsedRows, $filename, $userId, $operationId, $activities, $actor, $runId): array {
+            $this->contributorIds = [];
             $created = 0;
             $errors = [];
             $warnings = [];
@@ -92,9 +102,11 @@ class IgsnStorageService
                 try {
                     [$resource, $rowWarnings] = DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId, $taxa));
                     array_push($warnings, ...$rowWarnings);
-                    $activities->record($actor, 'igsn.imported', 'imported from CSV', $activities->subject($resource), operationId: $operationId);
+                    $activities->recordIgsnImport($actor, $resource, $row['title'], $operationId);
                     $created++;
                 } catch (\Exception $e) {
+                    // A rolled-back savepoint can invalidate newly allocated person IDs.
+                    $this->contributorIds = [];
                     $dataError = $e instanceof PDOException && in_array(substr((string) $e->getCode(), 0, 2), ['22', '23'], true);
                     if ($runId !== null && ! $dataError && ! ($e instanceof InvalidArgumentException)) {
                         throw $e;
@@ -195,30 +207,26 @@ class IgsnStorageService
         $this->physicalObjectTypeId = ResourceType::where('slug', 'physical-object')->value('id');
         $this->mainTitleTypeId = TitleType::where('slug', 'MainTitle')->value('id');
         $this->collectedDateTypeId = DateType::where('slug', 'Collected')->value('id');
-        $this->identifierTypeIds = [];
-        $this->relationTypeIds = [];
-        foreach (IdentifierType::all(['id', 'slug', 'name']) as $type) {
-            $this->identifierTypeIds[strtolower($type->slug)] = $type->id;
-            $this->identifierTypeIds[strtolower($type->name)] = $type->id;
-        }
-        foreach (RelationType::all(['id', 'slug', 'name']) as $type) {
-            $this->relationTypeIds[strtolower($type->slug)] = $type->id;
-            $this->relationTypeIds[strtolower($type->name)] = $type->id;
-        }
+        $columns = ['id', 'slug', 'name'];
+        $this->identifierTypeIds = $this->typeIds(IdentifierType::all($columns));
+        $this->relationTypeIds = $this->typeIds(RelationType::all($columns));
+        $this->contributorTypeIds = $this->typeIds(ContributorType::all($columns));
+        $this->funderTypeIds = $this->typeIds(FunderIdentifierType::all($columns));
 
         // Always ensure the GFZ default publisher exists with all required fields.
         // This handles both the case where no default publisher exists (seeder not run)
         // and the case where an incomplete record exists from an older seed.
-        $defaultPublisher = Publisher::updateOrCreate(
-            ['name' => 'GFZ Data Services'],
-            [
-                'identifier' => 'https://doi.org/10.17616/R3VQ0S',
-                'identifier_scheme' => 're3data',
-                'scheme_uri' => 'https://re3data.org/',
-                'language' => 'en',
-                'is_default' => true,
-            ]
-        );
+        $defaults = [
+            'identifier' => 'https://doi.org/10.17616/R3VQ0S',
+            'identifier_scheme' => 're3data',
+            'scheme_uri' => 'https://re3data.org/',
+            'language' => 'en',
+            'is_default' => true,
+        ];
+        $defaultPublisher = Publisher::firstOrCreate(['name' => 'GFZ Data Services'], $defaults);
+        if ($defaultPublisher->fill($defaults)->isDirty()) {
+            $defaultPublisher->save();
+        }
 
         $this->defaultPublisherId = $defaultPublisher->id;
 
@@ -229,6 +237,21 @@ class IgsnStorageService
         if ($this->mainTitleTypeId === null) {
             throw new \RuntimeException('Required TitleType "MainTitle" not found. Please run seeders.');
         }
+    }
+
+    /**
+     * @param  iterable<IdentifierType|RelationType|ContributorType|FunderIdentifierType>  $types
+     * @return array<string, int>
+     */
+    private function typeIds(iterable $types): array
+    {
+        $ids = [];
+        foreach ($types as $type) {
+            $ids[strtolower($type->slug)] = $type->id;
+            $ids[strtolower($type->name)] = $type->id;
+        }
+
+        return $ids;
     }
 
     /**
@@ -264,16 +287,16 @@ class IgsnStorageService
      */
     private function createAlternateIdentifiers(Resource $resource, array $data): void
     {
-        $position = 0;
+        $identifiers = [];
 
         // 'name' field → "Local accession number"
         if (! empty($data['name'])) {
-            AlternateIdentifier::create([
+            $identifiers[] = [
                 'resource_id' => $resource->id,
                 'value' => $data['name'],
                 'type' => 'Local accession number',
-                'position' => $position++,
-            ]);
+                'position' => count($identifiers),
+            ];
         }
 
         // 'sample_other_names' → "Local sample name"
@@ -281,15 +304,16 @@ class IgsnStorageService
         if (is_array($otherNames)) {
             foreach ($otherNames as $name) {
                 if (! empty($name)) {
-                    AlternateIdentifier::create([
+                    $identifiers[] = [
                         'resource_id' => $resource->id,
                         'value' => $name,
                         'type' => 'Local sample name',
-                        'position' => $position++,
-                    ]);
+                        'position' => count($identifiers),
+                    ];
                 }
             }
         }
+        AlternateIdentifier::query()->fillAndInsert($identifiers);
     }
 
     /**
@@ -357,26 +381,21 @@ class IgsnStorageService
         $nameParts = $this->parseContributorName($contributor['name']);
 
         // Find contributor type
-        $contributorType = ContributorType::whereRaw('LOWER(name) = ?', [strtolower($contributor['type'])])
-            ->orWhereRaw('LOWER(slug) = ?', [strtolower($contributor['type'])])
-            ->first();
-
-        $contributorTypeId = $contributorType !== null
-            ? $contributorType->id
-            : ContributorType::where('slug', 'Other')->value('id');
+        $contributorTypeId = $this->contributorTypeIds[strtolower($contributor['type'])] ?? $this->contributorTypeIds['other'] ?? null;
 
         // Find or create person with name verification to prevent cross-linking
         // when CSV identifier columns are misaligned with contributor names (Issue #485)
-        $person = $this->findPersonWithNameVerification(
+        $key = serialize([$nameParts, $contributor['identifier']]);
+        $personId = $this->contributorIds[$key] ??= $this->findPersonWithNameVerification(
             $nameParts['familyName'],
             $nameParts['givenName'],
             $contributor['identifier'],
-        );
+        )->id;
 
         ResourceContributor::create([
             'resource_id' => $resource->id,
             'contributorable_type' => Person::class,
-            'contributorable_id' => $person->id,
+            'contributorable_id' => $personId,
             'position' => $position,
         ])->contributorTypes()->sync(array_filter([$contributorTypeId]));
     }
@@ -518,6 +537,7 @@ class IgsnStorageService
     private function createRelatedIdentifiers(Resource $resource, array $data): array
     {
         $identifiers = $data['_related_identifiers'] ?? [];
+        $records = [];
         $warnings = [];
         foreach ($identifiers as $position => $ri) {
             $identifierTypeId = $this->identifierTypeIds[strtolower($ri['type'])] ?? null;
@@ -537,14 +557,17 @@ class IgsnStorageService
                 continue;
             }
 
-            RelatedIdentifier::create([
+            $records[] = [
                 'resource_id' => $resource->id,
                 'identifier' => $ri['identifier'],
                 'identifier_type_id' => $identifierTypeId,
                 'relation_type_id' => $relationTypeId,
                 'position' => $position,
-            ]);
+            ];
         }
+
+        // The metadata insert already marked this new sample's hierarchy dirty.
+        RelatedIdentifier::query()->fillAndInsert($records);
 
         return $warnings;
     }
@@ -557,26 +580,21 @@ class IgsnStorageService
     private function createFundingReferences(Resource $resource, array $data): void
     {
         $funders = $data['_funding_references'] ?? [];
+        $records = [];
 
         foreach ($funders as $funder) {
             if (empty($funder['name'])) {
                 continue;
             }
 
-            $funderIdentifierTypeId = null;
-            if (! empty($funder['identifierType'])) {
-                $funderIdentifierTypeId = FunderIdentifierType::whereRaw('LOWER(name) = ?', [strtolower($funder['identifierType'])])
-                    ->orWhereRaw('LOWER(slug) = ?', [strtolower($funder['identifierType'])])
-                    ->value('id');
-            }
-
-            FundingReference::create([
+            $records[] = [
                 'resource_id' => $resource->id,
                 'funder_name' => $funder['name'],
                 'funder_identifier' => $funder['identifier'],
-                'funder_identifier_type_id' => $funderIdentifierTypeId,
-            ]);
+                'funder_identifier_type_id' => $this->funderTypeIds[strtolower($funder['identifierType'] ?? '')] ?? null,
+            ];
         }
+        FundingReference::query()->fillAndInsert($records);
     }
 
     /**
@@ -596,18 +614,20 @@ class IgsnStorageService
             return;
         }
 
+        $records = [];
         foreach ($sizes as $sizeEntry) {
             if (empty($sizeEntry) || ! is_array($sizeEntry)) {
                 continue;
             }
 
-            Size::create([
+            $records[] = [
                 'resource_id' => $resource->id,
                 'numeric_value' => is_numeric($sizeEntry['numeric_value'] ?? null) ? $sizeEntry['numeric_value'] : null,
                 'unit' => $sizeEntry['unit'] ?? null,
                 'type' => $sizeEntry['type'] ?? null,
-            ]);
+            ];
         }
+        Size::query()->fillAndInsert($records);
     }
 
     /**

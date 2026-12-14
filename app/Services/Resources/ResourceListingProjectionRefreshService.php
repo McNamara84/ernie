@@ -89,7 +89,8 @@ final class ResourceListingProjectionRefreshService
         $this->resourceIds = [];
         $this->scheduled = false;
         app(CurationService::class)->reconcileMany($ids);
-        $this->projector->refreshMany($ids);
+        $this->projector->refreshMany($ids, invalidateCaches: false);
+        // Resource and IGSN metadata creation share this single post-commit invalidation.
         $this->resourceCacheService->invalidateAllResourceCaches();
         $this->listingCountService->scheduleInternalInvalidationAfterCommit();
     }

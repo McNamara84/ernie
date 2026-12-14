@@ -16,6 +16,7 @@ return [
     'default' => env('QUEUE_CONNECTION', 'database'),
 
     'igsn_import_queue' => env('IGSN_IMPORT_QUEUE', 'igsn-imports'),
+    'igsn_import_sql_budget_ms' => (int) env('IGSN_IMPORT_SQL_BUDGET_MS', 1500),
 
     /*
     |--------------------------------------------------------------------------

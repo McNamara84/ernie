@@ -55,9 +55,8 @@ class PersonService
         // Only populate data for new persons (not yet saved to database)
         if (! $person->exists) {
             $this->populateNewPerson($person, $data);
+            $person->save();
         }
-
-        $person->save();
 
         return $person;
     }

@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use JsonException;
 use RuntimeException;
+use SplFileObject;
 use Throwable;
 
 final class IgsnCsvImportService
@@ -78,20 +79,42 @@ final class IgsnCsvImportService
         });
     }
 
-    public function process(string $id, int $sequence): void
+    public function setPaused(string $id, bool $paused): void
+    {
+        DB::transaction(function () use ($id, $paused): void {
+            $run = IgsnCsvImport::query()->lockForUpdate()->findOrFail($id);
+            $this->expirePausedRun($run);
+            if ($run->status->isTerminal() || ($run->status === Status::PAUSED) === $paused) {
+                return;
+            }
+
+            if ($paused) {
+                // Invalidate queued or reserved deliveries without deleting unrelated work.
+                $run->update(['status' => Status::PAUSED, 'sequence' => $run->sequence + 1]);
+
+                return;
+            }
+
+            // Only a fully validated file has a total. Preserve both byte and write cursors.
+            $run->status = $run->total === null ? Status::VALIDATING : Status::IMPORTING;
+            $this->continue($run);
+        }, attempts: 3);
+    }
+
+    public function process(string $id, int $sequence): ?IgsnCsvImport
     {
         $this->startValidation($id, $sequence);
 
-        DB::transaction(function () use ($id, $sequence): void {
+        return DB::transaction(function () use ($id, $sequence): ?IgsnCsvImport {
             $run = $this->lockCurrentRun($id, $sequence);
             if ($run === null) {
-                return;
+                return null;
             }
 
             if (! User::query()->whereKey($run->user_id)->where('is_active', true)->exists()) {
                 $this->finish($run, UploadError::withMessage(UploadErrorCode::SESSION_ERROR, 'The account that started this import is no longer active.'));
 
-                return;
+                return $run;
             }
 
             if ($run->status === Status::VALIDATING) {
@@ -99,6 +122,8 @@ final class IgsnCsvImportService
             } else {
                 $this->storeBatch($run);
             }
+
+            return $run;
         }, attempts: 3);
     }
 
@@ -117,6 +142,19 @@ final class IgsnCsvImportService
 
     public function pruneFiles(): void
     {
+        // Expire staged data even when the private file is already gone.
+        IgsnCsvImport::query()->where('status', Status::PAUSED)
+            ->where('updated_at', '<=', now()->subDays(IgsnCsvImport::PAUSE_RETENTION_DAYS))
+            ->select('id')->eachById(function (IgsnCsvImport $candidate): void {
+                DB::transaction(function () use ($candidate): void {
+                    // A resume or a new pause may have won the lock since the scan.
+                    $run = IgsnCsvImport::query()->lockForUpdate()->find($candidate->id);
+                    if ($run !== null) {
+                        $this->expirePausedRun($run);
+                    }
+                }, attempts: 3);
+            });
+
         $disk = Storage::disk('local');
         $cutoff = now()->subDay()->timestamp;
         foreach ($disk->files(IgsnCsvImport::STORAGE_DIRECTORY) as $path) {
@@ -139,6 +177,13 @@ final class IgsnCsvImportService
             ->where('queue', ProcessIgsnCsvImport::queueName())
             ->where('reserved_at', '<=', now()->subSeconds(3 * ProcessIgsnCsvImport::MAX_TIMEOUT)->timestamp)
             ->update(['reserved_at' => null]);
+    }
+
+    private function expirePausedRun(IgsnCsvImport $run): void
+    {
+        if ($run->pauseHasExpired()) {
+            $this->finish($run, UploadError::fromCode(UploadErrorCode::CSV_IMPORT_EXPIRED));
+        }
     }
 
     private function startValidation(string $id, int $sequence): void
@@ -167,13 +212,14 @@ final class IgsnCsvImportService
     private function lockCurrentRun(string $id, int $sequence): ?IgsnCsvImport
     {
         return IgsnCsvImport::query()->whereKey($id)->where('sequence', $sequence)
-            ->whereNotIn('status', [Status::COMPLETED, Status::FAILED])->lockForUpdate()->first();
+            ->whereIn('status', [Status::QUEUED, Status::VALIDATING, Status::IMPORTING])->lockForUpdate()->first();
     }
 
     private function validateBatch(IgsnCsvImport $run): void
     {
-        $contents = Storage::disk('local')->get($run->filePath());
-        if ($contents === null) {
+        try {
+            $file = new SplFileObject(Storage::disk('local')->path($run->filePath()), 'rb');
+        } catch (RuntimeException) {
             $this->finish($run, UploadError::fromCode(UploadErrorCode::FILE_UNREADABLE));
 
             return;
@@ -183,7 +229,7 @@ final class IgsnCsvImportService
         $offset = null;
         $lastRow = $run->next_row - 1;
         $taxa = new WfoTaxonLookupService($this->plantList, $run->wfo_release_snapshot);
-        foreach ($this->parser->parseRows($contents, $run->next_offset, $run->next_row, $taxa, $run->datacite_mapping_version) as $rowNumber => $row) {
+        foreach ($this->parser->parseRows($file, $run->next_offset, $run->next_row, $taxa, $run->datacite_mapping_version) as $rowNumber => $row) {
             $lastRow = $rowNumber;
             $offset = $row['next_offset'];
             $errors = array_map(fn (array $error) => UploadError::fromLegacyError($error, UploadErrorCode::CSV_PARSE_ERROR), $row['errors']);
@@ -226,7 +272,7 @@ final class IgsnCsvImportService
             $run->rows()->insert($entries);
             $this->markExistingIgsns($run, $lastRow);
         }
-        if ($offset !== null && $offset < strlen($contents)) {
+        if ($offset !== null && $offset < $file->getSize()) {
             $run->fill(['next_offset' => $offset, 'next_row' => $lastRow + 1]);
             $this->continue($run);
 
@@ -271,6 +317,7 @@ final class IgsnCsvImportService
 
     private function storeBatch(IgsnCsvImport $run): void
     {
+        $sqlStart = DB::connection()->totalQueryDuration();
         $rows = $run->rows()->where('row_number', '>', $run->last_written_row)->whereNotNull('payload')
             ->orderBy('row_number')->limit(self::WRITE_BATCH_SIZE)->get();
         $lastRow = $rows->last()->row_number ?? throw new RuntimeException('No prepared IGSN rows remain after the write cursor.');
@@ -282,6 +329,7 @@ final class IgsnCsvImportService
             $warningsByRow[$warning['row']][] = $warning;
         }
 
+        $completed = [];
         foreach ($rows as $row) {
             $number = $row->row_number;
             if (isset($errors[$number])) {
@@ -293,18 +341,26 @@ final class IgsnCsvImportService
             } else {
                 $warnings = [...($row->warnings ?? []), ...($warningsByRow[$number] ?? [])];
                 if ($warnings === []) {
-                    $row->delete();
+                    $completed[] = $row->id;
                 } else {
                     $row->update(['warnings' => $warnings, 'payload' => null]);
                 }
             }
         }
 
+        if ($completed !== []) {
+            $run->rows()->whereKey($completed)->delete();
+        }
+
         $run->created += $result['created'];
         $run->failed += count($errors);
         $run->last_written_row = $lastRow;
         if ($run->created + $run->failed < $run->total) {
-            $this->continue($run);
+            // Let the database breathe after slow writes without sleeping under a lock.
+            $budget = (int) config('queue.igsn_import_sql_budget_ms');
+            $sqlMs = DB::connection()->totalQueryDuration() - $sqlStart;
+            $delay = $budget > 0 && $sqlMs > $budget ? min(5, (int) ($sqlMs / $budget)) : 0;
+            $this->continue($run, $delay);
         } else {
             $error = $run->created === 0
                 ? UploadError::withMessage(UploadErrorCode::STORAGE_ERROR, 'No IGSNs were created due to storage errors.')
@@ -313,14 +369,14 @@ final class IgsnCsvImportService
         }
     }
 
-    private function continue(IgsnCsvImport $run): void
+    private function continue(IgsnCsvImport $run, int $delay = 0): void
     {
         $run->sequence++;
         $run->save();
-        $this->enqueue($run);
+        $this->enqueue($run, $delay);
     }
 
-    private function enqueue(IgsnCsvImport $run): void
+    private function enqueue(IgsnCsvImport $run, int $delay = 0): void
     {
         $database = config('queue.connections.database.connection') ?? DB::getDefaultConnection();
         if ($database !== DB::getDefaultConnection()) {
@@ -328,7 +384,12 @@ final class IgsnCsvImportService
         }
 
         // The database worker can only reserve this job once the run's transaction commits.
-        Bus::dispatch((new ProcessIgsnCsvImport($run->id, $run->sequence))->onConnection('database')->onQueue(ProcessIgsnCsvImport::queueName())->beforeCommit());
+        $job = (new ProcessIgsnCsvImport($run->id, $run->sequence))
+            ->onConnection('database')->onQueue(ProcessIgsnCsvImport::queueName())->beforeCommit();
+        if ($delay > 0) {
+            $job->delay($delay);
+        }
+        Bus::dispatch($job);
     }
 
     private function finish(IgsnCsvImport $run, ?UploadError $error = null): void
