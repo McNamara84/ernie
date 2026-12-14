@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-import { loginAsTestUser } from '../helpers/test-helpers';
+import { loginAsTestUser, waitForAccordionState } from '../helpers/test-helpers';
 
 const contributors = [
   { institutionName: 'Geological Survey of Estonia', role: 'Data Collector' },
@@ -30,8 +30,8 @@ const expandContributors = async (page: Page) => {
 
   if ((await trigger.getAttribute('aria-expanded')) !== 'true') {
     await trigger.click();
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   }
+  await waitForAccordionState(trigger, true);
 };
 
 const getRoleWhitelist = (page: Page, index: number) =>
@@ -56,7 +56,10 @@ test.describe('Legacy contributor roles', () => {
       await expect(page.getByTestId(`contributor-${index}-roles-field`).locator('.tagify__tag-text')).toHaveText(contributor.role);
     }
 
-    await page.getByRole('button', { name: 'Add another contributor' }).click();
+    const add = page.getByRole('button', { name: 'Add another contributor' });
+    // Keep the control clear of the fixed editor actions at the bottom of the viewport.
+    await add.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await add.click();
     const typeField = page.getByTestId('contributor-3-type-field');
     await typeField.getByRole('combobox').click();
     await page.getByRole('option', { name: 'Institution', exact: true }).click();

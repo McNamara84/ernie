@@ -4,6 +4,10 @@
         "date": "2026-12-02",
         "features": [
             {
+                "title": "Customize landing page headings and IGSN field order",
+                "description": "Admins and Group Leaders can rename headings in cloned Resource and IGSN templates. In IGSN clones, drag fields between six cards or choose a destination and position. Built-in copy templates keep their fixed layout. Drilling fields now start in Acquisition for every community, including ICDP. To display them separately, show the empty Drilling card in a clone and move the fields there."
+            },
+            {
                 "title": "Set up landing pages for selected IGSNs",
                 "description": "Select up to 1,000 samples in the IGSN list or hierarchy to create their missing landing pages. Use each sample’s community template or choose one shared IGSN template. Pages start as drafts unless you confirm publication in ERNIE. Follow progress and review errors while your selection stays available for DOI registration."
             },
@@ -73,6 +77,14 @@
             }
         ],
         "fixes": [
+            {
+                "title": "Include IGSN sample purposes and subjects in DataCite",
+                "description": "New IGSN CSV imports include the sample purpose as a separate Other description and send each material and classification value as its own subject. Known ODM2 material links appear alongside their readable material names. The registration preview and DataCite downloads show the same values.",
+                "references": [
+                    { "type": "issue", "number": 1673, "url": "https://github.com/McNamara84/ernie/issues/1673" },
+                    { "type": "issue", "number": 1674, "url": "https://github.com/McNamara84/ernie/issues/1674" }
+                ]
+            },
             {
                 "title": "Include CSV sample descriptions in DataCite registration",
                 "description": "New IGSN CSV imports send each entry from the description column to DataCite as a separate Other description. Prefix a semicolon with a backslash to keep it in the text. Descriptions supplied as JSON retain their schema labels. The import report identifies rows with malformed structured descriptions.",

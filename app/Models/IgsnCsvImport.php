@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $sha256
  * @property string $filename
  * @property IgsnCsvImportStatus $status
+ * @property int|null $datacite_mapping_version
  * @property int $sequence
  * @property int|null $next_offset
  * @property int $next_row
@@ -38,7 +39,7 @@ final class IgsnCsvImport extends Model
 
     protected $fillable = [
         'id', 'user_id', 'request_id', 'sha256', 'filename', 'status', 'sequence', 'next_offset',
-        'next_row', 'wfo_release_snapshot', 'last_written_row', 'total', 'created', 'failed', 'error',
+        'next_row', 'wfo_release_snapshot', 'last_written_row', 'total', 'created', 'failed', 'error', 'datacite_mapping_version',
     ];
 
     protected $attributes = ['sequence' => 0, 'next_row' => 2, 'last_written_row' => 0, 'created' => 0, 'failed' => 0];
@@ -46,7 +47,12 @@ final class IgsnCsvImport extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['status' => IgsnCsvImportStatus::class, 'error' => 'array', 'wfo_release_snapshot' => 'array'];
+        return [
+            'status' => IgsnCsvImportStatus::class,
+            'error' => 'array',
+            'wfo_release_snapshot' => 'array',
+            'datacite_mapping_version' => 'integer',
+        ];
     }
 
     /** @return HasMany<IgsnCsvImportRow, $this> */

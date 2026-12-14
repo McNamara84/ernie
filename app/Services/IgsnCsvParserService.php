@@ -8,6 +8,7 @@ use App\Services\Igsn\IgsnDescriptionNormalizerService;
 use App\Services\Igsn\IgsnVocabularyNormalizerService;
 use App\Services\Igsn\WfoTaxonLookupService;
 use App\Support\FunderIdentifierTypeDetector;
+use App\Support\IgsnCsvDataCiteMapping;
 use App\Support\IgsnIdentifier;
 use Generator;
 use Illuminate\Support\Str;
@@ -61,7 +62,6 @@ class IgsnCsvParserService
      */
     private const SEMICOLON_MULTI_VALUE_FIELDS = [
         'sample_other_names',
-        'classification',
         // contributor, contributorType, identifier, identifierType are intentionally
         // NOT listed here – they are processed by parseContributors() with proper
         // positional alignment to avoid index mismatches (Issue #485).
@@ -113,8 +113,13 @@ class IgsnCsvParserService
      *
      * @return Generator<int, array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>, next_offset: int|null}, mixed, list<string>>
      */
-    public function parseRows(string $csvContent, ?int $offset = null, int $rowNumber = 2, ?WfoTaxonLookupService $taxa = null): Generator
-    {
+    public function parseRows(
+        string $csvContent,
+        ?int $offset = null,
+        int $rowNumber = 2,
+        ?WfoTaxonLookupService $taxa = null,
+        ?int $dataCiteMappingVersion = IgsnCsvDataCiteMapping::VERSION,
+    ): Generator {
         [$headerLine, $firstDataOffset] = $this->readLine($csvContent, 0);
         if ($firstDataOffset === null) {
             yield 0 => [
@@ -138,12 +143,13 @@ class IgsnCsvParserService
 
         $relatedColumns = $this->relatedIdentifierColumns($headers);
         $taxa ??= new WfoTaxonLookupService;
+        $mapDataCite = $dataCiteMappingVersion === IgsnCsvDataCiteMapping::VERSION;
         $length = strlen($csvContent);
         for ($offset ??= $firstDataOffset; $offset !== null && $offset < $length; $rowNumber++) {
             [$line, $offset] = $this->readLine($csvContent, $offset);
             $line = trim($line);
             if ($line !== '') {
-                yield $rowNumber => $this->parseRow($line, $headers, $relatedColumns, $rowNumber, $taxa) + ['next_offset' => $offset];
+                yield $rowNumber => $this->parseRow($line, $headers, $relatedColumns, $rowNumber, $taxa, $mapDataCite) + ['next_offset' => $offset];
             }
         }
 
@@ -167,8 +173,14 @@ class IgsnCsvParserService
      * @param  array<string, list<int>>  $relatedColumns
      * @return ParsedRow
      */
-    private function parseRow(string $line, array $headers, array $relatedColumns, int $rowNumber, WfoTaxonLookupService $taxa): array
-    {
+    private function parseRow(
+        string $line,
+        array $headers,
+        array $relatedColumns,
+        int $rowNumber,
+        WfoTaxonLookupService $taxa,
+        bool $mapDataCite,
+    ): array {
         $warnings = [];
         $errors = [];
         $values = str_getcsv($line, self::DELIMITER, '"', '');
@@ -208,7 +220,17 @@ class IgsnCsvParserService
         $parsedData = $this->parseMultiValueFields($data);
 
         try {
-            $parsedData = $this->vocabularyNormalizer->normalizeImportData($parsedData, $taxa);
+            if ($mapDataCite) {
+                $parsedData = $this->vocabularyNormalizer->normalizeDataCiteImportData(
+                    $parsedData,
+                    $this->splitMultiValue($data['material'] ?? '', ';'),
+                    $this->splitMultiValue($data['classification'] ?? '', ';'),
+                    $taxa,
+                );
+            } else {
+                $parsedData['classification'] = $this->splitMultiValue($data['classification'] ?? '', '; ');
+                $parsedData = $this->vocabularyNormalizer->normalizeImportData($parsedData, $taxa);
+            }
         } catch (\InvalidArgumentException $exception) {
             return [
                 'data' => [],
@@ -218,11 +240,16 @@ class IgsnCsvParserService
         }
 
         foreach ($parsedData['_normalized_classifications'] as $entry) {
-            if (($entry['taxon_reference']['status'] ?? null) === 'ambiguous') {
+            $message = match (true) {
+                $entry['ambiguous_vocabulary'] ?? false => "Classification '{$entry['value']}' matches multiple material vocabularies. Review the classification.",
+                ($entry['taxon_reference']['status'] ?? null) === 'ambiguous' => "Plant name '{$entry['value']}' matches multiple WFO taxa. Review the taxon identification.",
+                default => null,
+            };
+            if ($message !== null) {
                 $warnings[] = [
                     'row' => $rowNumber,
                     'field' => 'classification',
-                    'message' => "Plant name '{$entry['value']}' matches multiple WFO taxa. Review the taxon identification.",
+                    'message' => $message,
                 ];
             }
         }

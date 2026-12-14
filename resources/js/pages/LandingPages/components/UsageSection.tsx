@@ -22,14 +22,14 @@ export interface UsageData extends UsageStatus {
 
 const number = (value: number | null) => (value === null ? 'Pending' : value.toLocaleString('en-GB'));
 
-export function UsageSection({ usage }: { usage: UsageData }) {
+export function UsageSection({ usage, heading = 'Usage' }: { usage: UsageData; heading?: string }) {
     const hasDownloads = usage.downloads !== null;
     const hasData = usage.state === 'ready' || usage.state === 'incomplete';
     const hasActivity = usage.months.some((month) => (month.views ?? 0) > 0 || (month.downloads ?? 0) > 0);
 
     return (
-        <LandingPageCard aria-label="Usage">
-            <h2 className="mb-4 text-xl font-semibold">Usage</h2>
+        <LandingPageCard aria-label={heading}>
+            <h2 className="mb-4 text-xl font-semibold">{heading}</h2>
             {hasData ? (
                 <>
                     <dl className="mb-4 flex flex-wrap gap-8">

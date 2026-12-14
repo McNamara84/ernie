@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\IgsnCsvDataCiteMapping;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Collection;
@@ -50,6 +51,7 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $coordinate_system
  * @property string|null $user_code
  * @property array<mixed>|null $description_json
+ * @property array{subjects: list<CsvSubject>}|null $datacite_csv_metadata
  * @property array<string, mixed>|null $collector
  * @property string|null $sample_image_source_url
  * @property string|null $sample_image_external_url
@@ -69,6 +71,8 @@ use Illuminate\Support\Facades\Storage;
  * @property-read Resource $resource
  * @property-read Resource|null $parentResource
  * @property-read Collection<int, IgsnMetadata> $children
+ *
+ * @phpstan-import-type CsvSubject from IgsnCsvDataCiteMapping
  */
 #[Fillable([
     'resource_id', 'parent_resource_id', 'sample_type', 'material', 'is_private',
@@ -76,7 +80,7 @@ use Illuminate\Support\Facades\Storage;
     'collection_method', 'collection_method_description', 'collection_date_precision',
     'cruise_field_program', 'platform_type', 'platform_name', 'platform_description',
     'current_archive', 'current_archive_contact', 'original_archive', 'original_archive_contact', 'sample_access', 'operator',
-    'coordinate_system', 'user_code', 'description_json', 'collector',
+    'coordinate_system', 'user_code', 'description_json', 'datacite_csv_metadata', 'collector',
     'sample_image_source_url', 'sample_image_external_url', 'sample_image_storage_path',
     'sample_image_mime_type', 'sample_image_size',
     'registration_needs_verification', 'simulated_registered_at', 'upload_status', 'upload_error_message', 'csv_filename', 'csv_row_number',
@@ -84,7 +88,7 @@ use Illuminate\Support\Facades\Storage;
 #[Table('igsn_metadata')]
 class IgsnMetadata extends Model
 {
-    protected $hidden = ['collector', 'publication_check', 'publication_last_attempt', 'registration_needs_verification', 'legacy_unverified_pending'];
+    protected $hidden = ['collector', 'datacite_csv_metadata', 'publication_check', 'publication_last_attempt', 'registration_needs_verification', 'legacy_unverified_pending'];
 
     /**
      * The attributes that should be cast.
@@ -100,6 +104,7 @@ class IgsnMetadata extends Model
         'depth_min' => 'decimal:2',
         'depth_max' => 'decimal:2',
         'description_json' => 'array',
+        'datacite_csv_metadata' => 'array',
         'collector' => 'array',
         'csv_row_number' => 'integer',
         'sample_image_size' => 'integer',

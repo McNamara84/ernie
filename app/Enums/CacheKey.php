@@ -116,7 +116,7 @@ enum CacheKey: string
     case FUJI_ASSESSMENT_LIMITER_LOCK = 'fuji:assessment:request-limiter-lock';
 
     // Published landing page render payloads
-    case LANDING_PAGE_RENDER_DATA = 'landing_pages:render_data:v22';
+    case LANDING_PAGE_RENDER_DATA = 'landing_pages:render_data:v23';
     case LANDING_PAGE_SUBJECT_VOCABULARY_REVISION = 'landing_pages:subject_vocabulary_revision';
 
     // Landing page setup modal download URL suggestions

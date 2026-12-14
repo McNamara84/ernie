@@ -449,11 +449,11 @@ test('includes a verified external parent in the child preview and DataCite publ
     'legacy Handle' => ['10273/EXTERNAL001', 'IGSN'],
 ]);
 
-test('previews and submits the same descriptions from an imported CSV', function (): void {
+test('previews and sends the same descriptions and subjects from an imported CSV', function (): void {
     $this->seed([ResourceTypeSeeder::class, TitleTypeSeeder::class, DateTypeSeeder::class]);
     $csv = <<<'CSV'
-igsn|name|givenName|familyName|description|description
-10.60510/csv-descriptions|Core|Casey|Synthetic|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"
+igsn|name|givenName|familyName|description|description|sample_purpose|material|classification
+10.60510/csv-descriptions|Core|Casey|Synthetic|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"|Microbiology|Rock|Sedimentary; Igneous; Metamorphic
 CSV;
     $rows = app(IgsnCsvParserService::class)->parse($csv)['rows'];
     $import = app(IgsnStorageService::class)->storeFromCsv($rows, 'samples.csv', $this->curator->id);
@@ -462,10 +462,17 @@ CSV;
     LandingPage::factory()->create(['resource_id' => $sample->id, 'is_published' => false]);
     fakeIgsnMemberApi();
 
-    $expected = [
+    $descriptions = [
         ['description' => 'comment: first; second', 'descriptionType' => 'Other'],
         ['description' => 'inclination: 10°', 'descriptionType' => 'Other'],
         ['description' => 'Rock Type: Quartzite; compact', 'descriptionType' => 'Other'],
+        ['description' => 'Sample Purpose: Microbiology', 'descriptionType' => 'Other', 'lang' => 'en'],
+    ];
+    $subjects = [
+        ['subject' => 'Rock', 'lang' => 'en'],
+        ['subject' => 'Sedimentary', 'lang' => 'en'],
+        ['subject' => 'Igneous', 'lang' => 'en'],
+        ['subject' => 'Metamorphic', 'lang' => 'en'],
     ];
     $selection = ['ids' => [$sample->id]];
     config(['datacite.test_mode' => true]);
@@ -474,7 +481,8 @@ CSV;
     $item = IgsnRegistrationRun::findOrFail($runId)->items()->sole();
     expect($item->status)->toBe(IgsnRegistrationItemStatus::PREVIEW_READY);
     $this->getJson(route('igsns.batch-register.preview', [$runId, $item]))
-        ->assertOk()->assertJsonPath('payload.data.attributes.descriptions', $expected);
+        ->assertOk()->assertJsonPath('payload.data.attributes.descriptions', $descriptions)
+        ->assertJsonPath('payload.data.attributes.subjects', $subjects);
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST');
 
     config(['datacite.test_mode' => false]);
@@ -485,8 +493,37 @@ CSV;
 
     expect(IgsnRegistrationRun::findOrFail($runId)->items()->sole()->status)->toBe(IgsnRegistrationItemStatus::REGISTERED);
     [$request] = Http::recorded(fn (Request $request): bool => $request->method() === 'POST')->sole();
-    expect($request['data']['attributes']['descriptions'])->toBe($expected);
+    expect($request['data']['attributes']['descriptions'])->toBe($descriptions)
+        ->and($request['data']['attributes']['subjects'])->toBe($subjects);
+
+    $this->postJson("/igsns/{$sample->id}/update-metadata")->assertOk()->assertJsonPath('updated', true);
+    [$update] = Http::recorded(fn (Request $request): bool => $request->method() === 'PUT')->sole();
+    expect($update['data']['attributes']['descriptions'])->toBe($descriptions)
+        ->and($update['data']['attributes']['subjects'])->toBe($subjects);
 });
+
+test('requires a new registration preview when its CSV export metadata changes', function (array $change): void {
+    config(['datacite.test_mode' => true]);
+    Http::fake();
+    $sample = createQueuedIgsn(metadataOverrides: [
+        'sample_purpose' => 'Microbiology',
+        'datacite_csv_metadata' => ['subjects' => [['subject' => 'Rock', 'lang' => 'en']]],
+    ]);
+    $runId = $this->actingAs($this->curator)->postJson('/igsns/batch-register', ['ids' => [$sample->id]])
+        ->assertAccepted()->json('run.id');
+    runQueuedIgsnRegistrationStep($runId);
+    $item = IgsnRegistrationRun::findOrFail($runId)->items()->sole();
+    expect($item->status)->toBe(IgsnRegistrationItemStatus::PREVIEW_READY);
+
+    $sample->igsnMetadata()->sole()->update($change);
+
+    $this->postJson(route('igsns.batch-register.confirm-preview', $runId))->assertOk()->assertJsonPath('run.failed', 1);
+    expect($item->fresh()->status)->toBe(IgsnRegistrationItemStatus::FAILED);
+    Http::assertNothingSent();
+})->with([
+    'sample purpose' => [['sample_purpose' => 'Petrography']],
+    'CSV subjects' => [['datacite_csv_metadata' => ['subjects' => [['subject' => 'Mineral', 'lang' => 'en']]]]],
+]);
 
 test('keeps the selection blocked when an external registry is unavailable', function (): void {
     $child = createQueuedIgsn();

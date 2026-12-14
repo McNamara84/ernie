@@ -37,6 +37,8 @@ use Illuminate\Support\Str;
  * @property array<int, string> $right_column_order Ordered section keys for right column
  * @property array<int, string> $left_column_order Ordered section keys for left column
  * @property array<int, string> $hidden_sections Ordered section keys hidden from the landing page
+ * @property array<string, string>|null $card_titles
+ * @property array<string, list<string>>|null $igsn_field_layout
  * @property int $creator_display_limit Number of creators shown initially on landing pages
  * @property int $contributor_display_limit Number of contributors shown initially on landing pages
  * @property int $citation_author_display_limit Number of creators shown before et al. in citations
@@ -214,6 +216,39 @@ class LandingPageTemplate extends Model
         'related_work',
     ];
 
+    /** @return list<string> */
+    public function editableTitleKeys(): array
+    {
+        if ($this->isDefault()) {
+            return [];
+        }
+
+        return $this->template_type === self::TEMPLATE_TYPE_IGSN
+            ? array_values(array_diff(self::IGSN_SECTIONS, ['version_notice']))
+            : [...self::RESOURCE_SECTIONS, 'key_publication', 'dataset_description', 'data_request'];
+    }
+
+    /** @return array<string, string>|null */
+    public function customTitles(): ?array
+    {
+        $stored = $this->getAttribute('card_titles');
+        if (! is_array($stored)) {
+            return null;
+        }
+
+        $titles = array_intersect_key($stored, array_flip($this->editableTitleKeys()));
+
+        return array_filter($titles, static fn (mixed $title): bool => is_string($title) && trim($title) !== '') ?: null;
+    }
+
+    /** @return array{left: list<string>, right: list<string>, hidden: list<string>} */
+    public function sectionOrders(): array
+    {
+        return $this->template_type === self::TEMPLATE_TYPE_IGSN
+            ? self::normalizeIgsnSectionOrders($this->left_column_order, $this->right_column_order, $this->hidden_sections ?? [])
+            : self::normalizeResourceSectionOrders($this->left_column_order, $this->right_column_order, $this->hidden_sections ?? []);
+    }
+
     /**
      * The attributes that are mass assignable.
      *
@@ -229,6 +264,8 @@ class LandingPageTemplate extends Model
         'right_column_order',
         'left_column_order',
         'hidden_sections',
+        'card_titles',
+        'igsn_field_layout',
         'creator_display_limit',
         'contributor_display_limit',
         'citation_author_display_limit',
@@ -245,6 +282,8 @@ class LandingPageTemplate extends Model
         'right_column_order' => 'array',
         'left_column_order' => 'array',
         'hidden_sections' => 'array',
+        'card_titles' => 'array',
+        'igsn_field_layout' => 'array',
         'creator_display_limit' => 'integer',
         'contributor_display_limit' => 'integer',
         'citation_author_display_limit' => 'integer',
@@ -1034,7 +1073,14 @@ class LandingPageTemplate extends Model
                 'logo_filename' => null,        // No custom logo
             ]);
 
-            if ($template->isDirty(['is_default', 'template_type', 'right_column_order', 'left_column_order', 'hidden_sections', 'created_by', 'logo_path', 'logo_filename'])) {
+            // Earlier migrations also call this repair before these columns exist.
+            foreach (['card_titles', 'igsn_field_layout'] as $key) {
+                if (isset($template->getAttributes()[$key])) {
+                    $template->setAttribute($key, null);
+                }
+            }
+
+            if ($template->isDirty()) {
                 $template->save();
             }
 

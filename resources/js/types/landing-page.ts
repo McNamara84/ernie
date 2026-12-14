@@ -1,3 +1,5 @@
+import type igsnFieldCatalog from '@data/igsn-landing-page-fields.json';
+
 import type { ResourcePublicStatus } from '@/types/resources';
 
 /**
@@ -90,6 +92,12 @@ export type ResourceSection =
     | 'location'
     | 'usage';
 
+export type CardTitleKey = Exclude<ResourceSection | IgsnSection, 'version_notice'> | 'key_publication' | 'dataset_description' | 'data_request';
+export type CardTitles = Partial<Record<CardTitleKey, string>>;
+export type IgsnFieldCard = keyof typeof igsnFieldCatalog;
+export type IgsnField = { [K in IgsnFieldCard]: keyof (typeof igsnFieldCatalog)[K] }[IgsnFieldCard];
+export type IgsnFieldLayout = Record<IgsnFieldCard, IgsnField[]>;
+
 export type TemplateSection = LeftColumnSection | RightColumnSection | IgsnSection | ResourceSection;
 
 /**
@@ -135,6 +143,9 @@ export interface LandingPageTemplateConfig {
 
     /** Computed URL to logo image */
     logo_url: string | null;
+
+    card_titles?: CardTitles | null;
+    igsn_field_layout?: IgsnFieldLayout | null;
 
     /** Ordered right column sections */
     right_column_order: TemplateSection[];

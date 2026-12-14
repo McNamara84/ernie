@@ -42,10 +42,7 @@ async function openIgsnHierarchy(page: Page): Promise<void> {
     await page.goto(newestIgsnsPath);
     await expect(page.getByRole('radio', { name: 'List', exact: true })).toBeChecked();
     const hierarchy = page.getByRole('radio', { name: 'Hierarchy', exact: true });
-    await Promise.all([
-        page.waitForURL((url) => url.searchParams.get('view') === 'hierarchy'),
-        hierarchy.click(),
-    ]);
+    await Promise.all([page.waitForURL((url) => url.searchParams.get('view') === 'hierarchy'), hierarchy.click()]);
     await expect(hierarchy).toBeChecked();
     await expect(page.getByText('Top-level samples per page')).toBeVisible();
 }
@@ -324,7 +321,7 @@ test.describe('IGSN Workflow', () => {
         await expect(page.getByTestId('dropzone-error-alert')).toContainText('Reload the page to refresh your session');
         const [dashboard] = await Promise.all([
             page.waitForResponse((response) => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/dashboard'),
-            page.getByRole('button', { name: 'Reload page' }).click(),
+            page.getByRole('button', { name: 'Reload page', exact: true }).press('Enter'),
         ]);
         expect(dashboard.status()).toBe(200);
 
@@ -587,9 +584,12 @@ test.describe('IGSN Workflow', () => {
             await createRegistrationLandingPage(page, row(existing));
             await openIgsnHierarchy(page);
             const [children] = await Promise.all([
-                page.waitForResponse((response) =>
-                    response.request().method() === 'GET' && /^\/igsns\/\d+\/children$/.test(new URL(response.url()).pathname)),
-                row(parent).getByRole('button', { name: `Expand children of ${parent}` }).click(),
+                page.waitForResponse(
+                    (response) => response.request().method() === 'GET' && /^\/igsns\/\d+\/children$/.test(new URL(response.url()).pathname),
+                ),
+                row(parent)
+                    .getByRole('button', { name: `Expand children of ${parent}` })
+                    .click(),
             ]);
             expect(children.ok()).toBe(true);
             const family = (await children.json()) as { igsns: { igsn: string }[] };

@@ -1332,6 +1332,27 @@ erDiagram
     %% IGSN TABLES (Physical Sample Management)
     %% =========================================================================
 
+    igsn_csv_imports {
+        uuid id PK
+        bigint user_id FK "unsigned, CASCADE on delete"
+        uuid request_id "nullable, UK(user_id, request_id)"
+        char sha256 "64"
+        varchar filename "255"
+        varchar status "12"
+        int_unsigned sequence "default 0"
+        int_unsigned next_offset "nullable"
+        int_unsigned next_row "default 2"
+        int_unsigned total "nullable"
+        int_unsigned created "default 0"
+        int_unsigned failed "default 0"
+        json error "nullable"
+        timestamp created_at "nullable"
+        timestamp updated_at "nullable"
+        json wfo_release_snapshot "nullable"
+        int_unsigned last_written_row "default 0"
+        smallint_unsigned datacite_mapping_version "nullable, legacy mapping when NULL"
+    }
+
     igsn_metadata {
         bigint id PK
         bigint resource_id FK "1:1 unique"
@@ -1359,6 +1380,7 @@ erDiagram
         varchar coordinate_system
         varchar user_code "255"
         json description_json
+        json datacite_csv_metadata "nullable, DataCite subjects from CSV"
         varchar sample_image_source_url "2048"
         varchar sample_image_external_url "2048"
         varchar sample_image_storage_path "2048"
@@ -1984,6 +2006,7 @@ erDiagram
     landing_page_template_relation_type_exclusions }o--|| relation_types : "excludes relation type"
 
     %% IGSN relationships
+    users ||--o{ igsn_csv_imports : "uploads"
     igsn_metadata ||--|| resources : "extends"
     igsn_metadata }o--o| resources : "parent (hierarchy)"
     %% The dotted index links are logical. Pending rows can outlive deleted resources until reconciliation.

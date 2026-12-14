@@ -3610,13 +3610,13 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     <strong>Acquisition</strong> (Material, material-specific Classification, structured Description fields labelled
                                     by their scheme, Geological Age and Age Range, Geological Unit, Minimum/Maximum Depth, Depth Scale, Sizes, Launch
                                     Platform, Launch Type, and Navigation Type), and <strong>Repositories</strong> (current and original repository,
-                                    their protected contact actions, and sample access), plus <strong>Sample Image</strong>. On ICDP IGSN landing
-                                    pages, a dedicated <strong>Drilling</strong> card can additionally show Collection Method and Description, Total
-                                    Length, Comments, Platform Type, Platform Name and Description, Operator, Funding Agency, Chief Scientist,
-                                    Sampling Date, and Start/End Date. Collection Date Precision is not displayed. Sample Image displays the locally
-                                    managed or approved external legacy photo and may be positioned like any other IGSN module. Drilling and Sample
-                                    Image start in Hidden cards on new IGSN templates. Draft family members remain visible without a link, while empty
-                                    fields and empty modules are hidden automatically.
+                                    their protected contact actions, and sample access), plus <strong>Sample Image</strong>. In every community,{' '}
+                                    <strong>Acquisition</strong> initially includes Collection Method and Description, Total Length, Comments,
+                                    Platform Type, Platform Name and Description, Operator, Funding Agency, Chief Scientist, Sampling Date, and
+                                    Start/End Date. Collection Date Precision is not displayed. Sample Image displays the locally managed or approved
+                                    external legacy photo and may be positioned like any other IGSN module. Drilling and Sample Image start in Hidden
+                                    cards on new IGSN templates. Draft family members remain visible without a link, while empty fields and empty
+                                    modules are hidden automatically.
                                 </p>
                                 <p>
                                     Sample Family initially opens only the ancestors needed to reach the current sample. Use each parent's chevron to
@@ -3656,14 +3656,24 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     the dashboard filters.
                                 </p>
                                 <p>
-                                    Move Drilling into a visible column when an ICDP landing page should show its dedicated drilling metadata. On
-                                    non-ICDP IGSNs, corresponding details remain in <strong>Acquisition</strong>.
+                                    Admins and Group Leaders can edit a clone under <strong>Cards &amp; titles</strong>. Use the pencil to rename a
+                                    heading or reset it to its original text. You can rename individual headings inside a shared card, including
+                                    Contributors. System notices keep their original wording. Built-in copy templates only allow display limits and
+                                    community assignments.
                                 </p>
                                 <p>
-                                    In the custom template editor, use <strong>Dates visibility</strong> and <strong>Related Work visibility</strong>{' '}
-                                    to choose which metadata types appear. A checked type is shown on landing pages using this template; clear its
-                                    checkbox to hide it. New templates show every type by default, and <strong>Show all</strong> or{' '}
-                                    <strong>Hide all</strong> updates a complete group at once.
+                                    In an IGSN clone, open <strong>Metadata fields</strong> to reorder fields within or between General, Acquisition,
+                                    Repositories, Location, IGSN Methods and Drilling. Drag a field or use its arrows to choose a destination and
+                                    position. For example, move Purpose from General to position 3 in Acquisition, after Classification. A hidden card
+                                    can supply fields. Show it under Cards &amp; titles before using it as a destination. Drilling starts empty. To
+                                    display drilling details separately, show Drilling and move the relevant fields there. Use Undo to reverse the
+                                    last move or Reset field layout to restore the default order. Save Changes applies all tabs to the clone.
+                                </p>
+                                <p>
+                                    On the <strong>Visibility</strong> tab, use <strong>Dates visibility</strong> and{' '}
+                                    <strong>Related Work visibility</strong> to choose which metadata types appear. A checked type is shown on landing
+                                    pages using this template; clear its checkbox to hide it. New templates show every type by default, and{' '}
+                                    <strong>Show all</strong> or <strong>Hide all</strong> updates a complete group at once.
                                 </p>
                                 <p>
                                     ERNIE lists active and globally inactive vocabulary types. Inactive types are marked{' '}
@@ -4371,6 +4381,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 a name matches several taxa, the Import Hub flags the row for review.
                             </li>
                             <li>
+                                <code>sample_purpose</code> – Text describing the purpose of the sample.
+                            </li>
+                            <li>
                                 <code>collection_end_date</code> records a single collection date when supplied alone. Fill both date fields for an
                                 interval and supply only <code>collection_start_date</code> for an ongoing collection.
                             </li>
@@ -4389,9 +4402,29 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <h4>Multi-Value Fields</h4>
                         <p>
-                            Use a semicolon (<code>;</code>) to separate multiple values. The <code>size</code> and <code>size_unit</code> entries are
-                            paired by position.
+                            Use a semicolon (<code>;</code>) to separate values in multi-value fields, including <code>material</code> and{' '}
+                            <code>classification</code>. The <code>size</code> and <code>size_unit</code> entries are paired by position.
                         </p>
+
+                        <h4>DataCite Mapping for New Imports</h4>
+                        <p>
+                            Each <code>material</code> or <code>classification</code> value becomes a separate DataCite subject tagged <code>en</code>
+                            . ERNIE exports materials before classifications, preserves the spelling and order within each field, and includes
+                            identical subjects once. For a supported ODM2 material URL, ERNIE uses the material name as the subject label and keeps
+                            the original URL as its value URI.
+                        </p>
+                        <p>
+                            For distinct materials such as <code>Rock; Sediment</code>, the export lists both subjects and ERNIE leaves the single
+                            Material field empty. If a classification matches multiple material vocabularies, ERNIE keeps the submitted text and the
+                            Import Hub shows a row warning for review. An unsupported material or a classification outside all applicable controlled
+                            vocabularies causes a row error.
+                        </p>
+                        <p>
+                            ERNIE exports <code>sample_purpose</code> as a separate DataCite <code>Other</code> description tagged <code>en</code>,
+                            for example <code>Sample Purpose: Thin-section analysis</code>. Blank values and the placeholders <code>N/A</code>,{' '}
+                            <code>Not Applicable</code> and <code>NotApplicable</code> are skipped for these subjects and descriptions.
+                        </p>
+                        <p>CSV imports started before this change keep their previous DataCite mapping, even if they finish later.</p>
                     </>
                 ),
             },
