@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, PauseCircle } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -130,12 +130,20 @@ export function IgsnCsvImportProgress({ upload }: { upload: CsvImport }) {
 
     const title = uploading
         ? 'Uploading IGSN CSV'
-        : ({ queued: 'Waiting for an import worker', validating: 'Validating CSV', importing: 'Importing IGSNs' } as const)[run?.status ?? 'queued'];
+        : (
+              {
+                  queued: 'Waiting for an import worker',
+                  validating: 'Validating CSV',
+                  importing: 'Importing IGSNs',
+                  paused: 'IGSN import paused',
+              } as const
+          )[run?.status ?? 'queued'];
     const total = run?.total ?? 0;
+    const paused = run?.status === 'paused';
     return (
         <div data-testid="dropzone-uploading-state" className="flex w-full flex-col items-center gap-4">
             <Alert role="status" className="max-w-2xl text-left">
-                <Spinner size="sm" />
+                {paused ? <PauseCircle className="size-4" /> : <Spinner size="sm" />}
                 <AlertTitle>{title}</AlertTitle>
                 <AlertDescription>
                     {run?.filename ?? filename}
@@ -144,9 +152,19 @@ export function IgsnCsvImportProgress({ upload }: { upload: CsvImport }) {
                             {run.processed} of {total} rows processed
                         </p>
                     )}
+                    {run?.pace && (
+                        <p>
+                            {run.pace.rowsPerMinute} rows/min · About {run.pace.minutesRemaining} min remaining
+                        </p>
+                    )}
                 </AlertDescription>
             </Alert>
             {run && total > 0 && <Progress aria-label="IGSN import progress" value={(run.processed / total) * 100} className="w-full max-w-md" />}
+            {run && (
+                <Button type="button" variant="outline" disabled={upload.changingPause} onClick={() => void upload.setPaused(!paused)}>
+                    {upload.changingPause ? (paused ? 'Resuming…' : 'Pausing after this batch…') : paused ? 'Resume import' : 'Pause import'}
+                </Button>
+            )}
         </div>
     );
 }

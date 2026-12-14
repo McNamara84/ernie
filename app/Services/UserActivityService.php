@@ -26,6 +26,18 @@ final class UserActivityService
         return ['id' => $id, 'name' => $this->text($name ?? "User #{$id}")];
     }
 
+    /** @param array{id: int, name: string}|null $actor */
+    public function recordIgsnImport(?array $actor, Resource $resource, string $mainTitle, string $operationId): void
+    {
+        // The importer has just written the only title and knows the resource kind.
+        $this->record($actor, 'igsn.imported', 'imported from CSV', [
+            'kind' => 'IGSN',
+            'id' => $resource->id,
+            'title' => $this->text($mainTitle),
+            'doi' => $resource->doi,
+        ], operationId: $operationId);
+    }
+
     /** @return array{kind: string, id: int, title: string, doi: ?string} */
     public function subject(Resource $resource): array
     {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Services\Igsn\IgsnCsvBatchMetricsService;
 use App\Services\Igsn\IgsnCsvImportService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -39,7 +40,7 @@ final class ProcessIgsnCsvImport implements ShouldQueue
 
     public function handle(IgsnCsvImportService $imports): void
     {
-        $imports->process($this->importId, $this->sequence);
+        app(IgsnCsvBatchMetricsService::class)->measure($imports, $this->importId, $this->sequence);
     }
 
     public function failed(?Throwable $exception): void

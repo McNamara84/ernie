@@ -14,7 +14,7 @@ const issueSchema = z.object({
 const statusSchema = z.object({
     id: z.string(),
     filename: z.string(),
-    status: z.enum(['queued', 'validating', 'importing', 'completed', 'failed']),
+    status: z.enum(['queued', 'validating', 'importing', 'paused', 'completed', 'failed']),
     total: z.number().int().nonnegative().nullable(),
     processed: z.number().int().nonnegative(),
     created: z.number().int().nonnegative(),
@@ -26,17 +26,20 @@ const statusSchema = z.object({
     last_page: z.number().int().positive(),
 });
 
-const receiptSchema = z.object({
-    id: z.string(),
-    status_url: z
-        .string()
-        .startsWith('/')
-        .refine((url) => !url.startsWith('//')),
-});
+// Receipts may come from local storage. Only send the CSRF token to this run's endpoint.
+const receiptSchema = z
+    .object({
+        id: z.string().regex(/^[a-zA-Z0-9-]+$/),
+        status_url: z.string().regex(/^\/(?:[\w-]+\/)*dashboard\/igsn-csv-imports\/[a-zA-Z0-9-]+$/),
+    })
+    .refine(({ id, status_url }) => status_url.endsWith('/' + id));
 const rejectionSchema = z.object({ message: z.string(), error: issueSchema.optional(), errors: z.array(issueSchema).optional().catch(undefined) });
-const pollInterval = 1500;
+const pollInterval = 3000;
+const maxPollInterval = 10000;
 
 type Receipt = z.infer<typeof receiptSchema>;
+type ImportStatus = z.infer<typeof statusSchema>;
+type Pace = { rowsPerMinute: number; minutesRemaining: number };
 type RequestIssue = z.infer<typeof issueSchema>;
 type RequestFailure = {
     message: string;
@@ -79,10 +82,11 @@ export function useIgsnCsvImport(userId?: number) {
     const [receipt, setReceipt] = useState(() => readReceipt(storageKey));
     const [uploading, setUploading] = useState(false);
     const [filename, setFilename] = useState<string>();
-    const [run, setRun] = useState<z.infer<typeof statusSchema>>();
+    const [run, setRun] = useState<ImportStatus & { pace?: Pace }>();
     const [failure, setFailure] = useState<RequestFailure>();
     const [page, setPage] = useState(1);
-    const [statusAttempt, setStatusAttempt] = useState(0);
+    const [changingPause, setChangingPause] = useState(false);
+    const pauseController = useRef<AbortController>(null);
     const submission = useRef<{ file: File; requestId: string }>(null);
     const uploadController = useRef<AbortController>(null);
 
@@ -102,6 +106,9 @@ export function useIgsnCsvImport(userId?: number) {
     const clear = useCallback(() => {
         uploadController.current?.abort();
         uploadController.current = null;
+        pauseController.current?.abort();
+        pauseController.current = null;
+        setChangingPause(false);
         submission.current = null;
         remember(null);
         setRun(undefined);
@@ -184,14 +191,63 @@ export function useIgsnCsvImport(userId?: number) {
         if (submission.current) void send(submission.current.file, submission.current.requestId);
     }
 
-    useEffect(() => () => uploadController.current?.abort(), []);
+    async function setPaused(paused: boolean) {
+        if (!receipt || pauseController.current) return;
+        const csrf = buildCsrfHeaders();
+        if (!csrf['X-CSRF-TOKEN'] && !csrf['X-XSRF-TOKEN']) {
+            setFailure(staleSession);
+            return;
+        }
+
+        const controller = new AbortController();
+        pauseController.current = controller;
+        setChangingPause(true);
+        try {
+            const response = await fetch(receipt.status_url, {
+                method: 'PATCH',
+                body: JSON.stringify({ paused }),
+                headers: { ...csrf, Accept: 'application/json', 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                signal: controller.signal,
+            });
+            if (controller.signal.aborted) return;
+            const sessionError = sessionFailure(response);
+            if (sessionError) setFailure(sessionError);
+            else if (!response.ok) throw new Error('Import update unavailable');
+        } catch {
+            if (!controller.signal.aborted) {
+                setFailure({ message: 'We could not confirm the change. Check the current import status.', action: 'retry-status' });
+            }
+        } finally {
+            if (!controller.signal.aborted) {
+                pauseController.current = null;
+                setChangingPause(false);
+            }
+        }
+    }
+
+    useEffect(
+        () => () => {
+            uploadController.current?.abort();
+            pauseController.current?.abort();
+        },
+        [],
+    );
 
     useEffect(() => {
-        if (!receipt) return;
+        if (!receipt || changingPause || failure) return;
 
         const controller = new AbortController();
         let timer: ReturnType<typeof setTimeout>;
+        let polling = false;
+        let finished = false;
+        let delay = pollInterval;
+        let previous: ImportStatus | undefined;
+        let baseline: { processed: number; time: number } | undefined;
+
         async function poll(accepted: Receipt) {
+            if (document.hidden || polling || finished || controller.signal.aborted) return;
+            polling = true;
             try {
                 const url = new URL(accepted.status_url, window.location.origin);
                 if (url.origin !== window.location.origin) throw new Error('Invalid import status URL');
@@ -219,22 +275,47 @@ export function useIgsnCsvImport(userId?: number) {
                 if (current.id !== accepted.id) throw new Error('Unexpected import run');
                 if (controller.signal.aborted) return;
 
-                setRun(current);
-                setFailure(undefined);
-                if (current.status !== 'completed' && current.status !== 'failed') {
-                    timer = setTimeout(() => void poll(accepted), pollInterval);
+                let pace: Pace | undefined;
+                if (current.status === 'importing' && current.total !== null && !document.hidden) {
+                    const time = Date.now();
+                    baseline ??= { processed: current.processed, time };
+                    const elapsed = time - baseline.time;
+                    if (elapsed > 0 && current.processed > baseline.processed) {
+                        const rate = ((current.processed - baseline.processed) * 60000) / elapsed;
+                        pace = { rowsPerMinute: Math.round(rate), minutesRemaining: Math.ceil((current.total - current.processed) / rate) };
+                    }
+                } else {
+                    baseline = undefined;
+                }
+                setRun({ ...current, pace });
+                finished = current.status === 'completed' || current.status === 'failed';
+                if (!finished && !document.hidden) {
+                    const unchanged = current.status === previous?.status && current.processed === previous.processed;
+                    delay = unchanged ? Math.min(delay * 2, maxPollInterval) : pollInterval;
+                    previous = current;
+                    timer = setTimeout(() => void poll(accepted), delay);
                 }
             } catch {
                 if (!controller.signal.aborted) setFailure(unavailableStatus);
+            } finally {
+                polling = false;
             }
         }
 
+        const onVisibilityChange = () => {
+            clearTimeout(timer);
+            baseline = undefined;
+            previous = undefined;
+            if (!document.hidden) void poll(receipt);
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
         void poll(receipt);
         return () => {
             controller.abort();
             clearTimeout(timer);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
         };
-    }, [receipt, page, statusAttempt, remember]);
+    }, [receipt, page, changingPause, failure, remember]);
 
     return {
         active: uploading || !!receipt || !!failure,
@@ -245,7 +326,9 @@ export function useIgsnCsvImport(userId?: number) {
         clear,
         upload,
         retryUpload,
-        retryStatus: () => setStatusAttempt((attempt) => attempt + 1),
+        retryStatus: () => setFailure(undefined),
+        changingPause,
+        setPaused,
         setPage,
     };
 }

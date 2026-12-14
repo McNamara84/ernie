@@ -271,7 +271,7 @@ services:
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
-    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default,${IGSN_IMPORT_QUEUE:-igsn-imports} --verbose --tries=3 --timeout=7200
+    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default --verbose --tries=3 --timeout=7200
     volumes:
       - storage-data:/var/www/html/storage
     networks:
@@ -304,6 +304,7 @@ services:
       - DATACITE_TEST_PASSWORD=${DATACITE_TEST_PASSWORD:-}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
       - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
+      - IGSN_IMPORT_SQL_BUDGET_MS=${IGSN_IMPORT_SQL_BUDGET_MS:-1500}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - DB_HOST=db
@@ -392,6 +393,14 @@ services:
       - MAIL_FROM_NAME=${MAIL_FROM_NAME:-ERNIE}
       - LANDING_PAGE_CONTACT_CC_EMAIL=${LANDING_PAGE_CONTACT_CC_EMAIL:-}
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
+
+  # One bounded consumer shares the app's private upload volume and database.
+  igsn-import-queue:
+    <<: *ernie-queue
+    container_name: dockerized-laravel-igsn-import-queue-stage
+    cpus: ${IGSN_IMPORT_WORKER_CPUS:-0.5}
+    stop_grace_period: 75s
+    command: php artisan queue:work database --queue=${IGSN_IMPORT_QUEUE:-igsn-imports} --sleep=1 --tries=3 --timeout=60
 
   # Curation mail stays on the application DB for atomic queue/audit writes.
   curation-queue:

@@ -238,6 +238,7 @@ Default Fast Mode services:
 - db
 - redis
 - queue
+- igsn-import-queue
 - scheduler
 
 The scheduler waits for the application and database to become healthy, refreshes the persisted license usage ranking once at startup, and then runs Laravel's configured schedule continuously. The ranking is refreshed weekly after that initial backfill, so opening the Data Editor never needs to aggregate all stored resource-license associations.
@@ -256,6 +257,29 @@ npm run docker:dev:up
 npm run docker:dev:assessment
 npm run docker:dev:parity
 ```
+
+### IGSN CSV imports
+
+The dashboard submits the private CSV to a single database worker. After pulling
+the change, update both workers together so the general worker stops consuming
+the import queue.
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.dev.yml up -d queue igsn-import-queue
+```
+
+Keep `IGSN_IMPORT_QUEUE` (default `igsn-imports`) distinct from other queues.
+The app and worker share the private storage volume. The worker validates
+up to 200 rows per job and resumes from a byte offset. Once the whole file
+passes validation it writes up to 20 rows per transaction.
+
+The owner can pause a run on the dashboard. The current transaction finishes
+first. Return to the same account and browser to resume from the saved position.
+The browser stores the receipt locally. A paused run retains its file and staged
+rows until it resumes. The rate and remaining time use progress observed while
+the tab is visible and reset after a pause.
+
+See [worker limits and performance checks](production-runtime-performance.md#igsn-csv-imports).
 
 ### Curation mail queue
 

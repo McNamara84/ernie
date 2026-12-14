@@ -413,6 +413,11 @@ Run as curator.
 - [ ] A valid IGSN CSV file starts the intended IGSN workflow and reports success
       or row-specific errors clearly.
 
+- [ ] During a multi-batch IGSN import, pause after a batch, reload the dashboard
+      and resume. Check that the final count matches the input and each IGSN
+      appears once. Compare editor response times and CPU usage with the
+      [Stage performance checks](production-runtime-performance.md#igsn-csv-imports).
+
 - [ ] Drag-and-drop and file selection behave consistently; invalid file types are
       rejected.
 

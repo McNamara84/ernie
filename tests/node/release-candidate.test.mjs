@@ -12,7 +12,7 @@ const infrastructure = { db: 'mysql:9.7.2@sha256:' + '5'.repeat(64), redis: 'red
 function template() {
     return {
         name: 'production', networks: { traefik: { external: true } }, volumes: { 'storage-data': { name: 'live-storage' } },
-        services: Object.fromEntries(['app', 'queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler', 'webserver', 'db', 'redis', 'fuji'].map((name) => [name, {
+        services: Object.fromEntries(['app', 'queue', 'igsn-import-queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler', 'webserver', 'db', 'redis', 'fuji'].map((name) => [name, {
             container_name: `production-${name}`, image: infrastructure[name] ?? 'unused',
             networks: { traefik: {} }, ports: [{ published: '80' }], labels: { 'traefik.enable': 'true' },
             environment: { APP_URL: 'https://production.example', DATACITE_ENDPOINT: 'https://api.datacite.org', FUJI_PASSWORD: '${FUJI_PASSWORD}', KEEP_DEFAULT: '${SOME_SETTING:-default}', },
@@ -34,7 +34,7 @@ test('candidate uses original images with independent containers, networks, volu
         assert.ok(service.volumes.every((volume) => volume.type === 'volume'));
         assert.deepEqual(service.networks, { release: null });
     }
-    for (const name of ['app', 'queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler']) {
+    for (const name of ['app', 'queue', 'igsn-import-queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler']) {
         const service = compose.services[name];
         assert.equal(service.image, artifact.images.app);
         assert.equal(service.environment.DATACITE_ENDPOINT, 'https://api.test.datacite.org');
@@ -100,7 +100,7 @@ test('all candidate app services receive the test credentials and repository ID 
     source.services.app.environment.DATACITE_PASSWORD = '${DATACITE_PASSWORD}';
     source.services.app.environment.DATACITE_CLIENT_ID = '${DATACITE_CLIENT_ID}';
     const compose = releaseCompose(source, artifact);
-    for (const name of ['app', 'queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler']) {
+    for (const name of ['app', 'queue', 'igsn-import-queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler']) {
         const env = compose.services[name].environment;
         assert.equal(env.DATACITE_TEST_MODE, 'true');
         assert.equal(env.DATACITE_TEST_ENDPOINT, 'https://api.test.datacite.org');
@@ -122,7 +122,7 @@ test('verification rejects another project, missing or unhealthy services, and s
     }));
     const result = inspectCandidateContainers(containers, artifact, template().services);
     assert.equal(result.appUrl, 'http://localhost:8181');
-    assert.equal(result.services.length, 11);
+    assert.deepEqual(result.services, Object.keys(template().services).sort());
     assert.deepEqual(result.images, { ...artifact.images, ...infrastructure });
     for (const kind of ['db', 'redis']) {
         const swapped = structuredClone(containers);
@@ -130,7 +130,9 @@ test('verification rejects another project, missing or unhealthy services, and s
         assert.throws(() => inspectCandidateContainers(swapped, artifact, template().services), /different image/u);
     }
     assert.throws(() => inspectCandidateContainers(containers.slice(1), artifact, template().services), /required release service/u);
-    assert.throws(() => inspectCandidateContainers(containers.filter((c) => c.Config.Labels['com.docker.compose.service'] !== 'curation-queue'), artifact, template().services), /required release service/u);
+    for (const worker of ['curation-queue', 'igsn-import-queue']) {
+        assert.throws(() => inspectCandidateContainers(containers.filter((c) => c.Config.Labels['com.docker.compose.service'] !== worker), artifact, template().services), /required release service/u);
+    }
     const change = (modify) => { const copy = structuredClone(containers); modify(copy[0]); return copy; };
     assert.throws(() => inspectCandidateContainers(change((c) => { c.Config.Image = 'ghcr.io/example/ernie-app:latest'; }), artifact, template().services), /different image/u);
     assert.throws(() => inspectCandidateContainers(change((c) => { c.Config.Labels['com.docker.compose.project'] = 'production'; }), artifact, template().services), /Unexpected/u);

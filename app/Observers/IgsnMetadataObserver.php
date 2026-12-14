@@ -24,11 +24,6 @@ final class IgsnMetadataObserver
         private readonly ListingCountService $listingCountService,
     ) {}
 
-    public function created(IgsnMetadata $metadata): void
-    {
-        $this->listingCountService->scheduleInternalInvalidationAfterCommit();
-    }
-
     public function updated(IgsnMetadata $metadata): void
     {
         if ($metadata->wasChanged(['upload_status', 'simulated_registered_at'])) {

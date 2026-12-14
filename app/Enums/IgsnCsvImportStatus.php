@@ -9,6 +9,7 @@ enum IgsnCsvImportStatus: string
     case QUEUED = 'queued';
     case VALIDATING = 'validating';
     case IMPORTING = 'importing';
+    case PAUSED = 'paused';
     case COMPLETED = 'completed';
     case FAILED = 'failed';
 

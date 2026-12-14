@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { validateArtifact } from './ci/deployment-artifacts.mjs';
 import { infrastructureImages } from './ci/runtime-images.mjs';
 
-const appServices = ['app', 'queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler'];
+const appServices = ['app', 'queue', 'igsn-import-queue', 'curation-queue', 'assistance-queue', 'assessment-queue', 'elmo-cache-refresh', 'scheduler'];
 const services = [...appServices, 'webserver', 'db', 'redis', 'fuji'];
 
 function candidateInfrastructure(services, artifact) {

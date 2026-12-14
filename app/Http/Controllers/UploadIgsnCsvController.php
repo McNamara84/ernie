@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\IgsnCsvImportStatus;
 use App\Enums\UploadErrorCode;
+use App\Http\Requests\UpdateIgsnCsvImportRequest;
 use App\Http\Requests\UploadIgsnCsvRequest;
 use App\Models\IgsnCsvImport;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Services\Igsn\IgsnCsvImportService;
 use App\Support\UploadError;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -50,6 +52,13 @@ final class UploadIgsnCsvController extends Controller
             'filename' => $run->filename,
             'status_url' => route('dashboard.igsn-csv-imports.show', $run, false),
         ], 202)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function update(UpdateIgsnCsvImportRequest $request, IgsnCsvImport $igsnCsvImport, IgsnCsvImportService $imports): Response
+    {
+        $imports->setPaused($igsnCsvImport->id, $request->boolean('paused'));
+
+        return response()->noContent();
     }
 
     public function show(Request $request, IgsnCsvImport $igsnCsvImport): JsonResponse
