@@ -34,7 +34,7 @@ import type {
 } from '@/types/landing-page';
 
 import { CardTitleEditor, normalizedTitles, type TitleDraft } from './card-title-editor';
-import { IgsnFieldEditor } from './igsn-field-editor';
+import { type IgsnFieldDraft, IgsnFieldEditor } from './igsn-field-editor';
 
 const DISPLAY_LIMIT_MIN = 1;
 const DISPLAY_LIMIT_MAX = 500;
@@ -609,7 +609,8 @@ export function TemplateEditorDialog({ template: editTemplate, communities, date
         Object.entries(titles).some(([id, title]) => originalTitles[id as CardTitleKey] !== title);
     const invalidTitle = Object.entries(titles).find(([, title]) => [...title].length > 120)?.[0] as CardTitleKey | undefined;
     const originalFields = editTemplate.igsn_field_layout ?? DEFAULT_FIELD_LAYOUT;
-    const [layout, setLayout] = useState(originalFields);
+    const [fieldDraft, setFieldDraft] = useState<IgsnFieldDraft>({ layout: originalFields });
+    const { layout } = fieldDraft;
     const fieldsChanged = igsn && !sameLayout(originalFields, layout);
     const blocked = fieldsChanged && blockedDestination(originalFields, layout, orders.hidden);
     const changeTab = (next: string) => {
@@ -827,11 +828,11 @@ export function TemplateEditorDialog({ template: editTemplate, communities, date
                         {igsn && (
                             <TabsContent value="fields" className="min-h-0 overflow-y-auto p-4 sm:px-6">
                                 <IgsnFieldEditor
-                                    layout={layout}
+                                    draft={fieldDraft}
                                     hidden={orders.hidden}
                                     left={orders.left}
                                     titles={titles}
-                                    onChange={setLayout}
+                                    onChange={setFieldDraft}
                                     onCards={() => changeTab('cards')}
                                 />
                             </TabsContent>

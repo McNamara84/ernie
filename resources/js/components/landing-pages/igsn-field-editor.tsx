@@ -194,24 +194,29 @@ function FieldRow({
     );
 }
 
-interface Props {
+export interface IgsnFieldDraft {
     layout: IgsnFieldLayout;
+    last?: { before: IgsnFieldLayout; field?: IgsnField };
+    announcement?: string;
+}
+
+interface Props {
+    draft: IgsnFieldDraft;
     hidden: TemplateSection[];
     left: TemplateSection[];
     titles: CardTitles;
-    onChange: (layout: IgsnFieldLayout) => void;
+    onChange: (draft: IgsnFieldDraft) => void;
     onCards: () => void;
 }
 
-export function IgsnFieldEditor({ layout, hidden, left, titles, onChange, onCards }: Props) {
+export function IgsnFieldEditor({ draft, hidden, left, titles, onChange, onCards }: Props) {
+    const { layout, last, announcement } = draft;
     const visible = FIELD_CARDS.filter((card) => !hidden.includes(card));
     const [first, setFirst] = useState<Card>('general');
     const [second, setSecond] = useState<Card>(() => visible.find((card) => card !== 'general') ?? 'acquisition');
     const [selection, setSelection] = useState<Selection | null>(null);
     const [drag, setDrag] = useState<Selection | null>(null);
     const [drop, setDrop] = useState<Drop | null>(null);
-    const [last, setLast] = useState<{ before: IgsnFieldLayout; field?: IgsnField } | null>(null);
-    const [announcement, setAnnouncement] = useState('');
     const buttons = useRef(new Map<IgsnField, HTMLButtonElement>());
     const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
     const label = (card: Card) => (titles[card]?.trim() ? `${titles[card]?.trim()} (${IGSN_SECTION_LABELS[card]})` : IGSN_SECTION_LABELS[card]);
@@ -235,10 +240,11 @@ export function IgsnFieldEditor({ layout, hidden, left, titles, onChange, onCard
     function move({ field, source }: Selection, { card, position }: Drop) {
         const next = moveField(layout, field, card, position, hidden);
         if (next === layout) return;
-        const message = `${FIELD_LABELS[field]} moved to ${label(card)}, position ${position + 1}.`;
-        setLast({ before: layout, field });
-        setAnnouncement(message);
-        onChange(next);
+        onChange({
+            layout: next,
+            last: { before: layout, field },
+            announcement: `${FIELD_LABELS[field]} moved to ${label(card)}, position ${position + 1}.`,
+        });
         setSelection(null);
         if (!window.matchMedia('(min-width: 768px)').matches) choose(card, 0);
         else if (card !== first && card !== second) choose(card, source === first ? 1 : 0);
@@ -246,15 +252,13 @@ export function IgsnFieldEditor({ layout, hidden, left, titles, onChange, onCard
     }
     function undo() {
         if (!last) return;
-        onChange(last.before);
+        onChange({ layout: last.before, announcement: 'Last change undone.' });
         if (last.field) {
             const field = last.field;
             const source = FIELD_CARDS.find((card) => last.before[card].includes(field));
             if (source) choose(source, 0);
             focus(field);
         }
-        setLast(null);
-        setAnnouncement('Last change undone.');
     }
     // Do not mutate the draft during drag. Cancelling or dropping outside keeps it intact.
     const dropPosition = (event: DragOverEvent | DragEndEvent): Drop | null => {
@@ -298,10 +302,7 @@ export function IgsnFieldEditor({ layout, hidden, left, titles, onChange, onCard
                     variant="ghost"
                     disabled={sameLayout(layout, DEFAULT_FIELD_LAYOUT)}
                     onClick={() => {
-                        const message = 'Default field layout restored.';
-                        setLast({ before: layout });
-                        setAnnouncement(message);
-                        onChange(DEFAULT_FIELD_LAYOUT);
+                        onChange({ layout: DEFAULT_FIELD_LAYOUT, last: { before: layout }, announcement: 'Default field layout restored.' });
                     }}
                 >
                     <RotateCcw />

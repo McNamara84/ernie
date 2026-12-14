@@ -359,6 +359,31 @@ describe('LandingPageTemplatesPage', () => {
                 }),
             );
         });
+        it('keeps the last field move and its announcement across tabs and undoes only that move', async () => {
+            const user = await open();
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Move Purpose from General'));
+            await user.selectOptions(screen.getByRole('combobox', { name: 'Position' }), '2');
+            await user.click(button('Move field'));
+
+            await user.click(tab('Cards & titles'));
+            expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+            await user.click(button('Edit Repositories title'));
+            await user.clear(screen.getByLabelText('Title for Repositories'));
+            await user.keyboard('Sample storage{Enter}');
+            await user.click(tab('Metadata fields'));
+
+            const status = screen.getByRole('status', { name: 'Field changes' });
+            expect(status).toHaveTextContent('Purpose moved to Acquisition, position 3');
+            await user.click(button('Undo'));
+            expect(status).toHaveTextContent('Last change undone.');
+            expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+            expect(within(screen.getByRole('list', { name: 'Fields in General' })).getAllByRole('listitem')[8]).toHaveTextContent('Purpose');
+            await user.click(button('Save Changes'));
+            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            expect(saved.card_titles).toEqual({ repositories: 'Sample storage' });
+            expect(saved).not.toHaveProperty('igsn_field_layout');
+        });
         it('ignores a drop outside, rejects hidden targets and adjusts the index when dragging down in a card', async () => {
             const user = await open();
             await user.click(tab('Metadata fields'));
@@ -431,6 +456,9 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(button('Reset field layout'));
             expect(button('Save Changes')).toBeDisabled();
             expect(screen.getByRole('alert')).toHaveTextContent('Show IGSN Methods');
+            await user.selectOptions(screen.getByLabelText('Editor section'), 'settings');
+            await user.selectOptions(screen.getByLabelText('Editor section'), 'fields');
+            expect(screen.getByRole('status', { name: 'Field changes' })).toHaveTextContent('Default field layout restored.');
             await user.click(button('Undo'));
             expect(button('Save Changes')).toBeEnabled();
             await user.click(tab('Cards & titles'));
