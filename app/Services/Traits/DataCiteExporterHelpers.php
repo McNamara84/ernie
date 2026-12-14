@@ -59,7 +59,7 @@ trait DataCiteExporterHelpers
             $subjects[] = $entry;
         }
 
-        foreach ($resource->igsnMetadata?->datacite_csv_metadata['subjects'] ?? [] as $subject) {
+        foreach ($this->igsnSubjects($resource) as $subject) {
             // JSON object keys can come back in a different order from MySQL.
             $entry = ['subject' => $subject['subject'], 'lang' => $subject['lang']];
             if (isset($subject['valueUri'])) {
@@ -67,6 +67,32 @@ trait DataCiteExporterHelpers
             }
             if (! in_array($entry, $subjects, true)) {
                 $subjects[] = $entry;
+            }
+        }
+
+        return $subjects;
+    }
+
+    /** @return list<array{subject: string, lang: 'en', valueUri?: string}> */
+    private function igsnSubjects(Resource $resource): array
+    {
+        $metadata = $resource->igsnMetadata;
+        if ($metadata === null || ! $resource->isIgsn()) {
+            return [];
+        }
+
+        // Only the original CSV mapping preserves multiple materials, spelling and ODM2 URIs.
+        $subjects = $metadata->datacite_csv_metadata['subjects'] ?? [];
+        if ($subjects !== []) {
+            return $subjects;
+        }
+
+        // Earlier imports and non-CSV samples retain the material and ordered classifications.
+        foreach ([$metadata->material, ...$resource->igsnClassifications->pluck('value')] as $value) {
+            foreach (explode(';', (string) $value) as $token) {
+                if (! IgsnCsvDataCiteMapping::isMissing($token)) {
+                    $subjects[] = ['subject' => trim($token), 'lang' => 'en'];
+                }
             }
         }
 
@@ -131,6 +157,7 @@ trait DataCiteExporterHelpers
             'sizes',
             'formats',
             'igsnMetadata', // For IGSN-specific creator/contributor handling
+            'igsnClassifications',
             'instruments', // For PID4INST instrument PIDs (IsCollectedBy)
         ];
     }
@@ -266,7 +293,8 @@ trait DataCiteExporterHelpers
     protected function igsnSamplePurposeDescription(Resource $resource): ?string
     {
         $metadata = $resource->igsnMetadata;
-        if ($metadata?->datacite_csv_metadata === null) {
+        if ($metadata === null || ! $resource->isIgsn()
+            || ($metadata->datacite_csv_metadata === null && trim((string) $metadata->csv_filename) === '')) {
             return null;
         }
 

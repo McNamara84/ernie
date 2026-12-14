@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Exceptions\DataCiteVerificationException;
+use App\Jobs\ProcessIgsnCsvImport;
 use App\Jobs\ProcessIgsnRegistrationRunJob;
+use App\Models\IgsnCsvImport;
 use App\Models\IgsnMetadata;
 use App\Models\IgsnRegistrationRun;
 use App\Models\LandingPage;
@@ -495,6 +497,72 @@ describe('IgsnController@registerAtDataCite', function () {
         $resource->refresh();
         expect($resource->publication_year)->toBe((int) date('Y'));
     });
+
+    test('DIVE subjects and sample purpose survive upload, single preview, registration and update', function (bool $legacy, bool $existing) {
+        Queue::swap(Queue::getFacadeRoot()->queue);
+        Storage::fake('local');
+        Http::preventStrayRequests();
+        fakeIgsnMemberApi();
+        foreach (['TitleType', 'ResourceType', 'DateType', 'IdentifierType'] as $name) {
+            $this->seed($name.'Seeder');
+        }
+
+        $file = UploadedFile::fake()->createWithContent('DIVE.csv', <<<'CSV'
+"igsn"|"name"|"sample_type"|"material"|"classification"|"sample_purpose"|"givenName"|"familyName"
+"ICDP5071EH10001"|"5071_1_A"|"Borehole"|"Rock"|"Igneous; Metamorphic"|"Study the lower crust; compare drill cores"|"Casey"|"Synthetic"
+CSV);
+        $receipt = $this->actingAs($this->user)->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+        $import = IgsnCsvImport::findOrFail($receipt->json('id'));
+        if ($legacy) {
+            $import->update(['datacite_mapping_version' => null]);
+        }
+        while ($job = Queue::connection('database')->pop(ProcessIgsnCsvImport::queueName())) {
+            $job->fire();
+        }
+        $this->getJson($receipt->json('status_url'))->assertOk()->assertJsonPath('created', 1);
+        $sample = Resource::where('doi', 'ICDP5071EH10001')->sole();
+        expect($sample->igsnMetadata->datacite_csv_metadata === null)->toBe($legacy);
+        LandingPage::factory()->create(['resource_id' => $sample->id, 'is_published' => false]);
+        $subjects = [];
+        if ($existing) {
+            $sample->subjects()->createMany([
+                ['value' => 'Drilling', 'language' => 'en'],
+                ['value' => 'Rock', 'language' => 'en', 'subject_scheme' => 'Geology', 'scheme_uri' => 'https://example.org/',
+                    'value_uri' => 'https://example.org/rock', 'classification_code' => 'R1'],
+            ]);
+            $subjects[] = ['subject' => 'Drilling', 'lang' => 'en'];
+            $subjects[] = ['subject' => 'Rock', 'lang' => 'en', 'subjectScheme' => 'Geology', 'schemeUri' => 'https://example.org/',
+                'valueUri' => 'https://example.org/rock', 'classificationCode' => 'R1'];
+        }
+        $subjects[] = ['subject' => 'Rock', 'lang' => 'en'];
+        $subjects[] = ['subject' => 'Igneous', 'lang' => 'en'];
+        $subjects[] = ['subject' => 'Metamorphic', 'lang' => 'en'];
+        $descriptions = [['description' => 'Sample Purpose: Study the lower crust; compare drill cores', 'descriptionType' => 'Other', 'lang' => 'en']];
+
+        Queue::fake();
+        config(['datacite.test_mode' => true]);
+        $url = "/igsns/{$sample->id}";
+        $run = $this->postJson("{$url}/register")->assertOk()->assertJsonPath('mode', 'simulation')->json('run.id');
+        $item = IgsnRegistrationRun::findOrFail($run)->items()->sole();
+        $preview = $this->getJson(route('igsns.batch-register.preview', [$run, $item]))->assertOk()->json('payload.data.attributes');
+        expect($preview['doi'])->toBe('10.60510/icdp5071eh10001')
+            ->and($preview['types']['resourceType'])->toBe('Borehole: Rock')
+            ->and($preview['subjects'] ?? null)->toEqual($subjects)
+            ->and($preview['descriptions'] ?? null)->toEqual($descriptions);
+        $this->postJson(route('igsns.batch-register.confirm-preview', $run))->assertOk();
+        Http::assertNothingSent();
+
+        config(['datacite.test_mode' => false]);
+        $this->postJson("{$url}/register")->assertOk();
+        $this->postJson("{$url}/update-metadata")->assertOk()->assertJsonPath('updated', true);
+        foreach (['POST', 'PUT'] as $method) {
+            [$request] = Http::recorded(fn (Request $request): bool => $request->method() === $method)->sole();
+            expect($request['data']['attributes']['subjects'])->toEqual($subjects)
+                ->and($request['data']['attributes']['descriptions'])->toEqual($descriptions);
+        }
+        expect($sample->subjects()->count())->toBe($existing ? 2 : 0);
+    })->with(['new import' => false, 'older import' => true])
+        ->with(['no other subjects' => false, 'existing subjects' => true]);
 
     test('a dashboard upload keeps its collection date and obtains the publication year only on confirmed registration', function () {
         Queue::swap(Queue::getFacadeRoot()->queue);
