@@ -215,6 +215,7 @@ function KeywordBadge({
 }
 
 interface KeywordsSectionProps {
+    heading?: string;
     subjects: LandingPageSubject[];
     portalBasePath?: PortalBasePath;
 }
@@ -222,7 +223,7 @@ interface KeywordsSectionProps {
 /**
  * Renders keywords grouped by thesaurus scheme (ordered) and free keywords.
  */
-export function KeywordsSection({ subjects, portalBasePath = '/doi-search' }: KeywordsSectionProps) {
+export function KeywordsSection({ heading = 'Keywords', subjects, portalBasePath = '/doi-search' }: KeywordsSectionProps) {
     // Single-pass grouping: bucket subjects by scheme, then emit in defined order
     const schemeGroups = new Map<string, LandingPageSubject[]>();
     const freeKeywords: LandingPageSubject[] = [];
@@ -258,7 +259,7 @@ export function KeywordsSection({ subjects, portalBasePath = '/doi-search' }: Ke
     return (
         <section className="mt-6" data-testid="subjects-section" aria-labelledby="heading-keywords">
             <h3 id="heading-keywords" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Keywords
+                {heading}
             </h3>
             <CollapsibleList
                 items={allKeywords}

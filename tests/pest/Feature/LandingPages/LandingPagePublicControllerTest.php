@@ -18,6 +18,7 @@ use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\Title;
 use App\Models\User;
+use App\Support\IgsnFieldLayout;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -1083,6 +1084,7 @@ describe('Landing Page with Custom Template', function () {
     test('inherits a custom Resource template and header logo from the GFZ community', function () {
         $template = LandingPageTemplate::factory()->create([
             'logo_path' => 'landing-page-logos/gfz-resource/header.png',
+            'card_titles' => ['dataset_description' => 'Research data'],
             'creator_display_limit' => 17,
         ]);
         $gfz = Community::factory()->create([
@@ -1110,6 +1112,8 @@ describe('Landing Page with Custom Template', function () {
                 ->where('landingPageTemplateSource', 'community')
                 ->where('effectiveLandingPageTemplate.id', $template->id)
                 ->where('displayLimits.creators', 17)
+                ->where('cardTitles.dataset_description', 'Research data')
+                ->missing('igsnFieldLayout')
                 ->where('customLogoUrl', fn ($url) => str_contains($url, 'landing-page-logos/gfz-resource/header.png'))
             );
     });
@@ -1120,6 +1124,8 @@ describe('Landing Page with Custom Template', function () {
             ['name' => 'Physical Object', 'slug' => 'physical-object', 'is_active' => true]
         );
         $template = LandingPageTemplate::factory()->igsn()->create([
+            'card_titles' => ['general' => 'Sample information'],
+            'igsn_field_layout' => ['general' => ['purpose']] + IgsnFieldLayout::defaults(),
             'logo_path' => 'landing-page-logos/gfz-igsn/header.png',
         ]);
         $gfz = Community::factory()->create([
@@ -1147,6 +1153,8 @@ describe('Landing Page with Custom Template', function () {
                 ->component('LandingPages/default_gfz_igsn')
                 ->where('landingPageTemplateSource', 'community')
                 ->where('effectiveLandingPageTemplate.id', $template->id)
+                ->where('cardTitles.general', 'Sample information')
+                ->where('igsnFieldLayout.general.0', 'purpose')
                 ->where('sectionOrder.hiddenSections', LandingPageTemplate::IGSN_HIDDEN_SECTIONS)
                 ->where('customLogoUrl', fn ($url) => str_contains($url, 'landing-page-logos/gfz-igsn/header.png'))
             );
@@ -1236,6 +1244,8 @@ describe('Landing Page with Custom Template', function () {
                 ->has('sectionOrder.rightColumn')
                 ->has('sectionOrder.leftColumn')
                 ->where('customLogoUrl', null)
+                ->where('cardTitles', null)
+                ->missing('igsnFieldLayout')
                 ->where('displayLimits.creators', 22)
                 ->where('displayLimits.contributors', 44)
                 ->where('displayLimits.citationAuthors', 66)

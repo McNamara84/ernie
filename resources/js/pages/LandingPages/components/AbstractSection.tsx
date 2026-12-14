@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 
 import type {
+    CardTitles,
     LandingPageContributor,
     LandingPageCreator,
     LandingPageDescription,
@@ -41,6 +42,7 @@ interface AbstractSectionProps {
     sectionOrder?: MetadataSectionKey[];
     displayLimits?: LandingPageDisplayLimits;
     portalBasePath?: PortalBasePath;
+    cardTitles?: CardTitles | null;
     creatorHeading?: string;
     funderHeading?: string;
 }
@@ -70,6 +72,7 @@ export function AbstractSection({
     sectionOrder = ['descriptions', 'creators', 'contributors', 'funders', 'keywords', 'metadata_download'],
     displayLimits = { creators: 50, contributors: 50, citationAuthors: 50 },
     portalBasePath = '/doi-search',
+    cardTitles,
     creatorHeading,
     funderHeading,
 }: AbstractSectionProps) {
@@ -83,7 +86,7 @@ export function AbstractSection({
                     return null;
                 }
 
-                return <DescriptionSection key={sectionKey} descriptions={descriptions} sectionKey={sectionKey} />;
+                return <DescriptionSection heading={cardTitles?.[sectionKey]} key={sectionKey} descriptions={descriptions} sectionKey={sectionKey} />;
             }
 
             switch (sectionKey) {
@@ -93,12 +96,13 @@ export function AbstractSection({
                             key="creators"
                             creators={displayCredits.creators}
                             displayLimit={displayLimits.creators}
-                            heading={creatorHeading}
+                            heading={cardTitles?.creators ?? creatorHeading}
                         />
                     ) : null;
                 case 'contributors':
                     return displayCredits.contributors.length > 0 ? (
                         <ContributorsSection
+                            heading={cardTitles?.contributors}
                             key="contributors"
                             contributors={displayCredits.contributors}
                             displayLimit={displayLimits.contributors}
@@ -106,15 +110,16 @@ export function AbstractSection({
                     ) : null;
                 case 'funders':
                     return fundingReferences.length > 0 ? (
-                        <FundersSection key="funders" fundingReferences={fundingReferences} heading={funderHeading} />
+                        <FundersSection key="funders" fundingReferences={fundingReferences} heading={cardTitles?.funders ?? funderHeading} />
                     ) : null;
                 case 'keywords':
                     return hasVisibleKeywords(subjects) ? (
-                        <KeywordsSection key="keywords" subjects={subjects} portalBasePath={portalBasePath} />
+                        <KeywordsSection heading={cardTitles?.keywords} key="keywords" subjects={subjects} portalBasePath={portalBasePath} />
                     ) : null;
                 case 'metadata_download':
                     return (
                         <DownloadMetadataSection
+                            heading={cardTitles?.metadata_download}
                             key="metadata_download"
                             resourceId={resourceId}
                             isPreview={isPreview}

@@ -5,10 +5,11 @@ import type { LandingPageIgsnMetadata } from '@/types/landing-page';
 import { LandingPageCard } from './LandingPageCard';
 
 interface SampleImageSectionProps {
+    heading?: string;
     igsn: LandingPageIgsnMetadata | null | undefined;
 }
 
-export function SampleImageSection({ igsn }: SampleImageSectionProps) {
+export function SampleImageSection({ heading = 'Sample Image', igsn }: SampleImageSectionProps) {
     const url = igsn?.sample_image?.url?.trim() || null;
     const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
@@ -25,7 +26,7 @@ export function SampleImageSection({ igsn }: SampleImageSectionProps) {
     return (
         <LandingPageCard aria-labelledby="heading-sample-image" data-testid="sample-image-section">
             <h2 id="heading-sample-image" className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Sample Image
+                {heading}
             </h2>
             <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open full-size image of ${sampleLabel}`}>
                 <img

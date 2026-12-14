@@ -193,36 +193,12 @@ class LandingPagePreviewController extends Controller
         $resourceData = $transformer->transform($resource);
         $documentMetadata = $documentMetadataService->resolve($resourceData, $template, true);
 
-        $sectionOrder = null;
-        $customLogoUrl = null;
         $landingPageTemplateId = LandingPageController::templateSupportsCustomTemplateId($template)
             && is_numeric($previewData['landing_page_template_id'] ?? null)
             ? (int) $previewData['landing_page_template_id']
             : null;
 
         $resolvedTemplate = $templateResolver->resolve($resource, $landingPageTemplateId);
-        $templateConfig = $resolvedTemplate['template'];
-
-        if ($templateConfig->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN) {
-            $igsnOrders = LandingPageTemplate::normalizeIgsnSectionOrders(
-                $templateConfig->left_column_order,
-                $templateConfig->right_column_order,
-                $templateConfig->hidden_sections ?? [],
-            );
-            $sectionOrder = [
-                'rightColumn' => $igsnOrders['right'],
-                'leftColumn' => $igsnOrders['left'],
-                'hiddenSections' => $igsnOrders['hidden'],
-            ];
-        } else {
-            $resourceOrders = LandingPageTemplate::normalizeResourceSectionOrders(
-                $templateConfig->left_column_order,
-                $templateConfig->right_column_order,
-                $templateConfig->hidden_sections ?? [],
-            );
-            $sectionOrder = ['rightColumn' => $resourceOrders['right'], 'leftColumn' => $resourceOrders['left'], 'hiddenSections' => $resourceOrders['hidden']];
-        }
-        $customLogoUrl = $templateConfig->logo_url;
 
         $availability = app(LandingPageDownloadAvailabilityService::class);
         $resource->loadMissing('landingPage.files', 'landingPage.links');
@@ -293,19 +269,7 @@ class LandingPagePreviewController extends Controller
             'embargoPending' => $embargoPending,
             'embargoDate' => $embargoPending ? app(EmbargoService::class)->availableDate($resource) : null,
             'embargoDue' => $embargoPending && app(EmbargoService::class)->isDue($resource),
-            'sectionOrder' => $sectionOrder,
-            'customLogoUrl' => $customLogoUrl,
-            'landingPageTemplateSource' => $resolvedTemplate['source'],
-            'effectiveLandingPageTemplate' => $templateConfig->only(['id', 'name', 'slug']),
-            'displayLimits' => [
-                'creators' => $templateConfig->creator_display_limit,
-                'contributors' => $templateConfig->contributor_display_limit,
-                'citationAuthors' => $templateConfig->citation_author_display_limit,
-            ],
-            'typeVisibility' => [
-                'excludedDateTypes' => $templateConfig->excludedDateTypeSlugs(),
-                'excludedRelationTypes' => $templateConfig->excludedRelationTypeSlugs(),
-            ],
+            ...$templateResolver->renderProps($resolvedTemplate),
         ])->withViewData([
             'landingPageDocumentMetadata' => $documentMetadata,
         ]);

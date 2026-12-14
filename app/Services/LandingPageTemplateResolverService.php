@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
 use App\Models\Resource;
+use App\Support\IgsnFieldLayout;
 
 /**
  * Resolves the effective database-backed landing-page template.
@@ -78,6 +79,44 @@ final class LandingPageTemplateResolverService
             'template' => $defaultTemplate,
             'source' => self::SOURCE_DEFAULT,
         ];
+    }
+
+    /**
+     * Keep public rendering and session previews on the same effective layout.
+     *
+     * @param  array{template: LandingPageTemplate, source: string}  $resolved
+     * @return array<string, mixed>
+     */
+    public function renderProps(array $resolved): array
+    {
+        $template = $resolved['template'];
+        $orders = $template->sectionOrders();
+        $props = [
+            'sectionOrder' => [
+                'rightColumn' => $orders['right'],
+                'leftColumn' => $orders['left'],
+                'hiddenSections' => $orders['hidden'],
+            ],
+            'cardTitles' => $template->customTitles(),
+            'customLogoUrl' => $template->logo_url,
+            'landingPageTemplateSource' => $resolved['source'],
+            'effectiveLandingPageTemplate' => $template->only(['id', 'name', 'slug']),
+            'displayLimits' => [
+                'creators' => $template->creator_display_limit,
+                'contributors' => $template->contributor_display_limit,
+                'citationAuthors' => $template->citation_author_display_limit,
+            ],
+            'typeVisibility' => [
+                'excludedDateTypes' => $template->excludedDateTypeSlugs(),
+                'excludedRelationTypes' => $template->excludedRelationTypeSlugs(),
+            ],
+        ];
+
+        if ($template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN) {
+            $props['igsnFieldLayout'] = IgsnFieldLayout::forTemplate($template);
+        }
+
+        return $props;
     }
 
     private function findCompatible(LandingPageTemplate|int|null $templateOrId, string $expectedType): ?LandingPageTemplate

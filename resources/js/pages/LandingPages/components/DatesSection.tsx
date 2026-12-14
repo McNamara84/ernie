@@ -7,6 +7,7 @@ import { LandingPageCard } from './LandingPageCard';
 import { hasVisibleMetadataRows, MetadataList, type MetadataRow } from './MetadataList';
 
 interface DatesSectionProps {
+    heading?: string;
     dates: LandingPageResourceDate[];
     excludedDateTypes?: readonly string[];
 }
@@ -39,7 +40,7 @@ const buildDateValue = (date: LandingPageResourceDate): ReactNode | null => {
     );
 };
 
-export function DatesSection({ dates, excludedDateTypes = [] }: DatesSectionProps): ReactNode {
+export function DatesSection({ heading = 'Dates', dates, excludedDateTypes = [] }: DatesSectionProps): ReactNode {
     const excludedTypeSlugs = new Set(excludedDateTypes.map(normalizeTypeSlug).filter(Boolean));
     const seenLabels = new Map<string, number>();
     const rows: MetadataRow[] = dates
@@ -63,7 +64,7 @@ export function DatesSection({ dates, excludedDateTypes = [] }: DatesSectionProp
     return (
         <LandingPageCard aria-labelledby="heading-dates">
             <h2 id="heading-dates" className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Dates
+                {heading}
             </h2>
             <MetadataList rows={rows} />
         </LandingPageCard>

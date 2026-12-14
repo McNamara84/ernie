@@ -15,6 +15,8 @@ import { GLOBAL_COVERAGE_MESSAGE, isGlobalCoverageBounds } from '@/lib/geo-cover
 import { type GeoLocation, hasBox, hasInvalidGeometry, hasLine, hasPoint, hasPolygon, LOCATION_FIT_OPTIONS } from '@/lib/landing-page-geolocation';
 import type { LandingPageIgsnMetadata } from '@/types/landing-page';
 
+import { FIELD_LABELS } from '../lib/igsn-fields';
+import { locationValues } from '../lib/igsn-location';
 import { LandingPageCard } from './LandingPageCard';
 import { GeoLocationLayer } from './LocationGeometry';
 import { hasVisibleMetadataRows, MetadataList, type MetadataRow } from './MetadataList';
@@ -45,16 +47,6 @@ const WORLD_BOUNDS: L.LatLngBoundsExpression = [
     [-90, -180],
     [90, 180],
 ];
-
-function formatCoordinate(value: number): string {
-    return value.toFixed(6);
-}
-
-function formatMeasurement(value: string | number | null | undefined, unit: string | null | undefined): string | null {
-    if (value === null || value === undefined || String(value).trim() === '') return null;
-
-    return `${String(value).trim()}${unit ? ` ${unit}` : ''}`;
-}
 
 /**
  * Check if a GeoLocation box covers the whole world.
@@ -386,33 +378,8 @@ export function LocationSection({
     const invalidLocations = useMemo(() => geoLocations.filter(hasInvalidGeometry), [geoLocations]);
     const hasGlobalCoverage = globalLocations.length > 0;
     const hasMappableLocations = mappableLocations.length > 0;
-    const primary = geoLocations[0];
-    const primaryElevationRange = igsn?.elevation_ranges?.[0];
-    const elevation =
-        formatMeasurement(primaryElevationRange?.start, primaryElevationRange?.unit) ??
-        formatMeasurement(primary?.elevation, primary?.elevation_unit);
-    const finalDepth = formatMeasurement(primaryElevationRange?.end, primaryElevationRange?.end_unit ?? primaryElevationRange?.unit);
     const rows: MetadataRow[] = samplingLocation
-        ? [
-              { label: 'Latitude', value: primary && hasPoint(primary) ? formatCoordinate(primary.point_latitude!) : null },
-              { label: 'Longitude', value: primary && hasPoint(primary) ? formatCoordinate(primary.point_longitude!) : null },
-              { label: 'South Bound Latitude', value: primary && hasBox(primary) ? formatCoordinate(primary.south_bound_latitude!) : null },
-              { label: 'West Bound Longitude', value: primary && hasBox(primary) ? formatCoordinate(primary.west_bound_longitude!) : null },
-              { label: 'North Bound Latitude', value: primary && hasBox(primary) ? formatCoordinate(primary.north_bound_latitude!) : null },
-              { label: 'East Bound Longitude', value: primary && hasBox(primary) ? formatCoordinate(primary.east_bound_longitude!) : null },
-              { label: 'Polygon', value: primary && hasPolygon(primary) ? `${primary.polygon_points!.length} coordinate pairs` : null },
-              { label: 'Coordinate System', value: igsn?.coordinate_system ?? null },
-              { label: 'Elevation', value: elevation },
-              { label: 'Final Depth', value: finalDepth },
-              { label: 'Location Type', value: primary?.location_type ?? null },
-              { label: 'Location Name', value: primary?.place ?? null },
-              { label: 'Location Description', value: primary?.location_description ?? null },
-              { label: 'Locality Description', value: primary?.locality_description ?? null },
-              { label: 'Country', value: primary?.country ?? null },
-              { label: 'Province', value: primary?.province ?? null },
-              { label: 'County', value: primary?.county ?? null },
-              { label: 'City', value: primary?.city ?? null },
-          ]
+        ? Object.entries(locationValues(geoLocations, igsn)).map(([id, value]) => ({ label: FIELD_LABELS[id as keyof typeof FIELD_LABELS], value }))
         : [];
     const hasDetails = hasVisibleMetadataRows(rows);
     const heading = headingOverride ?? (samplingLocation ? 'Sampling Location' : 'Location');

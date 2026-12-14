@@ -1273,7 +1273,10 @@ describe('Docs page', () => {
             /For IGSN landing pages, each module renders in its own card and can be placed in either column or in Hidden cards/i,
         );
         expect(screen.getByText(/Sample Image displays the locally managed or approved external legacy photo/i)).toBeInTheDocument();
-        expect(sectionContent).toMatch(/On ICDP IGSN landing pages, a dedicated Drilling card/i);
+        expect(sectionContent).toMatch(/In every community, Acquisition initially includes Collection Method/i);
+        expect(sectionContent).toMatch(/Cards & titles/i);
+        expect(sectionContent).toMatch(/move Purpose from General to position 3 in Acquisition/i);
+        expect(sectionContent).toMatch(/Drilling starts empty/i);
         expect(sectionContent).toMatch(/Drilling and Sample Image start in Hidden cards/i);
         expect(sectionContent).toMatch(/Sample Family initially opens only the ancestors needed to reach the current sample/i);
         expect(sectionContent).toMatch(/complete https:\/\/doi\.org\/\.\.\. identifier/i);
