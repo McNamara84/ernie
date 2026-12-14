@@ -4447,9 +4447,31 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 </p>
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={3} title="Upload CSV">
-                                <p>Drop your CSV file onto the dropzone. The system auto-detects the file type.</p>
+                                <p>
+                                    Drop your CSV file into the Import Hub. ERNIE detects the file type and validates the entire file before saving
+                                    any samples. Once the upload finishes, the import continues even if you leave the Dashboard.
+                                </p>
+                                <p>
+                                    The Dashboard shows how many rows ERNIE has processed. Once enough rows have been saved, it also shows rows per
+                                    minute and the estimated time remaining.
+                                </p>
                             </WorkflowSteps.Step>
-                            <WorkflowSteps.Step number={4} title="Review Results">
+                            <WorkflowSteps.Step number={4} title="Pause and Resume (Optional)">
+                                <p>
+                                    Choose <strong>Pause import</strong> during validation or saving. ERNIE finishes the current batch of rows before
+                                    showing <strong>IGSN import paused</strong>. Previously saved samples remain in the IGSN list.
+                                </p>
+                                <p>
+                                    Return to the Dashboard in the same browser profile with the same ERNIE account. Choose{' '}
+                                    <strong>Resume import</strong> before the deadline shown in your local time to continue without uploading the file
+                                    again.
+                                </p>
+                                <p>
+                                    Each pause lasts up to seven days. After that, ERNIE removes the uploaded CSV and any unsaved rows during daily
+                                    cleanup. To finish an expired import, upload a new CSV containing only the samples that were not saved.
+                                </p>
+                            </WorkflowSteps.Step>
+                            <WorkflowSteps.Step number={5} title="Review Results">
                                 <p>
                                     A confirmation shows the number of IGSNs imported. Use <strong>View IGSNs</strong> when you are ready to open the
                                     IGSN list.

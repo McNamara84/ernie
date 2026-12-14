@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
+import { waitForAccordionState } from '../helpers/test-helpers';
 
 /**
  * Spatial and Temporal Coverage Tests
@@ -38,34 +39,27 @@ test.describe('Spatial and Temporal Coverage', () => {
             await coverageTrigger.click();
         }
 
-        await expect(coverageTrigger).toHaveAttribute('data-state', 'open');
+        await waitForAccordionState(coverageTrigger, true);
+        const addButton = coverageSection.getByTestId('coverage-empty-state').getByRole('button', { name: 'Add Coverage Entry' });
+        await expect(addButton).toBeVisible();
+        // Keep the first action clear of the editor's fixed footer as the panel opens.
+        await addButton.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
     });
 
     test.describe('Adding Coverage Entries', () => {
         test('shows empty state message when no coverage entries exist', async ({ page }) => {
-            // Look for the empty state in the spatial coverage section
-            const emptyState = page.getByText(/no spatial and temporal coverage entries yet/i);
-
-            if (await emptyState.isVisible()) {
-                expect(await emptyState.isVisible()).toBe(true);
-                expect(await page.getByRole('button', { name: /add first coverage entry/i }).isVisible()).toBe(true);
-            }
+            const emptyState = page.getByRole('status', { name: 'No coverage entries yet' });
+            await expect(emptyState).toBeVisible();
+            await expect(emptyState.getByRole('button', { name: 'Add Coverage Entry' })).toBeEnabled();
         });
 
         test('adds a new coverage entry when add button is clicked', async ({ page }) => {
-            // Find and click the add button (could be "Add First" or "Add Coverage Entry")
-            const addButton = page.getByRole('button', { name: /add.*coverage entry/i }).first();
-
-            if (await addButton.isVisible()) {
-                await addButton.click();
-
-                // Should show coverage entry card
-                await expect(page.getByText(/coverage entry #1/i)).toBeVisible();
-
-                // Should show coordinate input fields
-                await expect(page.locator('#lat-min')).toBeVisible();
-                await expect(page.locator('#lon-min')).toBeVisible();
-            }
+            const section = page.locator('[data-accordion-value="spatial-temporal-coverage"]');
+            await section.getByRole('button', { name: 'Add Coverage Entry', exact: true }).click();
+            await expect(section.getByTestId('coverage-empty-state')).toBeHidden();
+            await expect(section.getByRole('heading', { name: 'Coverage Entry #1', exact: true })).toBeVisible();
+            await expect(section.locator('#lat-min')).toBeVisible();
+            await expect(section.locator('#lon-min')).toBeVisible();
         });
 
         test('allows adding multiple coverage entries', async ({ page }) => {

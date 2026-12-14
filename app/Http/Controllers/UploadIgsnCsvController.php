@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\IgsnCsvImportStatus;
 use App\Enums\UploadErrorCode;
+use App\Http\Requests\UpdateIgsnCsvImportRequest;
 use App\Http\Requests\UploadIgsnCsvRequest;
 use App\Models\IgsnCsvImport;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Services\Igsn\IgsnCsvImportService;
 use App\Support\UploadError;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -52,16 +54,27 @@ final class UploadIgsnCsvController extends Controller
         ], 202)->header('Cache-Control', 'private, no-store');
     }
 
+    public function update(UpdateIgsnCsvImportRequest $request, IgsnCsvImport $igsnCsvImport, IgsnCsvImportService $imports): Response
+    {
+        $imports->setPaused($igsnCsvImport->id, $request->boolean('paused'));
+
+        return response()->noContent();
+    }
+
     public function show(Request $request, IgsnCsvImport $igsnCsvImport): JsonResponse
     {
         $run = $igsnCsvImport;
         abort_unless($request->user()?->id === $run->user_id, 404);
 
+        // Reflect the deadline between daily cleanups without mutating state on a status request.
+        $expired = $run->pauseHasExpired();
+        $status = $expired ? IgsnCsvImportStatus::FAILED : $run->status;
+        $error = $expired ? UploadError::fromCode(UploadErrorCode::CSV_IMPORT_EXPIRED)->toArray() : $run->error;
         $errors = [];
         $warnings = [];
         $lastPage = 1;
         $page = 1;
-        if ($run->status->isTerminal()) {
+        if ($status->isTerminal()) {
             $diagnostics = $run->rows()->where(fn ($query) => $query->whereNotNull('errors')->orWhereNotNull('warnings'))
                 ->orderBy('row_number')->paginate(50, ['row_number', 'errors', 'warnings']);
             $lastPage = $diagnostics->lastPage();
@@ -75,14 +88,15 @@ final class UploadIgsnCsvController extends Controller
         return response()->json([
             'id' => $run->id,
             'filename' => $run->filename,
-            'status' => $run->status->value,
+            'status' => $status->value,
+            'pause_expires_at' => $expired ? null : $run->pauseExpiresAt()?->toISOString(),
             'total' => $run->total,
             'processed' => $run->created + $run->failed,
             'created' => $run->created,
             'failed' => $run->failed,
-            'success' => $run->status->isTerminal() ? $run->status === IgsnCsvImportStatus::COMPLETED : null,
-            'message' => $run->error['message'] ?? ($run->status === IgsnCsvImportStatus::COMPLETED ? $run->created.' IGSN(s) successfully imported.' : null),
-            'error' => $run->error,
+            'success' => $status->isTerminal() ? $status === IgsnCsvImportStatus::COMPLETED : null,
+            'message' => $error['message'] ?? ($status === IgsnCsvImportStatus::COMPLETED ? $run->created.' IGSN(s) successfully imported.' : null),
+            'error' => $error,
             'errors' => $errors,
             'warnings' => $warnings,
             'page' => $page,

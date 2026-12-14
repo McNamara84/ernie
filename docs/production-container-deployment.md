@@ -421,7 +421,7 @@ exclusions, retention, recovery and the restriction on rolling back to old image
 Save the changes and manually select **Pull and redeploy** for the stack.
 Portainer must show:
 
-- `app`, `queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler`:
+- `app`, `queue`, `igsn-import-queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler`:
   `ghcr.io/mcnamara84/ernie-app@sha256:<digest>`;
 - `webserver`: `ghcr.io/mcnamara84/ernie-nginx@sha256:<digest>`;
 - `fuji`: `ghcr.io/mcnamara84/ernie-fuji@sha256:<digest>`;
@@ -552,6 +552,13 @@ Confirm that the stack follows `refs/heads/deploy/prod` and uses
 return to automatic promotion, then manually pull/redeploy once to inspect the
 registry response.
 
+
+## IGSN CSV worker
+
+Redeploy the full stack so the general worker releases the IGSN queue and one
+`igsn-import-queue` worker takes over. Verify that only this service consumes
+`IGSN_IMPORT_QUEUE` and that the dashboard shows progress on a test import.
+See [import limits, monitoring and rollback](production-runtime-performance.md#igsn-csv-imports).
 
 ## Curation mail worker
 

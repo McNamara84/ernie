@@ -8,6 +8,8 @@ use App\Jobs\ProcessIgsnCsvImport;
 use App\Models\IgsnCsvImport;
 use App\Models\IgsnCsvImportRow;
 use App\Models\IgsnMetadata;
+use App\Models\Person;
+use App\Models\Publisher;
 use App\Models\Resource;
 use App\Models\User;
 use App\Services\DataCiteJsonExporter;
@@ -18,10 +20,13 @@ use Database\Seeders\IdentifierTypeSeeder;
 use Database\Seeders\RelationTypeSeeder;
 use Database\Seeders\ResourceTypeSeeder;
 use Database\Seeders\TitleTypeSeeder;
+use Illuminate\Cache\Events\CacheFlushed;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -123,6 +128,40 @@ CSV);
     $relationships = collect($export['data']['attributes']['relatedIdentifiers']);
     expect($relationships->where('relationType', 'IsCitedBy')->pluck('relatedIdentifier')->all())->toBe($expectedWorks)
         ->and($relationships->where('relationType', 'IsPartOf')->sole()['relatedIdentifier'])->toBe('10.9999/PARENT');
+});
+
+it('keeps new CSV samples out of DCAT reconciliation and invalidates caches once per write batch', function (): void {
+    config(['dcatap.enabled' => true, 'dcatap.epos.enabled' => true]);
+    $rows = array_map(fn (int $i): string => "BATCH.{$i}|Core {$i}|Example, Casey|10.9999/PARENT", range(1, 23));
+    $file = igsnCsvImportFile("igsn|name|contributor|parent_igsn\n".implode("\n", $rows));
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $saves = 0;
+    $flushes = [];
+    Event::listen(['eloquent.saved: '.Publisher::class, 'eloquent.saved: '.Person::class], function () use (&$saves): void {
+        $saves++;
+    });
+    Event::listen(CacheFlushed::class, function (CacheFlushed $event) use (&$flushes): void {
+        array_push($flushes, ...($event->tags ?? []));
+    });
+    DB::enableQueryLog();
+    try {
+        nextIgsnCsvImportJob()->fire();
+        $queries = collect(DB::getQueryLog())->map(fn (array $entry) => str_replace(['`', '"'], '', $entry['query']));
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+
+    expect($saves)->toBe(0)
+        ->and(array_count_values($flushes))->toMatchArray(['resources' => 1, 'internal_listing_counts' => 1])
+        ->and($queries->filter(fn (string $sql) => str_starts_with($sql, 'select * from oai_pmh_format_records')))->toBeEmpty()
+        ->and($queries->filter(fn (string $sql) => str_starts_with($sql, 'delete from igsn_csv_import_rows')))->toHaveCount(2)
+        ->and(IgsnCsvImport::sole()->created)->toBe(23)
+        ->and(Person::where('family_name', 'Example')->count())->toBe(1)
+        ->and(DB::table('igsn_listing_hierarchy')->where('dirty', true)->count())->toBe(23);
 });
 
 it('persists ordered CSV descriptions while reporting malformed description cells', function (): void {
@@ -434,6 +473,132 @@ it('resumes interrupted jobs from their committed batch and ignores an old deliv
     ]);
     expect($run->refresh()->last_written_row)->toBe(26);
     expect(Resource::where('doi', 'like', 'IMPORT.%')->count())->toBe(25);
+});
+
+it('lets only the owner pause and resumes once at the committed checkpoint', function (int $jobs): void {
+    $rows = array_map(fn (int $i): string => "PAUSE.{$i}|Core {$i}", range(1, 21));
+    $file = igsnCsvImportFile("igsn|name\n".implode("\n", $rows));
+    $url = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->json('status_url');
+    for ($i = 0; $i < $jobs; $i++) {
+        nextIgsnCsvImportJob()->fire();
+    }
+
+    $pending = nextIgsnCsvImportJob();
+    $this->actingAs(User::factory()->create())->patchJson($url, ['paused' => true])->assertNotFound();
+    $this->actingAs($this->owner)->patchJson($url, ['paused' => 'invalid'])->assertUnprocessable();
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $pending->fire();
+    $this->getJson($url)->assertJsonPath('status', 'paused')->assertJsonPath('created', $jobs === 2 ? 20 : 0);
+    expect(Queue::connection('database')->pop(ProcessIgsnCsvImport::QUEUE))->toBeNull();
+    $this->patchJson($url, ['paused' => false])->assertNoContent();
+    $this->patchJson($url, ['paused' => false])->assertNoContent();
+    expect(DB::table('jobs')->where('queue', ProcessIgsnCsvImport::QUEUE)->count())->toBe(1);
+    for ($i = $jobs; $i < 3; $i++) {
+        nextIgsnCsvImportJob()->fire();
+    }
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $this->getJson($url)->assertJsonPath('status', 'completed')->assertJsonPath('created', 21)->assertJsonPath('failed', 0);
+})->with([0, 1, 2]);
+
+it('expires a paused import at seven days without losing committed samples or accepting stale work', function (): void {
+    $this->freezeSecond();
+    $contents = "igsn|name\n".implode("\n", array_map(fn (int $number): string => "EXPIRY.{$number}|Core {$number}", range(1, 21)));
+    $url = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile($contents)])->assertAccepted()->json('status_url');
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    $pending = nextIgsnCsvImportJob();
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $run = IgsnCsvImport::sole();
+    $deadline = now()->addDays(7);
+    $imports = app(IgsnCsvImportService::class);
+
+    $this->travelTo($deadline->copy()->subSecond());
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $imports->pruneFiles();
+    $this->getJson($url)->assertJsonPath('status', 'paused')->assertJsonPath('pause_expires_at', $deadline->toISOString());
+    Storage::disk('local')->assertExists($run->filePath());
+    expect($run->rows()->whereNotNull('payload')->count())->toBe(1);
+
+    $this->travelTo($deadline);
+    $this->getJson($url)->assertJsonPath('status', 'failed')->assertJsonPath('error.code', 'csv_import_expired')
+        ->assertJsonPath('success', false)->assertJsonPath('pause_expires_at', null);
+    expect($run->refresh()->status)->toBe(IgsnCsvImportStatus::PAUSED);
+    $imports->pruneFiles();
+    $imports->pruneFiles();
+    $pending->fire();
+    $this->patchJson($url, ['paused' => false])->assertNoContent();
+    $this->getJson($url)->assertJsonPath('status', 'failed')->assertJsonPath('error.code', 'csv_import_expired')
+        ->assertJsonPath('created', 20)->assertJsonPath('processed', 20)->assertJsonPath('total', 21);
+    expect($run->refresh()->status)->toBe(IgsnCsvImportStatus::FAILED)
+        ->and($run->rows()->whereNotNull('payload')->exists())->toBeFalse()
+        ->and(Resource::where('doi', 'like', 'EXPIRY.%')->count())->toBe(20)
+        ->and(Queue::connection('database')->pop(ProcessIgsnCsvImport::QUEUE))->toBeNull();
+    Storage::disk('local')->assertMissing($run->filePath());
+});
+
+it('clears expired staged rows even if the private CSV disappeared', function (bool $resume): void {
+    $url = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted()->json('status_url');
+    nextIgsnCsvImportJob()->fire();
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $run = IgsnCsvImport::sole();
+    expect($run->rows()->count())->toBe(1);
+    Storage::disk('local')->delete($run->filePath());
+    $this->travel(8)->days();
+
+    if ($resume) {
+        $this->patchJson($url, ['paused' => false])->assertNoContent();
+    } else {
+        app(IgsnCsvImportService::class)->pruneFiles();
+    }
+
+    expect($run->refresh()->status)->toBe(IgsnCsvImportStatus::FAILED)
+        ->and($run->error['code'])->toBe('csv_import_expired')
+        ->and($run->rows()->exists())->toBeFalse();
+    expect(Resource::where('doi', 'IMPORT.TEST')->exists())->toBeFalse();
+})->with(['daily cleanup' => false, 'late resume' => true]);
+
+it('counts retention from the latest pause even for an older file', function (): void {
+    $this->freezeSecond();
+    $url = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted()->json('status_url');
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $this->travel(6)->days();
+    $this->patchJson($url, ['paused' => false])->assertNoContent();
+    $this->getJson($url)->assertJsonPath('status', 'validating')->assertJsonPath('pause_expires_at', null);
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $deadline = now()->addDays(7);
+
+    $this->travel(2)->days();
+    app(IgsnCsvImportService::class)->pruneFiles();
+    $this->getJson($url)->assertJsonPath('status', 'paused')->assertJsonPath('pause_expires_at', $deadline->toISOString());
+    Storage::disk('local')->assertExists(IgsnCsvImport::sole()->filePath());
+});
+
+it('paces only the successor of a slow write and reports batch cost without logging row data', function (): void {
+    $this->freezeSecond();
+    config(['queue.igsn_import_sql_budget_ms' => 1000]);
+    $rows = array_map(fn (int $i): string => "SLOW.{$i}|Core {$i}", range(1, 21));
+    $file = igsnCsvImportFile("igsn|name\n".implode("\n", $rows));
+    $url = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->json('status_url');
+    $metrics = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$metrics): void {
+        if ($event->message === 'IGSN CSV batch processed') {
+            $metrics[] = $event->context;
+        }
+    });
+    nextIgsnCsvImportJob()->fire();
+    Resource::created(fn () => DB::connection()->logQuery('simulated slow statement', [], 300));
+    nextIgsnCsvImportJob()->fire();
+    expect(Queue::connection('database')->pop(ProcessIgsnCsvImport::QUEUE))->toBeNull()
+        ->and($metrics)->toHaveCount(2)
+        ->and($metrics[0]['phase'])->toBe('validating')
+        ->and($metrics[1]['phase'])->toBe('importing')
+        ->and($metrics[1]['query_count'])->toBeGreaterThan(20)
+        ->and($metrics[1]['sql_ms'])->toBeGreaterThanOrEqual(6000)
+        ->and(json_encode($metrics))->not->toContain('SLOW.');
+    $this->travel(5)->seconds();
+    nextIgsnCsvImportJob()->fire();
+    $this->getJson($url)->assertJsonPath('created', 21)->assertJsonPath('status', 'completed');
 });
 
 it('keeps already committed rows in the result after retries are exhausted', function (): void {

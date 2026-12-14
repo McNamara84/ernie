@@ -45,14 +45,15 @@ beforeEach(function () {
 // =========================================================================
 
 describe('created', function () {
-    it('invalidates all resource caches', function () {
-        $resource = Resource::factory()->create();
-
-        $this->cacheService->shouldReceive('invalidateAllResourceCaches')
-            ->once();
-        $this->cacheInvalidationService->shouldNotReceive('schedule');
-
-        $this->observer->created($resource);
+    it('invalidates the cached list after committing the new resource projection', function () {
+        $resource = Resource::factory()->make();
+        $cache = Cache::tags(['resources']);
+        $cache->put('list', 'before', 60);
+        DB::transaction(function () use ($resource, $cache): void {
+            $resource->save();
+            expect($cache->get('list'))->toBe('before');
+        });
+        expect($cache->has('list'))->toBeFalse();
     });
 });
 

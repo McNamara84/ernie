@@ -28,11 +28,10 @@ final class DcatApSharedMetadataObserver
     /** @var \WeakMap<Model, list<int>>|null */
     private static ?\WeakMap $deletingResources = null;
 
-    public function saved(Model $model): void
+    // A no-op save of a publisher or contributor can fan out to the entire catalogue.
+    public function updated(Model $model): void
     {
-        if (! $model->wasRecentlyCreated) {
-            $this->schedule($model);
-        }
+        $this->schedule($model);
     }
 
     public function deleting(Model $model): void

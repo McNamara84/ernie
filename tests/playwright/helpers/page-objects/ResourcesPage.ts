@@ -46,7 +46,12 @@ export class ResourcesPage {
    * @param searchTerm - Text to search for
    */
   async search(searchTerm: string) {
+    // The filter panel renders before its initial options and preferences are applied.
+    await expect(this.page.getByRole('combobox', { name: 'Filter by resource type' })).toBeEnabled();
+    await this.searchInput.click();
+    await expect(this.searchInput).toBeFocused();
     await this.searchInput.fill(searchTerm);
+    await expect(this.searchInput).toHaveValue(searchTerm);
     await expect(this.page).toHaveURL((url) => url.searchParams.get('search') === searchTerm.trim());
   }
 

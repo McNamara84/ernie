@@ -1,6 +1,6 @@
 services:
   app:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e7153c6e02b204c12d1ffc294191ebb83b6b379c2a836a41449215b5dfacedbc}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:52a7a0387a6a8c52dfc5f71ebadcbab3e1223f090b49370b91543da5ae064903}"
     pull_policy: always
     container_name: dockerized-laravel-app
     restart: unless-stopped
@@ -182,7 +182,7 @@ services:
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
 
   webserver:
-    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:3176bc1378f8b1e30c31842c97a3d1531c248b97494bcb58a117974caf034428}"
+    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:bebff6e245e123b5f390a9aa75099d04b7a8c700c1d5967925f9d214e3814efc}"
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
@@ -208,7 +208,7 @@ services:
       - "traefik.docker.network=traefik"
 
   db:
-    image: ghcr.io/mcnamara84/ernie-db@sha256:9724801c5b6fc34de9d6401fcc01a9d4e6f8fbd70d09cd9fbfc45e1e4f5177df
+    image: ghcr.io/mcnamara84/ernie-db@sha256:cf756333bf022b2b71252f2ae935e77cbce7f48ae79a1a10dbac28b4a35aa497
     container_name: dockerized-laravel-db
     restart: unless-stopped
     environment:
@@ -231,7 +231,7 @@ services:
       start_period: 30s
 
   redis:
-    image: ghcr.io/mcnamara84/ernie-redis@sha256:a09922b2c8502a279d868643eb9a9bf0f48447a12c5b5fa90c1bfb72345b78d7
+    image: ghcr.io/mcnamara84/ernie-redis@sha256:77019c67471d0daf01a37170057692480077dcb9f40eef2c07fda44e3305573f
     container_name: dockerized-laravel-redis
     restart: unless-stopped
     networks:
@@ -244,7 +244,7 @@ services:
       start_period: 5s
 
   fuji:
-    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:1589b2f85d9f6d83023ee9e307ca6cf376e2335536c0866c897a62ae11e410a8}"
+    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:2b3a1cc7c236dca84fbfd2f59cf42229e01833fcb98631433b81ddd3f78f638d}"
     container_name: ernie-fuji-stage
     restart: unless-stopped
     logging:
@@ -267,11 +267,11 @@ services:
       start_period: 60s
 
   queue: &ernie-queue
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e7153c6e02b204c12d1ffc294191ebb83b6b379c2a836a41449215b5dfacedbc}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:52a7a0387a6a8c52dfc5f71ebadcbab3e1223f090b49370b91543da5ae064903}"
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
-    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default,${IGSN_IMPORT_QUEUE:-igsn-imports} --verbose --tries=3 --timeout=7200
+    command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default --verbose --tries=3 --timeout=7200
     volumes:
       - storage-data:/var/www/html/storage
     networks:
@@ -304,6 +304,7 @@ services:
       - DATACITE_TEST_PASSWORD=${DATACITE_TEST_PASSWORD:-}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
       - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
+      - IGSN_IMPORT_SQL_BUDGET_MS=${IGSN_IMPORT_SQL_BUDGET_MS:-1500}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - DB_HOST=db
@@ -393,6 +394,14 @@ services:
       - LANDING_PAGE_CONTACT_CC_EMAIL=${LANDING_PAGE_CONTACT_CC_EMAIL:-}
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
 
+  # One bounded consumer shares the app's private upload volume and database.
+  igsn-import-queue:
+    <<: *ernie-queue
+    container_name: dockerized-laravel-igsn-import-queue-stage
+    cpus: ${IGSN_IMPORT_WORKER_CPUS:-0.5}
+    stop_grace_period: 75s
+    command: php artisan queue:work database --queue=${IGSN_IMPORT_QUEUE:-igsn-imports} --sleep=1 --tries=3 --timeout=60
+
   # Curation mail stays on the application DB for atomic queue/audit writes.
   curation-queue:
     <<: *ernie-queue
@@ -416,7 +425,7 @@ services:
     command: php artisan queue:work elmo --queue=elmo-cache-refresh --sleep=1 --tries=3 --timeout=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
 
   assessment-queue:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e7153c6e02b204c12d1ffc294191ebb83b6b379c2a836a41449215b5dfacedbc}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:52a7a0387a6a8c52dfc5f71ebadcbab3e1223f090b49370b91543da5ae064903}"
     pull_policy: always
     restart: unless-stopped
     deploy:
@@ -515,7 +524,7 @@ services:
       - FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=${FUJI_ASSESSMENT_QUEUE_RETRY_AFTER:-390}
 
   scheduler:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e7153c6e02b204c12d1ffc294191ebb83b6b379c2a836a41449215b5dfacedbc}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:52a7a0387a6a8c52dfc5f71ebadcbab3e1223f090b49370b91543da5ae064903}"
     pull_policy: always
     container_name: dockerized-laravel-scheduler
     restart: unless-stopped

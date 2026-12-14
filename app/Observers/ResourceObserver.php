@@ -26,8 +26,8 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Observer for Resource model to handle cache invalidation.
  *
- * This observer automatically invalidates cached resource data
- * whenever a resource is created, updated, or deleted.
+ * Handles updates and deletions. The listing projection refresh invalidates
+ * caches for newly created resources together after the transaction commits.
  */
 class ResourceObserver
 {
@@ -41,17 +41,6 @@ class ResourceObserver
         private readonly PortalCacheInvalidationService $portalCacheInvalidationService,
         private readonly AssistanceCommunityOptionsCacheInvalidationService $assistanceCacheInvalidationService,
     ) {}
-
-    /**
-     * Handle the Resource "created" event.
-     *
-     * Invalidates all resource caches since the new resource
-     * will appear in list views.
-     */
-    public function created(Resource $resource): void
-    {
-        $this->cacheService->invalidateAllResourceCaches();
-    }
 
     /**
      * Handle the Resource "updated" event.

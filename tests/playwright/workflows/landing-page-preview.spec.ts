@@ -183,16 +183,25 @@ test.describe('Landing Page Preview (Setup Modal)', () => {
         await page.keyboard.press('Space');
         await expect(inputs.nth(count - 2)).toHaveValue('https://issue-1363.example/second');
 
-        const from = await list.getByRole('button', { name: `Reorder suggestion ${count - 1}`, exact: true }).boundingBox();
-        const to = await list.getByRole('button', { name: `Reorder suggestion ${count}`, exact: true }).boundingBox();
-        expect(from).not.toBeNull();
-        expect(to).not.toBeNull();
-        if (from && to) {
-            await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-            await page.mouse.down();
+        // The locators follow positions. Wait for the keyboard drop to settle before
+        // dragging the now penultimate item back down with the pointer.
+        await list.evaluate(async (element) => {
+            await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
+        });
+        await handle.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await precedingHandle.hover();
+        await expect.poll(relativePosition).toBeGreaterThan(10);
+        const to = await handle.boundingBox();
+        if (!to) throw new Error('The last suggestion has no visible drag handle.');
+        await page.mouse.down();
+        try {
+            await expect(precedingHandle).toHaveAttribute('aria-pressed', 'true');
             await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+            await expect.poll(relativePosition).toBeLessThan(-10);
+        } finally {
             await page.mouse.up();
         }
+        await expect(inputs.nth(count - 2)).toHaveValue('https://issue-1363.example/first');
         await expect(inputs.nth(count - 1)).toHaveValue('https://issue-1363.example/second');
         await expect(page.getByRole('button', { name: /^Save changes$/i })).toBeEnabled();
         // Keep this interaction test independent of installation-wide settings.

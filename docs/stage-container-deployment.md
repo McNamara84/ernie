@@ -67,7 +67,7 @@ The Compose files on `main` and `dev` contains the deliberately unpublished
 direct Portainer deployment target. The workflow requires and replaces every
 marker before advancing `deploy/stage`.
 
-The `app`, `queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler` services share
+The `app`, `queue`, `igsn-import-queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler` services share
 the same application image. `webserver` uses the Nginx image.
 
 ## One-time rollout
@@ -196,7 +196,7 @@ retention and recovery; an old image must not restart legacy writes.
 
 Portainer must show these image references:
 
-- `app`, `queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler`:
+- `app`, `queue`, `igsn-import-queue`, `curation-queue`, `assistance-queue`, `elmo-cache-refresh`, `assessment-queue`, and `scheduler`:
   `ghcr.io/mcnamara84/ernie-app@sha256:<digest>`;
 - `webserver`: `ghcr.io/mcnamara84/ernie-nginx@sha256:<digest>`;
 - `fuji`: `ghcr.io/mcnamara84/ernie-fuji@sha256:<digest>`;
@@ -336,6 +336,13 @@ transition can invalidate encrypted cookies and make application-encrypted
 values unreadable. Audit encrypted data first and use Laravel's previous-key
 support during the transition.
 
+
+## IGSN CSV worker
+
+Redeploy the full stack so the general worker releases the IGSN queue and one
+`igsn-import-queue` worker takes over. Verify that only this service consumes
+`IGSN_IMPORT_QUEUE` and that the dashboard shows progress on a test import.
+See [import limits, monitoring and rollback](production-runtime-performance.md#igsn-csv-imports).
 
 ## Curation mail worker
 
