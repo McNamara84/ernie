@@ -8,6 +8,7 @@ use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Person;
 use App\Models\Resource;
+use App\Models\ResourceType;
 use App\Models\User;
 use App\Services\Citations\LandingPageCslItemMapperService;
 use App\Services\DataCiteJsonExporter;
@@ -185,6 +186,107 @@ CSV);
     expect($updated['descriptions'])->toBe($descriptions);
     $this->get($xmlUrl)->assertOk()->assertContent($xml);
 });
+
+it('appends stored IGSN subjects and an older CSV purpose across DataCite formats', function (): void {
+    $file = UploadedFile::fake()->createWithContent('older.csv', <<<'CSV'
+igsn|name|givenName|familyName|material|classification|sample_purpose
+SYNTH.OLDER|Core|Casey|Synthetic|Rock|Igneous; Metamorphic|Core analysis
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 1);
+    $sample = Resource::where('doi', 'SYNTH.OLDER')->sole();
+    $sample->update(['doi' => '10.60510/synth.older', 'publication_year' => 2031]);
+    $sample->igsnMetadata()->update(['datacite_csv_metadata' => null, 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+    $sample->subjects()->createMany([
+        ['value' => 'Drilling', 'language' => 'en'],
+        ['value' => 'Rock', 'language' => 'de'],
+        ['value' => 'Igneous', 'language' => 'en'],
+    ]);
+
+    $expected = [
+        ['subject' => 'Drilling', 'lang' => 'en'],
+        ['subject' => 'Rock', 'lang' => 'de'],
+        ['subject' => 'Igneous', 'lang' => 'en'],
+        ['subject' => 'Rock', 'lang' => 'en'],
+        ['subject' => 'Metamorphic', 'lang' => 'en'],
+    ];
+    $purpose = ['description' => 'Sample Purpose: Core analysis', 'descriptionType' => 'Other', 'lang' => 'en'];
+    $url = "/igsns/{$sample->id}/export";
+    $json = $this->get("{$url}/json")->assertOk()->streamedContent();
+    $attributes = json_decode($json, true, flags: JSON_THROW_ON_ERROR)['data']['attributes'];
+    expect($attributes['subjects'])->toBe($expected)->and($attributes['descriptions'])->toBe([$purpose]);
+    $this->get("{$url}/json?revision=v2")->assertOk()->assertJsonCount(5, 'subjects')
+        ->assertJsonPath('subjects.3.subject', 'Rock')->assertJsonPath('descriptions.0.description', $purpose['description']);
+    $this->get("{$url}/jsonld")->assertOk()->assertJsonCount(5, 'subjects.subject')
+        ->assertJsonPath('subjects.subject.3', ['value' => 'Rock', 'attrs' => ['lang' => 'en']]);
+    $xml = $this->get("/resources/{$sample->id}/export-datacite-xml")->assertOk()->getContent();
+    expect(app(DataCiteXmlValidator::class)->validate($xml))->toBeTrue();
+    $dom = new DOMDocument;
+    $dom->loadXML($xml, LIBXML_NONET);
+    $subjects = [];
+    foreach ($dom->getElementsByTagName('subject') as $subject) {
+        $subjects[] = ['subject' => $subject->textContent, 'lang' => $subject->getAttribute('xml:lang')];
+    }
+    expect($subjects)->toBe($expected)
+        ->and($xml)->toContain('<description descriptionType="Other" xml:lang="en">Sample Purpose: Core analysis</description>');
+    $sample->descriptions()->create([
+        'description_type_id' => DescriptionType::where('slug', 'Other')->sole()->id,
+        'value' => $purpose['description'], 'language' => 'en',
+    ]);
+    expect(app(DataCiteJsonExporter::class)->export($sample->fresh())['data']['attributes']['descriptions'])->toBe([$purpose]);
+});
+
+it('uses local IGSN values in position order without requiring a CSV import', function (?string $material, array $values, array $expected): void {
+    $sample = Resource::factory()->create(['resource_type_id' => ResourceType::where('slug', 'physical-object')->sole()->id]);
+    $sample->igsnMetadata()->create([
+        'material' => $material, 'sample_purpose' => 'Not from a CSV', 'upload_status' => IgsnMetadata::STATUS_UPLOADED,
+    ]);
+    foreach (array_reverse($values, true) as $position => $value) {
+        $sample->igsnClassifications()->create(['value' => $value, 'position' => $position]);
+    }
+    $sample->subjects()->create(['value' => 'Existing', 'language' => 'fr']);
+    $attributes = app(DataCiteJsonExporter::class)->export($sample->fresh())['data']['attributes'];
+    expect($attributes['subjects'])->toBe([
+        ['subject' => 'Existing', 'lang' => 'fr'],
+        ...array_map(fn (string $value): array => ['subject' => $value, 'lang' => 'en'], $expected),
+    ])->and($attributes)->not->toHaveKey('descriptions');
+})->with([
+    'material only' => ['Rock', [], ['Rock']],
+    'classifications only' => [null, ['Igneous', 'Metamorphic'], ['Igneous', 'Metamorphic']],
+    'combined values and duplicates' => [' Rock; Soil; Rock ', ['Igneous;Metamorphic', 'Rock'], ['Rock', 'Soil', 'Igneous', 'Metamorphic']],
+    'placeholders only' => ['NotApplicable', ['n/A; ; NOT APPLICABLE'], []],
+]);
+
+it('uses stored values when the CSV subject list is empty and preloads them in a batch', function (): void {
+    $file = UploadedFile::fake()->createWithContent('empty.csv', "igsn|name|sample_purpose\nEMPTY.1|One|N/A\nEMPTY.2|Two|Not Applicable");
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 2);
+    $samples = Resource::whereIn('doi', ['EMPTY.1', 'EMPTY.2'])->get();
+    foreach ($samples as $sample) {
+        $sample->igsnClassifications()->create(['value' => 'Igneous', 'position' => 0]);
+    }
+    $samples->load(Resource::DATACITE_EXPORT_RELATIONS);
+    foreach ($samples as $sample) {
+        expect($sample->relationLoaded('igsnClassifications'))->toBeTrue()
+            ->and($sample->igsnMetadata->datacite_csv_metadata)->toBe(['subjects' => []]);
+        $attributes = app(DataCiteJsonExporter::class)->export($sample)['data']['attributes'];
+        expect($attributes['subjects'])->toBe([['subject' => 'Igneous', 'lang' => 'en']])
+            ->and($attributes)->not->toHaveKey('descriptions');
+    }
+});
+
+it('keeps ordinary resource subjects unchanged even for a physical object without IGSN metadata', function (bool $physical): void {
+    $resource = Resource::factory()->create($physical ? ['resource_type_id' => ResourceType::where('slug', 'physical-object')->sole()->id] : []);
+    $resource->subjects()->create(['value' => 'Original', 'language' => 'fr']);
+    $resource->igsnClassifications()->create(['value' => 'Igneous', 'position' => 0]);
+    if (! $physical) {
+        $resource->igsnMetadata()->create([
+            'upload_status' => IgsnMetadata::STATUS_UPLOADED, 'material' => 'Rock',
+            'csv_filename' => 'older.csv', 'sample_purpose' => 'Research',
+        ]);
+    }
+    $attributes = app(DataCiteJsonExporter::class)->export($resource->fresh())['data']['attributes'];
+    expect($attributes['subjects'])->toBe([['subject' => 'Original', 'lang' => 'fr']])
+        ->and($attributes)->not->toHaveKey('descriptions');
+})->with(['physical object without metadata' => true, 'dataset with leftover metadata' => false]);
 
 it('exports a purpose without subjects and omits the CSV placeholders', function (): void {
     $file = UploadedFile::fake()->createWithContent('synthetic-optional-fields.csv', <<<'CSV'

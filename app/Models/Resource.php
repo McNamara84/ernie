@@ -167,6 +167,7 @@ class Resource extends Model
      */
     public const DATACITE_EXPORT_RELATIONS = [
         'igsnMetadata',
+        'igsnClassifications',
         'landingPage',
         'resourceType',
         'language',
