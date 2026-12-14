@@ -35,14 +35,17 @@ for (const format of ['json', 'jsonld']) {
             await expect(choices).toContainText('each array item must match exactly one', { ignoreCase: true });
             await expect(choices.getByRole('listitem')).toHaveCount(2);
             if (format === 'jsonld') await expect(choices).toContainText('After conversion to DataCite JSON');
+            // The web font can reflow the explanation and move both links during a click.
+            await page.evaluate(() => document.fonts.ready);
             if (testInfo.project.name === 'chromium' && index === 0) {
                 expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations).toEqual([]);
             }
 
             await choices.getByRole('link', { name, exact: true }).click();
-            await expect(page.locator('.igsn-doc-facts .igsn-obligation')).toHaveText('Required in some cases');
-            await expect(page.locator('.igsn-doc-facts')).toContainText('0..1');
-            await expect(page.locator('.igsn-doc-conditional')).toContainText(`Required in alternative ${index + 1}`);
+            const field = page.locator(`#${id}-${name}`);
+            await expect(field.locator('.igsn-doc-facts .igsn-obligation')).toHaveText('Required in some cases');
+            await expect(field.locator('.igsn-doc-facts')).toContainText('0..1');
+            await expect(field.locator('.igsn-doc-conditional')).toContainText(`Required in alternative ${index + 1}`);
         }
     });
 }
