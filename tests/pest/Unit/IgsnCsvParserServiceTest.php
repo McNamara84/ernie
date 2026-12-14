@@ -151,6 +151,96 @@ describe('CSV descriptions for DataCite', function () {
     ]);
 });
 
+describe('Core section descriptions', function () {
+    it('maps both CSV layouts to identical general descriptions and ordered lithology', function (string $headers, string $type) {
+        $result = $this->parser->parse("igsn|name|sample_type|{$headers}\n".
+            "TEST.CORE|Section|{$type}|Curated length: 0.98; Core catcher: 0;|Top Depth within Section [cm]: 0; Color: grey;|Top Depth within Section [cm]: 70; Color: grey;");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and(array_column($result['warnings'], 'field'))->not->toContain('description')
+            ->and($result['rows'][0]['sample_type'])->toBe(trim($type))
+            ->and($result['rows'][0]['_description_metadata'])->toEqual([
+                'core_section_csv' => true,
+                'datacite_descriptions' => ['Curated length: 0.98', 'Core catcher: 0'],
+                'description_groups' => [
+                    ['entries' => [['value' => '0', 'scheme' => 'Top Depth within Section [cm]'], ['value' => 'grey', 'scheme' => 'Color']]],
+                    ['entries' => [['value' => '70', 'scheme' => 'Top Depth within Section [cm]'], ['value' => 'grey', 'scheme' => 'Color']]],
+                ],
+                'material_descriptions' => ['0', 'grey', '70'],
+            ]);
+    })->with(['issue' => 'description|description_1|description_2', 'DIVE' => 'description_1|description_2|description_3'])
+        ->with(['Core Section', '  cORE SECTIONS  ']);
+
+    it('applies the rule per row and leaves similar and missing types alone', function (string $type) {
+        $result = $this->parser->parse("igsn|name|sample_type|description|description_1\n".
+            "A|Core Section|Core Section|Core catcher: 0; Missing: |Color: grey\n".
+            "B|Core Section|{$type}|Core catcher: 0; Missing: |Color: grey");
+
+        expect($result['rows'][0]['_description_metadata']['datacite_descriptions'])->toBe(['Core catcher: 0'])
+            ->and($result['rows'][1]['_description_metadata'])->toBe(['datacite_descriptions' => ['Core catcher: 0', 'Missing:']]);
+        $numbered = $this->parser->parse("igsn|name|sample_type|description_1|description_2\nB|Core Section|{$type}|Curated length: 0.23; Core catcher: 1|invalid");
+        expect($numbered['rows'][0])->not->toHaveKey('_description_metadata')
+            ->and(array_column($numbered['warnings'], 'field'))->not->toContain('description');
+    })->with(['Core', 'Core Sample', 'Core Whole Round', 'Borehole', 'Core Section Sample', 'Core  Section', 'Subcore Section', '']);
+
+    it('never promotes a numbered column when the general header is present or the summary is ambiguous', function (string $headers, string $cells, bool $review) {
+        $result = $this->parser->parse("igsn|name|sample_type|{$headers}\nTEST|Section|Core Section|{$cells}");
+        $metadata = $result['rows'][0]['_description_metadata'];
+        expect($metadata)->not->toHaveKey('datacite_descriptions')
+            ->and($metadata['description_groups'])->not->toBeEmpty()
+            ->and(in_array('description', array_column($result['warnings'], 'field'), true))->toBe($review);
+    })->with([
+        'empty general cell' => ['description|description_1', '|Curated length: 1; Core catcher: 0', false],
+        'only lithology' => ['description_1', 'Top: 1; Bottom: 2', false],
+        'missing first column' => ['description_2', 'Curated length: 1; Core catcher: 0', false],
+        'blank first cell' => ['description_1|description_2', '|Curated length: 1; Core catcher: 0', false],
+        'missing summary key' => ['description_1', 'Curated length: 1', true],
+        'extra key even when blank' => ['description_1', 'Curated length: 1; Core catcher: 0; Color: ', true],
+        'malformed part' => ['description_1', 'Curated length: 1; Core catcher: 0; bad', true],
+        'duplicate key' => ['description_1', 'Curated length: 1; Curated length: 2', true],
+        'repeated first column' => ['description_1|description_1', 'Curated length: 1; Core catcher: 0|Color: grey', true],
+    ]);
+
+    it('recognizes DIVE before dropping empty values and keeps the remaining summary in source order', function (string $cell, array $expected) {
+        $result = $this->parser->parse("igsn|name|sample_type|description_1|description_2\nTEST|Section|Core Section|{$cell}|Color: grey");
+        $metadata = $result['rows'][0]['_description_metadata'];
+        expect($metadata['datacite_descriptions'] ?? [])->toBe($expected)
+            ->and($metadata['description_groups'])->toBe([['entries' => [['value' => 'grey', 'scheme' => 'Color']]]])
+            ->and(array_column($result['warnings'], 'field'))->not->toContain('description');
+    })->with([
+        ['Curated length: 0.; Core catcher:  ;', ['Curated length: 0.']],
+        ['Curated length: ; Core catcher: ;', []],
+        ['Core catcher:0; Curated length: 1.0E-5;', ['Core catcher: 0', 'Curated length: 1.0E-5']],
+    ]);
+
+    it('orders sections numerically across gaps and keeps repeated columns separate', function () {
+        $result = $this->parser->parse(<<<'CSV'
+igsn|name|sample_type|description_10|description_2|description_2|description_3|description_0|description_02|description_extra
+TEST|Section|Core Section|Top: 100|Top: 0|Top: 45|Top: ; Color: N/A;|Ignore: 1|Ignore: 2|Ignore: 3
+CSV);
+        $metadata = $result['rows'][0]['_description_metadata'];
+        expect($metadata['description_groups'])->toBe([
+            ['entries' => [['value' => '0', 'scheme' => 'Top']]],
+            ['entries' => [['value' => '45', 'scheme' => 'Top']]],
+            ['entries' => [['value' => '100', 'scheme' => 'Top']]],
+        ])->and($metadata)->not->toHaveKey('datacite_descriptions');
+    });
+
+    it('keeps general JSON and prose for DataCite only and omits empty metadata', function () {
+        $result = $this->parser->parse(<<<'CSV'
+igsn|name|sample_type|description|description|description_1
+A|First|Core Section|"[{""scheme"":""Size"",""value"":""1;2""}]"|Comment: first\; second; dry; Missing: N/A; n/a|Color: grey
+B|Second|Core Section||Core catcher: ;|Color: ;
+CSV);
+        expect($result['rows'][0]['_description_metadata'])->toEqual([
+            'core_section_csv' => true,
+            'datacite_descriptions' => ['Size: 1;2', 'Comment: first; second', 'dry'],
+            'description_groups' => [['entries' => [['value' => 'grey', 'scheme' => 'Color']]]],
+            'material_descriptions' => ['grey'],
+        ])->and($result['rows'][1]['_description_metadata'])->toBeNull();
+    });
+});
+
 describe('CSV Header Parsing', function () {
     it('parses valid CSV headers', function () {
         $csv = "igsn|title|name\n10.58052/IGSN.1234|Test Title|Sample Name";

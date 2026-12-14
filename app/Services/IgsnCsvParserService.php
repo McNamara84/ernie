@@ -26,7 +26,8 @@ use stdClass;
  * @phpstan-import-type DescriptionGroups from IgsnDescriptionNormalizerService
  *
  * @phpstan-type ParsedRow array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>}
- * @phpstan-type DescriptionMetadata array{description_groups?: DescriptionGroups, material_descriptions?: list<string>, datacite_descriptions?: list<string>}
+ * @phpstan-type DescriptionColumns array{general: list<int>, numbered: array<int, list<int>>}
+ * @phpstan-type DescriptionMetadata array{description_groups?: DescriptionGroups, material_descriptions?: list<string>, datacite_descriptions?: list<string>, core_section_csv?: true}
  */
 class IgsnCsvParserService
 {
@@ -146,11 +147,11 @@ class IgsnCsvParserService
 
         $relatedColumns = $this->relatedIdentifierColumns($headers);
         $taxa ??= new WfoTaxonLookupService;
-        $mapDataCite = $dataCiteMappingVersion === IgsnCsvDataCiteMapping::VERSION;
+        $descriptionColumns = $this->descriptionColumns($headers);
         foreach ($this->lines($csvContent, $offset ?? $firstDataOffset) as [$line, $next]) {
             $line = trim($line);
             if ($line !== '') {
-                yield $rowNumber => $this->parseRow($line, $headers, $relatedColumns, $rowNumber, $taxa, $mapDataCite) + ['next_offset' => $next];
+                yield $rowNumber => $this->parseRow($line, $headers, $relatedColumns, $descriptionColumns, $rowNumber, $taxa, $dataCiteMappingVersion) + ['next_offset' => $next];
             }
             $rowNumber++;
         }
@@ -193,15 +194,17 @@ class IgsnCsvParserService
      *
      * @param  list<string>  $headers
      * @param  array<string, list<int>>  $relatedColumns
+     * @param  DescriptionColumns  $descriptionColumns
      * @return ParsedRow
      */
     private function parseRow(
         string $line,
         array $headers,
         array $relatedColumns,
+        array $descriptionColumns,
         int $rowNumber,
         WfoTaxonLookupService $taxa,
-        bool $mapDataCite,
+        ?int $dataCiteMappingVersion,
     ): array {
         $warnings = [];
         $errors = [];
@@ -242,7 +245,8 @@ class IgsnCsvParserService
         $parsedData = $this->parseMultiValueFields($data);
 
         try {
-            if ($mapDataCite) {
+            // Version 1 imports can still resume after the description mapping changes.
+            if ($dataCiteMappingVersion >= IgsnCsvDataCiteMapping::SUBJECTS) {
                 $parsedData = $this->vocabularyNormalizer->normalizeDataCiteImportData(
                     $parsedData,
                     $this->splitMultiValue($data['material'] ?? '', ';'),
@@ -294,14 +298,16 @@ class IgsnCsvParserService
             ];
         }
 
-        if (isset($data['description'])) {
-            $descriptions = $this->parseDescriptionColumns($values, array_keys($headers, 'description', true));
+        $coreSection = $dataCiteMappingVersion >= IgsnCsvDataCiteMapping::CORE_SECTION_DESCRIPTIONS
+            && IgsnCsvDataCiteMapping::isCoreSection($data['sample_type'] ?? null);
+        if ($descriptionColumns['general'] !== [] || ($coreSection && $descriptionColumns['numbered'] !== [])) {
+            $descriptions = $this->parseDescriptionColumns($values, $descriptionColumns, $coreSection);
             $parsedData['_description_metadata'] = $descriptions['metadata'];
-            if ($descriptions['invalid']) {
+            if ($descriptions['warning'] !== null) {
                 $warnings[] = [
                     'row' => $rowNumber,
                     'field' => 'description',
-                    'message' => 'An invalid structured description was omitted. Use valid description JSON or plain text.',
+                    'message' => $descriptions['warning'],
                 ];
             }
         }
@@ -774,16 +780,35 @@ class IgsnCsvParserService
     }
 
     /**
-     * @param  list<string|null>  $values
-     * @param  list<int>  $columns
-     * @return array{metadata: DescriptionMetadata|null, invalid: bool}
+     * Use physical cell positions so repeated headers never merge sections.
+     *
+     * @param  list<string>  $headers
+     * @return DescriptionColumns
      */
-    private function parseDescriptionColumns(array $values, array $columns): array
+    private function descriptionColumns(array $headers): array
+    {
+        $numbered = [];
+        foreach ($headers as $index => $header) {
+            if (preg_match('/^description_([1-9][0-9]*)$/D', $header, $match) === 1) {
+                $numbered[(int) $match[1]][] = $index;
+            }
+        }
+        ksort($numbered, SORT_NUMERIC);
+
+        return ['general' => array_keys($headers, 'description', true), 'numbered' => $numbered];
+    }
+
+    /**
+     * @param  list<string|null>  $values
+     * @param  DescriptionColumns  $columns
+     * @return array{metadata: DescriptionMetadata|null, warning: string|null}
+     */
+    private function parseDescriptionColumns(array $values, array $columns, bool $coreSection): array
     {
         $groups = [];
         $dataCiteDescriptions = [];
         $invalid = false;
-        foreach ($columns as $index) {
+        foreach ($columns['general'] as $index) {
             $text = trim($values[$index] ?? '');
             if ($text === '') {
                 continue;
@@ -815,7 +840,18 @@ class IgsnCsvParserService
                 continue;
             }
 
-            array_push($dataCiteDescriptions, ...$this->descriptionNormalizer->splitCsvText($text));
+            array_push($dataCiteDescriptions, ...$this->descriptionNormalizer->splitCsvText($text, skipEmptyPairs: $coreSection));
+        }
+
+        $warnings = $invalid ? ['An invalid structured description was omitted. Use valid description JSON or plain text.'] : [];
+        if ($coreSection) {
+            $sections = $this->parseCoreSections($values, $columns);
+            // General JSON contributes only to DataCite for these samples.
+            $groups = $sections['groups'];
+            array_push($dataCiteDescriptions, ...$sections['summary']);
+            if ($sections['review'] !== []) {
+                $warnings[] = 'Check the core section data in '.implode(', ', $sections['review']).'. Only valid key-value pairs were kept as lithology.';
+            }
         }
 
         $metadata = $groups === [] ? [] : $this->descriptionMetadata($groups);
@@ -823,7 +859,49 @@ class IgsnCsvParserService
             $metadata['datacite_descriptions'] = $dataCiteDescriptions;
         }
 
-        return ['metadata' => $metadata === [] ? null : $metadata, 'invalid' => $invalid];
+        if ($coreSection && $metadata !== []) {
+            $metadata['core_section_csv'] = true;
+        }
+
+        return ['metadata' => $metadata === [] ? null : $metadata, 'warning' => $warnings === [] ? null : implode(' ', $warnings)];
+    }
+
+    /**
+     * Only the exact two-key DIVE summary may replace a missing description
+     * header. An empty general cell never promotes a lithological section.
+     *
+     * @param  list<string|null>  $values
+     * @param  DescriptionColumns  $columns
+     * @return array{groups: DescriptionGroups, summary: list<string>, review: list<string>}
+     */
+    private function parseCoreSections(array $values, array $columns): array
+    {
+        $groups = [];
+        $summary = [];
+        $review = [];
+        $summaryKeys = ['Curated length', 'Core catcher'];
+        foreach ($columns['numbered'] as $number => $positions) {
+            foreach ($positions as $position) {
+                $section = $this->descriptionNormalizer->parseSection($values[$position] ?? '');
+                $matchedKeys = $columns['general'] === [] && $number === 1 ? array_intersect($summaryKeys, $section['keys']) : [];
+                if ($matchedKeys === $summaryKeys && count($section['keys']) === count($summaryKeys)
+                    && count($positions) === 1 && ! $section['invalid']) {
+                    foreach ($section['entries'] as $entry) {
+                        $summary[] = $entry['scheme'].': '.$entry['value'];
+                    }
+
+                    continue;
+                }
+                if ($matchedKeys !== [] || $section['invalid']) {
+                    $review[$number] = 'description_'.$number;
+                }
+                if ($section['entries'] !== []) {
+                    $groups[] = ['entries' => $section['entries']];
+                }
+            }
+        }
+
+        return ['groups' => $groups, 'summary' => $summary, 'review' => array_values($review)];
     }
 
     /**

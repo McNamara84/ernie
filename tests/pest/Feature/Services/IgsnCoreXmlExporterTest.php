@@ -35,6 +35,7 @@ use App\Services\Igsn\Export\IgsnCoreSourceBuilder;
 use App\Services\Igsn\Export\IgsnCoreVocabulary;
 use App\Services\Igsn\Export\IgsnCoreXmlExporter;
 use App\Services\Igsn\Export\IgsnCoreXmlValidator;
+use App\Services\IgsnCsvParserService;
 use App\Services\IgsnStorageService;
 use Database\Seeders\RelationTypeSeeder;
 
@@ -145,6 +146,21 @@ test('keeps the context of Other descriptions required by the Core documentation
         ->and($xpath->evaluate('string(('.$descriptions.')[1]/@i:lang)'))->toBe($language)
         ->and($result->xml)->not->toContain('&amp;amp;', '<b>', 'Empty:');
 })->with([['en', 'Platform', 'Sample description'], ['de', 'Plattform', 'Probenbeschreibung']]);
+
+test('keeps individual core section fields in order in IGSN Core XML', function () {
+    $resource = coreSample();
+    $row = app(IgsnCsvParserService::class)->parse(<<<'CSV'
+igsn|name|sample_type|description_1|description_2|description_3
+SECTION|Test|Core Section|Curated length: 1; Core catcher: 0;|Top [cm]: 0; RQD: <25%;|Top [cm]: 12; Vein: grey & white; RQD: ;
+CSV)['rows'][0];
+    $resource->igsnMetadata()->create(['sample_type' => $row['sample_type'], 'description_json' => $row['_description_metadata']]);
+    $xml = app(IgsnCoreXmlExporter::class)->export($resource->fresh())->xml;
+    $nodes = coreXpath($xml)->query('//i:description[@i:descriptionType="Other"]');
+
+    expect(app(IgsnCoreXmlValidator::class)->validate($xml)->errors)->toBe([])
+        ->and(array_map(fn (DOMNode $node) => $node->textContent, iterator_to_array($nodes)))
+        ->toBe(['Top [cm]: 0', 'RQD: <25%', 'Top [cm]: 12', 'Vein: grey & white']);
+});
 
 test('does not relabel foreign titles as English', function () {
     $resource = coreSample();

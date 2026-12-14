@@ -449,12 +449,13 @@ test('includes a verified external parent in the child preview and DataCite publ
     'legacy Handle' => ['10273/EXTERNAL001', 'IGSN'],
 ]);
 
-test('previews and sends the same descriptions and subjects from an imported CSV', function (bool $legacy): void {
+test('previews and sends the same descriptions and subjects from an imported CSV', function (bool $legacy, string $type): void {
     $this->seed([ResourceTypeSeeder::class, TitleTypeSeeder::class, DateTypeSeeder::class]);
     $csv = <<<'CSV'
-igsn|name|givenName|familyName|description|description|sample_purpose|material|classification
-10.60510/csv-descriptions|Core|Casey|Synthetic|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"|Microbiology|Rock|Sedimentary; Igneous; Metamorphic
+igsn|name|givenName|familyName|description|description|sample_purpose|material|classification|description_1|sample_type
+10.60510/csv-descriptions|Core|Casey|Synthetic|"comment: first\; second;inclination: 10°"|"{""descriptions"":[{""description"":""Quartzite; compact"",""descriptionScheme"":""Rock Type""}]}"|Microbiology|Rock|Sedimentary; Igneous; Metamorphic|Lithology: hidden from DataCite|
 CSV;
+    $csv .= $type;
     $parser = app(IgsnCsvParserService::class);
     $rows = $legacy ? $parser->parseRows($csv, dataCiteMappingVersion: null) : $parser->parseRows($csv);
     $import = app(IgsnStorageService::class)->storeFromCsv([$rows->current()['data']], 'samples.csv', $this->curator->id);
@@ -467,8 +468,11 @@ CSV;
         ['description' => 'comment: first; second', 'descriptionType' => 'Other'],
         ['description' => 'inclination: 10°', 'descriptionType' => 'Other'],
         ['description' => 'Rock Type: Quartzite; compact', 'descriptionType' => 'Other'],
-        ['description' => 'Sample Purpose: Microbiology', 'descriptionType' => 'Other', 'lang' => 'en'],
     ];
+    if ($type === 'Core Sections') {
+        $descriptions = array_map(fn (array $entry) => $entry + ['lang' => 'en'], $descriptions);
+    }
+    $descriptions[] = ['description' => 'Sample Purpose: Microbiology', 'descriptionType' => 'Other', 'lang' => 'en'];
     $subjects = [
         ['subject' => 'Rock', 'lang' => 'en'],
         ['subject' => 'Sedimentary', 'lang' => 'en'],
@@ -501,7 +505,7 @@ CSV;
     [$update] = Http::recorded(fn (Request $request): bool => $request->method() === 'PUT')->sole();
     expect($update['data']['attributes']['descriptions'])->toBe($descriptions)
         ->and($update['data']['attributes']['subjects'])->toBe($subjects);
-})->with(['new import' => false, 'older import' => true]);
+})->with(['new import' => [false, ''], 'older import' => [true, ''], 'core sections' => [false, 'Core Sections']]);
 
 test('requires a new registration preview when its CSV export metadata changes', function (array $change, bool $legacy): void {
     config(['datacite.test_mode' => true]);

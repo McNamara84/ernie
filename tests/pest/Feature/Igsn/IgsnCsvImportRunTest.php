@@ -198,6 +198,64 @@ CSV);
     ]);
 });
 
+it('retains valid lithology and reports invalid fields together for a mixed CSV upload', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|sample_type|description_1|description_2|description_3
+IMPORT.SECTION|First|Core Section|Curated length: 0.23; Core catcher: 0;|Top: 0; invalid; Color: grey|: missing key; Top: 10;
+IMPORT.BORE|Second|Borehole|Curated length: 0.23; Core catcher: 0;|Top: 0; invalid|Top: 10;
+IMPORT.EMPTY|Third|Core Section|Curated length: ; Core catcher: ;||
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    $result = $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('created', 3)->assertJsonPath('errors', [])->assertJsonCount(1, 'warnings')
+        ->assertJsonPath('warnings.0.row', 2)->assertJsonPath('warnings.0.field', 'description');
+    expect($result->json('warnings.0.message'))->toContain('description_2', 'description_3');
+
+    $metadata = Resource::with('igsnMetadata')->whereIn('doi', ['IMPORT.SECTION', 'IMPORT.BORE', 'IMPORT.EMPTY'])
+        ->get()->pluck('igsnMetadata.description_json', 'doi');
+    expect($metadata['IMPORT.SECTION'])->toEqual([
+        'core_section_csv' => true,
+        'datacite_descriptions' => ['Curated length: 0.23', 'Core catcher: 0'],
+        'description_groups' => [
+            ['entries' => [['scheme' => 'Top', 'value' => '0'], ['scheme' => 'Color', 'value' => 'grey']]],
+            ['entries' => [['scheme' => 'Top', 'value' => '10']]],
+        ],
+        'material_descriptions' => ['0', 'grey', '10'],
+    ])->and($metadata['IMPORT.BORE'])->toBeNull()->and($metadata['IMPORT.EMPTY'])->toBeNull();
+});
+
+it('pins the CSV description and subject rules across a validation pause', function (?int $version): void {
+    $rows = array_map(fn (int $n): string => "SECTION.{$n}|Sample|Core Section|Rock|Core catcher: 0|Depth: {$n}", range(1, 201));
+    $file = igsnCsvImportFile("igsn|name|sample_type|material|description|description_1\n".implode("\n", $rows));
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    $run = IgsnCsvImport::findOrFail($receipt->json('id'));
+    expect($run->datacite_mapping_version)->toBe(2);
+    $run->update(['datacite_mapping_version' => $version]);
+    $url = $receipt->json('status_url');
+    nextIgsnCsvImportJob()->fire();
+    expect($run->refresh()->next_row)->toBe(202);
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    nextIgsnCsvImportJob()->fire();
+    $this->patchJson($url, ['paused' => false])->assertNoContent();
+    nextIgsnCsvImportJob()->fire();
+    expect($run->refresh()->datacite_mapping_version)->toBe($version)->and($run->total)->toBe(201);
+    foreach ([200, 201] as $n) {
+        $payload = $run->rows()->where('igsn', "SECTION.{$n}")->sole()->payload;
+        $expected = ['datacite_descriptions' => ['Core catcher: 0']];
+        if ($version === 2) {
+            $expected += [
+                'core_section_csv' => true,
+                'description_groups' => [['entries' => [['scheme' => 'Depth', 'value' => (string) $n]]]],
+                'material_descriptions' => [(string) $n],
+            ];
+        }
+        expect($payload['_description_metadata'])->toEqual($expected)
+            ->and($payload['_datacite_csv_metadata']['subjects'] ?? null)->toEqual($version === null ? null : [['subject' => 'Rock', 'lang' => 'en']]);
+    }
+})->with(['legacy' => [null], 'before core sections' => [1], 'current' => [2]]);
+
 it('can store a checkpoint from before CSV descriptions and subjects were mapped to DataCite', function (): void {
     $file = igsnCsvImportFile(<<<'CSV'
 igsn|name|description|material|classification|sample_purpose

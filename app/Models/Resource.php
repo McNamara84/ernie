@@ -8,6 +8,7 @@ use App\Enums\AccessLevel;
 use App\Enums\ResourceWorkflowStatus;
 use App\Services\DataCitePayloadService;
 use App\Services\EmbargoService;
+use App\Support\IgsnCsvDataCiteMapping;
 use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -615,6 +616,15 @@ class Resource extends Model
         $this->loadMissing('resourceType');
 
         return $this->resourceType?->slug === 'physical-object';
+    }
+
+    /** Older core sections use the generic description groups and labels. */
+    public function hasCoreSectionCsvDescriptions(): bool
+    {
+        $metadata = $this->igsnMetadata;
+
+        return $metadata !== null && ($metadata->description_json['core_section_csv'] ?? false) === true
+            && IgsnCsvDataCiteMapping::isCoreSection($metadata->sample_type) && $this->isIgsn();
     }
 
     /** Internal landing-page routes require a complete DOI, even before a CSV sample is registered. */

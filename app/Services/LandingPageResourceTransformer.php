@@ -638,6 +638,9 @@ final class LandingPageResourceTransformer
                 ? $resource->igsnMeasurements->groupBy(static fn (IgsnMeasurement $measurement): string => $measurement->type->value)->all()
                 : []);
             $descriptionGroups = $this->igsnDescriptionNormalizer->normalizeCsvPayload($descriptionJson);
+            if ($descriptionGroups !== [] && $resource->hasCoreSectionCsvDescriptions()) {
+                $descriptionGroups = array_map(static fn (array $group): array => $group + ['kind' => 'lithology'], $descriptionGroups);
+            }
             $legacyDescriptions = array_values(array_filter(
                 is_array($descriptionJson['material_descriptions'] ?? null) ? $descriptionJson['material_descriptions'] : [],
                 static fn (mixed $description): bool => is_string($description) && trim($description) !== '',

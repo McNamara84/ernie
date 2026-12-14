@@ -315,7 +315,7 @@ trait DataCiteExporterHelpers
         return $alreadyIncluded ? null : $text;
     }
 
-    /** @return list<string> */
+    /** @return list<array{description: string, descriptionType: 'Other', lang?: 'en'}> */
     protected function igsnCsvDescriptions(Resource $resource): array
     {
         $descriptions = $resource->igsnMetadata?->description_json['datacite_descriptions'] ?? null;
@@ -323,7 +323,19 @@ trait DataCiteExporterHelpers
             return [];
         }
 
-        return array_values(array_filter($descriptions, static fn (mixed $value): bool => is_string($value) && trim($value) !== ''));
+        $coreSection = $resource->hasCoreSectionCsvDescriptions();
+        $entries = [];
+        foreach ($descriptions as $text) {
+            if (is_string($text) && trim($text) !== '') {
+                $entry = ['description' => $text, 'descriptionType' => 'Other'];
+                if ($coreSection) {
+                    $entry['lang'] = 'en';
+                }
+                $entries[] = $entry;
+            }
+        }
+
+        return $entries;
     }
 
     /** @return list<string> */

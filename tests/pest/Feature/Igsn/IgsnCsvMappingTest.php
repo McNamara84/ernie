@@ -122,6 +122,66 @@ CSV);
     expect($entries)->toBe($expected);
 });
 
+it('separates core section lithology from general descriptions in every DataCite download', function (string $headers): void {
+    $file = UploadedFile::fake()->createWithContent('section.csv',
+        "igsn|name|givenName|familyName|sample_type|collection_method_descr|location_description|sample_purpose|{$headers}\n".
+        'SYNTH.SECTION|Section|Casey|Synthetic|Core Section|Rotary drilling|Site A|Imaging|Curated length: 0.23; Core catcher: 0;|Top: 0; Color: grey;|Top: 12; Color: white;');
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 1)->assertJsonPath('warnings', []);
+    $sample = Resource::where('doi', 'SYNTH.SECTION')->sole();
+    $sample->update(['doi' => '10.60510/synth.section', 'publication_year' => 2031]);
+    $sample->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    $sample->descriptions()->create([
+        'description_type_id' => DescriptionType::where('slug', 'Abstract')->sole()->id,
+        'value' => 'Existing description',
+        'language' => 'de',
+    ]);
+
+    $expected = [
+        ['description' => 'Existing description', 'descriptionType' => 'Abstract', 'lang' => 'de'],
+        ['description' => 'location_description: Site A', 'descriptionType' => 'Other'],
+        ['description' => 'Rotary drilling', 'descriptionType' => 'Methods'],
+        ['description' => 'Curated length: 0.23', 'descriptionType' => 'Other', 'lang' => 'en'],
+        ['description' => 'Core catcher: 0', 'descriptionType' => 'Other', 'lang' => 'en'],
+        ['description' => 'Sample Purpose: Imaging', 'descriptionType' => 'Other', 'lang' => 'en'],
+    ];
+    $base = "/igsns/{$sample->id}/export";
+    $json = $this->get("{$base}/json")->assertOk()->streamedContent();
+    expect(data_get(json_decode($json, true, flags: JSON_THROW_ON_ERROR), 'data.attributes.descriptions'))->toBe($expected);
+    expect($this->get("{$base}/json?revision=v2")->assertOk()->json('descriptions'))->toEqual($expected);
+    foreach (['', '?revision=v2'] as $revision) {
+        $linked = $this->get("{$base}/jsonld{$revision}")->assertOk()->assertJsonCount(count($expected), 'descriptions.description');
+        foreach ($expected as $index => $entry) {
+            $value = $revision === '?revision=v2' && isset($entry['lang'])
+                ? ['@value' => $entry['description'], '@language' => $entry['lang']]
+                : $entry['description'];
+            $linked->assertJsonPath("descriptions.description.{$index}.value", $value)
+                ->assertJsonPath("descriptions.description.{$index}.attrs.descriptionType", $entry['descriptionType'])
+                ->assertJsonPath("descriptions.description.{$index}.attrs.lang", $entry['lang'] ?? null);
+        }
+    }
+
+    $xml = $this->get("/resources/{$sample->id}/export-datacite-xml")->assertOk()->getContent();
+    expect(app(DataCiteXmlValidator::class)->validate($xml))->toBeTrue();
+    $dom = new DOMDocument;
+    expect($dom->loadXML($xml, LIBXML_NONET))->toBeTrue();
+    $entries = [];
+    foreach ($dom->getElementsByTagName('description') as $node) {
+        $entries[] = array_filter(['description' => $node->textContent, 'descriptionType' => $node->getAttribute('descriptionType'), 'lang' => $node->getAttribute('xml:lang')]);
+    }
+    expect($entries)->toBe($expected);
+})->with(['general header' => 'description|description_1|description_2', 'DIVE' => 'description_1|description_2|description_3']);
+
+it('does not infer an English CSV description from the sample type of an older IGSN', function (): void {
+    $sample = Resource::factory()->create(['resource_type_id' => ResourceType::where('slug', 'physical-object')->sole()->id]);
+    $sample->igsnMetadata()->create([
+        'sample_type' => 'Core Section',
+        'csv_filename' => 'old.csv',
+        'description_json' => ['datacite_descriptions' => ['Older description']],
+    ]);
+    $export = app(DataCiteJsonExporter::class)->export($sample);
+    expect(data_get($export, 'data.attributes.descriptions'))->toBe([['description' => 'Older description', 'descriptionType' => 'Other']]);
+});
+
 it('exports an IGSN sample purpose and material subjects in all DataCite formats', function (): void {
     $file = UploadedFile::fake()->createWithContent('synthetic-purpose-and-subjects.csv', <<<'CSV'
 igsn|name|givenName|familyName|sample_type|material|classification|sample_purpose

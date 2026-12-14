@@ -498,7 +498,7 @@ describe('IgsnController@registerAtDataCite', function () {
         expect($resource->publication_year)->toBe((int) date('Y'));
     });
 
-    test('DIVE subjects and sample purpose survive upload, single preview, registration and update', function (bool $legacy, bool $existing) {
+    test('DIVE subjects and descriptions survive upload, single preview, registration and update', function (bool $legacy, string $type, bool $existing) {
         Queue::swap(Queue::getFacadeRoot()->queue);
         Storage::fake('local');
         Http::preventStrayRequests();
@@ -507,9 +507,9 @@ describe('IgsnController@registerAtDataCite', function () {
             $this->seed($name.'Seeder');
         }
 
-        $file = UploadedFile::fake()->createWithContent('DIVE.csv', <<<'CSV'
-"igsn"|"name"|"sample_type"|"material"|"classification"|"sample_purpose"|"givenName"|"familyName"
-"ICDP5071EH10001"|"5071_1_A"|"Borehole"|"Rock"|"Igneous; Metamorphic"|"Study the lower crust; compare drill cores"|"Casey"|"Synthetic"
+        $file = UploadedFile::fake()->createWithContent('DIVE.csv', <<<CSV
+"igsn"|"name"|"sample_type"|"material"|"classification"|"sample_purpose"|"givenName"|"familyName"|"description_1"|"description_2"
+"ICDP5071EH10001"|"5071_1_A"|"{$type}"|"Rock"|"Igneous; Metamorphic"|"Study the lower crust; compare drill cores"|"Casey"|"Synthetic"|"Curated length: 1; Core catcher: 0"|"Lithology: hidden from DataCite"
 CSV);
         $receipt = $this->actingAs($this->user)->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
         $import = IgsnCsvImport::findOrFail($receipt->json('id'));
@@ -537,7 +537,12 @@ CSV);
         $subjects[] = ['subject' => 'Rock', 'lang' => 'en'];
         $subjects[] = ['subject' => 'Igneous', 'lang' => 'en'];
         $subjects[] = ['subject' => 'Metamorphic', 'lang' => 'en'];
-        $descriptions = [['description' => 'Sample Purpose: Study the lower crust; compare drill cores', 'descriptionType' => 'Other', 'lang' => 'en']];
+        $descriptions = [];
+        if ($type === 'Core Section' && ! $legacy) {
+            $descriptions[] = ['description' => 'Curated length: 1', 'descriptionType' => 'Other', 'lang' => 'en'];
+            $descriptions[] = ['description' => 'Core catcher: 0', 'descriptionType' => 'Other', 'lang' => 'en'];
+        }
+        $descriptions[] = ['description' => 'Sample Purpose: Study the lower crust; compare drill cores', 'descriptionType' => 'Other', 'lang' => 'en'];
 
         Queue::fake();
         config(['datacite.test_mode' => true]);
@@ -546,7 +551,7 @@ CSV);
         $item = IgsnRegistrationRun::findOrFail($run)->items()->sole();
         $preview = $this->getJson(route('igsns.batch-register.preview', [$run, $item]))->assertOk()->json('payload.data.attributes');
         expect($preview['doi'])->toBe('10.60510/icdp5071eh10001')
-            ->and($preview['types']['resourceType'])->toBe('Borehole: Rock')
+            ->and($preview['types']['resourceType'])->toBe($type.': Rock')
             ->and($preview['subjects'] ?? null)->toEqual($subjects)
             ->and($preview['descriptions'] ?? null)->toEqual($descriptions);
         $this->postJson(route('igsns.batch-register.confirm-preview', $run))->assertOk();
@@ -561,7 +566,7 @@ CSV);
                 ->and($request['data']['attributes']['descriptions'])->toEqual($descriptions);
         }
         expect($sample->subjects()->count())->toBe($existing ? 2 : 0);
-    })->with(['new import' => false, 'older import' => true])
+    })->with(['new import' => [false, 'Borehole'], 'older import' => [true, 'Borehole'], 'core section' => [false, 'Core Section']])
         ->with(['no other subjects' => false, 'existing subjects' => true]);
 
     test('a dashboard upload keeps its collection date and obtains the publication year only on confirmed registration', function () {
