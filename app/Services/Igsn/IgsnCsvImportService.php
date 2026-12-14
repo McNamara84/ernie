@@ -83,6 +83,7 @@ final class IgsnCsvImportService
     {
         DB::transaction(function () use ($id, $paused): void {
             $run = IgsnCsvImport::query()->lockForUpdate()->findOrFail($id);
+            $this->expirePausedRun($run);
             if ($run->status->isTerminal() || ($run->status === Status::PAUSED) === $paused) {
                 return;
             }
@@ -141,6 +142,19 @@ final class IgsnCsvImportService
 
     public function pruneFiles(): void
     {
+        // Expire staged data even when the private file is already gone.
+        IgsnCsvImport::query()->where('status', Status::PAUSED)
+            ->where('updated_at', '<=', now()->subDays(IgsnCsvImport::PAUSE_RETENTION_DAYS))
+            ->select('id')->eachById(function (IgsnCsvImport $candidate): void {
+                DB::transaction(function () use ($candidate): void {
+                    // A resume or a new pause may have won the lock since the scan.
+                    $run = IgsnCsvImport::query()->lockForUpdate()->find($candidate->id);
+                    if ($run !== null) {
+                        $this->expirePausedRun($run);
+                    }
+                }, attempts: 3);
+            });
+
         $disk = Storage::disk('local');
         $cutoff = now()->subDay()->timestamp;
         foreach ($disk->files(IgsnCsvImport::STORAGE_DIRECTORY) as $path) {
@@ -163,6 +177,13 @@ final class IgsnCsvImportService
             ->where('queue', ProcessIgsnCsvImport::queueName())
             ->where('reserved_at', '<=', now()->subSeconds(3 * ProcessIgsnCsvImport::MAX_TIMEOUT)->timestamp)
             ->update(['reserved_at' => null]);
+    }
+
+    private function expirePausedRun(IgsnCsvImport $run): void
+    {
+        if ($run->pauseHasExpired()) {
+            $this->finish($run, UploadError::fromCode(UploadErrorCode::CSV_IMPORT_EXPIRED));
+        }
     }
 
     private function startValidation(string $id, int $sequence): void

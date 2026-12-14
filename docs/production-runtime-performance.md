@@ -26,9 +26,14 @@ still trigger reconciliation.
 | `IGSN_IMPORT_SQL_BUDGET_MS` | `1500` | If SQL time during a write exceeds this value, defer that run's next job by one second per full budget, up to five seconds. Use `0` to disable the delay. |
 
 The delay applies to the next write after the current transaction commits.
-Other runs can advance during that delay. An owner can also pause and resume
-at a batch boundary. Resume any paused imports before rolling back to a
-version that cannot read the paused state.
+Other runs can advance during that delay. An owner can pause at a batch
+boundary and resume within seven days. The deadline runs from the latest
+transition to `paused` (`updated_at`). Status checks and repeated pause requests
+leave it unchanged. Keep the daily `prune-igsn-csv-import-files` schedule running.
+It marks expired runs as failed, removes staged payloads and deletes the private
+CSV after commit. A late resume triggers the same cleanup. Already saved samples
+remain available. Resume any paused imports before rolling back to a version
+that cannot read the paused state.
 
 On Stage, compare the same dashboard and editor requests before and during a
 representative import. Record the 95th percentile response time, VM CPU, and

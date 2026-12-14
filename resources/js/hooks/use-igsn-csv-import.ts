@@ -15,6 +15,7 @@ const statusSchema = z.object({
     id: z.string(),
     filename: z.string(),
     status: z.enum(['queued', 'validating', 'importing', 'paused', 'completed', 'failed']),
+    pause_expires_at: z.iso.datetime().nullish(),
     total: z.number().int().nonnegative().nullable(),
     processed: z.number().int().nonnegative(),
     created: z.number().int().nonnegative(),

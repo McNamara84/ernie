@@ -275,9 +275,12 @@ passes validation it writes up to 20 rows per transaction.
 
 The owner can pause a run on the dashboard. The current transaction finishes
 first. Return to the same account and browser to resume from the saved position.
-The browser stores the receipt locally. A paused run retains its file and staged
-rows until it resumes. The rate and remaining time use progress observed while
-the tab is visible and reset after a pause.
+The browser stores the receipt locally. Each pause expires after seven days.
+The Dashboard shows the deadline in local time. At expiry the status endpoint
+reports `csv_import_expired`. A late resume or the daily cleanup marks the run
+as failed and removes its private file and pending rows. Committed samples stay
+available. The rate and remaining time use progress observed while the tab is
+visible and reset after a pause.
 
 See [worker limits and performance checks](production-runtime-performance.md#igsn-csv-imports).
 

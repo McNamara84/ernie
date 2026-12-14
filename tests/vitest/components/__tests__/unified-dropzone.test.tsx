@@ -377,18 +377,21 @@ describe('UnifiedDropzone', () => {
 
         it('pauses and resumes the accepted run without uploading it again', async () => {
             const progress = { status: 'importing', processed: 1, created: 1, message: null };
+            const deadline = '2026-12-21T11:30:00.000000Z';
             const fetchSpy = vi
                 .spyOn(globalThis, 'fetch')
                 .mockResolvedValueOnce(receipt())
                 .mockResolvedValueOnce(status(progress))
                 .mockResolvedValueOnce(new Response(null, { status: 204 }))
-                .mockResolvedValueOnce(status({ ...progress, status: 'paused' }))
+                .mockResolvedValueOnce(status({ ...progress, status: 'paused', pause_expires_at: deadline }))
                 .mockResolvedValueOnce(new Response(null, { status: 204 }))
                 .mockResolvedValueOnce(status());
             render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
             await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
             await userEvent.click(await screen.findByRole('button', { name: 'Pause import' }));
             expect(await screen.findByText('IGSN import paused')).toBeInTheDocument();
+            expect(screen.getByText(/Resume before/).querySelector('time')).toHaveAttribute('datetime', deadline);
+            expect(screen.getByText(/Resume before/)).toHaveTextContent(new Date(deadline).toLocaleString());
             expect(screen.getByText('1 of 3 rows processed')).toBeInTheDocument();
             await userEvent.click(screen.getByRole('button', { name: 'Resume import' }));
             expect(await screen.findByTestId('dropzone-success-state')).toBeInTheDocument();
@@ -492,6 +495,21 @@ describe('UnifiedDropzone', () => {
             await userEvent.click(screen.getByRole('button', { name: 'Next' }));
             expect(await screen.findByTestId('igsn-import-warnings')).toHaveTextContent('Row 4: An unknown relation type was omitted.');
             expect(fetchSpy.mock.calls[2][0]).toBe(statusUrl + '?page=2');
+        });
+
+        it('shows the expiry message and lets the owner start a new upload on return', async () => {
+            const key = 'ernie.igsn-csv-import.standalone';
+            const message = 'This import expired while paused. Upload a CSV containing only the remaining rows.';
+            window.localStorage.setItem(key, JSON.stringify({ id: 'run-1', status_url: statusUrl }));
+            vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(status({ status: 'failed', message, processed: 1, created: 1 }));
+
+            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+
+            expect(await screen.findByTestId('dropzone-error-alert')).toHaveTextContent(message);
+            expect(screen.queryByRole('button', { name: 'Resume import' })).not.toBeInTheDocument();
+            await userEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+            expect(window.localStorage.getItem(key)).toBeNull();
+            expect(screen.getByTestId('unified-file-input')).toBeInTheDocument();
         });
 
         it('shows confirmed rows and outstanding rows after a fatal import failure', async () => {

@@ -5,7 +5,7 @@
         "features": [
             {
                 "title": "Pause and resume IGSN CSV imports",
-                "description": "Choose Pause import on the Dashboard to stop after the current batch. Return in the same browser profile with the same ERNIE account and choose Resume import to continue without uploading the file again. The Dashboard also shows rows per minute and the estimated time remaining.",
+                "description": "Choose Pause import on the Dashboard to stop after the current batch. Return in the same browser profile with the same ERNIE account and choose Resume import within seven days. The Dashboard shows the deadline, rows per minute and estimated time remaining. If the pause expires, saved samples remain available.",
                 "references": [{ "type": "pull_request", "number": 1678, "url": "https://github.com/McNamara84/ernie/pull/1678" }]
             },
             {

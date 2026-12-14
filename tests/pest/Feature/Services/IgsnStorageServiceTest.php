@@ -254,6 +254,7 @@ describe('IGSN alternate identifiers', function (): void {
     });
 
     it('creates alternate identifiers from sample_other_names', function (): void {
+        $this->freezeSecond();
         $service = app(IgsnStorageService::class);
 
         $row = buildMinimalIgsnRow('IEDE00021');
@@ -268,6 +269,10 @@ describe('IGSN alternate identifiers', function (): void {
             ->get();
 
         expect($altIDs)->toHaveCount(3);
+        foreach ($altIDs as $identifier) {
+            expect($identifier->created_at)->toEqual(now())
+                ->and($identifier->updated_at)->toEqual(now());
+        }
         expect($altIDs[0]->type)->toBe('Local accession number');
         expect($altIDs[1]->type)->toBe('Local sample name');
         expect($altIDs[1]->value)->toBe('ALT-A');

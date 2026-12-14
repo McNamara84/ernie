@@ -32,6 +32,7 @@ enum UploadErrorCode: string
     case JSON_LD_CONVERSION_ERROR = 'json_ld_conversion_error';
 
     // CSV-specific errors
+    case CSV_IMPORT_EXPIRED = 'csv_import_expired';
     case CSV_PARSE_ERROR = 'csv_parse_error';
     case INVALID_CSV_STRUCTURE = 'invalid_csv_structure';
     case MISSING_HEADER = 'missing_header';
@@ -68,6 +69,7 @@ enum UploadErrorCode: string
             self::INVALID_JSON_STRUCTURE => 'The JSON structure is invalid. Expected DataCite JSON or DataCite JSON-LD format.',
             self::JSON_SCHEMA_VALIDATION_ERROR => 'The JSON file does not conform to the DataCite 4.7 schema.',
             self::JSON_LD_CONVERSION_ERROR => 'The JSON-LD file could not be converted to DataCite JSON.',
+            self::CSV_IMPORT_EXPIRED => 'This import expired while paused. Previously saved samples are still available. Upload a CSV containing only the remaining rows.',
             self::CSV_PARSE_ERROR => 'The CSV file could not be parsed.',
             self::INVALID_CSV_STRUCTURE => 'The CSV structure is invalid.',
             self::MISSING_HEADER => 'A required CSV header is missing.',
@@ -99,6 +101,7 @@ enum UploadErrorCode: string
             self::FILE_UNREADABLE,
             self::FILE_REQUIRED,
             self::REQUEST_CONFLICT,
+            self::CSV_IMPORT_EXPIRED,
             self::MISSING_REQUIRED_FIELD => 'validation',
 
             self::XML_PARSE_ERROR,

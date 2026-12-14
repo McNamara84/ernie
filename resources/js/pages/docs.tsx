@@ -4463,7 +4463,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 </p>
                                 <p>
                                     Return to the Dashboard in the same browser profile with the same ERNIE account. Choose{' '}
-                                    <strong>Resume import</strong> to continue from the last completed batch without uploading the file again.
+                                    <strong>Resume import</strong> before the deadline shown in your local time to continue without uploading the file
+                                    again.
+                                </p>
+                                <p>
+                                    Each pause lasts up to seven days. After that, ERNIE removes the uploaded CSV and any unsaved rows during daily
+                                    cleanup. To finish an expired import, upload a new CSV containing only the samples that were not saved.
                                 </p>
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={5} title="Review Results">

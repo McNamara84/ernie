@@ -147,6 +147,12 @@ export function IgsnCsvImportProgress({ upload }: { upload: CsvImport }) {
                 <AlertTitle>{title}</AlertTitle>
                 <AlertDescription>
                     {run?.filename ?? filename}
+                    {paused && run.pause_expires_at && (
+                        <p>
+                            Resume before <time dateTime={run.pause_expires_at}>{new Date(run.pause_expires_at).toLocaleString()}</time> (local time).
+                            After that, the import expires. Saved samples remain available.
+                        </p>
+                    )}
                     {run && total > 0 && (
                         <p>
                             {run.processed} of {total} rows processed

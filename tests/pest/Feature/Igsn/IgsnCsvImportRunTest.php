@@ -501,6 +501,79 @@ it('lets only the owner pause and resumes once at the committed checkpoint', fun
     $this->getJson($url)->assertJsonPath('status', 'completed')->assertJsonPath('created', 21)->assertJsonPath('failed', 0);
 })->with([0, 1, 2]);
 
+it('expires a paused import at seven days without losing committed samples or accepting stale work', function (): void {
+    $this->freezeSecond();
+    $contents = "igsn|name\n".implode("\n", array_map(fn (int $number): string => "EXPIRY.{$number}|Core {$number}", range(1, 21)));
+    $url = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile($contents)])->assertAccepted()->json('status_url');
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+    $pending = nextIgsnCsvImportJob();
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $run = IgsnCsvImport::sole();
+    $deadline = now()->addDays(7);
+    $imports = app(IgsnCsvImportService::class);
+
+    $this->travelTo($deadline->copy()->subSecond());
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $imports->pruneFiles();
+    $this->getJson($url)->assertJsonPath('status', 'paused')->assertJsonPath('pause_expires_at', $deadline->toISOString());
+    Storage::disk('local')->assertExists($run->filePath());
+    expect($run->rows()->whereNotNull('payload')->count())->toBe(1);
+
+    $this->travelTo($deadline);
+    $this->getJson($url)->assertJsonPath('status', 'failed')->assertJsonPath('error.code', 'csv_import_expired')
+        ->assertJsonPath('success', false)->assertJsonPath('pause_expires_at', null);
+    expect($run->refresh()->status)->toBe(IgsnCsvImportStatus::PAUSED);
+    $imports->pruneFiles();
+    $imports->pruneFiles();
+    $pending->fire();
+    $this->patchJson($url, ['paused' => false])->assertNoContent();
+    $this->getJson($url)->assertJsonPath('status', 'failed')->assertJsonPath('error.code', 'csv_import_expired')
+        ->assertJsonPath('created', 20)->assertJsonPath('processed', 20)->assertJsonPath('total', 21);
+    expect($run->refresh()->status)->toBe(IgsnCsvImportStatus::FAILED)
+        ->and($run->rows()->whereNotNull('payload')->exists())->toBeFalse()
+        ->and(Resource::where('doi', 'like', 'EXPIRY.%')->count())->toBe(20)
+        ->and(Queue::connection('database')->pop(ProcessIgsnCsvImport::QUEUE))->toBeNull();
+    Storage::disk('local')->assertMissing($run->filePath());
+});
+
+it('clears expired staged rows even if the private CSV disappeared', function (bool $resume): void {
+    $url = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted()->json('status_url');
+    nextIgsnCsvImportJob()->fire();
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $run = IgsnCsvImport::sole();
+    expect($run->rows()->count())->toBe(1);
+    Storage::disk('local')->delete($run->filePath());
+    $this->travel(8)->days();
+
+    if ($resume) {
+        $this->patchJson($url, ['paused' => false])->assertNoContent();
+    } else {
+        app(IgsnCsvImportService::class)->pruneFiles();
+    }
+
+    expect($run->refresh()->status)->toBe(IgsnCsvImportStatus::FAILED)
+        ->and($run->error['code'])->toBe('csv_import_expired')
+        ->and($run->rows()->exists())->toBeFalse();
+    expect(Resource::where('doi', 'IMPORT.TEST')->exists())->toBeFalse();
+})->with(['daily cleanup' => false, 'late resume' => true]);
+
+it('counts retention from the latest pause even for an older file', function (): void {
+    $this->freezeSecond();
+    $url = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile()])->assertAccepted()->json('status_url');
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $this->travel(6)->days();
+    $this->patchJson($url, ['paused' => false])->assertNoContent();
+    $this->getJson($url)->assertJsonPath('status', 'validating')->assertJsonPath('pause_expires_at', null);
+    $this->patchJson($url, ['paused' => true])->assertNoContent();
+    $deadline = now()->addDays(7);
+
+    $this->travel(2)->days();
+    app(IgsnCsvImportService::class)->pruneFiles();
+    $this->getJson($url)->assertJsonPath('status', 'paused')->assertJsonPath('pause_expires_at', $deadline->toISOString());
+    Storage::disk('local')->assertExists(IgsnCsvImport::sole()->filePath());
+});
+
 it('paces only the successor of a slow write and reports batch cost without logging row data', function (): void {
     $this->freezeSecond();
     config(['queue.igsn_import_sql_budget_ms' => 1000]);
