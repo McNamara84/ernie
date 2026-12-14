@@ -82,7 +82,7 @@ final class UserActivityService
 
         $resource->load([
             ...array_diff(Resource::DATACITE_EXPORT_RELATIONS, ['landingPage', 'rights']),
-            'resourceRights.right', 'instruments', 'igsnClassifications', 'igsnGeologicalAges',
+            'resourceRights.right', 'instruments', 'igsnGeologicalAges',
             'igsnGeologicalUnits', 'igsnOperators', 'igsnMethods', 'igsnMeasurements', 'igsnMetadataValues',
         ]);
         $fields = array_intersect_key($resource->attributesToArray(), array_flip([

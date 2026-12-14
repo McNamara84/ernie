@@ -229,7 +229,12 @@ CSV);
         ->and($sample->igsnClassifications()->sole()->classification_type?->value)->toBe('rock');
 
     $export = app(DataCiteJsonExporter::class)->export($sample);
-    expect($export['data']['attributes'])->not->toHaveKey('descriptions')->not->toHaveKey('subjects');
+    expect($export['data']['attributes']['subjects'])->toBe([
+        ['subject' => 'Rock', 'lang' => 'en'],
+        ['subject' => 'Sedimentary', 'lang' => 'en'],
+    ])->and($export['data']['attributes']['descriptions'])->toBe([
+        ['description' => 'Sample Purpose: Microbiology', 'descriptionType' => 'Other', 'lang' => 'en'],
+    ]);
 });
 
 it('reports a classification shared by multiple material vocabularies and stores it without a type', function (): void {

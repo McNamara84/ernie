@@ -213,6 +213,29 @@ it('serves assigned IGSNs in both profiles and rejects an incomplete batch as a 
     $this->postJson('/resources/batch-export', ['ids' => [$id, $draft->id], 'format' => 'datacite-xml', 'revision' => 'v2'])->assertUnprocessable();
 });
 
+it('retains imported DataCite subjects when adding IGSN classifications to v2 downloads and registration', function () {
+    $this->actingAs(User::factory()->curator()->create());
+    ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
+    $xml = str_replace(['Dataset', '</resource>'], [
+        'PhysicalObject',
+        '<subjects><subject xml:lang="de" subjectScheme="Geology" valueURI="https://example.org/rock">Rock</subject></subjects></resource>',
+    ], file_get_contents(__DIR__.'/../Fixtures/DataCiteProfile/minimal.xml'));
+    $id = $this->postJson('/dashboard/upload-xml?revision=v2', [
+        'file' => UploadedFile::fake()->createWithContent('sample.xml', $xml),
+    ])->assertOk()->json('resourceId');
+    $sample = Resource::findOrFail($id);
+    expect($sample->isIgsn())->toBeTrue();
+    $sample->igsnMetadata()->create(['upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+    $sample->igsnClassifications()->create(['value' => 'Igneous', 'position' => 0]);
+
+    $export = $this->get("/igsns/{$id}/export/json?revision=v2")->assertOk()->json('subjects');
+    $registration = app(DataCiteProfileResourceService::class)->registrationAttributes($sample);
+    expect($export)->toEqual([
+        ['subject' => 'Rock', 'lang' => 'de', 'subjectScheme' => 'Geology', 'valueUri' => 'https://example.org/rock'],
+        ['subject' => 'Igneous', 'lang' => 'en'],
+    ])->and($registration['subjects'])->toEqual($export);
+});
+
 it('applies current parent visibility to retained IGSN landing-page and batch downloads', function (string $format, string $batchFormat) {
     $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
     $fixture = file_get_contents(__DIR__.'/../Fixtures/DataCiteProfile/minimal.xml');

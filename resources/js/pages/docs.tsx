@@ -4406,12 +4406,17 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <code>classification</code>. The <code>size</code> and <code>size_unit</code> entries are paired by position.
                         </p>
 
-                        <h4>DataCite Mapping for New Imports</h4>
+                        <h4>DataCite Mapping for IGSNs</h4>
                         <p>
-                            Each <code>material</code> or <code>classification</code> value becomes a separate DataCite subject tagged <code>en</code>
-                            . ERNIE exports materials before classifications, preserves the spelling and order within each field, and includes
-                            identical subjects once. For a supported ODM2 material URL, ERNIE uses the material name as the subject label and keeps
-                            the original URL as its value URI.
+                            ERNIE keeps existing subjects and appends each <code>material</code> and <code>classification</code> value as a separate
+                            DataCite subject tagged <code>en</code>, with materials first. For example, <code>Rock</code> and{' '}
+                            <code>Igneous; Metamorphic</code> add three subjects. ERNIE skips identical additions and keeps subjects with different
+                            languages or vocabulary attributes.
+                        </p>
+                        <p>
+                            When the original CSV mapping is available, ERNIE preserves the spelling and order within each field. For a supported ODM2
+                            material URL, it uses the material name as the subject label and keeps the original URL as its value URI. For all other
+                            IGSNs, including earlier imports, ERNIE uses the stored material and classifications.
                         </p>
                         <p>
                             For distinct materials such as <code>Rock; Sediment</code>, the export lists both subjects and ERNIE leaves the single
@@ -4420,11 +4425,15 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             vocabularies causes a row error.
                         </p>
                         <p>
-                            ERNIE exports <code>sample_purpose</code> as a separate DataCite <code>Other</code> description tagged <code>en</code>,
-                            for example <code>Sample Purpose: Thin-section analysis</code>. Blank values and the placeholders <code>N/A</code>,{' '}
-                            <code>Not Applicable</code> and <code>NotApplicable</code> are skipped for these subjects and descriptions.
+                            For CSV imports, including earlier ones, ERNIE exports <code>sample_purpose</code> as a separate DataCite{' '}
+                            <code>Other</code> description tagged <code>en</code>, for example <code>Sample Purpose: Thin-section analysis</code>.
+                            Blank values and the placeholders <code>N/A</code>, <code>Not Applicable</code> and <code>NotApplicable</code> are skipped
+                            for these subjects and descriptions.
                         </p>
-                        <p>CSV imports started before this change keep their previous DataCite mapping, even if they finish later.</p>
+                        <p>
+                            Start a new registration preview or export to see these values without importing the CSV again. For registered IGSNs,
+                            choose <strong>Update Metadata at DataCite</strong> to send the changes.
+                        </p>
                     </>
                 ),
             },
