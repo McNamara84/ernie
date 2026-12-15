@@ -6,6 +6,7 @@ use App\Models\AlternateIdentifier;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Resource;
+use App\Models\ResourceType;
 use App\Services\IgsnSampleFamilyService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -25,6 +26,7 @@ function createIssue1127FamilyMember(
     bool $isPrivate = false,
 ): array {
     $resource = Resource::factory()->create([
+        'resource_type_id' => ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object'])->id,
         'doi' => '10.60510/'.strtolower($handle),
         'identifier_type' => 'IGSN',
     ]);

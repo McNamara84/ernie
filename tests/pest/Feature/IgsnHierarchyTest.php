@@ -2,20 +2,25 @@
 
 declare(strict_types=1);
 
+use App\Enums\CacheKey;
 use App\Http\Controllers\IgsnController;
 use App\Models\Community;
 use App\Models\IdentifierType;
 use App\Models\IgsnMetadata;
+use App\Models\LandingPage;
 use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\TitleType;
 use App\Models\User;
+use App\Services\IgsnSampleFamilyService;
+use App\Services\Resources\IgsnHierarchyReferenceService;
 use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\IgsnListingHierarchyQueryService;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -23,7 +28,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use function Pest\Laravel\withoutVite;
 
 uses(RefreshDatabase::class);
-covers(IgsnController::class, IgsnListingHierarchyIndexService::class, IgsnListingHierarchyQueryService::class);
+covers(IgsnController::class, IgsnListingHierarchyIndexService::class, IgsnListingHierarchyQueryService::class, IgsnHierarchyReferenceService::class);
 
 beforeEach(function (): void {
     Storage::fake('local');
@@ -46,11 +51,11 @@ function hierarchySample(ResourceType $type, string $igsn, ?Resource $parent = n
     return $resource;
 }
 
-function declareHierarchyParent(Resource $child, string $identifier): void
+function declareHierarchyRelation(Resource $source, string $identifier, string $kind = 'IsPartOf', string $identifierType = 'IGSN'): void
 {
-    $type = IdentifierType::query()->firstOrCreate(['slug' => 'IGSN'], ['name' => 'IGSN']);
-    $relation = RelationType::query()->firstOrCreate(['slug' => 'IsPartOf'], ['name' => 'IsPartOf']);
-    $child->relatedIdentifiers()->create([
+    $type = IdentifierType::query()->firstOrCreate(['slug' => $identifierType], ['name' => $identifierType]);
+    $relation = RelationType::query()->firstOrCreate(['slug' => $kind], ['name' => $kind]);
+    $source->relatedIdentifiers()->create([
         'identifier' => $identifier,
         'identifier_type_id' => $type->id,
         'relation_type_id' => $relation->id,
@@ -149,6 +154,8 @@ it('limits large branches to one page and keeps tied sibling order stable', func
     $first = $this->actingAs($this->user)->getJson($base)->assertOk()->assertJsonPath('has_more', true);
     $next = $this->getJson($base.'&page=2')->assertOk()->assertJsonPath('has_more', false);
     expect(array_merge(array_column($first->json('igsns'), 'id'), array_column($next->json('igsns'), 'id')))->toBe($children);
+    $family = app(IgsnSampleFamilyService::class)->forResource($root);
+    expect(array_column($family['root']['children'], 'resource_id'))->toEqualCanonicalizing($children);
 });
 
 it('keeps ancestors across community and prefix filters as context and orders families by the first match', function (): void {
@@ -195,8 +202,8 @@ it('keeps explicit parents authoritative and recognizes equivalent local declara
     $explicit = hierarchySample($this->type, '10.60510/EXPLICIT');
     $other = hierarchySample($this->type, '10.70000/OTHER');
     $child = hierarchySample($this->type, '10.60510/TARGET', $explicit);
-    declareHierarchyParent($child, ' https://dx.doi.org/10.70000/other ');
-    declareHierarchyParent($child, '10.70000/OTHER');
+    declareHierarchyRelation($child, ' https://dx.doi.org/10.70000/other ');
+    declareHierarchyRelation($child, '10.70000/OTHER');
 
     $this->actingAs($this->user)->getJson("/igsns/{$explicit->id}/children")->assertJsonPath('igsns.0.id', $child->id);
     $this->getJson("/igsns/{$other->id}/children")->assertJsonCount(0, 'igsns');
@@ -211,12 +218,15 @@ it('clears deleted hierarchy entries so reimported samples can be linked', funct
     config(['datacite.test_mode' => true]);
     $oldParent = hierarchySample($this->type, 'REIMPORT.PARENT');
     $oldChild = hierarchySample($this->type, 'REIMPORT.CHILD');
-    declareHierarchyParent($oldChild, 'REIMPORT.PARENT');
+    declareHierarchyRelation($oldChild, 'REIMPORT.PARENT');
+    declareHierarchyRelation($oldParent, 'REIMPORT.CHILD', 'HasPart');
+    $this->assertDatabaseCount(IgsnHierarchyReferenceService::TABLE, 1);
     $this->actingAs($this->user)->getJson("/igsns/{$oldParent->id}/children")->assertOk()
         ->assertJsonPath('igsns.0.id', $oldChild->id);
 
     $this->delete(route('resources.destroy-all'), ['confirmation' => 'delete'])->assertRedirect(route('logs.index'));
     $this->assertDatabaseEmpty(IgsnListingHierarchyIndexService::TABLE);
+    $this->assertDatabaseEmpty(IgsnHierarchyReferenceService::TABLE);
 
     $childFile = UploadedFile::fake()->createWithContent('child.csv', <<<'CSV'
 igsn|name|title|parent_igsn|material|collector
@@ -241,7 +251,7 @@ it('resolves a fallback when a deleted explicit parent had no hierarchy entry', 
     $explicit = Resource::factory()->create();
     $fallback = hierarchySample($this->type, '10.60510/FALLBACK-PARENT');
     $child = hierarchySample($this->type, '10.60510/FALLBACK-CHILD', $explicit);
-    declareHierarchyParent($child, 'FALLBACK-PARENT');
+    declareHierarchyRelation($child, 'FALLBACK-PARENT');
 
     $this->actingAs($this->user)->get('/igsns?view=hierarchy&sort=id&direction=asc')->assertInertia(
         fn (Assert $page) => $page->has('igsns', 2)->where('igsns.1.id', $child->id)
@@ -260,14 +270,14 @@ it('rejects ambiguous declarations and aliases, then re-resolves affected sample
     $first = hierarchySample($this->type, 'AMBIGUOUS');
     $second = hierarchySample($this->type, '10.60510/AMBIGUOUS');
     $child = hierarchySample($this->type, '10.60510/CHILD');
-    declareHierarchyParent($child, 'AMBIGUOUS');
+    declareHierarchyRelation($child, 'AMBIGUOUS');
 
     $this->actingAs($this->user)->get('/igsns?view=hierarchy&sort=id&direction=asc')->assertInertia(
         fn (Assert $page) => $page->where('igsns.2.id', $child->id)->where('igsns.2.hierarchy.parent_unavailable', true),
     );
     $second->update(['doi' => '10.60510/RENAMED']);
     $this->getJson("/igsns/{$first->id}/children")->assertOk()->assertJsonPath('igsns.0.id', $child->id);
-    declareHierarchyParent($child, '10.99999/EXTERNAL');
+    declareHierarchyRelation($child, '10.99999/EXTERNAL');
     $this->getJson("/igsns/{$first->id}/children")->assertJsonCount(0, 'igsns');
     $child->relatedIdentifiers()->where('identifier', '10.99999/EXTERNAL')->sole()->delete();
     $this->getJson("/igsns/{$first->id}/children")->assertJsonPath('igsns.0.id', $child->id);
@@ -276,21 +286,14 @@ it('rejects ambiguous declarations and aliases, then re-resolves affected sample
     $this->getJson("/igsns/{$second->id}/children")->assertJsonPath('igsns.0.id', $child->id);
 });
 
-it('uses only IGSN IsPartOf declarations and rechecks explicit targets that enter the inventory', function (): void {
+it('ignores non-structural relationships and rechecks explicit targets that enter the inventory', function (): void {
     $target = Resource::factory()->create(['resource_type_id' => $this->type->id, 'doi' => '10.60510/FUTURE']);
     $explicitChild = hierarchySample($this->type, '10.60510/EXPLICIT-CHILD', $target);
     $unrelated = hierarchySample($this->type, '10.60510/UNRELATED');
-    $igsn = IdentifierType::query()->create(['name' => 'IGSN', 'slug' => 'IGSN']);
-    $doi = IdentifierType::query()->create(['name' => 'DOI', 'slug' => 'DOI']);
-    $part = RelationType::query()->create(['name' => 'IsPartOf', 'slug' => 'IsPartOf']);
-    $hasPart = RelationType::query()->create(['name' => 'HasPart', 'slug' => 'HasPart']);
-    foreach ([[$igsn, $hasPart], [$doi, $part]] as [$type, $relation]) {
-        $unrelated->relatedIdentifiers()->create([
-            'identifier' => $target->doi,
-            'identifier_type_id' => $type->id,
-            'relation_type_id' => $relation->id,
-        ]);
-    }
+    declareHierarchyRelation($unrelated, $target->doi, 'IsDerivedFrom');
+    declareHierarchyRelation($unrelated, $target->doi, 'IsSourceOf');
+    declareHierarchyRelation($unrelated, '10.12345/external-publication', 'IsPartOf', 'DOI');
+    declareHierarchyRelation($unrelated, 'FUTURE', 'IsPartOf', 'DOI');
 
     $this->actingAs($this->user)->get('/igsns?view=hierarchy&sort=id&direction=asc')->assertInertia(
         fn (Assert $page) => $page->has('igsns', 2)->where('igsns.0.id', $explicitChild->id)
@@ -300,6 +303,173 @@ it('uses only IGSN IsPartOf declarations and rechecks explicit targets that ente
     IgsnMetadata::query()->create(['resource_id' => $target->id]);
     $this->getJson("/igsns/{$target->id}/children")->assertOk()
         ->assertJsonCount(1, 'igsns')->assertJsonPath('igsns.0.id', $explicitChild->id);
+    expect(app(IgsnSampleFamilyService::class)->forResource($unrelated))->toBeNull();
+});
+
+it('resolves mixed incoming and outgoing declarations once from any family member', function (): void {
+    $root = hierarchySample($this->type, '10.60510/FAMILY');
+    $core = hierarchySample($this->type, '10.60510/CORE', $root);
+    declareHierarchyRelation($core, 'SECTION', 'HasPart');
+    declareHierarchyRelation($core, 'https://doi.org/10.60510/section', 'HasPart', 'DOI');
+    declareHierarchyRelation($core, '10.9999/second-section', 'HasPart', 'DOI');
+    $section = hierarchySample($this->type, '10.60510/SECTION');
+    $second = hierarchySample($this->type, '10.9999/second-section');
+    $split = hierarchySample($this->type, 'SPLIT');
+    declareHierarchyRelation($split, 'https://dx.doi.org/10.60510/section', 'IsPartOf', 'DOI');
+    $family = app(IgsnSampleFamilyService::class);
+    $result = $family->forResource($split);
+    expect($result['member_count'])->toBe(5)
+        ->and($result['root']['resource_id'])->toBe($root->id)
+        ->and($family->forResource($root))->toBe($result)
+        ->and($family->forResource($section))->toBe($result)
+        ->and($family->forResource($second))->toBe($result)
+        ->and($family->resourceIdsForResourceId($core->id))->toEqualCanonicalizing([$root->id, $core->id, $section->id, $second->id, $split->id]);
+    $this->actingAs($this->user)->getJson("/igsns/{$core->id}/children?sort=id&direction=asc")->assertOk()
+        ->assertJsonCount(2, 'igsns')->assertJsonPath('igsns.0.id', $section->id)->assertJsonPath('igsns.1.id', $second->id);
+
+    declareHierarchyRelation($section, 'CORE');
+    expect($family->forResource($split))->toBe($result)
+        ->and($section->igsnMetadata()->sole()->parent_resource_id)->toBeNull()
+        ->and($second->relatedIdentifiers()->count())->toBe(0)
+        ->and($core->relatedIdentifiers()->count())->toBe(3);
+});
+
+it('resolves a legacy handle only in the absence of modern parent assertions', function (): void {
+    $legacy = hierarchySample($this->type, '10273/OLDCORE');
+    $current = hierarchySample($this->type, '10.60510/OLDCORE');
+    $child = hierarchySample($this->type, 'CHILD');
+    $child->igsnMetadata->update(['description_json' => ['parent_igsn_handle' => 'https://hdl.handle.net/10273/oldcore']]);
+    $family = app(IgsnSampleFamilyService::class);
+    expect($family->forResource($child)['root']['resource_id'])->toBe($legacy->id);
+
+    declareHierarchyRelation($current, 'CHILD', 'HasPart');
+    expect($family->forResource($child)['root']['resource_id'])->toBe($current->id);
+    declareHierarchyRelation($child, '10273/OLDCORE');
+    expect($family->forResource($child))->toBeNull();
+    $child->igsnMetadata->update(['parent_resource_id' => $legacy->id]);
+    expect($family->forResource($child)['root']['resource_id'])->toBe($legacy->id);
+    $child->igsnMetadata->update(['parent_resource_id' => null]);
+    $current->relatedIdentifiers()->sole()->delete();
+    $child->relatedIdentifiers()->sole()->update(['identifier' => 'invalid parent']);
+    expect($family->forResource($child))->toBeNull();
+    $child->relatedIdentifiers()->sole()->update(['identifier' => '#N/A']);
+    expect($family->forResource($child)['root']['resource_id'])->toBe($legacy->id);
+    $child->igsnMetadata->update(['description_json' => ['parent_igsn_handle' => 'N/A']]);
+    expect($family->forResource($child))->toBeNull();
+});
+
+it('rechecks DOI and legacy parent candidates as samples enter and leave the inventory', function (): void {
+    $fallback = hierarchySample($this->type, 'FALLBACK');
+    $child = hierarchySample($this->type, 'SPLIT');
+    $child->igsnMetadata->update(['description_json' => ['parent_igsn_handle' => 'FALLBACK']]);
+    declareHierarchyRelation($child, '10.60510/PARENT', 'IsPartOf', 'DOI');
+    $family = app(IgsnSampleFamilyService::class);
+    expect($family->forResource($child)['root']['resource_id'])->toBe($fallback->id);
+
+    $parent = hierarchySample($this->type, 'PARENT');
+    expect($family->forResource($child)['root']['resource_id'])->toBe($parent->id);
+    $alias = hierarchySample($this->type, '10.60510/parent');
+    expect($family->forResource($child))->toBeNull();
+    $alias->igsnMetadata()->sole()->delete();
+    expect($family->forResource($child)['root']['resource_id'])->toBe($parent->id);
+    $parent->igsnMetadata()->sole()->delete();
+    expect($family->forResource($child)['root']['resource_id'])->toBe($fallback->id);
+    $fallback->update(['doi' => 'RENAMED']);
+    expect($family->forResource($child))->toBeNull();
+    $this->assertDatabaseHas(IgsnListingHierarchyIndexService::TABLE, ['resource_id' => $child->id, 'parent_unavailable' => true]);
+});
+
+it('rechecks HasPart targets on alias changes, conflicts, moves and deletion', function (): void {
+    $first = hierarchySample($this->type, 'FIRST');
+    $other = hierarchySample($this->type, 'OTHER');
+    $child = hierarchySample($this->type, 'TARGET');
+    $newChild = hierarchySample($this->type, 'NEXT');
+    $family = app(IgsnSampleFamilyService::class);
+    declareHierarchyRelation($first, 'TARGET', 'HasPart');
+    $alias = hierarchySample($this->type, '10.60510/target');
+    expect($family->forResource($first))->toBeNull();
+    $alias->update(['doi' => '10.60510/distinct']);
+    expect($family->forResource($child)['root']['resource_id'])->toBe($first->id);
+    declareHierarchyRelation($other, 'TARGET', 'HasPart');
+    expect($family->forResource($child))->toBeNull();
+    $first->relatedIdentifiers()->sole()->update(['identifier' => 'NEXT']);
+    expect($family->forResource($child)['root']['resource_id'])->toBe($other->id)
+        ->and($family->forResource($first)['root']['children'][0]['resource_id'])->toBe($newChild->id);
+    $other->delete();
+    expect($family->forResource($child))->toBeNull();
+    $this->assertDatabaseMissing(IgsnHierarchyReferenceService::TABLE, ['source_resource_id' => $other->id]);
+});
+
+it('evicts both complete families only after a committed parent change', function (): void {
+    config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600, 'dcatap.enabled' => false, 'dcatap.epos.enabled' => false]);
+    $old = hierarchySample($this->type, '10.60510/OLD');
+    $new = hierarchySample($this->type, '10.60510/NEW');
+    $child = hierarchySample($this->type, '10.60510/CHILD');
+    $leaf = hierarchySample($this->type, '10.60510/LEAF', $child);
+    $oldSibling = hierarchySample($this->type, '10.60510/OLD.SIBLING', $old);
+    $newSibling = hierarchySample($this->type, '10.60510/NEW.SIBLING', $new);
+    $unrelated = hierarchySample($this->type, '10.60510/UNRELATED');
+    declareHierarchyRelation($child, 'OLD');
+
+    $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
+    $keys = [];
+    foreach ([$old, $new, $child, $leaf, $oldSibling, $newSibling, $unrelated] as $sample) {
+        $page = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
+        $keys[$sample->id] = CacheKey::LANDING_PAGE_RENDER_DATA->key($page->id);
+    }
+    foreach ($keys as $key) {
+        $cache->put($key, 'warm', 600);
+    }
+
+    DB::beginTransaction();
+    try {
+        $child->relatedIdentifiers()->sole()->update(['identifier' => 'NEW']);
+        expect($cache->get($keys[$child->id]))->toBe('warm');
+    } finally {
+        DB::rollBack();
+    }
+    $family = app(IgsnSampleFamilyService::class);
+    expect($family->forResource($leaf)['root']['resource_id'])->toBe($old->id);
+    foreach ($keys as $key) {
+        expect($cache->get($key))->toBe('warm');
+    }
+
+    DB::transaction(function () use ($child, $cache, $keys): void {
+        $child->relatedIdentifiers()->sole()->update(['identifier' => 'NEW']);
+        expect($cache->get($keys[$child->id]))->toBe('warm');
+    });
+    foreach ($keys as $id => $key) {
+        expect($cache->has($key))->toBe($id === $unrelated->id);
+    }
+    expect($family->forResource($leaf)['root']['resource_id'])->toBe($new->id)
+        ->and($family->forResource($newSibling)['member_count'])->toBe(4)
+        ->and($family->forResource($oldSibling)['member_count'])->toBe(2);
+});
+
+it('recovers pending changes before building a family on the first landing page request', function (): void {
+    $root = hierarchySample($this->type, '10.60510/ROOT');
+    $child = hierarchySample($this->type, '10.60510/CHILD');
+    // Simulate an interrupted worker after committing its source and marker.
+    DB::table('igsn_metadata')->where('resource_id', $child->id)->update(['parent_resource_id' => $root->id]);
+    DB::table(IgsnListingHierarchyIndexService::TABLE)->where('resource_id', $child->id)->update(['dirty' => true]);
+    expect(app(IgsnSampleFamilyService::class)->forResource($root)['root']['children'][0]['resource_id'])->toBe($child->id)
+        ->and(app(IgsnListingHierarchyIndexService::class)->refreshPending())->toBeFalse();
+});
+
+it('keeps derived family edges private across mixed relationships and cycles', function (): void {
+    $root = hierarchySample($this->type, 'PUBLIC');
+    $hidden = hierarchySample($this->type, 'SECRET');
+    $child = hierarchySample($this->type, 'SPLIT');
+    $hidden->igsnMetadata->update(['is_private' => true, 'sample_type' => 'Secret core']);
+    declareHierarchyRelation($hidden, 'PUBLIC');
+    declareHierarchyRelation($hidden, 'SPLIT', 'HasPart');
+    declareHierarchyRelation($root, 'SPLIT');
+    $family = app(IgsnSampleFamilyService::class)->forResource($child);
+    expect($family['member_count'])->toBe(3)
+        ->and($family['root']['resource_id'])->toBe($root->id)
+        ->and($family['root']['children'][0]['name'])->toBe('Private sample')
+        ->and($family['root']['children'][0]['children'][0]['resource_id'])->toBe($child->id)
+        ->and(json_encode($family, JSON_THROW_ON_ERROR))->not->toContain('SECRET', 'Secret core');
 });
 
 it('chooses a stable root for cycles and restores the former root edge when the cycle is broken', function (): void {
@@ -309,7 +479,7 @@ it('chooses a stable root for cycles and restores the former root edge when the 
     $root->igsnMetadata()->sole()->update(['parent_resource_id' => $other->id]);
     $leaf->igsnMetadata()->sole()->update(['parent_resource_id' => $root->id]);
     $self = hierarchySample($this->type, '10.60510/SELF');
-    declareHierarchyParent($self, 'self');
+    declareHierarchyRelation($self, 'self');
 
     $this->actingAs($this->user)->get('/igsns?view=hierarchy&sort=id&direction=asc')->assertOk()
         ->assertInertia(fn (Assert $page) => $page->has('igsns', 2)->where('igsns.0.id', $root->id)

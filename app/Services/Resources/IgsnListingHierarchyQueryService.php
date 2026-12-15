@@ -8,6 +8,7 @@ use App\Models\Resource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 final class IgsnListingHierarchyQueryService
 {
@@ -89,6 +90,49 @@ final class IgsnListingHierarchyQueryService
         }
 
         return $paths;
+    }
+
+    /**
+     * Load whole families independently of list filters and pagination. The
+     * roots come first so a single seed has a stable tree for serialization.
+     *
+     * @param  list<int>  $seeds
+     * @return array<int, ?int> Resource ID => displayed parent ID.
+     */
+    public function familyParents(array $seeds, bool $logCycles = false): array
+    {
+        $paths = $this->ancestorPaths($seeds);
+        $roots = array_keys(array_filter($paths, static fn (array $path): bool => $path['parent_id'] === null));
+        $parents = [];
+        foreach (array_chunk($roots, 500) as $batch) {
+            foreach ($this->entries()->whereIntegerInRaw('resource_id', $batch)->whereNull('parent_id')
+                ->get(['resource_id', 'candidate_parent_id']) as $row) {
+                $parents[(int) $row->resource_id] = null;
+                if ($logCycles && $row->candidate_parent_id !== null) {
+                    Log::warning('Cycle detected while resolving IGSN sample family', [
+                        'seed_resource_id' => $seeds[0],
+                        'repeated_resource_id' => (int) $row->resource_id,
+                    ]);
+                }
+            }
+        }
+
+        $frontier = array_keys($parents);
+        while ($frontier !== []) {
+            $next = [];
+            foreach (array_chunk($frontier, 500) as $batch) {
+                foreach ($this->entries()->whereIntegerInRaw('parent_id', $batch)->get(['resource_id', 'parent_id']) as $row) {
+                    $id = (int) $row->resource_id;
+                    if (! array_key_exists($id, $parents)) {
+                        $parents[$id] = (int) $row->parent_id;
+                        $next[] = $id;
+                    }
+                }
+            }
+            $frontier = $next;
+        }
+
+        return $parents;
     }
 
     /**

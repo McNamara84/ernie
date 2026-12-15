@@ -1702,11 +1702,14 @@ test('omits the parent identifier from the landing page when the parent is unpub
 })->with(['unpublished' => [false, false], 'private' => [true, true]]);
 
 test('exposes the complete persisted IGSN sample family in the frontend contract', function (): void {
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
     $root = Resource::factory()->create([
+        'resource_type_id' => $type->id,
         'doi' => '10.60510/transformer-root',
         'identifier_type' => 'IGSN',
     ]);
     $child = Resource::factory()->create([
+        'resource_type_id' => $type->id,
         'doi' => '10.60510/transformer-child',
         'identifier_type' => 'IGSN',
     ]);

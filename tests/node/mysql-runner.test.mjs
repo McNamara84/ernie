@@ -32,6 +32,7 @@ test('complete MySQL inventory retains 35 reset boundaries including the communi
     assert.deepEqual(slices.find(({ name }) => name === 'igsn-hierarchy')?.paths, [
         'tests/pest/Feature/IgsnHierarchyTest.php',
         'tests/pest/Feature/Igsn/IgsnCsvImportRunTest.php',
+        'tests/pest/Feature/Database/IgsnHierarchyReferencesMigrationTest.php',
     ]);
     for (const { paths } of slices) for (const path of paths) assert.ok(existsSync(path), path);
     assert.deepEqual(resolveMysqlSlices('communities')[0].paths, ['tests/pest/Feature/Database/CommunityRenameMigrationTest.php']);

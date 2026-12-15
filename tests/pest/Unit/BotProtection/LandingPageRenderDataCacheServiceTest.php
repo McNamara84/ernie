@@ -8,6 +8,7 @@ use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
 use App\Models\Resource;
+use App\Models\ResourceType;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\IgsnSampleFamilyService;
 use Illuminate\Support\Facades\Cache;
@@ -78,7 +79,7 @@ it('ignores legacy render entries and leaves them untouched', function (string $
         ->and($calls)->toBe(1)
         ->and($cache->get($legacyCacheKey))->toBe($legacyPayload)
         ->and($cache->has($versionedCacheKey))->toBeTrue();
-})->with(['landing_pages:render_data', 'landing_pages:render_data:v10', 'landing_pages:render_data:v11', 'landing_pages:render_data:v12', 'landing_pages:render_data:v13', 'landing_pages:render_data:v14']);
+})->with(['landing_pages:render_data', 'landing_pages:render_data:v10', 'landing_pages:render_data:v11', 'landing_pages:render_data:v12', 'landing_pages:render_data:v13', 'landing_pages:render_data:v14', 'landing_pages:render_data:v23']);
 
 it('does not cache draft landing page render data', function (): void {
     $service = new LandingPageRenderDataCacheService;
@@ -181,11 +182,14 @@ it('forgets versioned render data by id without deleting a legacy entry', functi
 });
 
 it('forgets render data for every landing page in the same IGSN sample family', function (): void {
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
     $rootResource = Resource::factory()->create([
+        'resource_type_id' => $type->id,
         'doi' => '10.60510/cache-root',
         'identifier_type' => 'IGSN',
     ]);
     $childResource = Resource::factory()->create([
+        'resource_type_id' => $type->id,
         'doi' => '10.60510/cache-child',
         'identifier_type' => 'IGSN',
     ]);
@@ -221,11 +225,16 @@ it('forgets render data for every landing page in the same IGSN sample family', 
         ->and($cache->has(CacheKey::LANDING_PAGE_RENDER_DATA->key($unrelatedLandingPage->id)))->toBeTrue();
 });
 
-it('invalidates a shared IGSN family once on commit and discards rolled back invalidations', function (): void {
-    $parent = Resource::factory()->create(['doi' => '10.60510/family-root']);
-    $child = Resource::factory()->create(['doi' => '10.60510/family-child']);
+it('invalidates a shared IGSN family once on commit and discards rolled back invalidations', function (bool $legacy): void {
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
+    $parent = Resource::factory()->for($type)->create(['doi' => '10.60510/family-root']);
+    $child = Resource::factory()->for($type)->create(['doi' => '10.60510/family-child']);
     IgsnMetadata::create(['resource_id' => $parent->id]);
-    IgsnMetadata::create(['resource_id' => $child->id, 'parent_resource_id' => $parent->id]);
+    IgsnMetadata::create([
+        'resource_id' => $child->id,
+        'parent_resource_id' => $legacy ? null : $parent->id,
+        'description_json' => $legacy ? ['parent_igsn_handle' => $parent->doi] : null,
+    ]);
     $parentPage = LandingPage::factory()->published()->for($parent)->create();
     $childPage = LandingPage::factory()->published()->for($child)->create();
 
@@ -240,7 +249,7 @@ it('invalidates a shared IGSN family once on commit and discards rolled back inv
         $cache->forgetForIgsnParentAfterCommit($child);
         $cache->forgetForIgsnFamilies([$child->id]);
     });
-});
+})->with(['direct parent' => false, 'also shown in General' => true]);
 
 it('forgets cached render data only for landing pages using a custom template', function (): void {
     $service = new LandingPageRenderDataCacheService;

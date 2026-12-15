@@ -88,6 +88,11 @@
         ],
         "fixes": [
             {
+                "title": "Show Sample Family on IGSN landing pages after CSV imports",
+                "description": "The Sample Family card now shows the same local hierarchy as the IGSN list, even when only the child or the parent records the relationship. Visitors can follow the full tree from any sample. Existing samples appear without a new import or registration.",
+                "references": [{ "type": "issue", "number": 1685, "url": "https://github.com/McNamara84/ernie/issues/1685" }]
+            },
+            {
                 "title": "Keep lithological sections separate in IGSN imports",
                 "description": "New CSV imports for Core Section and Core Sections samples show each lithological section on the landing page with its original field names and units. DataCite receives the general sample description and excludes the lithology. ERNIE also recognizes DIVE files that put Curated length and Core catcher in the first numbered column.",
                 "references": [{ "type": "issue", "number": 1679, "url": "https://github.com/McNamara84/ernie/issues/1679" }]

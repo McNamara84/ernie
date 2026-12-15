@@ -98,23 +98,8 @@ class LandingPageRenderDataCacheService
 
             return;
         }
-        $familyResourceIds = [];
 
-        foreach (array_values(array_unique(array_map('intval', $seedResourceIds))) as $resourceId) {
-            if (isset($familyResourceIds[$resourceId])) {
-                continue;
-            }
-
-            foreach ($this->sampleFamilyService->resourceIdsForResourceId($resourceId) as $familyResourceId) {
-                $familyResourceIds[$familyResourceId] = true;
-            }
-        }
-
-        if ($familyResourceIds === []) {
-            return;
-        }
-
-        $this->forgetMatchingPages(LandingPage::query()->whereIn('resource_id', array_keys($familyResourceIds)));
+        $this->forgetFamilyPages($seedResourceIds);
     }
 
     public function forgetForIgsnParentAfterCommit(Resource $parent, ?string $previousIdentifier = null): void
@@ -136,13 +121,28 @@ class LandingPageRenderDataCacheService
             $ids = array_keys($this->pendingFamilyIds);
             $identifiers = array_map('strval', array_keys($this->pendingParentIdentifiers));
             $this->clearPendingFamilies();
-            $this->forgetForIgsnFamilies($ids);
-            // Each identifier expands into several bound DOI and handle spellings.
-            foreach (array_chunk($identifiers, 25) as $batch) {
-                $children = app(IgsnParentExportService::class)->declaredChildren(...$batch)->select('igsn_metadata.resource_id');
-                $this->forgetMatchingPages(LandingPage::query()->where('is_published', true)->whereIn('resource_id', $children));
-            }
+            $this->forgetFamilyPages($ids, $identifiers);
         });
+    }
+
+    /**
+     * @param  list<int>  $seeds
+     * @param  list<string>  $identifiers
+     */
+    private function forgetFamilyPages(array $seeds, array $identifiers = []): void
+    {
+        // Include seeds that have just left the inventory. General can also
+        // show a parent whose declaration is ambiguous in the family tree.
+        $ids = array_fill_keys([...$seeds, ...$this->sampleFamilyService->resourceIdsForResources($seeds)], true);
+        foreach (array_chunk($identifiers, 25) as $batch) {
+            $children = app(IgsnParentExportService::class)->declaredChildren(...$batch)->pluck('igsn_metadata.resource_id');
+            foreach ($children as $id) {
+                $ids[(int) $id] = true;
+            }
+        }
+        foreach (array_chunk(array_keys($ids), 500) as $batch) {
+            $this->forgetMatchingPages(LandingPage::query()->whereIn('resource_id', $batch));
+        }
     }
 
     private function clearPendingFamilies(): void

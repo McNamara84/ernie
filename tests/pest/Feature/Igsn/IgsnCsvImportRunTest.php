@@ -137,6 +137,7 @@ it('keeps new CSV samples out of DCAT reconciliation and invalidates caches once
     $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
     nextIgsnCsvImportJob()->fire();
     nextIgsnCsvImportJob()->fire();
+    expect(DB::table('igsn_listing_hierarchy')->where('indexed', true)->where('dirty', false)->count())->toBe(20);
 
     $saves = 0;
     $flushes = [];
@@ -148,7 +149,10 @@ it('keeps new CSV samples out of DCAT reconciliation and invalidates caches once
     });
     DB::enableQueryLog();
     try {
-        nextIgsnCsvImportJob()->fire();
+        DB::transaction(function (): void {
+            nextIgsnCsvImportJob()->fire();
+            expect(DB::table('igsn_listing_hierarchy')->where('dirty', true)->count())->toBe(3);
+        });
         $queries = collect(DB::getQueryLog())->map(fn (array $entry) => str_replace(['`', '"'], '', $entry['query']));
     } finally {
         DB::disableQueryLog();
@@ -161,7 +165,8 @@ it('keeps new CSV samples out of DCAT reconciliation and invalidates caches once
         ->and($queries->filter(fn (string $sql) => str_starts_with($sql, 'delete from igsn_csv_import_rows')))->toHaveCount(2)
         ->and(IgsnCsvImport::sole()->created)->toBe(23)
         ->and(Person::where('family_name', 'Example')->count())->toBe(1)
-        ->and(DB::table('igsn_listing_hierarchy')->where('dirty', true)->count())->toBe(23);
+        ->and($queries->filter(fn (string $sql) => str_starts_with($sql, 'update igsn_listing_hierarchy set dirty = ')))->toHaveCount(1)
+        ->and(DB::table('igsn_listing_hierarchy')->where('indexed', true)->where('dirty', false)->count())->toBe(23);
 });
 
 it('persists ordered CSV descriptions while reporting malformed description cells', function (): void {

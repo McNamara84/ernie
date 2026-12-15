@@ -1395,6 +1395,13 @@ erDiagram
         timestamp updated_at
     }
 
+    igsn_hierarchy_references {
+        bigint source_resource_id PK "unsigned"
+        varchar kind PK "16"
+        varchar target_key PK "255"
+    }
+    %% igsn_hierarchy_references igsn_hierarchy_target_idx: index(kind, target_key, source_resource_id)
+
     igsn_listing_hierarchy {
         bigint resource_id PK "unsigned"
         varchar identifier_key "255, nullable, indexed"
@@ -2010,6 +2017,7 @@ erDiagram
     igsn_metadata ||--|| resources : "extends"
     igsn_metadata }o--o| resources : "parent (hierarchy)"
     %% The dotted index links are logical. Pending rows can outlive deleted resources until reconciliation.
+    resources |o..o{ igsn_hierarchy_references : "sample declaring a reference (source_resource_id)"
     resources |o..o| igsn_listing_hierarchy : "indexed sample (resource_id)"
     resources |o..o{ igsn_listing_hierarchy : "explicit parent (declared_parent_id)"
     resources |o..o{ igsn_listing_hierarchy : "candidate parent (candidate_parent_id)"

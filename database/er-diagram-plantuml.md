@@ -1507,6 +1507,13 @@ entity "igsn_metadata" as igsn_metadata {
     updated_at : TIMESTAMP
 }
 
+entity "igsn_hierarchy_references" as igsn_hierarchy_references {
+    * **source_resource_id** : BIGINT <<PK>> <<unsigned>>
+    * **kind** : VARCHAR(16) <<PK>>
+    * **target_key** : VARCHAR(255) <<PK>>
+}
+' igsn_hierarchy_references igsn_hierarchy_target_idx: index(kind, target_key, source_resource_id)
+
 entity "igsn_listing_hierarchy" as igsn_listing_hierarchy {
     * **resource_id** : BIGINT <<PK>> <<unsigned>>
     --
@@ -2153,6 +2160,7 @@ users ||--o{ igsn_csv_imports : "uploads"
 igsn_metadata ||--|| resources
 igsn_metadata }o--o| resources : "parent"
 ' The dotted index links are logical. Pending rows can outlive deleted resources until reconciliation.
+resources |o..o{ igsn_hierarchy_references : "sample declaring a reference (source_resource_id)"
 resources |o..o| igsn_listing_hierarchy : "indexed sample (resource_id)"
 resources |o..o{ igsn_listing_hierarchy : "explicit parent (declared_parent_id)"
 resources |o..o{ igsn_listing_hierarchy : "candidate parent (candidate_parent_id)"
