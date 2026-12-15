@@ -907,6 +907,7 @@ export interface LandingPageIgsnDescriptionEntry {
 }
 
 export interface LandingPageIgsnDescriptionGroup {
+    kind?: 'lithology';
     entries: LandingPageIgsnDescriptionEntry[];
 }
 

@@ -99,17 +99,50 @@ class IgsnDescriptionNormalizerService
     }
 
     /** @return list<string> */
-    public function splitCsvText(string $text): array
+    public function splitCsvText(string $text, bool $skipEmptyPairs = false): array
     {
         $values = [];
         foreach (preg_split('~(?<!\\\\);~', $text) ?: [] as $part) {
             $value = $this->normalizeText(str_replace('\;', ';', $part));
-            if ($value !== null) {
-                $values[] = $value;
+            if ($value === null) {
+                continue;
             }
+            if ($skipEmptyPairs && str_contains($value, ':') && $this->normalizeText(explode(':', $value, 2)[1]) === null) {
+                continue;
+            }
+            $values[] = $value;
         }
 
         return $values;
+    }
+
+    /**
+     * Keep keys with missing values for identifying the DIVE summary before
+     * dropping those entries. Repeated keys and their order are significant.
+     *
+     * @return array{keys: list<string>, entries: list<DescriptionEntry>, invalid: bool}
+     */
+    public function parseSection(string $text): array
+    {
+        $keys = [];
+        $entries = [];
+        $invalid = false;
+        foreach ($this->splitCsvText($text) as $part) {
+            $pair = explode(':', $part, 2);
+            $key = $this->normalizeText($pair[0]);
+            if ($key === null || ! isset($pair[1])) {
+                $invalid = true;
+
+                continue;
+            }
+            $keys[] = $key;
+            $value = $this->normalizeText($pair[1]);
+            if ($value !== null) {
+                $entries[] = ['value' => $value, 'scheme' => $key];
+            }
+        }
+
+        return ['keys' => $keys, 'entries' => $entries, 'invalid' => $invalid];
     }
 
     /** @return DescriptionGroups|null */

@@ -695,11 +695,11 @@ class DataCiteJsonExporter
             ];
         }
 
-        foreach ($this->igsnCsvDescriptions($resource) as $text) {
-            $descriptions[] = [
-                'description' => $serializeForDataCite ? $this->dataCiteDescriptionMapper()->toJsonValue($text) : $text,
-                'descriptionType' => 'Other',
-            ];
+        foreach ($this->igsnCsvDescriptions($resource) as $entry) {
+            if ($serializeForDataCite) {
+                $entry['description'] = $this->dataCiteDescriptionMapper()->toJsonValue($entry['description']);
+            }
+            $descriptions[] = $entry;
         }
 
         $samplePurpose = $this->igsnSamplePurposeDescription($resource);

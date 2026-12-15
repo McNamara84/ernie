@@ -410,6 +410,50 @@ test.describe('IGSN Workflow', () => {
         await findImportedSample(page, doveCsv);
     });
 
+    test('shows core section lithology on the landing page and only the summary in the DataCite preview', async ({ page, sampleSuffix }) => {
+        expect((await (await page.request.get('/api/datacite/prefixes')).json()).test_mode).toBe(true);
+        const igsn = 'SECTION' + sampleSuffix;
+        const row = await prepareRegistrationSample(page, {
+            igsn,
+            suffix: sampleSuffix,
+            file: {
+                name: 'sections.csv',
+                mimeType: 'text/csv',
+                buffer: Buffer.from(
+                    'igsn|name|sample_type|material|givenName|familyName|description_1|description_2|description_3\n' +
+                        `${igsn}|A1|Core Section|Rock|Jo|Fixture|Curated length: 1; Core catcher: 0;|Top Depth within Section [cm]: 0; Color: grey;|Top Depth within Section [cm]: 70; Color: white;`,
+                ),
+            },
+        });
+
+        await row.getByRole('button', { name: 'Register at DataCite' }).click();
+        const dialog = page.getByRole('dialog', { name: 'IGSN registration preview' });
+        const json = dialog.getByLabel('DataCite JSON request');
+        await expect(json).toBeVisible();
+        expect(JSON.parse(await json.innerText()).data.attributes.descriptions).toEqual([
+            { description: 'Curated length: 1', descriptionType: 'Other', lang: 'en' },
+            { description: 'Core catcher: 0', descriptionType: 'Other', lang: 'en' },
+        ]);
+        await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
+
+        await row.getByRole('button', { name: 'Setup Landing Page' }).click();
+        const setup = page.getByRole('dialog');
+        await setup.getByRole('switch', { name: 'Resource in review' }).click();
+        await expect(setup.getByRole('switch', { name: 'Resource in review' })).toBeChecked();
+        await setup.getByRole('button', { name: 'Cancel', exact: true }).click();
+        const popup = page.context().waitForEvent('page');
+        await row.getByRole('button', { name: /Review - Click to open preview page/i }).click();
+        const preview = await popup;
+        const groups = preview.locator('[data-slot="igsn-description-group"]');
+        await expect(groups).toHaveCount(2);
+        for (const [index, color] of ['grey', 'white'].entries()) {
+            await expect(groups.nth(index).getByText('Top Depth within Section [cm]', { exact: true })).toBeVisible();
+            await expect(groups.nth(index).getByText(color, { exact: true })).toBeVisible();
+        }
+        await expect(preview.getByText(/Curated length|Core catcher/)).toHaveCount(0);
+        await preview.close();
+    });
+
     test('previews a CSV sample with a draft page and preserves its workflow status', async ({ page, doveCsv }) => {
         expect((await (await page.request.get('/api/datacite/prefixes')).json()).test_mode).toBe(true);
         const row = await prepareRegistrationSample(page, doveCsv);

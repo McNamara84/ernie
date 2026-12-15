@@ -36,6 +36,7 @@ use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
 use App\Models\ResourceRight;
+use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\Subject;
 use App\Models\Title;
@@ -1586,6 +1587,42 @@ test('exposes igsn_metadata, igsn_classifications and dates for IGSN resources',
         ->and($data['igsn_classifications'][0]['classification_type'])->toBe('rock')
         ->and($data['igsn_classifications'][1]['value'])->toBe('Plutonic');
 });
+
+test('marks only new core section groups as lithology and keeps general CSV descriptions private to the export', function (
+    string $type, string $sampleType, bool $marked, bool $lithology,
+) {
+    $resource = new Resource;
+    $resource->forceFill(['id' => 1, 'doi' => '10.60510/test-section']);
+    $resource->setRelation('resourceType', (new ResourceType)->forceFill(['slug' => $type]));
+    $entries = [['value' => '0', 'scheme' => 'Top Depth within Section [cm]']];
+    $metadata = [
+        'description_groups' => [['entries' => $entries]],
+        'datacite_descriptions' => ['Curated length: 0.23'],
+    ];
+    if ($marked) {
+        $metadata['core_section_csv'] = true;
+    }
+    $igsn = (new IgsnMetadata)->forceFill(['sample_type' => $sampleType, 'description_json' => $metadata]);
+    $igsn->setRelation('parentResource', null);
+    $resource->setRelation('igsnMetadata', $igsn);
+    foreach (['titles', 'creators', 'contributors', 'relatedIdentifiers', 'descriptions', 'fundingReferences', 'subjects', 'geoLocations', 'rights', 'dates', 'igsnClassifications', 'igsnGeologicalUnits', 'alternateIdentifiers', 'sizes'] as $relation) {
+        $resource->setRelation($relation, new EloquentCollection);
+    }
+
+    $data = (new LandingPageResourceTransformer)->transform($resource)['igsn_metadata'];
+    $group = ['entries' => $entries];
+    if ($lithology) {
+        $group['kind'] = 'lithology';
+    }
+    expect($data['description_groups'])->toBe([$group])
+        ->and(json_encode($data))->not->toContain('Curated length', 'core_section_csv');
+})->with([
+    'new core section' => ['physical-object', 'Core Section', true, true],
+    'new plural' => ['physical-object', ' CORE SECTIONS ', true, true],
+    'legacy core section' => ['physical-object', 'Core Section', false, false],
+    'different sample type' => ['physical-object', 'Core', true, false],
+    'different resource type' => ['dataset', 'Core Section', true, false],
+]);
 
 test('provides an unschemed description group for legacy flat IGSN descriptions', function () {
     $transformer = new LandingPageResourceTransformer;

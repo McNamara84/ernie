@@ -623,6 +623,47 @@ describe('AcquisitionSection', () => {
         expect(screen.getByText('Guido Blöcher')).toBeInTheDocument();
     });
 
+    it('keeps literal lithology labels, section boundaries and zeroes without changing generic groups', () => {
+        const { container } = render(
+            <SampleCard
+                card="acquisition"
+                igsn={baseIgsn({
+                    sample_type: 'Core Section',
+                    description_groups: [
+                        {
+                            kind: 'lithology',
+                            entries: [
+                                { scheme: 'Top Depth within Section [cm]', value: '0' },
+                                { scheme: 'Vein_Mineralogy', value: 'pegmatite: Pl; Qtz' },
+                                { scheme: 'Empty key', value: '  ' },
+                            ],
+                        },
+                        { kind: 'lithology', entries: [{ scheme: 'Empty group', value: '' }] },
+                        { kind: 'lithology', entries: [{ scheme: 'Top Depth within Section [cm]', value: '70' }] },
+                        { entries: [{ scheme: 'rock_type', value: 'Basalt' }] },
+                    ],
+                    material_descriptions: ['Flat fallback'],
+                })}
+                classifications={[]}
+                descriptions={[]}
+                contributors={[]}
+                fundingReferences={[]}
+                dates={[]}
+            />,
+        );
+
+        const groups = container.querySelectorAll('[data-slot="igsn-description-group"]');
+        expect(groups).toHaveLength(3);
+        const labels = screen.getAllByText('Top Depth within Section [cm]');
+        expect(groups[0]).toContainElement(labels[0]);
+        expect(groups[1]).toContainElement(labels[1]);
+        expect(labels[0].nextElementSibling).toHaveTextContent('0');
+        expect(labels[1].nextElementSibling).toHaveTextContent('70');
+        expect(screen.getByText('Vein_Mineralogy').nextElementSibling).toHaveTextContent('pegmatite: Pl; Qtz');
+        expect(screen.getByText('Rock Type Description')).toBeInTheDocument();
+        expect(screen.queryByText(/Empty key|Empty group|Flat fallback/)).not.toBeInTheDocument();
+    });
+
     it('preserves description groups entry order schemes and semicolons and renders platform fields', () => {
         const { container } = render(
             <SampleCard
