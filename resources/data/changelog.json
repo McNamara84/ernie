@@ -88,6 +88,11 @@
         ],
         "fixes": [
             {
+                "title": "Keep lithological sections separate in IGSN imports",
+                "description": "New CSV imports for Core Section and Core Sections samples show each lithological section on the landing page with its original field names and units. DataCite receives the general sample description and excludes the lithology. ERNIE also recognizes DIVE files that put Curated length and Core catcher in the first numbered column.",
+                "references": [{ "type": "issue", "number": 1679, "url": "https://github.com/McNamara84/ernie/issues/1679" }]
+            },
+            {
                 "title": "Include IGSN sample purposes and subjects in DataCite",
                 "description": "New IGSN CSV imports include the sample purpose as a separate Other description and send each material and classification value as its own subject. Known ODM2 material links appear alongside their readable material names. The registration preview and DataCite downloads show the same values.",
                 "references": [

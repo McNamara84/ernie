@@ -100,6 +100,7 @@ describe('DefaultGfzIgsnTemplate', () => {
                         description_groups: [
                             { entries: [{ scheme: 'rock', value: 'Pale rock' }] },
                             { entries: [{ scheme: 'texture', value: 'Smooth' }] },
+                            { kind: 'lithology', entries: [{ scheme: 'Top Depth within Section [cm]', value: '0' }] },
                         ],
                         repository_contacts: [
                             { type: 'current', label: 'GFZ team', has_email: true },
@@ -125,6 +126,7 @@ describe('DefaultGfzIgsnTemplate', () => {
         expect(facts).toHaveAttribute('aria-labelledby', 'heading-general');
         expect(screen.getByRole('heading', { name: 'Sample authors' })).toBeInTheDocument();
         expect(screen.getAllByText('Coring')).toHaveLength(1);
+        expect(within(facts).getByText('Top Depth within Section [cm]').nextElementSibling).toHaveTextContent('0');
         for (const value of ['Coring', 'Logging', 'Pale rock', 'Smooth', 'Germany']) expect(within(facts).getByText(value)).toBeInTheDocument();
         expect(screen.queryByRole('heading', { name: 'Location' })).not.toBeInTheDocument();
         expect(screen.getAllByText('Field study')).toHaveLength(1);

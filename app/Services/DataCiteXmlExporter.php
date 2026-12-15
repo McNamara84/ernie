@@ -1309,8 +1309,8 @@ class DataCiteXmlExporter
             $descriptions->appendChild($this->createDescriptionElement($methodDescription, 'Methods'));
         }
 
-        foreach ($csvDescriptions as $text) {
-            $descriptions->appendChild($this->createDescriptionElement($text, 'Other'));
+        foreach ($csvDescriptions as $entry) {
+            $descriptions->appendChild($this->createDescriptionElement($entry['description'], $entry['descriptionType'], $entry['lang'] ?? null));
         }
 
         if ($samplePurpose !== null) {

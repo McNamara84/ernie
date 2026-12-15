@@ -4434,6 +4434,27 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             Start a new registration preview or export to see these values without importing the CSV again. For registered IGSNs,
                             choose <strong>Update Metadata at DataCite</strong> to send the changes.
                         </p>
+                        <h4>Core section descriptions</h4>
+                        <p>
+                            For new CSV imports, ERNIE applies these rules only when <code>sample_type</code> is <code>Core Section</code> or{' '}
+                            <code>Core Sections</code>. Capitalization and surrounding spaces do not matter. Put general descriptions in{' '}
+                            <code>description</code>. Each entry becomes an English DataCite <code>Other</code> description. Other fields such as the
+                            collection method and sample purpose keep their usual mappings.
+                        </p>
+                        <p>
+                            Use one numbered column per lithological section, starting with <code>description_1</code>. Separate each key from its
+                            value with a colon and separate pairs with semicolons, for example{' '}
+                            <code>Top Depth within Section [cm]: 0; Color: grey;</code>. Use <code>\;</code> for a literal semicolon. ERNIE skips
+                            empty values and keeps zeroes. The landing page groups the fields by section in numerical order, preserving the original
+                            labels and units. IGSN Core XML lists each field separately. Lithology stays out of DataCite.
+                        </p>
+                        <p>
+                            If the file has no <code>description</code> header, ERNIE also recognizes the DIVE layout. The single{' '}
+                            <code>description_1</code> cell must contain exactly the two keys <code>Curated length</code> and{' '}
+                            <code>Core catcher</code>, once each. ERNIE then uses that cell for DataCite and reads lithology from{' '}
+                            <code>description_2</code> onwards. Otherwise, all numbered columns contain lithology. An empty cell under an existing{' '}
+                            <code>description</code> header stays empty.
+                        </p>
                     </>
                 ),
             },
