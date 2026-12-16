@@ -1605,7 +1605,7 @@ can pass this stage; the probe does not substitute unreviewed development code.
 
 #### 16 December 2026
 
-The current lockfiles include Laravel 13.47.0, the
+The current lockfiles include Laravel 13.48.0, the
 [Symfony 8.2.2 security fixes](https://github.com/symfony/symfony/releases/tag/v8.2.2),
 Vite 8.4.4 and Framer Motion 15.0.3. Run `npm ci` with Node 26.15.0 and
 npm 12.2.3. Rebuild the development services with `npm run docker:dev:up:d`
