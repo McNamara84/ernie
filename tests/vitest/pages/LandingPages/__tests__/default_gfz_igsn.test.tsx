@@ -175,6 +175,42 @@ describe('DefaultGfzIgsnTemplate', () => {
         expect(screen.getByRole('dialog')).toHaveTextContent('Collection team');
     });
 
+    it.each([false, true])('keeps moved placeholders, multiline descriptions and zero coordinates in preview=%s', (isPreview) => {
+        let layout = moveField(DEFAULT_FIELD_LAYOUT, 'project', 'acquisition', 1, []);
+        layout = moveField(layout, 'latitude', 'acquisition', 2, []);
+        layout = moveField(layout, 'method_entries', 'acquisition', 3, []);
+        mockUsePage.mockReturnValue({
+            props: {
+                resource: {
+                    ...mockResource,
+                    igsn_metadata: {
+                        material: 'Rock',
+                        description_groups: [{ entries: [{ scheme: null, value: 'Direction: NW\nCore catcher: 0' }] }],
+                    },
+                    geo_locations: [{ id: 1, point_latitude: 0, point_longitude: 0 }],
+                },
+                landingPage: mockLandingPage,
+                isPreview,
+                sectionOrder: { leftColumn: ['acquisition'], rightColumn: ['general'], hiddenSections: ['location', 'igsn_methods'] },
+                igsnFieldLayout: layout,
+            },
+        } as unknown as ReturnType<typeof usePage>);
+        render(<DefaultGfzIgsnTemplate />);
+        const acquisition = screen.getByRole('region', { name: 'Acquisition' });
+        expect([...acquisition.querySelectorAll('dt')].slice(0, 7).map((term) => [term.textContent, term.nextElementSibling?.textContent])).toEqual([
+            ['Material', 'Rock'],
+            ['Project', 'N/A'],
+            ['Latitude', '0.000000'],
+            ['Method entries', 'N/A'],
+            ['Rock Classification', 'N/A'],
+            ['Rock Type', 'N/A'],
+            ['Description', 'Direction: NW\nCore catcher: 0'],
+        ]);
+        expect(screen.getAllByText('Project')).toHaveLength(1);
+        expect(screen.queryByText('Description groups')).not.toBeInTheDocument();
+        expect(screen.queryByText('Longitude')).not.toBeInTheDocument();
+    });
+
     it('shows Purpose in position three and omits the empty Drilling card in every community', () => {
         mockUsePage.mockReturnValue({
             props: {

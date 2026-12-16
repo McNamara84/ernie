@@ -228,17 +228,23 @@ function FamilyNode({ node, currentResourceId, expandedIds, onToggle, idPrefix }
     const primaryLabel = name || igsn || 'Unnamed sample';
     const showIgsn = Boolean(igsn && igsn !== primaryLabel);
 
+    const icon = <SampleTypeIcon sampleType={node.sample_type} isCurrent={isCurrent} isPublished={Boolean(node.landing_page)} />;
     const content = (
         <>
-            <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium break-words text-gray-900 dark:text-gray-100">{primaryLabel}</span>
-                {showIgsn ? <span className="block text-xs break-all text-gray-500 dark:text-gray-400">IGSN {igsn}</span> : null}
-            </span>
             {isCurrent ? (
-                <span className="ml-5 basis-full rounded-full bg-gfz-primary/10 px-2 py-0.5 text-center text-xs font-medium text-gfz-primary sm:ml-0 sm:shrink-0 sm:basis-auto dark:bg-blue-400/15 dark:text-blue-300">
-                    Current sample
+                <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    {icon}
+                    <span className="rounded-full bg-gfz-primary/10 px-2 py-0.5 text-center text-xs font-medium wrap-anywhere text-gfz-primary dark:bg-blue-400/15 dark:text-blue-300">
+                        Current sample
+                    </span>
                 </span>
-            ) : null}
+            ) : (
+                icon
+            )}
+            <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium wrap-anywhere text-gray-900 dark:text-gray-100">{primaryLabel}</span>
+                {showIgsn ? <span className="block text-xs wrap-anywhere text-gray-500 dark:text-gray-400">IGSN {igsn}</span> : null}
+            </span>
         </>
     );
 
@@ -273,23 +279,23 @@ function FamilyNode({ node, currentResourceId, expandedIds, onToggle, idPrefix }
                         href={node.landing_page.public_url}
                         className="flex min-w-0 flex-1 flex-wrap items-start gap-3 rounded-md border border-transparent px-3 py-2 transition-colors hover:border-gfz-primary/30 hover:bg-gfz-primary/5 focus-visible:ring-2 focus-visible:ring-gfz-primary focus-visible:ring-offset-2 focus-visible:outline-none dark:hover:border-blue-400/40 dark:hover:bg-blue-400/10 dark:focus-visible:ring-blue-400 dark:focus-visible:ring-offset-gray-800"
                     >
-                        <SampleTypeIcon sampleType={node.sample_type} isCurrent={isCurrent} isPublished />
                         {content}
                     </a>
                 ) : (
                     <div
-                        className={`flex min-w-0 flex-1 flex-wrap items-start gap-3 rounded-md border px-3 py-2 ${
-                            isCurrent ? 'border-gfz-primary/40 bg-gfz-primary/5 dark:border-blue-400/50 dark:bg-blue-400/10' : 'border-transparent'
+                        className={`min-w-0 flex-1 rounded-md border px-3 py-2 ${
+                            isCurrent
+                                ? 'grid grid-cols-1 gap-1 border-gfz-primary/40 bg-gfz-primary/5 dark:border-blue-400/50 dark:bg-blue-400/10'
+                                : 'flex flex-wrap items-start gap-3 border-transparent'
                         }`}
                     >
-                        <SampleTypeIcon sampleType={node.sample_type} isCurrent={isCurrent} isPublished={Boolean(node.landing_page)} />
                         {content}
                     </div>
                 )}
             </div>
 
             {hasChildren && isExpanded ? (
-                <ul id={childrenId} className="ml-5 border-l border-gray-300 pl-1 sm:ml-7 sm:pl-2 dark:border-gray-600">
+                <ul id={childrenId} className="ml-[min(6%,1.375rem)] border-l border-gray-300 pl-1 dark:border-gray-600">
                     {node.children.map((child) => (
                         <FamilyNode
                             key={child.resource_id}

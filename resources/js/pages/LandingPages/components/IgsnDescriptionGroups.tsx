@@ -30,17 +30,13 @@ export const igsnDescriptionLabel = (scheme: string | null): string => {
 };
 
 export function IgsnDescriptionGroups({ groups, subgrid = false }: IgsnDescriptionGroupsProps): ReactNode {
-    const visibleGroups = groups
-        .map((group) => ({ ...group, entries: group.entries.filter((entry) => entry.value.trim() !== '') }))
-        .filter((group) => group.entries.length > 0);
-
-    if (visibleGroups.length === 0) {
+    if (groups.length === 0) {
         return null;
     }
 
     return (
         <div data-slot="igsn-description-groups" className={subgrid ? 'col-span-2 grid grid-cols-subgrid gap-y-3' : 'space-y-3'}>
-            {visibleGroups.map((group, groupIndex) => {
+            {groups.map((group, groupIndex) => {
                 const rows: MetadataRow[] = group.entries.map((entry, entryIndex) => ({
                     key: `description-${groupIndex}-${entryIndex}`,
                     label: group.kind === 'lithology' && entry.scheme ? entry.scheme : igsnDescriptionLabel(entry.scheme),

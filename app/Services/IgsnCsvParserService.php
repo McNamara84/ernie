@@ -27,7 +27,7 @@ use stdClass;
  *
  * @phpstan-type ParsedRow array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>}
  * @phpstan-type DescriptionColumns array{general: list<int>, numbered: array<int, list<int>>}
- * @phpstan-type DescriptionMetadata array{description_groups?: DescriptionGroups, material_descriptions?: list<string>, datacite_descriptions?: list<string>, core_section_csv?: true}
+ * @phpstan-type DescriptionMetadata array{description_groups?: DescriptionGroups, material_descriptions?: list<string>, datacite_descriptions?: list<string>, grouped_description_indices?: list<int>, core_section_csv?: true}
  */
 class IgsnCsvParserService
 {
@@ -807,6 +807,7 @@ class IgsnCsvParserService
     {
         $groups = [];
         $dataCiteDescriptions = [];
+        $groupedDescriptionIndices = [];
         $invalid = false;
         foreach ($columns['general'] as $index) {
             $text = trim($values[$index] ?? '');
@@ -826,6 +827,8 @@ class IgsnCsvParserService
                 foreach ($cellGroups as $group) {
                     $groups[] = $group;
                     foreach ($group['entries'] as $entry) {
+                        // Record the zero-based export position before identical plain text becomes indistinguishable.
+                        $groupedDescriptionIndices[] = count($dataCiteDescriptions);
                         $dataCiteDescriptions[] = $entry['scheme'] === null ? $entry['value'] : $entry['scheme'].': '.$entry['value'];
                     }
                 }
@@ -846,8 +849,9 @@ class IgsnCsvParserService
         $warnings = $invalid ? ['An invalid structured description was omitted. Use valid description JSON or plain text.'] : [];
         if ($coreSection) {
             $sections = $this->parseCoreSections($values, $columns);
-            // General JSON contributes only to DataCite for these samples.
+            // Only lithology is grouped here. General JSON remains visible in the summary.
             $groups = $sections['groups'];
+            $groupedDescriptionIndices = [];
             array_push($dataCiteDescriptions, ...$sections['summary']);
             if ($sections['review'] !== []) {
                 $warnings[] = 'Check the core section data in '.implode(', ', $sections['review']).'. Only valid key-value pairs were kept as lithology.';
@@ -857,6 +861,9 @@ class IgsnCsvParserService
         $metadata = $groups === [] ? [] : $this->descriptionMetadata($groups);
         if ($dataCiteDescriptions !== []) {
             $metadata['datacite_descriptions'] = $dataCiteDescriptions;
+        }
+        if ($groupedDescriptionIndices !== []) {
+            $metadata['grouped_description_indices'] = $groupedDescriptionIndices;
         }
 
         if ($coreSection && $metadata !== []) {

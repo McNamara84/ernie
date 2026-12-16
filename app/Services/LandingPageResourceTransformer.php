@@ -637,22 +637,10 @@ final class LandingPageResourceTransformer
             $measurements = new SupportCollection($resource->relationLoaded('igsnMeasurements')
                 ? $resource->igsnMeasurements->groupBy(static fn (IgsnMeasurement $measurement): string => $measurement->type->value)->all()
                 : []);
-            $descriptionGroups = $this->igsnDescriptionNormalizer->normalizeCsvPayload($descriptionJson);
-            if ($descriptionGroups !== [] && $resource->hasCoreSectionCsvDescriptions()) {
-                $descriptionGroups = array_map(static fn (array $group): array => $group + ['kind' => 'lithology'], $descriptionGroups);
-            }
             $legacyDescriptions = array_values(array_filter(
                 is_array($descriptionJson['material_descriptions'] ?? null) ? $descriptionJson['material_descriptions'] : [],
-                static fn (mixed $description): bool => is_string($description) && trim($description) !== '',
+                static fn (mixed $description): bool => is_string($description) && trim($description) !== '' && strcasecmp(trim($description), 'N/A') !== 0,
             ));
-            if ($descriptionGroups === [] && $legacyDescriptions !== []) {
-                $descriptionGroups = [[
-                    'entries' => array_map(
-                        static fn (string $description): array => ['value' => trim($description), 'scheme' => null],
-                        $legacyDescriptions,
-                    ),
-                ]];
-            }
             $igsn = $resource->doi !== null ? IgsnIdentifier::handleFromDoi($resource->doi) : null;
             $parentReference = $relationships['parent'];
             $parentDoi = ($parentReference['type'] ?? null) === 'DOI' ? $parentReference['identifier'] : null;
@@ -706,7 +694,7 @@ final class LandingPageResourceTransformer
                 'collection_date_precision' => $meta->collection_date_precision,
                 'coordinate_system' => $meta->coordinate_system,
                 'sample_access' => $meta->sample_access,
-                'description_groups' => $descriptionGroups,
+                'description_groups' => $this->igsnDescriptionGroups($resource, $descriptionJson, $legacyDescriptions),
                 'material_descriptions' => $legacyDescriptions,
                 'comments' => array_values(array_filter(
                     is_array($descriptionJson['comments'] ?? null) ? $descriptionJson['comments'] : [],
@@ -782,6 +770,69 @@ final class LandingPageResourceTransformer
         }
 
         return $resourceData;
+    }
+
+    /**
+     * @param  array<mixed>  $metadata
+     * @param  list<string>  $legacy
+     * @return list<array{entries: list<array{value: string, scheme: string|null}>, kind?: 'lithology'}>
+     */
+    private function igsnDescriptionGroups(Resource $resource, array $metadata, array $legacy): array
+    {
+        $groups = $this->igsnDescriptionNormalizer->normalizeCsvPayload($metadata);
+        if ($groups !== [] && $resource->hasCoreSectionCsvDescriptions()) {
+            $groups = array_map(static fn (array $group): array => $group + ['kind' => 'lithology'], $groups);
+        } elseif ($groups === [] && $legacy !== []) {
+            $groups = [['entries' => array_map(static fn (string $text): array => ['value' => trim($text), 'scheme' => null], $legacy)]];
+        }
+
+        $general = $metadata['datacite_descriptions'] ?? null;
+        if (! is_array($general) || ! $resource->isIgsn()) {
+            return $groups;
+        }
+
+        $groupedIndices = $metadata['grouped_description_indices'] ?? null;
+        $legacyCopies = [];
+        if (is_array($groupedIndices)) {
+            foreach ($groupedIndices as $index) {
+                if (is_int($index)) {
+                    unset($general[$index]);
+                }
+            }
+        } else {
+            // Older imports lack source positions. Keep their previous best-effort match per JSON entry.
+            foreach ($groups as $group) {
+                if (isset($group['kind'])) {
+                    continue;
+                }
+                foreach ($group['entries'] as $entry) {
+                    $text = $entry['scheme'] === null ? $entry['value'] : $entry['scheme'].': '.$entry['value'];
+                    $legacyCopies[$text] = ($legacyCopies[$text] ?? 0) + 1;
+                }
+            }
+        }
+
+        $lines = [];
+        foreach ($general as $text) {
+            if (! is_string($text)) {
+                continue;
+            }
+            $text = trim($text);
+            if ($text === '' || strcasecmp($text, 'N/A') === 0) {
+                continue;
+            }
+            if (($legacyCopies[$text] ?? 0) > 0) {
+                $legacyCopies[$text]--;
+
+                continue;
+            }
+            $lines[] = $text;
+        }
+        if ($lines !== []) {
+            array_unshift($groups, ['entries' => [['value' => implode("\n", $lines), 'scheme' => null]]]);
+        }
+
+        return $groups;
     }
 
     /**

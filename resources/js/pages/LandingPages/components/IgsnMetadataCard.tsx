@@ -1,5 +1,6 @@
 import type { IgsnField, IgsnFieldCard } from '@/types/landing-page';
 
+import { normalizeIgsnDisplayValue } from '../lib/igsn-drilling';
 import { FIELD_LABELS } from '../lib/igsn-fields';
 import { IGSN_SECTION_LABELS } from '../lib/section-catalog';
 import type { buildIgsnFieldValues } from './igsn-field-values';
@@ -18,19 +19,23 @@ export function IgsnMetadataCard({ card, fields, values, heading }: IgsnMetadata
     // Split around the only grouped block to keep its separators and shared columns.
     const before: MetadataRow[] = [];
     const after: MetadataRow[] = [];
+    const groups = fields.includes('description_groups') ? values.description_groups : [];
+    const missing = values.hasMetadata ? 'N/A' : null;
     let rows = before;
     for (const id of fields) {
-        if (id === 'description_groups') {
+        if (id === 'description_groups' && groups.length) {
             rows = after;
-        } else if (id === 'method_entries') {
+        } else if (id === 'method_entries' && values.method_entries.length) {
             rows.push(...values.method_entries);
         } else {
-            rows.push({ key: id, label: id === 'classification' ? values.classificationLabel : FIELD_LABELS[id], value: values[id] });
+            const label = id === 'classification' ? values.classificationLabel : FIELD_LABELS[id];
+            const value = id === 'description_groups' || id === 'method_entries' ? null : values[id];
+            const display = typeof value === 'string' ? normalizeIgsnDisplayValue(value) : value;
+            rows.push({ key: id, label, value: display ?? missing });
         }
     }
 
-    const groups = rows === after ? values.description_groups : [];
-    const hasGroups = groups.some((group) => group.entries.some((entry) => entry.value.trim() !== ''));
+    const hasGroups = groups.length > 0;
     if (!hasGroups && !hasVisibleMetadataRows(before) && !hasVisibleMetadataRows(after)) return null;
 
     const id = 'heading-' + card.replaceAll('_', '-');

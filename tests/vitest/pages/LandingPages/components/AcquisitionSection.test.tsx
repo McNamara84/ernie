@@ -245,6 +245,44 @@ describe('AcquisitionSection', () => {
         expect(screen.getByText('Collection Method Description').nextElementSibling).toHaveTextContent('N/A');
     });
 
+    it.each([
+        [
+            'Drilling Fluid Type: water; Bit Size: HQ2; Barrel Length [m]: 3; Core Recovery [%]: 101.61',
+            'Drilling Fluid Type: water\nBit Size: HQ2\nBarrel Length [m]: 3\nCore Recovery [%]: 101.61',
+        ],
+        [';comment_depth: 16:15;bit_size:0; comment_depth: 16:15; ', 'comment_depth: 16:15\nbit_size:0\ncomment_depth: 16:15'],
+        ['Note: first\\; second;Depth: 0', 'Note: first; second\nDepth: 0'],
+        ['Single: water\\; brine', 'Single: water; brine'],
+        ['First step; second step', 'First step; second step'],
+        ['Started at 08:15; finished at 16:30', 'Started at 08:15; finished at 16:30'],
+        ['Start: 08:15; End: 16:30', 'Start: 08:15\nEnd: 16:30'],
+        ['Bit: HQ2; additional text; Length: 3', 'Bit: HQ2; additional text; Length: 3'],
+        ['A: 1; B: ', 'A: 1; B:'],
+        ['https://site.test; https://example.test', 'https://site.test; https://example.test'],
+        ['A: 1\nB: 2', 'A: 1\nB: 2'],
+    ])('only wraps labelled collection details for "%s"', (input, expected) => {
+        render(<SampleCard card="acquisition" igsn={baseIgsn({ collection_method_description: input })} />);
+        const value = screen.getByText('Collection Method Description').nextElementSibling;
+        expect(value?.textContent).toBe(expected);
+        expect(value?.firstElementChild).toHaveClass('whitespace-pre-line');
+    });
+
+    it('renders the legacy fallback when no structured entry is visible', () => {
+        render(
+            <SampleCard
+                card="acquisition"
+                igsn={baseIgsn({
+                    description_groups: [{ entries: [{ scheme: 'Color', value: '  ' }] }],
+                    material_descriptions: ['Granite', ' granite ', 'n/a'],
+                })}
+            />,
+        );
+
+        expect(screen.getByText('Description').nextElementSibling).toHaveTextContent('Granite');
+        expect(screen.queryByText('Description groups')).not.toBeInTheDocument();
+        expect(screen.queryByText('Color Description')).not.toBeInTheDocument();
+    });
+
     it('hides Comments when description value is whitespace-only', () => {
         const descriptions = [{ id: 1, value: '   ', description_type: 'Other' }];
 
@@ -353,6 +391,7 @@ describe('AcquisitionSection', () => {
             'Material',
             'Material Classification',
             'Rock Type',
+            'Description groups',
             'Classification Comments',
             'Geological Age',
             'Age Range',
@@ -521,6 +560,49 @@ describe('AcquisitionSection', () => {
         expect(screen.getByText('Launch Platform').nextElementSibling).toHaveTextContent('Research Vessel');
         expect(screen.getByText('Launch Type').nextElementSibling).toHaveTextContent('Piston corer');
         expect(screen.getByText('Navigation Type').nextElementSibling).toHaveTextContent('GPS');
+    });
+
+    it('omits individual placeholders before joining geological and classification values', () => {
+        const entries = (...values: string[]) => values.map((value, id) => ({ id, value }));
+        render(
+            <SampleCard
+                card="acquisition"
+                igsn={baseIgsn({
+                    material: 'Rock',
+                    geological_ages: entries('N/A', 'Jurassic'),
+                    geological_units: entries(' Unit B ', ' n/a ', 'Unit A', 'Unit B'),
+                    field_names: ['N/a', 'Basalt', '  ', 'Granite', 'Basalt'],
+                    classification_comments: ['Check N/A entries', ' N/A ', 'Reviewed', 'Reviewed'],
+                })}
+                classifications={entries('Igneous', 'n/A', 'Plutonic', ' Igneous ')}
+            />,
+        );
+
+        expect(screen.getByText('Geological Age').nextElementSibling?.textContent).toBe('Jurassic');
+        expect(screen.getByText('Geological Unit').nextElementSibling?.textContent).toBe('Unit B, Unit A');
+        expect(screen.getByText('Rock Type').nextElementSibling?.textContent).toBe('Basalt, Granite');
+        expect(screen.getByText('Classification Comments').nextElementSibling?.textContent).toBe('Check N/A entries; Reviewed');
+        expect(screen.getByText('Rock Classification').nextElementSibling?.textContent).toBe('Igneous, Plutonic');
+    });
+
+    it('shows a single N/A for each list containing only placeholders, even on a different card', () => {
+        const placeholders = ['N/A', ' n/a ', ' '];
+        const entries = placeholders.map((value, id) => ({ id, value }));
+        const { container } = render(
+            <SampleCard
+                card="general"
+                fields={['geological_age', 'geological_unit', 'rock_type', 'classification_comments', 'classification']}
+                igsn={baseIgsn({
+                    geological_ages: entries,
+                    geological_units: entries,
+                    field_names: placeholders,
+                    classification_comments: placeholders,
+                })}
+                classifications={entries}
+            />,
+        );
+
+        expect([...container.querySelectorAll('dd')].map((node) => node.textContent)).toEqual(['N/A', 'N/A', 'N/A', 'N/A', 'N/A']);
     });
 
     it('renders the imported geological operator and classification details additively', () => {

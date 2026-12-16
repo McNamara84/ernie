@@ -94,6 +94,10 @@ CSV);
     $metadata = $sample->igsnMetadata()->sole();
     expect($metadata->description_json)->toBe(['datacite_descriptions' => $texts]);
     $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    $page = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_metadata.description_groups', [['entries' => [['value' => implode("\n", $texts), 'scheme' => null]]]])
+        ->missing('resource.igsn_metadata.datacite_descriptions'));
 
     $expected = [
         ['description' => 'A sample description from the editor.', 'descriptionType' => 'Abstract'],
@@ -124,10 +128,34 @@ CSV);
     expect($entries)->toBe($expected);
 });
 
+it('keeps the original plain text order when a JSON description has identical text', function (string $cells, string $plainText): void {
+    $file = UploadedFile::fake()->createWithContent('mixed.csv',
+        "igsn|name|givenName|familyName|description|description\nSYNTH.ORDER|Borehole|Casey|Synthetic|{$cells}");
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 1)->assertJsonPath('warnings', []);
+
+    $sample = Resource::where('doi', 'SYNTH.ORDER')->sole();
+    $sample->update(['doi' => '10.60510/synth.order', 'publication_year' => 2031]);
+    $sample->igsnMetadata()->sole()->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    $page = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_metadata.description_groups', [
+            ['entries' => [['value' => $plainText, 'scheme' => null]]],
+            ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+        ])
+        ->missing('resource.igsn_metadata.grouped_description_indices'));
+
+    // Both rows intentionally produce the same DataCite sequence.
+    $export = app(DataCiteJsonExporter::class)->export($sample);
+    expect(data_get($export, 'data.attributes.descriptions.*.description'))->toBe(['Direction: NW', 'Other: NW', 'Direction: NW']);
+})->with([
+    'plain text first' => ['Direction: NW; Other: NW|"[{""scheme"":""Direction"",""value"":""NW""}]"', "Direction: NW\nOther: NW"],
+    'JSON first' => ['"[{""scheme"":""Direction"",""value"":""NW""}]"|Other: NW; Direction: NW', "Other: NW\nDirection: NW"],
+]);
+
 it('separates core section lithology from general descriptions in every DataCite download', function (string $headers): void {
     $file = UploadedFile::fake()->createWithContent('section.csv',
         "igsn|name|givenName|familyName|sample_type|collection_method_descr|location_description|sample_purpose|{$headers}\n".
-        'SYNTH.SECTION|Section|Casey|Synthetic|Core Section|Rotary drilling|Site A|Imaging|Curated length: 0.23; Core catcher: 0;|Top: 0; Color: grey;|Top: 12; Color: white;');
+        'SYNTH.SECTION|Section|Casey|Synthetic|Core Section|Fluid: water; Bit: HQ2|Site A|Imaging|Curated length: 0.23; Core catcher: 0;|Top: 0; Color: grey;|Top: 12; Color: white;');
     uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertJsonPath('created', 1)->assertJsonPath('warnings', []);
     $sample = Resource::where('doi', 'SYNTH.SECTION')->sole();
     $sample->update(['doi' => '10.60510/synth.section', 'publication_year' => 2031]);
@@ -138,10 +166,19 @@ it('separates core section lithology from general descriptions in every DataCite
         'language' => 'de',
     ]);
 
+    $page = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_metadata.collection_method_description', 'Fluid: water; Bit: HQ2')
+        ->has('resource.igsn_metadata.description_groups', 3)
+        ->where('resource.igsn_metadata.description_groups.0.entries.0.value', "Curated length: 0.23\nCore catcher: 0")
+        ->where('resource.igsn_metadata.description_groups.1.kind', 'lithology')
+        ->where('resource.igsn_metadata.description_groups.1.entries.0.value', '0')
+        ->where('resource.igsn_metadata.description_groups.2.entries.1.value', 'white'));
+
     $expected = [
         ['description' => 'Existing description', 'descriptionType' => 'Abstract', 'lang' => 'de'],
         ['description' => 'location_description: Site A', 'descriptionType' => 'Other'],
-        ['description' => 'Rotary drilling', 'descriptionType' => 'Methods'],
+        ['description' => 'Fluid: water; Bit: HQ2', 'descriptionType' => 'Methods'],
         ['description' => 'Curated length: 0.23', 'descriptionType' => 'Other', 'lang' => 'en'],
         ['description' => 'Core catcher: 0', 'descriptionType' => 'Other', 'lang' => 'en'],
         ['description' => 'Sample Purpose: Imaging', 'descriptionType' => 'Other', 'lang' => 'en'],
