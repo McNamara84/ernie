@@ -15,7 +15,7 @@ import type { MetadataRow } from './MetadataList';
 const LEGACY_EMAIL_PATTERN = /(?:^|[^A-Z0-9._%+@-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?=$|[^A-Z0-9._%+@-])/i;
 
 function legacyContactDescriptor(type: 'current' | 'original', value: string | null | undefined): LandingPageRepositoryContact | null {
-    const contact = value?.trim();
+    const contact = normalizeIgsnDisplayValue(value);
     if (!contact) return null;
 
     const containsAddressLikeValue = contact.includes('@');
@@ -75,7 +75,9 @@ function repositoryValues(igsn: LandingPageIgsnMetadata | null | undefined, data
         contacts.find((contact) => contact.type === 'original') ?? legacyContactDescriptor('original', igsn?.original_archive_contact);
 
     const contactValue = (contact: LandingPageRepositoryContact | null) =>
-        contact ? <RepositoryContact contact={contact} datasetTitle={datasetTitle} /> : null;
+        contact && (contact.has_email || normalizeIgsnDisplayValue(contact.label)) ? (
+            <RepositoryContact contact={contact} datasetTitle={datasetTitle} />
+        ) : null;
     return {
         current_repository: igsn?.current_archive ?? null,
         current_repository_contact: contactValue(currentContact),
@@ -90,7 +92,7 @@ function methodRows(igsn: LandingPageIgsnMetadata | null | undefined) {
     const seen = new Set<string>();
 
     for (const method of igsn?.methods ?? []) {
-        const value = method.value?.trim();
+        const value = normalizeIgsnDisplayValue(method.value);
         if (!value) continue;
         const label = method.scheme?.trim() || 'Method';
         const key = `${label.toLowerCase()}|${value.toLowerCase()}`;
@@ -106,28 +108,21 @@ function generalValues({ igsn_metadata: igsn, dates = [] }: Partial<LandingPageR
     const releaseDate = pickDateString(findDateByType(dates, 'Available'));
 
     let parentNode: ReactNode = null;
-    if (igsn?.parent?.igsn) {
-        parentNode = igsn.parent.landing_page ? (
+    const parentIgsn = normalizeIgsnDisplayValue(igsn?.parent?.igsn);
+    if (parentIgsn) {
+        parentNode = igsn?.parent?.landing_page ? (
             <a href={igsn.parent.landing_page.public_url} className="text-gfz-primary underline hover:no-underline dark:text-blue-400">
-                {igsn.parent.igsn}
+                {parentIgsn}
             </a>
         ) : (
-            igsn.parent.igsn
+            parentIgsn
         );
     }
 
-    const trimmedPurpose = igsn?.sample_purpose?.trim();
+    const trimmedPurpose = normalizeIgsnDisplayValue(igsn?.sample_purpose);
     const purpose = trimmedPurpose ? <span className="whitespace-pre-line">{trimmedPurpose}</span> : null;
-    const requests =
-        (igsn?.sample_requests ?? [])
-            .map((value) => value.trim())
-            .filter(Boolean)
-            .join('; ') || null;
-    const requestedBy =
-        (igsn?.sampled_by ?? [])
-            .map((value) => value.trim())
-            .filter(Boolean)
-            .join('; ') || null;
+    const requests = (igsn?.sample_requests ?? []).map(normalizeIgsnDisplayValue).filter(Boolean).join('; ');
+    const requestedBy = (igsn?.sampled_by ?? []).map(normalizeIgsnDisplayValue).filter(Boolean).join('; ');
 
     return {
         project: igsn?.user_code ?? null,
@@ -144,22 +139,6 @@ function generalValues({ igsn_metadata: igsn, dates = [] }: Partial<LandingPageR
 }
 
 const dedup = <T,>(values: T[]): T[] => Array.from(new Set(values));
-
-const mergeUniqueText = (values: Array<string | null | undefined>): string[] => {
-    const unique = new Map<string, string>();
-
-    values.forEach((value) => {
-        const trimmed = value?.trim();
-        if (trimmed) {
-            const key = trimmed.toLowerCase();
-            if (!unique.has(key)) {
-                unique.set(key, trimmed);
-            }
-        }
-    });
-
-    return Array.from(unique.values());
-};
 
 interface MeasurementRange {
     start: string | null;
@@ -200,12 +179,13 @@ function acquisitionValues({
             .map((value) => value.trim()),
     ).join(', ');
 
-    const descriptionGroups =
-        igsn?.description_groups && igsn.description_groups.length > 0
-            ? igsn.description_groups
-            : igsn?.material_descriptions?.length
-              ? [{ entries: mergeUniqueText(igsn.material_descriptions).map((value) => ({ value, scheme: null })) }]
-              : [];
+    const descriptionGroups = (igsn?.description_groups ?? [])
+        .map((group) => ({ ...group, entries: group.entries.filter((entry) => normalizeIgsnDisplayValue(entry.value)) }))
+        .filter((group) => group.entries.length > 0);
+    if (!descriptionGroups.length) {
+        const legacy = uniqueIgsnDisplayValues(igsn?.material_descriptions ?? []);
+        if (legacy.length) descriptionGroups.push({ entries: legacy.map((value) => ({ value, scheme: null })) });
+    }
 
     const geologicalUnits = dedup((igsn?.geological_units ?? []).map((unit) => unit.value.trim()).filter(Boolean)).join(', ');
     const geologicalAges = dedup((igsn?.geological_ages ?? []).map((age) => age.value.trim()).filter(Boolean)).join(', ');
@@ -220,59 +200,63 @@ function acquisitionValues({
     const navigationTypes = uniqueIgsnDisplayValues(igsn?.navigation_types ?? []).join('; ');
     const sizes = (igsn?.sizes ?? [])
         .map((size) => {
+            const value = normalizeIgsnDisplayValue(size.numeric_value);
+            if (!value) return null;
             const type = size.type ? size.type.charAt(0).toUpperCase() + size.type.slice(1) : 'Size';
-            const numericValue = size.numeric_value?.includes('.') ? size.numeric_value.replace(/0+$/, '').replace(/\.$/, '') : size.numeric_value;
-            return `${type}: ${numericValue ?? ''}${size.unit ? ` ${size.unit}` : ''}`.trim();
+            const unit = normalizeIgsnDisplayValue(size.unit);
+            return `${type}: ${trimIgsnNumber(value)}${unit ? ` ${unit}` : ''}`;
         })
+        .filter(Boolean)
         .join('; ');
 
     const drilling = buildIgsnDrillingMetadata(igsn, contributors, fundingReferences, dates);
-    const material = igsn?.material === 'NotApplicable' ? 'Not applicable' : igsn?.material?.trim() || null;
+    const material = igsn?.material === 'NotApplicable' ? 'Not applicable' : normalizeIgsnDisplayValue(igsn?.material);
     const materialLabel = material ?? 'Material';
-    const missingValue = igsn ? 'N/A' : null;
-    const valueOrMissing = (value: ReactNode): ReactNode => value ?? missingValue;
 
     return {
         classificationLabel: `${materialLabel} Classification`,
         description_groups: descriptionGroups,
-        material: valueOrMissing(material),
-        classification: valueOrMissing(classification || null),
-        rock_type: valueOrMissing(rockTypes || null),
-        classification_comments: valueOrMissing(classificationComments || null),
-        geological_age: valueOrMissing(geologicalAges || null),
-        age_range: valueOrMissing(ageRanges || null),
-        geological_unit: valueOrMissing(geologicalUnits || null),
-        minimum_depth: valueOrMissing(igsn?.depth_min ?? null),
-        maximum_depth: valueOrMissing(igsn?.depth_max ?? null),
-        depth_scale: valueOrMissing(igsn?.depth_scale ?? null),
-        sizes: valueOrMissing(sizes || null),
-        launch_platform: valueOrMissing(launchPlatforms || null),
-        launch_type: valueOrMissing(launchTypes || null),
-        navigation_type: valueOrMissing(navigationTypes || null),
-        collection_method: valueOrMissing(drilling.collectionMethod),
-        collection_method_description: valueOrMissing(drilling.collectionMethodDescription),
-        total_length: valueOrMissing(drilling.totalLength),
-        comments: valueOrMissing(drilling.comments ? <span className="whitespace-pre-line">{drilling.comments}</span> : null),
-        platform_type: valueOrMissing(drilling.platformType),
-        platform_name: valueOrMissing(drilling.platformName),
-        platform_description: valueOrMissing(drilling.platformDescription),
-        operator: valueOrMissing(drilling.operators),
-        funding_agency: valueOrMissing(drilling.fundingAgencies),
-        chief_scientist: valueOrMissing(drilling.chiefScientists),
-        sampling_date: valueOrMissing(drilling.samplingDate),
-        start_date: valueOrMissing(drilling.startDate),
-        end_date: valueOrMissing(drilling.endDate),
+        material,
+        classification,
+        rock_type: rockTypes,
+        classification_comments: classificationComments,
+        geological_age: geologicalAges,
+        age_range: ageRanges,
+        geological_unit: geologicalUnits,
+        minimum_depth: igsn?.depth_min,
+        maximum_depth: igsn?.depth_max,
+        depth_scale: igsn?.depth_scale,
+        sizes,
+        launch_platform: launchPlatforms,
+        launch_type: launchTypes,
+        navigation_type: navigationTypes,
+        collection_method: drilling.collectionMethod,
+        collection_method_description: drilling.collectionMethodDescription ? (
+            <span className="whitespace-pre-line">{drilling.collectionMethodDescription}</span>
+        ) : null,
+        total_length: drilling.totalLength,
+        comments: drilling.comments ? <span className="whitespace-pre-line">{drilling.comments}</span> : null,
+        platform_type: drilling.platformType,
+        platform_name: drilling.platformName,
+        platform_description: drilling.platformDescription,
+        operator: drilling.operators,
+        funding_agency: drilling.fundingAgencies,
+        chief_scientist: drilling.chiefScientists,
+        sampling_date: drilling.samplingDate,
+        start_date: drilling.startDate,
+        end_date: drilling.endDate,
     };
 }
 
 // Build once, independently of which source cards are visible.
 export function buildIgsnFieldValues(resource: Partial<LandingPageResource>, datasetTitle: string) {
     const values = {
+        hasMetadata: resource.igsn_metadata != null,
         ...generalValues(resource),
         ...acquisitionValues(resource),
         ...repositoryValues(resource.igsn_metadata, datasetTitle),
         ...locationValues(resource.geo_locations ?? [], resource.igsn_metadata),
         method_entries: methodRows(resource.igsn_metadata),
-    } satisfies Record<IgsnField | 'classificationLabel', unknown>;
+    } satisfies Record<IgsnField | 'classificationLabel' | 'hasMetadata', unknown>;
     return values;
 }

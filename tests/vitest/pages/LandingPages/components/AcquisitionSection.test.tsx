@@ -245,6 +245,44 @@ describe('AcquisitionSection', () => {
         expect(screen.getByText('Collection Method Description').nextElementSibling).toHaveTextContent('N/A');
     });
 
+    it.each([
+        [
+            'Drilling Fluid Type: water; Bit Size: HQ2; Barrel Length [m]: 3; Core Recovery [%]: 101.61',
+            'Drilling Fluid Type: water\nBit Size: HQ2\nBarrel Length [m]: 3\nCore Recovery [%]: 101.61',
+        ],
+        [';comment_depth: 16:15;bit_size:0; comment_depth: 16:15; ', 'comment_depth: 16:15\nbit_size:0\ncomment_depth: 16:15'],
+        ['Note: first\\; second;Depth: 0', 'Note: first; second\nDepth: 0'],
+        ['Single: water\\; brine', 'Single: water; brine'],
+        ['First step; second step', 'First step; second step'],
+        ['Started at 08:15; finished at 16:30', 'Started at 08:15; finished at 16:30'],
+        ['Start: 08:15; End: 16:30', 'Start: 08:15\nEnd: 16:30'],
+        ['Bit: HQ2; additional text; Length: 3', 'Bit: HQ2; additional text; Length: 3'],
+        ['A: 1; B: ', 'A: 1; B:'],
+        ['https://site.test; https://example.test', 'https://site.test; https://example.test'],
+        ['A: 1\nB: 2', 'A: 1\nB: 2'],
+    ])('only wraps labelled collection details for "%s"', (input, expected) => {
+        render(<SampleCard card="acquisition" igsn={baseIgsn({ collection_method_description: input })} />);
+        const value = screen.getByText('Collection Method Description').nextElementSibling;
+        expect(value?.textContent).toBe(expected);
+        expect(value?.firstElementChild).toHaveClass('whitespace-pre-line');
+    });
+
+    it('renders the legacy fallback when no structured entry is visible', () => {
+        render(
+            <SampleCard
+                card="acquisition"
+                igsn={baseIgsn({
+                    description_groups: [{ entries: [{ scheme: 'Color', value: '  ' }] }],
+                    material_descriptions: ['Granite', ' granite ', 'n/a'],
+                })}
+            />,
+        );
+
+        expect(screen.getByText('Description').nextElementSibling).toHaveTextContent('Granite');
+        expect(screen.queryByText('Description groups')).not.toBeInTheDocument();
+        expect(screen.queryByText('Color Description')).not.toBeInTheDocument();
+    });
+
     it('hides Comments when description value is whitespace-only', () => {
         const descriptions = [{ id: 1, value: '   ', description_type: 'Other' }];
 
@@ -353,6 +391,7 @@ describe('AcquisitionSection', () => {
             'Material',
             'Material Classification',
             'Rock Type',
+            'Description groups',
             'Classification Comments',
             'Geological Age',
             'Age Range',

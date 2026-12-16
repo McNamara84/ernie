@@ -3607,27 +3607,34 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     to either column without dragging. IGSN modules include <strong>General</strong> (Project, Campaign, Type, Name,
                                     IGSN, Parent IGSN, Purpose, Release Date), <strong>Sample Family</strong> (the complete locally known hierarchy
                                     from the highest ancestor to all descendants, with links to published family members),{' '}
-                                    <strong>Acquisition</strong> (Material, material-specific Classification, structured Description fields labelled
-                                    by their scheme, Geological Age and Age Range, Geological Unit, Minimum/Maximum Depth, Depth Scale, Sizes, Launch
-                                    Platform, Launch Type, and Navigation Type), and <strong>Repositories</strong> (current and original repository,
-                                    their protected contact actions, and sample access), plus <strong>Sample Image</strong>. In every community,{' '}
-                                    <strong>Acquisition</strong> initially includes Collection Method and Description, Total Length, Comments,
-                                    Platform Type, Platform Name and Description, Operator, Funding Agency, Chief Scientist, Sampling Date, and
-                                    Start/End Date. Collection Date Precision is not displayed. Sample Image displays the locally managed or approved
-                                    external legacy photo and may be positioned like any other IGSN module. Drilling and Sample Image start in Hidden
-                                    cards on new IGSN templates. Draft family members remain visible without a link, while empty fields and empty
-                                    modules are hidden automatically.
+                                    <strong>Acquisition</strong> (Material, material-specific Classification, Description groups, Geological Age and
+                                    Age Range, Geological Unit, Minimum/Maximum Depth, Depth Scale, Sizes, Launch Platform, Launch Type, and
+                                    Navigation Type), and <strong>Repositories</strong> (current and original repository, their protected contact
+                                    actions, and sample access), plus <strong>Sample Image</strong>. In every community, <strong>Acquisition</strong>{' '}
+                                    initially includes Collection Method and Description, Total Length, Comments, Platform Type, Platform Name and
+                                    Description, Operator, Funding Agency, Chief Scientist, Sampling Date, and Start/End Date. Collection Date
+                                    Precision is not displayed. Sample Image displays the locally managed or approved external legacy photo and may be
+                                    positioned like any other IGSN module. Drilling and Sample Image start in Hidden cards on new IGSN templates.
+                                    Draft family members remain visible without a link.
+                                </p>
+                                <p>
+                                    Each visible IGSN metadata field shows <strong>N/A</strong> when its value is missing, even after you move it to
+                                    another card. Cards with no assigned fields stay hidden. <strong>Description groups</strong> shows general CSV
+                                    descriptions on separate lines under <strong>Description</strong>, followed by any structured groups.{' '}
+                                    <strong>Collection Method Description</strong> displays each item in a semicolon-separated list of key-value pairs
+                                    on its own line. Use <code>\;</code> for a literal semicolon.
                                 </p>
                                 <p>
                                     Sample Family uses the same hierarchy as the IGSN list. ERNIE recognizes a child’s <code>IsPartOf</code> or a
                                     parent’s <code>HasPart</code> when it identifies a unique local sample. The card stays hidden for a single sample.
                                 </p>
                                 <p>
-                                    Sample Family initially opens only the ancestors needed to reach the current sample. Use each parent's chevron to
-                                    expand or collapse that branch, and drag or operate the keyboard-accessible lower resize handle to change the tree
-                                    height for the current page view. The height is not saved. Citation cards and the Hero always display and copy the
-                                    complete <code>https://doi.org/...</code> identifier; compact IGSN handles remain in sample-specific metadata and
-                                    family links.
+                                    Sample Family initially opens only the ancestors needed to reach the current sample. The sample name and IGSN
+                                    appear below the <strong>Current sample</strong> badge. Use each parent's chevron to expand or collapse that
+                                    branch, and drag or operate the keyboard-accessible lower resize handle to change the tree height for the current
+                                    page view. The height is not saved. Citation cards and the Hero always display and copy the complete{' '}
+                                    <code>https://doi.org/...</code> identifier; compact IGSN handles remain in sample-specific metadata and family
+                                    links.
                                 </p>
                                 <p>
                                     IGSNs use separate <strong>Location</strong> and <strong>Map</strong> cards. Location contains latitude and
@@ -4442,12 +4449,13 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             For new CSV imports, ERNIE applies these rules only when <code>sample_type</code> is <code>Core Section</code> or{' '}
                             <code>Core Sections</code>. Capitalization and surrounding spaces do not matter. Put general descriptions in{' '}
-                            <code>description</code>. Each entry becomes an English DataCite <code>Other</code> description. Other fields such as the
-                            collection method and sample purpose keep their usual mappings.
+                            <code>description</code>. The landing page shows these entries together above any lithological sections. Each entry
+                            becomes an English DataCite <code>Other</code> description. Other fields such as the collection method and sample purpose
+                            keep their usual mappings.
                         </p>
                         <p>
-                            Use one numbered column per lithological section, starting with <code>description_1</code>. Separate each key from its
-                            value with a colon and separate pairs with semicolons, for example{' '}
+                            Numbered columns are optional. Use one per lithological section, starting with <code>description_1</code>. Separate each
+                            key from its value with a colon and separate pairs with semicolons, for example{' '}
                             <code>Top Depth within Section [cm]: 0; Color: grey;</code>. Use <code>\;</code> for a literal semicolon. ERNIE skips
                             empty values and keeps zeroes. The landing page groups the fields by section in numerical order, preserving the original
                             labels and units. IGSN Core XML lists each field separately. Lithology stays out of DataCite.

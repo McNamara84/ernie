@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { metadata, SampleCard } from './igsn-card-fixture';
 
 describe('RepositoriesSection', () => {
-    it('collapses when every repository value is empty', () => {
-        const { container } = render(<SampleCard card="repositories" igsn={metadata()} datasetTitle="Sample" />);
+    it('uses placeholders without creating contact actions when repository values are empty', () => {
+        render(<SampleCard card="repositories" igsn={metadata({ current_archive_contact: '  ', original_archive_contact: ' n/a ' })} />);
 
-        expect(container.firstChild).toBeNull();
+        expect(screen.getAllByText('N/A')).toHaveLength(5);
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
 
     it('renders the approved GFLMU repository and sample-access values', () => {
