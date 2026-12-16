@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Map as MapIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, Polygon, Polyline, Popup, Rectangle, useMap } from 'react-leaflet';
 
+import { type BasemapStatus, OpenFreeMapBasemap } from '@/components/maps/OpenFreeMapBasemap';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -16,9 +17,9 @@ import { formatAuthorsShort, getMaterialCategoryStyle, getMaterialDisplayLabel, 
 import { normalizeLongitude, unwrapLongitudeBounds, unwrapPathLongitudes } from '@/lib/portal-map-longitude';
 import { normalizePortalMapMaxZoom, PORTAL_MAP_MIN_ZOOM } from '@/lib/portal-map-zoom';
 import { cn } from '@/lib/utils';
+import type { BasemapConfig } from '@/types/basemap';
 import type {
     GeoBounds,
-    PortalBasemapConfig,
     PortalBasePath,
     PortalFilters,
     PortalMapClusterFeature,
@@ -27,7 +28,6 @@ import type {
     PortalMapViewport,
 } from '@/types/portal';
 
-import { PortalBasemap, type PortalBasemapStatus } from './PortalBasemap';
 import { ClusterLayer } from './PortalMapCluster';
 import { ClusterMembersLayer, ClusterMembersPanel } from './PortalMapClusterMembers';
 import { PortalMapLegend } from './PortalMapLegend';
@@ -36,7 +36,7 @@ interface PortalMapProps {
     basePath?: PortalBasePath;
     filters: PortalFilters;
     maxZoom: number;
-    basemap: PortalBasemapConfig;
+    basemap: BasemapConfig;
     className?: string;
     hideHeader?: boolean;
     geoFilterEnabled?: boolean;
@@ -397,14 +397,13 @@ export function PortalMap({
         page: number;
     } | null>(null);
     const [locationCount, setLocationCount] = useState(0);
-    const [basemapStatus, setBasemapStatus] = useState<PortalBasemapStatus>('loading');
+    const [basemapStatus, setBasemapStatus] = useState<BasemapStatus>('loading');
     const skipFilterUpdate = useRef(false);
     const requestExtent = useRef(!geoFilterEnabled);
     const knownTotalLocations = useRef<number | null>(null);
     const filterKey = JSON.stringify({ ...filters, bounds: null });
     const boundsKey = portalBoundsKey(filters.bounds ?? PORTAL_WORLD_BOUNDS);
     const previousSearch = useRef({ filterKey, boundsKey });
-    const handleBasemapStatusChange = useCallback((status: PortalBasemapStatus) => setBasemapStatus(status), []);
     const compatibleMaxZoom = normalizePortalMapMaxZoom(maxZoom);
     const isWideLayout = useMediaQuery(PORTAL_MAP_WIDE_LAYOUT_QUERY);
 
@@ -471,7 +470,7 @@ export function PortalMap({
                 maxZoom={compatibleMaxZoom}
                 className="h-full w-full"
             >
-                <PortalBasemap config={basemap} maxZoom={compatibleMaxZoom} onStatusChange={handleBasemapStatusChange} />
+                <OpenFreeMapBasemap config={basemap} maxZoom={compatibleMaxZoom} onStatusChange={setBasemapStatus} />
                 <LatitudeBoundsGuard />
                 <MapResizeHandler skipFilterUpdate={skipFilterUpdate} />
                 <ViewportTracker

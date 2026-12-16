@@ -28,6 +28,7 @@ use App\Services\LandingPageTemplateResolverService;
 use App\Services\PublicTraffic\PublicTrafficRecorderService;
 use App\Services\Usage\CounterEventRecorderService;
 use App\Services\Usage\CounterReadService;
+use App\Support\OpenFreeMap;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -446,6 +447,7 @@ class LandingPagePublicController extends Controller
         $renderData['props']['embargoDue'] = is_string($date) && $date <= app(EmbargoService::class)->today();
 
         $renderData['props']['hasDataPublicationTeamRecipient'] = $dataPublicationTeamRecipientService->isAvailable();
+        $renderData['props']['mapConfig'] = OpenFreeMap::landingPageConfig();
 
         // Keep review-specific URLs outside the shared public render cache.
         if (app(CounterEventRecorderService::class)->isPreview($request, $landingPage)) {

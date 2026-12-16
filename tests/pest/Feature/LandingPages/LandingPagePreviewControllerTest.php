@@ -176,6 +176,10 @@ describe('Session Preview Creation', function () {
     });
 
     test('stores igsn custom template preview data and clears ftp_url for Physical Object resources', function () {
+        config([
+            'portal_map.basemap_style_url' => 'https://maps.example.test/light',
+            'portal_map.landing_page_dark_style_url' => 'https://maps.example.test/dark',
+        ]);
         $physicalObjectType = ResourceType::firstOrCreate(
             ['slug' => 'physical-object'],
             ['name' => 'Physical Object', 'slug' => 'physical-object', 'is_active' => true]
@@ -203,6 +207,14 @@ describe('Session Preview Creation', function () {
         expect($sessionData)
             ->toHaveKey('landing_page_template_id', $template->id)
             ->toHaveKey('ftp_url', null);
+
+        $this->get("/resources/{$resource->id}/landing-page/preview")
+            ->assertOk()->assertInertia(fn ($page) => $page
+            ->component('LandingPages/default_gfz_igsn')
+            ->where('mapConfig.basemap.styleUrl', 'https://maps.example.test/light')
+            ->where('mapConfig.basemap.darkStyleUrl', 'https://maps.example.test/dark')
+            ->where('mapConfig.basemap.language', 'en')
+            );
     });
 
     test('allows a deleted custom template id in the preview payload and renders without a custom override', function () {
@@ -260,6 +272,7 @@ describe('Session Preview Display', function () {
     });
 
     test('can view temporary preview from session', function () {
+        config(['portal_map.basemap_style_url' => '']);
         config(['mail.landing_page_contact_cc' => 'datapub@example.test']);
         Session::put("landing_page_preview.{$this->resource->id}", [
             'template' => 'default_gfz',
@@ -281,6 +294,8 @@ describe('Session Preview Display', function () {
                 ->where('citationStyles.3.id', 'agu')
                 ->where('citationStyles.4.id', 'gsa')
                 ->where('hasDataPublicationTeamRecipient', true)
+                ->where('mapConfig.basemap.styleUrl', '')
+                ->where('mapConfig.basemap.darkStyleUrl', '')
                 ->where('supportsIso19115', true)
                 ->missing('metadataLinks')
                 ->where('isPreview', true)

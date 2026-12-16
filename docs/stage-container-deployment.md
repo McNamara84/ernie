@@ -172,13 +172,14 @@ opens that site directly. Set the switch to `true` and redeploy to preview the
 ERNIE homepage again. The three Find and community switches each return HTTP
 404 for their own page when disabled. [Public page routing and feature switches](production-container-deployment.md#public-page-routing-and-feature-switches)
 
-The portal basemap uses the keyless OpenFreeMap public instance by default. No account, API key, or additional Stage variable is required. To use a compatible self-hosted instance instead, configure its style URL in the Stage stack environment:
+The DOI and IGSN portals and landing pages use the public OpenFreeMap service without an API key. The default style is Liberty. Landing pages and previews switch to Dark with the system color scheme. To use a compatible self-hosted OpenFreeMap instance, set these URLs in the Stage stack environment and redeploy.
 
 ```dotenv
 PORTAL_MAP_BASEMAP_STYLE_URL=https://maps.example.org/styles/liberty
+LANDING_PAGE_MAP_DARK_STYLE_URL=https://maps.example.org/styles/dark
 ```
 
-The default is `https://tiles.openfreemap.org/styles/liberty`. OpenFreeMap does not provide an SLA; keep the default for ordinary use or self-host when operational guarantees are required.
+With a custom base URL, leaving the dark URL blank reuses the custom style in both themes. An explicitly empty base URL disables both backgrounds. The public OpenFreeMap service has no SLA.
 
 ### COUNTER usage collection
 

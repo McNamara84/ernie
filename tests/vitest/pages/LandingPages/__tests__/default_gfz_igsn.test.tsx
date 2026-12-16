@@ -76,6 +76,29 @@ describe('DefaultGfzIgsnTemplate', () => {
         document.title = '';
     });
 
+    it('loads the configured preview map only when its module is shown', async () => {
+        const setPage = (hidden: boolean) => {
+            mockUsePage.mockReturnValue({
+                props: {
+                    resource: { ...mockResource, geo_locations: [{ id: 1, point_latitude: 30, point_longitude: 31 }] },
+                    landingPage: mockLandingPage,
+                    mapConfig: { basemap: { provider: 'openfreemap', language: 'en', styleUrl: '', darkStyleUrl: '' } },
+                    isPreview: true,
+                    cardTitles: { map: 'Sampling map' },
+                    sectionOrder: { leftColumn: ['general'], rightColumn: hidden ? [] : ['map'], hiddenSections: hidden ? ['map'] : [] },
+                },
+            } as unknown as ReturnType<typeof usePage>);
+        };
+        setPage(true);
+        const { rerender } = render(<DefaultGfzIgsnTemplate />);
+        expect(screen.queryByTestId('map-container')).not.toBeInTheDocument();
+        setPage(false);
+        rerender(<DefaultGfzIgsnTemplate />);
+        const map = await screen.findByRole('region', { name: 'Sampling map' });
+        expect(await within(map).findByRole('link', { name: 'OpenFreeMap' })).toBeVisible();
+        expect(within(map).getByRole('alert')).toHaveTextContent('The map background is temporarily unavailable.');
+    });
+
     it.each([false, true])('respects Sample Family visibility and custom heading in preview=%s', (isPreview) => {
         const child = { resource_id: 1, name: 'Current section', igsn: 'SECTION', sample_type: null, landing_page: null, children: [] };
         const root = { ...child, resource_id: 2, name: 'Parent core', igsn: 'CORE', children: [child] };

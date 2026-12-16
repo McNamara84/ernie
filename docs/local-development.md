@@ -616,15 +616,17 @@ host dependencies installed with `npm ci`.
 
 ### Portal basemap
 
-The DOI and IGSN portal maps use the keyless OpenFreeMap vector basemap so geographic labels can prefer English and fall back to the local name when no English value exists. No account or API key is required. The public OpenFreeMap Liberty style is the default:
+The DOI and IGSN portals, landing pages and their previews use OpenFreeMap without an account or API key. Geographic names appear in English where available. Otherwise the map displays the local name. The portals use the base style in both themes. Landing pages follow the system color scheme.
 
 ```dotenv
 PORTAL_MAP_BASEMAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty
+LANDING_PAGE_MAP_DARK_STYLE_URL=
 ```
 
-Override the URL only to use a compatible style served by a self-hosted OpenFreeMap instance. Arbitrary MapLibre styles are not supported because the portal displays the fixed OpenFreeMap, OpenMapTiles, and OpenStreetMap attribution required by this basemap. The public service has no SLA, so self-hosting remains available if operational guarantees become necessary.
+With the default Liberty URL, a blank dark URL selects `https://tiles.openfreemap.org/styles/dark`. With a custom base URL, a blank dark URL reuses that same style. To self-host both styles, set both URLs to compatible OpenFreeMap styles. All maps display the OpenFreeMap, OpenMapTiles and OpenStreetMap attribution. The public service has no SLA.
 
-If the configured style or its tiles cannot be loaded, the portal remains usable and its ERNIE data overlays can still load, but the map shows the notice “The map background is temporarily unavailable. Reload the page later or contact support if the problem continues.” instead of falling back to a differently labelled map.
+Setting the base URL explicitly to an empty string disables background requests in both themes, including when a dark URL is configured. This is useful for browser tests. If the style, tiles or WebGL are unavailable, the map displays “The map background is temporarily unavailable.” ERNIE markers, shapes and descriptions remain interactive.
+
 - The development entrypoint copies `.env.docker` to `.env` when `.env` does not already exist.
 - The npm Docker wrappers always pass `--env-file .env.docker` so Compose and Laravel use the same source of truth.
 - Docker-managed `node_modules` live in the named Docker volume, not in your host checkout.

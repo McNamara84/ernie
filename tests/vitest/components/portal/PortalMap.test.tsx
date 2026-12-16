@@ -3,7 +3,8 @@ import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor } from '@tests/vitest/utils/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { PortalBasemapConfig, PortalFilters, PortalMapClusterMembersResponse, PortalMapFeature, PortalMapResponse } from '@/types/portal';
+import type { BasemapConfig } from '@/types/basemap';
+import type { PortalFilters, PortalMapClusterMembersResponse, PortalMapFeature, PortalMapResponse } from '@/types/portal';
 
 const mapEvents = vi.hoisted(() => new Map<string, () => void>());
 const mapQueryState = vi.hoisted(() => ({
@@ -121,13 +122,13 @@ vi.mock('@/components/portal/PortalMapClusterMembers', () => ({
 vi.mock('@/components/portal/PortalMapLegend', () => ({
     PortalMapLegend: ({ features }: { features: unknown[] }) => <div data-testid="map-legend">{features.length}</div>,
 }));
-vi.mock('@/components/portal/PortalBasemap', () => ({
-    PortalBasemap: ({
+vi.mock('@/components/maps/OpenFreeMapBasemap', () => ({
+    OpenFreeMapBasemap: ({
         config,
         maxZoom,
         onStatusChange,
     }: {
-        config: PortalBasemapConfig;
+        config: BasemapConfig;
         maxZoom: number;
         onStatusChange: (status: 'loading' | 'ready' | 'error') => void;
     }) => (

@@ -868,9 +868,10 @@ describe('DefaultGfzTemplate', () => {
             expect(logo).not.toHaveClass('dark:mix-blend-screen');
         });
 
-        it('renders standalone Resource modules in their configured target columns', () => {
+        it('renders standalone Resource modules in their configured target columns', async () => {
             mockUsePage.mockReturnValue({
                 props: {
+                    mapConfig: { basemap: { provider: 'openfreemap', language: 'en', styleUrl: '', darkStyleUrl: '' } },
                     resource: {
                         ...mockResource,
                         geo_locations: [
@@ -923,7 +924,9 @@ describe('DefaultGfzTemplate', () => {
 
             const leftColumn = screen.getByTestId('landing-page-left-column');
             const rightColumn = screen.getByTestId('landing-page-right-column');
-            expect(within(leftColumn).getByTestId('geolocation-section')).toBeInTheDocument();
+            const location = await within(leftColumn).findByTestId('geolocation-section');
+            expect(await within(location).findByRole('link', { name: 'OpenFreeMap' })).toBeVisible();
+            expect(within(location).getByRole('alert')).toHaveTextContent('The map background is temporarily unavailable.');
             expect(within(leftColumn).queryByTestId('files-section')).not.toBeInTheDocument();
             expect(within(rightColumn).getByTestId('files-section')).toBeInTheDocument();
             expect(within(rightColumn).queryByTestId('geolocation-section')).not.toBeInTheDocument();

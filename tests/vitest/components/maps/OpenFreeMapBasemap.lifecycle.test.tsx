@@ -8,11 +8,11 @@ let container: HTMLDivElement;
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}));
 vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url', () => ({ default: '/maplibre-worker.js' }));
 vi.mock('react-leaflet', () => ({ useMap: () => map }));
-vi.mock('@americana/diplomat', () => ({ getGlobalStateForLocalization: vi.fn(), localizeStyle: vi.fn() }));
+vi.mock('@americana/diplomat', () => ({ getGlobalStateForLocalization: vi.fn() }));
 
-import { PortalBasemap } from '@/components/portal/PortalBasemap';
+import { OpenFreeMapBasemap } from '@/components/maps/OpenFreeMapBasemap';
 
-describe('PortalBasemap with an unavailable WebGL context', () => {
+describe('OpenFreeMapBasemap with an unavailable WebGL context', () => {
     beforeEach(() => {
         container = document.createElement('div');
         document.body.append(container);
@@ -30,7 +30,7 @@ describe('PortalBasemap with an unavailable WebGL context', () => {
     it('removes the partially registered layer and permits subsequent map updates and React unmount', async () => {
         const onStatusChange = vi.fn();
         const { unmount } = render(
-            <PortalBasemap
+            <OpenFreeMapBasemap
                 config={{ provider: 'openfreemap', styleUrl: 'https://tiles.openfreemap.org/styles/liberty', language: 'en' }}
                 maxZoom={18}
                 onStatusChange={onStatusChange}
@@ -39,7 +39,7 @@ describe('PortalBasemap with an unavailable WebGL context', () => {
 
         await waitFor(() => expect(onStatusChange).toHaveBeenLastCalledWith('error'));
         expect(console.error).toHaveBeenCalledWith(
-            'Portal basemap initialization failed.',
+            'OpenFreeMap basemap initialization failed.',
             expect.objectContaining({ message: expect.stringMatching(/WebGL/i) }),
         );
         const remainingLayers: L.Layer[] = [];

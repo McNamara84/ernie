@@ -2,6 +2,7 @@ import { Head, usePage } from '@inertiajs/react';
 import { type ReactNode, useMemo } from 'react';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
+import type { LandingPageMapConfig } from '@/types/basemap';
 import type {
     CardTitles,
     IgsnFieldCard,
@@ -23,8 +24,8 @@ import { DatesSection } from './components/DatesSection';
 import { buildIgsnFieldValues } from './components/igsn-field-values';
 import { IgsnMetadataCard } from './components/IgsnMetadataCard';
 import { LandingPageShell } from './components/LandingPageShell';
+import { LazyLocationSection } from './components/LazyLocationSection';
 import { LicenseAndRightsSection } from './components/LicenseAndRightsSection';
-import { LocationSection } from './components/LocationSection';
 import { ModelDescriptionSection } from './components/ModelDescriptionSection';
 import { RelatedWorkSection } from './components/RelatedWorkSection';
 import { ResourceHero } from './components/ResourceHero';
@@ -45,6 +46,7 @@ import { IGSN_HIDDEN_SECTIONS, IGSN_LEFT_COLUMN_SECTIONS, IGSN_RIGHT_COLUMN_SECT
  */
 interface DefaultGfzIgsnTemplatePageProps {
     resource: LandingPageResource;
+    mapConfig: LandingPageMapConfig;
     usage?: UsageData;
     documentTitle: string;
     landingPage: LandingPageConfig | null;
@@ -82,6 +84,7 @@ const DEFAULT_DISPLAY_LIMITS: LandingPageDisplayLimits = {
 export default function DefaultGfzIgsnTemplate() {
     const {
         resource,
+        mapConfig,
         usage,
         documentTitle,
         landingPage,
@@ -224,8 +227,9 @@ export default function DefaultGfzIgsnTemplate() {
             sample_image: <SampleImageSection heading={cardTitles?.sample_image} key="sample_image" igsn={resource.igsn_metadata} />,
             location: fieldCard('location'),
             map: (
-                <LocationSection
+                <LazyLocationSection
                     key="map"
+                    basemap={mapConfig?.basemap}
                     geoLocations={resource.geo_locations || []}
                     isDark={isDark}
                     content="map"
@@ -242,6 +246,7 @@ export default function DefaultGfzIgsnTemplate() {
         };
     }, [
         cardTitles,
+        mapConfig,
         usage,
         resource,
         landingPage,

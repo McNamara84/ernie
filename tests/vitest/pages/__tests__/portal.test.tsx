@@ -6,7 +6,8 @@ import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Portal from '@/pages/portal';
-import type { PortalBasemapConfig, PortalPageProps, PortalPagination } from '@/types/portal';
+import type { BasemapConfig } from '@/types/basemap';
+import type { PortalPageProps, PortalPagination } from '@/types/portal';
 
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), on: vi.fn((_event: string, _callback: () => void) => vi.fn()) }));
 const usePageMock = vi.hoisted(() => vi.fn());
@@ -196,7 +197,7 @@ vi.mock('@/components/portal/PortalMap', () => ({
     }: {
         filters: { query: string | null };
         maxZoom: number;
-        basemap: PortalBasemapConfig;
+        basemap: BasemapConfig;
         onViewportChange?: (bounds: { north: number; south: number; east: number; west: number }) => void;
         onLocationCountChange?: (count: number) => void;
         geoFilterEnabled?: boolean;

@@ -3031,7 +3031,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             The background map is provided by OpenFreeMap and prefers English labels for countries, regions, cities, roads, water
                             features, terrain, and points of interest. Where no English label is available, the local OpenStreetMap name is shown. If
-                            the background is temporarily unavailable, the portal displays a separate notice; reload the page later or contact support
+                            the background is temporarily unavailable, the portal displays a separate notice. Reload the page later or contact support
                             if the problem continues. Search results, filters, and ERNIE&apos;s record markers and shapes remain separate from the
                             background service.
                         </p>
@@ -3193,6 +3193,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             template; hiding Usage does not stop collection.
                         </p>
                         <h4>Reading Coverage Descriptions on the Map</h4>
+                        <p>
+                            The map on a landing page or preview follows your system’s light or dark theme. OpenFreeMap shows each geographic name in
+                            English when available and uses the local name otherwise. If the map background is unavailable, you can still select
+                            markers and shapes to read the original coverage descriptions.
+                        </p>
                         <p>
                             On dataset and IGSN landing pages, including previews, click a described point, bounding box, polygon, line, or line
                             waypoint to open its coverage description in a popup beside the object. Every waypoint of a line opens the same

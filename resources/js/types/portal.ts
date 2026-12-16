@@ -2,6 +2,7 @@
  * Portal types for the public dataset discovery page.
  */
 
+import type { BasemapConfig } from '@/types/basemap';
 import type { PartySearchMatch } from '@/types/party-search';
 
 export type PortalKind = 'doi' | 'igsn';
@@ -18,13 +19,7 @@ export interface PortalContext {
 
 export interface PortalMapConfig {
     maxZoom: number;
-    basemap: PortalBasemapConfig;
-}
-
-export interface PortalBasemapConfig {
-    provider: 'openfreemap';
-    styleUrl: string;
-    language: 'en';
+    basemap: BasemapConfig;
 }
 
 /**
