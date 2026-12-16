@@ -88,6 +88,11 @@
         ],
         "fixes": [
             {
+                "title": "Show English map labels on landing pages and in search portals",
+                "description": "Dataset and IGSN landing pages, previews and both search portals show the English name of each place when available, otherwise the local name. Landing page maps follow your light or dark theme. If the background is unavailable, you can still select markers and shapes to read their descriptions.",
+                "references": [{ "type": "issue", "number": 1683, "url": "https://github.com/McNamara84/ernie/issues/1683" }]
+            },
+            {
                 "title": "Show complete sample details on IGSN landing pages",
                 "description": "Empty metadata fields display N/A in their assigned cards. General CSV descriptions appear above any structured groups, and collection method details appear on separate lines. In Sample Family, the current sample name and IGSN have room to wrap below the status badge.",
                 "references": [

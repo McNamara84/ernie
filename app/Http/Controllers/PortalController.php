@@ -10,6 +10,7 @@ use App\Http\Requests\PortalSearchRequest;
 use App\Services\BotProtection\PortalPageCacheService;
 use App\Services\PortalPayloadService;
 use App\Services\PublicTraffic\PublicTrafficRecorderService;
+use App\Support\OpenFreeMap;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -38,11 +39,7 @@ class PortalController extends Controller
         );
         $payload['mapConfig'] = [
             'maxZoom' => max(1, (int) config('portal_map.max_zoom', 18)),
-            'basemap' => [
-                'provider' => 'openfreemap',
-                'styleUrl' => (string) config('portal_map.basemap_style_url', 'https://tiles.openfreemap.org/styles/liberty'),
-                'language' => 'en',
-            ],
+            'basemap' => OpenFreeMap::basemap(),
         ];
 
         $response = Inertia::render('portal', $payload);

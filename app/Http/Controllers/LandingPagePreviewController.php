@@ -21,6 +21,7 @@ use App\Services\LandingPageResourceTransformer;
 use App\Services\LandingPageTemplateResolverService;
 use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Usage\CounterReadService;
+use App\Support\OpenFreeMap;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Session;
@@ -265,6 +266,7 @@ class LandingPagePreviewController extends Controller
             'documentTitle' => $documentMetadata['title'],
             'citationStyles' => $citationService->format($resource),
             'landingPage' => $tempLandingPage,
+            'mapConfig' => OpenFreeMap::landingPageConfig(),
             'hasDataPublicationTeamRecipient' => $dataPublicationTeamRecipientService->isAvailable(),
             'supportsIso19115' => $isoProfile->supports($resource),
             'supportsIso19115Json' => $isoProfile->supportsJson($resource),

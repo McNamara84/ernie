@@ -73,6 +73,62 @@ function invokeLandingPagePublicControllerHelper(string $method, mixed ...$argum
 }
 
 describe('Public Landing Page Access', function () {
+    test('resolves map styles outside the landing page render cache even when portal maps are disabled', function () {
+        config([
+            'portal_map.enabled' => false,
+            'portal_map.basemap_style_url' => 'https://tiles.openfreemap.org/styles/liberty',
+            'portal_map.landing_page_dark_style_url' => '',
+        ]);
+        $page = LandingPage::factory()->published()->create([
+            'resource_id' => $this->resource->id,
+            'doi_prefix' => $this->resource->doi,
+            'slug' => 'map-styles',
+        ]);
+
+        $this->get(landingPageUrl($page))->assertOk()->assertInertia(fn ($inertia) => $inertia
+            ->where('mapConfig.basemap.provider', 'openfreemap')
+            ->where('mapConfig.basemap.language', 'en')
+            ->where('mapConfig.basemap.styleUrl', 'https://tiles.openfreemap.org/styles/liberty')
+            ->where('mapConfig.basemap.darkStyleUrl', 'https://tiles.openfreemap.org/styles/dark')
+        );
+
+        config(['portal_map.basemap_style_url' => 'https://maps.example.test/custom']);
+        $this->get(landingPageUrl($page))->assertOk()->assertInertia(fn ($inertia) => $inertia
+            ->where('mapConfig.basemap.styleUrl', 'https://maps.example.test/custom')
+            ->where('mapConfig.basemap.darkStyleUrl', 'https://maps.example.test/custom')
+        );
+    });
+
+    test('passes the configured basemap to public and draft IGSN templates', function (bool $draft) {
+        config([
+            'portal_map.basemap_style_url' => 'https://maps.example.test/light',
+            'portal_map.landing_page_dark_style_url' => ' https://maps.example.test/dark ',
+        ]);
+        $resource = Resource::factory()->create([
+            'doi' => '10.60510/test.map',
+            'resource_type_id' => ResourceType::firstOrCreate(
+                ['slug' => 'physical-object'],
+                ['name' => 'Physical Object', 'is_active' => true],
+            )->id,
+        ]);
+        $factory = LandingPage::factory();
+        $page = ($draft ? $factory->draft() : $factory->published())->create([
+            'resource_id' => $resource->id,
+            'doi_prefix' => $resource->doi,
+            'slug' => 'igsn-map',
+            'template' => 'default_gfz_igsn',
+        ]);
+
+        $this->get(landingPageUrl($page, $draft ? $page->preview_token : null))
+            ->assertOk()->assertInertia(fn ($inertia) => $inertia
+            ->component('LandingPages/default_gfz_igsn')
+            ->where('isPreview', $draft)
+            ->where('mapConfig.basemap.language', 'en')
+            ->where('mapConfig.basemap.styleUrl', 'https://maps.example.test/light')
+            ->where('mapConfig.basemap.darkStyleUrl', 'https://maps.example.test/dark')
+            );
+    })->with([true, false]);
+
     test('uses the main title and public brand in Inertia and raw HTML', function () {
         Title::factory()->for($this->resource)->create([
             'value' => 'Published research dataset',
@@ -288,6 +344,10 @@ describe('Preview Token Access', function () {
     });
 
     test('can access draft with valid preview token', function () {
+        config([
+            'portal_map.basemap_style_url' => ' ',
+            'portal_map.landing_page_dark_style_url' => 'https://maps.example.test/dark',
+        ]);
         $landingPage = LandingPage::factory()
             ->draft()
             ->create([
@@ -303,6 +363,8 @@ describe('Preview Token Access', function () {
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
                 ->where('isPreview', true)
+                ->where('mapConfig.basemap.styleUrl', '')
+                ->where('mapConfig.basemap.darkStyleUrl', '')
             );
     });
 

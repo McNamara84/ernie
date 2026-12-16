@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { Fragment, type ReactNode, useMemo } from 'react';
 
+import type { LandingPageMapConfig } from '@/types/basemap';
 import type {
     CardTitles,
     LandingPageCitationStyle,
@@ -20,8 +21,8 @@ import { DataRequestSection } from './components/DataRequestSection';
 import { DatesSection } from './components/DatesSection';
 import { FilesSection } from './components/FilesSection';
 import { LandingPageShell } from './components/LandingPageShell';
+import { LazyLocationSection } from './components/LazyLocationSection';
 import { LicenseAndRightsSection } from './components/LicenseAndRightsSection';
-import { LocationSection } from './components/LocationSection';
 import { RelatedWorkSection } from './components/RelatedWorkSection';
 import { ResourceHero } from './components/ResourceHero';
 import { ResourceRelationHighlightSections } from './components/ResourceRelationHighlightSections';
@@ -50,6 +51,7 @@ import {
  */
 interface DefaultGfzTemplatePageProps {
     resource: LandingPageResource;
+    mapConfig: LandingPageMapConfig;
     usage?: UsageData;
     documentTitle: string;
     landingPage: LandingPageConfig | null;
@@ -111,6 +113,7 @@ function composeResourceColumn(
 export default function DefaultGfzTemplate() {
     const {
         resource,
+        mapConfig,
         usage,
         documentTitle,
         landingPage,
@@ -276,10 +279,19 @@ export default function DefaultGfzTemplate() {
                     excludedRelationTypes={typeVisibility?.excludedRelationTypes}
                 />
             ),
-            location: <LocationSection heading={cardTitles?.location} key="location" geoLocations={resource.geo_locations || []} isDark={isDark} />,
+            location: (
+                <LazyLocationSection
+                    heading={cardTitles?.location}
+                    key="location"
+                    basemap={mapConfig?.basemap}
+                    geoLocations={resource.geo_locations || []}
+                    isDark={isDark}
+                />
+            ),
         };
     }, [
         cardTitles,
+        mapConfig,
         usage,
         resource,
         landingPage,

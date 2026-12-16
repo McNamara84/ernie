@@ -219,12 +219,15 @@ test.describe('Portal Page', () => {
             await expect(page.locator('.leaflet-container').first()).toBeVisible();
         });
 
-        test('map shows OpenFreeMap, OpenMapTiles, and OpenStreetMap attribution', async ({ page }) => {
-            await openPortal(page);
-            await expect(page.getByRole('link', { name: /OpenFreeMap/ }).first()).toBeVisible();
-            await expect(page.getByRole('link', { name: /OpenMapTiles/ }).first()).toBeVisible();
-            await expect(page.getByRole('link', { name: /OpenStreetMap/ }).first()).toBeVisible();
-        });
+        for (const path of ['/doi-search', '/igsn-search']) {
+            test(`${path} shows one set of OpenFreeMap, OpenMapTiles and OpenStreetMap credits`, async ({ page }) => {
+                await openPortal(page, path);
+                const map = page.getByTestId('portal-map-container');
+                for (const name of ['OpenFreeMap', 'OpenMapTiles', 'OpenStreetMap']) {
+                    await expect(map.getByRole('link', { name: new RegExp(name) })).toBeVisible();
+                }
+            });
+        }
     });
 
     test.describe('Filter Sidebar Toggle', () => {
