@@ -17,7 +17,13 @@ const point: GeoLocation = {
     polygon_points: null,
 };
 
-async function openLocationPage(page: Page, locations: readonly GeoLocation[], preview: boolean, igsn = false) {
+async function openLocationPage(
+    page: Page,
+    locations: readonly GeoLocation[],
+    preview: boolean,
+    igsn = false,
+    styles = { styleUrl: '', darkStyleUrl: '' },
+) {
     await prepareHtmlInterception(page);
     let injected = false;
     await page.route('**/10.5880/**', async (route) => {
@@ -29,6 +35,8 @@ async function openLocationPage(page: Page, locations: readonly GeoLocation[], p
             const payload = JSON.parse(raw);
             if (payload.component === 'LandingPages/default_gfz') {
                 payload.props.resource.geo_locations = locations;
+                // Keep geometry tests independent of the tile service and WebGL.
+                Object.assign(payload.props.mapConfig.basemap, styles);
                 if (igsn) {
                     payload.component = 'LandingPages/default_gfz_igsn';
                     payload.props.sectionOrder = null;
@@ -150,6 +158,71 @@ const describedLocations: GeoLocation[] = [
     },
 ];
 
+for (const igsn of [false, true]) {
+    test(`${igsn ? 'IGSN preview' : 'dataset'} switches OpenFreeMap styles without losing an open description`, async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'The headless WebGL renderer is exercised in Chromium.');
+        const requests: string[] = [];
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.route('**/test-map/styles/*', async (route) => {
+            const name = new URL(route.request().url()).pathname.split('/').pop()!;
+            requests.push(name);
+            await route.fulfill({
+                json: {
+                    version: 8,
+                    sources: {},
+                    layers: [{ id: 'base', type: 'background', paint: { 'background-color': name === 'dark' ? '#333333' : '#eeeeee' } }],
+                },
+            });
+        });
+        const location = { ...point, point_latitude: 30, point_longitude: 31, place: 'Cairo field visit' };
+        await openLocationPage(page, [location], igsn, igsn, { styleUrl: '/test-map/styles/liberty', darkStyleUrl: '/test-map/styles/dark' });
+        const map = page.locator('.leaflet-container');
+        const expectReady = async (names: string[]) => {
+            await expect.poll(() => requests).toEqual(names);
+            await expect(map.locator('.leaflet-gl-layer canvas')).toHaveCount(1);
+            await expect(map.getByRole('status')).toHaveCount(0);
+            await expect(map.getByRole('alert')).toHaveCount(0);
+            for (const name of ['OpenFreeMap', 'OpenMapTiles', 'OpenStreetMap']) {
+                await expect(map.getByRole('link', { name: new RegExp(name) })).toBeVisible();
+            }
+        };
+        await expectReady(['liberty']);
+        await map.getByRole('button', { name: 'Show coverage description for point' }).press('Enter');
+        const popup = map.getByRole('dialog', { name: 'Coverage description' });
+        await expect(popup).toContainText('Cairo field visit');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await expectReady(['liberty', 'dark']);
+        await expect(popup).toContainText('Cairo field visit');
+        await expect(popup.locator('[tabindex="-1"]')).toBeFocused();
+    });
+}
+
+test('a failed style request keeps preview markers interactive without disclosing the preview URL or loading raster tiles', async ({
+    page,
+    browserName,
+}) => {
+    const styleUrl = 'https://maps.example.test/styles/unavailable';
+    const referrers: string[] = [];
+    const rasterHosts: string[] = [];
+    await page.route(styleUrl, async (route) => {
+        referrers.push((await route.request().headerValue('referer')) ?? '');
+        await route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+    await page.route(/^https:\/\/(?:tile\.openstreetmap\.org|[a-z]\.basemaps\.cartocdn\.com)\//, async (route) => {
+        rasterHosts.push(new URL(route.request().url()).hostname);
+        await route.abort();
+    });
+    await openLocationPage(page, [describedLocations[0]], true, false, { styleUrl, darkStyleUrl: styleUrl });
+    const map = page.locator('.leaflet-container');
+    await expect(map.getByRole('alert')).toHaveText('The map background is temporarily unavailable.');
+    await map.locator('.leaflet-marker-icon').click();
+    await expect(map.locator('.leaflet-popup-content')).toHaveText('Point coverage');
+    // Browsers without WebGL may reject the layer before requesting the style.
+    if (browserName === 'chromium') expect(referrers.length).toBeGreaterThan(0);
+    for (const referrer of referrers) expect(['', new URL('/', page.url()).href]).toContain(referrer);
+    expect(rasterHosts).toEqual([]);
+});
+
 for (const preview of [false, true]) {
     for (const [name, locations] of [
         ['identical polar points', [point, { ...point, id: 2 }, { ...point, id: 3 }]],
@@ -184,8 +257,11 @@ for (const preview of [false, true]) {
         }) => {
             await openLocationPage(page, describedLocations, preview, igsn);
             const map = page.locator('.leaflet-container');
+            await expect(map.getByRole('alert')).toHaveText('The map background is temporarily unavailable.');
+            await expect(map.locator('.leaflet-tile, .leaflet-gl-layer')).toHaveCount(0);
             // Leave room for popup auto-panning, especially in the narrower IGSN map column.
-            await map.getByRole('button', { name: 'Zoom out', exact: true }).click();
+            const zoomOut = map.getByRole('button', { name: 'Zoom out', exact: true });
+            if (await zoomOut.isEnabled()) await zoomOut.click();
             const popup = map.locator('.leaflet-popup-content');
             const marker = map.locator('.leaflet-marker-icon');
             await marker.click();

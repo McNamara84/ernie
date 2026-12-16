@@ -1727,6 +1727,10 @@ describe('Docs page', () => {
         expect(sectionContent?.textContent).toMatch(/prefers English labels for countries, regions, cities, roads/i);
         expect(sectionContent?.textContent).toMatch(/Where no English label is available, the local OpenStreetMap name is shown/i);
         expect(sectionContent?.textContent).toMatch(/reload the page later or contact support/i);
+        const coverage = screen.getByRole('heading', { name: 'Reading Coverage Descriptions on the Map', level: 4 }).nextElementSibling;
+        expect(coverage?.textContent).toMatch(/light or dark theme/i);
+        expect(coverage?.textContent).toMatch(/in English when available and uses the local name otherwise/i);
+        expect(coverage?.textContent).toMatch(/still select markers and shapes/i);
     });
 
     it('documents the current schema version for IGSN exports', async () => {

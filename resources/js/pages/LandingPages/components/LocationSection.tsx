@@ -6,13 +6,15 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, useMap } from 'react-leaflet';
 
 import { ErrorBoundary } from '@/components/error-boundary';
+import { type BasemapStatus, OpenFreeMapBasemap } from '@/components/maps/OpenFreeMapBasemap';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { GLOBAL_COVERAGE_MESSAGE, isGlobalCoverageBounds } from '@/lib/geo-coverage';
 import { type GeoLocation, hasBox, hasInvalidGeometry, hasLine, hasPoint, hasPolygon, LOCATION_FIT_OPTIONS } from '@/lib/landing-page-geolocation';
+import type { LandingPageMapConfig } from '@/types/basemap';
 import type { LandingPageIgsnMetadata } from '@/types/landing-page';
 
 import { FIELD_LABELS } from '../lib/igsn-fields';
@@ -33,6 +35,7 @@ L.Icon.Default.mergeOptions({
 
 interface LocationSectionProps {
     geoLocations: GeoLocation[];
+    basemap?: LandingPageMapConfig['basemap'];
     /** Whether system dark mode is active. Passed down from the page root. */
     isDark?: boolean;
     /** Enables the physical-sample metadata rows and heading. */
@@ -314,13 +317,12 @@ function GlobalCoverageNotice() {
     );
 }
 
-function LocationMap({ locations, isDark }: { locations: GeoLocation[]; isDark: boolean }) {
+const MAX_ZOOM = 18;
+
+function LocationMap({ locations, isDark, basemap }: { locations: GeoLocation[]; isDark: boolean; basemap?: LandingPageMapConfig['basemap'] }) {
     const bounds = useMemo(() => calculateBounds(locations), [locations]);
-    const tileUrl = isDark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-    const osmAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-    const tileAttribution = isDark ? `${osmAttribution} &copy; <a href="https://carto.com/attributions">CARTO</a>` : osmAttribution;
-    // OpenStreetMap requires a Referer even when the page suppresses referrers.
-    const tileReferrerPolicy = isDark ? undefined : 'strict-origin';
+    const [status, setStatus] = useState<BasemapStatus>('loading');
+    const backgroundStatus = basemap ? status : 'error';
 
     return (
         <MapContainer
@@ -329,11 +331,28 @@ function LocationMap({ locations, isDark }: { locations: GeoLocation[]; isDark: 
             className="h-full w-full"
             maxBounds={WORLD_BOUNDS}
             maxBoundsViscosity={1}
+            minZoom={1}
+            maxZoom={MAX_ZOOM}
             scrollWheelZoom={true}
             style={{ height: '100%', width: '100%' }}
             worldCopyJump={false}
         >
-            <TileLayer key={tileUrl} attribution={tileAttribution} noWrap={true} referrerPolicy={tileReferrerPolicy} url={tileUrl} />
+            {basemap && (
+                <OpenFreeMapBasemap
+                    config={isDark ? { ...basemap, styleUrl: basemap.darkStyleUrl } : basemap}
+                    maxZoom={MAX_ZOOM}
+                    renderWorldCopies={false}
+                    onStatusChange={setStatus}
+                />
+            )}
+            {backgroundStatus !== 'ready' && (
+                <div
+                    role={backgroundStatus === 'error' ? 'alert' : 'status'}
+                    className="pointer-events-none absolute inset-x-16 top-2 z-450 rounded-md bg-background/95 p-2 text-center text-xs text-foreground shadow"
+                >
+                    {backgroundStatus === 'error' ? 'The map background is temporarily unavailable.' : 'Loading map background...'}
+                </div>
+            )}
             <FitBoundsControl bounds={bounds} />
             <FullscreenControl />
             {locations.map((geo) => (
@@ -346,13 +365,13 @@ function LocationMap({ locations, isDark }: { locations: GeoLocation[]; isDark: 
 /**
  * LocationSection Component
  *
- * Displays spatial coverage on an interactive OpenStreetMap.
- * Supports points, bounding boxes, and polygons.
+ * Displays points, bounding boxes, lines, and polygons over OpenFreeMap.
  * Auto-zooms to fit all locations with padding.
  * Hidden when no valid geo locations are available.
  */
 export function LocationSection({
     geoLocations,
+    basemap,
     isDark = false,
     samplingLocation = false,
     igsn = null,
@@ -439,7 +458,7 @@ export function LocationSection({
                             </p>
                         }
                     >
-                        <LocationMap locations={mappableLocations} isDark={isDark} />
+                        <LocationMap locations={mappableLocations} isDark={isDark} basemap={basemap} />
                     </ErrorBoundary>
                 </div>
             )}

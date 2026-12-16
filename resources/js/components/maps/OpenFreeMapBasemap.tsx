@@ -5,22 +5,24 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import { useEffect } from 'react';
 import { useMap } from 'react-leaflet';
 
-import type { PortalBasemapConfig } from '@/types/portal';
+import { englishMapLabels } from '@/lib/openfreemap-labels';
+import type { BasemapConfig } from '@/types/basemap';
 
-export type PortalBasemapStatus = 'loading' | 'ready' | 'error';
+export type BasemapStatus = 'loading' | 'ready' | 'error';
 
 export const OPENFREEMAP_ATTRIBUTION =
     '<a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> ' +
     '<a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">&copy; OpenMapTiles</a> ' +
     'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
 
-interface PortalBasemapProps {
-    config: PortalBasemapConfig;
+interface OpenFreeMapBasemapProps {
+    config: BasemapConfig;
     maxZoom: number;
-    onStatusChange: (status: PortalBasemapStatus) => void;
+    renderWorldCopies?: boolean;
+    onStatusChange: (status: BasemapStatus) => void;
 }
 
-export function PortalBasemap({ config, maxZoom, onStatusChange }: PortalBasemapProps) {
+export function OpenFreeMapBasemap({ config, maxZoom, renderWorldCopies = true, onStatusChange }: OpenFreeMapBasemapProps) {
     const map = useMap();
     const styleUrl = config.styleUrl.trim();
     const hasConfiguration = styleUrl !== '';
@@ -29,8 +31,7 @@ export function PortalBasemap({ config, maxZoom, onStatusChange }: PortalBasemap
     useEffect(() => {
         let disposed = false;
         let layer: L.MaplibreGL | null = null;
-        let localized = false;
-        let localizationAttempted = false;
+        let styleLoaded = false;
         let loadFailed = false;
         let recoveryStarted = false;
 
@@ -44,7 +45,7 @@ export function PortalBasemap({ config, maxZoom, onStatusChange }: PortalBasemap
 
         const initialize = async () => {
             try {
-                const [{ maplibreGL }, { getGlobalStateForLocalization, localizeStyle }, { setWorkerUrl }] = await Promise.all([
+                const [{ maplibreGL }, { getGlobalStateForLocalization }, { setWorkerUrl }] = await Promise.all([
                     import('@maplibre/maplibre-gl-leaflet'),
                     import('@americana/diplomat'),
                     import('maplibre-gl'),
@@ -55,6 +56,9 @@ export function PortalBasemap({ config, maxZoom, onStatusChange }: PortalBasemap
                 setWorkerUrl(maplibreWorkerUrl);
                 layer = maplibreGL({
                     style: styleUrl,
+                    globalState: getGlobalStateForLocalization([language]),
+                    transformStyle: (_previous, next) => englishMapLabels(next),
+                    renderWorldCopies,
                     interactive: false,
                     maxZoom,
                     attributionControl: false,
@@ -67,33 +71,17 @@ export function PortalBasemap({ config, maxZoom, onStatusChange }: PortalBasemap
 
                     loadFailed = true;
                     recoveryStarted = false;
-                    console.error('Portal basemap loading failed.', error);
+                    console.error('OpenFreeMap basemap loading failed.', error);
                     onStatusChange('error');
                 };
 
-                const handleStyleData = () => {
-                    if (disposed || localizationAttempted) return;
-
-                    localizationAttempted = true;
-
-                    try {
-                        const localizationState = getGlobalStateForLocalization([language]);
-                        for (const [key, value] of Object.entries(localizationState)) {
-                            maplibreMap.setGlobalStateProperty(key, value);
-                        }
-                        localizeStyle(maplibreMap, [language], { glossLocalNames: false });
-                        localized = true;
-                    } catch (error) {
-                        reportLoadError(error);
-                    }
-                };
                 const handleDataLoading = () => {
                     if (!disposed && loadFailed) recoveryStarted = true;
                 };
                 const handleIdle = () => {
                     // MapLibre also becomes idle when requests finish in an errored state.
                     // Require a new loading cycle before treating a post-load error as recovered.
-                    if (disposed || !localized || (loadFailed && !recoveryStarted)) return;
+                    if (disposed || !styleLoaded || (loadFailed && !recoveryStarted)) return;
 
                     loadFailed = false;
                     recoveryStarted = false;
@@ -101,7 +89,9 @@ export function PortalBasemap({ config, maxZoom, onStatusChange }: PortalBasemap
                 };
                 const handleError = (event: { error: unknown }) => reportLoadError(event.error);
 
-                maplibreMap.on('styledata', handleStyleData);
+                maplibreMap.on('style.load', () => {
+                    styleLoaded = true;
+                });
                 maplibreMap.on('dataloading', handleDataLoading);
                 maplibreMap.on('idle', handleIdle);
                 maplibreMap.on('error', handleError);
@@ -118,7 +108,7 @@ export function PortalBasemap({ config, maxZoom, onStatusChange }: PortalBasemap
                     layer = null;
                 }
                 if (!disposed) {
-                    console.error('Portal basemap initialization failed.', error);
+                    console.error('OpenFreeMap basemap initialization failed.', error);
                     onStatusChange('error');
                 }
             }
@@ -131,7 +121,7 @@ export function PortalBasemap({ config, maxZoom, onStatusChange }: PortalBasemap
             layer?.remove();
             map.attributionControl?.removeAttribution(OPENFREEMAP_ATTRIBUTION);
         };
-    }, [hasConfiguration, language, map, maxZoom, onStatusChange, styleUrl]);
+    }, [hasConfiguration, language, map, maxZoom, onStatusChange, renderWorldCopies, styleUrl]);
 
     return null;
 }

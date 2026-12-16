@@ -1,12 +1,14 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen, within } from '@tests/vitest/utils/render';
+import { act, fireEvent, render, screen, within } from '@tests/vitest/utils/render';
 import L from 'leaflet';
 import { MapContainer } from 'react-leaflet';
 import { describe, expect, it, vi } from 'vitest';
 
 const fitBoundsMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/components/maps/OpenFreeMapBasemap', () => ({ OpenFreeMapBasemap: vi.fn(() => null) }));
 
 // Mock react-leaflet components since they require browser APIs
 vi.mock('react-leaflet', () => ({
@@ -20,9 +22,6 @@ vi.mock('react-leaflet', () => ({
         >
             {children}
         </div>
-    )),
-    TileLayer: vi.fn(({ noWrap, referrerPolicy, url }) => (
-        <div data-testid="tile-layer" data-no-wrap={String(noWrap)} data-referrer-policy={referrerPolicy} data-url={url} />
     )),
     Marker: vi.fn(({ position, children }) => (
         <div data-testid="marker" data-position={JSON.stringify(position)}>
@@ -103,7 +102,15 @@ vi.mock('leaflet/dist/images/marker-icon-2x.png', () => ({ default: 'marker-icon
 vi.mock('leaflet/dist/images/marker-icon.png', () => ({ default: 'marker-icon.png' }));
 vi.mock('leaflet/dist/images/marker-shadow.png', () => ({ default: 'marker-shadow.png' }));
 
+import { OpenFreeMapBasemap } from '@/components/maps/OpenFreeMapBasemap';
 import { LocationSection } from '@/pages/LandingPages/components/LocationSection';
+
+const basemap = {
+    provider: 'openfreemap',
+    styleUrl: 'https://maps.example.test/light',
+    darkStyleUrl: 'https://maps.example.test/dark',
+    language: 'en',
+} as const;
 
 describe('historical location failures', () => {
     const point = {
@@ -171,7 +178,6 @@ describe('historical location failures', () => {
 });
 
 describe('LocationSection', () => {
-
     describe('rendering', () => {
         it('does not render when geoLocations is empty', () => {
             const { container } = render(<LocationSection geoLocations={[]} />);
@@ -246,9 +252,10 @@ describe('LocationSection', () => {
             expect(screen.getByTestId('map-container')).toBeInTheDocument();
         });
 
-        it('renders maps with a 1:1 aspect ratio and bounded world tiles', () => {
+        it('renders maps with a 1:1 aspect ratio and a single bounded world', () => {
             render(
                 <LocationSection
+                    basemap={basemap}
                     geoLocations={[
                         {
                             id: 1,
@@ -271,7 +278,8 @@ describe('LocationSection', () => {
             expect(JSON.parse(screen.getByTestId('leaflet-map').dataset.boundsOptions || '{}')).toEqual({ padding: [20, 20], maxZoom: 2 });
             expect(screen.getByTestId('leaflet-map').dataset.maxBoundsViscosity).toBe('1');
             expect(screen.getByTestId('leaflet-map').dataset.worldCopyJump).toBe('false');
-            expect(screen.getByTestId('tile-layer').dataset.noWrap).toBe('true');
+            expect(vi.mocked(MapContainer).mock.lastCall?.[0]).toMatchObject({ minZoom: 1, maxZoom: 18 });
+            expect(vi.mocked(OpenFreeMapBasemap).mock.lastCall?.[0]).toMatchObject({ renderWorldCopies: false, maxZoom: 18 });
             expect(fitBoundsMock).toHaveBeenCalledWith(expect.anything(), { padding: [20, 20], maxZoom: 2 });
         });
 
@@ -861,7 +869,7 @@ describe('LocationSection', () => {
         });
     });
 
-    describe('TileLayer', () => {
+    describe('OpenFreeMap background', () => {
         const sampleGeoLocations = [
             {
                 id: 1,
@@ -877,30 +885,65 @@ describe('LocationSection', () => {
             },
         ];
 
-        it('renders TileLayer with OpenStreetMap', () => {
+        it.each(['map', 'combined'] as const)('switches styles in the %s card without replacing the Leaflet map or geometry', (content) => {
+            const props = { basemap, geoLocations: sampleGeoLocations, content };
+            const { rerender } = render(<LocationSection {...props} />);
+            const map = screen.getByTestId('leaflet-map');
+            const marker = screen.getByTestId('marker');
+            const layer = vi.mocked(OpenFreeMapBasemap);
+            expect(layer.mock.lastCall?.[0].config).toMatchObject({ language: 'en', styleUrl: basemap.styleUrl });
+            rerender(<LocationSection {...props} isDark />);
+            expect(layer.mock.lastCall?.[0].config).toMatchObject({ language: 'en', styleUrl: basemap.darkStyleUrl });
+            expect(screen.getByTestId('leaflet-map')).toBe(map);
+            expect(screen.getByTestId('marker')).toBe(marker);
+            rerender(<LocationSection {...props} />);
+            expect(layer.mock.lastCall?.[0].config.styleUrl).toBe(basemap.styleUrl);
+        });
+
+        it('keeps the marker and map available through loading, failure and recovery', () => {
+            render(<LocationSection geoLocations={sampleGeoLocations} basemap={basemap} />);
+            const marker = screen.getByTestId('marker');
+            const { onStatusChange } = vi.mocked(OpenFreeMapBasemap).mock.lastCall![0];
+            expect(screen.getByRole('status')).toHaveTextContent('Loading map background...');
+            act(() => onStatusChange('error'));
+            expect(screen.getByRole('alert')).toHaveTextContent('The map background is temporarily unavailable.');
+            expect(screen.getByTestId('marker')).toBe(marker);
+            act(() => onStatusChange('ready'));
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+            expect(screen.getByTestId('marker')).toBe(marker);
+        });
+
+        it('does not contact a provider if the configuration is absent', () => {
             render(<LocationSection geoLocations={sampleGeoLocations} />);
-            expect(screen.getByTestId('tile-layer')).toBeInTheDocument();
+            expect(OpenFreeMapBasemap).not.toHaveBeenCalled();
+            expect(screen.getByRole('alert')).toHaveTextContent('The map background is temporarily unavailable.');
+            expect(screen.getByTestId('marker')).toBeInTheDocument();
         });
 
-        it('uses the official OpenStreetMap tile URL and send only the origin in light mode', () => {
-            render(<LocationSection geoLocations={sampleGeoLocations} />);
-            const tile = screen.getByTestId('tile-layer');
-            expect(tile.dataset.url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
-            expect(tile.dataset.referrerPolicy).toBe('strict-origin');
-        });
-
-        it('uses CartoDB dark tiles when isDark is true', () => {
-            render(<LocationSection geoLocations={sampleGeoLocations} isDark={true} />);
-            const tile = screen.getByTestId('tile-layer');
-            expect(tile.dataset.url).toContain('basemaps.cartocdn.com');
-            expect(tile.dataset.url).toContain('dark_all');
-            expect(tile).not.toHaveAttribute('data-referrer-policy');
-        });
-
-        it('uses OpenStreetMap tiles when isDark is false', () => {
-            render(<LocationSection geoLocations={sampleGeoLocations} isDark={false} />);
-            const tile = screen.getByTestId('tile-layer');
-            expect(tile.dataset.url).toContain('openstreetmap.org');
+        it('skips the background for text-only, invalid and global coverage', () => {
+            const { rerender } = render(<LocationSection geoLocations={sampleGeoLocations} basemap={basemap} content="details" samplingLocation />);
+            rerender(<LocationSection geoLocations={[{ ...sampleGeoLocations[0], point_latitude: 92 }]} basemap={basemap} />);
+            expect(screen.getByTestId('invalid-geolocation-message')).toBeInTheDocument();
+            rerender(
+                <LocationSection
+                    geoLocations={[
+                        {
+                            ...sampleGeoLocations[0],
+                            point_longitude: null,
+                            point_latitude: null,
+                            geo_type: 'box',
+                            west_bound_longitude: -180,
+                            east_bound_longitude: 180,
+                            south_bound_latitude: -90,
+                            north_bound_latitude: 90,
+                        },
+                    ]}
+                    basemap={basemap}
+                />,
+            );
+            expect(screen.getByTestId('global-coverage-message')).toBeInTheDocument();
+            expect(OpenFreeMapBasemap).not.toHaveBeenCalled();
         });
     });
 
