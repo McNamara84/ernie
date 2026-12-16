@@ -373,7 +373,7 @@ dataset('core parent identifier representations', [
     'IGSN resolver' => ['IGSN', 'https://doi.org/10.58052/IEPARENT001'],
 ]);
 
-test('hides equivalent identifiers of private or unpublished parents for supported relations', function (string $scheme, string $identifier, ?bool $published, bool $private) {
+test('hides equivalent identifiers of unpublished parents for supported relations', function (string $scheme, string $identifier, ?bool $published, bool $private) {
     config(['datacite.production.igsn_prefix' => '10.58052']);
     $resource = coreSample();
     $parent = Resource::factory()->create(['resource_type_id' => $resource->resource_type_id, 'doi' => '10.58052/IEPARENT001']);
@@ -392,17 +392,17 @@ test('hides equivalent identifiers of private or unpublished parents for support
         ->and(coreXpath($result->xml)->evaluate('count(//i:parentIdentifier | //i:relatedIdentifier)'))->toBe(0.0)
         ->and(strtolower($result->xml))->not->toContain('ieparent001');
 })->with('core parent identifier representations')->with([
-    'private' => [true, true],
+    'unpublished with is_private set' => [false, true],
     'unpublished' => [false, false],
     'no landing page' => [null, false],
 ]);
 
-test('deduplicates equivalent public parent assertions while preserving other relations', function (string $scheme, string $identifier) {
+test('deduplicates equivalent published parent assertions while preserving other relations', function (string $scheme, string $identifier, bool $private) {
     $this->seed(RelationTypeSeeder::class);
     config(['datacite.production.igsn_prefix' => '10.58052']);
     $resource = coreSample();
     $parent = Resource::factory()->create(['resource_type_id' => $resource->resource_type_id, 'doi' => '10.58052/IEPARENT001']);
-    IgsnMetadata::create(['resource_id' => $parent->id, 'is_private' => false]);
+    IgsnMetadata::create(['resource_id' => $parent->id, 'is_private' => $private]);
     LandingPage::factory()->create(['resource_id' => $parent->id, 'doi_prefix' => $parent->doi, 'is_published' => true]);
     IgsnMetadata::create(['resource_id' => $resource->id, 'parent_resource_id' => $parent->id]);
     $type = IdentifierType::firstOrCreate(['slug' => $scheme], ['name' => $scheme]);
@@ -420,7 +420,7 @@ test('deduplicates equivalent public parent assertions while preserving other re
         ->and($xpath->evaluate('string(//i:relatedIdentifier/@i:relationType)'))->toBe('References')
         ->and($xpath->evaluate('string(//i:relatedIdentifier)'))->toBe($identifier)
         ->and($result->omissions)->not->toContain('related_identifier_unsupported');
-})->with('core parent identifier representations');
+})->with('core parent identifier representations')->with([false, true]);
 
 test('does not conflate other identifier schemes or DOI namespaces with a hidden parent', function (string $scheme, string $identifier) {
     config(['datacite.production.igsn_prefix' => '10.58052']);
@@ -443,7 +443,7 @@ test('does not conflate other identifier schemes or DOI namespaces with a hidden
     ['URL', 'https://doi.org.example.org/10.58052/IEPARENT001'],
 ]);
 
-test('exports public parent handles once and hides private or unpublished parents', function (bool $published, bool $private, string $doi) {
+test('exports published parent handles once regardless of is_private and hides unpublished parents', function (bool $published, bool $private, string $doi) {
     $this->seed(RelationTypeSeeder::class);
     config(['datacite.production.igsn_prefix' => '10.58052']);
     $resource = coreSample();
@@ -457,7 +457,7 @@ test('exports public parent handles once and hides private or unpublished parent
     $result = app(IgsnCoreXmlExporter::class)->export($resource->fresh());
     expect(app(IgsnCoreXmlValidator::class)->validate($result->xml)->errors)->toBe([]);
     $xpath = coreXpath($result->xml);
-    if (! $published || $private) {
+    if (! $published) {
         expect($result->xml)->not->toContain($doi, 'IEPARENT001');
     } elseif (str_starts_with($doi, '10.58052/')) {
         expect($xpath->evaluate('string(//i:parentIdentifier)'))->toBe('IEPARENT001')

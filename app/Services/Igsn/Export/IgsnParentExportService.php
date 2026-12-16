@@ -38,7 +38,7 @@ final class IgsnParentExportService
         $page = $parent?->landingPage;
         $draftPreview = $registrationPreview && $registrationParent !== null && $page !== null
             && ! $page->is_tombstone && ! $parent->igsnMetadata?->isRegistered();
-        $hidden = $parent !== null && ($parent->igsnMetadata?->is_private || (! $draftPreview && ! $page?->isPublished()));
+        $hidden = $parent !== null && ! $draftPreview && ! $page?->isPublished();
         $key = $identifier === null ? null : $this->key($identifier, 'IGSN');
         $self = ($parent !== null && $parent->id === $sample->id) || ($key !== null && $key === $this->key((string) $sample->doi, 'IGSN'));
         $reference = null;

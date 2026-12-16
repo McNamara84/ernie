@@ -538,20 +538,21 @@ it('reports failed refreshes, runs later callbacks and serves the committed tree
     $this->assertDatabaseHas(IgsnListingHierarchyIndexService::TABLE, ['resource_id' => $child->id, 'parent_id' => null, 'dirty' => false]);
 });
 
-it('keeps derived family edges private across mixed relationships and cycles', function (): void {
+it('shows flagged family members across mixed relationships and cycles', function (): void {
     $root = hierarchySample($this->type, 'PUBLIC');
-    $hidden = hierarchySample($this->type, 'SECRET');
+    $core = hierarchySample($this->type, 'CORE');
     $child = hierarchySample($this->type, 'SPLIT');
-    $hidden->igsnMetadata->update(['is_private' => true, 'sample_type' => 'Secret core']);
-    declareHierarchyRelation($hidden, 'PUBLIC');
-    declareHierarchyRelation($hidden, 'SPLIT', 'HasPart');
+    $core->igsnMetadata->update(['is_private' => true, 'sample_type' => 'Drill core']);
+    declareHierarchyRelation($core, 'PUBLIC');
+    declareHierarchyRelation($core, 'SPLIT', 'HasPart');
     declareHierarchyRelation($root, 'SPLIT');
     $family = app(IgsnSampleFamilyService::class)->forResource($child);
     expect($family['member_count'])->toBe(3)
         ->and($family['root']['resource_id'])->toBe($root->id)
-        ->and($family['root']['children'][0]['name'])->toBe('Private sample')
+        ->and($family['root']['children'][0]['igsn'])->toBe('CORE')
+        ->and($family['root']['children'][0]['sample_type'])->toBe('Drill core')
         ->and($family['root']['children'][0]['children'][0]['resource_id'])->toBe($child->id)
-        ->and(json_encode($family, JSON_THROW_ON_ERROR))->not->toContain('SECRET', 'Secret core');
+        ->and($family['root']['children'][0]['children'][0]['children'])->toBe([]);
 });
 
 it('chooses a stable root for cycles and restores the former root edge when the cycle is broken', function (): void {

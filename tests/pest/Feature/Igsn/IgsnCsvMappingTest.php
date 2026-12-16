@@ -446,7 +446,7 @@ CSV);
         ->and($xpath->evaluate('string(//i:date[@i:dateType="Collected"])'))->toBe('2030');
 });
 
-it('uses only established parent identifiers and suppresses other references to a private parent', function (): void {
+it('retains the CSV is_private flag without suppressing established parent identifiers', function (): void {
     $childCsv = UploadedFile::fake()->createWithContent('synthetic-child.csv', <<<'CSV'
 igsn|name|parent_igsn|relatedIdentifier|relatedIdentifierType|relationtype
 SYNTH.CHILD|Child|SYNTH.PARENT|https://doi.org/10.60510/SYNTH.PARENT|URL|IsPartOf
@@ -466,9 +466,10 @@ CSV);
         ->and(Resource::where('doi', 'SYNTH.NONE')->sole()->relatedIdentifiers()->exists())->toBeFalse();
 
     uploadIgsnCsvAndReadResult($this, ['file' => UploadedFile::fake()->createWithContent(
-        'synthetic-parent.csv', "igsn|name\nSYNTH.PARENT|Parent\n",
+        'synthetic-parent.csv', "igsn|name|is_private\nSYNTH.PARENT|Parent|1\n",
     )])->assertOk();
     $parent = Resource::where('doi', 'SYNTH.PARENT')->sole();
+    expect($parent->igsnMetadata->is_private)->toBeTrue();
     $parent->update(['doi' => '10.60510/synth.parent', 'publication_year' => 2030]);
     $parent->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
     $page = LandingPage::factory()->published()->withDoi($parent->doi)->create(['resource_id' => $parent->id]);
@@ -480,12 +481,13 @@ CSV);
     expect($xml)->toContain('<igsn:parentIdentifier igsn:identifierType="IGSN" igsn:relationType="IsPartOf">SYNTH.PARENT</igsn:parentIdentifier>')
         ->and(app(IgsnCoreXmlValidator::class)->validate($xml)->isValid())->toBeTrue()
         ->and($child->igsnMetadata->parent_resource_id)->toBeNull();
-    $parent->igsnMetadata->update(['is_private' => true]);
+    $identifiers = $export($child);
+    $parent->igsnMetadata->update(['is_private' => false]);
+    expect($export($child))->toBe($identifiers)
+        ->and(app(IgsnCoreXmlExporter::class)->export($child->fresh())->xml)->toBe($xml);
+    $page->update(['is_published' => false]);
     expect($export($child))->toBe([])
         ->and(app(IgsnCoreXmlExporter::class)->export($child->fresh())->xml)->not->toContain('SYNTH.PARENT');
-    $parent->igsnMetadata->update(['is_private' => false]);
-    $page->update(['is_published' => false]);
-    expect($export($child))->toBe([]);
 });
 
 it('reviews an unresolved collector through the IGSN list and unlocks Core only after curation', function (): void {
@@ -614,7 +616,7 @@ CSV);
     Http::assertNothingSent();
 });
 
-it('refreshes cached children when a declared local parent is registered, unpublished or private', function (string $declaration, ?string $legacyHandle): void {
+it('refreshes cached children on parent publication changes and ignores is_private', function (string $declaration, ?string $legacyHandle): void {
     config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600, 'dcatap.enabled' => false, 'dcatap.epos.enabled' => false]);
     $parentDoi = '10.60510/synth.cache.parent';
     $childDoi = '10.60510/synth.cache.child';
@@ -658,17 +660,31 @@ CSV);
         ->where('resource.igsn_metadata.parent', null)
         ->where('resource.igsn_sample_family.root.resource_id', $parent->id)
         ->where('resource.igsn_sample_family.root.landing_page', null));
+    $parent->igsnMetadata->update(['is_private' => true]);
     $parentPage->update(['is_published' => true]);
     $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props
         ->where('resource.igsn_metadata.parent.doi', $parentDoi)
+        ->where('resource.igsn_sample_family.root.name', 'Synthetic parent')
+        ->where('resource.igsn_sample_family.root.igsn', 'SYNTH.CACHE.PARENT')
         ->where('resource.igsn_sample_family.root.landing_page.public_url', $parentPage->public_url));
-    $parent->igsnMetadata->update(['is_private' => true]);
+    $this->getJson($json)->assertOk()->assertJsonPath('data.attributes.relatedIdentifiers.0.relatedIdentifier', $parentDoi);
+    $this->get($core)->assertOk()->assertSee('SYNTH.CACHE.PARENT', false);
+    $this->get($parentPage->getPublicPath())->assertOk();
+    $parentKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($parentPage->id).':igsn';
+    $parentVersion = $cache->get($parentKey);
+    $version = $cache->get($cacheKey);
+    config(['dcatap.enabled' => true]);
+    $parent->igsnMetadata->update(['is_private' => false]);
+    config(['dcatap.enabled' => false]);
+    expect($version)->toBeString()->and($cache->get($cacheKey))->toBe($version)
+        ->and($parentVersion)->toBeString()->and($cache->get($parentKey))->toBe($parentVersion);
     $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props
-        ->where('resource.igsn_metadata.parent', null)
-        ->where('resource.igsn_sample_family.root.name', 'Private sample')
-        ->where('resource.igsn_sample_family.root.igsn', null)
-        ->where('resource.igsn_sample_family.root.landing_page', null)
+        ->where('resource.igsn_metadata.parent.doi', $parentDoi)
+        ->where('resource.igsn_sample_family.root.landing_page.public_url', $parentPage->public_url)
         ->where('resource.igsn_sample_family.root.children.0.resource_id', $child->id));
+    $parent->igsnMetadata->update(['is_private' => true, 'sample_type' => 'Borehole']);
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_sample_family.root.sample_type', 'Borehole'));
     expect($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull();
 })->with([
     'CSV DOI URL' => ['https://DX.DOI.ORG/10.60510/SYNTH.CACHE.PARENT', null],

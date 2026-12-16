@@ -583,7 +583,7 @@ test('submits the verified historical parent identity in the child publication',
     [$request] = $writes->sole();
     expect($request->method())->toBe($reserveChild ? 'PUT' : 'POST')
         ->and($request['data']['attributes']['doi'])->toBe($child->doi)
-        ->and($request['data']['attributes']['relatedIdentifiers'] ?? [])->toBe($private ? [] : [[
+        ->and($request['data']['attributes']['relatedIdentifiers'] ?? [])->toBe([[
             'relatedIdentifier' => $parent->doi,
             'relatedIdentifierType' => 'DOI',
             'relationType' => 'IsPartOf',
@@ -593,7 +593,7 @@ test('submits the verified historical parent identity in the child publication',
 })->with([
     'registered' => ['registered', false, false],
     'findable with reserved child' => ['findable', true, false],
-    'private parent' => ['findable', false, true],
+    'findable with is_private set' => ['findable', false, true],
 ]);
 
 test('blocks a production child if a historical parent found in search cannot be verified individually', function (): void {
@@ -682,12 +682,12 @@ test('carries the approved parent through preview and queued publication of a re
     expect($preview['relatedIdentifiers'])->toEqual($expected)
         ->and($preview['relatedItems'][0]['relatedItemIdentifier'])->toHaveKey('schemeUri', 'https://example.org/scheme')
         ->not->toHaveKey('schemeURI');
-    $parent->igsnMetadata()->update(['is_private' => true]);
-    $private = app(IgsnRegistrationPreviewService::class)->payload($child->fresh(), $parent->doi);
-    expect($private['data']['attributes']['relatedIdentifiers'])->toEqual([$expected[1]]);
-    $parent->igsnMetadata()->update(['is_private' => false]);
-
+    $parentFingerprint = ResourceDoiPublicationService::approvalFingerprint($parent->fresh(), plannedIgsn: true);
     $run = app(IgsnRegistrationRunService::class)->start([$child->id, $parent->id], $this->curator);
+    $parent->igsnMetadata->update(['is_private' => true]);
+    $afterChange = app(IgsnRegistrationPreviewService::class)->payload($child->fresh(), $parent->doi);
+    expect($afterChange['data']['attributes']['relatedIdentifiers'])->toEqual($expected)
+        ->and(ResourceDoiPublicationService::approvalFingerprint($parent->fresh(), plannedIgsn: true))->toBe($parentFingerprint);
     fakeIgsnMemberApi();
     runQueuedIgsnRegistrationStep($run->id);
     expect($parent->fresh()->igsnMetadata->isRegistered())->toBeTrue()
@@ -699,11 +699,11 @@ test('carries the approved parent through preview and queued publication of a re
         && $request['data']['attributes']['relatedIdentifiers'] == $expected);
 });
 
-test('resolves declared parents and their privacy in bulk from the same data as a single export', function (): void {
+test('resolves declared parents regardless of is_private in both bulk and single exports', function (): void {
     $visible = createQueuedIgsn(['doi' => '10.60510/PUBLIC-PARENT'], ['upload_status' => IgsnMetadata::STATUS_REGISTERED]);
-    $private = createQueuedIgsn(['doi' => '10.60510/PRIVATE-PARENT'], ['is_private' => true, 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+    $flagged = createQueuedIgsn(['doi' => '10.60510/FLAGGED-PARENT'], ['is_private' => true, 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
     $children = [];
-    foreach ([$visible, $private, $visible] as $parent) {
+    foreach ([$visible, $flagged, $visible] as $parent) {
         $child = createQueuedIgsn();
         declareRegistrationParent($child, strtolower(substr($parent->doi, strlen('10.60510/'))));
         $children[] = $child;
@@ -722,7 +722,7 @@ test('resolves declared parents and their privacy in bulk from the same data as 
         $ordinary = (new DataCiteJsonExporter)->export($children[$i]->fresh())['data']['attributes'];
         expect($resource->id)->toBe($children[$i]->id)
             ->and($record['relatedIdentifiers'] ?? [])->toEqual($ordinary['relatedIdentifiers'] ?? [])
-            ->and($record['relatedIdentifiers'][0]['relatedIdentifier'] ?? null)->toBe($i === 1 ? null : $visible->doi);
+            ->and($record['relatedIdentifiers'][0]['relatedIdentifier'])->toBe($i === 1 ? $flagged->doi : $visible->doi);
     }
 });
 
@@ -866,22 +866,18 @@ test('previews the approved draft parent relationship without publishing family 
     $response = $this->actingAs($this->curator)->getJson($preview)->assertOk()->assertJsonPath('parent_needs_review', false);
     $xml = $this->get($preview.'/core.xml')->assertOk();
     $coreParent = '<igsn:parentIdentifier igsn:identifierType="IGSN" igsn:relationType="IsPartOf">PREVIEW-PARENT</igsn:parentIdentifier>';
-    if ($private) {
-        $response->assertJsonMissingPath('payload.data.attributes.relatedIdentifiers');
-        $xml->assertDontSee($coreParent, escape: false);
-    } else {
-        $response->assertJsonPath('payload.data.attributes.relatedIdentifiers', [[
-            'relatedIdentifier' => '10.60510/preview-parent', 'relatedIdentifierType' => 'DOI',
-            'relationType' => 'IsPartOf', 'resourceTypeGeneral' => 'PhysicalObject',
-        ]]);
-        $xml->assertSee($coreParent, escape: false);
-    }
+    // MySQL may reorder object keys when it stores the preview as JSON.
+    expect($response->json('payload.data.attributes.relatedIdentifiers'))->toEqual([[
+        'relatedIdentifier' => '10.60510/preview-parent', 'relatedIdentifierType' => 'DOI',
+        'relationType' => 'IsPartOf', 'resourceTypeGeneral' => 'PhysicalObject',
+    ]]);
+    $xml->assertSee($coreParent, escape: false);
     expect(collect([$ancestor, $parent, $child])->map(fn (Resource $sample): bool => $sample->landingPage()->sole()->is_published)->all())
         ->toBe([false, false, false]);
     expect($parent->fresh()->doi)->toBe('PREVIEW-PARENT')
         ->and((new DataCiteJsonExporter)->export($child->refresh())['data']['attributes'])->not->toHaveKey('relatedIdentifiers');
     Http::assertNothingSent();
-})->with(['exportable parent' => [false], 'private parent' => [true]]);
+})->with(['is_private off' => [false], 'is_private on' => [true]]);
 
 test('requires permission to read and approve a registration plan', function (): void {
     $parent = createQueuedIgsn();

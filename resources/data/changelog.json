@@ -88,6 +88,11 @@
         ],
         "fixes": [
             {
+                "title": "Keep parent IGSNs in registration previews and sample metadata",
+                "description": "ERNIE stores the CSV field is_private for future use. A value of 1 no longer hides parent identifiers in DataCite and IGSN Core exports or replaces sample details on landing pages. Publication requirements still apply.",
+                "references": [{ "type": "issue", "number": 1686, "url": "https://github.com/McNamara84/ernie/issues/1686" }]
+            },
+            {
                 "title": "Show Sample Family on IGSN landing pages after CSV imports",
                 "description": "The Sample Family card now shows the same local hierarchy as the IGSN list, even when only the child or the parent records the relationship. Visitors can follow the full tree from any sample. Existing samples appear without a new import or registration.",
                 "references": [{ "type": "issue", "number": 1685, "url": "https://github.com/McNamara84/ernie/issues/1685" }]

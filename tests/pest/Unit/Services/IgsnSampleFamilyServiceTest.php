@@ -135,81 +135,44 @@ it('uses the first positioned local accession number and exposes only published 
         ->and($children[$withoutPage['resource']->id]['landing_page'])->toBeNull();
 });
 
-it('redacts private family members while preserving their public descendants', function () {
-    $root = createIssue1127FamilyMember('GFVISIBLE01', 'Visible root', sampleType: 'Hole');
-    $private = createIssue1127FamilyMember(
-        'GFPRIVATE01',
-        'Z secret accession',
-        $root['resource'],
-        sampleType: 'Secret sample type',
-        isPrivate: true,
-    );
-    $secondPrivate = createIssue1127FamilyMember(
-        'GFPRIVATE02',
-        'A secret accession',
-        $root['resource'],
-        sampleType: 'Another secret type',
-        isPrivate: true,
-    );
-    $descendant = createIssue1127FamilyMember(
-        'GFVISIBLE02',
-        'Visible descendant',
-        $private['resource'],
-        sampleType: 'Individual Sample',
-    );
+it('shows and sorts every family member independently of the stored is_private flag', function () {
+    $root = createIssue1127FamilyMember('GFHOLE01', 'Borehole', sampleType: 'Hole', isPrivate: true);
+    $last = createIssue1127FamilyMember('GFCORE03', 'Core 10', $root['resource'], sampleType: 'Core', isPrivate: true);
+    $second = createIssue1127FamilyMember('GFCORE02', 'Core 2', $root['resource'], isPrivate: true);
+    $first = createIssue1127FamilyMember('GFCORE01', 'Core 2', $root['resource']);
+    $descendant = createIssue1127FamilyMember('GFSPLIT01', 'Split', $last['resource'], sampleType: 'Individual Sample');
+    $service = new IgsnSampleFamilyService;
+    $family = $service->forResource($descendant['resource']);
 
-    $family = (new IgsnSampleFamilyService)->forResource($descendant['resource']);
+    expect($family['member_count'])->toBe(5)
+        ->and($family['root']['name'])->toBe('Borehole')
+        ->and($family['root']['igsn'])->toBe('GFHOLE01')
+        ->and($family['root']['sample_type'])->toBe('Hole')
+        ->and($family['root']['landing_page']['public_url'])->toBe($root['landingPage']->public_url)
+        ->and(array_column($family['root']['children'], 'igsn'))->toBe(['GFCORE01', 'GFCORE02', 'GFCORE03']);
 
-    expect($family)->not->toBeNull()
-        ->and($family['member_count'])->toBe(4)
-        ->and($family['root']['children'])->toHaveCount(2)
-        ->and(array_column($family['root']['children'], 'resource_id'))->toBe([
-            $private['resource']->id,
-            $secondPrivate['resource']->id,
-        ]);
+    $node = $family['root']['children'][2];
+    expect($node['name'])->toBe('Core 10')
+        ->and($node['sample_type'])->toBe('Core')
+        ->and($node['landing_page']['public_url'])->toBe($last['landingPage']->public_url)
+        ->and($node['children'][0]['igsn'])->toBe('GFSPLIT01');
 
-    $privateNode = collect($family['root']['children'])->keyBy('resource_id')[$private['resource']->id];
-
-    expect($privateNode['resource_id'])->toBe($private['resource']->id)
-        ->and($privateNode['name'])->toBe('Private sample')
-        ->and($privateNode['igsn'])->toBeNull()
-        ->and($privateNode['sample_type'])->toBeNull()
-        ->and($privateNode['landing_page'])->toBeNull()
-        ->and($privateNode['children'])->toHaveCount(1)
-        ->and($privateNode['children'][0]['name'])->toBe('Visible descendant')
-        ->and($privateNode['children'][0]['igsn'])->toBe('GFVISIBLE02');
-
-    $serializedFamily = json_encode($family, JSON_THROW_ON_ERROR);
-
-    expect($serializedFamily)->not->toContain('Z secret accession')
-        ->and($serializedFamily)->not->toContain('GFPRIVATE01')
-        ->and($serializedFamily)->not->toContain('Secret sample type')
-        ->and($serializedFamily)->not->toContain($private['landingPage']->public_url)
-        ->and($serializedFamily)->not->toContain('A secret accession')
-        ->and($serializedFamily)->not->toContain('GFPRIVATE02')
-        ->and($serializedFamily)->not->toContain('Another secret type')
-        ->and($serializedFamily)->not->toContain($secondPrivate['landingPage']->public_url);
+    foreach ([$root, $first, $second, $last, $descendant] as $member) {
+        $member['metadata']->update(['is_private' => ! $member['metadata']->is_private]);
+    }
+    expect($service->forResource($root['resource']))->toBe($family);
 });
 
-it('redacts a private family root without hiding its public descendants', function () {
-    $privateRoot = createIssue1127FamilyMember(
-        'GFPRIVROOT',
-        'Secret root accession',
-        sampleType: 'Secret root type',
-        isPrivate: true,
-    );
-    $child = createIssue1127FamilyMember('GFPUBLIC01', 'Public child', $privateRoot['resource'], sampleType: 'Core');
+it('shows a flagged draft parent without linking to its draft page', function () {
+    $root = createIssue1127FamilyMember('GFROOT01', 'Station', published: false, isPrivate: true);
+    $child = createIssue1127FamilyMember('GFCHILD01', 'Child', $root['resource']);
 
     $family = (new IgsnSampleFamilyService)->forResource($child['resource']);
 
-    expect($family)->not->toBeNull()
-        ->and($family['root']['name'])->toBe('Private sample')
-        ->and($family['root']['igsn'])->toBeNull()
-        ->and($family['root']['sample_type'])->toBeNull()
+    expect($family['root']['name'])->toBe('Station')
+        ->and($family['root']['igsn'])->toBe('GFROOT01')
         ->and($family['root']['landing_page'])->toBeNull()
-        ->and($family['root']['children'])->toHaveCount(1)
-        ->and($family['root']['children'][0]['resource_id'])->toBe($child['resource']->id)
-        ->and($family['root']['children'][0]['name'])->toBe('Public child');
+        ->and($family['root']['children'][0]['resource_id'])->toBe($child['resource']->id);
 });
 
 it('returns null for standalone and non-IGSN resources', function () {

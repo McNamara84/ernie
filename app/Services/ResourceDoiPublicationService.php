@@ -363,7 +363,8 @@ class ResourceDoiPublicationService
             // without making the approval depend on an expected parent publication.
             $approval[] = $resource->igsnMetadata?->parent_resource_id;
             $approval[] = $resource->igsnMetadata?->description_json['parent_igsn_handle'] ?? null;
-            $approval[] = $resource->igsnMetadata?->is_private;
+            // Preserve the fingerprint layout of existing approvals with the default CSV flag.
+            $approval[] = false;
         }
 
         return hash('sha256', json_encode($approval, JSON_THROW_ON_ERROR));

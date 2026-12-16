@@ -1665,7 +1665,7 @@ test('exposes locality description separately from location description', functi
     ]);
 });
 
-test('omits the parent identifier from the landing page when the parent is unpublished or private', function (bool $published, bool $private): void {
+test('uses the parent publication status for General regardless of is_private', function (bool $published, bool $private): void {
     $transformer = new LandingPageResourceTransformer;
 
     $resource = new Resource;
@@ -1698,8 +1698,13 @@ test('omits the parent identifier from the landing page when the parent is unpub
 
     $data = $transformer->transform($resource);
 
-    expect($data['igsn_metadata']['parent'])->toBeNull();
-})->with(['unpublished' => [false, false], 'private' => [true, true]]);
+    if ($published) {
+        expect($data['igsn_metadata']['parent']['doi'])->toBe($parent->doi)
+            ->and($data['igsn_metadata']['parent']['igsn'])->toBe('IGSN-PARENT');
+    } else {
+        expect($data['igsn_metadata']['parent'])->toBeNull();
+    }
+})->with([false, true])->with([false, true]);
 
 test('exposes the complete persisted IGSN sample family in the frontend contract', function (): void {
     $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);

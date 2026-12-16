@@ -15,8 +15,6 @@ use Illuminate\Database\Eloquent\Collection;
 
 final class IgsnSampleFamilyService
 {
-    private const PRIVATE_SAMPLE_NAME = 'Private sample';
-
     public function __construct(private readonly IgsnListingHierarchyQueryService $hierarchy = new IgsnListingHierarchyQueryService) {}
 
     /**
@@ -134,19 +132,6 @@ final class IgsnSampleFamilyService
             $children[] = $this->buildNode($child, $childrenByParent, $rendered);
         }
 
-        // Keep the structural placeholder so public descendants remain reachable,
-        // but never serialize identifying metadata or links for a private sample.
-        if ($metadata->is_private) {
-            return [
-                'resource_id' => (int) $metadata->resource_id,
-                'name' => self::PRIVATE_SAMPLE_NAME,
-                'igsn' => null,
-                'sample_type' => null,
-                'landing_page' => null,
-                'children' => $children,
-            ];
-        }
-
         $resource = $metadata->resource;
         $landingPage = $resource->landingPage;
 
@@ -168,16 +153,16 @@ final class IgsnSampleFamilyService
     {
         $leftResource = $left->resource;
         $rightResource = $right->resource;
-        $leftName = $left->is_private ? self::PRIVATE_SAMPLE_NAME : ($this->sampleName($leftResource) ?? '');
-        $rightName = $right->is_private ? self::PRIVATE_SAMPLE_NAME : ($this->sampleName($rightResource) ?? '');
+        $leftName = $this->sampleName($leftResource) ?? '';
+        $rightName = $this->sampleName($rightResource) ?? '';
         $nameComparison = strnatcasecmp($leftName, $rightName);
 
         if ($nameComparison !== 0) {
             return $nameComparison;
         }
 
-        $leftIgsn = ! $left->is_private && is_string($leftResource->doi) ? (IgsnIdentifier::handleFromDoi($leftResource->doi) ?? '') : '';
-        $rightIgsn = ! $right->is_private && is_string($rightResource->doi) ? (IgsnIdentifier::handleFromDoi($rightResource->doi) ?? '') : '';
+        $leftIgsn = is_string($leftResource->doi) ? (IgsnIdentifier::handleFromDoi($leftResource->doi) ?? '') : '';
+        $rightIgsn = is_string($rightResource->doi) ? (IgsnIdentifier::handleFromDoi($rightResource->doi) ?? '') : '';
         $igsnComparison = strnatcasecmp($leftIgsn, $rightIgsn);
 
         return $igsnComparison !== 0
