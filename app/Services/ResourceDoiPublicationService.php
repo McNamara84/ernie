@@ -13,6 +13,7 @@ use App\Models\ResourceDoiPublication;
 use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Support\DataCiteRegistrationEvidence;
+use App\Support\IgsnApprovalFingerprints;
 use App\Support\IgsnIdentifier;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
@@ -45,7 +46,7 @@ class ResourceDoiPublicationService
             $approvedPublication = $pending?->operation === 'igsn_publication' && $pending->active_resource_id !== null
                 && $pending->metadata_hash === self::metadataHash($current);
             $planned = $item?->run->parent_dependencies !== null;
-            $approvedItem = $item !== null && $item->approval_fingerprint === self::approvalFingerprint($current, $planned);
+            $approvedItem = $item !== null && self::approvalFingerprints($current, $planned)->matches($item->approval_fingerprint);
             $current->update(['publication_year' => null]);
             // Only the local approval changes. The journal keeps the year sent in the original request.
             if ($approvedPublication) {
@@ -349,6 +350,11 @@ class ResourceDoiPublicationService
 
     public static function approvalFingerprint(Resource $resource, bool $plannedIgsn = false): string
     {
+        return self::approvalFingerprints($resource, $plannedIgsn)->current;
+    }
+
+    public static function approvalFingerprints(Resource $resource, bool $plannedIgsn = false): IgsnApprovalFingerprints
+    {
         $resource->loadMissing(Resource::DATACITE_EXPORT_RELATIONS);
         $page = $resource->landingPage;
 
@@ -363,10 +369,9 @@ class ResourceDoiPublicationService
             // without making the approval depend on an expected parent publication.
             $approval[] = $resource->igsnMetadata?->parent_resource_id;
             $approval[] = $resource->igsnMetadata?->description_json['parent_igsn_handle'] ?? null;
-            $approval[] = $resource->igsnMetadata?->is_private;
         }
 
-        return hash('sha256', json_encode($approval, JSON_THROW_ON_ERROR));
+        return IgsnApprovalFingerprints::forPublication($approval, $plannedIgsn);
     }
 
     private function matchesIgsnPublicationYear(ResourceDoiPublication $publication, DataCiteRegistrationEvidence $evidence): bool

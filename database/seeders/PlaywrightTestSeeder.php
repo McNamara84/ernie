@@ -314,7 +314,7 @@ class PlaywrightTestSeeder extends Seeder
         IgsnMetadata::query()->updateOrCreate(
             ['resource_id' => $igsnResource->id],
             [
-                'parent_resource_id' => $familyRoot->id,
+                'parent_resource_id' => null,
                 'sample_type' => 'Rock core',
                 'material' => 'Granite',
                 'collection_method' => 'Field collection',
@@ -333,6 +333,15 @@ class PlaywrightTestSeeder extends Seeder
         AlternateIdentifier::query()->updateOrCreate(
             ['resource_id' => $igsnResource->id, 'type' => 'Local accession number'],
             ['value' => 'Playwright current sample', 'position' => 0],
+        );
+        // CSV imports declare the parent by identifier, even when both samples exist.
+        RelatedIdentifier::query()->updateOrCreate(
+            ['resource_id' => $igsnResource->id, 'identifier' => self::PLAYWRIGHT_IGSN_FAMILY_ROOT_DOI],
+            [
+                'identifier_type_id' => IdentifierType::query()->where('slug', 'IGSN')->firstOrFail()->id,
+                'relation_type_id' => RelationType::query()->where('slug', 'IsPartOf')->firstOrFail()->id,
+                'position' => 0,
+            ],
         );
         GeoLocation::query()->updateOrCreate(
             ['resource_id' => $igsnResource->id, 'position' => 0],

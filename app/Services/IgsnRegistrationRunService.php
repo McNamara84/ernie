@@ -126,7 +126,7 @@ final class IgsnRegistrationRunService
                         'status' => isset($skipped[$id]) ? IgsnRegistrationItemStatus::ALREADY_REGISTERED->value : IgsnRegistrationItemStatus::PENDING->value,
                         'operation' => $metadata->registration_needs_verification ? 'verify' : 'register',
                         'processed_at' => isset($skipped[$id]) ? $now : null,
-                        'approval_fingerprint' => isset($skipped[$id]) ? null : ($plan->fingerprints[$id] ?? ($testMode
+                        'approval_fingerprint' => isset($skipped[$id]) ? null : ($plan->fingerprints[$id]->current ?? ($testMode
                             ? app(IgsnRegistrationPreviewService::class)->fingerprint($resource, planned: true)
                             : ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: true))),
                         'attempts' => 0,

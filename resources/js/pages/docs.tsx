@@ -3619,6 +3619,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     modules are hidden automatically.
                                 </p>
                                 <p>
+                                    Sample Family uses the same hierarchy as the IGSN list. ERNIE recognizes a child’s <code>IsPartOf</code> or a
+                                    parent’s <code>HasPart</code> when it identifies a unique local sample. The card stays hidden for a single sample.
+                                </p>
+                                <p>
                                     Sample Family initially opens only the ancestors needed to reach the current sample. Use each parent's chevron to
                                     expand or collapse that branch, and drag or operate the keyboard-accessible lower resize handle to change the tree
                                     height for the current page view. The height is not saved. Citation cards and the Hero always display and copy the

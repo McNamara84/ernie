@@ -16,6 +16,8 @@ use App\Services\DataCiteXmlExporter;
 use App\Services\DataCiteXmlValidator;
 use App\Services\Igsn\Export\IgsnCoreXmlExporter;
 use App\Services\Igsn\Export\IgsnCoreXmlValidator;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
+use App\Services\Resources\IgsnListingHierarchyQueryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -444,7 +446,7 @@ CSV);
         ->and($xpath->evaluate('string(//i:date[@i:dateType="Collected"])'))->toBe('2030');
 });
 
-it('uses only established parent identifiers and suppresses other references to a private parent', function (): void {
+it('retains the CSV is_private flag without suppressing established parent identifiers', function (): void {
     $childCsv = UploadedFile::fake()->createWithContent('synthetic-child.csv', <<<'CSV'
 igsn|name|parent_igsn|relatedIdentifier|relatedIdentifierType|relationtype
 SYNTH.CHILD|Child|SYNTH.PARENT|https://doi.org/10.60510/SYNTH.PARENT|URL|IsPartOf
@@ -464,9 +466,10 @@ CSV);
         ->and(Resource::where('doi', 'SYNTH.NONE')->sole()->relatedIdentifiers()->exists())->toBeFalse();
 
     uploadIgsnCsvAndReadResult($this, ['file' => UploadedFile::fake()->createWithContent(
-        'synthetic-parent.csv', "igsn|name\nSYNTH.PARENT|Parent\n",
+        'synthetic-parent.csv', "igsn|name|is_private\nSYNTH.PARENT|Parent|1\n",
     )])->assertOk();
     $parent = Resource::where('doi', 'SYNTH.PARENT')->sole();
+    expect($parent->igsnMetadata->is_private)->toBeTrue();
     $parent->update(['doi' => '10.60510/synth.parent', 'publication_year' => 2030]);
     $parent->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
     $page = LandingPage::factory()->published()->withDoi($parent->doi)->create(['resource_id' => $parent->id]);
@@ -478,12 +481,13 @@ CSV);
     expect($xml)->toContain('<igsn:parentIdentifier igsn:identifierType="IGSN" igsn:relationType="IsPartOf">SYNTH.PARENT</igsn:parentIdentifier>')
         ->and(app(IgsnCoreXmlValidator::class)->validate($xml)->isValid())->toBeTrue()
         ->and($child->igsnMetadata->parent_resource_id)->toBeNull();
-    $parent->igsnMetadata->update(['is_private' => true]);
+    $identifiers = $export($child);
+    $parent->igsnMetadata->update(['is_private' => false]);
+    expect($export($child))->toBe($identifiers)
+        ->and(app(IgsnCoreXmlExporter::class)->export($child->fresh())->xml)->toBe($xml);
+    $page->update(['is_published' => false]);
     expect($export($child))->toBe([])
         ->and(app(IgsnCoreXmlExporter::class)->export($child->fresh())->xml)->not->toContain('SYNTH.PARENT');
-    $parent->igsnMetadata->update(['is_private' => false]);
-    $page->update(['is_published' => false]);
-    expect($export($child))->toBe([]);
 });
 
 it('reviews an unresolved collector through the IGSN list and unlocks Core only after curation', function (): void {
@@ -531,7 +535,88 @@ CSV);
     expect($sample->igsnMetadata()->sole()->unresolvedCollectorName())->toBeNull();
 });
 
-it('refreshes cached children when a declared local parent is registered, unpublished or private', function (string $declaration, ?string $legacyHandle): void {
+it('shows the same four-level CSV family on every landing page before the first hierarchy search', function (): void {
+    $file = UploadedFile::fake()->createWithContent('sample-family.csv', <<<'CSV'
+igsn|name|parent_igsn
+10.60510/family.hole|Hole|
+10.60510/family.core|Core|FAMILY.HOLE
+10.60510/family.section|Section|https://doi.org/10.60510/FAMILY.CORE
+10.60510/family.split|Split|10.60510/family.section
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 4);
+    $samples = Resource::query()->where('doi', 'like', '10.60510/family.%')->orderBy('id')->get();
+    $pages = [];
+    foreach ($samples as $sample) {
+        $sample->update(['publication_year' => 2026]);
+        $sample->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+        $pages[] = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
+    }
+
+    foreach (array_reverse($pages) as $page) {
+        $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+            ->where('resource.igsn_sample_family.member_count', 4)
+            ->where('resource.igsn_sample_family.root.resource_id', $samples[0]->id)
+            ->where('resource.igsn_sample_family.root.children.0.resource_id', $samples[1]->id)
+            ->where('resource.igsn_sample_family.root.children.0.children.0.resource_id', $samples[2]->id)
+            ->where('resource.igsn_sample_family.root.children.0.children.0.children.0.resource_id', $samples[3]->id)
+            ->where('resource.igsn_sample_family.root.landing_page.public_url', $pages[0]->public_url));
+    }
+
+    $this->get('/igsns?view=hierarchy&search=family.split')->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->has('igsns', 4)->where('igsns.0.id', $samples[0]->id)->where('igsns.1.id', $samples[1]->id)
+        ->where('igsns.2.id', $samples[2]->id)->where('igsns.3.id', $samples[3]->id));
+    expect(IgsnMetadata::whereIn('resource_id', $samples->modelKeys())->whereNull('parent_resource_id')->count())->toBe(4);
+    $snapshot = static fn (Resource $sample): array => [
+        $sample->igsnMetadata()->sole()->parent_resource_id,
+        $sample->relatedIdentifiers()->get()->toArray(),
+        app(DataCiteJsonExporter::class)->export($sample->fresh()),
+        app(IgsnCoreXmlExporter::class)->export($sample->fresh())->xml,
+    ];
+    $before = $samples->map($snapshot);
+    app(IgsnListingHierarchyIndexService::class)->rebuild();
+    expect($samples->map($snapshot)->all())->toBe($before->all());
+});
+
+it('refreshes a cached singleton when a later CSV supplies only HasPart without changing the child registration', function (): void {
+    config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600, 'dcatap.enabled' => false, 'dcatap.epos.enabled' => false]);
+    $file = UploadedFile::fake()->createWithContent('split.csv', "igsn|name\n10.60510/late.split|Split\n");
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 1);
+    $child = Resource::where('doi', '10.60510/late.split')->sole();
+    $child->update(['publication_year' => 2026]);
+    $child->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    $page = LandingPage::factory()->published()->withDoi($child->doi)->create(['resource_id' => $child->id]);
+    $query = app(IgsnListingHierarchyQueryService::class);
+    $singleton = $query->familyGeneration($child->id);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_sample_family', null));
+    $dataCite = app(DataCiteJsonExporter::class)->export($child->fresh());
+    $core = app(IgsnCoreXmlExporter::class)->export($child->fresh())->xml;
+    expect($singleton)->toBeString();
+
+    $file = UploadedFile::fake()->createWithContent('section.csv', <<<'CSV'
+igsn|name|relatedIdentifier|relatedIdentifierType|relationtype
+10.60510/late.section|Section|10.60510/late.split|IGSN|HasPart
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 1);
+    $parent = Resource::where('doi', '10.60510/late.section')->sole();
+    $family = $query->familyGeneration($child->id);
+    expect($family)->toBeString()->not->toBe($singleton);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_sample_family.root.resource_id', $parent->id)
+        ->where('resource.igsn_sample_family.root.children.0.resource_id', $child->id)
+        ->where('resource.igsn_metadata.parent', null));
+    expect($query->familyGeneration($parent->id))->toBe($family)
+        ->and($child->relatedIdentifiers()->exists())->toBeFalse()
+        ->and($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull()
+        ->and(app(DataCiteJsonExporter::class)->export($child->fresh()))->toBe($dataCite)
+        ->and(app(IgsnCoreXmlExporter::class)->export($child->fresh())->xml)->toBe($core);
+
+    $parent->relatedIdentifiers()->sole()->delete();
+    expect($query->familyGeneration($child->id))->toBeString()->not->toBeIn([$family, $singleton]);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_sample_family', null));
+    Http::assertNothingSent();
+});
+
+it('refreshes cached children on parent publication changes and ignores is_private', function (string $declaration, ?string $legacyHandle): void {
     config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600, 'dcatap.enabled' => false, 'dcatap.epos.enabled' => false]);
     $parentDoi = '10.60510/synth.cache.parent';
     $childDoi = '10.60510/synth.cache.child';
@@ -554,7 +639,7 @@ CSV);
     $core = $path.'/metadata/igsn-core-2.0.xml';
     $json = $path.'/metadata/datacite.json';
     $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-    $cacheKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($childPage->id);
+    $cacheKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($childPage->id).':igsn';
 
     expect($parent->assignedIgsnDoi())->toBeNull();
     $this->getJson($json)->assertOk()->assertJsonMissingPath('data.attributes.relatedIdentifiers');
@@ -571,11 +656,35 @@ CSV);
 
     $parentPage->update(['is_published' => false]);
     expect($cache->has($cacheKey))->toBeFalse();
-    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent', null));
-    $parentPage->update(['is_published' => true]);
-    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $parentDoi));
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_metadata.parent', null)
+        ->where('resource.igsn_sample_family.root.resource_id', $parent->id)
+        ->where('resource.igsn_sample_family.root.landing_page', null));
     $parent->igsnMetadata->update(['is_private' => true]);
-    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent', null));
+    $parentPage->update(['is_published' => true]);
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_metadata.parent.doi', $parentDoi)
+        ->where('resource.igsn_sample_family.root.name', 'Synthetic parent')
+        ->where('resource.igsn_sample_family.root.igsn', 'SYNTH.CACHE.PARENT')
+        ->where('resource.igsn_sample_family.root.landing_page.public_url', $parentPage->public_url));
+    $this->getJson($json)->assertOk()->assertJsonPath('data.attributes.relatedIdentifiers.0.relatedIdentifier', $parentDoi);
+    $this->get($core)->assertOk()->assertSee('SYNTH.CACHE.PARENT', false);
+    $this->get($parentPage->getPublicPath())->assertOk();
+    $parentKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($parentPage->id).':igsn';
+    $parentVersion = $cache->get($parentKey);
+    $version = $cache->get($cacheKey);
+    config(['dcatap.enabled' => true]);
+    $parent->igsnMetadata->update(['is_private' => false]);
+    config(['dcatap.enabled' => false]);
+    expect($version)->toBeString()->and($cache->get($cacheKey))->toBe($version)
+        ->and($parentVersion)->toBeString()->and($cache->get($parentKey))->toBe($parentVersion);
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_metadata.parent.doi', $parentDoi)
+        ->where('resource.igsn_sample_family.root.landing_page.public_url', $parentPage->public_url)
+        ->where('resource.igsn_sample_family.root.children.0.resource_id', $child->id));
+    $parent->igsnMetadata->update(['is_private' => true, 'sample_type' => 'Borehole']);
+    $this->get($path)->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_sample_family.root.sample_type', 'Borehole'));
     expect($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull();
 })->with([
     'CSV DOI URL' => ['https://DX.DOI.ORG/10.60510/SYNTH.CACHE.PARENT', null],
@@ -607,18 +716,18 @@ CSV);
     $this->get($currentPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $currentDoi));
 
     $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-    $previousKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($previousPage->id);
-    $currentKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($currentPage->id);
-    $payloads = [$previousKey => $cache->get($previousKey), $currentKey => $cache->get($currentKey)];
-    expect($payloads[$previousKey])->toBeArray()->and($payloads[$currentKey])->toBeArray();
+    $previousKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($previousPage->id).':igsn';
+    $currentKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($currentPage->id).':igsn';
+    $versions = [$previousKey => $cache->get($previousKey), $currentKey => $cache->get($currentKey)];
+    expect($versions[$previousKey])->toBeString()->and($versions[$currentKey])->toBeString();
 
     // The listing projection's saved observer flushes the entire resources tag after commit.
     Event::fakeFor(
-        fn () => DB::transaction(function () use ($parent, $currentDoi, $cache, $payloads): void {
+        fn () => DB::transaction(function () use ($parent, $currentDoi, $cache, $versions): void {
             $parent->update(['doi' => $currentDoi]);
-            // A concurrent request can cache the previously committed data during the edit.
-            foreach ($payloads as $key => $payload) {
-                $cache->put($key, $payload, 600);
+            // A concurrent request can still use the old page versions during the edit.
+            foreach ($versions as $key => $version) {
+                $cache->put($key, $version, 600);
             }
         }),
         ['eloquent.saved: '.Resource::class],

@@ -89,8 +89,8 @@ final class IgsnRegistrationPlanService
                 }
                 foreach ($approvedResources as $resource) {
                     $fingerprints[$resource->id] = $simulation
-                        ? app(IgsnRegistrationPreviewService::class)->fingerprint($resource, planned: true)
-                        : ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: true);
+                        ? app(IgsnRegistrationPreviewService::class)->fingerprints($resource, planned: true)
+                        : ResourceDoiPublicationService::approvalFingerprints($resource, plannedIgsn: true);
                 }
             }
         } catch (DataCiteVerificationException $exception) {
@@ -144,7 +144,7 @@ final class IgsnRegistrationPlanService
                 'user' => $user->id,
                 'selected' => $plan->selectedIds,
                 'parents' => $plan->parents,
-                'fingerprints' => $plan->fingerprints,
+                'fingerprints' => $plan->currentFingerprints(),
                 'added' => array_column($plan->additionalParents, 'id'),
                 'simulation' => $plan->simulation,
                 'context' => $plan->context,
@@ -175,7 +175,7 @@ final class IgsnRegistrationPlanService
             && $approved['context'] === $plan->context
             && $approved['parents'] === $plan->parents
             && array_diff(array_column($plan->additionalParents, 'id'), $approved['added']) === []
-            && array_diff_assoc($plan->fingerprints, $approved['fingerprints']) === []) {
+            && $plan->matchesFingerprints($approved['fingerprints'])) {
             return;
         }
 

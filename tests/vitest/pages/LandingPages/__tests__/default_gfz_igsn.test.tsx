@@ -76,6 +76,38 @@ describe('DefaultGfzIgsnTemplate', () => {
         document.title = '';
     });
 
+    it.each([false, true])('respects Sample Family visibility and custom heading in preview=%s', (isPreview) => {
+        const child = { resource_id: 1, name: 'Current section', igsn: 'SECTION', sample_type: null, landing_page: null, children: [] };
+        const root = { ...child, resource_id: 2, name: 'Parent core', igsn: 'CORE', children: [child] };
+        const setPage = (hidden: boolean, single = false) => {
+            mockUsePage.mockReturnValue({
+                props: {
+                    resource: { ...mockResource, igsn_sample_family: single ? { root: child, member_count: 1 } : { root, member_count: 2 } },
+                    landingPage: mockLandingPage,
+                    isPreview,
+                    cardTitles: { sample_family: 'Sample tree' },
+                    sectionOrder: {
+                        leftColumn: ['general'],
+                        rightColumn: hidden ? ['version_notice'] : ['sample_family', 'version_notice'],
+                        hiddenSections: hidden ? ['sample_family'] : [],
+                    },
+                },
+            } as unknown as ReturnType<typeof usePage>);
+        };
+
+        setPage(false);
+        const { rerender } = render(<DefaultGfzIgsnTemplate />);
+        const tree = screen.getByRole('navigation', { name: 'Sample tree' });
+        expect(within(tree).getByRole('button', { name: 'Collapse Parent core' })).toHaveAttribute('aria-expanded', 'true');
+        expect(within(tree).getByText('Current section')).toBeVisible();
+        setPage(true);
+        rerender(<DefaultGfzIgsnTemplate />);
+        expect(screen.queryByRole('heading', { name: 'Sample tree' })).not.toBeInTheDocument();
+        setPage(false, true);
+        rerender(<DefaultGfzIgsnTemplate />);
+        expect(screen.queryByRole('heading', { name: 'Sample tree' })).not.toBeInTheDocument();
+    });
+
     it.each([false, true])('renders moved fields exactly once, including hidden sources, with stable IDs in preview=%s', (isPreview) => {
         let layout = moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'acquisition', 2, []);
         layout = moveField(layout, 'method_entries', 'general', 0, []);

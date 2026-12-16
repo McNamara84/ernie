@@ -19,6 +19,7 @@ use App\Services\LandingPageDownloadAvailabilityService;
 use App\Services\LandingPageLinkSyncService;
 use App\Services\LandingPageResourceTransformer;
 use App\Services\LandingPageTemplateResolverService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Usage\CounterReadService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -188,6 +189,11 @@ class LandingPagePreviewController extends Controller
         ]));
         $resourceTypeSlug = $resource->resourceType?->slug;
         $template = LandingPageTemplate::normalizeBuiltInTemplateForResource($rawTemplate, $resourceTypeSlug);
+
+        // Session previews bypass the public render cache and its recovery step.
+        if ($resource->isIgsn()) {
+            rescue(app(IgsnListingHierarchyIndexService::class)->refreshPending(...));
+        }
 
         // Prepare the same frontend payload as LandingPagePublicController
         $resourceData = $transformer->transform($resource);

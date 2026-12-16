@@ -433,9 +433,11 @@ class LandingPagePublicController extends Controller
             ];
         };
 
-        $renderData = $isPreview || app(EmbargoService::class)->isEmbargoed($landingPage->resource)
-            ? $buildRenderData()
-            : $renderDataCache->remember($landingPage, $buildRenderData);
+        $renderData = $renderDataCache->remember(
+            $landingPage,
+            $buildRenderData,
+            bypass: $isPreview || app(EmbargoService::class)->isEmbargoed($landingPage->resource),
+        );
 
         // Recipient availability is deployment configuration, not landing-page
         // content, so resolve it on every request instead of caching it.
