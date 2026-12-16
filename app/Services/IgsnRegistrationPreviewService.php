@@ -12,6 +12,7 @@ use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\User;
 use App\Services\DataCite\DataCiteDateFormatService;
+use App\Support\IgsnApprovalFingerprints;
 use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -27,11 +28,16 @@ final class IgsnRegistrationPreviewService
 
     public function fingerprint(Resource $resource, bool $planned = false): string
     {
+        return $this->fingerprints($resource, $planned)->current;
+    }
+
+    public function fingerprints(Resource $resource, bool $planned = false): IgsnApprovalFingerprints
+    {
         $resource->loadMissing('igsnMetadataValues');
 
         $registered = $resource->hasConfirmedIgsnRegistration();
+        $approval = ResourceDoiPublicationService::approvalFingerprints($resource, plannedIgsn: $planned);
         $inputs = [
-            ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: $planned),
             $resource->access_level, $resource->landingPage?->is_published, $resource->landingPage?->tombstone_revision,
             $registered, $this->prefix(), now(config('app.timezone'))->year,
             $resource->igsnMetadata?->only([
@@ -45,12 +51,12 @@ final class IgsnRegistrationPreviewService
             $inputs[] = $resource->igsnMetadata?->verifiedPublicationYearFor($doi);
         }
 
-        return hash('sha256', json_encode($inputs, JSON_THROW_ON_ERROR));
+        return $approval->forPreview($inputs);
     }
 
     public function assertCurrent(IgsnRegistrationItem $item, Resource $resource): void
     {
-        abort_unless($item->approval_fingerprint === $this->fingerprint($resource, planned: $item->run->parent_dependencies !== null),
+        abort_unless($this->fingerprints($resource, planned: $item->run->parent_dependencies !== null)->matches($item->approval_fingerprint),
             409, 'The sample metadata has changed. Start a new registration preview.');
     }
 
@@ -142,7 +148,7 @@ final class IgsnRegistrationPreviewService
                         $resource = $resources->get($item->resource_id);
                         $metadata = $resource?->igsnMetadata;
                         if ($resource === null || $metadata === null
-                            || $item->approval_fingerprint !== $this->fingerprint($resource, planned: $run->parent_dependencies !== null)) {
+                            || ! $this->fingerprints($resource, planned: $run->parent_dependencies !== null)->matches($item->approval_fingerprint)) {
                             $item->update(['status' => IgsnRegistrationItemStatus::FAILED, 'error_message' => 'The sample or its landing page changed. Start a new preview.']);
                             $run->increment('failed');
 

@@ -164,6 +164,27 @@ function runQueuedIgsnRegistrationStep(string $runId): void
     );
 }
 
+/** Reproduce the pre-#1686 approval for an unregistered sample independently of the current writer. */
+function legacyPlannedIgsnFingerprint(Resource $sample, bool $simulation = false): string
+{
+    $sample = $sample->fresh(Resource::DATACITE_EXPORT_RELATIONS);
+    $page = $sample->landingPage;
+    $metadata = $sample->igsnMetadata;
+    $attributes = app(DataCiteProfileResourceService::class)->registrationAttributes($sample, resolveIgsnParent: false);
+    $hash = hash('sha256', json_encode([
+        ['data' => ['type' => 'dois', 'attributes' => $attributes]],
+        $page->template, $page->external_url, $page->is_tombstone, url('/datasets/'.$sample->id),
+        $metadata->parent_resource_id, $metadata->description_json['parent_igsn_handle'] ?? null, $metadata->is_private,
+    ], JSON_THROW_ON_ERROR));
+
+    return $simulation ? hash('sha256', json_encode([
+        $hash, $sample->access_level, $page->is_published, $page->tombstone_revision, false, '10.60510', now(config('app.timezone'))->year,
+        $metadata->only(['collector', 'description_json', 'collection_method_description', 'platform_description',
+            'collection_date_precision', 'coordinate_system', 'sample_type', 'material']),
+        [],
+    ], JSON_THROW_ON_ERROR)) : $hash;
+}
+
 function declareRegistrationParent(Resource $child, string $identifier): void
 {
     $type = IdentifierType::query()->firstOrCreate(['slug' => 'IGSN'], ['name' => 'IGSN']);
@@ -326,6 +347,35 @@ test('requires a new approval when the parent, approved metadata, owner, or mode
     Queue::assertNothingPushed();
     $this->postJson('/igsns/batch-register', $payload + ['parent_approval' => $replacement])->assertAccepted();
 })->with(['parent', 'metadata', 'actor', 'mode']);
+
+test('checks a legacy IGSN approval in the plan cache and writes only current fingerprints', function (bool $simulation, bool $edited): void {
+    config(['datacite.test_mode' => $simulation]);
+    Http::fake();
+    $parent = createQueuedIgsn(metadataOverrides: ['is_private' => true]);
+    $child = createQueuedIgsn(metadataOverrides: ['parent_resource_id' => $parent->id]);
+    $selection = ['ids' => [$child->id]];
+    $approval = $this->actingAs($this->curator)->postJson('/igsns/registration-plan', $selection)->assertOk()->json('plan.approval');
+    $key = 'igsn:registration:approval:'.hash('sha256', $approval);
+    $cached = Cache::get($key);
+    $current = $cached['fingerprints'];
+    $cached['fingerprints'][$parent->id] = legacyPlannedIgsnFingerprint($parent, $simulation);
+    expect($cached['fingerprints'][$parent->id])->not->toBe($current[$parent->id])
+        ->and($cached['fingerprints'][$child->id])->toBe(legacyPlannedIgsnFingerprint($child, $simulation));
+    Cache::put($key, $cached, 900);
+    if ($edited) {
+        $parent->titles()->update(['value' => 'A different title']);
+    }
+
+    $response = $this->postJson('/igsns/batch-register', $selection + ['parent_approval' => $approval]);
+    if ($edited) {
+        $response->assertConflict()->assertJsonPath('error', 'igsn_parent_confirmation_required');
+        Queue::assertNothingPushed();
+    } else {
+        $run = IgsnRegistrationRun::findOrFail($response->assertAccepted()->json('run.id'));
+        expect($run->items()->pluck('approval_fingerprint', 'resource_id')->all())->toEqual($current);
+    }
+    Http::assertNothingSent();
+})->with(['production' => false, 'simulation' => true])->with(['approved' => false, 'edited parent' => true]);
 
 test('uses an existing parent registration when the parent is registered while approval is pending', function (): void {
     $parent = createQueuedIgsn();
@@ -814,6 +864,54 @@ test('pauses an older run before it can first publish a child with an unregister
         ->and($run->fresh()->pause_reason)->toContain('must be successfully registered first');
     Http::assertNothingSent();
 });
+
+test('checks a legacy IGSN approval when generating, opening and confirming a simulation', function (bool $edited): void {
+    config(['datacite.test_mode' => true]);
+    Http::fake();
+    $physicalObject = ResourceType::factory()->create(['name' => 'Physical Object', 'slug' => 'physical-object']);
+    $sample = createQueuedIgsn(['resource_type_id' => $physicalObject->id], ['is_private' => true]);
+    $run = app(IgsnRegistrationRunService::class)->start([$sample->id], $this->curator);
+    $item = $run->items()->sole();
+    $legacy = legacyPlannedIgsnFingerprint($sample, simulation: true);
+    expect($legacy)->not->toBe($item->approval_fingerprint);
+    $item->update(['approval_fingerprint' => $legacy]);
+    $sample->igsnMetadata->update(['is_private' => false]);
+    runQueuedIgsnRegistrationStep($run->id);
+    expect($item->refresh()->status)->toBe(IgsnRegistrationItemStatus::PREVIEW_READY);
+
+    $xml = route('igsns.batch-register.preview-core', [$run, $item]);
+    $this->actingAs($this->curator)->get($xml)->assertOk();
+    if ($edited) {
+        $sample->igsnMetadata->update(['coordinate_system' => 'Changed after preview']);
+        $this->getJson($xml)->assertConflict();
+    }
+    $this->postJson(route('igsns.batch-register.confirm-preview', $run))->assertOk()->assertJsonPath('run.failed', (int) $edited);
+    expect($item->refresh()->preview_confirmed_at !== null)->toBe(! $edited)
+        ->and($sample->fresh()->igsnMetadata->simulated_registered_at !== null)->toBe(! $edited);
+    Http::assertNothingSent();
+})->with(['flag changed' => false, 'preview metadata also changed' => true]);
+
+test('rejects a legacy IGSN approval for a different workflow', function (bool $simulation, bool $planned, bool $previewHash): void {
+    config(['datacite.test_mode' => $simulation]);
+    Http::fake();
+    $sample = createQueuedIgsn(metadataOverrides: ['is_private' => true]);
+    $run = app(IgsnRegistrationRunService::class)->start([$sample->id], $this->curator);
+    if (! $planned) {
+        $run->update(['parent_dependencies' => null]);
+    }
+    $item = $run->items()->sole();
+    $item->update(['approval_fingerprint' => legacyPlannedIgsnFingerprint($sample, simulation: $previewHash)]);
+    runQueuedIgsnRegistrationStep($run->id);
+
+    expect($item->refresh()->status)->toBe(IgsnRegistrationItemStatus::FAILED)
+        ->and($item->error_message)->toContain($simulation ? 'Start a new preview' : 'approved metadata');
+    Http::assertNothingSent();
+})->with([
+    'production approval used for a preview' => [true, true, false],
+    'preview used for publication' => [false, true, true],
+    'planned approval used for an older production run' => [false, false, false],
+    'planned preview used for an older simulation' => [true, false, true],
+]);
 
 test('confirms child simulations only after the parent preview is confirmed', function (bool $staleParent): void {
     config(['datacite.test_mode' => true]);
@@ -1329,6 +1427,31 @@ test('a retry counts a sample that was registered after selection exactly once',
         ->and($run->items()->sole()->attempts)->toBe(1);
     Http::assertNothingSent();
 })->with([false, true]);
+
+test('checks a queued legacy IGSN approval before publication and CSV year replacement', function (bool $csv, bool $edited): void {
+    $sample = createQueuedIgsn(metadataOverrides: ['is_private' => true, 'csv_filename' => $csv ? 'old.csv' : null]);
+    $run = app(IgsnRegistrationRunService::class)->start([$sample->id], $this->curator);
+    $item = $run->items()->sole();
+    $legacy = legacyPlannedIgsnFingerprint($sample);
+    expect($legacy)->not->toBe($item->approval_fingerprint);
+    $item->update(['approval_fingerprint' => $legacy]);
+    if ($edited) {
+        $sample->update(['version' => 'changed-after-approval']);
+    }
+    fakeIgsnMemberApi();
+    runQueuedIgsnRegistrationStep($run->id);
+
+    if ($edited) {
+        expect($item->refresh()->error_message)->toContain('approved metadata')
+            ->and($item->approval_fingerprint)->toBe($legacy);
+        Http::assertNothingSent();
+    } else {
+        expect($item->refresh()->status)->toBe(IgsnRegistrationItemStatus::REGISTERED);
+        if ($csv) {
+            expect($item->approval_fingerprint)->not->toBe($legacy);
+        }
+    }
+})->with(['manual' => false, 'CSV' => true])->with(['approved' => false, 'edited sample' => true]);
 
 test('an older CSV year is cleared per queued item and its approved retry still succeeds', function (): void {
     $sample = createQueuedIgsn(['publication_year' => 1995], ['csv_filename' => 'old.csv']);
