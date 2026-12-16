@@ -331,7 +331,7 @@ function LocationMap({ locations, isDark, basemap }: { locations: GeoLocation[];
             className="h-full w-full"
             maxBounds={WORLD_BOUNDS}
             maxBoundsViscosity={1}
-            minZoom={1}
+            minZoom={0}
             maxZoom={MAX_ZOOM}
             scrollWheelZoom={true}
             style={{ height: '100%', width: '100%' }}

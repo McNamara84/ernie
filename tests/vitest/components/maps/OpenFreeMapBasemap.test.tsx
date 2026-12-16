@@ -22,7 +22,7 @@ const attributionControlMock = vi.hoisted(() => ({
     addAttribution: vi.fn(),
     removeAttribution: vi.fn(),
 }));
-const leafletMapMock = vi.hoisted(() => ({ attributionControl: attributionControlMock }));
+const leafletMapMock = vi.hoisted(() => ({ attributionControl: attributionControlMock, getMinZoom: () => 1 }));
 
 vi.mock('maplibre-gl/dist/maplibre-gl.css', () => ({}));
 vi.mock('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url', () => ({ default: '/build/assets/maplibre-gl-worker-test.js' }));
@@ -69,6 +69,7 @@ describe('OpenFreeMapBasemap', () => {
             transformStyle: expect.any(Function),
             renderWorldCopies: true,
             interactive: false,
+            minZoom: 0,
             maxZoom: 9,
             attributionControl: false,
         });

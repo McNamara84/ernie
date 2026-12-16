@@ -60,6 +60,8 @@ export function OpenFreeMapBasemap({ config, maxZoom, renderWorldCopies = true, 
                     transformStyle: (_previous, next) => englishMapLabels(next),
                     renderWorldCopies,
                     interactive: false,
+                    // The adapter uses MapLibre zoom = Leaflet zoom - 1, including for a fitted world view.
+                    minZoom: map.getMinZoom() - 1,
                     maxZoom,
                     attributionControl: false,
                 });

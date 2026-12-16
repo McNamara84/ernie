@@ -278,7 +278,7 @@ describe('LocationSection', () => {
             expect(JSON.parse(screen.getByTestId('leaflet-map').dataset.boundsOptions || '{}')).toEqual({ padding: [20, 20], maxZoom: 2 });
             expect(screen.getByTestId('leaflet-map').dataset.maxBoundsViscosity).toBe('1');
             expect(screen.getByTestId('leaflet-map').dataset.worldCopyJump).toBe('false');
-            expect(vi.mocked(MapContainer).mock.lastCall?.[0]).toMatchObject({ minZoom: 1, maxZoom: 18 });
+            expect(vi.mocked(MapContainer).mock.lastCall?.[0]).toMatchObject({ minZoom: 0, maxZoom: 18 });
             expect(vi.mocked(OpenFreeMapBasemap).mock.lastCall?.[0]).toMatchObject({ renderWorldCopies: false, maxZoom: 18 });
             expect(fitBoundsMock).toHaveBeenCalledWith(expect.anything(), { padding: [20, 20], maxZoom: 2 });
         });
