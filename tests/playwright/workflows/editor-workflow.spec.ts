@@ -74,28 +74,35 @@ test.describe('Editor Form', () => {
         await page.getByRole('button', { name: 'Log in' }).click();
         await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
 
-        await gotoWithLocalTlsRetry(page, '/editor');
-        const titleInput = page.getByTestId('main-title-input');
-        await expect(titleInput).toBeVisible();
+        // A script-opened window can call window.close(), avoiding WebKit's short
+        // timeout for page.close({ runBeforeUnload: true }) on busy CI runners.
+        const popupPromise = page.waitForEvent('popup');
+        await page.evaluate(() => {
+            window.open('/editor', '_blank');
+        });
+        const editor = await popupPromise;
+        const titleInput = editor.getByTestId('main-title-input');
+        await titleInput.click();
         await titleInput.fill('Unsaved title before reload');
 
-        const dialogPromise = page.waitForEvent('dialog');
-        const reloadPromise = page.evaluate(() => window.location.reload());
+        const dialogPromise = editor.waitForEvent('dialog');
+        const reloadPromise = editor.evaluate(() => window.location.reload());
         const dialog = await dialogPromise;
         expect(dialog.type()).toBe('beforeunload');
         await dialog.dismiss();
         await reloadPromise;
 
-        await expect(page).toHaveURL(/\/editor$/);
+        await expect(editor).toHaveURL(/\/editor$/);
         await expect(titleInput).toHaveValue('Unsaved title before reload');
 
-        const closeDialogPromise = page.waitForEvent('dialog');
-        const closePromise = page.close({ runBeforeUnload: true });
+        const closeDialogPromise = editor.waitForEvent('dialog');
+        const closePromise = editor.evaluate(() => window.close());
         const closeDialog = await closeDialogPromise;
         expect(closeDialog.type()).toBe('beforeunload');
         await closeDialog.dismiss();
         await closePromise;
-        expect(page.isClosed()).toBe(false);
+        expect(editor.isClosed()).toBe(false);
+        await expect(titleInput).toHaveValue('Unsaved title before reload');
     });
 
     test('requires confirmation before following an internal link with unsaved changes', async ({ page }) => {
