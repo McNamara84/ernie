@@ -2,6 +2,7 @@ import { Mail } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { IgsnField, LandingPageIgsnMetadata, LandingPageRepositoryContact, LandingPageResource } from '@/types/landing-page';
 
 import { findDateByType, pickDateString } from '../lib/dateHelpers';
@@ -27,15 +28,29 @@ function legacyContactDescriptor(type: 'current' | 'original', value: string | n
 
 function RepositoryContact({ contact, datasetTitle }: { contact: LandingPageRepositoryContact; datasetTitle: string }) {
     const [open, setOpen] = useState(false);
+    const actionLabel = `Contact ${contact.type} repository`;
+
     return (
         <>
             <div className="flex flex-wrap items-center gap-2">
-                <span>{contact.label}</span>
+                <span className="min-w-0 wrap-anywhere">{contact.label}</span>
                 {contact.has_email && (
-                    <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setOpen(true)}>
-                        <Mail className="h-4 w-4" aria-hidden="true" />
-                        Contact {contact.type} repository
-                    </Button>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon-sm"
+                                data-igsn-repository-action
+                                aria-label={actionLabel}
+                                aria-haspopup="dialog"
+                                onClick={() => setOpen(true)}
+                            >
+                                <Mail aria-hidden="true" />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{actionLabel}</TooltipContent>
+                    </Tooltip>
                 )}
             </div>
             {open && (

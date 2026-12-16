@@ -1743,6 +1743,7 @@ describe('Docs page', () => {
         await openPhysicalSamplesTab(user);
 
         expect(screen.getByRole('heading', { name: 'Contacting an IGSN Repository' })).toBeInTheDocument();
+        expect(screen.getByText(/select the envelope button next to a repository contact/i)).toBeInTheDocument();
         expect(screen.getByText(/Contact current repository/)).toBeInTheDocument();
         expect(screen.getByText(/Contact original repository/)).toBeInTheDocument();
         expect(screen.getByText(/keeps the repository email address on the server and never exposes it/i)).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle, Send } from 'lucide-react';
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useEffectEvent, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -96,6 +96,14 @@ export function ContactModal({
         }
     };
 
+    const closeAfterSuccess = useEffectEvent(handleClose);
+    useEffect(() => {
+        if (!isOpen || formStatus !== 'success') return;
+
+        const timer = setTimeout(closeAfterSuccess, 3000);
+        return () => clearTimeout(timer);
+    }, [formStatus, isOpen]);
+
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
 
@@ -143,10 +151,6 @@ export function ContactModal({
 
             if (response.ok) {
                 setFormStatus('success');
-                // Auto-close after 3 seconds
-                setTimeout(() => {
-                    handleClose();
-                }, 3000);
             } else {
                 const data = await response.json();
                 setErrorMessage(data.message || 'Failed to send message. Please try again.');

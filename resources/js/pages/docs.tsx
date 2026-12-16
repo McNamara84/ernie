@@ -4334,9 +4334,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                     <>
                         <h3>Contacting an IGSN Repository</h3>
                         <p>
-                            A published IGSN landing page can show separate <strong>Contact current repository</strong> and{' '}
-                            <strong>Contact original repository</strong> actions in its Repositories section. Each action opens a protected contact
-                            form for exactly that repository role; enter your name, reply address, and message, then optionally request a copy.
+                            On an IGSN landing page, select the envelope button next to a repository contact to open its protected contact form. Hover
+                            over the button or focus it with the keyboard to see <strong>Contact current repository</strong> or{' '}
+                            <strong>Contact original repository</strong>. Enter your name, reply address, and message. You can also request a copy.
                         </p>
                         <p>
                             ERNIE keeps the repository email address on the server and never exposes it in the page or sends it from the browser. An

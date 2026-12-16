@@ -67,6 +67,54 @@ const LEGACY_IGSN = '10273/GFBNO7002EXZ3001';
 const FIXTURE_TITLE = 'Playwright: Legacy IGSN Identity and Repository Contact';
 
 test.describe('Legacy IGSN identity and repository contact', () => {
+    test('keeps both repository contact buttons inside the card at desktop and mobile widths', async ({ page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await new LandingPage(page).goto('playwright-legacy-igsn');
+        const card = page.getByRole('region', { name: 'Repositories' });
+        await expect(card).toBeVisible();
+        await page.evaluate(() => document.fonts.ready);
+
+        for (const width of [320, 639, 640, 1023, 1280, 1024]) {
+            await page.setViewportSize({ width, height: 900 });
+            await card.scrollIntoViewIfNeeded();
+            for (const type of ['current', 'original']) {
+                const button = card.getByRole('button', { name: `Contact ${type} repository`, exact: true });
+                await expect(button).toBeVisible();
+
+                // A partially clipped button still passes toBeVisible().
+                const overflow = await button.evaluate((element) => {
+                    const box = element.getBoundingClientRect();
+                    const field = element.closest('dd')!.getBoundingClientRect();
+                    const section = element.closest('section')!;
+                    const bounds = section.getBoundingClientRect();
+                    const style = getComputedStyle(section);
+                    return Math.max(
+                        field.left - box.left,
+                        box.right - field.right,
+                        field.top - box.top,
+                        box.bottom - field.bottom,
+                        bounds.left + parseFloat(style.paddingLeft) - box.left,
+                        box.right - (bounds.right - parseFloat(style.paddingRight)),
+                        element.scrollWidth - element.clientWidth,
+                        element.scrollHeight - element.clientHeight,
+                    );
+                });
+                expect(overflow, `${type} contact overflow at ${width}px`).toBeLessThanOrEqual(1);
+            }
+        }
+
+        for (const type of ['current', 'original']) {
+            const label = `Contact ${type} repository`;
+            const button = card.getByRole('button', { name: label, exact: true });
+            await expect(button).toHaveText('');
+            await expect(button.locator('svg')).toBeVisible();
+            await button.focus();
+            await expect(page.getByRole('tooltip')).toHaveText(label);
+            await button.press('Escape');
+            await expect(page.getByRole('tooltip')).toBeHidden();
+        }
+    });
+
     test('links the legacy Handle, protects repository addresses and submits only a valid contact form', async ({ page }) => {
         const landingPage = new LandingPage(page);
         await landingPage.goto('playwright-legacy-igsn');
@@ -121,6 +169,7 @@ test.describe('Legacy IGSN identity and repository contact', () => {
             resource_contributor_id: null,
         });
         expect(submittedBody).not.toHaveProperty('recipient_email');
+        await expect(dialog).toBeHidden();
     });
 
     test('finds the published sample through its legacy identity Handle', async ({ page }) => {
