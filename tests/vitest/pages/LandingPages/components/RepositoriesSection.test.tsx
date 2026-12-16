@@ -2,36 +2,7 @@ import userEvent from '@testing-library/user-event';
 import { render, screen } from '@tests/vitest/utils/render';
 import { describe, expect, it } from 'vitest';
 
-import type { LandingPageIgsnMetadata } from '@/types/landing-page';
-
-import { SampleCard } from './igsn-card-fixture';
-
-const metadata = (overrides: Partial<LandingPageIgsnMetadata> = {}): LandingPageIgsnMetadata => ({
-    igsn: null,
-    name: null,
-    user_code: null,
-    sample_type: null,
-    material: null,
-    cruise_field_program: null,
-    sample_purpose: null,
-    collection_method: null,
-    collection_method_description: null,
-    collection_date_precision: null,
-    depth_min: null,
-    depth_max: null,
-    depth_scale: null,
-    coordinate_system: null,
-    sample_access: null,
-    comments: [],
-    current_archive: null,
-    current_archive_contact: null,
-    original_archive: null,
-    original_archive_contact: null,
-    sizes: [],
-    geological_units: [],
-    parent: null,
-    ...overrides,
-});
+import { metadata, SampleCard } from './igsn-card-fixture';
 
 describe('RepositoriesSection', () => {
     it('collapses when every repository value is empty', () => {
@@ -115,14 +86,17 @@ describe('RepositoriesSection', () => {
         render(
             <SampleCard
                 card="repositories"
-                igsn={metadata({ current_archive_contact: 'Archive Team <archive@example.org>' })}
+                igsn={metadata({ current_archive_contact: 'Archive Team <archive@example.org>', original_archive_contact: 'original@example.org' })}
                 datasetTitle="Sample"
             />,
         );
 
         expect(screen.getByText('Current repository contact')).toBeInTheDocument();
+        expect(screen.getByText('Original repository contact')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Contact current repository' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Contact original repository' })).toBeInTheDocument();
         expect(document.body).not.toHaveTextContent('archive@example.org');
+        expect(document.body).not.toHaveTextContent('original@example.org');
     });
 
     it.each(['broken@address', 'victim@example.org@attacker.com'])('does not expose or enable malformed legacy contact %s', (contact) => {

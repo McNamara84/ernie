@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { type ReactNode, useMemo } from 'react';
 
+import { TooltipProvider } from '@/components/ui/tooltip';
 import type {
     CardTitles,
     IgsnFieldCard,
@@ -257,7 +258,7 @@ export default function DefaultGfzIgsnTemplate() {
     ]);
 
     return (
-        <>
+        <TooltipProvider>
             <Head title={documentTitle}>{isPreview && <meta head-key="landing-page-robots" name="robots" content="noindex, nofollow" />}</Head>
             <LandingPageShell
                 isPreview={isPreview}
@@ -298,6 +299,6 @@ export default function DefaultGfzIgsnTemplate() {
                 rightColumnSections={orders.right.map((key) => sectionRegistry[key]).filter(Boolean)}
                 leftColumnSections={orders.left.map((key) => sectionRegistry[key]).filter(Boolean)}
             />
-        </>
+        </TooltipProvider>
     );
 }
