@@ -93,6 +93,33 @@ final class IgsnListingHierarchyQueryService
     }
 
     /**
+     * Read only the ancestor chain in one database snapshot. In particular,
+     * a concurrent move cannot pair an old path with a new root generation.
+     */
+    public function familyGeneration(int $resourceId): ?string
+    {
+        if (! app(IgsnListingHierarchyIndexService::class)->tableIsAvailable()) {
+            return null;
+        }
+
+        $generation = DB::scalar(<<<'SQL'
+            WITH RECURSIVE ancestors AS (
+                SELECT h.resource_id, h.parent_id, h.family_generation
+                FROM igsn_listing_hierarchy h
+                WHERE h.resource_id = ? AND h.indexed = 1
+                UNION
+                SELECT h.resource_id, h.parent_id, h.family_generation
+                FROM igsn_listing_hierarchy h
+                JOIN ancestors a ON a.parent_id = h.resource_id
+                WHERE h.indexed = 1
+            )
+            SELECT family_generation FROM ancestors WHERE parent_id IS NULL
+            SQL, [$resourceId]);
+
+        return is_string($generation) ? $generation : null;
+    }
+
+    /**
      * Load whole families independently of list filters and pagination. The
      * roots come first so a single seed has a stable tree for serialization.
      *
@@ -101,6 +128,10 @@ final class IgsnListingHierarchyQueryService
      */
     public function familyParents(array $seeds, bool $logCycles = false): array
     {
+        if ($seeds === [] || ! app(IgsnListingHierarchyIndexService::class)->tableIsAvailable()) {
+            return [];
+        }
+
         $paths = $this->ancestorPaths($seeds);
         $roots = array_keys(array_filter($paths, static fn (array $path): bool => $path['parent_id'] === null));
         $parents = [];

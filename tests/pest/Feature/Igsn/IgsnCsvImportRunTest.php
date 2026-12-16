@@ -132,12 +132,17 @@ CSV);
 
 it('keeps new CSV samples out of DCAT reconciliation and invalidates caches once per write batch', function (): void {
     config(['dcatap.enabled' => true, 'dcatap.epos.enabled' => true]);
-    $rows = array_map(fn (int $i): string => "BATCH.{$i}|Core {$i}|Example, Casey|10.9999/PARENT", range(1, 23));
+    $rows = ['BATCH.PARENT|Borehole|Example, Casey|'];
+    foreach (range(1, 22) as $i) {
+        $rows[] = "BATCH.{$i}|Core {$i}|Example, Casey|BATCH.PARENT";
+    }
     $file = igsnCsvImportFile("igsn|name|contributor|parent_igsn\n".implode("\n", $rows));
     $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
     nextIgsnCsvImportJob()->fire();
     nextIgsnCsvImportJob()->fire();
     expect(DB::table('igsn_listing_hierarchy')->where('indexed', true)->where('dirty', false)->count())->toBe(20);
+    $root = DB::table('igsn_listing_hierarchy')->whereNull('parent_id')->sole();
+    expect($root->family_generation)->toBeString();
 
     $saves = 0;
     $flushes = [];
@@ -166,6 +171,10 @@ it('keeps new CSV samples out of DCAT reconciliation and invalidates caches once
         ->and(IgsnCsvImport::sole()->created)->toBe(23)
         ->and(Person::where('family_name', 'Example')->count())->toBe(1)
         ->and($queries->filter(fn (string $sql) => str_starts_with($sql, 'update igsn_listing_hierarchy set dirty = ')))->toHaveCount(1)
+        // The second batch must invalidate the family without enumerating the first 19 siblings.
+        ->and($queries->filter(fn (string $sql) => str_contains($sql, 'from igsn_listing_hierarchy') && str_contains($sql, ' parent_id in (')))->toBeEmpty()
+        ->and(DB::table('igsn_listing_hierarchy')->where('resource_id', $root->resource_id)->value('family_generation'))->not->toBe($root->family_generation)
+        ->and(DB::table('igsn_listing_hierarchy')->where('parent_id', $root->resource_id)->count())->toBe(22)
         ->and(DB::table('igsn_listing_hierarchy')->where('indexed', true)->where('dirty', false)->count())->toBe(23);
 });
 

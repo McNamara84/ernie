@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\CacheKey;
 use App\Http\Controllers\IgsnController;
 use App\Models\Community;
 use App\Models\IdentifierType;
@@ -13,6 +12,7 @@ use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\TitleType;
 use App\Models\User;
+use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\IgsnSampleFamilyService;
 use App\Services\Resources\IgsnHierarchyReferenceService;
 use App\Services\Resources\IgsnListingHierarchyIndexService;
@@ -20,8 +20,8 @@ use App\Services\Resources\IgsnListingHierarchyQueryService;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -400,7 +400,7 @@ it('rechecks HasPart targets on alias changes, conflicts, moves and deletion', f
     $this->assertDatabaseMissing(IgsnHierarchyReferenceService::TABLE, ['source_resource_id' => $other->id]);
 });
 
-it('evicts both complete families only after a committed parent change', function (): void {
+it('invalidates both complete families only after a committed parent change', function (): void {
     config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600, 'dcatap.enabled' => false, 'dcatap.epos.enabled' => false]);
     $old = hierarchySample($this->type, '10.60510/OLD');
     $new = hierarchySample($this->type, '10.60510/NEW');
@@ -411,49 +411,131 @@ it('evicts both complete families only after a committed parent change', functio
     $unrelated = hierarchySample($this->type, '10.60510/UNRELATED');
     declareHierarchyRelation($child, 'OLD');
 
-    $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-    $keys = [];
+    $cache = app(LandingPageRenderDataCacheService::class);
+    $query = app(IgsnListingHierarchyQueryService::class);
+    $pages = [];
     foreach ([$old, $new, $child, $leaf, $oldSibling, $newSibling, $unrelated] as $sample) {
-        $page = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
-        $keys[$sample->id] = CacheKey::LANDING_PAGE_RENDER_DATA->key($page->id);
+        $pages[$sample->id] = LandingPage::factory()->published()->withDoi($sample->doi)->create(['resource_id' => $sample->id]);
     }
-    foreach ($keys as $key) {
-        $cache->put($key, 'warm', 600);
+    $render = static fn (string $value): array => ['template' => 'default_gfz_igsn', 'props' => ['value' => $value]];
+    foreach ($pages as $page) {
+        $cache->remember($page, fn () => $render('warm'));
     }
+    $generation = $query->familyGeneration($child->id);
+    expect($generation)->toBeString()->and($query->familyGeneration($leaf->id))->toBe($generation);
 
     DB::beginTransaction();
     try {
         $child->relatedIdentifiers()->sole()->update(['identifier' => 'NEW']);
-        expect($cache->get($keys[$child->id]))->toBe('warm');
+        expect($query->familyGeneration($child->id))->toBe($generation);
     } finally {
         DB::rollBack();
     }
     $family = app(IgsnSampleFamilyService::class);
     expect($family->forResource($leaf)['root']['resource_id'])->toBe($old->id);
-    foreach ($keys as $key) {
-        expect($cache->get($key))->toBe('warm');
+    foreach ($pages as $page) {
+        expect($cache->remember($page, fn () => $render('miss')))->toBe($render('warm'));
     }
 
-    DB::transaction(function () use ($child, $cache, $keys): void {
+    DB::transaction(function () use ($child, $query, $generation): void {
         $child->relatedIdentifiers()->sole()->update(['identifier' => 'NEW']);
-        expect($cache->get($keys[$child->id]))->toBe('warm');
+        expect($query->familyGeneration($child->id))->toBe($generation);
     });
-    foreach ($keys as $id => $key) {
-        expect($cache->has($key))->toBe($id === $unrelated->id);
+    foreach ($pages as $id => $page) {
+        expect($cache->remember($page, fn () => $render('fresh')))->toBe($render($id === $unrelated->id ? 'warm' : 'fresh'));
     }
     expect($family->forResource($leaf)['root']['resource_id'])->toBe($new->id)
         ->and($family->forResource($newSibling)['member_count'])->toBe(4)
         ->and($family->forResource($oldSibling)['member_count'])->toBe(2);
 });
 
-it('recovers pending changes before building a family on the first landing page request', function (): void {
+it('recovers interrupted hierarchy writes before serving a warm public page', function (): void {
+    config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600]);
     $root = hierarchySample($this->type, '10.60510/ROOT');
     $child = hierarchySample($this->type, '10.60510/CHILD');
-    // Simulate an interrupted worker after committing its source and marker.
+    $page = LandingPage::factory()->published()->withDoi($root->doi)->create(['resource_id' => $root->id, 'template' => 'default_gfz_igsn']);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_sample_family', null));
+    $warm = app(LandingPageRenderDataCacheService::class)->remember($page, fn () => throw new RuntimeException('Cache miss'));
+    expect($warm['props']['resource']['id'])->toBe($root->id);
+
     DB::table('igsn_metadata')->where('resource_id', $child->id)->update(['parent_resource_id' => $root->id]);
     DB::table(IgsnListingHierarchyIndexService::TABLE)->where('resource_id', $child->id)->update(['dirty' => true]);
-    expect(app(IgsnSampleFamilyService::class)->forResource($root)['root']['children'][0]['resource_id'])->toBe($child->id)
-        ->and(app(IgsnListingHierarchyIndexService::class)->refreshPending())->toBeFalse();
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_sample_family.root.children.0.resource_id', $child->id));
+    expect(app(IgsnListingHierarchyIndexService::class)->refreshPending())->toBeFalse();
+});
+
+it('recovers interrupted hierarchy writes for a session preview with no saved landing page', function (): void {
+    $root = hierarchySample($this->type, '10.60510/ROOT');
+    $child = hierarchySample($this->type, '10.60510/CHILD');
+    DB::table('igsn_metadata')->where('resource_id', $child->id)->update(['parent_resource_id' => $root->id]);
+    DB::table(IgsnListingHierarchyIndexService::TABLE)->where('resource_id', $child->id)->update(['dirty' => true]);
+    $this->actingAs($this->user)->withSession([
+        "landing_page_preview.{$root->id}" => ['template' => 'default_gfz_igsn', 'resource_id' => $root->id],
+    ])->get("/resources/{$root->id}/landing-page/preview")->assertOk()
+        ->assertInertia(fn (Assert $props) => $props->where('isPreview', true)
+            ->where('resource.igsn_sample_family.root.children.0.resource_id', $child->id));
+    expect(app(IgsnListingHierarchyIndexService::class)->refreshPending())->toBeFalse();
+});
+
+it('isolates an in-flight render from a generation committed before its cache write', function (): void {
+    config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600]);
+    $root = hierarchySample($this->type, '10.60510/ROOT');
+    $child = hierarchySample($this->type, '10.60510/CHILD');
+    $page = LandingPage::factory()->published()->for($root)->create();
+    $cache = app(LandingPageRenderDataCacheService::class);
+    $index = app(IgsnListingHierarchyIndexService::class);
+    $render = static fn (int $count): array => ['template' => 'default_gfz_igsn', 'props' => ['count' => $count]];
+
+    $result = $cache->remember($page, function () use ($root, $child, $cache, $page, $render, $index): array {
+        // No cache eviction or application-level model events can help this write.
+        DB::table('igsn_metadata')->where('resource_id', $child->id)->update(['parent_resource_id' => $root->id]);
+        DB::table(IgsnListingHierarchyIndexService::TABLE)->where('resource_id', $child->id)->update(['dirty' => true]);
+        expect($index->refreshPending())->toBeTrue();
+        expect($cache->remember($page, fn () => $render(2)))->toBe($render(2));
+
+        return $render(1);
+    });
+    expect($result)->toBe($render(1))
+        ->and($index->refreshPending())->toBeFalse()
+        ->and($cache->remember($page, fn () => $render(3)))->toBe($render(2));
+});
+
+it('reports failed refreshes, runs later callbacks and serves the committed tree until recovery succeeds', function (): void {
+    config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600]);
+    $root = hierarchySample($this->type, '10.60510/ROOT');
+    $child = hierarchySample($this->type, '10.60510/CHILD', $root);
+    $page = LandingPage::factory()->published()->withDoi($root->doi)->create(['resource_id' => $root->id, 'template' => 'default_gfz_igsn']);
+    $query = app(IgsnListingHierarchyQueryService::class);
+    $generation = $query->familyGeneration($root->id);
+    Exceptions::fake();
+    $fail = true;
+    DB::listen(static function (QueryExecuted $event) use (&$fail): void {
+        if ($fail && str_starts_with($event->sql, 'update') && str_contains($event->sql, 'family_generation')) {
+            throw new RuntimeException('Interrupted index transaction');
+        }
+    });
+    $called = false;
+    DB::transaction(function () use ($child, &$called): void {
+        $child->igsnMetadata()->sole()->update(['parent_resource_id' => null]);
+        DB::afterCommit(static function () use (&$called): void {
+            $called = true;
+        });
+    });
+
+    expect($called)->toBeTrue()
+        ->and($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull()
+        ->and($query->familyGeneration($root->id))->toBe($generation);
+    Exceptions::assertReportedCount(1);
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
+        ->where('resource.igsn_sample_family.root.children.0.resource_id', $child->id));
+    Exceptions::assertReportedCount(2);
+    $this->assertDatabaseHas(IgsnListingHierarchyIndexService::TABLE, ['resource_id' => $child->id, 'parent_id' => $root->id, 'dirty' => true]);
+
+    $fail = false;
+    $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_sample_family', null));
+    expect($query->familyGeneration($root->id))->not->toBe($generation);
+    $this->assertDatabaseHas(IgsnListingHierarchyIndexService::TABLE, ['resource_id' => $child->id, 'parent_id' => null, 'dirty' => false]);
 });
 
 it('keeps derived family edges private across mixed relationships and cycles', function (): void {

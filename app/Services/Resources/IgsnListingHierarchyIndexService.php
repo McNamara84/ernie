@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Resources;
 
-use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Shared index for the IGSN list and landing pages. Dirty markers participate
@@ -62,7 +62,9 @@ final class IgsnListingHierarchyIndexService
         });
         DB::afterCommit(function (): void {
             $this->scheduled = false;
-            $this->refreshPending();
+            // The source is already committed. A failed refresh rolls back its
+            // own transaction and leaves the markers for the next reader.
+            rescue($this->refreshPending(...));
         });
     }
 
@@ -81,8 +83,7 @@ final class IgsnListingHierarchyIndexService
 
     public function rebuild(): void
     {
-        // On a fresh install the original hierarchy migration runs before
-        // the references table exists. Its migration performs the backfill.
+        // Earlier migrations run before the full derived schema is installed.
         if (! $this->tableIsAvailable()) {
             return;
         }
@@ -136,13 +137,13 @@ final class IgsnListingHierarchyIndexService
                 $this->rows()->whereIn('resource_id', $ids)->update(['dirty' => false]);
             }
 
-            // Both ends of every removed edge are seeds. Expanding them on
-            // the new graph also covers branches detached by a deletion.
-            $seeds = array_keys($oldPaths + $newPaths);
-            if ($seeds !== []) {
-                DB::afterCommit(static function () use ($seeds): void {
-                    app(LandingPageRenderDataCacheService::class)->forgetForIgsnFamilies($seeds);
-                });
+            // Both paths include the roots left behind by a move or a split.
+            // Stamp only current roots, atomically with the edges and markers.
+            // A new UUID also prevents key reuse after deletion or a rebuild.
+            $generation = (string) Str::uuid();
+            foreach (array_chunk(array_keys($oldPaths + $newPaths), self::BATCH_SIZE) as $ids) {
+                $this->rows()->whereIntegerInRaw('resource_id', $ids)->whereNull('parent_id')
+                    ->update(['family_generation' => $generation]);
             }
 
             return true;
@@ -246,9 +247,11 @@ final class IgsnListingHierarchyIndexService
         }
     }
 
-    private function tableIsAvailable(): bool
+    public function tableIsAvailable(): bool
     {
-        return $this->tableAvailable ??= Schema::hasTable(self::TABLE) && Schema::hasTable(IgsnHierarchyReferenceService::TABLE);
+        return $this->tableAvailable ??= Schema::hasTable(self::TABLE)
+            && Schema::hasTable(IgsnHierarchyReferenceService::TABLE)
+            && Schema::hasColumn(self::TABLE, 'family_generation');
     }
 
     private function rows(): Builder

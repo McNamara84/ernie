@@ -832,6 +832,7 @@ Table igsn_listing_hierarchy {
   parent_unavailable tinyint(1) [not null, default: 0]
   indexed tinyint(1) [not null, default: 0]
   dirty tinyint(1) [not null, default: 1]
+  family_generation char(36)
 
   indexes {
     (parent_id, indexed, resource_id) [name: 'igsn_hierarchy_children_idx']

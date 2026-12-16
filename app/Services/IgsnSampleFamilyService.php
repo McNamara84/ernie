@@ -8,7 +8,6 @@ use App\Models\AlternateIdentifier;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Resource;
-use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\IgsnListingHierarchyQueryService;
 use App\Support\IgsnIdentifier;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,9 +46,6 @@ final class IgsnSampleFamilyService
             }
         }
 
-        // Retry any work left by an interrupted post-commit refresh before
-        // constructing a cacheable response, even if nobody opened the list.
-        app(IgsnListingHierarchyIndexService::class)->refreshPending();
         $id = (int) $resource->getKey();
         $parents = $this->hierarchy->familyParents([$id], logCycles: true);
         if (count($parents) < 2 || ! array_key_exists($id, $parents)) {

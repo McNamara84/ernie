@@ -10,6 +10,8 @@ use App\Models\LandingPageTemplate;
 use App\Models\Resource;
 use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\IgsnSampleFamilyService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
+use App\Services\Resources\IgsnListingHierarchyQueryService;
 use App\Services\Usage\CounterTrackingStateService;
 use App\Support\Traits\ChecksCacheTagging;
 use Carbon\CarbonImmutable;
@@ -17,6 +19,7 @@ use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class LandingPageRenderDataCacheService
 {
@@ -36,17 +39,40 @@ class LandingPageRenderDataCacheService
      * @param  Closure(): array{template: string, props: array<string, mixed>, viewData?: array<string, mixed>}  $resolver
      * @return array{template: string, props: array<string, mixed>, viewData?: array<string, mixed>}
      */
-    public function remember(LandingPage $landingPage, Closure $resolver): array
+    public function remember(LandingPage $landingPage, Closure $resolver, bool $bypass = false): array
     {
-        if (! $this->shouldCache($landingPage)) {
+        $cacheable = ! $bypass && $this->shouldCache($landingPage);
+        $generation = null;
+        if ($landingPage->resource->isIgsn()) {
+            // Repair interrupted writes even on a cache hit. If recovery fails,
+            // serve the last committed tree without caching a degraded render.
+            $generation = rescue(static function () use ($landingPage, $cacheable): ?string {
+                app(IgsnListingHierarchyIndexService::class)->refreshPending();
+
+                return $cacheable
+                    ? app(IgsnListingHierarchyQueryService::class)->familyGeneration($landingPage->resource_id)
+                    : null;
+            });
+            if ($generation === null) {
+                return $resolver();
+            }
+        }
+        if (! $cacheable) {
             return $resolver();
         }
 
         $cacheKey = CacheKey::LANDING_PAGE_RENDER_DATA;
+        $cache = $this->getCacheInstance($cacheKey->tags());
+        $key = $this->renderKey($landingPage->id);
+        if ($generation !== null) {
+            // A page edit can invalidate all variants by ID without walking
+            // the hierarchy. Both versions are captured before invoking the resolver.
+            $pageVersion = $cache->remember($cacheKey->key($landingPage->id).':igsn', $cacheKey->ttl(), static fn (): string => Str::random(16));
+            $key .= ':family:'.$generation.':'.$pageVersion;
+        }
 
         /** @var array{template: string, props: array<string, mixed>, viewData?: array<string, mixed>} */
-        return $this->getCacheInstance($cacheKey->tags())
-            ->remember($this->renderKey($landingPage->id), $cacheKey->ttl(), $resolver);
+        return $cache->remember($key, $cacheKey->ttl(), $resolver);
     }
 
     public function forget(LandingPage $landingPage): bool
@@ -57,7 +83,7 @@ class LandingPageRenderDataCacheService
     public function forgetById(int $landingPageId): bool
     {
         $cache = $this->getCacheInstance(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-        $forgotten = false;
+        $forgotten = $cache->forget(CacheKey::LANDING_PAGE_RENDER_DATA->key($landingPageId).':igsn');
         foreach ([false, true] as $eu) {
             foreach ([false, true] as $epos) {
                 $forgotten = $cache->forget($this->renderKey($landingPageId, $eu, $epos)) || $forgotten;
@@ -121,7 +147,9 @@ class LandingPageRenderDataCacheService
             $ids = array_keys($this->pendingFamilyIds);
             $identifiers = array_map('strval', array_keys($this->pendingParentIdentifiers));
             $this->clearPendingFamilies();
-            $this->forgetFamilyPages($ids, $identifiers);
+            rescue(function () use ($ids, $identifiers): void {
+                $this->forgetFamilyPages($ids, $identifiers);
+            });
         });
     }
 

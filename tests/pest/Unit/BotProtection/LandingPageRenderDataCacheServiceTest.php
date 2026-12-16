@@ -13,6 +13,7 @@ use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\IgsnSampleFamilyService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 
 covers(LandingPageRenderDataCacheService::class);
 
@@ -250,6 +251,24 @@ it('invalidates a shared IGSN family once on commit and discards rolled back inv
         $cache->forgetForIgsnFamilies([$child->id]);
     });
 })->with(['direct parent' => false, 'also shown in General' => true]);
+
+it('reports a failed post-commit page eviction and continues running callbacks', function (): void {
+    $parent = Resource::factory()->create();
+    $page = LandingPage::factory()->published()->for($parent)->create();
+    $cache = Mockery::mock(LandingPageRenderDataCacheService::class.'[forgetById]', [new IgsnSampleFamilyService]);
+    $cache->shouldReceive('forgetById')->once()->with($page->id)->andThrow(new RuntimeException('Cache offline'));
+    Exceptions::fake();
+    $called = false;
+    DB::transaction(function () use ($cache, $parent, &$called): void {
+        $cache->forgetForIgsnParentAfterCommit($parent);
+        DB::afterCommit(static function () use (&$called): void {
+            $called = true;
+        });
+    });
+
+    expect($called)->toBeTrue();
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Cache offline');
+});
 
 it('forgets cached render data only for landing pages using a custom template', function (): void {
     $service = new LandingPageRenderDataCacheService;

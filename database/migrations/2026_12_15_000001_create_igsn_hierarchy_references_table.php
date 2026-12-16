@@ -17,7 +17,10 @@ return new class extends Migration
                 // Retain old targets until a deletion has been reconciled.
                 $table->unsignedBigInteger('source_resource_id');
                 $table->string('kind', 16);
-                $table->string('target_key', 255);
+                $target = $table->string('target_key', 255);
+                if (in_array(Schema::getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+                    $target->charset('utf8mb4')->collation('utf8mb4_bin');
+                }
                 $table->primary(['source_resource_id', 'kind', 'target_key']);
                 $table->index(['kind', 'target_key', 'source_resource_id'], 'igsn_hierarchy_target_idx');
             });

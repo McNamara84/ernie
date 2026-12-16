@@ -1413,6 +1413,7 @@ erDiagram
         boolean parent_unavailable "default false"
         boolean indexed "default false"
         boolean dirty "default true"
+        uuid family_generation "nullable, cache version for family roots"
     }
     %% igsn_listing_hierarchy igsn_hierarchy_children_idx: index(parent_id, indexed, resource_id)
     %% igsn_listing_hierarchy igsn_hierarchy_dirty_idx: index(dirty, resource_id)

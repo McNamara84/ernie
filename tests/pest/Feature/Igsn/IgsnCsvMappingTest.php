@@ -17,6 +17,7 @@ use App\Services\DataCiteXmlValidator;
 use App\Services\Igsn\Export\IgsnCoreXmlExporter;
 use App\Services\Igsn\Export\IgsnCoreXmlValidator;
 use App\Services\Resources\IgsnListingHierarchyIndexService;
+use App\Services\Resources\IgsnListingHierarchyQueryService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -582,12 +583,12 @@ it('refreshes a cached singleton when a later CSV supplies only HasPart without 
     $child->update(['publication_year' => 2026]);
     $child->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
     $page = LandingPage::factory()->published()->withDoi($child->doi)->create(['resource_id' => $child->id]);
-    $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-    $key = CacheKey::LANDING_PAGE_RENDER_DATA->key($page->id);
+    $query = app(IgsnListingHierarchyQueryService::class);
+    $singleton = $query->familyGeneration($child->id);
     $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_sample_family', null));
     $dataCite = app(DataCiteJsonExporter::class)->export($child->fresh());
     $core = app(IgsnCoreXmlExporter::class)->export($child->fresh())->xml;
-    expect($cache->has($key))->toBeTrue();
+    expect($singleton)->toBeString();
 
     $file = UploadedFile::fake()->createWithContent('section.csv', <<<'CSV'
 igsn|name|relatedIdentifier|relatedIdentifierType|relationtype
@@ -595,19 +596,20 @@ igsn|name|relatedIdentifier|relatedIdentifierType|relationtype
 CSV);
     uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 1);
     $parent = Resource::where('doi', '10.60510/late.section')->sole();
-    expect($cache->has($key))->toBeFalse();
+    $family = $query->familyGeneration($child->id);
+    expect($family)->toBeString()->not->toBe($singleton);
     $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props
         ->where('resource.igsn_sample_family.root.resource_id', $parent->id)
         ->where('resource.igsn_sample_family.root.children.0.resource_id', $child->id)
         ->where('resource.igsn_metadata.parent', null));
-    expect($cache->has($key))->toBeTrue()
+    expect($query->familyGeneration($parent->id))->toBe($family)
         ->and($child->relatedIdentifiers()->exists())->toBeFalse()
         ->and($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull()
         ->and(app(DataCiteJsonExporter::class)->export($child->fresh()))->toBe($dataCite)
         ->and(app(IgsnCoreXmlExporter::class)->export($child->fresh())->xml)->toBe($core);
 
     $parent->relatedIdentifiers()->sole()->delete();
-    expect($cache->has($key))->toBeFalse();
+    expect($query->familyGeneration($child->id))->toBeString()->not->toBeIn([$family, $singleton]);
     $this->get($page->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_sample_family', null));
     Http::assertNothingSent();
 });
@@ -635,7 +637,7 @@ CSV);
     $core = $path.'/metadata/igsn-core-2.0.xml';
     $json = $path.'/metadata/datacite.json';
     $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-    $cacheKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($childPage->id);
+    $cacheKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($childPage->id).':igsn';
 
     expect($parent->assignedIgsnDoi())->toBeNull();
     $this->getJson($json)->assertOk()->assertJsonMissingPath('data.attributes.relatedIdentifiers');
@@ -698,18 +700,18 @@ CSV);
     $this->get($currentPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $currentDoi));
 
     $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-    $previousKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($previousPage->id);
-    $currentKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($currentPage->id);
-    $payloads = [$previousKey => $cache->get($previousKey), $currentKey => $cache->get($currentKey)];
-    expect($payloads[$previousKey])->toBeArray()->and($payloads[$currentKey])->toBeArray();
+    $previousKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($previousPage->id).':igsn';
+    $currentKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($currentPage->id).':igsn';
+    $versions = [$previousKey => $cache->get($previousKey), $currentKey => $cache->get($currentKey)];
+    expect($versions[$previousKey])->toBeString()->and($versions[$currentKey])->toBeString();
 
     // The listing projection's saved observer flushes the entire resources tag after commit.
     Event::fakeFor(
-        fn () => DB::transaction(function () use ($parent, $currentDoi, $cache, $payloads): void {
+        fn () => DB::transaction(function () use ($parent, $currentDoi, $cache, $versions): void {
             $parent->update(['doi' => $currentDoi]);
-            // A concurrent request can cache the previously committed data during the edit.
-            foreach ($payloads as $key => $payload) {
-                $cache->put($key, $payload, 600);
+            // A concurrent request can still use the old page versions during the edit.
+            foreach ($versions as $key => $version) {
+                $cache->put($key, $version, 600);
             }
         }),
         ['eloquent.saved: '.Resource::class],

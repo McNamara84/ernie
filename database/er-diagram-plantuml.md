@@ -1526,6 +1526,7 @@ entity "igsn_listing_hierarchy" as igsn_listing_hierarchy {
     * parent_unavailable : BOOLEAN = false
     * indexed : BOOLEAN = false
     * dirty : BOOLEAN = true
+    family_generation : UUID <<nullable>> //cache version for family roots//
 }
 ' igsn_listing_hierarchy igsn_hierarchy_children_idx: index(parent_id, indexed, resource_id)
 ' igsn_listing_hierarchy igsn_hierarchy_dirty_idx: index(dirty, resource_id)
