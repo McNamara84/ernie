@@ -1,5 +1,5 @@
-ARG TIKA_VERSION=3.4.0
-ARG SYSTEM_PACKAGES_REFRESH=2026-11-30
+ARG TIKA_VERSION=4.3.0
+ARG SYSTEM_PACKAGES_REFRESH=2026-12-16
 
 FROM ghcr.io/pangaea-data-publisher/fuji:4.0.1@sha256:2108f2e2f52fed4cc0f58f22d47644c5d015c5c66f3886e2440e216c533e6a9a AS fuji-upstream
 
@@ -12,7 +12,7 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && python3 -m pip check && python3 -m pip uninstall --yes pip \
     && rm -rf /var/lib/apt/lists/*
 
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS ubuntu
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS ubuntu
 
 ARG SYSTEM_PACKAGES_REFRESH
 # Bootstrap HTTPS from the pinned upstream image until Ubuntu installs its own CA bundle.
@@ -44,19 +44,21 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 # F-UJI calls tika.parser.from_buffer. Its Python client otherwise fetches a Java server on first use.
 FROM python-build AS tika
 ARG TIKA_VERSION
-ARG TIKA_SHA512=1ec5ae58fcd3116e6955c8c9dad992e137c686e5deade4e63bd52e04b8fc660e037dcc9915b028e17079029881852d07427aae983697abb47d310a29158d6638
+ARG TIKA_SHA512=352e8e0cb3bd4f42dcc1e85ac09438f28c4ef1939c411bff9d752f5f776fa3568396f419c5c0f31ed2f82c72087947c7859377b3e2c304e038ae9aeaf87b87af
 WORKDIR /opt/tika
 RUN set -eu; \
-    jar="tika-server-standard-${TIKA_VERSION}.jar"; \
+    server="tika-server-standard-${TIKA_VERSION}"; \
     if ! curl -fsSL --retry 5 --connect-timeout 15 --max-time 120 \
-        "https://repo.maven.apache.org/maven2/org/apache/tika/tika-server-standard/${TIKA_VERSION}/$jar" -o "$jar"; then \
+        "https://downloads.apache.org/tika/${TIKA_VERSION}/$server.zip" -o /tmp/tika.zip; then \
         curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
-            "https://archive.apache.org/dist/tika/${TIKA_VERSION}/$jar" -o "$jar"; \
+            "https://archive.apache.org/dist/tika/${TIKA_VERSION}/$server.zip" -o /tmp/tika.zip; \
     fi; \
-    echo "${TIKA_SHA512}  $jar" | sha512sum -c -; \
-    ln -s "$jar" tika-server.jar; \
+    echo "${TIKA_SHA512}  /tmp/tika.zip" | sha512sum -c -; \
+    python3 -m zipfile -e /tmp/tika.zip .; \
+    rm /tmp/tika.zip; \
+    ln -s "$server.jar" tika-server.jar; \
     # The Python client also expects a local MD5 file containing exactly the hex digits.
-    md5sum "$jar" | cut -d' ' -f1 | tr -d '\n' > tika-server.jar.md5
+    md5sum tika-server.jar | cut -d' ' -f1 | tr -d '\n' > tika-server.jar.md5
 
 FROM fuji-input AS wheel-scripts
 RUN mkdir /wheel-bin && python3 - <<'PY'
@@ -71,7 +73,9 @@ for entry in entry_points(group="console_scripts"):
 PY
 
 FROM ubuntu AS fuji
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+# The Python entrypoint starts F-UJI directly. Ubuntu's standalone Pebble supervisor is unused.
+RUN rm -f /usr/bin/pebble \
+    && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates libatomic1 libbz2-1.0 libexpat1 libffi8 libgdbm-compat4t64 libgdbm6t64 liblzma5 \
         libncursesw6 libreadline8t64 libsqlite3-0 libssl3t64 libtinfo6 libuuid1 netbase openjdk-21-jre-headless \
         tzdata zlib1g \
@@ -92,8 +96,11 @@ RUN ldconfig && python3 -m playwright install --with-deps chromium \
 COPY --from=wheel-scripts /wheel-bin/ /usr/local/bin/
 RUN playwright --version && uvicorn --version
 COPY --from=tika /opt/tika /opt/tika
+COPY docker/fuji/tika-config.json /opt/tika/
+COPY --chmod=755 docker/fuji/tika-java.sh /usr/local/bin/tika-java
 ARG TIKA_VERSION
-ENV TIKA_VERSION=${TIKA_VERSION} TIKA_PATH=/opt/tika TIKA_SERVER_JAR=file:///opt/tika/tika-server-standard-${TIKA_VERSION}.jar
+ENV TIKA_VERSION=${TIKA_VERSION} TIKA_PATH=/opt/tika TIKA_SERVER_JAR=file:///opt/tika/tika-server-standard-${TIKA_VERSION}.jar \
+    TIKA_JAVA=/usr/local/bin/tika-java TIKA_STARTUP_MAX_RETRY=12
 EXPOSE 1071
 ENTRYPOINT ["python3"]
 CMD ["/usr/local/bin/start-fuji.py"]

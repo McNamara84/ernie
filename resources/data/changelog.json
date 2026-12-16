@@ -88,6 +88,14 @@
         ],
         "fixes": [
             {
+                "title": "Keep repository contact buttons visible on IGSN landing pages",
+                "description": "Compact envelope buttons fit inside narrow cards. Hover over a button or focus it with the keyboard to see whether it contacts the current or original repository.",
+                "references": [
+                    { "type": "issue", "number": 1682, "url": "https://github.com/McNamara84/ernie/issues/1682" },
+                    { "type": "issue", "number": 1684, "url": "https://github.com/McNamara84/ernie/issues/1684" }
+                ]
+            },
+            {
                 "title": "Keep parent IGSNs in registration previews and sample metadata",
                 "description": "ERNIE stores the CSV field is_private for future use. A value of 1 no longer hides parent identifiers in DataCite and IGSN Core exports or replaces sample details on landing pages. Publication requirements still apply.",
                 "references": [{ "type": "issue", "number": 1686, "url": "https://github.com/McNamara84/ernie/issues/1686" }]

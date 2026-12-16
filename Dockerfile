@@ -1,4 +1,4 @@
-FROM mysql:8.4.13@sha256:8c233bad33d520a7aae1c1e619c3a9775f4a1ba2d463d692fada04ec7f40be00 AS legacy-mysql-dump-client
+FROM mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac AS legacy-mysql-dump-client
 
 FROM php:8.5.13-fpm-trixie@sha256:d553ecd923f2c205b416b0823015d9dc1553ac6f45cc9eda534eccb5fa7fd1d9 AS app-base
 
@@ -55,7 +55,7 @@ RUN set -eux; \
     docker-php-ext-install redis; \
     rm -rf /tmp/phpredis.tar.gz /usr/src/php/ext/redis
 
-COPY --from=composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.4@sha256:872f2298b722b665f5f3e6d8589d77fdc37f509da946e6835e59d08b86d0f9d6 /usr/bin/composer /usr/bin/composer
 
 COPY docker-entrypoint.sh docker/laravel-runtime.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
@@ -75,8 +75,8 @@ RUN update-ca-certificates
 FROM app-base AS app-build
 
 ARG NPM_VERSION=12.2.3
-ARG NODE_CHECKSUM_ARM64=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd
-ARG NODE_CHECKSUM_X64=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864
+ARG NODE_CHECKSUM_ARM64=9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
+ARG NODE_CHECKSUM_X64=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
 
 # Install Node.js only in the build stage so the runtime image contains no Node package manifests.
 # Download the exact stable release from nodejs.org and verify it for supported architectures.
@@ -114,6 +114,8 @@ COPY composer.json composer.lock ./
 RUN composer install --no-interaction --no-plugins --no-scripts \
     && composer dump-autoload --optimize --no-scripts
 
+RUN --mount=type=bind,source=docker/patch-npm-tar.sh,target=/tmp/patch-npm-tar.sh sh /tmp/patch-npm-tar.sh
+
 # Copy package files and install node dependencies (cached unless package.json changes)
 COPY package.json package-lock.json .npmrc ./
 COPY packages/deepmerge ./packages/deepmerge
@@ -149,7 +151,7 @@ RUN APP_ENV=production \
     && rm -rf node_modules packages/deepmerge packages/native-abort-controller /root/.npm /root/.cache \
     && rm -f package.json package-lock.json .npmrc
 
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:f451ed0bb366a673c00f8c785c525714aee443096c7e2376b7b98aa0b74c88d7 AS app
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cfff18f50a493b2187d38f35387a4ba2c906ecbc9fc80c3434fdb526837ed063 AS app
 
 ARG SYSTEM_PACKAGES_REFRESH=manual
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
@@ -194,7 +196,7 @@ EXPOSE 9000
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["php-fpm"]
 
-FROM nginx:1.31.10-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS nginx
+FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS nginx
 
 ARG SYSTEM_PACKAGES_REFRESH=manual
 
