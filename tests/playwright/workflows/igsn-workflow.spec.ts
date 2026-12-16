@@ -430,14 +430,17 @@ test.describe('IGSN Workflow', () => {
                 name: 'borehole.csv',
                 mimeType: 'text/csv',
                 buffer: Buffer.from(
-                    'igsn|name|sample_type|material|givenName|familyName|description|collection_method_descr\n' +
-                        `${igsn}|B1|Hole|Rock|Jo|Fixture|Direction: NW; Inclination: 0;|Drilling Fluid Type: water; Bit Size: HQ2; Barrel Length [m]: 3; Core Recovery [%]: 101.61`,
+                    'igsn|name|sample_type|material|givenName|familyName|geological_age|geological_unit|description|collection_method_descr\n' +
+                        `${igsn}|B1|Hole|Rock|Jo|Fixture|N/A, Jurassic|N/A, n/a|Direction: NW; Inclination: 0;|` +
+                        'Drilling Fluid Type: water; Bit Size: HQ2; Barrel Length [m]: 3; Core Recovery [%]: 101.61',
                 ),
             },
         });
         const preview = await openReviewPreview(page, row);
         const value = (label: string) => preview.getByText(label, { exact: true }).locator('xpath=following-sibling::dd[1]');
         await expect(value('Project')).toHaveText('N/A');
+        await expect(value('Geological Age')).toHaveText('Jurassic');
+        await expect(value('Geological Unit')).toHaveText('N/A');
         await expect(value('Description')).toHaveJSProperty('innerText', 'Direction: NW\nInclination: 0');
         await expect(value('Collection Method Description')).toHaveJSProperty(
             'innerText',

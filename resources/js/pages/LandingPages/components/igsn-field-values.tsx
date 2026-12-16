@@ -138,7 +138,14 @@ function generalValues({ igsn_metadata: igsn, dates = [] }: Partial<LandingPageR
     };
 }
 
-const dedup = <T,>(values: T[]): T[] => Array.from(new Set(values));
+function joinDistinctValues(values: readonly string[], separator = ', '): string {
+    const distinct = new Set<string>();
+    for (const value of values) {
+        const normalized = typeof value === 'string' ? normalizeIgsnDisplayValue(value) : null;
+        if (normalized) distinct.add(normalized);
+    }
+    return [...distinct].join(separator);
+}
 
 interface MeasurementRange {
     start: string | null;
@@ -172,12 +179,7 @@ function acquisitionValues({
     funding_references: fundingReferences = [],
     dates = [],
 }: Partial<LandingPageResource>) {
-    const classification = dedup(
-        classifications
-            .map((classification) => classification.value)
-            .filter((value): value is string => typeof value === 'string' && value.trim() !== '')
-            .map((value) => value.trim()),
-    ).join(', ');
+    const classification = joinDistinctValues(classifications.map(({ value }) => value));
 
     const descriptionGroups = (igsn?.description_groups ?? [])
         .map((group) => ({ ...group, entries: group.entries.filter((entry) => normalizeIgsnDisplayValue(entry.value)) }))
@@ -187,10 +189,10 @@ function acquisitionValues({
         if (legacy.length) descriptionGroups.push({ entries: legacy.map((value) => ({ value, scheme: null })) });
     }
 
-    const geologicalUnits = dedup((igsn?.geological_units ?? []).map((unit) => unit.value.trim()).filter(Boolean)).join(', ');
-    const geologicalAges = dedup((igsn?.geological_ages ?? []).map((age) => age.value.trim()).filter(Boolean)).join(', ');
-    const rockTypes = dedup((igsn?.field_names ?? []).map((value) => value.trim()).filter(Boolean)).join(', ');
-    const classificationComments = dedup((igsn?.classification_comments ?? []).map((value) => value.trim()).filter(Boolean)).join('; ');
+    const geologicalUnits = joinDistinctValues((igsn?.geological_units ?? []).map(({ value }) => value));
+    const geologicalAges = joinDistinctValues((igsn?.geological_ages ?? []).map(({ value }) => value));
+    const rockTypes = joinDistinctValues(igsn?.field_names ?? []);
+    const classificationComments = joinDistinctValues(igsn?.classification_comments ?? [], '; ');
     const ageRanges = (igsn?.age_ranges ?? [])
         .map(formatRange)
         .filter((value): value is string => value !== null)

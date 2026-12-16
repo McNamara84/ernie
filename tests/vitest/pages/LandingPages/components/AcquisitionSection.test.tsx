@@ -562,6 +562,49 @@ describe('AcquisitionSection', () => {
         expect(screen.getByText('Navigation Type').nextElementSibling).toHaveTextContent('GPS');
     });
 
+    it('omits individual placeholders before joining geological and classification values', () => {
+        const entries = (...values: string[]) => values.map((value, id) => ({ id, value }));
+        render(
+            <SampleCard
+                card="acquisition"
+                igsn={baseIgsn({
+                    material: 'Rock',
+                    geological_ages: entries('N/A', 'Jurassic'),
+                    geological_units: entries(' Unit B ', ' n/a ', 'Unit A', 'Unit B'),
+                    field_names: ['N/a', 'Basalt', '  ', 'Granite', 'Basalt'],
+                    classification_comments: ['Check N/A entries', ' N/A ', 'Reviewed', 'Reviewed'],
+                })}
+                classifications={entries('Igneous', 'n/A', 'Plutonic', ' Igneous ')}
+            />,
+        );
+
+        expect(screen.getByText('Geological Age').nextElementSibling?.textContent).toBe('Jurassic');
+        expect(screen.getByText('Geological Unit').nextElementSibling?.textContent).toBe('Unit B, Unit A');
+        expect(screen.getByText('Rock Type').nextElementSibling?.textContent).toBe('Basalt, Granite');
+        expect(screen.getByText('Classification Comments').nextElementSibling?.textContent).toBe('Check N/A entries; Reviewed');
+        expect(screen.getByText('Rock Classification').nextElementSibling?.textContent).toBe('Igneous, Plutonic');
+    });
+
+    it('shows a single N/A for each list containing only placeholders, even on a different card', () => {
+        const placeholders = ['N/A', ' n/a ', ' '];
+        const entries = placeholders.map((value, id) => ({ id, value }));
+        const { container } = render(
+            <SampleCard
+                card="general"
+                fields={['geological_age', 'geological_unit', 'rock_type', 'classification_comments', 'classification']}
+                igsn={baseIgsn({
+                    geological_ages: entries,
+                    geological_units: entries,
+                    field_names: placeholders,
+                    classification_comments: placeholders,
+                })}
+                classifications={entries}
+            />,
+        );
+
+        expect([...container.querySelectorAll('dd')].map((node) => node.textContent)).toEqual(['N/A', 'N/A', 'N/A', 'N/A', 'N/A']);
+    });
+
     it('renders the imported geological operator and classification details additively', () => {
         render(
             <SampleCard
