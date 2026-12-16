@@ -1648,7 +1648,7 @@ test('preserves CSV description order and repetition without duplicating structu
         ],
         [['entries' => [['value' => 'NW', 'scheme' => 'Direction'], ['value' => 'Clay', 'scheme' => null]]]],
     ],
-    'mixed JSON and plain text with repeated values' => [
+    'mixed legacy import without source positions' => [
         [
             'description_groups' => [['entries' => [['value' => 'NW', 'scheme' => 'Direction']]]],
             'material_descriptions' => ['NW'],
@@ -1657,6 +1657,21 @@ test('preserves CSV description order and repetition without duplicating structu
         [
             ['entries' => [['value' => "Other: NW\nDirection: NW\nNW", 'scheme' => null]]],
             ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+        ],
+    ],
+    'only indexed JSON copies are hidden across multiple groups' => [
+        [
+            'description_groups' => [
+                ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+                ['entries' => [['value' => 'Clay', 'scheme' => null]]],
+            ],
+            'datacite_descriptions' => ['Direction: NW', 'Clay', 'Direction: NW', '0', 'Clay', 'Direction: NW'],
+            'grouped_description_indices' => [2, 4],
+        ],
+        [
+            ['entries' => [['value' => "Direction: NW\nClay\n0\nDirection: NW", 'scheme' => null]]],
+            ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+            ['entries' => [['value' => 'Clay', 'scheme' => null]]],
         ],
     ],
     'lithology and general description are independent' => [

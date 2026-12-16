@@ -791,16 +791,24 @@ final class LandingPageResourceTransformer
             return $groups;
         }
 
-        // JSON cells also contribute one flat copy per entry to the CSV export.
-        // Numbered lithology columns never do. Preserve repeated free text.
-        $copies = [];
-        foreach ($groups as $group) {
-            if (isset($group['kind'])) {
-                continue;
+        $groupedIndices = $metadata['grouped_description_indices'] ?? null;
+        $legacyCopies = [];
+        if (is_array($groupedIndices)) {
+            foreach ($groupedIndices as $index) {
+                if (is_int($index)) {
+                    unset($general[$index]);
+                }
             }
-            foreach ($group['entries'] as $entry) {
-                $text = $entry['scheme'] === null ? $entry['value'] : $entry['scheme'].': '.$entry['value'];
-                $copies[$text] = ($copies[$text] ?? 0) + 1;
+        } else {
+            // Older imports lack source positions. Keep their previous best-effort match per JSON entry.
+            foreach ($groups as $group) {
+                if (isset($group['kind'])) {
+                    continue;
+                }
+                foreach ($group['entries'] as $entry) {
+                    $text = $entry['scheme'] === null ? $entry['value'] : $entry['scheme'].': '.$entry['value'];
+                    $legacyCopies[$text] = ($legacyCopies[$text] ?? 0) + 1;
+                }
             }
         }
 
@@ -813,8 +821,8 @@ final class LandingPageResourceTransformer
             if ($text === '' || strcasecmp($text, 'N/A') === 0) {
                 continue;
             }
-            if (($copies[$text] ?? 0) > 0) {
-                $copies[$text]--;
+            if (($legacyCopies[$text] ?? 0) > 0) {
+                $legacyCopies[$text]--;
 
                 continue;
             }
