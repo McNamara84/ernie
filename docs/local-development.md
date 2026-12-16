@@ -103,7 +103,7 @@ If the repository stays under `D:\` or another NTFS path:
 
 3. Install host-side Node dependencies for frontend validation.
 
-    Use Node **26.13.1** from `.node-version` and npm **12.2.3** from
+    Use Node **26.15.0** from `.node-version` and npm **12.2.3** from
     `package.json`. After switching Node, install the pinned npm version:
 
     ```bash
@@ -125,7 +125,7 @@ If the repository stays under `D:\` or another NTFS path:
 
     Flatpak Git clients run the hook on the host through `flatpak-spawn --host`, where Docker, Node, and npm are installed. Git's repository and index environment is forwarded so the checks also respect an alternate staging index. The GitHub Desktop Flatpak already permits host execution; no additional Flatpak override is needed.
 
-    On Linux and macOS, the hook also checks `$VOLTA_HOME/bin` (or `~/.volta/bin`) when Node or npm is missing from the Git client's `PATH`, so a desktop Git client can use an existing Volta installation without loading shell startup files. The `volta` pins in `package.json` select Node **26.13.1** and npm **12.2.3** automatically for this checkout. Keep those pins aligned with `.node-version` and `packageManager` when updating the toolchain. Other installations must make both Node and npm available on the Git client's `PATH`. Use the Node version pinned in `.node-version` and restart the Git client after changing your Node installation or `PATH`.
+    On Linux and macOS, the hook also checks `$VOLTA_HOME/bin` (or `~/.volta/bin`) when Node or npm is missing from the Git client's `PATH`, so a desktop Git client can use an existing Volta installation without loading shell startup files. The `volta` pins in `package.json` select Node **26.15.0** and npm **12.2.3** automatically for this checkout. Keep those pins aligned with `.node-version` and `packageManager` when updating the toolchain. Other installations must make both Node and npm available on the Git client's `PATH`. Use the Node version pinned in `.node-version` and restart the Git client after changing your Node installation or `PATH`.
 
 5. Start Fast Mode.
 
@@ -139,6 +139,10 @@ If the repository stays under `D:\` or another NTFS path:
 
     - Main URL: `https://ernie.localhost:3333`
     - Localhost fallback after switching `ERNIE_DEV_HOST` and `ERNIE_DEV_SESSION_DOMAIN`: `https://localhost:3333`
+
+    The first build compiles Traefik 3.8.2 from its verified release archive
+    with `golang.org/x/net` 0.65.0. Allow a few extra minutes for Go to download
+    the modules and compile the proxy. The Docker build cache speeds up later builds.
 
     The Traefik dashboard uses port 8080 by default. If another local application
     such as ELMO uses that port, set `TRAEFIK_DASHBOARD_PORT=8084` in `.env.docker`
@@ -382,11 +386,14 @@ and verifies them with `pip check`. The runtime includes their distribution
 metadata and console scripts. When updating CPython or the Apache Tika server,
 update the version and upstream checksum together in `Dockerfile.fuji`. The
 Java server is bundled so F-UJI can parse documents offline on its first request.
-CI checks both F-UJI modes, CA trust, metadata extraction, Chromium and an
-offline parse. The scan includes the Java libraries inside the server JAR.
+Tika 4 ships as a ZIP with a launcher and library directory. The image verifies
+the archive before unpacking it. The launcher in `docker/fuji/tika-java.sh`
+loads `tika-config.json` so Tika returns the `X-TIKA:content` field that
+F-UJI's Python client expects. CI checks the extracted text, both F-UJI modes,
+CA trust, metadata extraction and Chromium. Trivy scans the bundled Java libraries.
 
-F-UJI 4.0.1 restricts Pandas, Levenshtein, Tika, Uvicorn, and python-dateutil to
-specific release lines. Their newer incompatible releases require an upstream
+F-UJI 4.0.1 restricts pandas, Levenshtein, lxml, the Python Tika client,
+Uvicorn and python-dateutil to specific release lines. Newer releases require an upstream
 compatibility update. The image build keeps these constraints and fails if the
 installed Python packages become inconsistent.
 The image also installs `libatomic1`, which Playwright's bundled Node runtime
@@ -1586,13 +1593,41 @@ GitHub cancellation or runner loss can still abort the workflow. Diagnostic
 artifacts are retained for 14 days. This advisory workflow is excluded from the
 existing release and branch synchronization requirements.
 
-As of 3 November 2026, stable phpredis 6.3.0 fails to compile against PHP
-8.6.0RC4 because it references removed Zend/PHP APIs. The probe reports this
+As of 16 December 2026, stable phpredis 6.3.0 fails to compile against PHP
+8.6.0 because it references the removed `ZEND_WRONG_PARAM_COUNT` API. The probe reports this
 required-extension blocker and skips Composer and all later stages. An upstream
 extension update must be included in the repository before the locked project
 can pass this stage; the probe does not substitute unreviewed development code.
 
 ### Dependency update evidence
+
+#### 16 December 2026
+
+The current lockfiles include Laravel 13.47.0, the
+[Symfony 8.2.2 security fixes](https://github.com/symfony/symfony/releases/tag/v8.2.2),
+Vite 8.4.4 and Framer Motion 15.0.3. Run `npm ci` with Node 26.15.0 and
+npm 12.2.3. Rebuild the development services with `npm run docker:dev:up:d`
+to pick up the new images. For an existing checkout, also refresh the
+[separate Docker dependency volumes](testing.md). The MySQL server remains
+on 9.7.4 and uses the existing 9.7 volume.
+
+The development and frontend build stages apply the tar 7.5.24 fix for
+CVE-2026-140242 to npm 12.2.3's bundled tar 7.5.22. The check in
+`docker/patch-npm-tar.sh` skips other bundled versions. Remove the patch
+when npm includes the fix. Other tar advisories require v8, which breaks
+`npm ci` with this npm release. The PHP and Nginx release stages omit npm.
+
+Trivy 0.77.0 reported no HIGH or CRITICAL findings in the five release
+images. The separate Debian development image still had 211 findings at
+these severities with no distribution fix and 21 in npm's bundled tar.
+The same advisory can affect multiple Debian packages. Recheck both the
+base image and the bundled dependencies when updating PHP or npm.
+
+Pest 5.4.0 excludes PHPUnit versions above 13.4.7. ParaTest 7.31.0 requires
+PHPUnit 13.5.1 or later, so Composer selects ParaTest 7.29.0. Recheck these
+constraints when upgrading Pest.
+
+#### November 2026
 
 The version inventory, upstream constraints, validation results and image findings
 for the 19 November 2026 update are recorded in
