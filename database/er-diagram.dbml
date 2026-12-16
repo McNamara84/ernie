@@ -810,6 +810,17 @@ Table igsn_landing_page_setup_runs {
   }
 }
 
+Table igsn_hierarchy_references {
+  source_resource_id "bigint unsigned" [not null]
+  kind varchar(16) [not null]
+  target_key varchar(255) [not null]
+
+  indexes {
+    (source_resource_id, kind, target_key) [pk]
+    (kind, target_key, source_resource_id) [name: 'igsn_hierarchy_target_idx']
+  }
+}
+
 Table igsn_listing_hierarchy {
   resource_id "bigint unsigned" [pk, not null]
   identifier_key varchar(255)
@@ -821,6 +832,7 @@ Table igsn_listing_hierarchy {
   parent_unavailable tinyint(1) [not null, default: 0]
   indexed tinyint(1) [not null, default: 0]
   dirty tinyint(1) [not null, default: 1]
+  family_generation char(36)
 
   indexes {
     (parent_id, indexed, resource_id) [name: 'igsn_hierarchy_children_idx']

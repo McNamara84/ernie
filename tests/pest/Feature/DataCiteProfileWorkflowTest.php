@@ -243,9 +243,9 @@ it('applies current parent visibility to retained IGSN landing-page and batch do
     $profile = app(DataCiteProfile::class);
     $downloads = [];
 
-    foreach (['private', 'unpublished', 'public'] as $state) {
+    foreach (['flagged', 'unpublished', 'public'] as $state) {
         $parent = Resource::factory()->create(['doi' => '10.9999/parent-'.$state, 'resource_type_id' => $type->id]);
-        $parent->igsnMetadata()->create(['upload_status' => IgsnMetadata::STATUS_REGISTERED, 'is_private' => $state === 'private']);
+        $parent->igsnMetadata()->create(['upload_status' => IgsnMetadata::STATUS_REGISTERED, 'is_private' => $state === 'flagged']);
         $parentPage = LandingPage::factory()->published()->create(['resource_id' => $parent->id]);
         $child = Resource::factory()->create(['doi' => '10.9999/child-'.$state, 'resource_type_id' => $type->id]);
         $declaration = $state === 'unpublished' ? ['description_json' => ['parent_igsn_handle' => $parent->doi]] : ['parent_resource_id' => $parent->id];
@@ -268,7 +268,7 @@ it('applies current parent visibility to retained IGSN landing-page and batch do
         $single = $this->get($childPage->getPublicPath().'/metadata/datacite.'.$format.'?revision=v2')->assertOk()->getContent();
         $record = DataCiteProfile::decode($profile->convert($single, $format, 'json'), associative: true);
         $expected = [];
-        if ($state === 'public') {
+        if ($state !== 'unpublished') {
             $expected[] = ['relatedIdentifier' => $parent->doi, 'relatedIdentifierType' => 'DOI', 'relationType' => 'IsPartOf', 'resourceTypeGeneral' => 'PhysicalObject'];
         }
         $expected[] = ['relatedIdentifier' => '10.9999/collection', 'relatedIdentifierType' => 'DOI', 'relationType' => 'IsPartOf'];

@@ -33,7 +33,9 @@ final class IgsnListingHierarchyObserver
         }
 
         if ($record instanceof IgsnMetadata) {
-            if ($record->wasChanged(['parent_resource_id', 'resource_id'])) {
+            if ($record->wasChanged(['parent_resource_id', 'resource_id'])
+                || ($record->wasChanged('description_json')
+                    && ($record->getOriginal('description_json')['parent_igsn_handle'] ?? null) !== ($record->description_json['parent_igsn_handle'] ?? null))) {
                 $this->index->markDirty((int) $record->getOriginal('resource_id'), $record->resource_id);
             }
 

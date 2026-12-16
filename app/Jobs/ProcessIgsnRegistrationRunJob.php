@@ -160,8 +160,8 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
         if ($run->is_simulation) {
             $previews = app(IgsnRegistrationPreviewService::class);
             try {
-                $fingerprint = $previews->fingerprint($resource, planned: $run->parent_dependencies !== null);
-                if ($item->approval_fingerprint !== null && $fingerprint !== $item->approval_fingerprint) {
+                $fingerprints = $previews->fingerprints($resource, planned: $run->parent_dependencies !== null);
+                if ($item->approval_fingerprint !== null && ! $fingerprints->matches($item->approval_fingerprint)) {
                     throw new DataCiteVerificationException('stale_preview', 'The sample or its landing page changed. Start a new preview.');
                 }
                 $parent = $this->readyParent($run, $item, $resource, preparingPreview: true);
@@ -171,7 +171,7 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
                 $payload = $previews->payload($resource, $parent);
                 if ($item->approval_fingerprint === null) {
                     // A requested retry previews the corrected sample before it can be confirmed.
-                    $item->update(['approval_fingerprint' => $fingerprint, 'identifier' => $resource->doi,
+                    $item->update(['approval_fingerprint' => $fingerprints->current, 'identifier' => $resource->doi,
                         'operation' => 'register']);
                 }
                 $this->finishItem($run, $item, IgsnRegistrationItemStatus::PREVIEW_READY, payload: $payload);
@@ -199,8 +199,8 @@ class ProcessIgsnRegistrationRunJob implements ShouldQueue
             return;
         }
 
-        if ($item->approval_fingerprint !== ResourceDoiPublicationService::approvalFingerprint($resource, plannedIgsn: $run->parent_dependencies !== null)
-            && ! $resource->needsIgsnReconciliation()) {
+        $fingerprints = ResourceDoiPublicationService::approvalFingerprints($resource, plannedIgsn: $run->parent_dependencies !== null);
+        if (! $fingerprints->matches($item->approval_fingerprint) && ! $resource->needsIgsnReconciliation()) {
             $message = 'The approved metadata or landing page changed after this registration was queued. Start a new confirmed registration.';
             $this->markMetadataError($metadata, $message);
             $this->finishItem($run, $item, IgsnRegistrationItemStatus::FAILED, $message);

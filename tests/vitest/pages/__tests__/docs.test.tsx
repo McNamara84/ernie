@@ -1278,6 +1278,9 @@ describe('Docs page', () => {
         expect(sectionContent).toMatch(/move Purpose from General to position 3 in Acquisition/i);
         expect(sectionContent).toMatch(/Drilling starts empty/i);
         expect(sectionContent).toMatch(/Drilling and Sample Image start in Hidden cards/i);
+        expect(sectionContent).toMatch(/Sample Family uses the same hierarchy as the IGSN list/i);
+        expect(sectionContent).toMatch(/IsPartOf.*HasPart.*unique local sample/i);
+        expect(sectionContent).toMatch(/The card stays hidden for a single sample/i);
         expect(sectionContent).toMatch(/Sample Family initially opens only the ancestors needed to reach the current sample/i);
         expect(sectionContent).toMatch(/complete https:\/\/doi\.org\/\.\.\. identifier/i);
         expect(sectionContent).toMatch(/automatic overview stops at zoom level 2/i);

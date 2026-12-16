@@ -22,7 +22,7 @@ final readonly class IgsnRegistrationPlan
      * @param  array<int, RegistrationCheck>  $registrationChecks
      * @param  ParentLinks  $parents
      * @param  list<AdditionalParent>  $additionalParents
-     * @param  array<int, string>  $fingerprints
+     * @param  array<int, IgsnApprovalFingerprints>  $fingerprints
      */
     public function __construct(
         public array $selectedIds,
@@ -35,4 +35,18 @@ final readonly class IgsnRegistrationPlan
         public array $alreadyRegisteredIds = [],
         public array $registrationChecks = [],
     ) {}
+
+    /** @return array<int, string> */
+    public function currentFingerprints(): array
+    {
+        return array_map(static fn (IgsnApprovalFingerprints $fingerprints): string => $fingerprints->current, $this->fingerprints);
+    }
+
+    /** @param  array<int, string>  $approved */
+    public function matchesFingerprints(array $approved): bool
+    {
+        // A parent may already have been registered since the plan was approved.
+        return array_all($this->fingerprints,
+            static fn (IgsnApprovalFingerprints $fingerprints, int $id): bool => $fingerprints->matches($approved[$id] ?? null));
+    }
 }

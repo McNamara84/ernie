@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Storage;
  * @property int|null $parent_resource_id
  * @property string|null $sample_type
  * @property string|null $material
- * @property bool $is_private
+ * @property bool $is_private CSV value retained for future use. It has no effect on visibility.
  * @property string|null $depth_min
  * @property string|null $depth_max
  * @property string|null $depth_scale
@@ -126,6 +126,13 @@ class IgsnMetadata extends Model
     public const STATUS_REGISTERED = 'registered';
 
     public const STATUS_ERROR = 'error';
+
+    /** A storage-only update leaves listings and published metadata unchanged. */
+    public function onlyPrivateFlagChanged(): bool
+    {
+        return $this->wasChanged('is_private')
+            && array_diff(array_keys($this->getChanges()), ['is_private', 'updated_at']) === [];
+    }
 
     /**
      * Get the resource that owns this metadata.
