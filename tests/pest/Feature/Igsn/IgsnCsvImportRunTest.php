@@ -202,6 +202,7 @@ CSV);
         'description_groups' => [['entries' => [['value' => 'Quartzite; compact', 'scheme' => 'Rock Type']]]],
         'material_descriptions' => ['Quartzite; compact'],
         'datacite_descriptions' => $texts,
+        'grouped_description_indices' => [2],
     ]);
 
     $export = app(DataCiteJsonExporter::class)->export($sample);

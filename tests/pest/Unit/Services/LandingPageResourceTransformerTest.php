@@ -1588,7 +1588,7 @@ test('exposes igsn_metadata, igsn_classifications and dates for IGSN resources',
         ->and($data['igsn_classifications'][1]['value'])->toBe('Plutonic');
 });
 
-test('marks only new core section groups as lithology and keeps general CSV descriptions private to the export', function (
+test('shows general CSV text before the groups and marks only new core section groups as lithology', function (
     string $type, string $sampleType, bool $marked, bool $lithology,
 ) {
     $resource = new Resource;
@@ -1614,14 +1614,83 @@ test('marks only new core section groups as lithology and keeps general CSV desc
     if ($lithology) {
         $group['kind'] = 'lithology';
     }
-    expect($data['description_groups'])->toBe([$group])
-        ->and(json_encode($data))->not->toContain('Curated length', 'core_section_csv');
+    $summary = ['entries' => [['value' => 'Curated length: 0.23', 'scheme' => null]]];
+    expect($data['description_groups'])->toBe($type === 'physical-object' ? [$summary, $group] : [$group])
+        ->and($data)->not->toHaveKeys(['description_json', 'datacite_descriptions', 'core_section_csv']);
 })->with([
     'new core section' => ['physical-object', 'Core Section', true, true],
     'new plural' => ['physical-object', ' CORE SECTIONS ', true, true],
     'legacy core section' => ['physical-object', 'Core Section', false, false],
     'different sample type' => ['physical-object', 'Core', true, false],
     'different resource type' => ['dataset', 'Core Section', true, false],
+]);
+
+test('preserves CSV description order and repetition without duplicating structured entries', function (array $metadata, array $expected) {
+    $resource = legacyLandingResource([], []);
+    $resource->forceFill(['id' => 1, 'doi' => '10.60510/test-description']);
+    $resource->setRelation('resourceType', (new ResourceType)->forceFill(['slug' => 'physical-object']));
+    $igsn = (new IgsnMetadata)->forceFill(['sample_type' => 'Core Section', 'description_json' => $metadata]);
+    $igsn->setRelation('parentResource', null);
+    $resource->setRelation('igsnMetadata', $igsn);
+
+    $data = (new LandingPageResourceTransformer)->transform($resource)['igsn_metadata'];
+    expect($data['description_groups'])->toBe($expected)
+        ->and($igsn->description_json)->toBe($metadata);
+})->with([
+    'plain text without numbered columns' => [
+        ['datacite_descriptions' => [' Direction: NW ', 'Note: first; second', '0', 'Direction: NW', null, [], ' ', 'n/A']],
+        [['entries' => [['value' => "Direction: NW\nNote: first; second\n0\nDirection: NW", 'scheme' => null]]]],
+    ],
+    'only structured JSON' => [
+        [
+            'description_groups' => [['entries' => [['value' => 'NW', 'scheme' => 'Direction'], ['value' => 'Clay']]]],
+            'datacite_descriptions' => ['Direction: NW', 'Clay'],
+        ],
+        [['entries' => [['value' => 'NW', 'scheme' => 'Direction'], ['value' => 'Clay', 'scheme' => null]]]],
+    ],
+    'mixed legacy import without source positions' => [
+        [
+            'description_groups' => [['entries' => [['value' => 'NW', 'scheme' => 'Direction']]]],
+            'material_descriptions' => ['NW'],
+            'datacite_descriptions' => ['Direction: NW', 'Other: NW', 'Direction: NW', 'NW'],
+        ],
+        [
+            ['entries' => [['value' => "Other: NW\nDirection: NW\nNW", 'scheme' => null]]],
+            ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+        ],
+    ],
+    'only indexed JSON copies are hidden across multiple groups' => [
+        [
+            'description_groups' => [
+                ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+                ['entries' => [['value' => 'Clay', 'scheme' => null]]],
+            ],
+            'datacite_descriptions' => ['Direction: NW', 'Clay', 'Direction: NW', '0', 'Clay', 'Direction: NW'],
+            'grouped_description_indices' => [2, 4],
+        ],
+        [
+            ['entries' => [['value' => "Direction: NW\nClay\n0\nDirection: NW", 'scheme' => null]]],
+            ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+            ['entries' => [['value' => 'Clay', 'scheme' => null]]],
+        ],
+    ],
+    'lithology and general description are independent' => [
+        [
+            'core_section_csv' => true,
+            'description_groups' => [['entries' => [['value' => '0', 'scheme' => 'Top']]]],
+            'datacite_descriptions' => ['Top: 0'],
+        ],
+        [
+            ['entries' => [['value' => 'Top: 0', 'scheme' => null]]],
+            ['entries' => [['value' => '0', 'scheme' => 'Top']], 'kind' => 'lithology'],
+        ],
+    ],
+    'flat fallback' => [
+        ['material_descriptions' => ['Clay'], 'datacite_descriptions' => ['Angular', 'Clay']],
+        [['entries' => [['value' => 'Angular', 'scheme' => null]]], ['entries' => [['value' => 'Clay', 'scheme' => null]]]],
+    ],
+    'malformed text list' => [['datacite_descriptions' => 'ignore'], []],
+    'no descriptions' => [[], []],
 ]);
 
 test('provides an unschemed description group for legacy flat IGSN descriptions', function () {

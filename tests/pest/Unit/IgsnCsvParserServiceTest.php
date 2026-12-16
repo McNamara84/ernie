@@ -66,6 +66,7 @@ describe('CSV descriptions for DataCite', function () {
                 'description_groups' => $groups,
                 'material_descriptions' => ['Core; compact', 'Quartzite'],
                 'datacite_descriptions' => ['Texture: Core; compact', 'Quartzite'],
+                'grouped_description_indices' => [0, 1],
             ]);
     })->with([
         'descriptions object' => [
@@ -123,6 +124,7 @@ describe('CSV descriptions for DataCite', function () {
                 ],
                 'material_descriptions' => ['Quartzite'],
                 'datacite_descriptions' => ['Rock Type: Quartzite', 'depth: 1 m', 'dry', 'Quartzite'],
+                'grouped_description_indices' => [0, 3],
             ])
             ->and(array_values(array_filter($result['warnings'], fn (array $warning): bool => $warning['field'] === 'description')))
             ->toBe([[

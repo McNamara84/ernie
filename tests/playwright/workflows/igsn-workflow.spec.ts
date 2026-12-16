@@ -168,6 +168,17 @@ async function createRegistrationLandingPage(page: Page, row: Locator): Promise<
     await expect(row.getByRole('button', { name: 'Register at DataCite' })).toBeEnabled();
 }
 
+async function openReviewPreview(page: Page, row: Locator): Promise<Page> {
+    await row.getByRole('button', { name: 'Setup Landing Page' }).click();
+    const setup = page.getByRole('dialog');
+    await setup.getByRole('switch', { name: 'Resource in review' }).click();
+    await expect(setup.getByRole('switch', { name: 'Resource in review' })).toBeChecked();
+    await setup.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const popup = page.context().waitForEvent('page');
+    await row.getByRole('button', { name: /Review - Click to open preview page/i }).click();
+    return popup;
+}
+
 const samples = base.extend<{ sampleSuffix: string; doveCsv: CsvFixture; diveCsv: CsvFixture }>({
     // Playwright requires an object pattern for dependency-free fixtures.
     // eslint-disable-next-line no-empty-pattern
@@ -410,6 +421,34 @@ test.describe('IGSN Workflow', () => {
         await findImportedSample(page, doveCsv);
     });
 
+    test('shows general CSV descriptions without numbered columns and formats collection method details', async ({ page, sampleSuffix }) => {
+        const igsn = 'HOLE' + sampleSuffix;
+        const row = await prepareRegistrationSample(page, {
+            igsn,
+            suffix: sampleSuffix,
+            file: {
+                name: 'borehole.csv',
+                mimeType: 'text/csv',
+                buffer: Buffer.from(
+                    'igsn|name|sample_type|material|givenName|familyName|geological_age|geological_unit|description|collection_method_descr\n' +
+                        `${igsn}|B1|Hole|Rock|Jo|Fixture|N/A, Jurassic|N/A, n/a|Direction: NW; Inclination: 0;|` +
+                        'Drilling Fluid Type: water; Bit Size: HQ2; Barrel Length [m]: 3; Core Recovery [%]: 101.61',
+                ),
+            },
+        });
+        const preview = await openReviewPreview(page, row);
+        const value = (label: string) => preview.getByText(label, { exact: true }).locator('xpath=following-sibling::dd[1]');
+        await expect(value('Project')).toHaveText('N/A');
+        await expect(value('Geological Age')).toHaveText('Jurassic');
+        await expect(value('Geological Unit')).toHaveText('N/A');
+        await expect(value('Description')).toHaveJSProperty('innerText', 'Direction: NW\nInclination: 0');
+        await expect(value('Collection Method Description')).toHaveJSProperty(
+            'innerText',
+            'Drilling Fluid Type: water\nBit Size: HQ2\nBarrel Length [m]: 3\nCore Recovery [%]: 101.61',
+        );
+        await preview.close();
+    });
+
     test('shows core section lithology on the landing page and only the summary in the DataCite preview', async ({ page, sampleSuffix }) => {
         expect((await (await page.request.get('/api/datacite/prefixes')).json()).test_mode).toBe(true);
         const igsn = 'SECTION' + sampleSuffix;
@@ -436,21 +475,15 @@ test.describe('IGSN Workflow', () => {
         ]);
         await dialog.getByRole('button', { name: 'Close preview', exact: true }).click();
 
-        await row.getByRole('button', { name: 'Setup Landing Page' }).click();
-        const setup = page.getByRole('dialog');
-        await setup.getByRole('switch', { name: 'Resource in review' }).click();
-        await expect(setup.getByRole('switch', { name: 'Resource in review' })).toBeChecked();
-        await setup.getByRole('button', { name: 'Cancel', exact: true }).click();
-        const popup = page.context().waitForEvent('page');
-        await row.getByRole('button', { name: /Review - Click to open preview page/i }).click();
-        const preview = await popup;
+        const preview = await openReviewPreview(page, row);
         const groups = preview.locator('[data-slot="igsn-description-group"]');
-        await expect(groups).toHaveCount(2);
+        await expect(groups).toHaveCount(3);
+        await expect(groups.first().locator('dt')).toHaveText('Description');
+        await expect(groups.first().locator('dd')).toHaveJSProperty('innerText', 'Curated length: 1\nCore catcher: 0');
         for (const [index, color] of ['grey', 'white'].entries()) {
-            await expect(groups.nth(index).getByText('Top Depth within Section [cm]', { exact: true })).toBeVisible();
-            await expect(groups.nth(index).getByText(color, { exact: true })).toBeVisible();
+            await expect(groups.nth(index + 1).getByText('Top Depth within Section [cm]', { exact: true })).toBeVisible();
+            await expect(groups.nth(index + 1).getByText(color, { exact: true })).toBeVisible();
         }
-        await expect(preview.getByText(/Curated length|Core catcher/)).toHaveCount(0);
         await preview.close();
     });
 
@@ -513,15 +546,7 @@ test.describe('IGSN Workflow', () => {
 
     test('starts review on a saved preview, opens the status link and confirms a review invitation', async ({ page, doveCsv }) => {
         const row = await prepareRegistrationSample(page, doveCsv);
-        await row.getByRole('button', { name: 'Setup Landing Page' }).click();
-        const dialog = page.getByRole('dialog');
-        await dialog.getByRole('switch', { name: 'Resource in review' }).click();
-        await expect(dialog.getByRole('switch', { name: 'Resource in review' })).toBeChecked();
-        await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-        const link = row.getByRole('button', { name: /Review - Click to open preview page/i });
-        const popup = page.context().waitForEvent('page');
-        await link.click();
-        const preview = await popup;
+        const preview = await openReviewPreview(page, row);
         await expect(preview).toHaveURL(/[?&]preview=/);
         await preview.close();
         await row.getByRole('checkbox').check();

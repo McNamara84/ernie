@@ -160,7 +160,11 @@ test.describe('Landing Page - IGSN layout', () => {
     await expect(landingPage.mapContainer).toBeVisible();
 
     const family = page.locator('section[aria-labelledby="heading-sample-family"]');
-    await expect(family.locator('li[aria-current="page"]')).toContainText('Playwright current sample');
+    const current = family.locator('li[aria-current="page"]');
+    const currentName = current.getByText('Playwright current sample', { exact: true });
+    await expect(currentName).toBeVisible();
+    const badgeBottom = await current.getByText('Current sample', { exact: true }).evaluate((element) => element.getBoundingClientRect().bottom);
+    expect(await currentName.evaluate((element) => element.getBoundingClientRect().top)).toBeGreaterThanOrEqual(badgeBottom);
     const rootToggle = family.getByRole('button', { name: 'Collapse Playwright family root' });
     const currentToggle = family.getByRole('button', { name: 'Expand Playwright current sample' });
     await expect(rootToggle).toHaveAttribute('aria-expanded', 'true');

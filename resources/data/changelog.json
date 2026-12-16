@@ -88,6 +88,15 @@
         ],
         "fixes": [
             {
+                "title": "Show complete sample details on IGSN landing pages",
+                "description": "Empty metadata fields display N/A in their assigned cards. General CSV descriptions appear above any structured groups, and collection method details appear on separate lines. In Sample Family, the current sample name and IGSN have room to wrap below the status badge.",
+                "references": [
+                    { "type": "issue", "number": 1687, "url": "https://github.com/McNamara84/ernie/issues/1687" },
+                    { "type": "issue", "number": 1688, "url": "https://github.com/McNamara84/ernie/issues/1688" },
+                    { "type": "issue", "number": 1691, "url": "https://github.com/McNamara84/ernie/issues/1691" }
+                ]
+            },
+            {
                 "title": "Keep repository contact buttons visible on IGSN landing pages",
                 "description": "Compact envelope buttons fit inside narrow cards. Hover over a button or focus it with the keyboard to see whether it contacts the current or original repository.",
                 "references": [

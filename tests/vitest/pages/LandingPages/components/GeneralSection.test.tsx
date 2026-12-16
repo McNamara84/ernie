@@ -63,13 +63,13 @@ describe('GeneralSection', () => {
         expect(link).toHaveAttribute('href', 'https://example.test/p');
     });
 
-    it('hides parent IGSN row when there is no parent', () => {
+    it('shows a plain placeholder when there is no parent', () => {
         const igsn = baseIgsn({ parent: null, sample_type: 'Rock' });
         render(<SampleCard card="general" igsn={igsn} dates={[]} />);
 
-        expect(screen.queryByText('Parent IGSN')).not.toBeInTheDocument();
-        // sentinel
-        expect(screen.getByText('Type')).toBeInTheDocument();
+        expect(screen.getByText('Parent IGSN').nextElementSibling).toHaveTextContent('N/A');
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+        expect(screen.getByText('Type').nextElementSibling).toHaveTextContent('Rock');
     });
 
     it('renders Project, Name and IGSN from the explicit IGSN contract', () => {
@@ -114,8 +114,8 @@ describe('GeneralSection', () => {
             <SampleCard
                 card="general"
                 igsn={baseIgsn({
-                    sample_requests: ['DFDP9999 A', 'DFDP9999 B'],
-                    sampled_by: ['Virginia Toy', 'Jane Doe'],
+                    sample_requests: ['DFDP9999 A', 'n/a', 'DFDP9999 B'],
+                    sampled_by: ['Virginia Toy', ' ', 'Jane Doe'],
                     sample_purpose: 'Petrological analysis',
                 })}
                 dates={[]}
@@ -127,12 +127,11 @@ describe('GeneralSection', () => {
         expect(screen.getByText('Purpose').nextElementSibling).toHaveTextContent('Petrological analysis');
     });
 
-    it('hides Purpose when sample_purpose is whitespace-only', () => {
+    it('keeps empty fields visible even if the whole card is empty', () => {
         const igsn = baseIgsn({ sample_purpose: '   ' });
 
-        const { container } = render(<SampleCard card="general" igsn={igsn} dates={[]} />);
-
-        // Card collapses entirely since no other fields are set
-        expect(container.firstChild).toBeNull();
+        render(<SampleCard card="general" igsn={igsn} dates={[]} />);
+        expect(screen.getByText('Purpose').nextElementSibling).toHaveTextContent('N/A');
+        expect(screen.getByText('Project').nextElementSibling).toHaveTextContent('N/A');
     });
 });
