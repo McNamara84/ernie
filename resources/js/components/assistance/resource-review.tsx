@@ -353,16 +353,12 @@ export function ResourceReview({
     const persistCollapsedAssistantIds = useCallback((ids: readonly string[], immediate = false) => {
         const persist = () => {
             preferenceTimeoutRef.current = null;
-            router.put(
-                ASSISTANCE_ACCORDION_PREFERENCE_URL,
-                { collapsed_assistant_ids: [...ids] },
-                {
-                    preserveScroll: true,
-                    preserveState: true,
-                    only: ['assistanceCollapsedAssistantIds'],
-                    onError: () => toast.error('Failed to save the assistant display preference.'),
-                },
-            );
+            // Persist in the background instead of through an Inertia visit: the preference
+            // endpoint must not navigate, and a redirect "back" cannot be resolved reliably
+            // because the edge server sends `Referrer-Policy: no-referrer`.
+            axios.put(ASSISTANCE_ACCORDION_PREFERENCE_URL, { collapsed_assistant_ids: [...ids] }).catch(() => {
+                toast.error('Failed to save the assistant display preference.');
+            });
         };
 
         if (preferenceTimeoutRef.current !== null) {

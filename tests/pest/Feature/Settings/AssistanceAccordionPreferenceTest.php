@@ -47,6 +47,30 @@ test('authenticated users can persist collapsed Assistant IDs', function () {
     expect($user->refresh()->assistance_collapsed_assistant_ids)->toBe($assistantIds);
 });
 
+test('background preference saves answer without a redirect', function () {
+    $user = User::factory()->create();
+    $assistantId = registeredAssistantIds()[0];
+
+    // The edge server sends Referrer-Policy: no-referrer, so no Referer header arrives here.
+    $this->actingAs($user)
+        ->putJson(route('assistance-accordion.update'), [
+            'collapsed_assistant_ids' => [$assistantId],
+        ])
+        ->assertNoContent();
+
+    expect($user->refresh()->assistance_collapsed_assistant_ids)->toBe([$assistantId]);
+});
+
+test('non-JSON preference saves without a referrer return to the Assistance page, not the dashboard', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('assistance-accordion.update'), [
+            'collapsed_assistant_ids' => [],
+        ])
+        ->assertRedirect(route('assistance'));
+});
+
 test('authenticated users can persist all Assistants as expanded', function () {
     $user = User::factory()->create([
         'assistance_collapsed_assistant_ids' => [registeredAssistantIds()[0]],
