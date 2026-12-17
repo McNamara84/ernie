@@ -1,7 +1,7 @@
 {
     "home": {
         "title": "DataCite XSD profile",
-        "lead": "The ERNIE profile represents DataCite 4.7 XML in JSON and compact JSON-LD. Use the field references and the offline validator for conversion in both directions.",
+        "lead": "The ERNIE profile represents DataCite 4.7 XML in JSON and compact JSON-LD. Use the field references for conversion in both directions.",
         "description": "Both formats represent the 20 properties of the DataCite 4.7 XML schema. The guides show the fields, examples and validation steps for each format.",
         "cards": [
             {
@@ -24,14 +24,14 @@
             },
             {
                 "title": "XSD validation",
-                "description": "The reference validator reconstructs XML, checks the official 4.7 XSD and compares the re-encoded document with the input."
+                "description": "ERNIE reconstructs XML on import, checks the official 4.7 XSD and compares the re-encoded document with the input."
             }
         ]
     },
     "interface": {
         "title": "DataCite 4.7 JSON (XSD profile)",
         "eyebrow": "ERNIE PROFILE",
-        "lead": "Find the JSON fields that represent the DataCite 4.7 XML schema and use the offline validator to check a complete record.",
+        "lead": "Find the JSON fields that represent the DataCite 4.7 XML schema and check a complete record against the fixed schema.",
         "minimalDescription": "The six mandatory XML properties, including the primary identifier.",
         "fullDescription": "DataCite's 4.7 release example for DOI 10.82433/B09Z-4K37.",
         "full": "Official full example"
@@ -59,17 +59,21 @@
             { "title": "Use the fixed revision", "description": "Declare the v2 schema URL in JSON or the v2 context and Resource type in JSON-LD." },
             {
                 "title": "Validate before submitting",
-                "description": "Use the packaged CLI to check structure, XSD validity and canonical re-encoding. DOI registration applies additional rules."
+                "description": "Check the structure with the fixed schema. ERNIE also checks XSD validity and canonical re-encoding on import. DOI registration applies additional rules."
             }
         ]
     },
     "check": {
-        "title": "Validate offline",
-        "description": "Extract the portable package and run the following command from its directory with PHP 8.4 or newer and the DOM, XMLWriter, intl and mbstring extensions.",
+        "title": "Validate a record",
+        "description": "Use a JSON Schema Draft 2020-12 validator with the fixed v2 schema of the format.",
         "steps": [
             {
-                "title": "Check the exit code",
-                "description": "0 means valid, 1 means invalid input, and 2 means validation could not finish. Errors include the property or XML line when available."
+                "title": "Choose the matching schema",
+                "description": "Use schema.json for JSON and schema-jsonld.json for compact JSON-LD."
+            },
+            {
+                "title": "Import the record for the XSD check",
+                "description": "The schema checks the structure. ERNIE reconstructs the XML on import and validates it against the DataCite 4.7 XSD."
             }
         ]
     },
@@ -94,8 +98,7 @@
         "examples/full.xml": "Official release XML",
         "examples/extended.xml": "Mixed content and repeated geometry example",
         "examples/invalid-publisher.json": "Invalid empty publisher example",
-        "datacite-4.7-v2.zip": "Offline validator and examples (ZIP)",
-        "README.md": "Validation and migration instructions"
+        "README.md": "Profile and migration notes"
     },
     "links": {
         "json": [

@@ -1,17 +1,15 @@
 """Build the GFZ 4.7 v2 profile from the pinned DataCite XSD, without network I/O."""
 
 import hashlib
-import io
 import json
 import sys
-import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 XSD = ROOT / "resources/data/scheme/datacite-4.7"
 OUT = ROOT / "resources/data/scheme/datacite/4.7/v2"
-PACKAGE = ROOT / "packages/datacite-profile"
+README = ROOT / "docs/datacite-profile.md"
 BASE = "https://dataservices.gfz.de/schemas/datacite/4.7/v2/"
 XS = "{http://www.w3.org/2001/XMLSchema}"
 DRAFT = "https://json-schema.org/draft/2020-12/schema"
@@ -365,60 +363,27 @@ def sha(content):
     return hashlib.sha256(content).hexdigest()
 
 
-def build_package():
+def build_manifest():
     assets = {name: (OUT / name).read_bytes() for name in
               ("schema.json", "schema-jsonld.json", "context.jsonld", "profile.json", "profile-map.json")}
-    assets["README.md"] = (PACKAGE / "README.md").read_bytes()
+    assets["README.md"] = README.read_bytes()
     assets.update({"xsd/" + p.relative_to(XSD).as_posix(): p.read_bytes() for p in XSD.rglob("*.xsd")})
     for path in sorted((OUT / "examples").glob("*")):
         assets["examples/" + path.name] = path.read_bytes()
-    sources = {name: (PACKAGE / name).read_bytes() for name in ("validate.php", "COPYING")}
-    sources["CheckDataCiteXsd.java"] = (ROOT / "scripts/CheckDataCiteXsd.java").read_bytes()
-    for name in ("Services/DataCiteJsonLdContextService.php", "Services/DataCiteJsonLdToJsonConverterService.php",
-                 "Services/DoiSuggestionService.php", "Exceptions/JsonLdConversionException.php"):
-        sources["legacy/" + name] = (ROOT / "app" / name).read_bytes()
-    for path in (ROOT / "app/Support/DataCite/Profile").glob("*.php"):
-        sources["src/" + path.name] = path.read_bytes()
-    lock = json.loads((ROOT / "composer.lock").read_bytes())
-    libraries = {}
-    for package in lock["packages"]:
-        if package["name"] not in {"opis/json-schema", "opis/uri", "opis/string"}:
-            continue
-        directory = ROOT / "vendor" / package["name"]
-        if not (directory / "src").is_dir():
-            raise SystemExit("Install composer.lock dependencies before building the offline validator")
-        libraries[package["name"]] = {"version": package["version"], "commit": package["source"]["reference"], "license": package["license"]}
-        for p in directory.rglob("*"):
-            if p.is_file() and (p.relative_to(directory).parts[0] == "src" or p.name in ("LICENSE", "NOTICE")):
-                sources[p.relative_to(ROOT).as_posix()] = p.read_bytes()
     mimes = {".md": "text/plain", ".json": "application/json", ".jsonld": "application/ld+json",
-             ".xsd": "application/xml", ".xml": "application/xml", ".zip": "application/zip"}
-
-    def files():
-        return {k: {"sha256": sha(v), "bytes": len(v), "mediaType": "application/schema+json" if k in
-                    ("schema.json", "schema-jsonld.json") else mimes[Path(k).suffix]} for k, v in sorted(assets.items())}
-
+             ".xsd": "application/xml", ".xml": "application/xml"}
+    files = {k: {"sha256": sha(v), "bytes": len(v), "mediaType": "application/schema+json" if k in
+                 ("schema.json", "schema-jsonld.json") else mimes[Path(k).suffix]} for k, v in sorted(assets.items())}
     manifest = {"standard": "DataCite Metadata Schema", "version": "4.7", "revision": "v2",
-                "validator": "GFZ 4.7 v2", "libraries": libraries,
                 "xsdSource": "https://schema.datacite.org/meta/kernel-4.7/",
                 "xsdPublication": "https://doi.org/10.14454/28a4-kd32",
                 "xsdRights": {"source": "https://api.datacite.org/dois/10.14454/28a4-kd32",
                               "rightsList": [], "checked": "2026-12-06"},
-                "mappingReviewed": "2026-12-06", "validatorLicense": "GPL-3.0-or-later",
+                "mappingReviewed": "2026-12-06",
                 "contextAttribution": "TIB DataCite Linked Data, @selgebali and contributors, CC BY 4.0; GFZ v2 terms and containers.",
                 "mappingSource": "https://support.datacite.org/docs/datacite-xml-to-json-mapping",
                 "contextSource": "https://github.com/TIBHannover/datacite/tree/6dccaf6acf220a6249644b12f8aef4210a999e8d",
-                "files": files()}
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        for name, blob in sorted({**assets, **sources, "manifest.json": dump(manifest)}.items()):
-            info = zipfile.ZipInfo(name, (2026, 3, 3, 0, 0, 0))
-            info.create_system = 3
-            info.external_attr = 0o100644 << 16
-            # Stored entries make the published digest independent of the host zlib version.
-            archive.writestr(info, blob, compress_type=zipfile.ZIP_STORED)
-    assets["datacite-4.7-v2.zip"] = buffer.getvalue()
-    manifest["files"] = files()
+                "files": files}
     for name, blob in {**assets, "manifest.json": dump(manifest)}.items():
         publish(name, blob)
 
@@ -432,8 +397,8 @@ def write_artifacts():
     mapping = {"fields": field_reference(), "artifacts": {
         name: sha((OUT / name).read_bytes()) for name in ("schema.json", "schema-jsonld.json", "context.jsonld")}}
     publish("profile-map.json", dump(mapping))
-    if "--package" in sys.argv:
-        build_package()
+    if "--manifest" in sys.argv:
+        build_manifest()
 
 
 if __name__ == "__main__":
