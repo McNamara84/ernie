@@ -1,3 +1,5 @@
+import type igsnFieldCatalog from '@data/igsn-landing-page-fields.json';
+
 import type { ResourcePublicStatus } from '@/types/resources';
 
 /**
@@ -90,6 +92,12 @@ export type ResourceSection =
     | 'location'
     | 'usage';
 
+export type CardTitleKey = Exclude<ResourceSection | IgsnSection, 'version_notice'> | 'key_publication' | 'dataset_description' | 'data_request';
+export type CardTitles = Partial<Record<CardTitleKey, string>>;
+export type IgsnFieldCard = keyof typeof igsnFieldCatalog;
+export type IgsnField = { [K in IgsnFieldCard]: keyof (typeof igsnFieldCatalog)[K] }[IgsnFieldCard];
+export type IgsnFieldLayout = Record<IgsnFieldCard, IgsnField[]>;
+
 export type TemplateSection = LeftColumnSection | RightColumnSection | IgsnSection | ResourceSection;
 
 /**
@@ -136,6 +144,9 @@ export interface LandingPageTemplateConfig {
     /** Computed URL to logo image */
     logo_url: string | null;
 
+    card_titles?: CardTitles | null;
+    igsn_field_layout?: IgsnFieldLayout | null;
+
     /** Ordered right column sections */
     right_column_order: TemplateSection[];
 
@@ -169,11 +180,11 @@ export interface LandingPageTemplateConfig {
     /** Number of landing pages using this template */
     landing_pages_count?: number;
 
-    /** Datacenters inheriting this template */
-    datacenters?: Array<{ id: number; name: string }>;
+    /** Communities inheriting this template */
+    communities?: Array<{ id: number; name: string }>;
 
-    /** Number of datacenters inheriting this template */
-    datacenters_count?: number;
+    /** Number of communities inheriting this template */
+    communities_count?: number;
 
     /** Timestamps */
     created_at: string;
@@ -187,7 +198,7 @@ export interface LandingPageTypeOption {
     is_active: boolean;
 }
 
-export interface LandingPageTemplateDatacenter {
+export interface LandingPageTemplateCommunity {
     id: number;
     name: string;
     landing_page_template_id: number | null;
@@ -429,8 +440,8 @@ export interface LandingPageConfig {
     /** Computed: public URL for landing page */
     public_url: string;
 
-    /** Computed: preview URL with token */
-    preview_url: string;
+    /** Tokenized preview URL, omitted when the user cannot share an IGSN review link */
+    preview_url?: string | null;
 
     /** Download file entries from landing_page_files table */
     files?: LandingPageFile[];
@@ -452,11 +463,11 @@ export interface LandingPageAffiliation {
 }
 
 /**
- * Creatorable entity (Person or Institution)
+ * Creatorable entity or literal name awaiting collector review.
  */
 export interface LandingPageCreatorable {
     type: string;
-    /** Local entity id; null only when a legacy relation can no longer be resolved. */
+    /** Local entity id when available. */
     id: number | null;
     /** Person: given name */
     given_name: string | null;
@@ -465,7 +476,7 @@ export interface LandingPageCreatorable {
     /** Person: ORCID or other identifier */
     name_identifier: string | null;
     name_identifier_scheme: string | null;
-    /** Institution: organization name */
+    /** Display name, including an untyped collector name. */
     name: string | null;
 }
 
@@ -896,6 +907,7 @@ export interface LandingPageIgsnDescriptionEntry {
 }
 
 export interface LandingPageIgsnDescriptionGroup {
+    kind?: 'lithology';
     entries: LandingPageIgsnDescriptionEntry[];
 }
 
@@ -940,7 +952,7 @@ export interface LandingPageResource {
     version: string | null;
     language: string | null;
     resource_type?: LandingPageResourceType | null;
-    datacenter?: { id: number; name: string } | null;
+    community?: { id: number; name: string } | null;
     titles?: LandingPageTitle[];
     descriptions?: LandingPageDescription[];
     creators?: LandingPageCreator[];

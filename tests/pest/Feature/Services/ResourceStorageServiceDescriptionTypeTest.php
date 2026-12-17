@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
-describe('ResourceStorageService – Description Type Mapping (Issue #547)', function () {
+describe('ResourceStorageService – Description Type Mapping', function () {
     beforeEach(function () {
         $this->service = app(ResourceStorageService::class);
         $this->user = User::factory()->create();

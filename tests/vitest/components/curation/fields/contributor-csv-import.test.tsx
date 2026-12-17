@@ -46,7 +46,7 @@ describe('ContributorCsvImport', () => {
         cleanup();
     });
 
-    it('renders initial state correctly', () => {
+    it('renders initial state', () => {
         render(<ContributorCsvImport onImport={mockOnImport} onClose={mockOnClose} />);
 
         expect(screen.getByText('CSV Bulk Import')).toBeInTheDocument();
@@ -253,7 +253,7 @@ person,Max,Mustermann,invalid-orcid`;
         expect(importButton).toBeDisabled();
     });
 
-    it('handles file drop correctly', async () => {
+    it('handles file drop', async () => {
         render(<ContributorCsvImport onImport={mockOnImport} onClose={mockOnClose} />);
 
         const csvContent = `Type,First Name,Last Name

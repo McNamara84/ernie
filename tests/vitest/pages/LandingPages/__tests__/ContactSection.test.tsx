@@ -150,7 +150,7 @@ describe('ContactSection', () => {
     describe('ORCID link', () => {
         it.each([
             ['a bare identifier', '0000-0002-1825-0097', 'https://orcid.org/0000-0002-1825-0097'],
-            ['the canonical URL from issue 1254', 'https://orcid.org/0000-0002-9988-965X', 'https://orcid.org/0000-0002-9988-965X'],
+            ['a canonical HTTPS ORCID URL', 'https://orcid.org/0000-0002-9988-965X', 'https://orcid.org/0000-0002-9988-965X'],
         ])('renders a canonical ORCID link from %s', (_description, orcid, expectedUrl) => {
             render(<ContactSection {...defaultProps} contactPersons={[createContactPerson({ orcid })]} />);
 

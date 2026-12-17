@@ -79,8 +79,8 @@ export function ResourcesFilters({
 
     // Local states for Select components to ensure proper synchronization
     const [resourceTypeValue, setResourceTypeValue] = useState(filters.resource_type?.[0] || 'all');
-    const [datacenterValue, setDatacenterValue] = useState(
-        filters.without_datacenter ? 'without' : filters.datacenter_id ? String(filters.datacenter_id) : 'all',
+    const [communityValue, setCommunityValue] = useState(
+        filters.without_community ? 'without' : filters.community_id ? String(filters.community_id) : 'all',
     );
     const [statusValue, setStatusValue] = useState(filters.status?.[0] || 'all');
     const [curatorValue, setCuratorValue] = useState(filters.curator?.[0] || 'all');
@@ -104,10 +104,10 @@ export function ResourcesFilters({
     // Sync Select values when filters change externally
     useEffect(() => {
         setResourceTypeValue(filters.resource_type?.[0] || 'all');
-        setDatacenterValue(filters.without_datacenter ? 'without' : filters.datacenter_id ? String(filters.datacenter_id) : 'all');
+        setCommunityValue(filters.without_community ? 'without' : filters.community_id ? String(filters.community_id) : 'all');
         setStatusValue(filters.status?.[0] || 'all');
         setCuratorValue(filters.curator?.[0] || 'all');
-    }, [filters.resource_type, filters.datacenter_id, filters.without_datacenter, filters.status, filters.curator]);
+    }, [filters.resource_type, filters.community_id, filters.without_community, filters.status, filters.curator]);
 
     // Debounced search handler
     const handleSearchChange = useCallback(
@@ -196,16 +196,16 @@ export function ResourcesFilters({
         [filters, onFilterChange],
     );
 
-    const handleDatacenterChange = useCallback(
+    const handleCommunityChange = useCallback(
         (value: string) => {
             const newFilters = { ...filters };
-            delete newFilters.datacenter_id;
-            delete newFilters.without_datacenter;
+            delete newFilters.community_id;
+            delete newFilters.without_community;
 
             if (value === 'without') {
-                newFilters.without_datacenter = true;
+                newFilters.without_community = true;
             } else if (value && value !== 'all') {
-                newFilters.datacenter_id = Number(value);
+                newFilters.community_id = Number(value);
             }
 
             onFilterChange(newFilters);
@@ -298,7 +298,7 @@ export function ResourcesFilters({
                 resource_type: 'Type',
                 status: 'Status',
                 curator: 'Curator',
-                datacenter_id: 'Datacenter',
+                community_id: 'Community',
                 search: 'Search',
                 year_from: 'Year from',
                 year_to: 'Year to',
@@ -322,13 +322,13 @@ export function ResourcesFilters({
                 return `${label}: ${value.join(', ')}`;
             }
 
-            if (key === 'datacenter_id' && filterOptions?.datacenters) {
-                const datacenter = filterOptions.datacenters.find((option) => option.id === value);
-                return `${label}: ${datacenter?.name || String(value)}`;
+            if (key === 'community_id' && filterOptions?.communities) {
+                const community = filterOptions.communities.find((option) => option.id === value);
+                return `${label}: ${community?.name || String(value)}`;
             }
 
-            if (key === 'without_datacenter') {
-                return 'Datacenter: Without Datacenter';
+            if (key === 'without_community') {
+                return 'Community: Without Community';
             }
 
             if (key === 'without_spdx_license') {
@@ -374,17 +374,17 @@ export function ResourcesFilters({
                     </SelectContent>
                 </Select>
 
-                {/* Datacenter Select */}
-                <Select value={datacenterValue} onValueChange={handleDatacenterChange} disabled={isLoading || !filterOptions}>
-                    <SelectTrigger size="sm" className="w-full sm:w-[180px]" aria-label="Filter by datacenter">
-                        <SelectValue placeholder="Datacenter" />
+                {/* Community Select */}
+                <Select value={communityValue} onValueChange={handleCommunityChange} disabled={isLoading || !filterOptions}>
+                    <SelectTrigger size="sm" className="w-full sm:w-[180px]" aria-label="Filter by community">
+                        <SelectValue placeholder="Community" />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="all">All Datacenters</SelectItem>
-                        <SelectItem value="without">Without Datacenter</SelectItem>
-                        {filterOptions?.datacenters?.map((datacenter) => (
-                            <SelectItem key={datacenter.id} value={String(datacenter.id)}>
-                                {datacenter.name}
+                        <SelectItem value="all">All Communities</SelectItem>
+                        <SelectItem value="without">Without Community</SelectItem>
+                        {filterOptions?.communities?.map((community) => (
+                            <SelectItem key={community.id} value={String(community.id)}>
+                                {community.name}
                             </SelectItem>
                         ))}
                     </SelectContent>

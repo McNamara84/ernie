@@ -6,15 +6,19 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, useMap } from 'react-leaflet';
 
 import { ErrorBoundary } from '@/components/error-boundary';
+import { type BasemapStatus, OpenFreeMapBasemap } from '@/components/maps/OpenFreeMapBasemap';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { GLOBAL_COVERAGE_MESSAGE, isGlobalCoverageBounds } from '@/lib/geo-coverage';
 import { type GeoLocation, hasBox, hasInvalidGeometry, hasLine, hasPoint, hasPolygon, LOCATION_FIT_OPTIONS } from '@/lib/landing-page-geolocation';
+import type { LandingPageMapConfig } from '@/types/basemap';
 import type { LandingPageIgsnMetadata } from '@/types/landing-page';
 
+import { FIELD_LABELS } from '../lib/igsn-fields';
+import { locationValues } from '../lib/igsn-location';
 import { LandingPageCard } from './LandingPageCard';
 import { GeoLocationLayer } from './LocationGeometry';
 import { hasVisibleMetadataRows, MetadataList, type MetadataRow } from './MetadataList';
@@ -31,6 +35,7 @@ L.Icon.Default.mergeOptions({
 
 interface LocationSectionProps {
     geoLocations: GeoLocation[];
+    basemap?: LandingPageMapConfig['basemap'];
     /** Whether system dark mode is active. Passed down from the page root. */
     isDark?: boolean;
     /** Enables the physical-sample metadata rows and heading. */
@@ -45,16 +50,6 @@ const WORLD_BOUNDS: L.LatLngBoundsExpression = [
     [-90, -180],
     [90, 180],
 ];
-
-function formatCoordinate(value: number): string {
-    return value.toFixed(6);
-}
-
-function formatMeasurement(value: string | number | null | undefined, unit: string | null | undefined): string | null {
-    if (value === null || value === undefined || String(value).trim() === '') return null;
-
-    return `${String(value).trim()}${unit ? ` ${unit}` : ''}`;
-}
 
 /**
  * Check if a GeoLocation box covers the whole world.
@@ -322,13 +317,12 @@ function GlobalCoverageNotice() {
     );
 }
 
-function LocationMap({ locations, isDark }: { locations: GeoLocation[]; isDark: boolean }) {
+const MAX_ZOOM = 18;
+
+function LocationMap({ locations, isDark, basemap }: { locations: GeoLocation[]; isDark: boolean; basemap?: LandingPageMapConfig['basemap'] }) {
     const bounds = useMemo(() => calculateBounds(locations), [locations]);
-    const tileUrl = isDark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-    const osmAttribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-    const tileAttribution = isDark ? `${osmAttribution} &copy; <a href="https://carto.com/attributions">CARTO</a>` : osmAttribution;
-    // OpenStreetMap requires a Referer even when the page suppresses referrers.
-    const tileReferrerPolicy = isDark ? undefined : 'strict-origin';
+    const [status, setStatus] = useState<BasemapStatus>('loading');
+    const backgroundStatus = basemap ? status : 'error';
 
     return (
         <MapContainer
@@ -337,11 +331,28 @@ function LocationMap({ locations, isDark }: { locations: GeoLocation[]; isDark: 
             className="h-full w-full"
             maxBounds={WORLD_BOUNDS}
             maxBoundsViscosity={1}
+            minZoom={0}
+            maxZoom={MAX_ZOOM}
             scrollWheelZoom={true}
             style={{ height: '100%', width: '100%' }}
             worldCopyJump={false}
         >
-            <TileLayer key={tileUrl} attribution={tileAttribution} noWrap={true} referrerPolicy={tileReferrerPolicy} url={tileUrl} />
+            {basemap && (
+                <OpenFreeMapBasemap
+                    config={isDark ? { ...basemap, styleUrl: basemap.darkStyleUrl } : basemap}
+                    maxZoom={MAX_ZOOM}
+                    renderWorldCopies={false}
+                    onStatusChange={setStatus}
+                />
+            )}
+            {backgroundStatus !== 'ready' && (
+                <div
+                    role={backgroundStatus === 'error' ? 'alert' : 'status'}
+                    className="pointer-events-none absolute inset-x-16 top-2 z-450 rounded-md bg-background/95 p-2 text-center text-xs text-foreground shadow"
+                >
+                    {backgroundStatus === 'error' ? 'The map background is temporarily unavailable.' : 'Loading map background...'}
+                </div>
+            )}
             <FitBoundsControl bounds={bounds} />
             <FullscreenControl />
             {locations.map((geo) => (
@@ -354,13 +365,13 @@ function LocationMap({ locations, isDark }: { locations: GeoLocation[]; isDark: 
 /**
  * LocationSection Component
  *
- * Displays spatial coverage on an interactive OpenStreetMap.
- * Supports points, bounding boxes, and polygons.
+ * Displays points, bounding boxes, lines, and polygons over OpenFreeMap.
  * Auto-zooms to fit all locations with padding.
  * Hidden when no valid geo locations are available.
  */
 export function LocationSection({
     geoLocations,
+    basemap,
     isDark = false,
     samplingLocation = false,
     igsn = null,
@@ -386,33 +397,8 @@ export function LocationSection({
     const invalidLocations = useMemo(() => geoLocations.filter(hasInvalidGeometry), [geoLocations]);
     const hasGlobalCoverage = globalLocations.length > 0;
     const hasMappableLocations = mappableLocations.length > 0;
-    const primary = geoLocations[0];
-    const primaryElevationRange = igsn?.elevation_ranges?.[0];
-    const elevation =
-        formatMeasurement(primaryElevationRange?.start, primaryElevationRange?.unit) ??
-        formatMeasurement(primary?.elevation, primary?.elevation_unit);
-    const finalDepth = formatMeasurement(primaryElevationRange?.end, primaryElevationRange?.end_unit ?? primaryElevationRange?.unit);
     const rows: MetadataRow[] = samplingLocation
-        ? [
-              { label: 'Latitude', value: primary && hasPoint(primary) ? formatCoordinate(primary.point_latitude!) : null },
-              { label: 'Longitude', value: primary && hasPoint(primary) ? formatCoordinate(primary.point_longitude!) : null },
-              { label: 'South Bound Latitude', value: primary && hasBox(primary) ? formatCoordinate(primary.south_bound_latitude!) : null },
-              { label: 'West Bound Longitude', value: primary && hasBox(primary) ? formatCoordinate(primary.west_bound_longitude!) : null },
-              { label: 'North Bound Latitude', value: primary && hasBox(primary) ? formatCoordinate(primary.north_bound_latitude!) : null },
-              { label: 'East Bound Longitude', value: primary && hasBox(primary) ? formatCoordinate(primary.east_bound_longitude!) : null },
-              { label: 'Polygon', value: primary && hasPolygon(primary) ? `${primary.polygon_points!.length} coordinate pairs` : null },
-              { label: 'Coordinate System', value: igsn?.coordinate_system ?? null },
-              { label: 'Elevation', value: elevation },
-              { label: 'Final Depth', value: finalDepth },
-              { label: 'Location Type', value: primary?.location_type ?? null },
-              { label: 'Location Name', value: primary?.place ?? null },
-              { label: 'Location Description', value: primary?.location_description ?? null },
-              { label: 'Locality Description', value: primary?.locality_description ?? null },
-              { label: 'Country', value: primary?.country ?? null },
-              { label: 'Province', value: primary?.province ?? null },
-              { label: 'County', value: primary?.county ?? null },
-              { label: 'City', value: primary?.city ?? null },
-          ]
+        ? Object.entries(locationValues(geoLocations, igsn)).map(([id, value]) => ({ label: FIELD_LABELS[id as keyof typeof FIELD_LABELS], value }))
         : [];
     const hasDetails = hasVisibleMetadataRows(rows);
     const heading = headingOverride ?? (samplingLocation ? 'Sampling Location' : 'Location');
@@ -472,7 +458,7 @@ export function LocationSection({
                             </p>
                         }
                     >
-                        <LocationMap locations={mappableLocations} isDark={isDark} />
+                        <LocationMap locations={mappableLocations} isDark={isDark} basemap={basemap} />
                     </ErrorBoundary>
                 </div>
             )}

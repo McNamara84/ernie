@@ -1,18 +1,22 @@
 import { ChevronLeft, ChevronRight, RefreshCw, Search } from 'lucide-react';
+import { useId } from 'react';
 
 import { PortalResultCard } from '@/components/portal/PortalResultCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { PortalBasePath, PortalPagination, PortalResource } from '@/types/portal';
+import { PORTAL_PAGE_SIZES, type PortalBasePath, type PortalPagination, type PortalResource } from '@/types/portal';
 
 interface PortalResultListProps {
     basePath: PortalBasePath;
     resources: PortalResource[];
     pagination: PortalPagination;
     onPageChange: (page: number) => void;
+    onPageSizeChange: (perPage: number) => void;
     isLoading?: boolean;
     hasActiveFilters?: boolean;
     onClearFilters?: () => void;
@@ -27,14 +31,16 @@ export function PortalResultList({
     resources,
     pagination,
     onPageChange,
+    onPageSizeChange,
     isLoading = false,
     hasActiveFilters = false,
     onClearFilters,
     onRetryCount,
 }: PortalResultListProps) {
-    const { current_page, last_page, from, to, total, has_more, count_status } = pagination;
+    const { current_page, last_page, per_page, from, to, total, has_more, count_status } = pagination;
+    const pageSizeId = useId();
     const resultsHeader = (
-        <div className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b px-4 py-2">
+        <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-2">
             <p className="text-sm text-muted-foreground" aria-live="polite">
                 {total === 0
                     ? '0 results'
@@ -46,7 +52,24 @@ export function PortalResultList({
                               : ` of ${total.toLocaleString()} results`
                       }`}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2">
+                    <Label htmlFor={pageSizeId} className="text-xs whitespace-nowrap text-muted-foreground">
+                        Results per page
+                    </Label>
+                    <Select value={String(per_page)} onValueChange={(size) => onPageSizeChange(Number(size))} disabled={isLoading}>
+                        <SelectTrigger id={pageSizeId} size="sm">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent position="popper" align="end">
+                            {PORTAL_PAGE_SIZES.map((size) => (
+                                <SelectItem key={size} value={String(size)}>
+                                    {size}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
                 {count_status === 'failed' && onRetryCount && (
                     <Button variant="ghost" size="sm" onClick={onRetryCount}>
                         <RefreshCw className="mr-1 h-3.5 w-3.5" /> Retry count
@@ -108,7 +131,7 @@ export function PortalResultList({
             {resultsHeader}
 
             {/* Results List */}
-            <ScrollArea className="min-h-0 flex-1">
+            <ScrollArea className="min-h-0 flex-1" scrollRegion>
                 <div className={`flex flex-col gap-2 p-4 transition-opacity ${isLoading ? 'opacity-70' : 'opacity-100'}`}>
                     {resources.map((resource) => (
                         <PortalResultCard key={resource.id} resource={resource} basePath={basePath} />

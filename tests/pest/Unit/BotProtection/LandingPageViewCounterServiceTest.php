@@ -8,7 +8,9 @@ use App\Models\LandingPageDailyStatistic;
 use App\Models\Resource;
 use App\Services\BotProtection\BotClassifierService;
 use App\Services\BotProtection\LandingPageViewCounterService;
+use App\Services\Igsn\IgsnDoiResolutionService;
 use App\Services\Statistics\LandingPageAnalyticsService;
+use App\Services\Usage\CounterEventRecorderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -123,4 +125,13 @@ it('keeps public caches warm when recording a human view', function (): void {
         ->and(botProtectionViewCounterDailyViewCount($landingPage))->toBe(1)
         ->and(Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags())->has($renderCacheKey))->toBeTrue()
         ->and(Cache::tags(CacheKey::PORTAL_PAGE_PAYLOAD->tags())->has($portalCacheKey))->toBeTrue();
+});
+
+it('excludes the publication inventory from landing page and COUNTER usage', function (): void {
+    $request = botProtectionViewCounterRequest(userAgent: IgsnDoiResolutionService::USER_AGENT);
+    $page = botProtectionViewCounterLandingPage();
+    botProtectionViewCounterService()->record($request, $page);
+    expect($page->fresh()->view_count)->toBe(0)
+        ->and(app(CounterEventRecorderService::class)->eligible($request))->toBeFalse()
+        ->and(app(BotClassifierService::class)->isKnownBot($request))->toBeTrue();
 });

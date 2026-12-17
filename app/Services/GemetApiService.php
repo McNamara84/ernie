@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\GemetUpdateCheckException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
@@ -105,6 +106,7 @@ class GemetApiService
             $this->checkTimeout($deadline, $started, $phase, $attempt);
             $pending = [];
             $delay = self::CHECK_RETRY_SECONDS;
+            $retryAfterUri = null;
             foreach ($queries as $uri => $query) {
                 $response = $responses[$uri];
                 if ($response instanceof Throwable && ! $response instanceof ConnectionException) {
@@ -115,7 +117,7 @@ class GemetApiService
                     try {
                         $results[$uri] = $this->parseCheckResponse($response, $phase === 'members');
                     } catch (RuntimeException|JsonException $exception) {
-                        $this->failCheck('invalid_response', $phase, $uri, $attempt, $started, $exception);
+                        $this->failCheck('invalid_response', $phase, $uri, $attempt, $started, $exception, $response);
                     }
 
                     continue;
@@ -126,12 +128,16 @@ class GemetApiService
                 $exception = $response instanceof ConnectionException ? $response
                     : ($response->toException() ?? new RuntimeException("Unexpected GEMET HTTP status {$response->status()}."));
                 if (! $retryable || $attempt === self::CHECK_ATTEMPTS) {
-                    $this->failCheck('unavailable', $phase, $uri, $attempt, $started, $exception);
+                    $this->failCheck('unavailable', $phase, $uri, $attempt, $started, $exception, $response instanceof Response ? $response : null);
                 }
 
                 $pending[$uri] = $query;
                 if ($response instanceof Response && in_array($response->status(), [429, 503], true)) {
-                    $delay = max($delay, $this->checkRetryAfter($response));
+                    $retryAfter = $this->checkRetryAfter($response);
+                    if ($retryAfter > $delay) {
+                        $delay = $retryAfter;
+                        $retryAfterUri = $uri;
+                    }
                 }
             }
 
@@ -142,7 +148,9 @@ class GemetApiService
             }
 
             if ($delay >= $deadline - $this->checkTime()) {
-                $this->failCheck('budget_exhausted', $phase, (string) array_key_first($pending), $attempt, $started);
+                $uri = $retryAfterUri ?? array_key_first($pending);
+                $response = $responses[$uri];
+                $this->failCheck('budget_exhausted', $phase, $uri, $attempt, $started, response: $response instanceof Response ? $response : null);
             }
 
             $this->waitForCheckRetry($delay);
@@ -198,20 +206,31 @@ class GemetApiService
         return min(self::CHECK_REQUEST_SECONDS, $remaining);
     }
 
-    private function failCheck(string $reason, string $phase, ?string $uri, int $attempt, float $started, ?Throwable $previous = null): never
-    {
+    private function failCheck(
+        string $reason,
+        string $phase,
+        ?string $uri,
+        int $attempt,
+        float $started,
+        ?Throwable $previous = null,
+        ?Response $response = null,
+    ): never {
+        $httpStatus = $response?->status();
         Log::warning('GEMET update check failed.', [
             'reason' => $reason,
             'phase' => $phase,
             'uri' => $uri,
             'attempts' => $attempt,
             'elapsed_seconds' => $this->checkTime() - $started,
+            'http_status' => $httpStatus,
+            'content_type' => $response?->header('Content-Type'),
             'exception' => $previous,
         ]);
 
-        throw new RuntimeException(match ($reason) {
-            'budget_exhausted' => 'GEMET update check exceeded its time limit. Please try again later.',
-            'invalid_response' => 'GEMET returned an invalid response. Please try again later.',
+        throw new GemetUpdateCheckException(match (true) {
+            $reason === 'budget_exhausted' => 'GEMET update check exceeded its time limit. Please try again later.',
+            $reason === 'invalid_response' => 'GEMET returned an invalid response. Please try again later.',
+            $httpStatus === 503 => 'GEMET update status is temporarily unavailable (HTTP 503). Please try again later.',
             default => 'GEMET could not be reached. Please try again later.',
         }, previous: $previous);
     }

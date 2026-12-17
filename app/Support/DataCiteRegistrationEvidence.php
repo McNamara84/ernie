@@ -13,6 +13,7 @@ final readonly class DataCiteRegistrationEvidence
         public string $endpoint,
         public bool $testMode,
         public ?string $url,
+        public ?int $publicationYear = null,
     ) {}
 
     public function isRegistered(): bool

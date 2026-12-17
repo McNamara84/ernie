@@ -21,7 +21,7 @@ describe('getLogs', function () {
         expect($result['total'])->toBe(0);
     });
 
-    it('parses single log entry correctly', function () {
+    it('parses single log entry', function () {
         $logContent = "[2024-01-15 10:30:00] local.INFO: Test message\n";
         File::put($this->logPath, $logContent);
 
@@ -35,7 +35,7 @@ describe('getLogs', function () {
         expect($result['data'][0]['line_number'])->toBe(1);
     });
 
-    it('parses multiple log entries correctly', function () {
+    it('parses multiple log entries', function () {
         $logContent = "[2024-01-15 10:30:00] local.INFO: First message\n";
         $logContent .= "[2024-01-15 10:31:00] local.ERROR: Second message\n";
         $logContent .= "[2024-01-15 10:32:00] local.WARNING: Third message\n";
@@ -146,7 +146,7 @@ describe('getLogs pagination', function () {
         File::put($this->logPath, implode("\n", $entries));
     });
 
-    it('paginates results correctly', function () {
+    it('paginates results', function () {
         $result = $this->logService->getLogs(perPage: 5, page: 1);
 
         expect($result['data'])->toHaveCount(5);

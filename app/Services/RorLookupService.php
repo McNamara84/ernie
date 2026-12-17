@@ -149,7 +149,7 @@ class RorLookupService
 
         $rorUrl = $this->nameMap[$normalizedSearch] ?? null;
 
-        if ($rorUrl === null || $this->affiliationMap === null) {
+        if ($rorUrl === null) {
             return null;
         }
 

@@ -107,16 +107,16 @@ describe('mapBackendErrors', () => {
         expect(mapped[0].fieldSelector).toBe('[data-testid="license-select-0"]');
     });
 
-    it('maps datacenters to the datacenter selector', () => {
+    it('maps communities to the community selector', () => {
         const errors: Record<string, string[]> = {
-            datacenters: ['[Resource Information] At least one datacenter is required.'],
+            communities: ['[Resource Information] At least one community is required.'],
         };
 
         const mapped = mapBackendErrors(errors);
 
         expect(mapped).toHaveLength(1);
         expect(mapped[0].sectionId).toBe('resource-info');
-        expect(mapped[0].fieldSelector).toBe('#datacenter');
+        expect(mapped[0].fieldSelector).toBe('#community');
     });
 
     it('maps contributor roles to roles field selector', () => {

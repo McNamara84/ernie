@@ -19,6 +19,7 @@ use App\Services\Curation\CurationOverviewService;
 use App\Services\Curation\CurationService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourceListingProjectorService;
+use App\Support\Curation\CurationChecklist;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -26,19 +27,19 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
-it('serves the dashboard and preserves user-index access before the curation migration', function (UserRole $role, string $route): void {
+it('serves the dashboard and preserves user-index access before the curation migration', function (UserRole $role): void {
     $actor = User::factory()->create(['role' => $role]);
     $this->actingAs($actor);
     $migration = require database_path('migrations/2026_10_21_000001_create_resource_curation_tables.php');
     $migration->down();
 
     try {
-        $response = $this->get(route($route));
-        if ($route === 'dashboard') {
-            $response->assertOk()->assertInertia(fn (Assert $page) => $page
-                ->component('dashboard')->where('curationCounts', ['open' => 0, 'waiting' => 0, 'help' => 0])
-                ->has('recentResources')->has('dueEmbargos'));
-        } elseif (in_array($role, [UserRole::ADMIN, UserRole::GROUP_LEADER], true)) {
+        $this->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('dashboard')->where('curationCounts', ['open' => 0, 'waiting' => 0, 'help' => 0])
+            ->has('recentResources')->has('dueEmbargos'));
+
+        $response = $this->get(route('users.index'));
+        if (in_array($role, [UserRole::ADMIN, UserRole::GROUP_LEADER], true)) {
             $response->assertOk()->assertInertia(fn (Assert $page) => $page
                 ->component('Users/Index')->has('users', 1)
                 ->where('users.0.id', $actor->id)->where('users.0.open_curation_leads', 0)
@@ -52,7 +53,7 @@ it('serves the dashboard and preserves user-index access before the curation mig
             $actor->delete();
         }
     }
-})->with(UserRole::cases())->with(['dashboard', 'users.index']);
+})->with(UserRole::cases());
 
 it('returns zero counts and legacy list curators for incomplete schemas and resumes after completion', function (string $table, ?string $column): void {
     $actor = User::factory()->admin()->create();
@@ -163,6 +164,7 @@ it('gates workflow endpoints while preserving legacy review mail until the schem
                     ->assertJsonPath('message', 'Curation is temporarily unavailable. Please try again later.');
             }
             $this->postJson($base.'/start')->assertStatus(503);
+            $this->postJson($base.'/checklist/complete-all', ['revisions' => array_fill_keys(CurationChecklist::manualKeys(), 0)])->assertStatus(503);
             $this->patchJson($base.'/state', ['revision' => 0, 'needs_help_text' => 'Please help'])->assertStatus(503);
             expect(fn () => $service->panel($resource->fresh(), $actor))->toThrow(HttpException::class);
 

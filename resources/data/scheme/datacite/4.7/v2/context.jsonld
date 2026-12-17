@@ -1,0 +1,164 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "@protected": true,
+    "Resource": "https://w3id.org/tib/datacite/class/Resource",
+    "attrs": "@nest",
+    "value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#value",
+    "lang": "http://purl.org/dc/terms/language",
+    "gfzXml": {
+      "@id": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/xml",
+      "@type": "@json"
+    },
+    "geoChildren": {
+      "@id": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/geoChildren",
+      "@container": "@list"
+    },
+    "identifier": "https://w3id.org/tib/datacite/property/identifier",
+    "identifierType": "https://w3id.org/tib/datacite/property/identifierType",
+    "creatorName": "https://w3id.org/tib/datacite/property/creatorName",
+    "nameType": "https://w3id.org/tib/datacite/property/nameType",
+    "givenName": "https://w3id.org/tib/datacite/property/givenName",
+    "familyName": "https://w3id.org/tib/datacite/property/familyName",
+    "nameIdentifier": {
+      "@id": "https://w3id.org/tib/datacite/property/nameIdentifier",
+      "@container": "@list"
+    },
+    "nameIdentifierScheme": "https://w3id.org/tib/datacite/property/nameIdentifierScheme",
+    "schemeURI": "https://w3id.org/tib/datacite/property/schemeURI",
+    "affiliation": {
+      "@id": "https://w3id.org/tib/datacite/property/affiliation",
+      "@container": "@list"
+    },
+    "affiliationIdentifier": "https://w3id.org/tib/datacite/property/affiliationIdentifier",
+    "affiliationIdentifierScheme": "https://w3id.org/tib/datacite/property/affiliationIdentifierScheme",
+    "creator": {
+      "@id": "https://w3id.org/tib/datacite/property/creator",
+      "@container": "@list"
+    },
+    "creators": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/creators",
+    "title": {
+      "@id": "https://w3id.org/tib/datacite/property/title",
+      "@container": "@list"
+    },
+    "titleType": "https://w3id.org/tib/datacite/property/titleType",
+    "titles": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/titles",
+    "publisher": "https://w3id.org/tib/datacite/property/publisher",
+    "publisherIdentifier": "https://w3id.org/tib/datacite/property/publisherIdentifier",
+    "publisherIdentifierScheme": "https://w3id.org/tib/datacite/property/publisherIdentifierScheme",
+    "publicationYear": "https://w3id.org/tib/datacite/property/publicationYear",
+    "resourceType": "https://w3id.org/tib/datacite/property/resourceType",
+    "resourceTypeGeneral": "https://w3id.org/tib/datacite/property/resourceTypeGeneral",
+    "subject": {
+      "@id": "https://w3id.org/tib/datacite/property/subject",
+      "@container": "@list"
+    },
+    "subjectScheme": "https://w3id.org/tib/datacite/property/subjectScheme",
+    "valueURI": "https://w3id.org/tib/datacite/property/valueURI",
+    "classificationCode": "https://w3id.org/tib/datacite/property/classificationCode",
+    "subjects": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/subjects",
+    "contributorName": "https://w3id.org/tib/datacite/property/contributorName",
+    "contributor": {
+      "@id": "https://w3id.org/tib/datacite/property/contributor",
+      "@container": "@list"
+    },
+    "contributorType": "https://w3id.org/tib/datacite/property/contributorType",
+    "contributors": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/contributors",
+    "date": {
+      "@id": "https://w3id.org/tib/datacite/property/date",
+      "@container": "@list"
+    },
+    "dateType": "https://w3id.org/tib/datacite/property/dateType",
+    "dateInformation": "https://w3id.org/tib/datacite/property/dateInformation",
+    "dates": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/dates",
+    "language": "https://w3id.org/tib/datacite/property/language",
+    "alternateIdentifier": {
+      "@id": "https://w3id.org/tib/datacite/property/alternateIdentifier",
+      "@container": "@list"
+    },
+    "alternateIdentifierType": "https://w3id.org/tib/datacite/property/alternateIdentifierType",
+    "alternateIdentifiers": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/alternateIdentifiers",
+    "relatedIdentifier": {
+      "@id": "https://w3id.org/tib/datacite/property/relatedIdentifier",
+      "@container": "@list"
+    },
+    "relatedIdentifierType": "https://w3id.org/tib/datacite/property/relatedIdentifierType",
+    "relationType": "https://w3id.org/tib/datacite/property/relationType",
+    "relatedMetadataScheme": "https://w3id.org/tib/datacite/property/relatedMetadataScheme",
+    "schemeType": "https://w3id.org/tib/datacite/property/schemeType",
+    "relationTypeInformation": "https://w3id.org/tib/datacite/property/relationTypeInformation",
+    "relatedIdentifiers": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/relatedIdentifiers",
+    "size": {
+      "@id": "https://w3id.org/tib/datacite/property/size",
+      "@container": "@list"
+    },
+    "sizes": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/sizes",
+    "format": {
+      "@id": "https://w3id.org/tib/datacite/property/format",
+      "@container": "@list"
+    },
+    "formats": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/formats",
+    "version": "https://w3id.org/tib/datacite/property/version",
+    "rights": {
+      "@id": "https://w3id.org/tib/datacite/property/rights",
+      "@container": "@list"
+    },
+    "rightsURI": "https://w3id.org/tib/datacite/property/rightsURI",
+    "rightsIdentifier": "https://w3id.org/tib/datacite/property/rightsIdentifier",
+    "rightsIdentifierScheme": "https://w3id.org/tib/datacite/property/rightsIdentifierScheme",
+    "rightsList": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/rightsList",
+    "br": "https://w3id.org/tib/datacite/property/br",
+    "description": {
+      "@id": "https://w3id.org/tib/datacite/property/description",
+      "@container": "@list"
+    },
+    "descriptionType": "https://w3id.org/tib/datacite/property/descriptionType",
+    "descriptions": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/descriptions",
+    "geoLocationPlace": "https://w3id.org/tib/datacite/property/geoLocationPlace",
+    "pointLongitude": "https://w3id.org/tib/datacite/property/pointLongitude",
+    "pointLatitude": "https://w3id.org/tib/datacite/property/pointLatitude",
+    "geoLocationPoint": "https://w3id.org/tib/datacite/property/geoLocationPoint",
+    "westBoundLongitude": "https://w3id.org/tib/datacite/property/westBoundLongitude",
+    "eastBoundLongitude": "https://w3id.org/tib/datacite/property/eastBoundLongitude",
+    "southBoundLatitude": "https://w3id.org/tib/datacite/property/southBoundLatitude",
+    "northBoundLatitude": "https://w3id.org/tib/datacite/property/northBoundLatitude",
+    "geoLocationBox": "https://w3id.org/tib/datacite/property/geoLocationBox",
+    "polygonPoint": {
+      "@id": "https://w3id.org/tib/datacite/property/polygonPoint",
+      "@container": "@list"
+    },
+    "inPolygonPoint": "https://w3id.org/tib/datacite/property/inPolygonPoint",
+    "geoLocationPolygon": "https://w3id.org/tib/datacite/property/geoLocationPolygon",
+    "geoLocation": {
+      "@id": "https://w3id.org/tib/datacite/property/geoLocation",
+      "@container": "@list"
+    },
+    "geoLocations": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/geoLocations",
+    "funderName": "https://w3id.org/tib/datacite/property/funderName",
+    "funderIdentifier": "https://w3id.org/tib/datacite/property/funderIdentifier",
+    "funderIdentifierType": "https://w3id.org/tib/datacite/property/funderIdentifierType",
+    "awardNumber": "https://w3id.org/tib/datacite/property/awardNumber",
+    "awardURI": "https://w3id.org/tib/datacite/property/awardURI",
+    "awardTitle": "https://w3id.org/tib/datacite/property/awardTitle",
+    "fundingReference": {
+      "@id": "https://w3id.org/tib/datacite/property/fundingReference",
+      "@container": "@list"
+    },
+    "fundingReferences": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/fundingReferences",
+    "relatedItemIdentifier": "https://w3id.org/tib/datacite/property/relatedItemIdentifier",
+    "relatedItemIdentifierType": "https://w3id.org/tib/datacite/property/relatedItemIdentifierType",
+    "volume": "https://w3id.org/tib/datacite/property/volume",
+    "issue": "https://w3id.org/tib/datacite/property/issue",
+    "number": "https://w3id.org/tib/datacite/property/number",
+    "numberType": "https://w3id.org/tib/datacite/property/numberType",
+    "firstPage": "https://w3id.org/tib/datacite/property/firstPage",
+    "lastPage": "https://w3id.org/tib/datacite/property/lastPage",
+    "edition": "https://w3id.org/tib/datacite/property/edition",
+    "relatedItem": {
+      "@id": "https://w3id.org/tib/datacite/property/relatedItem",
+      "@container": "@list"
+    },
+    "relatedItemType": "https://w3id.org/tib/datacite/property/relatedItemType",
+    "relatedItems": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/terms/relatedItems"
+  }
+}

@@ -7,18 +7,19 @@ namespace App\Services;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
 use App\Models\Resource;
+use App\Support\IgsnFieldLayout;
 
 /**
  * Resolves the effective database-backed landing-page template.
  *
  * A null explicit template means "automatic": regular resources inherit from
- * their datacenter and all other resources fall back to their system default.
+ * their community and all other resources fall back to their system default.
  */
 final class LandingPageTemplateResolverService
 {
     public const SOURCE_EXPLICIT = 'explicit';
 
-    public const SOURCE_DATACENTER = 'datacenter';
+    public const SOURCE_COMMUNITY = 'community';
 
     public const SOURCE_DEFAULT = 'default';
 
@@ -26,7 +27,7 @@ final class LandingPageTemplateResolverService
     private array $resolvedDefaults = [];
 
     /**
-     * @return array{template: LandingPageTemplate, source: 'explicit'|'datacenter'|'default'}
+     * @return array{template: LandingPageTemplate, source: 'explicit'|'community'|'default'}
      */
     public function forLandingPage(Resource $resource, LandingPage $landingPage): array
     {
@@ -38,7 +39,7 @@ final class LandingPageTemplateResolverService
     }
 
     /**
-     * @return array{template: LandingPageTemplate, source: 'explicit'|'datacenter'|'default'}
+     * @return array{template: LandingPageTemplate, source: 'explicit'|'community'|'default'}
      */
     public function automatic(Resource $resource): array
     {
@@ -46,14 +47,14 @@ final class LandingPageTemplateResolverService
     }
 
     /**
-     * @return array{template: LandingPageTemplate, source: 'explicit'|'datacenter'|'default'}
+     * @return array{template: LandingPageTemplate, source: 'explicit'|'community'|'default'}
      */
     public function resolve(Resource $resource, LandingPageTemplate|int|null $explicitTemplate): array
     {
         $resource->loadMissing([
             'resourceType:id,slug',
-            'datacenter.landingPageTemplate',
-            'datacenter.igsnLandingPageTemplate',
+            'community.landingPageTemplate',
+            'community.igsnLandingPageTemplate',
         ]);
         $expectedType = LandingPageTemplate::expectedTemplateTypeForResource($resource->resourceType?->slug);
 
@@ -63,11 +64,11 @@ final class LandingPageTemplateResolverService
         }
 
         $inherited = $expectedType === LandingPageTemplate::TEMPLATE_TYPE_IGSN
-            ? $resource->datacenter?->igsnLandingPageTemplate
-            : $resource->datacenter?->landingPageTemplate;
+            ? $resource->community?->igsnLandingPageTemplate
+            : $resource->community?->landingPageTemplate;
 
         if ($inherited !== null && $inherited->template_type === $expectedType) {
-            return ['template' => $inherited, 'source' => self::SOURCE_DATACENTER];
+            return ['template' => $inherited, 'source' => self::SOURCE_COMMUNITY];
         }
 
         $defaultTemplate = $this->resolvedDefaults[$expectedType]
@@ -78,6 +79,44 @@ final class LandingPageTemplateResolverService
             'template' => $defaultTemplate,
             'source' => self::SOURCE_DEFAULT,
         ];
+    }
+
+    /**
+     * Keep public rendering and session previews on the same effective layout.
+     *
+     * @param  array{template: LandingPageTemplate, source: string}  $resolved
+     * @return array<string, mixed>
+     */
+    public function renderProps(array $resolved): array
+    {
+        $template = $resolved['template'];
+        $orders = $template->sectionOrders();
+        $props = [
+            'sectionOrder' => [
+                'rightColumn' => $orders['right'],
+                'leftColumn' => $orders['left'],
+                'hiddenSections' => $orders['hidden'],
+            ],
+            'cardTitles' => $template->customTitles(),
+            'customLogoUrl' => $template->logo_url,
+            'landingPageTemplateSource' => $resolved['source'],
+            'effectiveLandingPageTemplate' => $template->only(['id', 'name', 'slug']),
+            'displayLimits' => [
+                'creators' => $template->creator_display_limit,
+                'contributors' => $template->contributor_display_limit,
+                'citationAuthors' => $template->citation_author_display_limit,
+            ],
+            'typeVisibility' => [
+                'excludedDateTypes' => $template->excludedDateTypeSlugs(),
+                'excludedRelationTypes' => $template->excludedRelationTypeSlugs(),
+            ],
+        ];
+
+        if ($template->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN) {
+            $props['igsnFieldLayout'] = IgsnFieldLayout::forTemplate($template);
+        }
+
+        return $props;
     }
 
     private function findCompatible(LandingPageTemplate|int|null $templateOrId, string $expectedType): ?LandingPageTemplate

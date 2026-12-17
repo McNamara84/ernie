@@ -10,6 +10,7 @@ use App\Services\Curation\CurationCollaborationService;
 use App\Services\Curation\CurationNotificationService;
 use App\Services\Curation\CurationService;
 use App\Services\Resources\ResourceListingProjectorService;
+use App\Support\Curation\CurationChecklist;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -52,6 +53,9 @@ it('serializes concurrent curation writes on the resource row', function (string
                     match ($operation) {
                         'start' => $service->start($resource, $actor),
                         'lead' => app(CurationCollaborationService::class)->assign($resource, $actor, [], $next->id, 0, 'Handover', true),
+                        'check all' => $i === 0
+                            ? $service->completeChecklist($resource, $actor, array_fill_keys(CurationChecklist::manualKeys(), 0))
+                            : $service->checklist($resource, $next, 'data_received', 'not_applicable', 'Software only', 0),
                         default => $service->checklist($resource, $actor, 'data_received', 'done', null, 0),
                     };
                     fwrite($pair[1], "200\n");
@@ -77,13 +81,19 @@ it('serializes concurrent curation writes on the resource row', function (string
             pcntl_waitpid($pid, $exit);
             expect(pcntl_wexitstatus($exit))->toBe(0);
         }
-        sort($statuses);
-        expect($statuses)->toBe($operation === 'start' ? ['200', '200'] : ['200', '409']);
+        expect($statuses)->toEqualCanonicalizing($operation === 'start' ? ['200', '200'] : ['200', '409']);
         DB::purge();
         expect(ResourceCurationState::whereKey($resource->id)->count())->toBe(1);
+        $expectedEvents = 1;
+        if ($operation === 'check all') {
+            $keys = CurationChecklist::manualKeys();
+            $expectedStates = $statuses[0] === '200' ? array_fill_keys($keys, 'done') : ['data_received' => 'not_applicable'];
+            expect($resource->checklistItems()->whereIn('item_key', $keys)->pluck('state', 'item_key')->all())->toEqual($expectedStates);
+            $expectedEvents = count($expectedStates);
+        }
         expect(ResourceCurationEvent::where('resource_id', $resource->id)->where('type', match ($operation) {
             'start' => 'curation.started', 'lead' => 'curation.handover', default => 'checklist.changed',
-        })->count())->toBe(1);
+        })->count())->toBe($expectedEvents);
     } finally {
         foreach ($workers as [$pid, $socket]) {
             fclose($socket);
@@ -94,7 +104,7 @@ it('serializes concurrent curation writes on the resource row', function (string
         User::whereIn('id', [$actor->id, $next->id])->delete();
         DB::beginTransaction();
     }
-})->with(['start', 'lead', 'checklist']);
+})->with(['start', 'lead', 'checklist', 'check all']);
 
 it('rolls back actual queued notification jobs together with their receipt', function (): void {
     $actor = User::factory()->curator()->create();

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\LandingPageTemplate;
 use Illuminate\Database\Migrations\Migration;
 
@@ -16,10 +16,10 @@ function loadLandingPageTemplateNamesMigration(): Migration
     return $migration;
 }
 
-it('renames both copy templates without changing their identity or datacenter assignments', function (): void {
+it('renames both copy templates without changing their identity or community assignments', function (): void {
     $migration = loadLandingPageTemplateNamesMigration();
     $templates = LandingPageTemplate::ensureSystemTemplatesExist();
-    $datacenter = Datacenter::factory()->create([
+    $community = Community::factory()->create([
         'landing_page_template_id' => $templates['resource']->id,
         'igsn_landing_page_template_id' => $templates['igsn']->id,
     ]);
@@ -35,8 +35,8 @@ it('renames both copy templates without changing their identity or datacenter as
         ->and($templates['igsn']->fresh()?->name)->toBe('Templates IGSN')
         ->and($templates['resource']->fresh()?->slug)->toBe('default_gfz')
         ->and($templates['igsn']->fresh()?->slug)->toBe('default_gfz_igsn')
-        ->and($datacenter->fresh()?->landing_page_template_id)->toBe($templates['resource']->id)
-        ->and($datacenter->fresh()?->igsn_landing_page_template_id)->toBe($templates['igsn']->id);
+        ->and($community->fresh()?->landing_page_template_id)->toBe($templates['resource']->id)
+        ->and($community->fresh()?->igsn_landing_page_template_id)->toBe($templates['igsn']->id);
 });
 
 it('refuses to overwrite a custom template with a target copy-template name', function (): void {

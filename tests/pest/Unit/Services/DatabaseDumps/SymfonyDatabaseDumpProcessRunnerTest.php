@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\DatabaseDumps\SymfonyDatabaseDumpProcessRunner;
+use Illuminate\Support\Facades\Storage;
 
 covers(SymfonyDatabaseDumpProcessRunner::class);
 
@@ -59,9 +60,9 @@ PHP);
         ->and((int) file_get_contents($counter))->toBe(1);
 });
 
-it('streams process stdout into a gzip file and captures stderr', function (): void {
+it('creates the output directory, streams stdout into a gzip file and captures stderr', function (): void {
     $runner = new SymfonyDatabaseDumpProcessRunner;
-    $outputPath = storage_path('framework/testing/database-dumps/runner-output.sql.gz');
+    $outputPath = Storage::fake()->path('database-dumps/runner-output.sql.gz');
 
     $result = $runner->run(
         command: [PHP_BINARY, '-r', 'fwrite(STDOUT, "dump sql"); fwrite(STDERR, "warning");'],
@@ -76,7 +77,7 @@ it('streams process stdout into a gzip file and captures stderr', function (): v
 
 it('returns non-zero exit codes and keeps stderr bounded', function (): void {
     $runner = new SymfonyDatabaseDumpProcessRunner;
-    $outputPath = storage_path('framework/testing/database-dumps/runner-failure.sql.gz');
+    $outputPath = Storage::fake()->path('database-dumps/runner-failure.sql.gz');
 
     $result = $runner->run(
         command: [PHP_BINARY, '-r', 'fwrite(STDERR, str_repeat("x", 13050)); exit(7);'],

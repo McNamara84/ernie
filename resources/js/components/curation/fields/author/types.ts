@@ -17,6 +17,7 @@ interface BaseAuthorEntry {
     id: string;
     affiliations: AffiliationTag[];
     affiliationsInput: string;
+    keepSeparateInEditor?: boolean;
 }
 
 /**
@@ -43,6 +44,8 @@ export interface PersonAuthorEntry extends BaseAuthorEntry {
 export interface InstitutionAuthorEntry extends BaseAuthorEntry {
     type: 'institution';
     institutionName: string;
+    identifier?: string;
+    identifierType?: string;
 }
 
 /**

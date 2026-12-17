@@ -52,7 +52,10 @@ it('starts curation from real editor draft saves and preserves activity on ident
 it('authorizes all curator roles while excluding inactive users and guests', function (string $role): void {
     $user = User::factory()->create(['role' => $role]);
     $this->actingAs($user)->postJson($this->url.'/notes', ['body' => 'Allowed'])->assertOk();
+    $revisions = array_fill_keys(CurationChecklist::manualKeys(), 0);
+    $this->postJson($this->url.'/checklist/complete-all', ['revisions' => $revisions])->assertOk();
     $user->update(['is_active' => false]);
+    $this->postJson($this->url.'/checklist/complete-all', ['revisions' => $revisions])->assertUnauthorized();
     $this->getJson($this->url)->assertUnauthorized();
     $this->assertGuest();
     auth()->logout();
@@ -88,6 +91,7 @@ it('excludes both ways of identifying an IGSN', function (bool $metadata): void 
     $this->service->start($resource, $this->actor);
     expect($resource->fresh()->curationState)->toBeNull();
     $this->getJson('/resources/'.$resource->id.'/curation')->assertForbidden();
+    $this->postJson('/resources/'.$resource->id.'/curation/checklist/complete-all')->assertForbidden();
 })->with([true, false]);
 
 it('records system actors when starting and reconciling without a user', function (string $source): void {
@@ -187,6 +191,7 @@ it('keeps tombstone history readable and blocks all modifications until restorat
     $page = LandingPage::factory()->published()->create(['resource_id' => $this->resource->id, 'is_tombstone' => true]);
     $this->getJson($this->url)->assertOk()->assertJsonPath('can_write', false)->assertJsonPath('summary.open', false);
     $this->postJson($this->url.'/notes', ['body' => 'Forbidden'])->assertForbidden();
+    $this->postJson($this->url.'/checklist/complete-all')->assertForbidden();
     $page->forceFill(['is_tombstone' => false])->save();
     $this->getJson($this->url)->assertJsonPath('can_write', true)->assertJsonPath('summary.open', true);
 });

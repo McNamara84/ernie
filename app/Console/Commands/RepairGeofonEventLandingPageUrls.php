@@ -6,7 +6,7 @@ namespace App\Console\Commands;
 
 use App\Services\DataCiteMemberApiClient;
 use App\Services\GeofonEventLandingPageUrlRepairService;
-use App\Support\DatacenterNames;
+use App\Support\CommunityNames;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -27,7 +27,7 @@ final class RepairGeofonEventLandingPageUrls extends Command
     private const array REPORT_COLUMNS = [
         'resource_id',
         'doi',
-        'datacenter',
+        'community',
         'event_id',
         'local_before_url',
         'datacite_before_url',
@@ -67,11 +67,11 @@ final class RepairGeofonEventLandingPageUrls extends Command
                 static fn (mixed $doi): bool => is_string($doi),
             ));
 
-            $this->table(['Mode', 'Endpoint', 'Repository client', 'Datacenter', 'Operation'], [[
+            $this->table(['Mode', 'Endpoint', 'Repository client', 'Community', 'Operation'], [[
                 $this->client->isTestMode() ? 'test' : 'production',
                 $this->client->endpoint(),
                 $this->client->repositoryClientId(),
-                DatacenterNames::GEOFON_EVENTS_DATACENTER,
+                CommunityNames::GEOFON_EVENTS_COMMUNITY,
                 $apply ? 'APPLY' : 'DRY RUN',
             ]]);
 
@@ -98,7 +98,7 @@ final class RepairGeofonEventLandingPageUrls extends Command
         $this->table(
             [
                 'Scanned', 'Candidates', 'Current', 'Would update', 'Updated',
-                'Local updates', 'DataCite updates', 'Wrong datacenter',
+                'Local updates', 'DataCite updates', 'Wrong community',
                 'Manual review', 'Unreachable', 'Concurrent', 'Skipped', 'Errors',
             ],
             [[
@@ -109,7 +109,7 @@ final class RepairGeofonEventLandingPageUrls extends Command
                 $result['updated'],
                 $result['local_updated'],
                 $result['datacite_updated'],
-                $result['wrong_datacenter'],
+                $result['wrong_community'],
                 $result['manual_review'],
                 $result['target_unreachable'],
                 $result['concurrent_changes'],

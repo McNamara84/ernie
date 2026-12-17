@@ -39,9 +39,10 @@ final class IgsnCoreSourceBuilder
         private readonly DescriptionFormattingService $descriptions,
         private readonly IgsnDescriptionNormalizerService $igsnDescriptions,
         private readonly IgsnCoreGeometryMapper $geometries,
+        private readonly IgsnParentExportService $parents,
     ) {}
 
-    public function build(Resource $resource): IgsnCoreSource
+    public function build(Resource $resource, ?string $previewParent = null): IgsnCoreSource
     {
         if (! $resource->isIgsn()) {
             throw new InvalidArgumentException('IGSN Core only supports physical objects.');
@@ -52,14 +53,14 @@ final class IgsnCoreSourceBuilder
             'contributors.contributorTypes', 'contributors.affiliations', 'descriptions.descriptionType',
             'dates.dateType', 'geoLocations', 'relatedIdentifiers.identifierType', 'relatedIdentifiers.relationType',
             'fundingReferences.funderIdentifierType', 'igsnMetadata.parentResource.igsnMetadata',
-            'igsnMetadata.parentResource.landingPage', 'igsnClassifications', 'igsnMetadataValues', 'subjects',
+            'igsnMetadata.parentResource.landingPage', 'igsnMetadataValues', 'subjects',
         ]);
         $this->document = new DOMDocument('1.0', 'UTF-8');
         $this->omissions = $this->errors = [];
         $root = $this->document->createElementNS(self::NAMESPACE, 's:resource');
         $this->document->appendChild($root);
         $doi = trim((string) $resource->doi);
-        if (preg_match('~^10\.\d{4,9}/\S+$~D', $doi) !== 1) {
+        if (IgsnIdentifier::completeDoi($doi) !== $doi) {
             $this->errors[] = 'identifier';
         }
         $this->node($root, 'doi', $doi);
@@ -74,11 +75,14 @@ final class IgsnCoreSourceBuilder
             $this->omissions[] = 'resource_language_unsupported';
         }
         $this->buildNames($resource, $root, $language);
+        if ($resource->igsnMetadata?->unresolvedCollectorName() !== null) {
+            $this->errors[] = 'collector_type';
+        }
         $this->buildParties($resource, $root);
         $this->buildPublisher($resource, $root);
         $this->buildSample($resource, $root, $language);
         $this->buildDates($resource, $root);
-        $this->buildRelations($resource, $root);
+        $this->buildRelations($resource, $root, $previewParent);
         $this->buildFunding($resource, $root);
         $geometry = $this->geometries->map($resource);
         $locations = $this->node($root, 'locations');
@@ -103,13 +107,15 @@ final class IgsnCoreSourceBuilder
     {
         $names = $this->node($root, 'names');
         $seen = [];
+        $mainTitles = $resource->titles->filter(fn ($title): bool => $title->isMainTitle() && $this->language($title->language, $language) === 'en')
+            ->map(fn ($title): string => trim($title->value))->all();
         foreach ($resource->alternateIdentifiers->sortBy('position') as $identifier) {
             if (! in_array(strtolower($identifier->type), ['local accession number', 'local sample name'], true)) {
                 continue;
             }
             $value = trim($identifier->value);
-            if ($value !== '' && ! isset($seen[$value])) {
-                $this->node($names, 'name', $value, ['type' => 'Other']);
+            if ($value !== '' && ! isset($seen[$value]) && ! in_array($value, $mainTitles, true)) {
+                $this->node($names, 'name', $value, ['type' => 'AlternativeTitle']);
                 $seen[$value] = true;
             }
         }
@@ -250,15 +256,13 @@ final class IgsnCoreSourceBuilder
         if ($material !== null) {
             $this->material($resource, $sample, $material);
         }
-        foreach ($resource->igsnClassifications->sortBy('position')->unique('value') as $classification) {
-            if (trim($classification->value) !== '') {
-                $this->material($resource, $sample, $classification->value);
-            }
-        }
         foreach ($resource->descriptions->sortBy('id') as $description) {
             $this->description($sample, $description->value, $description->descriptionType->slug, $this->language($description->language, $language));
         }
         if ($metadata !== null) {
+            foreach ($resource->geoLocations->pluck('location_description')->unique() as $description) {
+                $this->description($sample, $description, 'Other', $language);
+            }
             $this->description($sample, $metadata->collection_method_description, 'Methods', $language);
             $this->description($sample, $metadata->platform_description, 'Other', $language, $language === 'de' ? 'Plattform' : 'Platform');
             foreach ($this->igsnDescriptions->normalizeCsvPayload($metadata->description_json) as $group) {
@@ -335,7 +339,7 @@ final class IgsnCoreSourceBuilder
         }
     }
 
-    private function buildRelations(Resource $resource, DOMElement $root): void
+    private function buildRelations(Resource $resource, DOMElement $root, ?string $previewParent): void
     {
         $relations = $this->node($root, 'identifiers');
         foreach ($resource->alternateIdentifiers->sortBy('position') as $identifier) {
@@ -345,30 +349,16 @@ final class IgsnCoreSourceBuilder
                 $this->omissions[] = 'alternate_identifier_type_unsupported';
             }
         }
-        $parent = $resource->igsnMetadata?->parentResource;
-        $parentIdentity = is_string($parent?->doi) ? $this->canonicalDoi($parent->doi, 'DOI') : null;
-        $parentExported = false;
-        $hiddenParent = $parent !== null && (! $parent->landingPage?->isPublished() || $parent->igsnMetadata?->is_private);
-        if ($parent !== null && $parent->landingPage?->isPublished() && $parent->igsnMetadata !== null && ! $parent->igsnMetadata->is_private && is_string($parent->doi)) {
-            $handle = IgsnIdentifier::handleFromDoi($parent->doi);
-            if ($handle !== null) {
-                $this->node($relations, 'parent', $handle);
-                $parentExported = true;
-            } else {
-                $this->omissions[] = 'parent_identifier_unresolved';
-            }
+        $relationships = $this->parents->relationships($resource, $previewParent, registrationPreview: true);
+        if ($relationships['parent'] !== null) {
+            $this->node($relations, 'parent', $relationships['parent']['core']);
+        } elseif ($relationships['needsReview']) {
+            $this->omissions[] = 'parent_identifier_unresolved';
         }
         $seen = [];
-        foreach ($resource->relatedIdentifiers->sortBy('position') as $identifier) {
+        foreach ($relationships['related']->sortBy('position') as $identifier) {
             $type = $identifier->identifierType->name;
             $relation = $identifier->relationType->slug;
-            $matchesParent = $parentIdentity !== null && $this->canonicalDoi($identifier->identifier, $type) === $parentIdentity;
-            if ($hiddenParent && $matchesParent) {
-                continue;
-            }
-            if ($parentExported && $matchesParent && $relation === 'IsPartOf') {
-                continue;
-            }
             if (! $this->vocabulary->allows('relatedIdentifierType', $type) || ! $this->vocabulary->allows('relationType', $relation) || trim($identifier->identifier) === '') {
                 $this->omissions[] = 'related_identifier_unsupported';
 
@@ -380,28 +370,6 @@ final class IgsnCoreSourceBuilder
                 $seen[$key] = true;
             }
         }
-    }
-
-    /** Compare DOI identities without treating unrelated identifier schemes as IGSN handles. */
-    private function canonicalDoi(string $identifier, string $type): ?string
-    {
-        if (! in_array($type, ['DOI', 'IGSN', 'URL'], true)) {
-            return null;
-        }
-
-        $value = trim($identifier);
-        if (preg_match('~^https?://(?:dx\.)?doi\.org/(.+)$~iD', $value, $matches)) {
-            $value = $matches[1];
-        } elseif ($type === 'URL') {
-            return null;
-        }
-
-        if (preg_match('~^10\.\d{4,9}/\S+$~D', $value)) {
-            return strtolower($value);
-        }
-
-        // Bare handles are meaningful only for IGSNs under the configured prefix.
-        return $type === 'IGSN' ? IgsnIdentifier::normalizeInputToDoi($value) : null;
     }
 
     private function buildFunding(Resource $resource, DOMElement $root): void

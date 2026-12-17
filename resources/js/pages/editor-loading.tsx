@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { EditorLoadingModal } from '@/components/editor/editor-loading-modal';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useEditorLoadTimeline } from '@/hooks/use-editor-load-timeline';
 import { useEditorSlowLoadReporter } from '@/hooks/use-editor-slow-load-reporter';
 import AppLayout from '@/layouts/app-layout';
@@ -104,7 +105,14 @@ export default function EditorLoadingPage({ editorLoad, loadError = null }: Edit
         <AppLayout breadcrumbs={breadcrumbs} showFooter={false}>
             <Head title="Loading Data Editor" />
             <div className="min-h-[50vh]" aria-hidden="true" />
-            <EditorLoadingModal progress={progress} message={message} error={error} onRetry={retry} onGoBack={goBack} />
+            <EditorLoadingModal
+                progress={progress}
+                message={message}
+                error={error}
+                onRetry={retry}
+                onGoBack={goBack}
+                feedbackAction={<ResourceFeedbackButton resourceId={editorLoad.resourceId} />}
+            />
         </AppLayout>
     );
 }

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\JsonValidationException;
 use App\Services\DataCite\DataCiteDateFormatService;
+use Illuminate\Container\Attributes\Singleton;
 use Illuminate\Support\Facades\Log;
 use Opis\JsonSchema\Errors\ErrorFormatter;
 use Opis\JsonSchema\Errors\ValidationError;
@@ -21,6 +22,7 @@ use Opis\JsonSchema\Validator;
  * - Non-strict (default for exports): DOI is optional, allows draft resources
  * - Strict (for registration): All required fields including DOI must be present
  */
+#[Singleton]
 class JsonSchemaValidator
 {
     private const SCHEMA_PATH = 'resources/data/scheme/datacite_4.7_schema.json';

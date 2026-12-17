@@ -1,8 +1,12 @@
 import { QueryClient, useQueryClient } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { QueryProvider } from '@/providers/query-provider';
+
+vi.mock('@tanstack/react-query-devtools', () => ({
+    ReactQueryDevtools: () => <span>Query devtools</span>,
+}));
 
 function ClientProbe() {
     const client = useQueryClient();
@@ -10,7 +14,7 @@ function ClientProbe() {
 }
 
 describe('QueryProvider', () => {
-    it('renders children', () => {
+    it('renders children and loads the query devtools in the development client', async () => {
         render(
             <QueryProvider>
                 <span data-testid="child">hello</span>
@@ -18,6 +22,7 @@ describe('QueryProvider', () => {
         );
 
         expect(screen.getByTestId('child')).toHaveTextContent('hello');
+        expect(await screen.findByText('Query devtools')).toBeVisible();
     });
 
     it('exposes a QueryClient to descendants', () => {

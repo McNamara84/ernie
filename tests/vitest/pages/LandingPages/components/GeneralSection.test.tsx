@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { GeneralSection } from '@/pages/LandingPages/components/GeneralSection';
 import type { LandingPageIgsnMetadata, LandingPageResourceDate } from '@/types/landing-page';
+
+import { SampleCard } from './igsn-card-fixture';
 
 const baseIgsn = (overrides: Partial<LandingPageIgsnMetadata> = {}): LandingPageIgsnMetadata => ({
     igsn: null,
@@ -33,12 +34,12 @@ const baseIgsn = (overrides: Partial<LandingPageIgsnMetadata> = {}): LandingPage
 
 describe('GeneralSection', () => {
     it('returns null when nothing has content', () => {
-        const { container } = render(<GeneralSection igsn={null} dates={[]} />);
+        const { container } = render(<SampleCard card="general" igsn={null} dates={[]} />);
         expect(container.firstChild).toBeNull();
     });
 
     it('returns null when igsn is undefined and doi is empty string', () => {
-        const { container } = render(<GeneralSection igsn={undefined} dates={[]} />);
+        const { container } = render(<SampleCard card="general" igsn={undefined} dates={[]} />);
         expect(container.firstChild).toBeNull();
     });
 
@@ -46,7 +47,7 @@ describe('GeneralSection', () => {
         const igsn = baseIgsn({
             parent: { igsn: 'IGSN-PARENT', doi: '10.60510/igsn-parent', landing_page: null },
         });
-        render(<GeneralSection igsn={igsn} dates={[]} />);
+        render(<SampleCard card="general" igsn={igsn} dates={[]} />);
 
         const text = screen.getByText('IGSN-PARENT');
         expect(text.tagName).not.toBe('A');
@@ -56,23 +57,23 @@ describe('GeneralSection', () => {
         const igsn = baseIgsn({
             parent: { igsn: 'IGSN-PARENT', doi: '10.60510/igsn-parent', landing_page: { public_url: 'https://example.test/p' } },
         });
-        render(<GeneralSection igsn={igsn} dates={[]} />);
+        render(<SampleCard card="general" igsn={igsn} dates={[]} />);
 
         const link = screen.getByRole('link', { name: 'IGSN-PARENT' });
         expect(link).toHaveAttribute('href', 'https://example.test/p');
     });
 
-    it('hides parent IGSN row when there is no parent', () => {
+    it('shows a plain placeholder when there is no parent', () => {
         const igsn = baseIgsn({ parent: null, sample_type: 'Rock' });
-        render(<GeneralSection igsn={igsn} dates={[]} />);
+        render(<SampleCard card="general" igsn={igsn} dates={[]} />);
 
-        expect(screen.queryByText('Parent IGSN')).not.toBeInTheDocument();
-        // sentinel
-        expect(screen.getByText('Type')).toBeInTheDocument();
+        expect(screen.getByText('Parent IGSN').nextElementSibling).toHaveTextContent('N/A');
+        expect(screen.queryByRole('link')).not.toBeInTheDocument();
+        expect(screen.getByText('Type').nextElementSibling).toHaveTextContent('Rock');
     });
 
     it('renders Project, Name and IGSN from the explicit IGSN contract', () => {
-        render(<GeneralSection igsn={baseIgsn({ user_code: 'Resalt', name: 'ODG_1B_1', igsn: 'GFLMU0020' })} dates={[]} />);
+        render(<SampleCard card="general" igsn={baseIgsn({ user_code: 'Resalt', name: 'ODG_1B_1', igsn: 'GFLMU0020' })} dates={[]} />);
 
         expect(screen.getByText('Resalt')).toBeInTheDocument();
         expect(screen.getByText('ODG_1B_1')).toBeInTheDocument();
@@ -102,7 +103,7 @@ describe('GeneralSection', () => {
             },
         ];
 
-        render(<GeneralSection igsn={null} dates={dates} />);
+        render(<SampleCard card="general" igsn={null} dates={dates} />);
 
         expect(screen.getByText('Release Date')).toBeInTheDocument();
         expect(screen.getByText('2024-05-10')).toBeInTheDocument();
@@ -110,10 +111,11 @@ describe('GeneralSection', () => {
 
     it('renders all legacy request values without conflating requester and purpose', () => {
         render(
-            <GeneralSection
+            <SampleCard
+                card="general"
                 igsn={baseIgsn({
-                    sample_requests: ['DFDP9999 A', 'DFDP9999 B'],
-                    sampled_by: ['Virginia Toy', 'Jane Doe'],
+                    sample_requests: ['DFDP9999 A', 'n/a', 'DFDP9999 B'],
+                    sampled_by: ['Virginia Toy', ' ', 'Jane Doe'],
                     sample_purpose: 'Petrological analysis',
                 })}
                 dates={[]}
@@ -125,12 +127,11 @@ describe('GeneralSection', () => {
         expect(screen.getByText('Purpose').nextElementSibling).toHaveTextContent('Petrological analysis');
     });
 
-    it('hides Purpose when sample_purpose is whitespace-only', () => {
+    it('keeps empty fields visible even if the whole card is empty', () => {
         const igsn = baseIgsn({ sample_purpose: '   ' });
 
-        const { container } = render(<GeneralSection igsn={igsn} dates={[]} />);
-
-        // Card collapses entirely since no other fields are set
-        expect(container.firstChild).toBeNull();
+        render(<SampleCard card="general" igsn={igsn} dates={[]} />);
+        expect(screen.getByText('Purpose').nextElementSibling).toHaveTextContent('N/A');
+        expect(screen.getByText('Project').nextElementSibling).toHaveTextContent('N/A');
     });
 });

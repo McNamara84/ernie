@@ -44,7 +44,7 @@ describe('TimelineChart', () => {
         expect(chartWrapper).toBeInTheDocument();
     });
 
-    it('handles empty data gracefully', () => {
+    it('renders the chart container for an empty dataset', () => {
         const emptyData = {
             publicationsByYear: [],
             createdByYear: [],

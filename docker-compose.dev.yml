@@ -3,7 +3,9 @@ services:
   # Serves application on https://localhost:3333 (no prefix)
   # On Windows: Docker provider disabled, uses static routes.yml
   traefik:
-    image: traefik:v3.8.0@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17
+    build:
+      context: ./docker/infrastructure
+      target: traefik
     container_name: ernie-traefik
     restart: unless-stopped
     command:
@@ -58,8 +60,8 @@ services:
       - APP_DEBUG=true
       - PUBLIC_HOME_ENABLED=${PUBLIC_HOME_ENABLED:-true}
       - PUBLIC_FIND_ENABLED=${PUBLIC_FIND_ENABLED:-true}
-      - PUBLIC_DATA_CENTRES_ENABLED=${PUBLIC_DATA_CENTRES_ENABLED:-true}
-      - PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED=${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}
+      - PUBLIC_COMMUNITIES_ENABLED=${PUBLIC_COMMUNITIES_ENABLED:-${PUBLIC_DATA_CENTRES_ENABLED:-true}}
+      - PUBLIC_COMMUNITY_DESCRIPTION_ENABLED=${PUBLIC_COMMUNITY_DESCRIPTION_ENABLED:-${PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED:-true}}
       # You can emulate production-style subdomains locally using e.g. https://ernie.localhost:3333
       # (certificate SAN already includes *.localhost). Override via ERNIE_DEV_HOST if needed.
       - APP_URL=https://${ERNIE_DEV_HOST:-ernie.localhost}:${ERNIE_DEV_HTTPS_PORT:-3333}
@@ -125,12 +127,15 @@ services:
       - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - CURATION_WAITING_OVERDUE_DAYS=${CURATION_WAITING_OVERDUE_DAYS:-14}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - LANDING_PAGE_CONTACT_CC_EMAIL=${LANDING_PAGE_CONTACT_CC_EMAIL:-}
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
       - BOT_PROTECTION_ADDITIONAL_CRAWLER_USER_AGENTS=${BOT_PROTECTION_ADDITIONAL_CRAWLER_USER_AGENTS:-}
+      - BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_PER_MINUTE:-90}
+      - BOT_PROTECTION_PUBLIC_PORTAL_AUX_PER_MINUTE=${BOT_PROTECTION_PUBLIC_PORTAL_AUX_PER_MINUTE:-20}
       - SYSTEM_METRICS_ENABLED=${SYSTEM_METRICS_ENABLED:-false}
       - SYSTEM_METRICS_PROC_STAT_PATH=${SYSTEM_METRICS_PROC_STAT_PATH:-/host/proc/stat}
       - SYSTEM_METRICS_PROC_MEMINFO_PATH=${SYSTEM_METRICS_PROC_MEMINFO_PATH:-/host/proc/meminfo}
@@ -144,6 +149,7 @@ services:
       - PORTAL_MAP_ENABLED=${PORTAL_MAP_ENABLED:-true}
       - PORTAL_MAP_MAX_ZOOM=${PORTAL_MAP_MAX_ZOOM:-18}
       - PORTAL_MAP_BASEMAP_STYLE_URL=${PORTAL_MAP_BASEMAP_STYLE_URL-https://tiles.openfreemap.org/styles/liberty}
+      - LANDING_PAGE_MAP_DARK_STYLE_URL=${LANDING_PAGE_MAP_DARK_STYLE_URL-}
       - PORTAL_MAP_MAX_FEATURES=${PORTAL_MAP_MAX_FEATURES:-1000}
       - PORTAL_MAP_CLUSTER_RADIUS=${PORTAL_MAP_CLUSTER_RADIUS:-60}
       - PORTAL_MAP_SHAPE_DETAIL_ZOOM=${PORTAL_MAP_SHAPE_DETAIL_ZOOM:-10}
@@ -257,7 +263,7 @@ services:
 
   # MySQL Database
   db:
-    image: &mysql-server mysql:9.7.4@sha256:1f2ca53a9e94ff9f1f313099fa7dc7fb2f72e180ca5b2ef83574031e451bbbf1
+    image: &mysql-server mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0
     container_name: ernie-db-dev
     restart: unless-stopped
     environment:
@@ -305,7 +311,7 @@ services:
 
   # Redis for caching and sessions
   redis:
-    image: redis:8.12.0-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     container_name: ernie-redis-dev
     restart: unless-stopped
     networks:
@@ -407,6 +413,8 @@ services:
       - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
+      - IGSN_IMPORT_SQL_BUDGET_MS=${IGSN_IMPORT_SQL_BUDGET_MS:-1500}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - LANDING_PAGE_CONTACT_CC_EMAIL=${LANDING_PAGE_CONTACT_CC_EMAIL:-}
@@ -423,6 +431,14 @@ services:
       - FUJI_TEST_DEBUG=${FUJI_TEST_DEBUG:-false}
       - FUJI_METRIC_VERSION=${FUJI_METRIC_VERSION:-metrics_v0.8}
     command: php artisan queue:work --queue=${DATACITE_QUEUE:-datacite},vocabularies,database-dumps,default --sleep=3 --tries=3
+
+  # One bounded consumer shares the app's private upload volume and database.
+  igsn-import-queue:
+    <<: *ernie-queue
+    container_name: ernie-igsn-import-queue-dev
+    cpus: ${IGSN_IMPORT_WORKER_CPUS:-0.5}
+    stop_grace_period: 75s
+    command: php artisan queue:work database --queue=${IGSN_IMPORT_QUEUE:-igsn-imports} --sleep=1 --tries=3 --timeout=60
 
   # Curation mail stays on the application DB for atomic queue/audit writes.
   curation-queue:
@@ -626,6 +642,7 @@ services:
       - DCATAP_CATALOG_DESCRIPTION=${DCATAP_CATALOG_DESCRIPTION:-Research data published by GFZ Data Services.}
       - DCATAP_CATALOG_PUBLISHER=${DCATAP_CATALOG_PUBLISHER:-GFZ Data Services}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
+      - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
       - DATACITE_INTERACTIVE_MAX_WAIT_MS=${DATACITE_INTERACTIVE_MAX_WAIT_MS:-5000}
       - FUJI_ENABLED=${FUJI_ENABLED:-false}

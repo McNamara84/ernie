@@ -1,0 +1,1438 @@
+{
+  "resource/identifier": {
+    "kind": "nonemptycontentStringType",
+    "mode": "scalar",
+    "key": "doi",
+    "valueKey": "identifier",
+    "attributes": {
+      "identifierType": [
+        "xs:string",
+        true
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/creators/creator/creatorName": {
+    "kind": "xs:string",
+    "mode": "flat",
+    "key": "name",
+    "valueKey": "name",
+    "attributes": {
+      "nameType": [
+        "nameType",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/creators/creator/givenName": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "givenName",
+    "valueKey": "givenName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/creators/creator/familyName": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "familyName",
+    "valueKey": "familyName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/creators/creator/nameIdentifier": {
+    "kind": "any",
+    "mode": "object",
+    "key": "nameIdentifiers",
+    "valueKey": "nameIdentifier",
+    "attributes": {
+      "nameIdentifierScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:string",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/creators/creator/affiliation": {
+    "kind": "any",
+    "mode": "object",
+    "key": "affiliation",
+    "valueKey": "name",
+    "attributes": {
+      "affiliationIdentifier": [
+        "xs:string",
+        false
+      ],
+      "affiliationIdentifierScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:string",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/creators/creator": {
+    "kind": "record",
+    "mode": "record",
+    "key": "creator",
+    "valueKey": "creator",
+    "attributes": {},
+    "children": {
+      "creatorName": [
+        1,
+        false
+      ],
+      "givenName": [
+        0,
+        false
+      ],
+      "familyName": [
+        0,
+        false
+      ],
+      "nameIdentifier": [
+        0,
+        true
+      ],
+      "affiliation": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/creators": {
+    "kind": "record",
+    "mode": "group",
+    "key": "creators",
+    "valueKey": "creators",
+    "attributes": {},
+    "children": {
+      "creator": [
+        1,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/titles/title": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "title",
+    "valueKey": "title",
+    "attributes": {
+      "titleType": [
+        "titleType",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/titles": {
+    "kind": "record",
+    "mode": "group",
+    "key": "titles",
+    "valueKey": "titles",
+    "attributes": {},
+    "children": {
+      "title": [
+        1,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/publisher": {
+    "kind": "nonemptycontentStringType",
+    "mode": "object",
+    "key": "publisher",
+    "valueKey": "name",
+    "attributes": {
+      "publisherIdentifier": [
+        "xs:string",
+        false
+      ],
+      "publisherIdentifierScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:anyURI",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/publicationYear": {
+    "kind": "yearType",
+    "mode": "scalar",
+    "key": "publicationYear",
+    "valueKey": "publicationYear",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/resourceType": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "types",
+    "valueKey": "resourceType",
+    "attributes": {
+      "resourceTypeGeneral": [
+        "resourceType",
+        true
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/subjects/subject": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "subject",
+    "valueKey": "subject",
+    "attributes": {
+      "subjectScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:anyURI",
+        false
+      ],
+      "valueURI": [
+        "xs:anyURI",
+        false
+      ],
+      "classificationCode": [
+        "xs:anyURI",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/subjects": {
+    "kind": "record",
+    "mode": "group",
+    "key": "subjects",
+    "valueKey": "subjects",
+    "attributes": {},
+    "children": {
+      "subject": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/contributors/contributor/contributorName": {
+    "kind": "nonemptycontentStringType",
+    "mode": "flat",
+    "key": "name",
+    "valueKey": "name",
+    "attributes": {
+      "nameType": [
+        "nameType",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/contributors/contributor/givenName": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "givenName",
+    "valueKey": "givenName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/contributors/contributor/familyName": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "familyName",
+    "valueKey": "familyName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/contributors/contributor/nameIdentifier": {
+    "kind": "any",
+    "mode": "object",
+    "key": "nameIdentifiers",
+    "valueKey": "nameIdentifier",
+    "attributes": {
+      "nameIdentifierScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:string",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/contributors/contributor/affiliation": {
+    "kind": "any",
+    "mode": "object",
+    "key": "affiliation",
+    "valueKey": "name",
+    "attributes": {
+      "affiliationIdentifier": [
+        "xs:string",
+        false
+      ],
+      "affiliationIdentifierScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:string",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/contributors/contributor": {
+    "kind": "record",
+    "mode": "record",
+    "key": "contributor",
+    "valueKey": "contributor",
+    "attributes": {
+      "contributorType": [
+        "contributorType",
+        true
+      ]
+    },
+    "children": {
+      "contributorName": [
+        1,
+        false
+      ],
+      "givenName": [
+        0,
+        false
+      ],
+      "familyName": [
+        0,
+        false
+      ],
+      "nameIdentifier": [
+        0,
+        true
+      ],
+      "affiliation": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/contributors": {
+    "kind": "record",
+    "mode": "group",
+    "key": "contributors",
+    "valueKey": "contributors",
+    "attributes": {},
+    "children": {
+      "contributor": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/dates/date": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "date",
+    "valueKey": "date",
+    "attributes": {
+      "dateType": [
+        "dateType",
+        true
+      ],
+      "dateInformation": [
+        "xs:string",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/dates": {
+    "kind": "record",
+    "mode": "group",
+    "key": "dates",
+    "valueKey": "dates",
+    "attributes": {},
+    "children": {
+      "date": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/language": {
+    "kind": "xs:language",
+    "mode": "scalar",
+    "key": "language",
+    "valueKey": "language",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/alternateIdentifiers/alternateIdentifier": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "alternateIdentifier",
+    "valueKey": "alternateIdentifier",
+    "attributes": {
+      "alternateIdentifierType": [
+        "xs:string",
+        true
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/alternateIdentifiers": {
+    "kind": "record",
+    "mode": "group",
+    "key": "alternateIdentifiers",
+    "valueKey": "alternateIdentifiers",
+    "attributes": {},
+    "children": {
+      "alternateIdentifier": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/relatedIdentifiers/relatedIdentifier": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "relatedIdentifier",
+    "valueKey": "relatedIdentifier",
+    "attributes": {
+      "resourceTypeGeneral": [
+        "resourceType",
+        false
+      ],
+      "relatedIdentifierType": [
+        "relatedIdentifierType",
+        true
+      ],
+      "relationType": [
+        "relationType",
+        true
+      ],
+      "relatedMetadataScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:anyURI",
+        false
+      ],
+      "schemeType": [
+        "xs:string",
+        false
+      ],
+      "relationTypeInformation": [
+        "xs:string",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/relatedIdentifiers": {
+    "kind": "record",
+    "mode": "group",
+    "key": "relatedIdentifiers",
+    "valueKey": "relatedIdentifiers",
+    "attributes": {},
+    "children": {
+      "relatedIdentifier": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/sizes/size": {
+    "kind": "xs:string",
+    "mode": "scalar",
+    "key": "size",
+    "valueKey": "size",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/sizes": {
+    "kind": "record",
+    "mode": "group",
+    "key": "sizes",
+    "valueKey": "sizes",
+    "attributes": {},
+    "children": {
+      "size": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/formats/format": {
+    "kind": "xs:string",
+    "mode": "scalar",
+    "key": "format",
+    "valueKey": "format",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/formats": {
+    "kind": "record",
+    "mode": "group",
+    "key": "formats",
+    "valueKey": "formats",
+    "attributes": {},
+    "children": {
+      "format": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/version": {
+    "kind": "xs:string",
+    "mode": "scalar",
+    "key": "version",
+    "valueKey": "version",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/rightsList/rights": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "rights",
+    "valueKey": "rights",
+    "attributes": {
+      "rightsURI": [
+        "xs:anyURI",
+        false
+      ],
+      "rightsIdentifier": [
+        "xs:string",
+        false
+      ],
+      "rightsIdentifierScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:anyURI",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/rightsList": {
+    "kind": "record",
+    "mode": "group",
+    "key": "rightsList",
+    "valueKey": "rightsList",
+    "attributes": {},
+    "children": {
+      "rights": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/descriptions/description/br": {
+    "kind": "empty",
+    "mode": "scalar",
+    "key": "br",
+    "valueKey": "br",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/descriptions/description": {
+    "kind": "mixed",
+    "mode": "object",
+    "key": "description",
+    "valueKey": "description",
+    "attributes": {
+      "descriptionType": [
+        "descriptionType",
+        true
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {
+      "br": [
+        0,
+        true
+      ]
+    },
+    "order": "choice"
+  },
+  "resource/descriptions": {
+    "kind": "record",
+    "mode": "group",
+    "key": "descriptions",
+    "valueKey": "descriptions",
+    "attributes": {},
+    "children": {
+      "description": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/geoLocations/geoLocation/geoLocationPlace": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "geoLocationPlace",
+    "valueKey": "geoLocationPlace",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationPoint/pointLongitude": {
+    "kind": "longitudeType",
+    "mode": "scalar",
+    "key": "pointLongitude",
+    "valueKey": "pointLongitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationPoint/pointLatitude": {
+    "kind": "latitudeType",
+    "mode": "scalar",
+    "key": "pointLatitude",
+    "valueKey": "pointLatitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationPoint": {
+    "kind": "record",
+    "mode": "record",
+    "key": "geoLocationPoint",
+    "valueKey": "geoLocationPoint",
+    "attributes": {},
+    "children": {
+      "pointLongitude": [
+        1,
+        false
+      ],
+      "pointLatitude": [
+        1,
+        false
+      ]
+    },
+    "order": "all"
+  },
+  "resource/geoLocations/geoLocation/geoLocationBox/westBoundLongitude": {
+    "kind": "longitudeType",
+    "mode": "scalar",
+    "key": "westBoundLongitude",
+    "valueKey": "westBoundLongitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationBox/eastBoundLongitude": {
+    "kind": "longitudeType",
+    "mode": "scalar",
+    "key": "eastBoundLongitude",
+    "valueKey": "eastBoundLongitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationBox/southBoundLatitude": {
+    "kind": "latitudeType",
+    "mode": "scalar",
+    "key": "southBoundLatitude",
+    "valueKey": "southBoundLatitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationBox/northBoundLatitude": {
+    "kind": "latitudeType",
+    "mode": "scalar",
+    "key": "northBoundLatitude",
+    "valueKey": "northBoundLatitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationBox": {
+    "kind": "record",
+    "mode": "record",
+    "key": "geoLocationBox",
+    "valueKey": "geoLocationBox",
+    "attributes": {},
+    "children": {
+      "westBoundLongitude": [
+        1,
+        false
+      ],
+      "eastBoundLongitude": [
+        1,
+        false
+      ],
+      "southBoundLatitude": [
+        1,
+        false
+      ],
+      "northBoundLatitude": [
+        1,
+        false
+      ]
+    },
+    "order": "all"
+  },
+  "resource/geoLocations/geoLocation/geoLocationPolygon/polygonPoint/pointLongitude": {
+    "kind": "longitudeType",
+    "mode": "scalar",
+    "key": "pointLongitude",
+    "valueKey": "pointLongitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationPolygon/polygonPoint/pointLatitude": {
+    "kind": "latitudeType",
+    "mode": "scalar",
+    "key": "pointLatitude",
+    "valueKey": "pointLatitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationPolygon/polygonPoint": {
+    "kind": "record",
+    "mode": "record",
+    "key": "polygonPoint",
+    "valueKey": "polygonPoint",
+    "attributes": {},
+    "children": {
+      "pointLongitude": [
+        1,
+        false
+      ],
+      "pointLatitude": [
+        1,
+        false
+      ]
+    },
+    "order": "all"
+  },
+  "resource/geoLocations/geoLocation/geoLocationPolygon/inPolygonPoint/pointLongitude": {
+    "kind": "longitudeType",
+    "mode": "scalar",
+    "key": "pointLongitude",
+    "valueKey": "pointLongitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationPolygon/inPolygonPoint/pointLatitude": {
+    "kind": "latitudeType",
+    "mode": "scalar",
+    "key": "pointLatitude",
+    "valueKey": "pointLatitude",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/geoLocations/geoLocation/geoLocationPolygon/inPolygonPoint": {
+    "kind": "record",
+    "mode": "record",
+    "key": "inPolygonPoint",
+    "valueKey": "inPolygonPoint",
+    "attributes": {},
+    "children": {
+      "pointLongitude": [
+        1,
+        false
+      ],
+      "pointLatitude": [
+        1,
+        false
+      ]
+    },
+    "order": "all"
+  },
+  "resource/geoLocations/geoLocation/geoLocationPolygon": {
+    "kind": "record",
+    "mode": "geoLocationPolygon",
+    "key": "geoLocationPolygon",
+    "valueKey": "geoLocationPolygon",
+    "attributes": {},
+    "children": {
+      "polygonPoint": [
+        4,
+        true
+      ],
+      "inPolygonPoint": [
+        0,
+        false
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/geoLocations/geoLocation": {
+    "kind": "record",
+    "mode": "geoLocation",
+    "key": "geoLocation",
+    "valueKey": "geoLocation",
+    "attributes": {},
+    "children": {
+      "geoLocationPlace": [
+        0,
+        true
+      ],
+      "geoLocationPoint": [
+        0,
+        true
+      ],
+      "geoLocationBox": [
+        0,
+        true
+      ],
+      "geoLocationPolygon": [
+        0,
+        true
+      ]
+    },
+    "order": "choice"
+  },
+  "resource/geoLocations": {
+    "kind": "record",
+    "mode": "group",
+    "key": "geoLocations",
+    "valueKey": "geoLocations",
+    "attributes": {},
+    "children": {
+      "geoLocation": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/fundingReferences/fundingReference/funderName": {
+    "kind": "nonemptycontentStringType",
+    "mode": "scalar",
+    "key": "funderName",
+    "valueKey": "funderName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/fundingReferences/fundingReference/funderIdentifier": {
+    "kind": "xs:string",
+    "mode": "flat",
+    "key": "funderIdentifier",
+    "valueKey": "funderIdentifier",
+    "attributes": {
+      "funderIdentifierType": [
+        "funderIdentifierType",
+        true
+      ],
+      "schemeURI": [
+        "xs:anyURI",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/fundingReferences/fundingReference/awardNumber": {
+    "kind": "xs:string",
+    "mode": "flat",
+    "key": "awardNumber",
+    "valueKey": "awardNumber",
+    "attributes": {
+      "awardURI": [
+        "xs:anyURI",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/fundingReferences/fundingReference/awardTitle": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "awardTitle",
+    "valueKey": "awardTitle",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/fundingReferences/fundingReference": {
+    "kind": "record",
+    "mode": "record",
+    "key": "fundingReference",
+    "valueKey": "fundingReference",
+    "attributes": {},
+    "children": {
+      "funderName": [
+        1,
+        false
+      ],
+      "funderIdentifier": [
+        0,
+        false
+      ],
+      "awardNumber": [
+        0,
+        false
+      ],
+      "awardTitle": [
+        0,
+        false
+      ]
+    },
+    "order": "all"
+  },
+  "resource/fundingReferences": {
+    "kind": "record",
+    "mode": "group",
+    "key": "fundingReferences",
+    "valueKey": "fundingReferences",
+    "attributes": {},
+    "children": {
+      "fundingReference": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/relatedItems/relatedItem/relatedItemIdentifier": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "relatedItemIdentifier",
+    "valueKey": "relatedItemIdentifier",
+    "attributes": {
+      "relatedItemIdentifierType": [
+        "relatedIdentifierType",
+        false
+      ],
+      "relatedMetadataScheme": [
+        "xs:string",
+        false
+      ],
+      "schemeURI": [
+        "xs:anyURI",
+        false
+      ],
+      "schemeType": [
+        "xs:string",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/creators/creator/creatorName": {
+    "kind": "xs:string",
+    "mode": "flat",
+    "key": "name",
+    "valueKey": "name",
+    "attributes": {
+      "nameType": [
+        "nameType",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/creators/creator/givenName": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "givenName",
+    "valueKey": "givenName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/creators/creator/familyName": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "familyName",
+    "valueKey": "familyName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/creators/creator": {
+    "kind": "record",
+    "mode": "record",
+    "key": "creator",
+    "valueKey": "creator",
+    "attributes": {},
+    "children": {
+      "creatorName": [
+        1,
+        false
+      ],
+      "givenName": [
+        0,
+        false
+      ],
+      "familyName": [
+        0,
+        false
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/relatedItems/relatedItem/creators": {
+    "kind": "record",
+    "mode": "group",
+    "key": "creators",
+    "valueKey": "creators",
+    "attributes": {},
+    "children": {
+      "creator": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/relatedItems/relatedItem/titles/title": {
+    "kind": "xs:string",
+    "mode": "object",
+    "key": "title",
+    "valueKey": "title",
+    "attributes": {
+      "titleType": [
+        "titleType",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/titles": {
+    "kind": "record",
+    "mode": "group",
+    "key": "titles",
+    "valueKey": "titles",
+    "attributes": {},
+    "children": {
+      "title": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/relatedItems/relatedItem/publicationYear": {
+    "kind": "yearType",
+    "mode": "scalar",
+    "key": "publicationYear",
+    "valueKey": "publicationYear",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/volume": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "volume",
+    "valueKey": "volume",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/issue": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "issue",
+    "valueKey": "issue",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/number": {
+    "kind": "xs:string",
+    "mode": "flat",
+    "key": "number",
+    "valueKey": "number",
+    "attributes": {
+      "numberType": [
+        "numberType",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/firstPage": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "firstPage",
+    "valueKey": "firstPage",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/lastPage": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "lastPage",
+    "valueKey": "lastPage",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/publisher": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "publisher",
+    "valueKey": "publisher",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/edition": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "edition",
+    "valueKey": "edition",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/contributors/contributor/contributorName": {
+    "kind": "xs:string",
+    "mode": "flat",
+    "key": "name",
+    "valueKey": "name",
+    "attributes": {
+      "nameType": [
+        "nameType",
+        false
+      ],
+      "xml:lang": [
+        "xml:lang",
+        false
+      ]
+    },
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/contributors/contributor/givenName": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "givenName",
+    "valueKey": "givenName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/contributors/contributor/familyName": {
+    "kind": "any",
+    "mode": "scalar",
+    "key": "familyName",
+    "valueKey": "familyName",
+    "attributes": {},
+    "children": {},
+    "order": null
+  },
+  "resource/relatedItems/relatedItem/contributors/contributor": {
+    "kind": "record",
+    "mode": "record",
+    "key": "contributor",
+    "valueKey": "contributor",
+    "attributes": {
+      "contributorType": [
+        "contributorType",
+        true
+      ]
+    },
+    "children": {
+      "contributorName": [
+        1,
+        false
+      ],
+      "givenName": [
+        0,
+        false
+      ],
+      "familyName": [
+        0,
+        false
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/relatedItems/relatedItem/contributors": {
+    "kind": "record",
+    "mode": "group",
+    "key": "contributors",
+    "valueKey": "contributors",
+    "attributes": {},
+    "children": {
+      "contributor": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/relatedItems/relatedItem": {
+    "kind": "record",
+    "mode": "record",
+    "key": "relatedItem",
+    "valueKey": "relatedItem",
+    "attributes": {
+      "relatedItemType": [
+        "resourceType",
+        true
+      ],
+      "relationType": [
+        "relationType",
+        true
+      ],
+      "relationTypeInformation": [
+        "xs:string",
+        false
+      ]
+    },
+    "children": {
+      "relatedItemIdentifier": [
+        0,
+        false
+      ],
+      "creators": [
+        0,
+        false
+      ],
+      "titles": [
+        0,
+        false
+      ],
+      "publicationYear": [
+        0,
+        false
+      ],
+      "volume": [
+        0,
+        false
+      ],
+      "issue": [
+        0,
+        false
+      ],
+      "number": [
+        0,
+        false
+      ],
+      "firstPage": [
+        0,
+        false
+      ],
+      "lastPage": [
+        0,
+        false
+      ],
+      "publisher": [
+        0,
+        false
+      ],
+      "edition": [
+        0,
+        false
+      ],
+      "contributors": [
+        0,
+        false
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource/relatedItems": {
+    "kind": "record",
+    "mode": "group",
+    "key": "relatedItems",
+    "valueKey": "relatedItems",
+    "attributes": {},
+    "children": {
+      "relatedItem": [
+        0,
+        true
+      ]
+    },
+    "order": "sequence"
+  },
+  "resource": {
+    "kind": "record",
+    "mode": "record",
+    "key": "resource",
+    "valueKey": "resource",
+    "attributes": {},
+    "children": {
+      "identifier": [
+        1,
+        false
+      ],
+      "creators": [
+        1,
+        false
+      ],
+      "titles": [
+        1,
+        false
+      ],
+      "publisher": [
+        1,
+        false
+      ],
+      "publicationYear": [
+        1,
+        false
+      ],
+      "resourceType": [
+        1,
+        false
+      ],
+      "subjects": [
+        0,
+        false
+      ],
+      "contributors": [
+        0,
+        false
+      ],
+      "dates": [
+        0,
+        false
+      ],
+      "language": [
+        0,
+        false
+      ],
+      "alternateIdentifiers": [
+        0,
+        false
+      ],
+      "relatedIdentifiers": [
+        0,
+        false
+      ],
+      "sizes": [
+        0,
+        false
+      ],
+      "formats": [
+        0,
+        false
+      ],
+      "version": [
+        0,
+        false
+      ],
+      "rightsList": [
+        0,
+        false
+      ],
+      "descriptions": [
+        0,
+        false
+      ],
+      "geoLocations": [
+        0,
+        false
+      ],
+      "fundingReferences": [
+        0,
+        false
+      ],
+      "relatedItems": [
+        0,
+        false
+      ]
+    },
+    "order": "all"
+  }
+}

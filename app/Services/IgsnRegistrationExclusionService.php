@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Enums\IgsnRegistrationRunStatus;
 use App\Models\IgsnRegistrationItem;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Support\Facades\Cache;
@@ -26,7 +25,7 @@ final class IgsnRegistrationExclusionService
     {
         return IgsnRegistrationItem::query()
             ->where('resource_id', $resourceId)
-            ->whereHas('run', fn ($query) => $query->whereIn('status', IgsnRegistrationRunStatus::activeValues()))
+            ->reservingResource()
             ->exists();
     }
 }

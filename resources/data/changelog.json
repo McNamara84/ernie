@@ -1,5 +1,123 @@
 [
     {
+        "version": "1.3.0",
+        "date": "2026-12-17",
+        "features": [
+            {
+                "title": "Register IGSNs with DataCite",
+                "description": "Preview and register one or more samples, track their status and update metadata later. With your approval, ERNIE registers required parent samples first.",
+                "references": [
+                    { "type": "issue", "number": 1632, "url": "https://github.com/McNamara84/ernie/issues/1632" },
+                    { "type": "issue", "number": 1633, "url": "https://github.com/McNamara84/ernie/issues/1633" },
+                    { "type": "issue", "number": 1637, "url": "https://github.com/McNamara84/ernie/issues/1637" }
+                ]
+            },
+            {
+                "title": "Browse sample families",
+                "description": "Explore parent and child samples in the IGSN list and on landing pages. Search results show each match in its family tree.",
+                "references": [{ "type": "issue", "number": 1685, "url": "https://github.com/McNamara84/ernie/issues/1685" }]
+            },
+            {
+                "title": "Create and review IGSN landing pages",
+                "description": "Create missing landing pages for up to 1,000 samples at once. Share preview links or invite sample contacts to review them before publication."
+            },
+            {
+                "title": "Validate and convert DataCite metadata offline",
+                "description": "Use the DataCite 4.7 XSD profile to check and convert XML, JSON and JSON-LD files while preserving the original XML values.",
+                "references": [{ "type": "pull_request", "number": 1652, "url": "https://github.com/McNamara84/ernie/pull/1652" }]
+            },
+            {
+                "title": "Attach screenshots to feedback",
+                "description": "Paste or upload up to three screenshots. Feedback about a saved resource includes a direct link to it.",
+                "references": [
+                    { "type": "issue", "number": 1611, "url": "https://github.com/McNamara84/ernie/issues/1611" },
+                    { "type": "issue", "number": 1613, "url": "https://github.com/McNamara84/ernie/issues/1613" }
+                ]
+            }
+        ],
+        "improvements": [
+            {
+                "title": "Pause and resume IGSN CSV imports",
+                "description": "Track progress and errors by row on the Dashboard. Resume a paused import within seven days using the same account and browser profile.",
+                "references": [
+                    { "type": "pull_request", "number": 1678, "url": "https://github.com/McNamara84/ernie/pull/1678" },
+                    { "type": "issue", "number": 1628, "url": "https://github.com/McNamara84/ernie/issues/1628" }
+                ]
+            },
+            {
+                "title": "Customize landing page templates",
+                "description": "Admins and Group Leaders can rename headings in copied templates and move IGSN fields between cards."
+            },
+            {
+                "title": "Find records by community",
+                "description": "Data Centres are now called Communities. Browse the catalogue or filter either search portal by community. Saved filters and existing links still work."
+            },
+            {
+                "title": "Choose how many results to show",
+                "description": "Both portals remember your choice of 20, 50 or 100 results per page and keep results visible if you reach a browsing limit. The IGSN list also remembers its page size."
+            },
+            {
+                "title": "Edit related work citations",
+                "description": "Import citation labels from CSV, choose which matches to update and open linked works directly from the editor.",
+                "references": [
+                    { "type": "issue", "number": 1545, "url": "https://github.com/McNamara84/ernie/issues/1545" },
+                    { "type": "issue", "number": 1546, "url": "https://github.com/McNamara84/ernie/issues/1546" }
+                ]
+            },
+            {
+                "title": "Two shortcuts in the Data Editor",
+                "description": "Choose “Make Author” to move a contributor to Authors. “Check all” completes the remaining manual curation steps in one click.",
+                "references": [
+                    { "type": "issue", "number": 1541, "url": "https://github.com/McNamara84/ernie/issues/1541" },
+                    { "type": "issue", "number": 1601, "url": "https://github.com/McNamara84/ernie/issues/1601" }
+                ]
+            }
+        ],
+        "fixes": [
+            {
+                "title": "More complete sample metadata",
+                "description": "IGSN imports recognize plant names and preserve collector names and related works. DataCite exports include parent identifiers, descriptions, purposes, collection methods and subjects.",
+                "references": [
+                    { "type": "issue", "number": 1629, "url": "https://github.com/McNamara84/ernie/issues/1629" },
+                    { "type": "issue", "number": 1671, "url": "https://github.com/McNamara84/ernie/issues/1671" },
+                    { "type": "issue", "number": 1673, "url": "https://github.com/McNamara84/ernie/issues/1673" },
+                    { "type": "issue", "number": 1674, "url": "https://github.com/McNamara84/ernie/issues/1674" },
+                    { "type": "issue", "number": 1686, "url": "https://github.com/McNamara84/ernie/issues/1686" }
+                ]
+            },
+            {
+                "title": "Clearer sample landing pages",
+                "description": "Sample descriptions and lithological sections appear separately. Long sample names wrap, and repository contact buttons stay visible on narrow screens.",
+                "references": [
+                    { "type": "issue", "number": 1679, "url": "https://github.com/McNamara84/ernie/issues/1679" },
+                    { "type": "issue", "number": 1682, "url": "https://github.com/McNamara84/ernie/issues/1682" },
+                    { "type": "issue", "number": 1684, "url": "https://github.com/McNamara84/ernie/issues/1684" },
+                    { "type": "issue", "number": 1687, "url": "https://github.com/McNamara84/ernie/issues/1687" },
+                    { "type": "issue", "number": 1688, "url": "https://github.com/McNamara84/ernie/issues/1688" },
+                    { "type": "issue", "number": 1691, "url": "https://github.com/McNamara84/ernie/issues/1691" }
+                ]
+            },
+            {
+                "title": "Publish preassigned DOIs",
+                "description": "You can now publish a preassigned DOI from the Data Editor even if the dataset’s landing page is already public."
+            },
+            {
+                "title": "Keep institution identifiers",
+                "description": "The editor keeps institution identifiers when you reload. DataCite exports recognize ROR links even if the identifier scheme is missing.",
+                "references": [{ "type": "pull_request", "number": 1645, "url": "https://github.com/McNamara84/ernie/pull/1645" }]
+            },
+            {
+                "title": "English map labels",
+                "description": "Maps on landing pages and in search portals show English place names when available. Landing page maps also follow your light or dark theme.",
+                "references": [{ "type": "issue", "number": 1683, "url": "https://github.com/McNamara84/ernie/issues/1683" }]
+            },
+            {
+                "title": "Stay in Editor Settings",
+                "description": "Editor Settings stays open after you save. If GEMET is unavailable, you can retry the update check from the same page."
+            }
+        ]
+    },
+    {
         "version": "1.2.2",
         "date": "2026-12-02",
         "fixes": [

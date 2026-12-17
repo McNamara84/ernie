@@ -381,6 +381,9 @@ class ProcessDataCiteUrlUpdateRunJob implements ShouldQueue
             if ($status === DataCiteUrlUpdateItemStatus::UPDATED) {
                 $resource = Resource::find($lockedItem->resource_id);
                 if ($resource !== null) {
+                    if (! $run->test_mode && $resource->isIgsn()) {
+                        VerifyIgsnPublicationJob::schedule($resource->id);
+                    }
                     $activities = app(UserActivityService::class);
                     $activities->record($run->activity_actor ?? $activities->actor($run->initiated_by_user_id), 'dataciteurlupdate.completed',
                         'updated the DataCite landing-page URL for', $activities->subject($resource), operationId: (string) $run->id, testMode: $run->test_mode);

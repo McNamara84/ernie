@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Spinner } from '@/components/ui/spinner';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useRelatedItems } from '@/hooks/use-related-items';
 import type { RelatedItem } from '@/types/related-item';
 
@@ -102,6 +103,9 @@ export function CitationManagerModal({ open, onOpenChange, resourceId, resourceT
                     <DialogTitle>Related Item Manager</DialogTitle>
                     <DialogDescription>Manage DataCite related items for this resource.</DialogDescription>
                 </DialogHeader>
+                <div className="flex shrink-0">
+                    <ResourceFeedbackButton resourceId={resourceId} />
+                </div>
 
                 <div
                     key={mode.type}
@@ -207,6 +211,7 @@ export function CitationManagerModal({ open, onOpenChange, resourceId, resourceT
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
+                        <ResourceFeedbackButton resourceId={resourceId} disabled={isDeleting} />
                         <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={confirmDelete}

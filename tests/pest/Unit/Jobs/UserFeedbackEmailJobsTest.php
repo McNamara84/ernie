@@ -6,6 +6,8 @@ use App\Enums\FeedbackCategory;
 use App\Jobs\DispatchUserFeedbackEmails;
 use App\Jobs\SendUserFeedbackEmail;
 use App\Mail\UserFeedbackMail;
+use App\Services\UserFeedbackScreenshotService;
+use Carbon\CarbonImmutable;
 use Illuminate\Bus\Batchable;
 use Illuminate\Bus\PendingBatch;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -137,6 +139,38 @@ it('sends one personalized mailable from each recipient job', function (): void 
         && $mail->feedbackId === $job->feedbackId
         && $mail->recipientAdminId === 41
         && $mail->recipientName === 'First Admin');
+});
+
+it('restores jobs queued with the original payload shape', function (): void {
+    $serializedFanOut = serialize(makeFeedbackFanOutJob());
+    $serializedDelivery = serialize(makeFeedbackDeliveryJob());
+    expect($serializedFanOut)->not->toContain('screenshots')
+        ->and($serializedDelivery)->not->toContain('screenshots');
+
+    $fanOut = unserialize($serializedFanOut, ['allowed_classes' => [DispatchUserFeedbackEmails::class, FeedbackCategory::class]]);
+    $delivery = unserialize($serializedDelivery, ['allowed_classes' => [SendUserFeedbackEmail::class, FeedbackCategory::class]]);
+
+    expect($fanOut->screenshots)->toBeEmpty()->and($delivery->screenshots)->toBeEmpty();
+});
+
+it('delivers expired reports with a notice instead of reading deleted files', function (): void {
+    Mail::fake();
+    $job = makeFeedbackDeliveryJob();
+    $job->screenshots = ['screenshot-1.png'];
+    $this->travelTo(CarbonImmutable::parse($job->submittedAt)->addDays(UserFeedbackScreenshotService::RETENTION_DAYS));
+
+    $job->handle();
+
+    Mail::assertSent(UserFeedbackMail::class, fn (UserFeedbackMail $mail): bool => $mail->screenshotsExpired && $mail->attachments() === []);
+});
+
+it('skips delivery when the recipient batch was cancelled', function (): void {
+    Mail::fake();
+    [$job] = makeFeedbackDeliveryJob()->withFakeBatch(cancelledAt: CarbonImmutable::now());
+
+    $job->handle();
+
+    Mail::assertNothingSent();
 });
 
 it('logs permanent fan-out and recipient failures without feedback content', function (): void {

@@ -164,7 +164,7 @@ describe('DataCiteJsonExporter - Sizes & Formats', function () {
 });
 
 describe('DataCiteJsonExporter - Titles', function () {
-    test('exports main title correctly', function () {
+    test('exports main title', function () {
         $resource = Resource::factory()->create();
         $mainTitleType = TitleType::firstOrCreate(['slug' => 'main-title'], ['name' => 'Main Title']);
         Title::create([
@@ -547,7 +547,7 @@ describe('DataCiteJsonExporter - Descriptions', function () {
 });
 
 describe('DataCiteJsonExporter - Resource Types', function () {
-    test('exports resource type correctly', function () {
+    test('exports resource type', function () {
         $resourceType = ResourceType::firstOrCreate(
             ['slug' => 'dataset'],
             ['name' => 'Dataset']
@@ -1653,7 +1653,7 @@ describe('DataCiteJsonExporter - Affiliations', function () {
             ->and($affiliations[1])->not->toHaveKey('affiliationIdentifier');
     });
 
-    test('exports contributor affiliations correctly', function () {
+    test('exports contributor affiliations', function () {
         $resource = Resource::factory()->create();
         $person = Person::factory()->create(['given_name' => 'John', 'family_name' => 'Smith']);
         $contributorType = ContributorType::firstOrCreate(

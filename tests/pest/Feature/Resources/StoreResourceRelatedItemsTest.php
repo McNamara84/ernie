@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DescriptionType;
 use App\Models\Language;
 use App\Models\RelatedItem;
@@ -67,15 +67,15 @@ function seedRelatedItemsBaseline(): array
         ['name' => 'Is Published In', 'is_active' => true],
     );
 
-    $datacenter = Datacenter::firstOrCreate(['name' => 'Test Datacenter']);
+    $community = Community::firstOrCreate(['name' => 'Test Community']);
 
     return [
         'resource_type_id' => $dataset->id,
-        'datacenter_id' => $datacenter->id,
+        'community_id' => $community->id,
     ];
 }
 
-function basePayload(int $resourceTypeId, int $datacenterId): array
+function basePayload(int $resourceTypeId, int $communityId): array
 {
     return [
         'resourceId' => null,
@@ -104,7 +104,7 @@ function basePayload(int $resourceTypeId, int $datacenterId): array
                 'description' => 'Abstract',
             ],
         ],
-        'datacenters' => [$datacenterId],
+        'communities' => [$communityId],
     ];
 }
 
@@ -112,7 +112,7 @@ test('storing a resource persists relatedItems with titles, creators and contrib
     $user = User::factory()->create();
     $baseline = seedRelatedItemsBaseline();
 
-    $payload = basePayload($baseline['resource_type_id'], $baseline['datacenter_id']);
+    $payload = basePayload($baseline['resource_type_id'], $baseline['community_id']);
     $payload['relatedItems'] = [
         [
             'related_item_type' => 'JournalArticle',
@@ -186,7 +186,7 @@ test('updating a resource replaces relatedItems (delete-and-recreate)', function
     $user = User::factory()->create();
     $baseline = seedRelatedItemsBaseline();
 
-    $payload = basePayload($baseline['resource_type_id'], $baseline['datacenter_id']);
+    $payload = basePayload($baseline['resource_type_id'], $baseline['community_id']);
     $payload['relatedItems'] = [
         [
             'related_item_type' => 'JournalArticle',
@@ -222,7 +222,7 @@ test('empty relatedItems array is accepted', function () {
     $user = User::factory()->create();
     $baseline = seedRelatedItemsBaseline();
 
-    $payload = basePayload($baseline['resource_type_id'], $baseline['datacenter_id']);
+    $payload = basePayload($baseline['resource_type_id'], $baseline['community_id']);
     $payload['relatedItems'] = [];
 
     $this->actingAs($user)->postJson(route('editor.resources.store'), $payload)->assertStatus(201);
@@ -236,7 +236,7 @@ test('rejects relatedItems with identifier but no identifier_type', function () 
     $user = User::factory()->create();
     $baseline = seedRelatedItemsBaseline();
 
-    $payload = basePayload($baseline['resource_type_id'], $baseline['datacenter_id']);
+    $payload = basePayload($baseline['resource_type_id'], $baseline['community_id']);
     $payload['relatedItems'] = [
         [
             'related_item_type' => 'JournalArticle',
@@ -257,7 +257,7 @@ test('rejects relatedItems with identifier_type but no identifier', function () 
     $user = User::factory()->create();
     $baseline = seedRelatedItemsBaseline();
 
-    $payload = basePayload($baseline['resource_type_id'], $baseline['datacenter_id']);
+    $payload = basePayload($baseline['resource_type_id'], $baseline['community_id']);
     $payload['relatedItems'] = [
         [
             'related_item_type' => 'JournalArticle',

@@ -308,7 +308,7 @@ XML);
         expect($items[0]['creators'][0]['name_type'])->toBe('Personal');
     });
 
-    test('preserves DataCite PascalCase relatedItemType as the canonical resourceTypeGeneral enum (Issue: PR #679 review)', function () {
+    test('preserves DataCite PascalCase relatedItemType as the canonical resourceTypeGeneral enum', function () {
         // DataCite 4.7 carries `relatedItemType` as the PascalCase
         // `resourceTypeGeneral` enum (e.g. `JournalArticle`,
         // `ConferencePaper`, `BookChapter`). The parser preserves that form

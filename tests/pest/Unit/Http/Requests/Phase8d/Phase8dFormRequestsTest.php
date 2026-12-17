@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\UserRole;
-use App\Http\Requests\Datacenter\StoreDatacenterRequest;
+use App\Http\Requests\Community\StoreCommunityRequest;
 use App\Http\Requests\LandingPage\StoreLandingPagePreviewRequest;
 use App\Http\Requests\LandingPage\StoreLandingPageRequest;
 use App\Http\Requests\LandingPage\UpdateLandingPageRequest;
@@ -27,7 +27,7 @@ uses(RefreshDatabase::class);
  */
 function validatePhase8dRequest(string $class, array $payload, ?User $user = null, ?Resource $resource = null): Illuminate\Validation\Validator
 {
-    /** @var StoreDatacenterRequest|StoreLandingPageDomainRequest|StoreLandingPageRequest|UpdateLandingPageRequest|StoreLandingPagePreviewRequest|UploadLandingPageTemplateLogoRequest|ReorderRelatedItemsRequest|DeleteProfileRequest|UpdateThesaurusVersionRequest $request */
+    /** @var StoreCommunityRequest|StoreLandingPageDomainRequest|StoreLandingPageRequest|UpdateLandingPageRequest|StoreLandingPagePreviewRequest|UploadLandingPageTemplateLogoRequest|ReorderRelatedItemsRequest|DeleteProfileRequest|UpdateThesaurusVersionRequest $request */
     $request = $class::create('/test', 'POST', $payload);
 
     if ($resource !== null) {
@@ -44,14 +44,14 @@ function validatePhase8dRequest(string $class, array $payload, ?User $user = nul
     return Validator::make($payload, $request->rules());
 }
 
-it('rejects unauthenticated users on StoreDatacenterRequest', function () {
-    $req = StoreDatacenterRequest::create('/x', 'POST', []);
+it('rejects unauthenticated users on StoreCommunityRequest', function () {
+    $req = StoreCommunityRequest::create('/x', 'POST', []);
     expect($req->authorize())->toBeFalse();
 });
 
-it('validates datacenter name', function () {
+it('validates community name', function () {
     $user = User::factory()->create();
-    $v = validatePhase8dRequest(StoreDatacenterRequest::class, ['name' => ''], $user);
+    $v = validatePhase8dRequest(StoreCommunityRequest::class, ['name' => ''], $user);
     expect($v->fails())->toBeTrue();
 });
 

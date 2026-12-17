@@ -63,6 +63,54 @@ describe('DefaultGfzTemplate', () => {
         document.title = '';
     });
 
+    it.each([true, false])('keeps individual custom headings and the data request explanation with recipient=%s', (recipient) => {
+        mockUsePage.mockReturnValue({
+            props: {
+                resource: {
+                    ...mockResource,
+                    contributors: [
+                        {
+                            id: 1,
+                            position: 1,
+                            affiliations: [],
+                            contributor_types: ['DataCollector'],
+                            contributorable: { type: 'Person', id: 10, given_name: 'Eva', family_name: 'Sample' },
+                        },
+                    ],
+                    related_identifiers: [
+                        { id: 1, identifier: '10.5880/paper', identifier_type: 'DOI', relation_type: 'IsSupplementTo', citation_label: 'Paper' },
+                        {
+                            id: 2,
+                            identifier: '10.5880/docs',
+                            identifier_type: 'DOI',
+                            relation_type: 'IsDocumentedBy',
+                            citation_label: 'More details',
+                        },
+                    ],
+                },
+                cardTitles: {
+                    abstract: '<b>Overview</b>',
+                    contributors: 'Team',
+                    key_publication: 'Read the paper',
+                    dataset_description: 'Documentation',
+                    data_request: 'Request access',
+                    metadata_download: 'Exports',
+                },
+                landingPage: { ...mockLandingPage, downloads_unavailable: true },
+                isPreview: false,
+                hasDataPublicationTeamRecipient: recipient,
+            },
+        } as unknown as ReturnType<typeof usePage>);
+        render(<DefaultGfzTemplate />);
+        for (const name of ['<b>Overview</b>', 'Team', 'Read the paper', 'Documentation', 'Request access', 'Exports']) {
+            expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+        }
+        expect(screen.getByRole('heading', { name: 'Team' })).toHaveAttribute('id', 'heading-contributors');
+        expect(screen.getByText(/The dataset is not available for automated download/)).toBeInTheDocument();
+        expect(!!screen.queryByRole('button', { name: 'Request data via contact form' })).toBe(recipient);
+        expect(screen.queryByRole('heading', { name: 'Files' })).not.toBeInTheDocument();
+    });
+
     it('passes DCAT support through the metadata card to the preview download dialog', () => {
         mockUsePage.mockReturnValue({
             props: { resource: mockResource, landingPage: mockLandingPage, isPreview: true, supportsDcatAp: true },
@@ -70,6 +118,28 @@ describe('DefaultGfzTemplate', () => {
         render(<DefaultGfzTemplate />);
         fireEvent.click(screen.getByRole('button', { name: 'Download DCAT-AP 3.0.1 metadata as RDF/XML' }));
         expect(screen.getByRole('dialog', { name: 'Metadata download unavailable' })).toBeInTheDocument();
+    });
+
+    it.each([undefined, 1])('offers feedback in previews only when the server supplies a resource ID (%s)', (feedbackResourceId) => {
+        mockUsePage.mockReturnValue({
+            props: {
+                resource: mockResource,
+                landingPage: mockLandingPage,
+                isPreview: true,
+                feedbackResourceId,
+                auth: { user: { id: 2, name: 'Jane Curator', email: 'jane@example.org' } },
+            },
+        } as unknown as ReturnType<typeof usePage>);
+        render(<DefaultGfzTemplate />);
+
+        if (feedbackResourceId === undefined) {
+            expect(screen.queryByRole('button', { name: 'Give feedback' })).not.toBeInTheDocument();
+            return;
+        }
+
+        fireEvent.click(screen.getByRole('button', { name: 'Give feedback' }));
+        fireEvent.click(screen.getByRole('button', { name: /Technical details included/ }));
+        expect(screen.getByText('Resource database ID').nextElementSibling).toHaveTextContent(String(mockResource.id));
     });
 
     it('renders a tombstone with metadata and no data access even when URLs are retained', () => {
@@ -172,7 +242,9 @@ describe('DefaultGfzTemplate', () => {
 
         render(<DefaultGfzTemplate />);
 
-        expect(screen.queryByText(/^The data is under embargo until|^The data embargo expired on|^The data remains under embargo/)).not.toBeInTheDocument();
+        expect(
+            screen.queryByText(/^The data is under embargo until|^The data embargo expired on|^The data remains under embargo/),
+        ).not.toBeInTheDocument();
         expect(within(screen.getByTestId('landing-page-resource-hero')).getByText('Published')).toBeInTheDocument();
         expect(screen.getByTestId('files-section')).toBeInTheDocument();
     });
@@ -418,7 +490,7 @@ describe('DefaultGfzTemplate', () => {
         expect(screen.getByText('Other')).toBeInTheDocument();
     });
 
-    it('handles null landingPage gracefully', () => {
+    it('shows the dataset title without a landing page configuration', () => {
         mockUsePage.mockReturnValue({
             props: {
                 resource: mockResource,
@@ -796,9 +868,10 @@ describe('DefaultGfzTemplate', () => {
             expect(logo).not.toHaveClass('dark:mix-blend-screen');
         });
 
-        it('renders standalone Resource modules in their configured target columns', () => {
+        it('renders standalone Resource modules in their configured target columns', async () => {
             mockUsePage.mockReturnValue({
                 props: {
+                    mapConfig: { basemap: { provider: 'openfreemap', language: 'en', styleUrl: '', darkStyleUrl: '' } },
                     resource: {
                         ...mockResource,
                         geo_locations: [
@@ -851,7 +924,9 @@ describe('DefaultGfzTemplate', () => {
 
             const leftColumn = screen.getByTestId('landing-page-left-column');
             const rightColumn = screen.getByTestId('landing-page-right-column');
-            expect(within(leftColumn).getByTestId('geolocation-section')).toBeInTheDocument();
+            const location = await within(leftColumn).findByTestId('geolocation-section');
+            expect(await within(location).findByRole('link', { name: 'OpenFreeMap' })).toBeVisible();
+            expect(within(location).getByRole('alert')).toHaveTextContent('The map background is temporarily unavailable.');
             expect(within(leftColumn).queryByTestId('files-section')).not.toBeInTheDocument();
             expect(within(rightColumn).getByTestId('files-section')).toBeInTheDocument();
             expect(within(rightColumn).queryByTestId('geolocation-section')).not.toBeInTheDocument();

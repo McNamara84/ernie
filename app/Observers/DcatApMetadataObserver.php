@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Observers;
 
 use App\Enums\DcatApFormat;
+use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Resource;
 use App\Models\ResourceContributor;
@@ -16,6 +17,9 @@ final class DcatApMetadataObserver
 {
     public function saved(Model $model): void
     {
+        if ($model instanceof IgsnMetadata && $model->onlyPrivateFlagChanged()) {
+            return;
+        }
         if ($model instanceof LandingPage && ! $model->wasRecentlyCreated
             && array_diff(array_keys($model->getChanges()), ['updated_at', 'view_count', 'last_viewed_at']) === []) {
             return;

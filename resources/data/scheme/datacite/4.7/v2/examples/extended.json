@@ -1,0 +1,109 @@
+{
+    "$schema": "https://dataservices.gfz.de/schemas/datacite/4.7/v2/schema.json",
+    "creators": [
+        {
+            "lang": "de",
+            "name": "Messnetz",
+            "nameIdentifiers": [
+                {
+                    "nameIdentifier": "local"
+                }
+            ],
+            "affiliation": [
+                {
+                    "gfzXml": {
+                        "content": [
+                            "before",
+                            {
+                                "name": "unit",
+                                "prefix": "q",
+                                "attributes": {
+                                    "q:id": "7"
+                                }
+                            },
+                            "after"
+                        ]
+                    }
+                }
+            ]
+        }
+    ],
+    "titles": [
+        {
+            "title": "Twice"
+        },
+        {
+            "title": "Twice"
+        }
+    ],
+    "publisher": {
+        "name": "Archive"
+    },
+    "publicationYear": 7,
+    "types": {
+        "resourceTypeGeneral": "Dataset",
+        "resourceType": ""
+    },
+    "subjects": [],
+    "dates": [
+        {
+            "dateType": "Other",
+            "date": "circa 1900"
+        }
+    ],
+    "descriptions": [
+        {
+            "descriptionType": "Abstract",
+            "gfzXml": {
+                "content": [
+                    "A",
+                    {
+                        "name": "br"
+                    },
+                    "B\nC<br/>"
+                ]
+            }
+        }
+    ],
+    "geoLocations": [
+        {
+            "gfzXml": {
+                "geoChildren": [
+                    {
+                        "geoLocationPoint": {
+                            "pointLatitude": {
+                                "value": 0,
+                                "gfzXml": {
+                                    "lexical": "+00.0"
+                                }
+                            },
+                            "pointLongitude": 180.000001
+                        }
+                    },
+                    {
+                        "geoLocationPlace": "first"
+                    },
+                    {
+                        "geoLocationPlace": "second"
+                    }
+                ]
+            }
+        }
+    ],
+    "relatedItems": [
+        {
+            "relatedItemType": "Poster",
+            "relationType": "Other"
+        }
+    ],
+    "gfzXml": {
+        "namespaces": {
+            "q": "urn:example:terms"
+        },
+        "identifier": {
+            "value": "A-17",
+            "identifierType": "local"
+        },
+        "publicationYearLexical": " ０００７ "
+    }
+}

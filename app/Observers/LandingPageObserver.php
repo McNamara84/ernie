@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Observers;
 
 use App\Enums\PortalCacheArea;
+use App\Jobs\VerifyIgsnPublicationJob;
 use App\Models\LandingPage;
 use App\Models\OaiPmhDeletedRecord;
 use App\Services\Assessment\ResourceAssessmentRefreshService;
@@ -35,9 +36,17 @@ class LandingPageObserver
         $this->invalidateIgsnFamily($landingPage);
 
         if ($landingPage->is_published) {
+            $this->verifyPublishedSample($landingPage);
             $this->resourceCacheService->invalidatePublishedResourceCounts();
             $this->schedulePortalInvalidation($landingPage, PortalCacheArea::all());
             $this->assessmentRefresh->request((int) $landingPage->resource_id);
+        }
+    }
+
+    private function verifyPublishedSample(LandingPage $page): void
+    {
+        if ($page->is_published && ! config('datacite.test_mode') && $page->resource->igsnMetadata !== null) {
+            VerifyIgsnPublicationJob::schedule($page->resource_id);
         }
     }
 
@@ -58,6 +67,10 @@ class LandingPageObserver
 
         $this->renderDataCache->forget($landingPage);
         $this->invalidateIgsnFamily($landingPage);
+
+        if ($landingPage->wasChanged(['is_published', 'is_tombstone', 'doi_prefix', 'slug', 'template', 'external_domain_id', 'external_path'])) {
+            $this->verifyPublishedSample($landingPage);
+        }
 
         if ($landingPage->wasChanged('is_tombstone')) {
             $this->resourceCacheService->invalidatePublishedResourceCounts();
@@ -128,8 +141,9 @@ class LandingPageObserver
 
     private function invalidateIgsnFamily(LandingPage $landingPage): void
     {
-        if ($landingPage->resource()->whereHas('igsnMetadata')->exists()) {
-            $this->renderDataCache->forgetForIgsnFamilies([(int) $landingPage->resource_id]);
+        $resource = $landingPage->resource()->whereHas('igsnMetadata')->first(['id', 'doi']);
+        if ($resource !== null) {
+            $this->renderDataCache->forgetForIgsnParentAfterCommit($resource);
         }
     }
 

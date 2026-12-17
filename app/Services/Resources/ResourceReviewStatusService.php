@@ -20,7 +20,7 @@ final class ResourceReviewStatusService
         $reason = match (true) {
             $page->manual_review => null,
             $status === 'review' => 'The resource is already in Review under its existing workflow rules.',
-            $status === 'draft' && ! $resource->isComplete() => 'Complete and save the required resource fields to start review.',
+            $status === 'draft' && ! $resource->workflowMetadataComplete() => 'Complete and save the required resource fields to start review.',
             default => null,
         };
 

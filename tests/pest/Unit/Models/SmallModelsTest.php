@@ -326,7 +326,7 @@ describe('IgsnClassification', function () {
     it('has correct fillable fields', function () {
         $model = new IgsnClassification;
 
-        expect($model->getFillable())->toBe(['resource_id', 'value', 'classification_type', 'position']);
+        expect($model->getFillable())->toBe(['resource_id', 'value', 'classification_type', 'position', 'taxon_reference']);
     });
 
     it('uses igsn_classifications table', function () {

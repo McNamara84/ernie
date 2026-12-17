@@ -122,12 +122,12 @@ describe('instrument name resolution', () => {
     });
 
     it.each([
-        { instruments: [] },
-        { instruments: [{ ...resolved, pid: 'wrong' }] },
-        { instruments: [{ ...resolved, pid: null }] },
-        { instruments: [{ ...resolved, pid: 42 }] },
-        { instruments: [{ ...resolved, resolution: undefined }] },
-    ])('rejects an inconsistent response without rewriting selections', async (response) => {
+        { scenario: 'missing instruments', response: { instruments: [] } },
+        { scenario: 'mismatched PID', response: { instruments: [{ ...resolved, pid: 'wrong' }] } },
+        { scenario: 'null PID', response: { instruments: [{ ...resolved, pid: null }] } },
+        { scenario: 'numeric PID', response: { instruments: [{ ...resolved, pid: 42 }] } },
+        { scenario: 'missing resolution', response: { instruments: [{ ...resolved, resolution: undefined }] } },
+    ])('keeps selections when the response contains $scenario', async ({ response }) => {
         request.mockResolvedValue(response);
         const { result } = setup([unresolved]);
         await waitFor(() => expect(result.current.resolutionError).toBeTruthy());

@@ -11,6 +11,7 @@ use App\Models\TitleType;
 use App\Models\User;
 use App\Services\ThesaurusReviewReminderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -121,6 +122,56 @@ test('admin users can update resource and title types and settings', function (b
     expect(Setting::getValue('max_licenses'))->toBe('2');
     expect($reminders->status())->toBe($reviewBeforeSave);
 })->with([false, true]);
+
+test('group leaders return to editor settings after a vocabulary request', function (string $submittedName, bool $saved) {
+    $this->actingAs(User::factory()->groupLeader()->create());
+    $text = ResourceType::factory()->create([
+        'name' => 'Text',
+        'slug' => 'text',
+        'is_active' => false,
+        'is_elmo_active' => false,
+        'is_elmo_msl_active' => true,
+    ]);
+    TitleType::factory()->create();
+    Right::factory()->create();
+    Language::factory()->create();
+    DateType::factory()->create();
+    DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract']);
+
+    $page = $this->get(route('settings'))->assertOk()->viewData('page');
+    $payload = Arr::only($page['props'], ['titleTypes', 'licenses', 'languages', 'dateTypes', 'descriptionTypes']);
+    $payload['resourceTypes'] = [[
+        'id' => $text->id,
+        'name' => $submittedName,
+        'active' => true,
+        'elmo_active' => false,
+        'elmo_msl_active' => true,
+    ]];
+    $headers = [
+        'Accept' => 'text/html, application/xhtml+xml',
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => $page['version'],
+        'X-Requested-With' => 'XMLHttpRequest',
+    ];
+
+    // The production referrer policy leaves the stale session URL as the only target for back().
+    $redirect = $this->withSession(['_previous.url' => route('vocabularies.gcmd-platforms')])
+        ->post(route('settings.update'), $payload, $headers)
+        ->assertRedirectToRoute('settings');
+    expect(session('success'))->toBe($saved ? 'Settings updated' : null);
+
+    $settings = $this->get($redirect->headers->get('Location'), $headers)
+        ->assertOk()
+        ->assertHeader('X-Inertia', 'true')
+        ->assertJsonPath('component', 'settings/index');
+    expect(array_keys($settings->json('props.errors')))->toBe($saved ? [] : ['resourceTypes.0.name']);
+    expect($text->refresh()->is_active)->toBe($saved)
+        ->and($text->is_elmo_active)->toBeFalse()
+        ->and($text->is_elmo_msl_active)->toBeTrue();
+})->with([
+    'successful save' => ['Text', true],
+    'validation error' => ['', false],
+]);
 
 test('legacy limit inputs are no longer validated or persisted', function () {
     // Issue #379: Only Admin and Group Leader can access Editor Settings

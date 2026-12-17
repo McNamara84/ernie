@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\LandingPage;
 use App\Models\Resource;
 use App\Models\ResourceChecklistItem;
@@ -197,15 +197,15 @@ it('limits completed published work to ninety days but retains older unfinished 
     $this->get('/tracking?tab=all&open=1')->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $open->id));
 });
 
-it('combines unassigned, datacenter and working-state filters and validates sort values', function (): void {
-    $center = Datacenter::factory()->create();
+it('combines unassigned, community and working-state filters and validates sort values', function (): void {
+    $center = Community::factory()->create();
     $resource = overviewDraft($this->actor);
-    $resource->update(['datacenter_id' => $center->id]);
+    $resource->update(['community_id' => $center->id]);
     ResourceCurationState::whereKey($resource->id)->update(['lead_curator_id' => null, 'waiting_for' => 'other', 'waiting_since' => now()->subDays(15), 'needs_help_text' => 'Help']);
     $resource->curators()->detach();
     app(ResourceListingProjectorService::class)->refreshMany([$resource->id]);
     overviewDraft($this->actor);
-    $this->get('/tracking?unassigned=1&waiting=1&help=1&overdue=1&datacenter='.$center->id)->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $resource->id));
+    $this->get('/tracking?unassigned=1&waiting=1&help=1&overdue=1&community='.$center->id)->assertInertia(fn (Assert $page) => $page->where('resources.total', 1)->where('resources.data.0.id', $resource->id));
     $this->getJson('/tracking?sort=DROP%20TABLE')->assertUnprocessable();
     $this->getJson('/tracking?tab=secret')->assertUnprocessable();
 });

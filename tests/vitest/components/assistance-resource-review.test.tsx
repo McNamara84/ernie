@@ -306,12 +306,12 @@ describe('resource-oriented assistance review', () => {
             />,
         );
 
-        expect(screen.getByText('No pending suggestions affect resources matching the active DOI and Datacenter filters.')).toBeInTheDocument();
+        expect(screen.getByText('No pending suggestions affect resources matching the active DOI and Community filters.')).toBeInTheDocument();
 
         await user.click(screen.getByRole('tab', { name: 'By assistant' }));
 
         expect(
-            screen.getByText('No pending Test assistant suggestions affect resources matching the active DOI and Datacenter filters.'),
+            screen.getByText('No pending Test assistant suggestions affect resources matching the active DOI and Community filters.'),
         ).toBeInTheDocument();
     });
 
@@ -321,7 +321,7 @@ describe('resource-oriented assistance review', () => {
             kind: 'indirect',
             matched_resource_count: 1,
             matched_doi: '10.5880/affected',
-            matched_datacenter_name: null,
+            matched_community_name: null,
         };
 
         renderReview([item]);

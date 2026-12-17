@@ -13,7 +13,6 @@ use App\Models\Title;
 use App\Models\TitleType;
 use App\Services\Citations\LandingPageCitationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\RateLimiter;
 
 uses(RefreshDatabase::class);
 
@@ -193,13 +192,12 @@ it('returns hostile metadata as plain JSON text without an HTML field', function
         ->toContain('<img src=x onerror=alert(1)> title');
 });
 
-it('applies the public portal rate limit to preview requests', function () {
+it('applies the auxiliary rate limit to preview requests', function () {
     config([
         'bot_protection.enabled' => true,
-        'bot_protection.limits.public_portal_per_minute' => 1,
+        'bot_protection.limits.public_portal_aux_per_minute' => 1,
     ]);
     $resource = portalPreviewResource($this->portalPreviewDatasetType);
-    RateLimiter::clear('portal:public:203.0.113.91');
 
     $request = fn () => $this
         ->withServerVariables([

@@ -13,8 +13,8 @@ use App\Jobs\UpdateThesaurusJob;
 use App\Listeners\MarkContactMessageAsSent;
 use App\Models\Affiliation;
 use App\Models\AlternateIdentifier;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DateType;
 use App\Models\Description;
 use App\Models\DescriptionType;
@@ -53,12 +53,13 @@ use App\Models\Subject;
 use App\Models\Title;
 use App\Models\TitleType;
 use App\Models\User;
-use App\Observers\AssistanceDatacenterOptionsObserver;
+use App\Observers\AssistanceCommunityOptionsObserver;
+use App\Observers\CommunityLandingPageTemplateAssignmentObserver;
 use App\Observers\DashboardMetricsObserver;
-use App\Observers\DatacenterLandingPageTemplateAssignmentObserver;
 use App\Observers\DcatApMetadataObserver;
 use App\Observers\DcatApSharedMetadataObserver;
 use App\Observers\FormatObserver;
+use App\Observers\IgsnListingHierarchyObserver;
 use App\Observers\IgsnMetadataObserver;
 use App\Observers\LandingPageFileObserver;
 use App\Observers\LandingPageLinkObserver;
@@ -72,9 +73,10 @@ use App\Observers\ResourceObserver;
 use App\Observers\ResourceTypeObserver;
 use App\Observers\SizeObserver;
 use App\Observers\SubjectObserver;
-use App\Services\Assistance\AssistanceDatacenterOptionsCacheInvalidationService;
+use App\Services\Assistance\AssistanceCommunityOptionsCacheInvalidationService;
 use App\Services\B2inst\B2instClient;
 use App\Services\BotProtection\BotClassifierService;
+use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\DashboardMetricsCacheInvalidationService;
 use App\Services\DatabaseDumps\DatabaseDumpProcessRunner;
 use App\Services\DatabaseDumps\DatabaseServerInfoProvider;
@@ -89,10 +91,12 @@ use App\Services\InteractiveApiRequestContextService;
 use App\Services\PortalCacheInvalidationService;
 use App\Services\PortalCacheVersionService;
 use App\Services\PortalKeywordCacheInvalidationService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\ResourceFilterOptionsCacheInvalidationService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourceListingProjectorService;
 use App\Services\RorLookupService;
+use App\Support\DataCite\Profile\DataCiteProfile;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cache\RateLimiting\Unlimited;
 use Illuminate\Http\Request;
@@ -120,16 +124,19 @@ class AppServiceProvider extends ServiceProvider
         // Bind DataCiteServiceInterface to the real implementation
         // This binding is overridden by TestingServiceProvider in testing environment
         $this->app->bind(DataCiteServiceInterface::class, DataCiteRegistrationService::class);
+        $this->app->scoped(DataCiteProfile::class, DataCiteProfile::installed(...));
+        $this->app->scoped(LandingPageRenderDataCacheService::class);
 
         // RorLookupService is a singleton so the ROR JSON file is loaded at most once per request
         $this->app->singleton(RorLookupService::class);
         $this->app->singleton(PortalKeywordCacheInvalidationService::class);
         $this->app->singleton(PortalCacheInvalidationService::class);
         $this->app->singleton(PortalCacheVersionService::class);
-        $this->app->singleton(AssistanceDatacenterOptionsCacheInvalidationService::class);
+        $this->app->singleton(AssistanceCommunityOptionsCacheInvalidationService::class);
         $this->app->singleton(DashboardMetricsCacheInvalidationService::class);
         $this->app->singleton(ResourceFilterOptionsCacheInvalidationService::class);
         $this->app->scoped(InteractiveApiRequestContextService::class);
+        $this->app->scoped(IgsnListingHierarchyIndexService::class);
         $this->app->singleton(ResourceListingProjectorService::class);
         $this->app->singleton(DcatApVocabularyMapper::class);
         $this->app->singleton(DcatApRecordService::class);
@@ -168,6 +175,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Register model observers
         Resource::observe(ResourceObserver::class);
+        Resource::observe(IgsnListingHierarchyObserver::class);
         Resource::observe(ResourceListingProjectionObserver::class);
         Title::observe(ResourceListingProjectionObserver::class);
         Title::observe(PortalResourceDependencyObserver::class);
@@ -175,10 +183,10 @@ class AppServiceProvider extends ServiceProvider
         Description::observe(PortalResourceDependencyObserver::class);
         ResourceCreator::observe(ResourceListingProjectionObserver::class);
         ResourceCreator::observe(PortalResourceDependencyObserver::class);
-        ResourceCreator::observe(AssistanceDatacenterOptionsObserver::class);
+        ResourceCreator::observe(AssistanceCommunityOptionsObserver::class);
         ResourceContributor::observe(ResourceListingProjectionObserver::class);
         ResourceContributor::observe(PortalResourceDependencyObserver::class);
-        ResourceContributor::observe(AssistanceDatacenterOptionsObserver::class);
+        ResourceContributor::observe(AssistanceCommunityOptionsObserver::class);
         ResourceContributorTypePivot::observe(PortalResourceDependencyObserver::class);
         ResourceContributorTypePivot::observe(ResourceListingProjectionObserver::class);
         ResourceDate::observe(ResourceListingProjectionObserver::class);
@@ -186,6 +194,7 @@ class AppServiceProvider extends ServiceProvider
         ResourceRight::observe(ResourceListingProjectionObserver::class);
         ResourceRightPivot::observe(ResourceListingProjectionObserver::class);
         IgsnMetadata::observe(IgsnMetadataObserver::class);
+        IgsnMetadata::observe(IgsnListingHierarchyObserver::class);
         IgsnMetadata::observe(ResourceListingProjectionObserver::class);
         IgsnMetadata::observe(PortalResourceDependencyObserver::class);
         ResourceAssessment::observe(ResourceAssessmentObserver::class);
@@ -194,10 +203,10 @@ class AppServiceProvider extends ServiceProvider
         LandingPage::observe(LandingPageObserver::class);
         LandingPage::observe(ResourceListingProjectionObserver::class);
         ResourceType::observe(ResourceListingProjectionDependencyObserver::class);
-        Datacenter::observe(DatacenterLandingPageTemplateAssignmentObserver::class);
-        Datacenter::observe(ResourceListingProjectionDependencyObserver::class);
-        Datacenter::observe(PortalSharedDependencyObserver::class);
-        Datacenter::observe(AssistanceDatacenterOptionsObserver::class);
+        Community::observe(CommunityLandingPageTemplateAssignmentObserver::class);
+        Community::observe(ResourceListingProjectionDependencyObserver::class);
+        Community::observe(PortalSharedDependencyObserver::class);
+        Community::observe(AssistanceCommunityOptionsObserver::class);
         Right::observe(ResourceListingProjectionDependencyObserver::class);
         User::observe(ResourceListingProjectionDependencyObserver::class);
         Person::observe(ResourceListingProjectionDependencyObserver::class);
@@ -210,7 +219,7 @@ class AppServiceProvider extends ServiceProvider
         DescriptionType::observe(PortalSharedDependencyObserver::class);
         DateType::observe(ResourceListingProjectionDependencyObserver::class);
         Affiliation::observe(DashboardMetricsObserver::class);
-        Affiliation::observe(AssistanceDatacenterOptionsObserver::class);
+        Affiliation::observe(AssistanceCommunityOptionsObserver::class);
         Format::observe(FormatObserver::class);
         Size::observe(SizeObserver::class);
         LandingPageFile::observe(LandingPageFileObserver::class);
@@ -219,11 +228,13 @@ class AppServiceProvider extends ServiceProvider
         GeoLocation::observe(PortalResourceDependencyObserver::class);
         AlternateIdentifier::observe(PortalResourceDependencyObserver::class);
         RelatedIdentifier::observe(PortalResourceDependencyObserver::class);
+        RelatedIdentifier::observe(IgsnListingHierarchyObserver::class);
         IgsnClassification::observe(PortalResourceDependencyObserver::class);
         IgsnGeologicalAge::observe(PortalResourceDependencyObserver::class);
         IgsnGeologicalUnit::observe(PortalResourceDependencyObserver::class);
         LandingPageTemplate::observe(PortalSharedDependencyObserver::class);
         LandingPageDomain::observe(PortalSharedDependencyObserver::class);
+        LandingPageDomain::observe(ResourceListingProjectionDependencyObserver::class);
         Event::listen(MessageSent::class, MarkContactMessageAsSent::class);
 
         // Configure rate limiters
@@ -304,6 +315,9 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(6)->by((string) ($account->id ?? $request->ip()));
         });
 
+        RateLimiter::for('related-identifier-labels', fn (Request $request): Limit => Limit::perMinute(30)
+            ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for('citation-label-preview', fn (Request $request): Limit => Limit::perMinute(6)
             ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
@@ -329,7 +343,13 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('public-portal', function (Request $request) {
-            return $this->publicDiscoveryLimit($request, 'portal', 'public_portal_per_minute', 20);
+            if ($request->routeIs('portal.doi', 'portal.igsn')) {
+                return $this->publicDiscoveryLimit($request, 'portal', 'public_portal_per_minute', 90);
+            }
+
+            $surface = $request->routeIs('portal.*.count') ? 'portal-count' : 'portal-aux';
+
+            return $this->publicDiscoveryLimit($request, $surface, 'public_portal_aux_per_minute', 20, aiSurface: 'portal');
         });
 
         RateLimiter::for('public-portal-map', function (Request $request) {
@@ -349,16 +369,19 @@ class AppServiceProvider extends ServiceProvider
         });
     }
 
-    private function publicDiscoveryLimit(Request $request, string $surface, string $publicLimitKey, int $defaultAttempts): Limit|Unlimited
+    private function publicDiscoveryLimit(Request $request, string $surface, string $publicLimitKey, int $defaultAttempts, ?string $aiSurface = null): Limit|Unlimited
     {
         if (! (bool) config('bot_protection.enabled', true) || $this->isLocalPlaywrightRequest($request)) {
             return Limit::none();
         }
 
         $classifier = $this->app->make(BotClassifierService::class);
-        $limit = $classifier->isKnownAiBot($request)
-            ? (int) config('bot_protection.limits.ai_bot_public_per_minute', 6)
-            : (int) config("bot_protection.limits.{$publicLimitKey}", $defaultAttempts);
+        if ($classifier->isKnownAiBot($request)) {
+            $surface = $aiSurface ?? $surface;
+            $limit = (int) config('bot_protection.limits.ai_bot_public_per_minute', 6);
+        } else {
+            $limit = (int) config("bot_protection.limits.{$publicLimitKey}", $defaultAttempts);
+        }
 
         return Limit::perMinute(max(1, $limit))->by($classifier->rateLimitKey($request, $surface));
     }
@@ -439,6 +462,9 @@ class AppServiceProvider extends ServiceProvider
             return $user->can('register-doi')
                 && ($run->initiated_by_user_id === $user->id || $user->role === UserRole::ADMIN);
         });
+
+        Gate::define('curate-igsn-collector', fn (User $user): bool => $user->is_active
+            && in_array($user->role, [UserRole::ADMIN, UserRole::GROUP_LEADER, UserRole::CURATOR], true));
 
         // Perform the controlled bulk landing-page URL migration at DataCite.
         Gate::define('update-datacite-landing-page-urls', function (User $user): bool {

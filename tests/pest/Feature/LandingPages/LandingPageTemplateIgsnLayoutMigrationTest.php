@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\LandingPageTemplate;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -59,7 +59,7 @@ it('migrates existing IGSN layouts into visible and hidden zones without losing 
     $igsn = LandingPageTemplate::factory()->igsn()->create();
     $visibleDrillingIgsn = LandingPageTemplate::factory()->igsn()->create();
     $default = LandingPageTemplate::ensureIgsnDefaultTemplateExists();
-    $datacenter = Datacenter::factory()->create(['igsn_landing_page_template_id' => $visibleDrillingIgsn->id]);
+    $community = Community::factory()->create(['igsn_landing_page_template_id' => $visibleDrillingIgsn->id]);
 
     $migration->down();
 
@@ -101,7 +101,7 @@ it('migrates existing IGSN layouts into visible and hidden zones without losing 
             'version_notice', 'location', 'map', 'igsn_drilling', 'creators',
         ])
         ->and(decodeLandingPageTemplateOrder($visibleDrillingRow->hidden_sections))->not->toContain('igsn_drilling')
-        ->and($datacenter->fresh()?->igsn_landing_page_template_id)->toBe($visibleDrillingIgsn->id);
+        ->and($community->fresh()?->igsn_landing_page_template_id)->toBe($visibleDrillingIgsn->id);
 
     $migration->down();
     $rolledBack = DB::table('landing_page_templates')->find($igsn->id);

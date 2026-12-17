@@ -6,6 +6,7 @@ use App\Enums\CacheKey;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Resource;
+use App\Models\ResourceType;
 use Illuminate\Support\Facades\Cache;
 
 function issue1127PutRenderCache(LandingPage $landingPage): void
@@ -18,11 +19,14 @@ function issue1127PutRenderCache(LandingPage $landingPage): void
 }
 
 it('invalidates family render caches when an IGSN landing page is created, updated, or deleted', function (): void {
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
     $rootResource = Resource::factory()->create([
+        'resource_type_id' => $type->id,
         'doi' => '10.60510/landing-observer-root',
         'identifier_type' => 'IGSN',
     ]);
     $childResource = Resource::factory()->create([
+        'resource_type_id' => $type->id,
         'doi' => '10.60510/landing-observer-child',
         'identifier_type' => 'IGSN',
     ]);

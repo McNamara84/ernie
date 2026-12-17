@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\PortalScope;
 use App\Enums\ScienceTopic;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\GeoLocation;
 use App\Models\LandingPage;
 use App\Models\Resource;
@@ -100,7 +100,7 @@ it('filters every homepage topic and excludes drafts and IGSN samples', function
         } elseif ($topic === ScienceTopic::Archaeobotany) {
             homepageTopicSubject($resource, '', ['value' => ' Archaeobotany ', 'value_uri' => null, 'subject_scheme' => null]);
         } elseif ($topic === ScienceTopic::ScientificDrilling) {
-            $resource->update(['datacenter_id' => Datacenter::firstOrCreate(['name' => 'SDDB Scientific Drilling Database'])->id]);
+            $resource->update(['community_id' => Community::firstOrCreate(['name' => 'SDDB Scientific Drilling Database'])->id]);
         } else {
             $text = match ($topic) {
                 ScienceTopic::Modeling => 'Modeling methods',

@@ -164,6 +164,7 @@ describe('FairImprovementIndicator', () => {
 
     it.each([
         [
+            'complete assessment',
             {
                 status: 'complete',
                 message: 'No FAIR improvement gap was found.',
@@ -171,6 +172,7 @@ describe('FairImprovementIndicator', () => {
             'No FAIR improvement gap was found.',
         ],
         [
+            'invalid result',
             {
                 status: 'unavailable',
                 reason: 'invalid-payload',
@@ -179,6 +181,7 @@ describe('FairImprovementIndicator', () => {
             'Run the assessment again to calculate FAIR improvement opportunities.',
         ],
         [
+            'missing sample metadata',
             {
                 status: 'unavailable',
                 reason: 'invalid-scope',
@@ -186,7 +189,7 @@ describe('FairImprovementIndicator', () => {
             } satisfies FairImprovementOpportunity,
             'FAIR improvement guidance is unavailable because this entry has no IGSN sample metadata.',
         ],
-    ])('renders the neutral dash with its distinct accessible explanation', async (opportunity, expectedMessage) => {
+    ])('renders the accessible neutral dash for %s', async (_scenario, opportunity, expectedMessage) => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         render(<FairImprovementIndicator opportunity={opportunity} />);
 

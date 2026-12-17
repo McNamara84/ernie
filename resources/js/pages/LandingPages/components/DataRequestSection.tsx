@@ -8,6 +8,7 @@ import { ContactModal } from './ContactModal';
 import { LandingPageCard } from './LandingPageCard';
 
 interface DataRequestSectionProps {
+    heading?: string;
     contactPersons?: LandingPageContactPerson[];
     datasetTitle?: string;
     hasDataPublicationTeamRecipient?: boolean;
@@ -25,6 +26,7 @@ export const DATA_REQUEST_NO_RECIPIENT_MESSAGE = 'A contact form is currently un
  * publication team when that optional recipient is configured.
  */
 export function DataRequestSection({
+    heading,
     contactPersons = [],
     datasetTitle = 'Dataset',
     hasDataPublicationTeamRecipient = false,
@@ -33,12 +35,15 @@ export function DataRequestSection({
     const eligibleContactPersons = contactPersons.filter((contactPerson) => contactPerson.has_email);
     const hasRecipient = hasDataPublicationTeamRecipient || eligibleContactPersons.length > 0;
 
+    const message = hasRecipient ? DATA_REQUEST_HEADING : DATA_REQUEST_UNAVAILABLE_HEADING;
+
     return (
         <>
             <LandingPageCard aria-labelledby="heading-data-request" data-testid="data-request-section">
                 <h2 id="heading-data-request" className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                    {hasRecipient ? DATA_REQUEST_HEADING : DATA_REQUEST_UNAVAILABLE_HEADING}
+                    {heading ?? message}
                 </h2>
+                {heading && <p className="mb-4 text-sm">{message}</p>}
 
                 {hasRecipient ? (
                     <Button

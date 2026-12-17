@@ -32,7 +32,7 @@ final class AssistanceReviewService
      *     allAssistantResources: LengthAwarePaginator<int, array<string, mixed>>,
      *     sections: array<string, LengthAwarePaginator<int, array<string, mixed>>>,
      *     pendingCounts: array<string, int>,
-     *     datacenterOptions: list<array{id: int, name: string}>
+     *     communityOptions: list<array{id: int, name: string}>
      * }
      */
     public function build(Request $request, int $perPage, ?ResourceImpactFilter $filter = null): array
@@ -40,14 +40,14 @@ final class AssistanceReviewService
         $filter ??= new ResourceImpactFilter;
         $assistants = $this->registrar->getAll();
         $filteredImpacts = $this->pendingImpactsForFilter($assistants, $filter);
-        $datacenterOptions = $this->cachedDatacenterOptions($assistants);
+        $communityOptions = $this->cachedCommunityOptions($assistants);
         $pendingCounts = $this->pendingCounts($filteredImpacts, array_keys($assistants));
 
         $allPaginator = $this->paginateResources(
             impacts: $filteredImpacts,
             assistants: $assistants,
             filter: $filter,
-            datacenterOptions: $datacenterOptions,
+            communityOptions: $communityOptions,
             perPage: $perPage,
             pageName: 'all_page',
             request: $request,
@@ -60,7 +60,7 @@ final class AssistanceReviewService
                 impacts: $filteredImpacts,
                 assistants: [$assistantId => $assistant],
                 filter: $filter,
-                datacenterOptions: $datacenterOptions,
+                communityOptions: $communityOptions,
                 perPage: $perPage,
                 pageName: $assistantId.'_page',
                 request: $request,
@@ -71,14 +71,14 @@ final class AssistanceReviewService
             'allAssistantResources' => $allPaginator,
             'sections' => $sections,
             'pendingCounts' => $pendingCounts,
-            'datacenterOptions' => $datacenterOptions,
+            'communityOptions' => $communityOptions,
         ];
     }
 
     /**
      * @return array{
      *     pendingCounts: array<string, int>,
-     *     datacenterOptions: list<array{id: int, name: string}>
+     *     communityOptions: list<array{id: int, name: string}>
      * }
      */
     public function summary(?ResourceImpactFilter $filter = null): array
@@ -91,7 +91,7 @@ final class AssistanceReviewService
                 $this->pendingImpactsForFilter($assistants, $filter),
                 array_keys($assistants),
             ),
-            'datacenterOptions' => $this->cachedDatacenterOptions($assistants),
+            'communityOptions' => $this->cachedCommunityOptions($assistants),
         ];
     }
 
@@ -110,7 +110,7 @@ final class AssistanceReviewService
             impacts: $this->pendingImpactsForFilter($assistants, $filter),
             assistants: $assistants,
             filter: $filter,
-            datacenterOptions: $this->selectedDatacenterOption($filter),
+            communityOptions: $this->selectedCommunityOption($filter),
             perPage: $perPage,
             pageName: 'page',
             request: $request,
@@ -139,7 +139,7 @@ final class AssistanceReviewService
             impacts: $this->pendingImpactsForFilter($assistants, $filter),
             assistants: $assistants,
             filter: $filter,
-            datacenterOptions: $this->selectedDatacenterOption($filter),
+            communityOptions: $this->selectedCommunityOption($filter),
             perPage: $perPage,
             pageName: 'page',
             request: $request,
@@ -304,14 +304,14 @@ final class AssistanceReviewService
     /**
      * @return list<array{id: int, name: string}>
      */
-    private function selectedDatacenterOption(ResourceImpactFilter $filter): array
+    private function selectedCommunityOption(ResourceImpactFilter $filter): array
     {
-        if ($filter->datacenterId === null) {
+        if ($filter->communityId === null) {
             return [];
         }
 
-        $option = DB::table('datacenters')
-            ->where('id', $filter->datacenterId)
+        $option = DB::table('communities')
+            ->where('id', $filter->communityId)
             ->first(['id', 'name']);
 
         if ($option === null) {
@@ -351,14 +351,14 @@ final class AssistanceReviewService
 
     /**
      * @param  array<string, AssistantContract>  $assistants
-     * @param  list<array{id: int, name: string}>  $datacenterOptions
+     * @param  list<array{id: int, name: string}>  $communityOptions
      * @return LengthAwarePaginator<int, array<string, mixed>>
      */
     private function paginateResources(
         QueryBuilder $impacts,
         array $assistants,
         ResourceImpactFilter $filter,
-        array $datacenterOptions,
+        array $communityOptions,
         int $perPage,
         string $pageName,
         Request $request,
@@ -396,7 +396,7 @@ final class AssistanceReviewService
                 assistantIds: $assistantIds,
                 resourceIds: $resourceIds,
                 filter: $filter,
-                datacenterOptions: $datacenterOptions,
+                communityOptions: $communityOptions,
             )
             : null;
         $groups = $this->hydrateResourceGroups($resourceIds, $assistants, $allowedSuggestions);
@@ -410,7 +410,7 @@ final class AssistanceReviewService
     /**
      * @param  list<string>  $assistantIds
      * @param  list<int>  $resourceIds
-     * @param  list<array{id: int, name: string}>  $datacenterOptions
+     * @param  list<array{id: int, name: string}>  $communityOptions
      * @return array<string, array<int, array<string, mixed>|null>>
      */
     private function allowedSuggestions(
@@ -418,7 +418,7 @@ final class AssistanceReviewService
         array $assistantIds,
         array $resourceIds,
         ResourceImpactFilter $filter,
-        array $datacenterOptions,
+        array $communityOptions,
     ): array {
         if ($assistantIds === [] || $resourceIds === []) {
             return [];
@@ -441,10 +441,10 @@ final class AssistanceReviewService
                 'filtered_impacts.resource_id',
             ])
             ->get();
-        $datacenterNames = [];
+        $communityNames = [];
 
-        foreach ($datacenterOptions as $option) {
-            $datacenterNames[$option['id']] = $option['name'];
+        foreach ($communityOptions as $option) {
+            $communityNames[$option['id']] = $option['name'];
         }
 
         $allowed = [];
@@ -458,8 +458,8 @@ final class AssistanceReviewService
                     'kind' => 'indirect',
                     'matched_resource_count' => (int) $row->matched_resource_count,
                     'matched_doi' => $filter->doi,
-                    'matched_datacenter_name' => $filter->datacenterId !== null
-                        ? ($datacenterNames[$filter->datacenterId] ?? null)
+                    'matched_community_name' => $filter->communityId !== null
+                        ? ($communityNames[$filter->communityId] ?? null)
                         : null,
                 ];
         }
@@ -550,19 +550,19 @@ final class AssistanceReviewService
     /**
      * @return list<array{id: int, name: string}>
      */
-    private function datacenterOptions(QueryBuilder $pendingResourceImpacts): array
+    private function communityOptions(QueryBuilder $pendingResourceImpacts): array
     {
         $options = DB::query()
             ->fromSub(clone $pendingResourceImpacts, 'pending_resource_impacts')
             ->join('resources AS impact_resources', 'pending_resource_impacts.impact_resource_id', '=', 'impact_resources.id')
-            ->join('datacenters', 'impact_resources.datacenter_id', '=', 'datacenters.id')
+            ->join('communities', 'impact_resources.community_id', '=', 'communities.id')
             ->select([
-                'datacenters.id',
-                'datacenters.name',
+                'communities.id',
+                'communities.name',
             ])
             ->distinct()
-            ->orderBy('datacenters.name')
-            ->orderBy('datacenters.id')
+            ->orderBy('communities.name')
+            ->orderBy('communities.id')
             ->get()
             ->map(static fn (object $row): array => [
                 'id' => (int) $row->id,
@@ -579,15 +579,15 @@ final class AssistanceReviewService
      * @param  array<string, AssistantContract>  $assistants
      * @return list<array{id: int, name: string}>
      */
-    private function cachedDatacenterOptions(array $assistants): array
+    private function cachedCommunityOptions(array $assistants): array
     {
-        $cacheKey = CacheKey::ASSISTANCE_DATACENTER_OPTIONS;
+        $cacheKey = CacheKey::ASSISTANCE_COMMUNITY_OPTIONS;
 
         /** @var list<array{id: int, name: string}> $options */
         $options = $this->getCacheInstance($cacheKey->tags())->remember(
             $cacheKey->key(),
             $cacheKey->ttl(),
-            fn (): array => $this->datacenterOptions($this->pendingResourceImpactQuery($assistants)),
+            fn (): array => $this->communityOptions($this->pendingResourceImpactQuery($assistants)),
         );
 
         return $options;

@@ -56,7 +56,7 @@ export interface CitationPresentation {
 function formatCreatorName(creator: Creator): string | null {
     // Check if creatorable data exists (new structure)
     if (creator.creatorable) {
-        if (creator.creatorable.type === 'Institution') {
+        if (creator.creatorable.type === 'Institution' || creator.creatorable.type === 'Literal') {
             return creator.creatorable.name ?? null;
         }
         if (creator.creatorable.type === 'Person') {

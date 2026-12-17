@@ -35,6 +35,7 @@ use App\Services\Igsn\Export\IgsnCoreSourceBuilder;
 use App\Services\Igsn\Export\IgsnCoreVocabulary;
 use App\Services\Igsn\Export\IgsnCoreXmlExporter;
 use App\Services\Igsn\Export\IgsnCoreXmlValidator;
+use App\Services\IgsnCsvParserService;
 use App\Services\IgsnStorageService;
 use Database\Seeders\RelationTypeSeeder;
 
@@ -146,6 +147,21 @@ test('keeps the context of Other descriptions required by the Core documentation
         ->and($result->xml)->not->toContain('&amp;amp;', '<b>', 'Empty:');
 })->with([['en', 'Platform', 'Sample description'], ['de', 'Plattform', 'Probenbeschreibung']]);
 
+test('keeps individual core section fields in order in IGSN Core XML', function () {
+    $resource = coreSample();
+    $row = app(IgsnCsvParserService::class)->parse(<<<'CSV'
+igsn|name|sample_type|description_1|description_2|description_3
+SECTION|Test|Core Section|Curated length: 1; Core catcher: 0;|Top [cm]: 0; RQD: <25%;|Top [cm]: 12; Vein: grey & white; RQD: ;
+CSV)['rows'][0];
+    $resource->igsnMetadata()->create(['sample_type' => $row['sample_type'], 'description_json' => $row['_description_metadata']]);
+    $xml = app(IgsnCoreXmlExporter::class)->export($resource->fresh())->xml;
+    $nodes = coreXpath($xml)->query('//i:description[@i:descriptionType="Other"]');
+
+    expect(app(IgsnCoreXmlValidator::class)->validate($xml)->errors)->toBe([])
+        ->and(array_map(fn (DOMNode $node) => $node->textContent, iterator_to_array($nodes)))
+        ->toBe(['Top [cm]: 0', 'RQD: <25%', 'Top [cm]: 12', 'Vein: grey & white']);
+});
+
 test('does not relabel foreign titles as English', function () {
     $resource = coreSample();
     $resource->titles()->update(['language' => 'de']);
@@ -174,6 +190,9 @@ test('exports imported titles and descriptions without language annotations', fu
     expect($import['errors'])->toBe([])->and($import['created'])->toBe(1);
     $resource = Resource::where('doi', '10.58052/IEIMPORTED001')->firstOrFail();
     expect($resource->language_id)->toBeNull()->and($resource->titles()->first()->language)->toBeNull();
+    expect($resource->publication_year)->toBeNull();
+    $resource->update(['publication_year' => 2031]);
+    $resource->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
 
     $result = app(IgsnCoreXmlExporter::class)->export($resource);
     $xpath = coreXpath($result->xml);
@@ -354,7 +373,7 @@ dataset('core parent identifier representations', [
     'IGSN resolver' => ['IGSN', 'https://doi.org/10.58052/IEPARENT001'],
 ]);
 
-test('hides equivalent identifiers of private or unpublished parents for supported relations', function (string $scheme, string $identifier, ?bool $published, bool $private) {
+test('hides equivalent identifiers of unpublished parents for supported relations', function (string $scheme, string $identifier, ?bool $published, bool $private) {
     config(['datacite.production.igsn_prefix' => '10.58052']);
     $resource = coreSample();
     $parent = Resource::factory()->create(['resource_type_id' => $resource->resource_type_id, 'doi' => '10.58052/IEPARENT001']);
@@ -373,17 +392,17 @@ test('hides equivalent identifiers of private or unpublished parents for support
         ->and(coreXpath($result->xml)->evaluate('count(//i:parentIdentifier | //i:relatedIdentifier)'))->toBe(0.0)
         ->and(strtolower($result->xml))->not->toContain('ieparent001');
 })->with('core parent identifier representations')->with([
-    'private' => [true, true],
+    'unpublished with is_private set' => [false, true],
     'unpublished' => [false, false],
     'no landing page' => [null, false],
 ]);
 
-test('deduplicates equivalent public parent assertions while preserving other relations', function (string $scheme, string $identifier) {
+test('deduplicates equivalent published parent assertions while preserving other relations', function (string $scheme, string $identifier, bool $private) {
     $this->seed(RelationTypeSeeder::class);
     config(['datacite.production.igsn_prefix' => '10.58052']);
     $resource = coreSample();
     $parent = Resource::factory()->create(['resource_type_id' => $resource->resource_type_id, 'doi' => '10.58052/IEPARENT001']);
-    IgsnMetadata::create(['resource_id' => $parent->id, 'is_private' => false]);
+    IgsnMetadata::create(['resource_id' => $parent->id, 'is_private' => $private]);
     LandingPage::factory()->create(['resource_id' => $parent->id, 'doi_prefix' => $parent->doi, 'is_published' => true]);
     IgsnMetadata::create(['resource_id' => $resource->id, 'parent_resource_id' => $parent->id]);
     $type = IdentifierType::firstOrCreate(['slug' => $scheme], ['name' => $scheme]);
@@ -401,7 +420,7 @@ test('deduplicates equivalent public parent assertions while preserving other re
         ->and($xpath->evaluate('string(//i:relatedIdentifier/@i:relationType)'))->toBe('References')
         ->and($xpath->evaluate('string(//i:relatedIdentifier)'))->toBe($identifier)
         ->and($result->omissions)->not->toContain('related_identifier_unsupported');
-})->with('core parent identifier representations');
+})->with('core parent identifier representations')->with([false, true]);
 
 test('does not conflate other identifier schemes or DOI namespaces with a hidden parent', function (string $scheme, string $identifier) {
     config(['datacite.production.igsn_prefix' => '10.58052']);
@@ -424,7 +443,7 @@ test('does not conflate other identifier schemes or DOI namespaces with a hidden
     ['URL', 'https://doi.org.example.org/10.58052/IEPARENT001'],
 ]);
 
-test('exports public parent handles once and hides private or unpublished parents', function (bool $published, bool $private, string $doi) {
+test('exports published parent handles once regardless of is_private and hides unpublished parents', function (bool $published, bool $private, string $doi) {
     $this->seed(RelationTypeSeeder::class);
     config(['datacite.production.igsn_prefix' => '10.58052']);
     $resource = coreSample();
@@ -438,14 +457,16 @@ test('exports public parent handles once and hides private or unpublished parent
     $result = app(IgsnCoreXmlExporter::class)->export($resource->fresh());
     expect(app(IgsnCoreXmlValidator::class)->validate($result->xml)->errors)->toBe([]);
     $xpath = coreXpath($result->xml);
-    if (! $published || $private) {
+    if (! $published) {
         expect($result->xml)->not->toContain($doi, 'IEPARENT001');
     } elseif (str_starts_with($doi, '10.58052/')) {
         expect($xpath->evaluate('string(//i:parentIdentifier)'))->toBe('IEPARENT001')
             ->and($xpath->evaluate('count(//i:relatedIdentifier)'))->toBe(0.0);
     } else {
-        expect($xpath->evaluate('count(//i:parentIdentifier)'))->toBe(0.0)
-            ->and($xpath->evaluate('string(//i:relatedIdentifier)'))->toBe($doi);
+        expect($xpath->evaluate('string(//i:parentIdentifier)'))->toBe($doi)
+            ->and($xpath->evaluate('string(//i:parentIdentifier/@i:identifierType)'))->toBe('IGSN')
+            ->and($xpath->evaluate('string(//i:parentIdentifier/@i:relationType)'))->toBe('IsPartOf')
+            ->and($xpath->evaluate('count(//i:relatedIdentifier)'))->toBe(0.0);
     }
 })->with([[true, false, '10.58052/IEPARENT001'], [false, false, '10.58052/IEPARENT001'], [true, true, '10.58052/IEPARENT001'], [true, false, '10.9999/IEPARENT001']]);
 

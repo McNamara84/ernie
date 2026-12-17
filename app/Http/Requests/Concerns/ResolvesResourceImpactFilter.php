@@ -38,18 +38,18 @@ trait ResolvesResourceImpactFilter
                     }
                 },
             ],
-            'datacenter_id' => ['nullable', 'integer', 'min:1', 'exists:datacenters,id'],
+            'community_id' => ['nullable', 'integer', 'min:1', 'exists:communities,id'],
         ];
     }
 
     public function resourceImpactFilter(): ResourceImpactFilter
     {
         $doi = $this->validated('doi');
-        $datacenterId = $this->validated('datacenter_id');
+        $communityId = $this->validated('community_id');
 
         return new ResourceImpactFilter(
             doi: is_string($doi) && $doi !== '' ? $doi : null,
-            datacenterId: is_numeric($datacenterId) ? (int) $datacenterId : null,
+            communityId: is_numeric($communityId) ? (int) $communityId : null,
         );
     }
 }

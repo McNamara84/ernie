@@ -34,7 +34,7 @@ final class IgsnPortalFacetService
      *     classifications: list<array{type: string, label: string, options: list<array{value: string, label: string, count: int}>}>,
      *     geologicalAges: list<array{value: string, label: string, count: int}>,
      *     geologicalUnits: list<array{value: string, label: string, count: int}>,
-     *     datacenters: list<array{name: string, count: int}>
+     *     communities: list<array{name: string, count: int}>
      * }
      */
     public function getFacets(array $filters): array
@@ -42,7 +42,7 @@ final class IgsnPortalFacetService
         $cacheKey = CacheKey::PORTAL_IGSN_FACETS;
         $scope = PortalScope::IGSN;
 
-        /** @var array{sampleTypes: list<array{value: string, label: string, count: int}>, materials: list<array{value: string, label: string, count: int, children: list<mixed>}>, classifications: list<array{type: string, label: string, options: list<array{value: string, label: string, count: int}>}>, geologicalAges: list<array{value: string, label: string, count: int}>, geologicalUnits: list<array{value: string, label: string, count: int}>, datacenters: list<array{name: string, count: int}>} $facets */
+        /** @var array{sampleTypes: list<array{value: string, label: string, count: int}>, materials: list<array{value: string, label: string, count: int, children: list<mixed>}>, classifications: list<array{type: string, label: string, options: list<array{value: string, label: string, count: int}>}>, geologicalAges: list<array{value: string, label: string, count: int}>, geologicalUnits: list<array{value: string, label: string, count: int}>, communities: list<array{name: string, count: int}>} $facets */
         $facets = $this->flexibleCache->remember(
             $this->getCacheInstance(PortalCacheNamespace::tags($cacheKey, $scope)),
             PortalCacheNamespace::versionedKey(
@@ -58,7 +58,7 @@ final class IgsnPortalFacetService
             (int) config('bot_protection.portal_cache_lock_wait_seconds', 10),
         );
 
-        usort($facets['datacenters'], static function (array $left, array $right): int {
+        usort($facets['communities'], static function (array $left, array $right): int {
             $nameComparison = strnatcasecmp($left['name'], $right['name']);
 
             return $nameComparison !== 0 ? $nameComparison : strcmp($left['name'], $right['name']);
@@ -75,7 +75,7 @@ final class IgsnPortalFacetService
      *     classifications: list<array{type: string, label: string, options: list<array{value: string, label: string, count: int}>}>,
      *     geologicalAges: list<array{value: string, label: string, count: int}>,
      *     geologicalUnits: list<array{value: string, label: string, count: int}>,
-     *     datacenters: list<array{name: string, count: int}>
+     *     communities: list<array{name: string, count: int}>
      * }
      */
     private function buildFacets(array $filters): array
@@ -111,7 +111,7 @@ final class IgsnPortalFacetService
                 'value',
                 $filters['geological_units'] ?? [],
             ),
-            'datacenters' => $this->datacenterFacets($this->without($filters, 'datacenter'), $filters['datacenter'] ?? []),
+            'communities' => $this->communityFacets($this->without($filters, 'community'), $filters['community'] ?? []),
         ];
     }
 
@@ -290,15 +290,15 @@ final class IgsnPortalFacetService
      * @param  array<string, mixed>  $filters
      * @return list<array{name: string, count: int}>
      */
-    private function datacenterFacets(array $filters, mixed $selectedNames): array
+    private function communityFacets(array $filters, mixed $selectedNames): array
     {
         $rows = $this->filteredResources($filters)
-            ->join('datacenters', 'datacenters.id', '=', 'filtered_resources.datacenter_id')
-            ->whereNotNull('datacenters.name')
-            ->whereRaw("TRIM(datacenters.name) <> ''")
-            ->select('datacenters.name')
+            ->join('communities', 'communities.id', '=', 'filtered_resources.community_id')
+            ->whereNotNull('communities.name')
+            ->whereRaw("TRIM(communities.name) <> ''")
+            ->select('communities.name')
             ->selectRaw('COUNT(DISTINCT filtered_resources.id) as resources_count')
-            ->groupBy('datacenters.id', 'datacenters.name')
+            ->groupBy('communities.id', 'communities.name')
             ->get();
 
         $counts = [];
@@ -329,7 +329,7 @@ final class IgsnPortalFacetService
     {
         $resourceQuery = $this->searchService
             ->buildFilteredResourceQuery($filters)
-            ->select(['resources.id', 'resources.datacenter_id']);
+            ->select(['resources.id', 'resources.community_id']);
 
         return DB::query()->fromSub($resourceQuery, 'filtered_resources');
     }

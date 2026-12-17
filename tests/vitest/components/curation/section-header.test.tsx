@@ -9,38 +9,38 @@ import { Button } from '@/components/ui/button';
 
 describe('SectionHeader', () => {
     describe('Rendering', () => {
-        it('should render label', () => {
+        it('renders label', () => {
             render(<SectionHeader label="Funding References" />);
 
             expect(screen.getByText('Funding References')).toBeInTheDocument();
         });
 
-        it('should render description when provided', () => {
+        it('renders description when provided', () => {
             render(<SectionHeader label="Funding References" description="Grant and funder information" />);
 
             expect(screen.getByText('Grant and funder information')).toBeInTheDocument();
         });
 
-        it('should not render description when not provided', () => {
+        it('does not render description when not provided', () => {
             render(<SectionHeader label="Funding References" />);
 
             // Should only have label, no description paragraph
             expect(screen.queryByText('Grant and funder information')).not.toBeInTheDocument();
         });
 
-        it('should render with data-testid', () => {
+        it('renders with data-testid', () => {
             render(<SectionHeader label="Test" data-testid="section-header-test" />);
 
             expect(screen.getByTestId('section-header-test')).toBeInTheDocument();
         });
 
-        it('should render with custom id', () => {
+        it('renders with custom id', () => {
             const { container } = render(<SectionHeader label="Test" id="custom-id" />);
 
             expect(container.querySelector('#custom-id')).toBeInTheDocument();
         });
 
-        it('should render label with data-slot attribute', () => {
+        it('renders label with data-slot attribute', () => {
             const { container } = render(<SectionHeader label="Test" />);
 
             expect(container.querySelector('[data-slot="label"]')).toBeInTheDocument();
@@ -48,7 +48,7 @@ describe('SectionHeader', () => {
     });
 
     describe('Required Indicator', () => {
-        it('should show asterisk when required is true', () => {
+        it('shows asterisk when required is true', () => {
             render(<SectionHeader label="Authors" required />);
 
             const indicator = screen.getByLabelText('Required');
@@ -57,13 +57,13 @@ describe('SectionHeader', () => {
             expect(indicator).toHaveClass('font-bold');
         });
 
-        it('should not show asterisk when required is false', () => {
+        it('does not show asterisk when required is false', () => {
             render(<SectionHeader label="Contributors" required={false} />);
 
             expect(screen.queryByLabelText('Required')).not.toBeInTheDocument();
         });
 
-        it('should not show asterisk when required is not provided', () => {
+        it('does not show asterisk when required is not provided', () => {
             render(<SectionHeader label="Contributors" />);
 
             expect(screen.queryByLabelText('Required')).not.toBeInTheDocument();
@@ -71,19 +71,19 @@ describe('SectionHeader', () => {
     });
 
     describe('Counter', () => {
-        it('should render counter when provided', () => {
+        it('renders counter when provided', () => {
             render(<SectionHeader label="Funding" counter={3} />);
 
             expect(screen.getByText('(3)')).toBeInTheDocument();
         });
 
-        it('should not render counter when not provided', () => {
+        it('does not render counter when not provided', () => {
             render(<SectionHeader label="Funding" />);
 
             expect(screen.queryByText(/\(/)).not.toBeInTheDocument();
         });
 
-        it('should show actual, localized counter values without an artificial maximum', () => {
+        it('shows actual, localized counter values without an artificial maximum', () => {
             render(<SectionHeader label="Items" counter={1271} />);
 
             expect(screen.getByText('(1,271)')).toBeInTheDocument();
@@ -92,19 +92,19 @@ describe('SectionHeader', () => {
     });
 
     describe('Tooltip', () => {
-        it('should render help icon when tooltip is provided', () => {
+        it('renders help icon when tooltip is provided', () => {
             render(<SectionHeader label="Dates" tooltip="Add important dates" />);
 
             expect(screen.getByRole('button', { name: /help for dates/i })).toBeInTheDocument();
         });
 
-        it('should not render help icon when tooltip is not provided', () => {
+        it('does not render help icon when tooltip is not provided', () => {
             render(<SectionHeader label="Dates" />);
 
             expect(screen.queryByRole('button', { name: /help/i })).not.toBeInTheDocument();
         });
 
-        it('should show tooltip content on hover', async () => {
+        it('shows tooltip content on hover', async () => {
             const user = userEvent.setup();
 
             render(<SectionHeader label="Coverage" tooltip="Define geographic boundaries" />);
@@ -119,7 +119,7 @@ describe('SectionHeader', () => {
     });
 
     describe('Actions', () => {
-        it('should render actions when provided', () => {
+        it('renders actions when provided', () => {
             render(
                 <SectionHeader
                     label="Authors"
@@ -135,7 +135,7 @@ describe('SectionHeader', () => {
             expect(screen.getByRole('button', { name: /csv import/i })).toBeInTheDocument();
         });
 
-        it('should not render actions container when not provided', () => {
+        it('does not render actions container when not provided', () => {
             const { container } = render(<SectionHeader label="Simple" />);
 
             // Only one button should exist (help icon) or none
@@ -143,7 +143,7 @@ describe('SectionHeader', () => {
             expect(buttons.length).toBe(0);
         });
 
-        it('should render multiple action buttons', () => {
+        it('renders multiple action buttons', () => {
             render(
                 <SectionHeader
                     label="Authors"
@@ -166,19 +166,19 @@ describe('SectionHeader', () => {
     });
 
     describe('Styling', () => {
-        it('should accept custom className', () => {
+        it('accepts custom className', () => {
             const { container } = render(<SectionHeader label="Test" className="custom-class" />);
 
             expect(container.firstChild).toHaveClass('custom-class');
         });
 
-        it('should have margin-bottom by default', () => {
+        it('has margin-bottom by default', () => {
             const { container } = render(<SectionHeader label="Test" />);
 
             expect(container.firstChild).toHaveClass('mb-4');
         });
 
-        it('should have semibold font for label', () => {
+        it('has semibold font for label', () => {
             const { container } = render(<SectionHeader label="Test" />);
 
             const label = container.querySelector('[data-slot="label"]');
@@ -187,7 +187,7 @@ describe('SectionHeader', () => {
     });
 
     describe('Layout', () => {
-        it('should align label and actions in a row', () => {
+        it('aligns label and actions in a row', () => {
             const { container } = render(<SectionHeader label="Test" actions={<Button size="sm">Action</Button>} />);
 
             const flexContainer = container.querySelector('.flex.items-center.justify-between');

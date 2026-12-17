@@ -187,7 +187,7 @@ const defaultProps: React.ComponentProps<typeof EditorSettings> = {
             patterns: [{ id: 1, type: 'validation', pattern: '^10\\.', is_active: true, priority: 10 }],
         },
     ],
-    datacenters: [],
+    communities: [],
 };
 
 async function renderSettings(overrides: Partial<React.ComponentProps<typeof EditorSettings>> = {}) {
@@ -424,13 +424,13 @@ describe('EditorSettings accordion page', () => {
         expect(settingsTriggers()).toHaveLength(16);
         settingsTriggers().forEach((trigger) => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
         expectBulkActions(false, true);
-        expect(within(section('datacenters')).getByPlaceholderText('Datacenter name')).toBeVisible();
+        expect(within(section('communities')).getByPlaceholderText('Community name')).toBeVisible();
 
         await user.click(bulkAction('identifier-types', 'Collapse'));
         settingsTriggers().forEach((trigger) => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
         expectBulkActions(true, false);
 
-        await user.click(bulkAction('datacenters', 'Expand'));
+        await user.click(bulkAction('communities', 'Expand'));
         expectBulkActions(false, true);
         await user.click(sectionTrigger(/^Resource Types/));
         expectBulkActions(true, true);
@@ -780,42 +780,42 @@ describe('EditorSettings accordion page', () => {
         expect(screen.getByTestId('settings-save-status')).toHaveTextContent('No unsaved changes');
     });
 
-    it('renames an assigned datacenter immediately and retains its count and global save state', async () => {
+    it('renames an assigned community immediately and retains its count and global save state', async () => {
         const user = userEvent.setup();
         axiosMocks.patch.mockResolvedValue({
-            data: { datacenter: { id: 8, name: 'Alpha renamed', resources_count: 3 }, message: 'Datacenter renamed successfully.' },
+            data: { community: { id: 8, name: 'Alpha renamed', resources_count: 3 }, message: 'Community renamed successfully.' },
         });
         await renderSettings({
-            datacenters: [
+            communities: [
                 { id: 8, name: 'Zulu', resources_count: 3 },
                 { id: 9, name: 'Beta', resources_count: 0 },
             ],
         });
-        await user.click(sectionTrigger(/^Datacenters/));
+        await user.click(sectionTrigger(/^Communities/));
 
-        const rename = within(section('datacenters')).getByRole('button', { name: 'Rename Zulu' });
+        const rename = within(section('communities')).getByRole('button', { name: 'Rename Zulu' });
         expect(rename).toBeEnabled();
         await user.click(rename);
-        const input = screen.getByRole('textbox', { name: 'Datacenter name for Zulu' });
+        const input = screen.getByRole('textbox', { name: 'Community name for Zulu' });
         await user.clear(input);
         await user.type(input, ' Alpha renamed ');
-        await user.click(within(section('datacenters')).getByRole('button', { name: 'Save' }));
+        await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
 
-        await waitFor(() => expect(axiosMocks.patch).toHaveBeenCalledWith('/api/datacenters/8', { name: 'Alpha renamed' }));
+        await waitFor(() => expect(axiosMocks.patch).toHaveBeenCalledWith('/api/communities/8', { name: 'Alpha renamed' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Alpha renamed' })).toBeInTheDocument());
-        const rows = within(section('datacenters')).getAllByRole('row');
+        const rows = within(section('communities')).getAllByRole('row');
         expect(rows[1]).toHaveTextContent('Alpha renamed3');
         expect(rows[2]).toHaveTextContent('Beta');
         expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     });
 
-    it('cancels a datacenter rename without sending a request', async () => {
+    it('cancels a community rename without sending a request', async () => {
         const user = userEvent.setup();
-        await renderSettings({ datacenters: [{ id: 8, name: 'Original', resources_count: 1 }] });
-        await user.click(sectionTrigger(/^Datacenters/));
+        await renderSettings({ communities: [{ id: 8, name: 'Original', resources_count: 1 }] });
+        await user.click(sectionTrigger(/^Communities/));
         await user.click(screen.getByRole('button', { name: 'Rename Original' }));
-        await user.type(screen.getByRole('textbox', { name: 'Datacenter name for Original' }), ' changed');
-        await user.click(within(section('datacenters')).getByRole('button', { name: 'Cancel' }));
+        await user.type(screen.getByRole('textbox', { name: 'Community name for Original' }), ' changed');
+        await user.click(within(section('communities')).getByRole('button', { name: 'Cancel' }));
 
         expect(screen.getByRole('button', { name: 'Rename Original' })).toBeInTheDocument();
         expect(axiosMocks.patch).not.toHaveBeenCalled();
@@ -823,46 +823,46 @@ describe('EditorSettings accordion page', () => {
 
     it('keeps the rename draft and shows a name conflict returned by the API', async () => {
         const user = userEvent.setup();
-        axiosMocks.patch.mockRejectedValue({ response: { data: { errors: { name: ['This datacenter name is already in use.'] } } } });
-        await renderSettings({ datacenters: [{ id: 8, name: 'Original', resources_count: 1 }] });
-        await user.click(sectionTrigger(/^Datacenters/));
+        axiosMocks.patch.mockRejectedValue({ response: { data: { errors: { name: ['This community name is already in use.'] } } } });
+        await renderSettings({ communities: [{ id: 8, name: 'Original', resources_count: 1 }] });
+        await user.click(sectionTrigger(/^Communities/));
         await user.click(screen.getByRole('button', { name: 'Rename Original' }));
-        const input = screen.getByRole('textbox', { name: 'Datacenter name for Original' });
+        const input = screen.getByRole('textbox', { name: 'Community name for Original' });
         await user.clear(input);
         await user.type(input, 'Reserved');
-        await user.click(within(section('datacenters')).getByRole('button', { name: 'Save' }));
+        await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
 
-        expect(await screen.findByText('This datacenter name is already in use.')).toBeVisible();
-        expect(screen.getByRole('alert')).toHaveTextContent('This datacenter name is already in use.');
+        expect(await screen.findByText('This community name is already in use.')).toBeVisible();
+        expect(screen.getByRole('alert')).toHaveTextContent('This community name is already in use.');
         expect(input).toHaveAttribute('aria-invalid', 'true');
-        expect(input).toHaveAccessibleDescription('This datacenter name is already in use.');
+        expect(input).toHaveAccessibleDescription('This community name is already in use.');
         expect(input).toHaveValue('Reserved');
         expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     });
 
     it('rejects an empty rename before calling the API', async () => {
         const user = userEvent.setup();
-        await renderSettings({ datacenters: [{ id: 8, name: 'Original', resources_count: 1 }] });
-        await user.click(sectionTrigger(/^Datacenters/));
+        await renderSettings({ communities: [{ id: 8, name: 'Original', resources_count: 1 }] });
+        await user.click(sectionTrigger(/^Communities/));
         await user.click(screen.getByRole('button', { name: 'Rename Original' }));
-        const input = screen.getByRole('textbox', { name: 'Datacenter name for Original' });
+        const input = screen.getByRole('textbox', { name: 'Community name for Original' });
         await user.clear(input);
-        await user.click(within(section('datacenters')).getByRole('button', { name: 'Save' }));
+        await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
 
-        expect(screen.getByText('Enter a datacenter name.')).toBeVisible();
-        expect(screen.getByRole('alert')).toHaveTextContent('Enter a datacenter name.');
-        expect(input).toHaveAccessibleDescription('Enter a datacenter name.');
+        expect(screen.getByText('Enter a community name.')).toBeVisible();
+        expect(screen.getByRole('alert')).toHaveTextContent('Enter a community name.');
+        expect(input).toHaveAccessibleDescription('Enter a community name.');
         fireEvent.change(input, { target: { value: 'x'.repeat(256) } });
-        await user.click(within(section('datacenters')).getByRole('button', { name: 'Save' }));
-        expect(screen.getByText('Datacenter names must be at most 255 characters.')).toBeVisible();
-        expect(input).toHaveAccessibleDescription('Datacenter names must be at most 255 characters.');
+        await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
+        expect(screen.getByText('Community names must be at most 255 characters.')).toBeVisible();
+        expect(input).toHaveAccessibleDescription('Community names must be at most 255 characters.');
         expect(axiosMocks.patch).not.toHaveBeenCalled();
     });
 
-    it('uses the loading button state while a datacenter rename is pending', async () => {
+    it('uses the loading button state while a community rename is pending', async () => {
         const user = userEvent.setup();
         let resolveRename: (value: {
-            data: { datacenter: { id: number; name: string; resources_count: number }; message: string };
+            data: { community: { id: number; name: string; resources_count: number }; message: string };
         }) => void = () => {};
         axiosMocks.patch.mockImplementation(
             () =>
@@ -870,18 +870,18 @@ describe('EditorSettings accordion page', () => {
                     resolveRename = resolve;
                 }),
         );
-        await renderSettings({ datacenters: [{ id: 8, name: 'Original', resources_count: 1 }] });
-        await user.click(sectionTrigger(/^Datacenters/));
+        await renderSettings({ communities: [{ id: 8, name: 'Original', resources_count: 1 }] });
+        await user.click(sectionTrigger(/^Communities/));
         await user.click(screen.getByRole('button', { name: 'Rename Original' }));
-        await user.type(screen.getByRole('textbox', { name: 'Datacenter name for Original' }), ' renamed');
-        await user.click(within(section('datacenters')).getByRole('button', { name: 'Save' }));
+        await user.type(screen.getByRole('textbox', { name: 'Community name for Original' }), ' renamed');
+        await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
 
-        const save = within(section('datacenters')).getByRole('button', { name: 'Save' });
+        const save = within(section('communities')).getByRole('button', { name: 'Save' });
         expect(save).toHaveAttribute('aria-busy', 'true');
         expect(save).toBeDisabled();
         expect(save).toHaveAttribute('data-slot', 'loading-button');
 
-        resolveRename({ data: { datacenter: { id: 8, name: 'Original renamed', resources_count: 1 }, message: 'Datacenter renamed successfully.' } });
+        resolveRename({ data: { community: { id: 8, name: 'Original renamed', resources_count: 1 }, message: 'Community renamed successfully.' } });
         await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Original renamed' })).toBeInTheDocument());
     });
 

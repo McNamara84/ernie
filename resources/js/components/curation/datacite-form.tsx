@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import { AlertCircle, Calendar, CheckCircle, ChevronsDown, ChevronsUp, Circle, CloudUpload, Eye, Plus, Save } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { ClickableValidationAlert } from '@/components/curation/clickable-validation-alert';
@@ -14,6 +14,7 @@ import {
     type EditorDataCiteSubmission,
     type EditorDataCiteSubmittingAction,
 } from '@/components/curation/modals/editor-datacite-confirmation-dialog';
+import { MakeAuthorDialog } from '@/components/curation/modals/make-author-dialog';
 import {
     RELATED_ITEMS_SECTION_DESCRIPTION,
     RELATED_ITEMS_SECTION_HELP,
@@ -50,6 +51,7 @@ import { useResourceTypeLicenses } from '@/hooks/use-resource-type-licenses';
 import { useRorAffiliations } from '@/hooks/use-ror-affiliations';
 import { RorInputDraftContext, useRorInputDrafts } from '@/hooks/use-ror-input-drafts';
 import { type ContentMetadata, contentMetadataSnapshot } from '@/lib/content-metadata';
+import { isContactPersonRole } from '@/lib/contributors';
 import { CURATION_ACCORDION_ITEM_VALUES, DEFAULT_OPEN_ACCORDION_ITEMS, isCurationAccordionItemValue } from '@/lib/curation-accordion';
 import { publicationNeedsAttention } from '@/lib/datacite-registration';
 import { type DoiRegistrationResponse, isOrcidPreflightPayload, type OrcidPreflightIssue } from '@/lib/datacite-registration';
@@ -87,9 +89,9 @@ import {
 import { AccessLevelField } from './fields/access-level-field';
 import AuthorField, { type AuthorEntry } from './fields/author';
 import { CitationsField } from './fields/citations-field';
+import { CommunityField } from './fields/community-field';
 import ContributorField, { type ContributorEntry } from './fields/contributor';
 import ControlledVocabulariesField from './fields/controlled-vocabularies-field';
-import { DatacenterField } from './fields/datacenter-field';
 import DateField from './fields/date-field';
 import DescriptionField, { type DescriptionEntry } from './fields/description-field';
 import { FormatSizeField } from './fields/format-size-field';
@@ -143,6 +145,7 @@ import {
     serializeAffiliations,
 } from './utils/form-helpers';
 import { resolveInitialLanguageCode } from './utils/language-resolver';
+import { hasAuthorName, makeAuthorFromContributor } from './utils/make-author';
 
 // Re-export types for backward compatibility with existing imports
 export type { DataCiteFormProps, EditorLandingPageSummary, InitialAuthor, InitialContributor, RawRightsInput } from './types/datacite-form-types';
@@ -157,6 +160,11 @@ const SECTION_TRIGGER_CLASS_NAME = 'hover:no-underline';
 const DRAFT_AUTOSAVE_INTERVAL_MS = 60_000;
 
 type DraftAutosaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+function fetchVocabulary(slug: string): Promise<Response> {
+    // Laravel records ordinary web GETs as the previous page in the session.
+    return fetch(`/vocabularies/${slug}`, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+}
 
 function createCurationAccordionRevision(): number {
     const epochMilliseconds =
@@ -296,12 +304,12 @@ function serializeRawRightsPayloadEntry(entry: CustomLicenseEntry): RawRightsInp
     };
 }
 
-function isDatacenterErrorKey(backendKey: string): boolean {
-    return backendKey === 'datacenter_id' || backendKey === 'datacenters' || backendKey.startsWith('datacenters.');
+function isCommunityErrorKey(backendKey: string): boolean {
+    return backendKey === 'community_id' || backendKey === 'communities' || backendKey.startsWith('communities.');
 }
 
-function isDatacenterElementErrorKey(backendKey: string): boolean {
-    return backendKey === 'datacenter_id' || backendKey.startsWith('datacenters.');
+function isCommunityElementErrorKey(backendKey: string): boolean {
+    return backendKey === 'community_id' || backendKey.startsWith('communities.');
 }
 
 export default function DataCiteForm({
@@ -345,8 +353,8 @@ export default function DataCiteForm({
     initialRelatedWorks = [],
     initialRelatedItems = [],
     initialFundingReferences = [],
-    initialDatacenterId = null,
-    availableDatacenters = [],
+    initialCommunityId = null,
+    availableCommunities = [],
     isUserAdmin,
     canEditDoi,
     activeRelationTypes,
@@ -490,32 +498,19 @@ export default function DataCiteForm({
         return indexes;
     }, [licenseEntries]);
 
-    const [authors, setAuthors] = useState<AuthorEntry[]>(() => {
-        if (initialAuthors.length > 0) {
-            const mapped = initialAuthors.map((author) => mapInitialAuthorToEntry(author)).filter((author): author is AuthorEntry => Boolean(author));
-
-            if (mapped.length > 0) {
-                return mapped;
-            }
-        }
-
-        // Empty state - no authors initially
-        return [];
-    });
-    const [contributors, setContributors] = useState<ContributorEntry[]>(() => {
-        if (initialContributors.length > 0) {
-            const mapped = initialContributors
-                .map((contributor) => mapInitialContributorToEntry(contributor))
-                .filter((contributor): contributor is ContributorEntry => Boolean(contributor));
-
-            if (mapped.length > 0) {
-                return mapped;
-            }
-        }
-
-        // Empty state - no contributors initially
-        return [];
-    });
+    const [{ authors, contributors }, setParties] = useState(() => ({
+        authors: initialAuthors.map(mapInitialAuthorToEntry).filter((author) => author !== null),
+        contributors: initialContributors.map(mapInitialContributorToEntry).filter((contributor) => contributor !== null),
+    }));
+    const setAuthors = useCallback((update: SetStateAction<AuthorEntry[]>) => {
+        setParties((current) => ({ ...current, authors: typeof update === 'function' ? update(current.authors) : update }));
+    }, []);
+    const setContributors = useCallback((update: SetStateAction<ContributorEntry[]>) => {
+        setParties((current) => ({ ...current, contributors: typeof update === 'function' ? update(current.contributors) : update }));
+    }, []);
+    const [pendingContributorId, setPendingContributorId] = useState<string | null>(null);
+    const pendingContributor = contributors.find(({ id }) => id === pendingContributorId);
+    const makeAuthorFocusId = useRef<string | null>(null);
     const [descriptions, setDescriptions] = useState<DescriptionEntry[]>(() => {
         if (initialDescriptions && initialDescriptions.length > 0) {
             return initialDescriptions.map((desc) => ({
@@ -641,7 +636,10 @@ export default function DataCiteForm({
         setEntries: setRelatedWorkEntries,
         mergeImported: mergeImportedRelatedWorks,
         acknowledgeSavedLabels,
+        pendingLabelUpdates,
+        acknowledgeLabelUpdates,
     } = useRelatedWorkEditor(initialRelatedWorks, Number.isSafeInteger(Number(initialResourceId)) && Number(initialResourceId) > 0);
+    const [reviewUrlLabels, setReviewUrlLabels] = useState(false);
     const [relatedItems, setRelatedItems] = useState<Array<Record<string, unknown>>>(initialRelatedItems);
     const [fundingReferences, setFundingReferences] = useState<FundingReferenceEntry[]>(() => {
         if (initialFundingReferences && initialFundingReferences.length > 0) {
@@ -801,10 +799,10 @@ export default function DataCiteForm({
                 ),
             );
         },
-        [languages, licenses, mergeImportedRelatedWorks, setFormats, setSizes],
+        [languages, licenses, mergeImportedRelatedWorks, setAuthors, setContributors, setFormats, setSizes],
     );
-    const [selectedDatacenterId, setSelectedDatacenterId] = useState<number | null>(initialDatacenterId);
-    const [datacenterTouched, setDatacenterTouched] = useState(false);
+    const [selectedCommunityId, setSelectedCommunityId] = useState<number | null>(initialCommunityId);
+    const [communityTouched, setCommunityTouched] = useState(false);
     const [openAccordionItems, setOpenAccordionItems] = useState<CurationAccordionItemValue[]>(() =>
         normalizeAccordionItems(curationAccordionOpenItems ?? DEFAULT_OPEN_ACCORDION_ITEMS),
     );
@@ -1188,35 +1186,35 @@ export default function DataCiteForm({
                 )[] = [];
 
                 if (availability.science_keywords) {
-                    fetchPromises.push(fetch('/vocabularies/gcmd-science-keywords'));
+                    fetchPromises.push(fetchVocabulary('gcmd-science-keywords'));
                     fetchOrder.push('science');
                 }
                 if (availability.platforms) {
-                    fetchPromises.push(fetch('/vocabularies/gcmd-platforms'));
+                    fetchPromises.push(fetchVocabulary('gcmd-platforms'));
                     fetchOrder.push('platforms');
                 }
                 if (availability.instruments) {
-                    fetchPromises.push(fetch('/vocabularies/gcmd-instruments'));
+                    fetchPromises.push(fetchVocabulary('gcmd-instruments'));
                     fetchOrder.push('instruments');
                 }
                 if (availability.chronostratigraphy) {
-                    fetchPromises.push(fetch('/vocabularies/chronostrat-timescale'));
+                    fetchPromises.push(fetchVocabulary('chronostrat-timescale'));
                     fetchOrder.push('chronostratigraphy');
                 }
                 if (availability.gemet) {
-                    fetchPromises.push(fetch('/vocabularies/gemet'));
+                    fetchPromises.push(fetchVocabulary('gemet'));
                     fetchOrder.push('gemet');
                 }
                 if (availability.analytical_methods) {
-                    fetchPromises.push(fetch('/vocabularies/analytical-methods'));
+                    fetchPromises.push(fetchVocabulary('analytical-methods'));
                     fetchOrder.push('analytical_methods');
                 }
                 if (availability.euroscivoc) {
-                    fetchPromises.push(fetch('/vocabularies/euroscivoc'));
+                    fetchPromises.push(fetchVocabulary('euroscivoc'));
                     fetchOrder.push('euroscivoc');
                 }
                 if (availability.simple_lithology) {
-                    fetchPromises.push(fetch('/vocabularies/cgi-simple-lithology'));
+                    fetchPromises.push(fetchVocabulary('cgi-simple-lithology'));
                     fetchOrder.push('simple_lithology');
                 }
 
@@ -1380,6 +1378,36 @@ export default function DataCiteForm({
         [persistAccordionPreference, visibleAccordionItemValues],
     );
 
+    const openMakeAuthorDialog = (id: string) => {
+        makeAuthorFocusId.current = `${id}-make-author`;
+        setPendingContributorId(id);
+    };
+
+    const confirmMakeAuthor = () => {
+        if (!pendingContributor || !hasAuthorName(pendingContributor)) return;
+
+        const contributorId = pendingContributor.id;
+        setParties((current) => {
+            const contributor = current.contributors.find(({ id }) => id === contributorId);
+            if (!contributor || !hasAuthorName(contributor)) return current;
+
+            return {
+                authors: [...current.authors, makeAuthorFromContributor(contributor)],
+                contributors: current.contributors.filter(({ id }) => id !== contributorId),
+            };
+        });
+        makeAuthorFocusId.current = `${contributorId}-heading`;
+        updateOpenAccordionItems((items) => [...items, 'authors'], { persist: false });
+        setPendingContributorId(null);
+    };
+
+    const restoreMakeAuthorFocus = (event: Event) => {
+        event.preventDefault();
+        const id = makeAuthorFocusId.current;
+        makeAuthorFocusId.current = null;
+        if (id) document.getElementById(id)?.focus();
+    };
+
     const handleAccordionValueChange = useCallback(
         (values: string[]) => {
             const visibleItems = normalizeAccordionItems(values, visibleAccordionItemValues);
@@ -1423,7 +1451,7 @@ export default function DataCiteForm({
         if (hasMslTrigger && thesauriAvailability.msl_keywords && gcmdVocabularies.msl.length === 0) {
             const loadMslVocabulary = async () => {
                 try {
-                    const response = await fetch('/vocabularies/msl');
+                    const response = await fetchVocabulary('msl');
 
                     if (!response.ok) {
                         console.error('Failed to load MSL vocabulary', response.status);
@@ -1786,8 +1814,8 @@ export default function DataCiteForm({
             });
         }
 
-        if (selectedDatacenterId === null) {
-            appendValidationMessage(errors, 'datacenter_id', 'A datacenter is required.');
+        if (selectedCommunityId === null) {
+            appendValidationMessage(errors, 'community_id', 'A community is required.');
         }
 
         dateValidationIssues.forEach((issue) => appendValidationMessage(errors, 'dates', issue));
@@ -1801,7 +1829,7 @@ export default function DataCiteForm({
         form.resourceType,
         form.year,
         licenseEntries,
-        selectedDatacenterId,
+        selectedCommunityId,
         titles,
         dateValidationIssues,
     ]);
@@ -1830,7 +1858,7 @@ export default function DataCiteForm({
         const hasYear = Boolean(form.year?.trim());
         const hasResourceType = Boolean(form.resourceType);
         const hasAccessLevel = Boolean(form.accessLevel);
-        const hasDatacenter = selectedDatacenterId !== null;
+        const hasCommunity = selectedCommunityId !== null;
 
         // Check if DOI has validation errors (if present)
         const doiMessages = getFieldState('doi').messages;
@@ -1844,14 +1872,14 @@ export default function DataCiteForm({
         const versionMessages = getFieldState('version').messages;
         const hasVersionError = versionMessages.some((msg) => msg.severity === 'error');
 
-        const allRequiredPresent = hasMainTitle && hasYear && hasResourceType && hasAccessLevel && hasDatacenter;
+        const allRequiredPresent = hasMainTitle && hasYear && hasResourceType && hasAccessLevel && hasCommunity;
         const hasErrors = hasDoiError || hasYearError || hasVersionError;
 
         if (!allRequiredPresent || hasErrors) {
             return 'invalid';
         }
         return 'valid';
-    }, [titles, form.year, form.resourceType, form.accessLevel, selectedDatacenterId, getFieldState]);
+    }, [titles, form.year, form.resourceType, form.accessLevel, selectedCommunityId, getFieldState]);
 
     const licensesStatus = useMemo(() => {
         const hasCompleteLicense = licenseEntries.some(hasLicenseEntryEvidence);
@@ -2354,7 +2382,7 @@ export default function DataCiteForm({
                 fundingReferences,
                 mslLaboratories,
                 instruments,
-                selectedDatacenterId,
+                selectedCommunityId,
                 contentMetadata: contentMetadata.snapshot,
             }),
         [
@@ -2373,7 +2401,7 @@ export default function DataCiteForm({
             fundingReferences,
             mslLaboratories,
             instruments,
-            selectedDatacenterId,
+            selectedCommunityId,
             contentMetadata.snapshot,
         ],
     );
@@ -2456,6 +2484,7 @@ export default function DataCiteForm({
     const buildPayload = useCallback(() => {
         const serializedAuthors: SerializedAuthor[] = authors.map((author, index) => {
             const affiliations = serializeAffiliations(author);
+            const separateEntry = author.keepSeparateInEditor ? { keepSeparateInEditor: true } : {};
 
             if (author.type === 'person') {
                 const orcid = author.orcid.trim();
@@ -2467,6 +2496,7 @@ export default function DataCiteForm({
 
                 return {
                     type: 'person',
+                    ...separateEntry,
                     ...(author.resourceCreatorId !== undefined ? { resourceCreatorId: author.resourceCreatorId } : {}),
                     orcid: orcid || null,
                     firstName: firstName || null,
@@ -2481,11 +2511,14 @@ export default function DataCiteForm({
             }
 
             const institutionName = author.institutionName.trim();
-            const rorId = author.affiliations.find((aff) => aff.rorId)?.rorId?.trim() || null;
+            const rorId =
+                author.identifier || author.keepSeparateInEditor ? null : author.affiliations.find((aff) => aff.rorId)?.rorId?.trim() || null;
 
             return {
                 type: 'institution',
+                ...separateEntry,
                 institutionName,
+                ...(author.identifier ? { identifier: author.identifier, identifierType: author.identifierType } : {}),
                 rorId,
                 affiliations,
                 position: index,
@@ -2512,7 +2545,7 @@ export default function DataCiteForm({
                     const firstName = contributor.firstName.trim();
                     const lastName = contributor.lastName.trim();
 
-                    const hasContactPersonRole = contributor.roles.some((role) => role.value.replace(/\s+/g, '').toLowerCase() === 'contactperson');
+                    const hasContactPersonRole = contributor.roles.some(({ value }) => isContactPersonRole(value));
 
                     return {
                         type: 'person',
@@ -2532,6 +2565,7 @@ export default function DataCiteForm({
                 return {
                     type: 'institution',
                     institutionName,
+                    ...(contributor.identifier ? { identifier: contributor.identifier, identifierType: contributor.identifierType } : {}),
                     roles,
                     affiliations,
                     position: index,
@@ -2594,7 +2628,7 @@ export default function DataCiteForm({
                 pidType: string;
                 name: string;
             }[];
-            datacenter_id: number | null;
+            community_id: number | null;
             resourceId?: number;
             relatedItems?: Array<Record<string, unknown>>;
             rawRights: DataCiteFormProps['initialRawRights'];
@@ -2718,7 +2752,7 @@ export default function DataCiteForm({
                 pidType: inst.pidType,
                 name: inst.name,
             })),
-            datacenter_id: selectedDatacenterId,
+            community_id: selectedCommunityId,
         };
 
         if (resolvedResourceId !== null) {
@@ -2748,7 +2782,7 @@ export default function DataCiteForm({
         mslLaboratories,
         relatedWorks,
         resolvedResourceId,
-        selectedDatacenterId,
+        selectedCommunityId,
         spatialTemporalCoverages,
         titles,
     ]);
@@ -2763,13 +2797,10 @@ export default function DataCiteForm({
     const [pendingDataCitePayload, setPendingDataCitePayload] = useState<ReturnType<typeof buildPayload> | null>(null);
     const [pendingDataCiteSnapshot, setPendingDataCiteSnapshot] = useState<string | null>(null);
     const [pendingDataCiteResourceId, setPendingDataCiteResourceId] = useState<number | null>(null);
-    const [pendingDataCiteSubmission, setPendingDataCiteSubmission] = useState<EditorDataCiteSubmission>({
-        prefix: '',
-        force: false,
-        submittingAction: 'submit',
-    });
+    const [pendingDataCiteSubmission, setPendingDataCiteSubmission] = useState<EditorDataCiteSubmission | null>(null);
     const [registrationSuccess, setRegistrationSuccess] = useState<{ doi: string; counts: PublishedRecordCounts } | null>(null);
     const hasUnsavedChanges =
+        pendingLabelUpdates.length > 0 ||
         editorSnapshot !== savedEditorSnapshot ||
         hasUnpersistedInitialData ||
         hasRorDrafts ||
@@ -3020,8 +3051,8 @@ export default function DataCiteForm({
             setMappedValidationErrors(mapped);
             setValidationAlertHeader(headerMessage);
 
-            if (Object.keys(errors).some(isDatacenterErrorKey)) {
-                setDatacenterTouched(true);
+            if (Object.keys(errors).some(isCommunityErrorKey)) {
+                setCommunityTouched(true);
             }
 
             // Inject errors into individual field states for inline display
@@ -3046,32 +3077,32 @@ export default function DataCiteForm({
         [dates, descriptionEntryIds, setFieldErrors, updateOpenAccordionItems],
     );
 
-    const datacenterErrorMessage = useMemo(() => {
-        if (!datacenterTouched) {
+    const communityErrorMessage = useMemo(() => {
+        if (!communityTouched) {
             return null;
         }
 
-        const mappedDatacenterElementError = mappedValidationErrors.find((error) => isDatacenterElementErrorKey(error.backendKey));
-        if (mappedDatacenterElementError) {
-            return mappedDatacenterElementError.message;
+        const mappedCommunityElementError = mappedValidationErrors.find((error) => isCommunityElementErrorKey(error.backendKey));
+        if (mappedCommunityElementError) {
+            return mappedCommunityElementError.message;
         }
 
-        if (selectedDatacenterId === null) {
-            const mappedDatacenterCollectionError = mappedValidationErrors.find(
-                (error) => error.backendKey === 'datacenter_id' || error.backendKey === 'datacenters',
+        if (selectedCommunityId === null) {
+            const mappedCommunityCollectionError = mappedValidationErrors.find(
+                (error) => error.backendKey === 'community_id' || error.backendKey === 'communities',
             );
-            if (mappedDatacenterCollectionError) {
-                return mappedDatacenterCollectionError.message;
+            if (mappedCommunityCollectionError) {
+                return mappedCommunityCollectionError.message;
             }
 
-            return 'A datacenter is required.';
+            return 'A community is required.';
         }
 
         return null;
-    }, [datacenterTouched, mappedValidationErrors, selectedDatacenterId]);
+    }, [communityTouched, mappedValidationErrors, selectedCommunityId]);
 
-    const clearDatacenterValidationErrors = useCallback(() => {
-        const nextMappedValidationErrors = mappedValidationErrors.filter((error) => !isDatacenterErrorKey(error.backendKey));
+    const clearCommunityValidationErrors = useCallback(() => {
+        const nextMappedValidationErrors = mappedValidationErrors.filter((error) => !isCommunityErrorKey(error.backendKey));
 
         if (nextMappedValidationErrors.length === mappedValidationErrors.length) {
             return;
@@ -3097,6 +3128,7 @@ export default function DataCiteForm({
             defaultHeader: string,
             submitted: ReturnType<typeof buildPayload>['contentMetadataClientIds'],
         ) => {
+            if (errors.relatedWorkLabelUpdates) setReviewUrlLabels(true);
             revealValidationErrors(mapContentMetadataServerErrors(errors, submitted), serverMessage ?? defaultHeader, submittedDescriptionIds);
         },
         [revealValidationErrors, submittedDescriptionIds, mapContentMetadataServerErrors],
@@ -3171,15 +3203,20 @@ export default function DataCiteForm({
     const persistValidatedResource = async (
         payload: ReturnType<typeof buildPayload>,
         submittedSnapshot: string,
+        updates: typeof pendingLabelUpdates = [],
     ): Promise<EditorSaveResponse | null> => {
         if (importInFlightRef.current || dataReleaseInFlightRef.current) return null;
         try {
-            const response = await axios.post(saveUrl, payload, {
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
+            const response = await axios.post(
+                saveUrl,
+                updates.length ? { ...payload, intent: 'validate', relatedWorkLabelUpdates: updates } : payload,
+                {
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
                 },
-            });
+            );
             const data = response.data as EditorSaveResponse | null;
 
             if (data?.resource?.id) {
@@ -3195,6 +3232,7 @@ export default function DataCiteForm({
 
             setHasAttemptedSubmit(false);
             recordEditorSave(payload, submittedSnapshot, data);
+            acknowledgeLabelUpdates(updates);
 
             return data;
         } catch (error) {
@@ -3247,7 +3285,7 @@ export default function DataCiteForm({
             const payload = await prepareValidatedPayload();
             if (!payload) return;
 
-            const data = await persistValidatedResource(payload, submittedSnapshot);
+            const data = await persistValidatedResource(payload, submittedSnapshot, pendingLabelUpdates);
             if (!data) return;
 
             toast.success(data.message || 'Resource is valid and has been saved.');
@@ -3266,7 +3304,7 @@ export default function DataCiteForm({
         setPendingDataCitePayload(null);
         setPendingDataCiteSnapshot(null);
         setPendingDataCiteResourceId(null);
-        setPendingDataCiteSubmission({ prefix: '', force: false, submittingAction: 'submit' });
+        setPendingDataCiteSubmission(null);
     };
 
     const handleRequestDataCiteAction = async () => {
@@ -3293,12 +3331,7 @@ export default function DataCiteForm({
         }
     };
 
-    const executeDataCiteWrite = async (
-        resourceId: number,
-        prefix: string,
-        force: boolean,
-        submittingAction: Exclude<EditorDataCiteSubmittingAction, null>,
-    ) => {
+    const executeDataCiteWrite = async (resourceId: number, { action, prefix, force, submittingAction }: EditorDataCiteSubmission) => {
         if (importInFlightRef.current) return;
         setIsSubmittingDataCite(true);
         setDataCiteSubmittingAction(submittingAction);
@@ -3306,11 +3339,11 @@ export default function DataCiteForm({
 
         try {
             const response = await axios.post<DoiRegistrationResponse>(
-                `/resources/${resourceId}/${dataCiteAction === 'update' ? 'update-datacite-metadata' : 'publish-doi'}`,
+                `/resources/${resourceId}/${action === 'update' ? 'update-datacite-metadata' : 'publish-doi'}`,
                 {
                     prefix,
                     force,
-                    ...(dataCiteAction === 'register' ? { confirm_publication: true } : {}),
+                    ...(action === 'register' ? { confirm_publication: true } : {}),
                 },
             );
             setDoiPublication(response.data.publication ?? null);
@@ -3326,7 +3359,11 @@ export default function DataCiteForm({
             const currentSnapshotWithDoi = snapshotWithSavedDoi(currentEditorSnapshotRef.current, doi);
             markEditorSaved(savedSnapshotWithDoi);
             const canLeaveWithoutWarning =
-                currentSnapshotWithDoi === savedSnapshotWithDoi && !hasRorDrafts && !hasPendingTagInput && !hasLandingPageDraft;
+                currentSnapshotWithDoi === savedSnapshotWithDoi &&
+                pendingLabelUpdates.length === 0 &&
+                !hasRorDrafts &&
+                !hasPendingTagInput &&
+                !hasLandingPageDraft;
 
             setForm((current) => ({ ...current, doi }));
             setOrcidBlockers([]);
@@ -3372,6 +3409,7 @@ export default function DataCiteForm({
 
     const handleConfirmDataCiteAction = async (submission: EditorDataCiteSubmission) => {
         if (importInFlightRef.current) return;
+        setDataCiteAction(submission.action);
         setPendingDataCiteSubmission(submission);
 
         let resourceId = pendingDataCiteResourceId;
@@ -3404,7 +3442,7 @@ export default function DataCiteForm({
             return;
         }
 
-        await executeDataCiteWrite(resourceId, submission.prefix, submission.force, submission.submittingAction);
+        await executeDataCiteWrite(resourceId, submission);
     };
 
     // Save draft with relaxed validation - only requires Main Title (Issue #548)
@@ -3439,7 +3477,7 @@ export default function DataCiteForm({
         try {
             const response = await axios.post(
                 draftSaveUrl,
-                { ...payload, intent: 'save-draft' },
+                { ...payload, intent: 'save-draft', ...(pendingLabelUpdates.length ? { relatedWorkLabelUpdates: pendingLabelUpdates } : {}) },
                 {
                     headers: {
                         'Content-Type': 'application/json',
@@ -3463,6 +3501,7 @@ export default function DataCiteForm({
                 setCurrentCanEditDoi(data.resource.canEditDoi);
             }
             recordEditorSave(payload, submittedSnapshot, data, savedResourceId);
+            acknowledgeLabelUpdates(pendingLabelUpdates);
 
             setHasAttemptedSubmit(false);
             toast.success(successMsg);
@@ -3667,19 +3706,14 @@ export default function DataCiteForm({
         if (landingPageSetupPurpose === 'datacite-registration') {
             setLandingPageSetupPurpose(null);
 
-            if (!summary || !pendingDataCiteResourceId) {
+            if (!summary || !pendingDataCiteResourceId || !pendingDataCiteSubmission) {
                 setDataCiteError('The landing page setup did not return a usable configuration. Please try the DataCite action again.');
                 setIsDataCiteConfirmationOpen(true);
                 return;
             }
 
             setIsDataCiteConfirmationOpen(true);
-            await executeDataCiteWrite(
-                pendingDataCiteResourceId,
-                pendingDataCiteSubmission.prefix,
-                pendingDataCiteSubmission.force,
-                pendingDataCiteSubmission.submittingAction,
-            );
+            await executeDataCiteWrite(pendingDataCiteResourceId, pendingDataCiteSubmission);
             return;
         }
 
@@ -3794,7 +3828,7 @@ export default function DataCiteForm({
                     )}
                 </Tooltip>
             )}
-            {!isPublishedResource && (
+            {(!isPublishedResource || pendingLabelUpdates.length > 0) && (
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <span tabIndex={showSaveValidateDisabledTooltip ? 0 : undefined}>
@@ -3956,7 +3990,7 @@ export default function DataCiteForm({
                         />
                     </div>
                     <div data-slot="accordion-actions" className="flex shrink-0 items-center gap-1 py-4">
-                        {renderSectionActions('Resource Information', 'Required fields: Year, Resource Type, Main Title, Datacenter')}
+                        {renderSectionActions('Resource Information', 'Required fields: Year, Resource Type, Main Title, Community')}
                     </div>
                 </div>
                 <div className="space-y-6 pb-4">
@@ -4063,20 +4097,20 @@ export default function DataCiteForm({
                                     }}
                                 />
                             )}
-                        <DatacenterField
-                            id="datacenter"
-                            label="Datacenter"
-                            options={availableDatacenters}
-                            selected={selectedDatacenterId}
+                        <CommunityField
+                            id="community"
+                            label="Community"
+                            options={availableCommunities}
+                            selected={selectedCommunityId}
                             onChange={(id) => {
-                                setSelectedDatacenterId(id);
-                                setDatacenterTouched(true);
-                                clearDatacenterValidationErrors();
+                                setSelectedCommunityId(id);
+                                setCommunityTouched(true);
+                                clearCommunityValidationErrors();
                             }}
                             className="min-w-0 md:col-span-6 2xl:col-span-3"
                             required
-                            hasError={datacenterErrorMessage !== null}
-                            errorMessage={datacenterErrorMessage ?? undefined}
+                            hasError={communityErrorMessage !== null}
+                            errorMessage={communityErrorMessage ?? undefined}
                         />
                         <InputField
                             id="version"
@@ -4253,6 +4287,7 @@ export default function DataCiteForm({
                         <ContributorField
                             contributors={contributors}
                             onChange={setContributors}
+                            onMakeAuthor={openMakeAuthorDialog}
                             affiliationSuggestions={affiliationSuggestions}
                             personRoleOptions={contributorPersonRoleNames}
                             institutionRoleOptions={contributorInstitutionRoleNames}
@@ -4518,7 +4553,7 @@ export default function DataCiteForm({
                         className={SECTION_TRIGGER_CLASS_NAME}
                         actions={renderSectionActions(
                             'Related Work',
-                            'DOIs, URLs, Handles, and other DataCite identifier types are supported. Saved entries appear alphabetically by citation label when the editor opens, with empty labels first. New entries stay in the order added until the editor is reopened.',
+                            'DOIs, URLs, Handles, and other DataCite identifier types are supported. Landing pages and relation graphs use the citation label. Leave it empty to look up a DOI or cached URL citation when you leave the identifier field. Saved entries appear alphabetically by citation label when the editor opens, with empty labels first. New entries stay in the order added until the editor is reopened.',
                         )}
                     >
                         <AccordionSectionHeader
@@ -4530,6 +4565,9 @@ export default function DataCiteForm({
                     </AccordionTrigger>
                     <AccordionContent data-testid="related-work-accordion-content">
                         <RelatedWorkField
+                            resourceId={resolvedResourceId}
+                            reviewRequested={reviewUrlLabels}
+                            onReviewDismissed={() => setReviewUrlLabels(false)}
                             entries={relatedWorkEntries}
                             displayEntries={displayedRelatedWorkEntries}
                             onChange={setRelatedWorkEntries}
@@ -4632,7 +4670,7 @@ export default function DataCiteForm({
                         <p>
                             <strong>{shouldUpdateDataCite ? 'Update DataCite metadata' : 'Publish DOI and landing page'}</strong>{' '}
                             {shouldUpdateDataCite
-                                ? 'saves locally, then updates a verified, registered DOI without changing its visibility.'
+                                ? 'checks the assigned DOI at DataCite and asks you to confirm an update or publication.'
                                 : 'saves locally, then publishes a DOI at DataCite after confirmation.'}{' '}
                             <a
                                 className="underline"
@@ -4661,6 +4699,12 @@ export default function DataCiteForm({
                     </p>
                 )}
             </div>
+            <MakeAuthorDialog
+                contributor={pendingContributor}
+                onClose={() => setPendingContributorId(null)}
+                onConfirm={confirmMakeAuthor}
+                onCloseAutoFocus={restoreMakeAuthorFocus}
+            />
             {pendingLandingPageSetupResource && (
                 <SetupLandingPageModal
                     context={landingPageSetupPurpose === 'preview' ? 'editor-preview' : 'editor-registration'}
@@ -4680,7 +4724,7 @@ export default function DataCiteForm({
                 title={mainTitleForLandingPage}
                 doi={form.doi}
                 hasLandingPage={landingPageForPreview !== null}
-                initialPrefix={pendingDataCiteSubmission.prefix}
+                initialPrefix={pendingDataCiteSubmission?.prefix}
                 isSubmitting={isSubmittingDataCite}
                 submittingAction={dataCiteSubmittingAction}
                 error={dataCiteError}
@@ -4708,6 +4752,7 @@ export default function DataCiteForm({
                     existingDoi={conflictData.existingDoi}
                     existingResourceTitle={conflictData.existingResourceTitle}
                     existingResourceId={conflictData.existingResourceId}
+                    resourceId={resolvedResourceId}
                     lastAssignedDoi={conflictData.lastAssignedDoi}
                     suggestedDoi={conflictData.suggestedDoi}
                     hasSuggestion={conflictData.hasSuggestion}

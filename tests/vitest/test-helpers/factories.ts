@@ -145,7 +145,7 @@ export function createMockResourceFilterOptions(overrides?: Partial<ResourceFilt
             { name: 'Software', slug: 'software' },
             { name: 'Text', slug: 'text' },
         ],
-        datacenters: [{ id: 1, name: 'GFZ German Research Centre for Geosciences' }],
+        communities: [{ id: 1, name: 'GFZ German Research Centre for Geosciences' }],
         curators: ['Admin User', 'Test Curator'],
         year_range: { min: 2020, max: 2026 },
         statuses: ['draft', 'registered', 'findable'],
@@ -319,7 +319,7 @@ export function createMockPortalFilters(overrides?: Partial<PortalFilters>): Por
         classifications: [],
         geologicalAges: [],
         geologicalUnits: [],
-        datacenter: [],
+        community: [],
         bounds: null,
         temporal: null,
         ...overrides,
@@ -356,7 +356,7 @@ export function createMockPortalPageProps(overrides?: {
         igsnFacets: null,
         temporalRange: {},
         resourceTypeFacets: [],
-        datacenterFacets: [],
+        communityFacets: [],
     };
 }
 

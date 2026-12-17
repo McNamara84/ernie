@@ -6,6 +6,32 @@ use App\Services\Igsn\IgsnDescriptionNormalizerService;
 
 covers(IgsnDescriptionNormalizerService::class);
 
+it('preserves section keys, literal separators, zeroes and repeated measurements', function (): void {
+    $result = (new IgsnDescriptionNormalizerService)->parseSection(
+        ' Top Depth within Section [cm]: 0; Vein Mineralogy: pegmatite: Pl, Qtz\; Chl; dip: ; empty: n/A; x: 1.0E-5; x: 0.; RQD: <25%;',
+    );
+
+    expect($result)->toBe([
+        'keys' => ['Top Depth within Section [cm]', 'Vein Mineralogy', 'dip', 'empty', 'x', 'x', 'RQD'],
+        'entries' => [
+            ['value' => '0', 'scheme' => 'Top Depth within Section [cm]'],
+            ['value' => 'pegmatite: Pl, Qtz; Chl', 'scheme' => 'Vein Mineralogy'],
+            ['value' => '1.0E-5', 'scheme' => 'x'],
+            ['value' => '0.', 'scheme' => 'x'],
+            ['value' => '<25%', 'scheme' => 'RQD'],
+        ],
+        'invalid' => false,
+    ]);
+});
+
+it('retains the valid part of a section with a missing key or colon', function (): void {
+    expect((new IgsnDescriptionNormalizerService)->parseSection(' ; : stray; missing colon; Color: grey; ;'))->toBe([
+        'keys' => ['Color'],
+        'entries' => [['value' => 'grey', 'scheme' => 'Color']],
+        'invalid' => true,
+    ]);
+});
+
 it('normalizes every supported CSV description shape without splitting values', function (mixed $payload, array $expected): void {
     expect((new IgsnDescriptionNormalizerService)->normalizeCsvPayload($payload))->toBe($expected);
 })->with([
@@ -35,8 +61,11 @@ it('normalizes every supported CSV description shape without splitting values', 
 
 it('discards malformed empty and placeholder entries while keeping duplicates across groups', function (): void {
     $groups = (new IgsnDescriptionNormalizerService)->normalizeCsvPayload([
-        ['descriptions' => [['description' => 'same'], ['description' => 'N/A'], ['description' => ' ']]],
-        ['descriptions' => [['description' => 'same'], 'invalid']],
+        'description_groups' => [
+            ['descriptions' => [['description' => 'same'], ['description' => 'N/A'], ['description' => ' ']]],
+            ['note' => 'A group without entries'],
+            ['descriptions' => [['description' => 'same'], ['note' => 'An entry without text'], 'invalid']],
+        ],
     ]);
 
     expect($groups)->toBe([

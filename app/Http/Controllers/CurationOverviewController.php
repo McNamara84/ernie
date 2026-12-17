@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\CurationRequest;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\User;
 use App\Services\Curation\CurationOverviewService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
@@ -30,7 +30,7 @@ final class CurationOverviewController extends Controller
         return Inertia::render('curation', [
             'resources' => $overview->rows($filters, $user)->paginate(50)->withQueryString()->through($overview->row(...)),
             'filters' => $filters, 'counts' => $counts,
-            'datacenters' => Datacenter::orderBy('name')->get(['id', 'name']),
+            'communities' => Community::orderBy('name')->get(['id', 'name']),
             'curators' => User::orderBy('name')->get(['id', 'name']),
         ]);
     }
@@ -55,11 +55,11 @@ final class CurationOverviewController extends Controller
                 return;
             }
             fwrite($stream, "\xEF\xBB\xBF");
-            fputcsv($stream, ['Title', 'DOI', 'Data centre', 'Contact', 'First saved', 'Status', 'Lead', 'Curators', 'Progress', 'Waiting days', 'Needs help', 'Overdue', 'Deadline', 'Last activity'], escape: '');
+            fputcsv($stream, ['Title', 'DOI', 'Community', 'Contact', 'First saved', 'Status', 'Lead', 'Curators', 'Progress', 'Waiting days', 'Needs help', 'Overdue', 'Deadline', 'Last activity'], escape: '');
             foreach ($overview->rows($request->validated(), $user)->lazy(200) as $resource) {
                 $row = $overview->row($resource);
                 $members = $resource->curators;
-                $cells = [$row['title'], $row['doi'], $row['datacenter'], $row['contact'], $row['created_at'], $row['status'],
+                $cells = [$row['title'], $row['doi'], $row['community'], $row['contact'], $row['created_at'], $row['status'],
                     $members->firstWhere('id', $row['lead_id'])->name ?? 'Unassigned', $members->pluck('name')->implode('; '),
                     $row['progress'].'/13', $row['waiting_days'], $row['needs_help'] ? 'Yes' : 'No', $row['overdue'] ? 'Yes' : 'No', $row['deadline'], $row['last_activity_at']];
                 fputcsv($stream, array_map(static function (mixed $value): string {

@@ -28,6 +28,7 @@ export function testInventory() {
         schemaVersion: 1,
         kind: 'configured-file-inventory',
         note: 'File discovery only; runtime dataset counts and conditional skips come from actual suite reports.',
+        node: { configured: files('tests/node/*.test.mjs') },
         pest: { configured: pest, pureUnit, outsideDefaultSuites: allPest.filter((path) => !pest.includes(path)) },
         vitest: {
             configured: files(['tests/vitest/**/*.{test,spec}.{js,ts,jsx,tsx}', 'tests/vitest-browser/**/*.{test,spec}.{js,ts,jsx,tsx}']),
@@ -43,6 +44,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(JSON.stringify(process.argv.includes('--json') ? inventory : {
         kind: inventory.kind,
         note: inventory.note,
+        node: inventory.node.configured.length,
         pest: inventory.pest.configured.length,
         pureUnit: inventory.pest.pureUnit.length,
         pestOutsideDefault: inventory.pest.outsideDefaultSuites,

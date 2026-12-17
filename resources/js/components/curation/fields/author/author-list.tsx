@@ -140,7 +140,7 @@ export default function AuthorList({ authors, onAdd, onRemove, onAuthorChange, o
                       affiliationsInput: author.affiliationsInput,
                   };
 
-        onAuthorChange(index, newAuthor);
+        onAuthorChange(index, { ...newAuthor, keepSeparateInEditor: author.keepSeparateInEditor });
     };
 
     // Apply bulk person updates (including ORCID autofill and accepted pending

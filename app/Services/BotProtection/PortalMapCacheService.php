@@ -39,7 +39,7 @@ final class PortalMapCacheService
         'classifications',
         'geological_ages',
         'geological_units',
-        'datacenter',
+        'community',
         'bounds',
         'temporal',
     ];

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\PortalScope;
 use App\Models\AlternateIdentifier;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\GeoLocation;
 use App\Models\IdentifierType;
 use App\Models\Institution;
@@ -19,7 +19,7 @@ use App\Models\ResourceType;
 use App\Models\Subject;
 use App\Models\Title;
 use App\Models\TitleType;
-use App\Services\DatacenterNameService;
+use App\Services\CommunityNameService;
 use App\Services\Igsn\IgsnMaterialHierarchyService;
 use App\Services\KeywordSuggestionService;
 use App\Services\PortalSearchService;
@@ -1403,58 +1403,58 @@ describe('bounds filtering', function () {
 });
 
 // =========================================================================
-// Datacenter filtering
+// Community filtering
 // =========================================================================
 
-describe('datacenter filtering', function () {
-    it('filters resources by a single datacenter name', function () {
-        $dc = Datacenter::create(['name' => 'GFZ Data Services']);
+describe('community filtering', function () {
+    it('filters resources by a single community name', function () {
+        $dc = Community::create(['name' => 'GFZ Data Services']);
 
         $matching = createPublishedResourceForSearch('Matching Paper', $this->titleType);
-        $matching->update(['datacenter_id' => $dc->id]);
+        $matching->update(['community_id' => $dc->id]);
 
-        createPublishedResourceForSearch('No Datacenter Paper', $this->titleType);
+        createPublishedResourceForSearch('No Community Paper', $this->titleType);
 
-        $results = $this->service->search(['datacenter' => ['GFZ Data Services']]);
+        $results = $this->service->search(['community' => ['GFZ Data Services']]);
 
         expect($results->total())->toBe(1)
             ->and($results->items()[0]->id)->toBe($matching->id);
     });
 
-    it('applies OR logic for multiple datacenter names', function () {
-        $dc1 = Datacenter::create(['name' => 'GFZ Data Services']);
-        $dc2 = Datacenter::create(['name' => 'GEOFON']);
-        $dc3 = Datacenter::create(['name' => 'EPOS']);
+    it('applies OR logic for multiple community names', function () {
+        $dc1 = Community::create(['name' => 'GFZ Data Services']);
+        $dc2 = Community::create(['name' => 'GEOFON']);
+        $dc3 = Community::create(['name' => 'EPOS']);
 
         $inDc1 = createPublishedResourceForSearch('Paper DC1', $this->titleType);
-        $inDc1->update(['datacenter_id' => $dc1->id]);
+        $inDc1->update(['community_id' => $dc1->id]);
 
         $inDc2 = createPublishedResourceForSearch('Paper DC2', $this->titleType);
-        $inDc2->update(['datacenter_id' => $dc2->id]);
+        $inDc2->update(['community_id' => $dc2->id]);
 
         $inDc3 = createPublishedResourceForSearch('Paper DC3', $this->titleType);
-        $inDc3->update(['datacenter_id' => $dc3->id]);
+        $inDc3->update(['community_id' => $dc3->id]);
 
-        $results = $this->service->search(['datacenter' => ['GFZ Data Services', 'GEOFON']]);
+        $results = $this->service->search(['community' => ['GFZ Data Services', 'GEOFON']]);
 
         expect($results->total())->toBe(2);
     });
 
     it('resolves historical, current and case-insensitive names with a fixed number of lookup queries', function () {
-        $renamed = Datacenter::create(['name' => 'Original Centre']);
-        app(DatacenterNameService::class)->rename($renamed, 'Renamed Centre');
-        $direct = Datacenter::create(['name' => 'Second Centre']);
+        $renamed = Community::create(['name' => 'Original Centre']);
+        app(CommunityNameService::class)->rename($renamed, 'Renamed Centre');
+        $direct = Community::create(['name' => 'Second Centre']);
 
         $first = createPublishedResourceForSearch('First Centre Paper', $this->titleType);
-        $first->update(['datacenter_id' => $renamed->id]);
+        $first->update(['community_id' => $renamed->id]);
         $second = createPublishedResourceForSearch('Second Centre Paper', $this->titleType);
-        $second->update(['datacenter_id' => $direct->id]);
+        $second->update(['community_id' => $direct->id]);
 
         DB::flushQueryLog();
         DB::enableQueryLog();
         try {
             $results = $this->service->search([
-                'datacenter' => [
+                'community' => [
                     'ORIGINAL CENTRE',
                     'Renamed Centre',
                     'second centre',
@@ -1463,8 +1463,8 @@ describe('datacenter filtering', function () {
             ]);
             $lookupQueries = array_filter(
                 DB::getQueryLog(),
-                static fn (array $entry): bool => str_contains($entry['query'], 'datacenter_name_aliases')
-                    || preg_match('/from\s+[`"]?datacenters[`"]?/i', $entry['query']) === 1,
+                static fn (array $entry): bool => str_contains($entry['query'], 'community_name_aliases')
+                    || preg_match('/from\s+[`"]?communities[`"]?/i', $entry['query']) === 1,
             );
         } finally {
             DB::disableQueryLog();
@@ -1475,42 +1475,42 @@ describe('datacenter filtering', function () {
             ->and(count($lookupQueries))->toBe(2);
     });
 
-    it('returns all resources when datacenter filter is empty', function () {
-        $dc = Datacenter::create(['name' => 'GFZ Data Services']);
+    it('returns all resources when community filter is empty', function () {
+        $dc = Community::create(['name' => 'GFZ Data Services']);
 
         $withDc = createPublishedResourceForSearch('With DC', $this->titleType);
-        $withDc->update(['datacenter_id' => $dc->id]);
+        $withDc->update(['community_id' => $dc->id]);
 
         createPublishedResourceForSearch('Without DC', $this->titleType);
 
-        $results = $this->service->search(['datacenter' => []]);
+        $results = $this->service->search(['community' => []]);
 
         expect($results->total())->toBe(2);
     });
 
-    it('returns all resources when datacenter filter is null', function () {
+    it('returns all resources when community filter is null', function () {
         createPublishedResourceForSearch('Paper A', $this->titleType);
         createPublishedResourceForSearch('Paper B', $this->titleType);
 
-        $results = $this->service->search(['datacenter' => null]);
+        $results = $this->service->search(['community' => null]);
 
         expect($results->total())->toBe(2);
     });
 
-    it('combines datacenter filter with text search', function () {
-        $dc = Datacenter::create(['name' => 'GFZ Data Services']);
+    it('combines community filter with text search', function () {
+        $dc = Community::create(['name' => 'GFZ Data Services']);
 
         $matchingBoth = createPublishedResourceForSearch('Seismic Data', $this->titleType);
-        $matchingBoth->update(['datacenter_id' => $dc->id]);
+        $matchingBoth->update(['community_id' => $dc->id]);
 
         $queryOnly = createPublishedResourceForSearch('Seismic Other', $this->titleType);
 
         $dcOnly = createPublishedResourceForSearch('Ocean Data', $this->titleType);
-        $dcOnly->update(['datacenter_id' => $dc->id]);
+        $dcOnly->update(['community_id' => $dc->id]);
 
         $results = $this->service->search([
             'query' => 'Seismic',
-            'datacenter' => ['GFZ Data Services'],
+            'community' => ['GFZ Data Services'],
         ]);
 
         expect($results->total())->toBe(1)
@@ -1519,20 +1519,20 @@ describe('datacenter filtering', function () {
 });
 
 // =========================================================================
-// Datacenter facets
+// Community facets
 // =========================================================================
 
-describe('datacenter facets', function () {
+describe('community facets', function () {
     beforeEach(function () {
         Cache::flush();
     });
 
     it('returns facets only for published resources', function () {
-        $dc = Datacenter::create(['name' => 'GFZ Data Services']);
+        $dc = Community::create(['name' => 'GFZ Data Services']);
 
         // Published resource
         $published = createPublishedResourceForSearch('Published', $this->titleType);
-        $published->update(['datacenter_id' => $dc->id]);
+        $published->update(['community_id' => $dc->id]);
 
         // Unpublished resource
         $unpublished = Resource::factory()->create();
@@ -1540,53 +1540,53 @@ describe('datacenter facets', function () {
             'resource_id' => $unpublished->id,
             'is_published' => false,
         ]);
-        $unpublished->update(['datacenter_id' => $dc->id]);
+        $unpublished->update(['community_id' => $dc->id]);
 
-        $facets = $this->service->getDatacenterFacets();
+        $facets = $this->service->getCommunityFacets();
 
         expect($facets)->toHaveCount(1)
             ->and($facets[0]['name'])->toBe('GFZ Data Services')
             ->and($facets[0]['count'])->toBe(1);
     });
 
-    it('returns empty array when no datacenters have published resources', function () {
-        Datacenter::create(['name' => 'Empty DC']);
+    it('returns empty array when no communities have published resources', function () {
+        Community::create(['name' => 'Empty DC']);
 
-        $facets = $this->service->getDatacenterFacets();
+        $facets = $this->service->getCommunityFacets();
 
         expect($facets)->toBeEmpty();
     });
 
     it('sorts facets naturally by name regardless of resource count', function () {
-        $alpha = Datacenter::create(['name' => 'Datacenter 2']);
-        $zulu = Datacenter::create(['name' => 'Datacenter 10']);
+        $alpha = Community::create(['name' => 'Community 2']);
+        $zulu = Community::create(['name' => 'Community 10']);
 
         $r1 = createPublishedResourceForSearch('Paper 1', $this->titleType);
-        $r1->update(['datacenter_id' => $alpha->id]);
+        $r1->update(['community_id' => $alpha->id]);
 
         $r2 = createPublishedResourceForSearch('Paper 2', $this->titleType);
-        $r2->update(['datacenter_id' => $zulu->id]);
+        $r2->update(['community_id' => $zulu->id]);
 
         $r3 = createPublishedResourceForSearch('Paper 3', $this->titleType);
-        $r3->update(['datacenter_id' => $zulu->id]);
+        $r3->update(['community_id' => $zulu->id]);
 
-        $facets = $this->service->getDatacenterFacets();
-        $cachedFacets = $this->service->getDatacenterFacets();
+        $facets = $this->service->getCommunityFacets();
+        $cachedFacets = $this->service->getCommunityFacets();
 
         expect($facets)->toHaveCount(2)
-            ->and($facets[0])->toBe(['name' => 'Datacenter 2', 'count' => 1])
-            ->and($facets[1])->toBe(['name' => 'Datacenter 10', 'count' => 2])
+            ->and($facets[0])->toBe(['name' => 'Community 2', 'count' => 1])
+            ->and($facets[1])->toBe(['name' => 'Community 10', 'count' => 2])
             ->and($cachedFacets)->toBe($facets);
     });
 
-    it('counts a resource only in its single assigned datacenter', function () {
-        $dc1 = Datacenter::create(['name' => 'DC Alpha']);
-        $dc2 = Datacenter::create(['name' => 'DC Beta']);
+    it('counts a resource only in its single assigned community', function () {
+        $dc1 = Community::create(['name' => 'DC Alpha']);
+        $dc2 = Community::create(['name' => 'DC Beta']);
 
         $resource = createPublishedResourceForSearch('Single-DC Paper', $this->titleType);
-        $resource->update(['datacenter_id' => $dc1->id]);
+        $resource->update(['community_id' => $dc1->id]);
 
-        $facets = $this->service->getDatacenterFacets();
+        $facets = $this->service->getCommunityFacets();
 
         expect($facets)->toHaveCount(1)
             ->and($facets[0]['count'])->toBe(1);

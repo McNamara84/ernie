@@ -6,13 +6,14 @@ import axios from 'axios';
 import type { Mock } from 'vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DEFAULT_FIELD_LAYOUT, moveField } from '@/pages/LandingPages/lib/igsn-fields';
 import {
     IGSN_HIDDEN_SECTIONS,
     IGSN_LEFT_COLUMN_SECTIONS,
     IGSN_RIGHT_COLUMN_SECTIONS,
     RESOURCE_SECTIONS,
 } from '@/pages/LandingPages/lib/section-catalog';
-import type { LandingPageTemplateConfig, LandingPageTemplateDatacenter, LandingPageTypeOption } from '@/types/landing-page';
+import type { LandingPageTemplateCommunity, LandingPageTemplateConfig, LandingPageTypeOption } from '@/types/landing-page';
 
 const defaultRightOrder: LandingPageTemplateConfig['right_column_order'] = [
     'abstract',
@@ -73,6 +74,7 @@ const expandedLegacyLocationFirstOrder = [
 const routerMock = vi.hoisted(() => ({ reload: vi.fn() }));
 
 const dndContextMock = vi.hoisted(() => ({
+    overColumn: null as string | null,
     handlers: [] as Array<(event: { active: { id: string }; over: { id: string } | null }) => void>,
     startHandlers: [] as Array<(event: { active: { id: string } }) => void>,
     overHandlers: [] as Array<(event: { active: { id: string }; over: { id: string } | null }) => void>,
@@ -99,7 +101,7 @@ vi.mock('@inertiajs/react', () => ({
         props: {
             auth: { user: { can_manage_landing_page_templates: true } },
             templates: mockTemplates,
-            datacenters: mockDatacenters,
+            communities: mockCommunities,
             dateTypes: mockDateTypes,
             relationTypes: mockRelationTypes,
             logoUploadConstraints: mockLogoUploadConstraints,
@@ -118,6 +120,8 @@ vi.mock('sonner', () => ({
 // DnD mocks - simplify to avoid complex sensor setup
 vi.mock('@dnd-kit/core', () => ({
     closestCenter: vi.fn(),
+    DragOverlay: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    useDraggable: () => ({ setNodeRef: vi.fn(), attributes: {}, listeners: {} }),
     DndContext: ({
         children,
         onDragEnd,
@@ -138,7 +142,7 @@ vi.mock('@dnd-kit/core', () => ({
     PointerSensor: vi.fn(),
     useSensor: vi.fn(),
     useSensors: vi.fn(() => []),
-    useDroppable: vi.fn(() => ({ setNodeRef: vi.fn(), isOver: false })),
+    useDroppable: vi.fn(({ id }: { id: string }) => ({ setNodeRef: vi.fn(), isOver: id === dndContextMock.overColumn })),
 }));
 
 vi.mock('@dnd-kit/sortable', () => ({
@@ -251,7 +255,7 @@ const defaultIgsnTemplate: LandingPageTemplateConfig = {
 };
 
 let mockTemplates: LandingPageTemplateConfig[] = [];
-let mockDatacenters: LandingPageTemplateDatacenter[] = [];
+let mockCommunities: LandingPageTemplateCommunity[] = [];
 let mockDateTypes: LandingPageTypeOption[] = [];
 let mockRelationTypes: LandingPageTypeOption[] = [];
 const mockLogoUploadConstraints = {
@@ -273,11 +277,12 @@ import LandingPageTemplatesPage from '@/pages/landing-page-templates';
 
 describe('LandingPageTemplatesPage', () => {
     beforeEach(() => {
+        dndContextMock.overColumn = null;
         dndContextMock.handlers.length = 0;
         dndContextMock.startHandlers.length = 0;
         dndContextMock.overHandlers.length = 0;
         mockTemplates = [defaultTemplate, customTemplate, customTemplateNoLogo];
-        mockDatacenters = [];
+        mockCommunities = [];
         mockDateTypes = [
             { id: 1, name: 'Created', slug: 'Created', is_active: true },
             { id: 2, name: 'Available', slug: 'Available', is_active: false },
@@ -289,7 +294,224 @@ describe('LandingPageTemplatesPage', () => {
         mockLogoUploadConstraints.maxSizeKb = 2048;
     });
 
-    // ─── Rendering ───────────────────────────────────────────────────────
+    describe('Clone editor', () => {
+        const clone = { ...defaultIgsnTemplate, id: 5, is_default: false, name: 'Custom IGSN' };
+        const button = (name: string) => screen.getByRole('button', { name });
+        const tab = (name: string) => screen.getByRole('tab', { name });
+        async function open(template: LandingPageTemplateConfig = clone) {
+            mockTemplates = [template];
+            mockedAxiosPut.mockResolvedValue({ data: { template } });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+            await user.click(button(template.is_default ? 'Limits' : 'Edit'));
+            return user;
+        }
+        it.each([defaultTemplate, defaultIgsnTemplate])('keeps new settings off the $name copy', async (template) => {
+            await open(template);
+            expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+            expect(screen.queryByLabelText('Editor section')).not.toBeInTheDocument();
+            await userEvent.click(button('Save Changes'));
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).not.toHaveProperty('card_titles');
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).not.toHaveProperty('igsn_field_layout');
+        });
+        it('allows independent conditional resource headings and saves an active input without IGSN data', async () => {
+            const user = await open(customTemplate);
+            expect(screen.queryByRole('tab', { name: 'Metadata fields' })).not.toBeInTheDocument();
+            await user.click(tab('Cards & titles'));
+            for (const name of ['Key Publication', 'Dataset Description', 'Data Request', 'Contributors']) {
+                await user.click(button('Edit ' + name + ' title'));
+                const input = screen.getByLabelText('Title for ' + name);
+                fireEvent.change(input, { target: { value: '  New ' + name + '  ' } });
+            }
+            await user.click(button('Save Changes'));
+            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            expect(saved.card_titles).toEqual({
+                key_publication: 'New Key Publication',
+                dataset_description: 'New Dataset Description',
+                data_request: 'New Data Request',
+                contributors: 'New Contributors',
+            });
+            expect(saved).not.toHaveProperty('igsn_field_layout');
+        });
+        it('preserves pending edits across tabs and saves Purpose third in Acquisition', async () => {
+            const user = await open();
+            await user.click(tab('Cards & titles'));
+            expect(screen.queryByRole('button', { name: 'Edit Version Notice title' })).not.toBeInTheDocument();
+            await user.click(button('Edit Repositories title'));
+            await user.clear(screen.getByLabelText('Title for Repositories'));
+            await user.keyboard('Sample storage{Enter}');
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Move Purpose from General'));
+            const destination = screen.getByRole('combobox', { name: 'Destination card' });
+            expect(destination).toHaveValue('acquisition');
+            expect(within(destination).queryByText('Drilling')).not.toBeInTheDocument();
+            await user.selectOptions(screen.getByRole('combobox', { name: 'Position' }), '2');
+            await user.click(button('Move field'));
+            expect(screen.getByRole('status')).toHaveTextContent('Purpose moved to Acquisition, position 3');
+            expect(within(screen.getByRole('list', { name: 'Fields in Acquisition' })).getAllByRole('listitem')[2]).toHaveTextContent('Purpose');
+            await user.click(tab('Settings'));
+            await user.click(button('Save Changes'));
+            expect(mockedAxiosPut).toHaveBeenCalledWith(
+                '/landing-pages/5',
+                expect.objectContaining({
+                    card_titles: { repositories: 'Sample storage' },
+                    igsn_field_layout: moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'acquisition', 2, []),
+                }),
+            );
+        });
+        it('keeps the last field move and its announcement across tabs and undoes only that move', async () => {
+            const user = await open();
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Move Purpose from General'));
+            await user.selectOptions(screen.getByRole('combobox', { name: 'Position' }), '2');
+            await user.click(button('Move field'));
+
+            await user.click(tab('Cards & titles'));
+            expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+            await user.click(button('Edit Repositories title'));
+            await user.clear(screen.getByLabelText('Title for Repositories'));
+            await user.keyboard('Sample storage{Enter}');
+            await user.click(tab('Metadata fields'));
+
+            const status = screen.getByRole('status', { name: 'Field changes' });
+            expect(status).toHaveTextContent('Purpose moved to Acquisition, position 3');
+            await user.click(button('Undo'));
+            expect(status).toHaveTextContent('Last change undone.');
+            expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+            expect(within(screen.getByRole('list', { name: 'Fields in General' })).getAllByRole('listitem')[8]).toHaveTextContent('Purpose');
+            await user.click(button('Save Changes'));
+            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            expect(saved.card_titles).toEqual({ repositories: 'Sample storage' });
+            expect(saved).not.toHaveProperty('igsn_field_layout');
+        });
+        it('ignores a drop outside, rejects hidden targets and adjusts the index when dragging down in a card', async () => {
+            const user = await open();
+            await user.click(tab('Metadata fields'));
+            const active = {
+                id: 'field-project',
+                data: { current: { source: 'general', field: 'project' } },
+                rect: { current: { translated: { top: 21, height: 20 } } },
+            };
+            const drop = (card: string, position: number) => {
+                const over = { id: 'row', data: { current: { card, position } }, rect: { top: 10, height: 20 } };
+                act(() => dndContextMock.startHandlers.at(-1)?.({ active }));
+                act(() => dndContextMock.overHandlers.at(-1)?.({ active, over: card ? over : null }));
+                act(() => dndContextMock.handlers.at(-1)?.({ active, over: card ? over : null }));
+            };
+            drop('', 0);
+            drop('igsn_drilling', 0);
+            expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+            drop('general', 2);
+            expect(screen.getByRole('status')).toHaveTextContent('Project moved to General, position 3');
+            await user.click(button('Undo'));
+            drop('acquisition', 1);
+            expect(screen.getByRole('status')).toHaveTextContent('Project moved to Acquisition, position 3');
+            await user.click(button('Save Changes'));
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1].igsn_field_layout.acquisition.slice(0, 4)).toEqual([
+                'material',
+                'classification',
+                'project',
+                'rock_type',
+            ]);
+        });
+
+        it('can reset both stored customizations and save without changing the order of cards', async () => {
+            const user = await open({
+                ...clone,
+                card_titles: { general: 'Details' },
+                igsn_field_layout: moveField(DEFAULT_FIELD_LAYOUT, 'purpose', 'acquisition', 2, []),
+            });
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Reset titles'));
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Reset field layout'));
+            await user.click(button('Save Changes'));
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).toMatchObject({
+                card_titles: null,
+                igsn_field_layout: null,
+                hidden_sections: IGSN_HIDDEN_SECTIONS,
+            });
+        });
+
+        it('cancels a single title and rejects long titles, then resets titles independently', async () => {
+            const user = await open({ ...clone, card_titles: { general: 'Sample facts' } });
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Edit General title'));
+            const input = screen.getByLabelText('Title for General');
+            fireEvent.change(input, { target: { value: 'a'.repeat(121) } });
+            expect(button('Save Changes')).toBeDisabled();
+            await user.keyboard('{Escape}');
+            expect(within(screen.getByRole('dialog')).getByText('Sample facts')).toBeInTheDocument();
+            await user.click(button('Edit General title'));
+            await user.click(button('Reset General title'));
+            expect(button('Save Changes')).toBeEnabled();
+            await user.click(button('Save Changes'));
+            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            expect(saved.card_titles).toBeNull();
+            expect(saved).not.toHaveProperty('igsn_field_layout');
+        });
+        it('can move from a hidden card into an empty card, undo, reset and recover from a hidden reset target', async () => {
+            const user = await open({ ...clone, igsn_field_layout: moveField(DEFAULT_FIELD_LAYOUT, 'method_entries', 'general', 1, []) });
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Reset field layout'));
+            expect(button('Save Changes')).toBeDisabled();
+            expect(screen.getByRole('alert')).toHaveTextContent('Show IGSN Methods');
+            await user.selectOptions(screen.getByLabelText('Editor section'), 'settings');
+            await user.selectOptions(screen.getByLabelText('Editor section'), 'fields');
+            expect(screen.getByRole('status', { name: 'Field changes' })).toHaveTextContent('Default field layout restored.');
+            await user.click(button('Undo'));
+            expect(button('Save Changes')).toBeEnabled();
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Show Drilling in right column'));
+            await user.click(button('Show IGSN Methods in left column'));
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Reset field layout'));
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Hide IGSN Methods'));
+            await user.click(tab('Metadata fields'));
+            await user.selectOptions(screen.getByLabelText('First card'), 'igsn_methods');
+            await user.selectOptions(screen.getByLabelText('Second card'), 'igsn_drilling');
+            expect(screen.getByText('Drop a field here')).toBeInTheDocument();
+            await user.click(button('Move Method entries from IGSN Methods'));
+            await user.click(button('Move field'));
+            expect(button('Save Changes')).toBeEnabled();
+            await user.click(button('Save Changes'));
+            expect(mockedAxiosPut.mock.calls.at(-1)?.[1].igsn_field_layout.igsn_drilling).toEqual(['method_entries']);
+        });
+        it('keeps the draft on validation failure and clears it on Cancel', async () => {
+            const user = await open();
+            await user.click(tab('Cards & titles'));
+            await user.click(button('Edit General title'));
+            fireEvent.change(screen.getByLabelText('Title for General'), { target: { value: 'Unconfirmed' } });
+            await user.click(tab('Visibility'));
+            mockedAxiosPut.mockRejectedValueOnce({
+                isAxiosError: true,
+                response: { data: { errors: { 'card_titles.general': ['Use a valid title.'] } } },
+            });
+            await user.click(button('Save Changes'));
+            expect(await screen.findByRole('alert')).toHaveTextContent('Use a valid title.');
+            expect(screen.getByLabelText('Title for General')).toHaveValue('Unconfirmed');
+            await user.click(button('Cancel'));
+            await user.click(button('Edit'));
+            await user.click(tab('Cards & titles'));
+            expect(screen.queryByText('Unconfirmed')).not.toBeInTheDocument();
+        });
+        it('offers a direct return to Cards & titles when all field cards are hidden', async () => {
+            const user = await open({
+                ...clone,
+                left_column_order: [],
+                right_column_order: ['version_notice'],
+                hidden_sections: [
+                    ...IGSN_LEFT_COLUMN_SECTIONS,
+                    ...IGSN_HIDDEN_SECTIONS,
+                    ...IGSN_RIGHT_COLUMN_SECTIONS.filter((id) => id !== 'version_notice'),
+                ],
+            });
+            await user.click(tab('Metadata fields'));
+            await user.click(button('Cards & titles'));
+            expect(button('Show General in left column')).toBeEnabled();
+        });
+    });
 
     describe('Rendering', () => {
         it('renders page title and description', () => {
@@ -456,16 +678,16 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'My New Template',
                     template_type: 'resource',
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
 
-        it('assigns GFZ and another datacenter while cloning a Resource template', async () => {
-            mockDatacenters = [
+        it('assigns GFZ and another community while cloning a Resource template', async () => {
+            mockCommunities = [
                 {
                     id: 10,
-                    name: 'Specialized Datacenter',
+                    name: 'Specialized Community',
                     landing_page_template_id: defaultTemplate.id,
                     landing_page_template_name: defaultTemplate.name,
                     igsn_landing_page_template_id: defaultIgsnTemplate.id,
@@ -487,7 +709,7 @@ describe('LandingPageTemplatesPage', () => {
 
             await user.click(screen.getByRole('button', { name: /New Template/i }));
 
-            const specialized = screen.getByRole('checkbox', { name: /Specialized Datacenter/i });
+            const specialized = screen.getByRole('checkbox', { name: /Specialized Community/i });
             const canonicalGfz = screen.getByRole('checkbox', {
                 name: /GFZ German Research Centre for Geosciences/i,
             });
@@ -505,15 +727,15 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'Assigned Template',
                     template_type: 'resource',
-                    datacenter_ids: expect.arrayContaining([10, 11]),
+                    community_ids: expect.arrayContaining([10, 11]),
                 });
-                expect(mockedAxiosPost.mock.calls.at(-1)?.[1]?.datacenter_ids).toHaveLength(2);
-                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'datacenters'] });
+                expect(mockedAxiosPost.mock.calls.at(-1)?.[1]?.community_ids).toHaveLength(2);
+                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'communities'] });
             });
         });
 
-        it('clears selected datacenters when the clone template type changes', async () => {
-            mockDatacenters = [
+        it('clears selected communities when the clone template type changes', async () => {
+            mockCommunities = [
                 {
                     id: 11,
                     name: 'GFZ German Research Centre for Geosciences',
@@ -527,9 +749,9 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /New Template/i }));
-            const datacenter = screen.getByRole('checkbox', { name: /GFZ German Research Centre/i });
-            await user.click(datacenter);
-            expect(datacenter).toBeChecked();
+            const community = screen.getByRole('checkbox', { name: /GFZ German Research Centre/i });
+            await user.click(community);
+            expect(community).toBeChecked();
 
             await user.click(screen.getByRole('combobox'));
             await user.click(screen.getByRole('option', { name: /IGSN.*Templates IGSN/i }));
@@ -594,7 +816,7 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'Enter Template',
                     template_type: 'resource',
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
@@ -627,15 +849,15 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'IGSN Clone',
                     template_type: 'igsn',
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
 
-        it('assigns GFZ and another datacenter while cloning an IGSN template', async () => {
+        it('assigns GFZ and another community while cloning an IGSN template', async () => {
             mockedAxiosPost.mockResolvedValue({ data: { message: 'Created', template: {} } });
             mockTemplates = [defaultIgsnTemplate];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 20,
                     name: 'ICDP',
@@ -670,7 +892,7 @@ describe('LandingPageTemplatesPage', () => {
                 expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
                     name: 'ICDP IGSN Template',
                     template_type: 'igsn',
-                    datacenter_ids: [21, 20],
+                    community_ids: [21, 20],
                 });
             });
         });
@@ -712,6 +934,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
             await user.click(screen.getByRole('button', { name: 'Show Drilling in left column' }));
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
@@ -743,6 +966,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
             expect(screen.getByText('Hidden cards')).toBeInTheDocument();
             expect(screen.queryByRole('button', { name: 'Hide Version Notice' })).not.toBeInTheDocument();
 
@@ -781,7 +1005,7 @@ describe('LandingPageTemplatesPage', () => {
                     `/landing-pages/${customTemplate.id}`,
                     expect.objectContaining({ name: 'Updated Template' }),
                 );
-                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'datacenters'] });
+                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'communities'] });
             });
         });
 
@@ -818,6 +1042,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Visibility' }));
 
             expect(screen.getByRole('group', { name: 'Dates visibility' })).toBeInTheDocument();
             expect(screen.getByRole('group', { name: 'Related Work visibility' })).toBeInTheDocument();
@@ -834,6 +1059,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Visibility' }));
             await user.click(screen.getByRole('checkbox', { name: /Created/i }));
             await user.click(screen.getByRole('checkbox', { name: /Available/i }));
             await user.click(screen.getByRole('checkbox', { name: /Is Cited By/i }));
@@ -855,6 +1081,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Visibility' }));
             const datesGroup = screen.getByRole('group', { name: 'Dates visibility' });
 
             await user.click(within(datesGroup).getByRole('button', { name: 'Hide all' }));
@@ -896,7 +1123,7 @@ describe('LandingPageTemplatesPage', () => {
                     creator_display_limit: 35,
                     contributor_display_limit: 45,
                     citation_author_display_limit: 15,
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
@@ -916,7 +1143,7 @@ describe('LandingPageTemplatesPage', () => {
                     creator_display_limit: 50,
                     contributor_display_limit: 50,
                     citation_author_display_limit: 50,
-                    datacenter_ids: [],
+                    community_ids: [],
                 });
             });
         });
@@ -931,11 +1158,11 @@ describe('LandingPageTemplatesPage', () => {
                 is_default: false,
                 created_by: 1,
                 creator: { id: 1, name: 'Admin User' },
-                datacenters: [],
-                datacenters_count: 0,
+                communities: [],
+                communities_count: 0,
             };
             mockTemplates = [customIgsnTemplate];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 21,
                     name: 'GFZ German Research Centre for Geosciences',
@@ -957,14 +1184,14 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/5', expect.objectContaining({ datacenter_ids: [21] }));
+                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/5', expect.objectContaining({ community_ids: [21] }));
             });
         });
 
         it('allows GFZ to be moved to a custom Resource template while editing', async () => {
             mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
             mockTemplates = [customTemplate];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 21,
                     name: 'GFZ German Research Centre for Geosciences',
@@ -986,7 +1213,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(`/landing-pages/${customTemplate.id}`, expect.objectContaining({ datacenter_ids: [21] }));
+                expect(mockedAxiosPut).toHaveBeenCalledWith(`/landing-pages/${customTemplate.id}`, expect.objectContaining({ community_ids: [21] }));
             });
         });
 
@@ -994,11 +1221,11 @@ describe('LandingPageTemplatesPage', () => {
             mockTemplates = [
                 {
                     ...defaultIgsnTemplate,
-                    datacenters: [{ id: 21, name: 'GFZ German Research Centre for Geosciences' }],
-                    datacenters_count: 1,
+                    communities: [{ id: 21, name: 'GFZ German Research Centre for Geosciences' }],
+                    communities_count: 1,
                 },
             ];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 21,
                     name: 'GFZ German Research Centre for Geosciences',
@@ -1016,16 +1243,16 @@ describe('LandingPageTemplatesPage', () => {
 
             expect(canonicalGfz).toBeChecked();
             expect(canonicalGfz).toBeDisabled();
-            expect(screen.getByText(/Default assignment; select this datacenter on another IGSN template to move it/i)).toBeInTheDocument();
+            expect(screen.getByText(/Default assignment; select this community on another IGSN template to move it/i)).toBeInTheDocument();
         });
 
-        it('allows a copy template to reclaim a datacenter assigned to a custom template', async () => {
+        it('allows a copy template to reclaim a community assigned to a custom template', async () => {
             mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
             mockTemplates = [defaultTemplate];
-            mockDatacenters = [
+            mockCommunities = [
                 {
                     id: 31,
-                    name: 'Custom-assigned Datacenter',
+                    name: 'Custom-assigned Community',
                     landing_page_template_id: customTemplate.id,
                     landing_page_template_name: customTemplate.name,
                     igsn_landing_page_template_id: defaultIgsnTemplate.id,
@@ -1036,14 +1263,14 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Limits/i }));
-            const datacenter = screen.getByRole('checkbox', { name: /Custom-assigned Datacenter/i });
-            expect(datacenter).toBeEnabled();
+            const community = screen.getByRole('checkbox', { name: /Custom-assigned Community/i });
+            expect(community).toBeEnabled();
             expect(screen.getByText(/Currently assigned to Geophysics Template; saving will move it/i)).toBeInTheDocument();
-            await user.click(datacenter);
+            await user.click(community);
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/1', expect.objectContaining({ datacenter_ids: [31] }));
+                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/1', expect.objectContaining({ community_ids: [31] }));
             });
         });
 
@@ -1086,6 +1313,7 @@ describe('LandingPageTemplatesPage', () => {
 
             const editButtons = screen.getAllByRole('button', { name: /Edit/i });
             await user.click(editButtons[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             const leftEditorTitle = screen.getByText('Left Column (sidebar)');
             const rightEditorTitle = screen.getByText('Right Column (main content)');
@@ -1102,12 +1330,13 @@ describe('LandingPageTemplatesPage', () => {
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
             const hideUsage = screen.getByRole('button', { name: 'Hide Usage' });
-            hideUsage.focus();
+            act(() => hideUsage.focus());
             await user.keyboard('{Enter}');
             expect(within(screen.getByTestId('resource-hidden-column')).getByText('Usage')).toBeInTheDocument();
             const restore = screen.getByRole('button', { name: 'Show Usage in left column' });
-            restore.focus();
+            act(() => restore.focus());
             await user.keyboard('{Enter}');
             expect(within(screen.getByTestId('resource-left-column')).getByText('Usage')).toBeInTheDocument();
             await user.click(screen.getByRole('button', { name: 'Hide License & Rights' }));
@@ -1130,6 +1359,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'files' } }));
             act(() => dndContextMock.overHandlers.at(-1)?.({ active: { id: 'files' }, over: { id: 'abstract' } }));
@@ -1161,6 +1391,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'abstract' } }));
             act(() => dndContextMock.overHandlers.at(-1)?.({ active: { id: 'abstract' }, over: { id: 'files' } }));
@@ -1185,6 +1416,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             const dialog = screen.getByRole('dialog');
             expect(within(dialog).queryByText('General')).not.toBeInTheDocument();
@@ -1203,6 +1435,7 @@ describe('LandingPageTemplatesPage', () => {
 
             const editButtons = screen.getAllByRole('button', { name: /Edit/i });
             await user.click(editButtons[0]);
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             expect(dndContextMock.handlers.length).toBeGreaterThan(0);
 
@@ -1249,6 +1482,7 @@ describe('LandingPageTemplatesPage', () => {
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             const dialog = screen.getByRole('dialog');
             expect(within(dialog).queryByText('Files & Downloads')).not.toBeInTheDocument();
@@ -1291,10 +1525,16 @@ describe('LandingPageTemplatesPage', () => {
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'general' } }));
+            dndContextMock.overColumn = 'igsn-right-column';
             act(() => dndContextMock.overHandlers.at(-1)?.({ active: { id: 'general' }, over: { id: 'igsn-right-column' } }));
+            expect(screen.getByTestId('igsn-right-column')).toHaveClass('border-primary');
+            expect(screen.getByTestId('igsn-left-column')).not.toHaveClass('border-primary');
+            dndContextMock.overColumn = null;
             act(() => dndContextMock.handlers.at(-1)?.({ active: { id: 'general' }, over: null }));
+            expect(screen.getByTestId('igsn-right-column')).not.toHaveClass('border-primary');
 
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
@@ -1326,6 +1566,7 @@ describe('LandingPageTemplatesPage', () => {
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
             await user.click(screen.getByRole('button', { name: /Edit/i }));
+            await user.click(screen.getByRole('tab', { name: 'Cards & titles' }));
 
             act(() => dndContextMock.startHandlers.at(-1)?.({ active: { id: 'general' } }));
             act(() => dndContextMock.overHandlers.at(-1)?.({ active: { id: 'general' }, over: { id: 'contributors' } }));

@@ -96,7 +96,7 @@ describe('RelatedWorksChart', () => {
         expect(screen.getByText('Related Works')).toBeInTheDocument();
     });
 
-    it('handles empty data gracefully', () => {
+    it('renders the chart container for an empty dataset', () => {
         const emptyData = {
             topDatasets: [],
             distribution: [],

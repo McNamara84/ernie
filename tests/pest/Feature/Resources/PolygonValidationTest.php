@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\Language;
 use App\Models\Resource;
@@ -50,7 +50,7 @@ function createBasePayload(int $resourceTypeId, array $overrides = []): array
             ],
         ],
         'spatialTemporalCoverages' => [],
-        'datacenters' => [Datacenter::first()->id],
+        'communities' => [Community::first()->id],
     ], $overrides);
 }
 
@@ -100,7 +100,7 @@ function seedLookupTables(): int
         'is_elmo_active' => true,
     ]);
 
-    Datacenter::create(['name' => 'Test Datacenter']);
+    Community::create(['name' => 'Test Community']);
 
     return $resourceType->id;
 }

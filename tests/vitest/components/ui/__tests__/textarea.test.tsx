@@ -71,7 +71,7 @@ describe('Textarea', () => {
         expect(screen.getByTestId('textarea')).toHaveAttribute('maxLength', '500');
     });
 
-    it('forwards ref correctly', () => {
+    it('forwards ref', () => {
         const ref = { current: null as HTMLTextAreaElement | null };
         render(<Textarea ref={ref} />);
 

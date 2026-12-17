@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Enums\PortalScope;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\GeoLocation;
 use App\Models\LandingPage;
@@ -13,7 +14,10 @@ use App\Models\ResourceType;
 use App\Models\Subject;
 use App\Models\Title;
 use App\Models\TitleType;
+use App\Services\BotProtection\PortalPageCacheService;
+use App\Services\PortalFilterService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -165,26 +169,48 @@ describe('Portal Page Display', function () {
             );
     });
 
-    it('strongly throttles known ai bots without throttling normal visitors on the same ip', function () {
+    it('shares each public quota across portals and isolates browsing from counts, previews and analytics', function () {
+        config([
+            'bot_protection.enabled' => true,
+            'bot_protection.limits.public_portal_per_minute' => 2,
+            'bot_protection.limits.public_portal_aux_per_minute' => 1,
+        ]);
+        $this->freezeTime();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.114', 'HTTP_USER_AGENT' => 'Mozilla/5.0']);
+
+        $this->get('/doi-search')->assertOk()->assertHeader('X-RateLimit-Remaining', '1');
+        $this->getJson('/igsn-search/count')->assertOk()->assertHeader('X-RateLimit-Remaining', '0');
+        $this->getJson('/doi-search/count?q=core')->assertTooManyRequests()->assertHeader('Retry-After', '60');
+
+        $this->post('/igsn-search/search-analytics', ['search_term' => 'core'])->assertNoContent();
+        $this->getJson('/doi-search/resources/1/preview')->assertTooManyRequests();
+
+        $this->get('/igsn-search?page=2')->assertOk()->assertHeader('X-RateLimit-Remaining', '0');
+        $this->get('/doi-search?q=core')->assertTooManyRequests()->assertHeader('Retry-After', '60');
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.115'])->get('/doi-search')->assertOk();
+        $this->travel(61)->seconds();
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.114'])->get('/igsn-search?page=2')->assertOk();
+        $this->getJson('/doi-search/count')->assertOk();
+        $this->post('/doi-search/search-analytics', ['search_term' => 'core'])->assertNoContent();
+    });
+
+    it('shares one quota for known ai bots across portal activities without throttling normal visitors on the same ip', function () {
         config([
             'bot_protection.enabled' => true,
             'bot_protection.ai_user_agents' => ['GPTBot'],
-            'bot_protection.limits.ai_bot_public_per_minute' => 1,
+            'bot_protection.limits.ai_bot_public_per_minute' => 3,
             'bot_protection.limits.public_portal_per_minute' => 10,
         ]);
 
-        RateLimiter::clear('portal:ai-bot:203.0.113.10');
-        RateLimiter::clear('portal:public:203.0.113.10');
-
         $this->withServerVariables([
             'REMOTE_ADDR' => '203.0.113.10',
             'HTTP_USER_AGENT' => 'GPTBot',
-        ])->get(route('portal.doi'))->assertOk();
-
-        $this->withServerVariables([
-            'REMOTE_ADDR' => '203.0.113.10',
-            'HTTP_USER_AGENT' => 'GPTBot',
-        ])->get(route('portal.doi'))->assertTooManyRequests();
+        ])->get('/doi-search')->assertOk()->assertHeader('X-RateLimit-Remaining', '2');
+        $this->getJson('/igsn-search/count')->assertOk()->assertHeader('X-RateLimit-Remaining', '1');
+        $this->post('/doi-search/search-analytics', ['search_term' => 'core'])->assertNoContent()->assertHeader('X-RateLimit-Remaining', '0');
+        $this->getJson('/igsn-search/resources/1/preview')->assertTooManyRequests();
+        $this->get('/igsn-search')->assertTooManyRequests();
 
         $this->withServerVariables([
             'REMOTE_ADDR' => '203.0.113.10',
@@ -360,26 +386,26 @@ describe('Portal Type Filter', function () {
         expect($doiCount->json('filter_fingerprint'))->not->toBe($igsnCount->json('filter_fingerprint'));
     });
 
-    it('scopes datacenter facets and counts to each portal', function () {
-        $doiDatacenter = Datacenter::create(['name' => 'DOI Datacenter']);
-        $igsnDatacenter = Datacenter::create(['name' => 'IGSN Datacenter']);
-        createPublishedResource($this->datasetType, 'Dataset')->update(['datacenter_id' => $doiDatacenter->id]);
-        createPublishedResource($this->physicalObjectType, 'Sample')->update(['datacenter_id' => $igsnDatacenter->id]);
+    it('scopes community facets and counts to each portal', function () {
+        $doiCommunity = Community::create(['name' => 'DOI Community']);
+        $igsnCommunity = Community::create(['name' => 'IGSN Community']);
+        createPublishedResource($this->datasetType, 'Dataset')->update(['community_id' => $doiCommunity->id]);
+        createPublishedResource($this->physicalObjectType, 'Sample')->update(['community_id' => $igsnCommunity->id]);
 
         $this->get(route('portal.doi'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('datacenterFacets', 1)
-                ->where('datacenterFacets.0.name', 'DOI Datacenter')
-                ->where('datacenterFacets.0.count', 1)
+                ->has('communityFacets', 1)
+                ->where('communityFacets.0.name', 'DOI Community')
+                ->where('communityFacets.0.count', 1)
             );
 
         $this->get(route('portal.igsn'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('datacenterFacets', 1)
-                ->where('datacenterFacets.0.name', 'IGSN Datacenter')
-                ->where('datacenterFacets.0.count', 1)
+                ->has('communityFacets', 1)
+                ->where('communityFacets.0.name', 'IGSN Community')
+                ->where('communityFacets.0.count', 1)
             );
     });
 });
@@ -418,6 +444,90 @@ describe('Portal Pagination', function () {
             ->assertInertia(fn (Assert $page) => $page
                 ->where('pagination.current_page', 2)
             );
+    });
+
+    it('serves every supported page size with matching page counts and result ranges', function (string $portal) {
+        $type = $portal === 'doi' ? $this->datasetType : $this->physicalObjectType;
+        foreach (range(1, 121) as $index) {
+            createPublishedResource($type, "Pagination resource {$index}");
+        }
+
+        $countRoute = "portal.{$portal}.count";
+        $fingerprint = $this->getJson(route($countRoute))->assertOk()->json('filter_fingerprint');
+
+        foreach ([20 => 7, 50 => 3, 100 => 2] as $size => $lastPage) {
+            $this->get(route("portal.{$portal}", ['per_page' => $size]))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->has('resources', $size)
+                    ->where('pagination.per_page', $size)
+                    ->where('pagination.current_page', 1)
+                    ->where('pagination.from', 1)
+                    ->where('pagination.to', $size)
+                    ->where('pagination.has_more', true)
+                    ->where('pagination.filter_fingerprint', $fingerprint));
+
+            $this->getJson(route($countRoute, ['per_page' => $size]))
+                ->assertOk()
+                ->assertJsonPath('total', 121)
+                ->assertJsonPath('last_page', $lastPage)
+                ->assertJsonPath('filter_fingerprint', $fingerprint);
+
+            $offset = ($lastPage - 1) * $size;
+            $this->get(route("portal.{$portal}", ['per_page' => $size, 'page' => $lastPage]))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->has('resources', 121 - $offset)
+                    ->where('pagination.per_page', $size)
+                    ->where('pagination.current_page', $lastPage)
+                    ->where('pagination.from', $offset + 1)
+                    ->where('pagination.to', 121)
+                    ->where('pagination.has_more', false));
+        }
+
+        $this->withCredentials()->withUnencryptedCookie(PortalFilterService::PAGE_SIZE_COOKIE, '100')
+            ->getJson(route($countRoute))->assertOk()->assertJsonPath('last_page', 2);
+    })->with(['doi', 'igsn']);
+
+    it('resolves a valid link before the browser preference and safely falls back to the default', function () {
+        $url = route('portal.doi');
+        $this->withUnencryptedCookie(PortalFilterService::PAGE_SIZE_COOKIE, '50');
+
+        foreach ([
+            '' => 50,
+            '?per_page=20' => 20,
+            '?per_page=100' => 100,
+            '?per_page[]=100' => 50,
+            '?per_page=0' => 50,
+            '?per_page=500' => 50,
+            '?per_page=50.0' => 50,
+            '?per_page=050' => 50,
+        ] as $query => $expected) {
+            $this->get($url.$query)->assertOk()->assertInertia(fn (Assert $page) => $page->where('pagination.per_page', $expected));
+        }
+
+        $this->withUnencryptedCookie(PortalFilterService::PAGE_SIZE_COOKIE, '49')->get($url)
+            ->assertOk()->assertInertia(fn (Assert $page) => $page->where('pagination.per_page', 20));
+    });
+
+    it('varies cached portal pages by effective page size and keeps responses private', function () {
+        config(['bot_protection.enabled' => true]);
+        $url = route('portal.igsn');
+        $cache = app(PortalPageCacheService::class);
+        $cookieRequest = Request::create($url, 'GET', cookies: [PortalFilterService::PAGE_SIZE_COOKIE => '50']);
+
+        expect($cache->keyForRequest($cookieRequest, PortalScope::IGSN))
+            ->toBe($cache->keyForRequest(Request::create($url.'?per_page=50'), PortalScope::IGSN))
+            ->not->toBe($cache->keyForRequest(Request::create($url), PortalScope::IGSN));
+
+        foreach (['50' => 50, '100' => 100, 'invalid' => 20] as $cookie => $size) {
+            $response = $this->withUnencryptedCookie(PortalFilterService::PAGE_SIZE_COOKIE, (string) $cookie)->get($url)
+                ->assertOk()->assertInertia(fn (Assert $page) => $page->where('pagination.per_page', $size));
+            expect($response->headers->hasCacheControlDirective('private'))->toBeTrue();
+        }
+
+        $response = $this->withCredentials()->getJson(route('portal.igsn.count'))->assertOk();
+        expect($response->headers->hasCacheControlDirective('private'))->toBeTrue();
     });
 });
 
@@ -522,7 +632,7 @@ describe('Portal Resource Transformation', function () {
             );
     });
 
-    it('correctly identifies IGSN resources', function () {
+    it('marks a PhysicalObject as an IGSN in the portal results', function () {
         createPublishedResource($this->physicalObjectType, 'Sample');
 
         $this->get(route('portal.igsn'))

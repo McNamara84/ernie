@@ -24,6 +24,27 @@ export const normalizeIgsnDisplayValue = (value: string | null | undefined): str
     return normalized && normalized.toLowerCase() !== 'n/a' ? normalized : null;
 };
 
+// Free prose can contain semicolons too. Only reflow a complete list of labelled values.
+function formatCollectionMethodDescription(value: string | null | undefined): string | null {
+    const text = normalizeIgsnDisplayValue(value);
+    if (!text) return null;
+
+    const parts = text
+        .split(/(?<!\\);/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+    const isList =
+        parts.length > 1 &&
+        parts.every((part) => {
+            const colon = part.indexOf(':');
+            // The first colon may belong to a URL or a time in a sentence.
+            if (colon < 1 || part.startsWith('://', colon) || /^[^:]*\b\d{1,2}:\d{2}\b/.test(part)) return false;
+            return part.slice(colon + 1).trim() !== '';
+        });
+
+    return (isList ? parts.join('\n') : text).replaceAll('\\;', ';');
+}
+
 export const uniqueIgsnDisplayValues = (values: Array<string | null | undefined>): string[] => {
     const unique = new Map<string, string>();
 
@@ -82,7 +103,7 @@ export function buildIgsnDrillingMetadata(
 
     return {
         collectionMethod: normalizeIgsnDisplayValue(igsn?.collection_method),
-        collectionMethodDescription: normalizeIgsnDisplayValue(igsn?.collection_method_description),
+        collectionMethodDescription: formatCollectionMethodDescription(igsn?.collection_method_description),
         totalLength: uniqueIgsnDisplayValues(totalLengths).join('; ') || null,
         comments: uniqueIgsnDisplayValues(igsn?.comments ?? []).join('; ') || null,
         platformType: normalizeIgsnDisplayValue(igsn?.platform_type),

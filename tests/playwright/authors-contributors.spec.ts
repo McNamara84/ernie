@@ -19,7 +19,7 @@ test.describe('Authors Form', () => {
         await page.waitForSelector('[data-testid="author-0-fields-grid"]', { timeout: 10000 });
     });
 
-    test('should add a new author', async ({ page }) => {
+    test('adds a new author', async ({ page }) => {
         // Click Add First Author button
         await page.click('button:has-text("Add First Author")');
         
@@ -36,7 +36,7 @@ test.describe('Authors Form', () => {
         await expect(page.locator('[data-testid="author-0-lastName-input"]')).toHaveValue('Doe');
     });
 
-    test('should remove an author', async ({ page }) => {
+    test('removes an author', async ({ page }) => {
         // Add first author
         await page.click('button:has-text("Add First Author")');
         await expect(page.locator('text=Author 1')).toBeVisible();
@@ -53,7 +53,7 @@ test.describe('Authors Form', () => {
         await expect(page.locator('text=Author 1')).toBeVisible();
     });
 
-    test('should switch author type from person to institution', async ({ page }) => {
+    test('switches author type from person to institution', async ({ page }) => {
         await page.click('button:has-text("Add First Author")');
         
         // Change type to institution
@@ -67,7 +67,7 @@ test.describe('Authors Form', () => {
         await expect(page.locator('[data-testid="author-0-firstName-input"]')).not.toBeVisible();
     });
 
-    test('should validate ORCID format', async ({ page }) => {
+    test('validates ORCID format', async ({ page }) => {
         await page.click('button:has-text("Add First Author")');
         
         // Enter valid ORCID
@@ -81,7 +81,7 @@ test.describe('Authors Form', () => {
         await expect(page.locator('a[aria-label="View on ORCID.org"]')).toBeVisible();
     });
 
-    test('should auto-fill from ORCID', async ({ page }) => {
+    test('auto-fills from ORCID', async ({ page }) => {
         // This test requires mocking the ORCID API or using a test ORCID
         await page.click('button:has-text("Add First Author")');
         
@@ -95,7 +95,7 @@ test.describe('Authors Form', () => {
         await expect(page.locator('text=Verified')).toBeVisible();
     });
 
-    test('should mark author as contact person', async ({ page }) => {
+    test('marks author as contact person', async ({ page }) => {
         await page.click('button:has-text("Add First Author")');
         
         // Check contact person checkbox
@@ -112,7 +112,7 @@ test.describe('Contributors Form', () => {
         await page.waitForSelector('[data-testid="contributor-0-fields-grid"]', { timeout: 10000 });
     });
 
-    test('should add a new contributor with role', async ({ page }) => {
+    test('adds a new contributor with role', async ({ page }) => {
         await page.click('button:has-text("Add First Contributor")');
         
         await expect(page.locator('text=Contributor 1')).toBeVisible();
@@ -127,7 +127,7 @@ test.describe('Contributors Form', () => {
         await expect(page.locator('[data-testid="contributor-0-firstName-input"]')).toHaveValue('Jane');
     });
 
-    test('should remove a contributor', async ({ page }) => {
+    test('removes a contributor', async ({ page }) => {
         await page.click('button:has-text("Add First Contributor")');
         await page.click('button:has-text("Add Contributor")');
         
@@ -144,7 +144,7 @@ test.describe('CSV Import', () => {
         await page.goto('/editor');
     });
 
-    test('should open CSV import dialog for authors', async ({ page }) => {
+    test('opens CSV import dialog for authors', async ({ page }) => {
         // Click Import CSV button
         await page.click('button[aria-label="Import authors from CSV file"]');
         
@@ -153,7 +153,7 @@ test.describe('CSV Import', () => {
         await expect(page.locator('text=Upload a CSV file to add multiple authors at once')).toBeVisible();
     });
 
-    test('should download example CSV for authors', async ({ page }) => {
+    test('downloads example CSV for authors', async ({ page }) => {
         await page.click('button[aria-label="Import authors from CSV file"]');
         
         // Click download example button
@@ -164,7 +164,7 @@ test.describe('CSV Import', () => {
         expect(download.suggestedFilename()).toContain('.csv');
     });
 
-    test('should open CSV import dialog for contributors', async ({ page }) => {
+    test('opens CSV import dialog for contributors', async ({ page }) => {
         await page.click('button[aria-label="Import contributors from CSV file"]');
         
         await expect(page.locator('text=Import Contributors from CSV')).toBeVisible();
@@ -176,7 +176,7 @@ test.describe('Drag and Drop Reordering', () => {
         await page.goto('/editor');
     });
 
-    test('should show drag handles for authors', async ({ page }) => {
+    test('shows drag handles for authors', async ({ page }) => {
         await page.click('button:has-text("Add First Author")');
         await page.click('button:has-text("Add Author")');
         
@@ -185,7 +185,7 @@ test.describe('Drag and Drop Reordering', () => {
         await expect(dragHandles).toHaveCount(2);
     });
 
-    test('should reorder authors via drag and drop', async ({ page }) => {
+    test('reorders authors via drag and drop', async ({ page }) => {
         // Add two authors
         await page.click('button:has-text("Add First Author")');
         await page.fill('[data-testid="author-0-firstName-input"]', 'First');
@@ -217,19 +217,19 @@ test.describe('Accessibility', () => {
         await page.goto('/editor');
     });
 
-    test('should have proper ARIA labels for buttons', async ({ page }) => {
+    test('has proper ARIA labels for buttons', async ({ page }) => {
         // Verify ARIA labels exist
         await expect(page.locator('button[aria-label="Add first author"]')).toBeVisible();
         await expect(page.locator('button[aria-label="Import authors from CSV file"]')).toBeVisible();
     });
 
-    test('should have role="list" for authors list', async ({ page }) => {
+    test('has role="list" for authors list', async ({ page }) => {
         await page.click('button:has-text("Add First Author")');
         
         await expect(page.locator('[role="list"][aria-label="Authors"]')).toBeVisible();
     });
 
-    test('should support keyboard navigation', async ({ page }) => {
+    test('supports keyboard navigation', async ({ page }) => {
         await page.click('button:has-text("Add First Author")');
         
         // Tab through form fields

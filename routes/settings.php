@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\DatacenterController;
+use App\Http\Controllers\CommunityController;
 use App\Http\Controllers\LandingPageDomainController;
 use App\Http\Controllers\Settings\AppearanceController;
 use App\Http\Controllers\Settings\AssistanceAccordionController;
@@ -23,10 +23,15 @@ Route::middleware('auth')->group(function () {
         Route::post('api/landing-page-domains', [LandingPageDomainController::class, 'store'])->name('landing-page-domains.store');
         Route::delete('api/landing-page-domains/{landing_page_domain}', [LandingPageDomainController::class, 'destroy'])->name('landing-page-domains.destroy');
 
-        // Datacenters API (Issue: Datacenter categorization)
-        Route::post('api/datacenters', [DatacenterController::class, 'store'])->name('datacenters.store');
-        Route::patch('api/datacenters/{datacenter}', [DatacenterController::class, 'update'])->name('datacenters.update');
-        Route::delete('api/datacenters/{datacenter}', [DatacenterController::class, 'destroy'])->name('datacenters.destroy');
+        // Communities API (Issue: Community categorization)
+        Route::post('api/communities', [CommunityController::class, 'store'])->name('api.communities.store');
+        Route::patch('api/communities/{community}', [CommunityController::class, 'update'])->name('api.communities.update');
+        Route::delete('api/communities/{community}', [CommunityController::class, 'destroy'])->name('api.communities.destroy');
+
+        // Older editor sessions use the same authorization and write operations.
+        Route::post('api/datacenters', [CommunityController::class, 'store'])->name('datacenters.store');
+        Route::patch('api/datacenters/{community}', [CommunityController::class, 'update'])->name('datacenters.update');
+        Route::delete('api/datacenters/{community}', [CommunityController::class, 'destroy'])->name('datacenters.destroy');
     });
 
     // Personal settings (all authenticated users)

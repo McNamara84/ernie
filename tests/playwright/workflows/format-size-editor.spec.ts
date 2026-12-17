@@ -62,13 +62,15 @@ test('keeps format and size controls usable at desktop, tablet, and mobile width
     if (await collapse.isVisible()) await collapse.click();
     const section = page.getByTestId('format-size-section');
     const trigger = section.getByRole('button', { name: /Format & Size/ });
-    if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+    await new DataCiteFormPage(page).expandAccordion(trigger);
+    const formatSearch = page.getByPlaceholder('Search formats or MIME types...');
 
     for (const [index, mimeType] of ['text/csv', 'application/json'].entries()) {
         await section.getByRole('button', { name: 'Add format', exact: true }).click();
-        await page.getByTestId(`format-select-${index}`).click();
-        await page.getByPlaceholder('Search formats or MIME types...').fill(mimeType);
+        await page.getByTestId(`format-select-${index}`).press('Enter');
+        await formatSearch.fill(mimeType);
         await page.getByRole('option', { name: `${mimeType === 'text/csv' ? 'CSV' : 'JSON'} (${mimeType})`, exact: true }).click();
+        await expect(formatSearch).toHaveCount(0);
     }
     for (const [index, size] of [
         { value: '1,5', unit: 'GiB' },
@@ -126,14 +128,16 @@ test('keeps format and size controls usable at desktop, tablet, and mobile width
         }
 
         await page.getByTestId('format-select-0').click();
-        await page.getByPlaceholder('Search formats or MIME types...').fill('application/');
-        await expect(page.getByRole('option').first()).toBeVisible();
+        await formatSearch.fill('application/');
+        const formatOptions = page.getByRole('listbox', { name: 'MIME types' }).getByRole('option', { name: /\(application\// });
+        await expect(formatOptions.first()).toBeVisible();
         if (testInfo.project.name === 'chromium' && viewport.name !== 'tablet') {
             const screenshot = testInfo.outputPath(`mime-search-${viewport.name}.png`);
             await page.screenshot({ path: screenshot, animations: 'disabled' });
             await testInfo.attach(`MIME search ${viewport.width}px`, { path: screenshot, contentType: 'image/png' });
         }
         await page.keyboard.press('Escape');
+        await expect(formatSearch).toHaveCount(0);
         await page.getByTestId('size-unit-0').evaluate((element) => element.scrollIntoView({ block: 'center' }));
         await page.getByTestId('size-unit-0').click();
         await expect(page.getByRole('option', { name: 'GiB', exact: true })).toBeVisible();

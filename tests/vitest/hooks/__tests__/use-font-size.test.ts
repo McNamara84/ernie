@@ -44,13 +44,13 @@ describe('use-font-size', () => {
             expect(document.documentElement.classList.contains('font-large')).toBe(false);
         });
 
-        it('handles toggle correctly - adds class when not present', () => {
+        it('adds the large-font class when toggled on', () => {
             expect(document.documentElement.classList.contains('font-large')).toBe(false);
             initializeFontSize('large');
             expect(document.documentElement.classList.contains('font-large')).toBe(true);
         });
 
-        it('handles toggle correctly - removes class when present', () => {
+        it('removes the large-font class when toggled off', () => {
             document.documentElement.classList.add('font-large');
             initializeFontSize('regular');
             expect(document.documentElement.classList.contains('font-large')).toBe(false);

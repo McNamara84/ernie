@@ -60,7 +60,7 @@ describe('DescriptionTypeStats', () => {
         expect(screen.getByText(/1[.,]500/)).toBeInTheDocument();
     });
 
-    it('renders single item correctly', () => {
+    it('renders single item', () => {
         const singleData = [{ type_id: 'Methods', count: 42 }];
 
         render(<DescriptionTypeStats data={singleData} />);

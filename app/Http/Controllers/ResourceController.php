@@ -33,6 +33,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use LogicException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
 class ResourceController extends Controller
@@ -132,6 +133,8 @@ class ResourceController extends Controller
                 'message' => 'Unable to save resource. Please review the highlighted issues.',
                 'errors' => $exception->errors(),
             ], 422);
+        } catch (HttpException $exception) {
+            return response()->json(['message' => $exception->getMessage()], $exception->getStatusCode());
         } catch (Throwable $exception) {
             Log::error('ResourceController::store failed', [
                 'exception' => $exception->getMessage(),
@@ -190,6 +193,8 @@ class ResourceController extends Controller
                 'message' => 'Unable to save draft. Please review the highlighted issues.',
                 'errors' => $exception->errors(),
             ], 422);
+        } catch (HttpException $exception) {
+            return response()->json(['message' => $exception->getMessage()], $exception->getStatusCode());
         } catch (Throwable $exception) {
             Log::error('ResourceController::storeDraft failed', [
                 'exception' => $exception->getMessage(),

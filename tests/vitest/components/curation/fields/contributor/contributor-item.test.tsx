@@ -104,7 +104,7 @@ describe('ContributorItem Component', () => {
         cleanup();
     });
 
-    it('renders person contributor correctly', () => {
+    it('renders person contributor', () => {
         render(<ContributorItem contributor={mockPersonContributor} {...mockProps} />);
         
         expect(screen.getByText('Contributor 1')).toBeInTheDocument();
@@ -112,7 +112,7 @@ describe('ContributorItem Component', () => {
         expect(screen.getByDisplayValue('Smith')).toBeInTheDocument();
     });
 
-    it('renders institution contributor correctly', () => {
+    it('renders institution contributor', () => {
         render(<ContributorItem contributor={mockInstitutionContributor} {...mockProps} />);
         
         expect(screen.getByText('Contributor 1')).toBeInTheDocument();

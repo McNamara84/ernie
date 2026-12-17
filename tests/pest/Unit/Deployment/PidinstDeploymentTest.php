@@ -14,7 +14,7 @@ it('forwards DataCite discovery options and the shared budget to every writer', 
             expect($content)->toMatch('/^'.preg_quote('PIDINST_DATACITE_'.$option.'='.$value, '/').'\r?$/m');
         }
     }
-    foreach (['app', 'queue', 'scheduler', 'elmo-cache-refresh', 'curation-queue', 'assistance-queue', 'assessment-queue'] as $service) {
+    foreach (['app', 'queue', 'scheduler', 'elmo-cache-refresh', 'igsn-import-queue', 'curation-queue', 'assistance-queue', 'assessment-queue'] as $service) {
         $environment = $compose['services'][$service]['environment'];
         foreach ($defaults as $option => $value) {
             $variable = 'PIDINST_DATACITE_'.$option;

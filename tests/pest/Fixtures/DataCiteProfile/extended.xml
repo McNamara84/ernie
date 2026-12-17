@@ -1,0 +1,19 @@
+<resource xmlns="http://datacite.org/schema/kernel-4" xmlns:q="urn:example:terms">
+  <identifier identifierType="local">A-17</identifier>
+  <creators><creator><creatorName xml:lang="de">Messnetz</creatorName>
+    <nameIdentifier>local</nameIdentifier>
+    <affiliation>before<q:unit q:id="7"/>after</affiliation>
+  </creator></creators>
+  <titles><title>Twice</title><title>Twice</title></titles>
+  <publisher>Archive</publisher>
+  <publicationYear> ０００７ </publicationYear>
+  <resourceType resourceTypeGeneral="Dataset"/>
+  <subjects/>
+  <dates><date dateType="Other">circa 1900</date></dates>
+  <descriptions><description descriptionType="Abstract">A<br/>B&#10;C&lt;br/&gt;</description></descriptions>
+  <geoLocations><geoLocation>
+    <geoLocationPoint><pointLatitude>+00.0</pointLatitude><pointLongitude>180.000001</pointLongitude></geoLocationPoint>
+    <geoLocationPlace>first</geoLocationPlace><geoLocationPlace>second</geoLocationPlace>
+  </geoLocation></geoLocations>
+  <relatedItems><relatedItem relatedItemType="Poster" relationType="Other"/></relatedItems>
+</resource>

@@ -55,9 +55,8 @@ class PersonService
         // Only populate data for new persons (not yet saved to database)
         if (! $person->exists) {
             $this->populateNewPerson($person, $data);
+            $person->save();
         }
-
-        $person->save();
 
         return $person;
     }
@@ -133,7 +132,7 @@ class PersonService
         return array_values(array_unique($variants));
     }
 
-    private function findCompatibleOrcidPerson(string $orcid): ?Person
+    public function findCompatibleOrcidPerson(string $orcid): ?Person
     {
         $bareOrcid = strtoupper(OrcidNormalizer::extractBareId($orcid));
         $variants = OrcidNormalizer::isValidFormat($bareOrcid)

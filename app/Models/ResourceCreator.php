@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string $creatorable_type
  * @property int $creatorable_id
  * @property int $position
+ * @property bool $keep_separate_in_editor
  * @property bool $is_contact
  * @property string|null $email
  * @property string|null $website
@@ -43,6 +44,7 @@ use Illuminate\Support\Carbon;
     'creatorable_type',
     'creatorable_id',
     'position',
+    'keep_separate_in_editor',
     'is_contact',
     'email',
     'website',
@@ -61,6 +63,7 @@ class ResourceCreator extends Model
 
     protected $casts = [
         'position' => 'integer',
+        'keep_separate_in_editor' => 'boolean',
         'is_contact' => 'boolean',
     ];
 

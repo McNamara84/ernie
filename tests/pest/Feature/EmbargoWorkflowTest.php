@@ -427,14 +427,15 @@ test('a registered IGSN with a draft embargo page cannot be updated manually', f
         'datacite.test.password' => 'test-password',
     ]);
     $resource = workflowEmbargo('2099-01-01');
-    $resource->update(['doi' => '10.83279/REGISTERED-EMBARGO']);
+    $resource->update(['doi' => '10.60510/REGISTERED-EMBARGO']);
     IgsnMetadata::create(['resource_id' => $resource->id, 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
     LandingPage::factory()->draft()->create(['resource_id' => $resource->id]);
     Http::fake();
 
     $this->actingAs(User::factory()->curator()->create())
-        ->postJson("/igsns/{$resource->id}/register")
-        ->assertStatus(422);
+        ->postJson("/igsns/{$resource->id}/update-metadata")
+        ->assertUnprocessable()
+        ->assertJsonPath('message', 'Embargoed resources need a published landing page before DataCite metadata can be updated. The data may remain under embargo.');
     Http::assertNothingSent();
 });
 

@@ -14,6 +14,7 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 import { usePortalFilters } from '@/hooks/use-portal-filters';
+import { usePortalNavigation } from '@/hooks/use-portal-navigation';
 
 describe('usePortalFilters', () => {
     const defaultFilters: PortalFilters = {
@@ -27,13 +28,37 @@ describe('usePortalFilters', () => {
         classifications: [],
         geologicalAges: [],
         geologicalUnits: [],
-        datacenter: [],
+        community: [],
         bounds: null,
         temporal: null,
     };
 
     beforeEach(() => {
         window.history.replaceState({}, '', '/');
+    });
+
+    it('retries the same submitted search with its intent header, filters and page size', () => {
+        const { result } = renderHook(() => {
+            const { navigate, retry } = usePortalNavigation('/igsn-search');
+            const { setSearch } = usePortalFilters({
+                filters: { ...defaultFilters, materials: ['Rock'] },
+                currentPage: 3,
+                basePath: '/igsn-search',
+                perPage: 50,
+                navigate,
+            });
+            return { setSearch, retry };
+        });
+        act(() => result.current.setSearch('granite'));
+        const [url, data, options] = routerMock.get.mock.lastCall!;
+        expect(url).toContain('q=granite');
+        expect(url).toContain('materials%5B%5D=Rock');
+        expect(url).toContain('per_page=50');
+        expect(options.headers).toEqual({ 'X-Ernie-Search-Intent': 'submit' });
+        act(() => options.onHttpException({ status: 429, headers: {} }));
+        act(() => result.current.retry!());
+        expect(routerMock.get).toHaveBeenLastCalledWith(url, data, expect.objectContaining({ headers: options.headers }));
+        expect(result.current.retry).toBeUndefined();
     });
 
     it('keeps a topic through search changes and can remove it without dropping the search', () => {
@@ -59,10 +84,33 @@ describe('usePortalFilters', () => {
     });
 
     it('preserves the current URL filters when an Inertia navigation has not yet committed new props', () => {
-        const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 1 }));
-        window.history.replaceState({}, '', '/doi-search?q=core&topic=scientific-drilling&datacenter%5B%5D=GFZ&page=2');
+        const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 1, perPage: 50 }));
+        window.history.replaceState({}, '', '/doi-search?q=core&topic=scientific-drilling&community%5B%5D=GFZ&page=2&per_page=100');
         act(() => result.current.clearTopic());
-        expect(routerMock.get.mock.calls[0][0]).toBe('/doi-search?q=core&datacenter%5B%5D=GFZ');
+        expect(routerMock.get.mock.calls[0][0]).toBe('/doi-search?q=core&community%5B%5D=GFZ&per_page=100');
+    });
+
+    it('keeps the active page size when searching, toggling the map filter and clearing filters', () => {
+        const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 3, basePath: '/igsn-search', perPage: 50 }));
+        expect(result.current.hasActiveFilters).toBe(false);
+
+        act(() => result.current.setSearch('core'));
+        expect(routerMock.get).toHaveBeenLastCalledWith('/igsn-search?q=core&per_page=50', {}, expect.any(Object));
+
+        act(() => result.current.setMapFilterEnabled(false));
+        expect(routerMock.get).toHaveBeenLastCalledWith('/igsn-search?map_filter=0&page=3&per_page=50', {}, expect.any(Object));
+
+        act(() => result.current.clearFilters());
+        expect(routerMock.get).toHaveBeenLastCalledWith('/igsn-search', { per_page: 50 }, expect.any(Object));
+    });
+
+    it('carries the effective cookie size into the URL when removing a topic', () => {
+        const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 2, perPage: 50 }));
+        window.history.replaceState({}, '', '/doi-search?q=core&topic=scientific-drilling&page=2');
+
+        act(() => result.current.clearTopic());
+
+        expect(routerMock.get).toHaveBeenLastCalledWith('/doi-search?q=core&per_page=50', {}, expect.any(Object));
     });
 
     describe('initial state', () => {
@@ -79,7 +127,7 @@ describe('usePortalFilters', () => {
         it('reports active filters when query is set', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: 'test', type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: 'test', type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -89,7 +137,7 @@ describe('usePortalFilters', () => {
         it('reports active filters when type is not "all"', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: ['doi'], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: ['doi'], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -99,7 +147,7 @@ describe('usePortalFilters', () => {
         it('does not report active filters for empty/whitespace query', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: '   ', type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: '   ', type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -170,7 +218,7 @@ describe('usePortalFilters', () => {
         it('navigates without type param when set to empty array', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: ['doi'], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: ['doi'], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -185,7 +233,7 @@ describe('usePortalFilters', () => {
         it('navigates with multiple type[] params', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -202,7 +250,7 @@ describe('usePortalFilters', () => {
         it('preserves existing query when changing type', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: 'existing', type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: 'existing', type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -217,16 +265,16 @@ describe('usePortalFilters', () => {
         });
     });
 
-    describe('setDatacenter', () => {
-        it('resets the page and scroll position when applying a datacenter filter', () => {
+    describe('setCommunity', () => {
+        it('resets the page and scroll position when applying a community filter', () => {
             const { result } = renderHook(() => usePortalFilters({ filters: defaultFilters, currentPage: 3 }));
 
             act(() => {
-                result.current.setDatacenter(['INTERMAGNET']);
+                result.current.setCommunity(['INTERMAGNET']);
             });
 
             expect(routerMock.get).toHaveBeenCalledWith(
-                '/doi-search?datacenter%5B%5D=INTERMAGNET',
+                '/doi-search?community%5B%5D=INTERMAGNET',
                 {},
                 { preserveState: true, preserveScroll: false },
             );
@@ -274,7 +322,7 @@ describe('usePortalFilters', () => {
         it('navigates to /doi-search without any params', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: 'test', type: ['doi'], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: 'test', type: ['doi'], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 2,
                 }),
             );
@@ -324,7 +372,7 @@ describe('usePortalFilters', () => {
         it('navigates without keywords param when empty array is passed', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -339,7 +387,7 @@ describe('usePortalFilters', () => {
         it('preserves existing query and type when setting keywords', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: 'test', type: ['doi'], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: 'test', type: ['doi'], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -370,7 +418,7 @@ describe('usePortalFilters', () => {
         it('adds a keyword to the existing list', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -387,7 +435,7 @@ describe('usePortalFilters', () => {
         it('does not add duplicate keywords', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -420,7 +468,7 @@ describe('usePortalFilters', () => {
                         query: null,
                         type: [],
                         keywords: ['Seismology', 'Geology'],
-                        datacenter: [],
+                        community: [],
                         bounds: null,
                         temporal: null,
                     },
@@ -440,7 +488,7 @@ describe('usePortalFilters', () => {
         it('navigates without keywords param when removing the last keyword', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -457,7 +505,7 @@ describe('usePortalFilters', () => {
         it('reports active filters when keywords are non-empty', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: ['Seismology'], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -468,7 +516,7 @@ describe('usePortalFilters', () => {
         it('does not report active filters when keywords are empty', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -487,7 +535,7 @@ describe('usePortalFilters', () => {
                         type: [],
                         exclude_type: 'physical-object',
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: null,
                         temporal: null,
                     },
@@ -507,7 +555,7 @@ describe('usePortalFilters', () => {
                         type: [],
                         exclude_type: null,
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: null,
                         temporal: null,
                     },
@@ -521,7 +569,7 @@ describe('usePortalFilters', () => {
         it('does not report active filters when exclude_type is undefined', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -540,7 +588,7 @@ describe('usePortalFilters', () => {
                         type: [],
                         exclude_type: 'physical-object',
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: null,
                         temporal: null,
                     },
@@ -560,7 +608,7 @@ describe('usePortalFilters', () => {
         it('does not emit type=doi when exclude_type is absent', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -582,7 +630,7 @@ describe('usePortalFilters', () => {
                         type: ['dataset'],
                         exclude_type: 'physical-object',
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: null,
                         temporal: null,
                     },
@@ -608,7 +656,7 @@ describe('usePortalFilters', () => {
                         type: [],
                         exclude_type: 'physical-object',
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: null,
                         temporal: null,
                     },
@@ -649,7 +697,7 @@ describe('usePortalFilters', () => {
                         query: null,
                         type: [],
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: { north: 53, south: 51, east: 14, west: 12 },
                         temporal: null,
                     },
@@ -667,7 +715,7 @@ describe('usePortalFilters', () => {
         it('preserves existing query and type when setting bounds', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: 'test', type: ['doi'], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: 'test', type: ['doi'], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -703,7 +751,7 @@ describe('usePortalFilters', () => {
                         query: null,
                         type: [],
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: { north: 53, south: 51, east: 14, west: 12 },
                         temporal: null,
                     },
@@ -736,7 +784,7 @@ describe('usePortalFilters', () => {
                         query: null,
                         type: [],
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: { north: 53, south: 51, east: 14, west: 12 },
                         temporal: null,
                     },
@@ -750,7 +798,7 @@ describe('usePortalFilters', () => {
         it('does not report active filters when bounds are null', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );
@@ -781,7 +829,7 @@ describe('usePortalFilters', () => {
                         query: null,
                         type: [],
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: null,
                         temporal: { dateType: 'Created', yearFrom: 2010, yearTo: 2020 },
                     },
@@ -807,7 +855,7 @@ describe('usePortalFilters', () => {
                         query: 'test',
                         type: ['doi'],
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: { north: 53, south: 51, east: 14, west: 12 },
                         temporal: null,
                     },
@@ -849,7 +897,7 @@ describe('usePortalFilters', () => {
                         query: null,
                         type: [],
                         keywords: [],
-                        datacenter: [],
+                        community: [],
                         bounds: null,
                         temporal: { dateType: 'Created', yearFrom: 2010, yearTo: 2020 },
                     },
@@ -863,7 +911,7 @@ describe('usePortalFilters', () => {
         it('does not report active filters when temporal is null', () => {
             const { result } = renderHook(() =>
                 usePortalFilters({
-                    filters: { ...defaultFilters, query: null, type: [], keywords: [], datacenter: [], bounds: null, temporal: null },
+                    filters: { ...defaultFilters, query: null, type: [], keywords: [], community: [], bounds: null, temporal: null },
                     currentPage: 1,
                 }),
             );

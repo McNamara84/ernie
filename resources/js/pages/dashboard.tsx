@@ -607,7 +607,7 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
                                 </div>
                             </CardHeader>
                             <CardContent className="flex w-full justify-center pt-0">
-                                <UnifiedDropzone onXmlUpload={onXmlFiles} onJsonUpload={onJsonFiles} />
+                                <UnifiedDropzone key={auth.user.id} userId={auth.user.id} onXmlUpload={onXmlFiles} onJsonUpload={onJsonFiles} />
                             </CardContent>
                         </Card>
 

@@ -27,10 +27,12 @@ class StoreLandingPageTemplateRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'card_titles' => ['missing'],
+            'igsn_field_layout' => ['missing'],
             'name' => ['required', 'filled', 'string', 'max:255', 'unique:landing_page_templates,name'],
             'template_type' => ['sometimes', 'string', Rule::in(LandingPageTemplate::TEMPLATE_TYPES)],
-            'datacenter_ids' => ['sometimes', 'array'],
-            'datacenter_ids.*' => ['integer', 'distinct', Rule::exists('datacenters', 'id')],
+            'community_ids' => ['sometimes', 'array'],
+            'community_ids.*' => ['integer', 'distinct', Rule::exists('communities', 'id')],
         ];
     }
 
@@ -39,6 +41,10 @@ class StoreLandingPageTemplateRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        if (! $this->has('community_ids') && $this->has('datacenter_ids')) {
+            $this->merge(['community_ids' => $this->input('datacenter_ids')]);
+        }
+
         if ($this->has('name') && is_string($this->input('name'))) {
             $this->merge(['name' => trim($this->input('name'))]);
         }

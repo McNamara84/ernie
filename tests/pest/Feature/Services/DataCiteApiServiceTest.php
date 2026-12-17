@@ -204,7 +204,7 @@ describe('DataCiteApiService', function () {
             expect($citation)->toContain('2023');
         });
 
-        it('handles missing title gracefully', function () {
+        it('uses Untitled in a citation when the title is absent', function () {
             $metadata = [
                 'author' => [['family' => 'Doe', 'given' => 'John']],
                 'issued' => ['date-parts' => [[2024]]],
@@ -217,7 +217,7 @@ describe('DataCiteApiService', function () {
             expect($citation)->toContain('Untitled');
         });
 
-        it('handles missing publisher gracefully', function () {
+        it('uses Unknown Publisher in a citation when the publisher is absent', function () {
             $metadata = [
                 'author' => [['family' => 'Doe', 'given' => 'John']],
                 'title' => 'No Publisher Test',

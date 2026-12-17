@@ -8,6 +8,9 @@ Feedback ID: {{ $feedbackId }}
 
 FEEDBACK
 {{ $feedbackMessage }}
+@if($screenshotsExpired)
+The screenshots expired before this feedback email could be sent.
+@endif
 
 SUBMITTED BY
 {{ $submittedByName }} ({{ $submittedByRole }})
@@ -16,6 +19,10 @@ SUBMITTED BY
 PAGE AND ENVIRONMENT
 Page: {{ $page['title'] }}
 Path: {{ $page['path'] }}
+@if($resourceUrl !== null)
+Resource database ID: {{ $page['resource_id'] }}
+Open in Data Editor: {{ $resourceUrl }}
+@endif
 Appearance: {{ $environment['appearance'] }} (resolved: {{ $environment['resolved_theme'] }})
 Viewport: {{ $environment['viewport_width'] }} x {{ $environment['viewport_height'] }} CSS px (DPR {{ $environment['device_pixel_ratio'] }})
 Locale: {{ $environment['locale'] }}

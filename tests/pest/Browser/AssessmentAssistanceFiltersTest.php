@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\UserRole;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\LandingPage;
 use App\Models\Person;
 use App\Models\Resource;
@@ -38,13 +38,13 @@ beforeEach(function (): void {
     ]);
 });
 
-it('shows exact assessment matches and indirect assistance impacts for the same DOI and datacenter filter', function (): void {
+it('shows exact assessment matches and indirect assistance impacts for the same DOI and community filter', function (): void {
     /** @var TestCase $this */
     $admin = User::factory()->create(['role' => UserRole::ADMIN]);
-    $matchingDatacenter = Datacenter::factory()->create(['name' => 'Browser Filter Center']);
-    $originDatacenter = Datacenter::factory()->create(['name' => 'Browser Origin Center']);
+    $matchingCommunity = Community::factory()->create(['name' => 'Browser Filter Center']);
+    $originCommunity = Community::factory()->create(['name' => 'Browser Origin Center']);
     $matchingResource = Resource::factory()->withDoi('10.5880/browser.filter.affected')->create([
-        'datacenter_id' => $matchingDatacenter->id,
+        'community_id' => $matchingCommunity->id,
     ]);
     Title::factory()->for($matchingResource)->create(['value' => 'Matching browser assessment']);
     LandingPage::factory()->for($matchingResource)->withDoi((string) $matchingResource->doi)->published()->create();
@@ -57,7 +57,7 @@ it('shows exact assessment matches and indirect assistance impacts for the same 
     ]);
 
     $unrelatedResource = Resource::factory()->withDoi('10.5880/browser.filter.unrelated')->create([
-        'datacenter_id' => $originDatacenter->id,
+        'community_id' => $originCommunity->id,
     ]);
     Title::factory()->for($unrelatedResource)->create(['value' => 'Unrelated browser assessment']);
     LandingPage::factory()->for($unrelatedResource)->withDoi((string) $unrelatedResource->doi)->published()->create();
@@ -96,19 +96,19 @@ it('shows exact assessment matches and indirect assistance impacts for the same 
 
     $this->actingAs($admin);
     $query = '?doi='.rawurlencode('https://doi.org/10.5880/BROWSER.FILTER.AFFECTED')
-        .'&datacenter_id='.$matchingDatacenter->id;
+        .'&community_id='.$matchingCommunity->id;
 
     visit('/assessment'.$query)
         ->assertNoSmoke()
         ->assertSee('DOI: 10.5880/browser.filter.affected')
-        ->assertSee('Datacenter: Browser Filter Center')
+        ->assertSee('Community: Browser Filter Center')
         ->assertSee('Matching browser assessment')
         ->assertDontSee('Unrelated browser assessment');
 
     visit('/assistance'.$query)
         ->assertNoSmoke()
         ->assertSee('DOI: 10.5880/browser.filter.affected')
-        ->assertSee('Datacenter: Browser Filter Center')
+        ->assertSee('Community: Browser Filter Center')
         ->assertSee('10.5880/browser.filter.unrelated')
         ->assertSee('Indirect match')
         ->assertSee('Affects 10.5880/browser.filter.affected');

@@ -108,6 +108,63 @@ describe('ResourceStorageService – Contributor Contact Person email/website', 
             ->and($creator->website)->toBe('https://author.example.org');
     });
 
+    it('keeps separate contact details for a promoted author sharing the same person', function (?bool $firstIsContact) {
+        $data = contributorResourceData();
+        $person = ['orcid' => '0000-0002-1825-0097', 'firstName' => 'Ada', 'lastName' => 'Lovelace'];
+        $data['authors'] = [];
+        if ($firstIsContact !== null) {
+            $data['authors'][] = $person + [
+                'isContact' => $firstIsContact,
+                'email' => $firstIsContact ? 'first@example.org' : null,
+                'website' => $firstIsContact ? 'https://first.example.org' : null,
+                'position' => 0,
+            ];
+        }
+        $promotedPosition = count($data['authors']);
+        $data['authors'][] = $person + [
+            'keepSeparateInEditor' => true,
+            'isContact' => true,
+            'email' => 'promoted@example.org',
+            'website' => 'https://promoted.example.org',
+            'position' => $promotedPosition,
+        ];
+        $data['contributors'] = [
+            $person + ['roles' => ['ContactPerson'], 'email' => 'independent@example.org', 'position' => 0],
+        ];
+
+        [$resource] = $this->service->store($data, $this->user->id);
+        $transformer = app(EditorDataTransformer::class);
+        $relations = ['creators.creatorable', 'creators.affiliations', 'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes'];
+        $reloaded = $transformer->transformCreators($resource->load($relations));
+
+        if ($firstIsContact !== null) {
+            expect($reloaded['authors'][0]['isContact'])->toBe($firstIsContact)
+                ->and($reloaded['authors'][0]['email'] ?? null)->toBe($firstIsContact ? 'first@example.org' : null);
+        }
+        expect($reloaded['authors'])->toHaveCount($promotedPosition + 1)
+            ->and($reloaded['authors'][$promotedPosition])->toMatchArray([
+                'keepSeparateInEditor' => true,
+                'isContact' => true,
+                'email' => 'promoted@example.org',
+                'website' => 'https://promoted.example.org',
+            ])
+            ->and($reloaded['contributors'])->toHaveCount(1)
+            ->and($reloaded['contributors'][0])->toMatchArray(['roles' => ['Contact Person'], 'email' => 'independent@example.org']);
+        $expectedEmails = $firstIsContact ? ['first@example.org', 'independent@example.org', 'promoted@example.org'] : ['independent@example.org', 'promoted@example.org'];
+        expect($resource->contributors->pluck('email')->sort()->values()->all())->toBe($expectedEmails);
+
+        [$resaved] = $this->service->store([
+            ...$data,
+            ...$reloaded,
+            'resourceId' => $resource->id,
+        ], $this->user->id);
+
+        expect($resaved->contributors->pluck('email')->sort()->values()->all())->toBe($expectedEmails);
+        $json = app(DataCiteJsonExporter::class)->export($resaved);
+        expect($json['data']['attributes']['creators'])->toHaveCount($promotedPosition + 1)
+            ->and(array_column($json['data']['attributes']['contributors'], 'contributorType'))->toBe(array_fill(0, count($expectedEmails), 'ContactPerson'));
+    })->with(['first author is not present' => [null], 'first author is not a contact' => [false], 'first author is a contact' => [true]]);
+
     it('stores a matching ContactPerson contributor for a creator marked as contact person', function () {
         $data = contributorResourceData();
         $data['contributors'] = [];
@@ -276,7 +333,7 @@ describe('ResourceStorageService – Contributor Contact Person email/website', 
             'relatedIdentifiers.relationType',
             'fundingReferences.funderIdentifierType',
             'instruments',
-            'datacenter',
+            'community',
         ]));
 
         expect($editorData['authors'])->toHaveCount(1)
@@ -414,7 +471,7 @@ describe('ResourceStorageService – Contributor Contact Person email/website', 
             ->and($contributor->website)->toBe('https://slug.example.org');
     });
 
-    it('handles missing roles key gracefully', function () {
+    it('leaves contributor contact fields empty when roles are absent', function () {
         $data = contributorResourceData();
         // Remove the roles key entirely from contributor data
         unset($data['contributors'][0]['roles']);

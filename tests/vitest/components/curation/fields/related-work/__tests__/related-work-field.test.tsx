@@ -230,6 +230,24 @@ describe('RelatedWorkField', () => {
         expect(screen.queryByTestId('related-work-list')).not.toBeInTheDocument();
     });
 
+    it('keeps a label entered before typing the first identifier and clears it when replacing that identifier', async () => {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        render(<StatefulField />);
+        await addFirstCard(user);
+        const label = screen.getByLabelText('Citation label 1');
+        const identifier = screen.getByTestId('item-identifier-0');
+        await user.type(label, 'Manually curated citation');
+        await user.type(identifier, 'https://doi.org/10.5880/first');
+        await user.tab();
+
+        expect(identifier).toHaveValue('10.5880/first');
+        expect(label).toHaveValue('Manually curated citation');
+        expect(global.fetch).not.toHaveBeenCalled();
+
+        fireEvent.change(identifier, { target: { value: '10.5880/replacement' } });
+        expect(label).toHaveValue('');
+    });
+
     it('normalizes a DOI and resolves its citation label on identifier blur', async () => {
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
         global.fetch = vi.fn().mockResolvedValue({
@@ -686,7 +704,7 @@ describe('RelatedWorkField', () => {
         expect(screen.getByTestId('item-identifier-1')).toHaveValue('10.5880/other');
     });
 
-    it('does not show an opposite-relation suggestion after a relation type change (Issue #1293)', async () => {
+    it('does not show an opposite-relation suggestion after a relation type change', async () => {
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
         render(<StatefulField initialItems={[{ identifier: '10.5880/one', identifier_type: 'DOI', relation_type: 'Cites', position: 0 }]} />);
@@ -751,21 +769,23 @@ describe('RelatedWorkField', () => {
         expect(screen.getByTestId('position-2')).toHaveTextContent('2');
     });
 
-    it('imports DOI and URL rows and hydrates both supported citation types', async () => {
+    it('hydrates imported DOIs and avoids per-row resolver calls for ordinary URLs checked in bulk', async () => {
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
         global.fetch = vi
             .fn()
-            .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ citation: 'Imported DOI citation', citation_proof: 'doi-proof' }) })
-            .mockResolvedValueOnce({ ok: true, json: vi.fn().mockResolvedValue({ citation: 'Imported URL citation' }) }) as unknown as typeof fetch;
+            .mockResolvedValueOnce({
+                ok: true,
+                json: vi.fn().mockResolvedValue({ citation: 'Imported DOI citation', citation_proof: 'doi-proof' }),
+            }) as unknown as typeof fetch;
 
         render(<StatefulField />);
         await user.click(screen.getByRole('button', { name: /^import csv$/i }));
         await user.click(screen.getByTestId('csv-import-submit'));
         await flushLookup();
 
-        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(screen.getByLabelText('Citation label 1')).toHaveValue('Imported DOI citation');
-        expect(screen.getByLabelText('Citation label 2')).toHaveValue('Imported URL citation');
+        expect(screen.getByLabelText('Citation label 2')).toHaveValue('');
         expect(screen.getByTestId('citation-proof-0')).toHaveTextContent('doi-proof');
     });
 

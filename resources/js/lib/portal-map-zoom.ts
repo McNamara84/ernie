@@ -1,4 +1,4 @@
-// The Leaflet/MapLibre adapter renders at Leaflet zoom - 1 and therefore requires Leaflet zoom 1 or higher.
+// The search portals use Leaflet zoom 1 (MapLibre zoom 0) as their widest view.
 export const PORTAL_MAP_MIN_ZOOM = 1;
 
 export function normalizePortalMapMaxZoom(maxZoom: number): number {

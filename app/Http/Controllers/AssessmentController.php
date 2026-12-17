@@ -11,7 +11,7 @@ use App\Enums\UserRole;
 use App\Http\Requests\Assessment\IndexAssessmentRequest;
 use App\Jobs\RunResourceAssessmentsJob;
 use App\Models\AssessmentRun;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\Resource;
 use App\Models\ResourceAssessment;
 use App\Models\ResourceAssessmentRefresh;
@@ -70,7 +70,7 @@ class AssessmentController extends Controller
             'includeExternalResources' => $includeExternalResources,
             'includeDraftReviewResources' => $includeDraftReviewResources,
             'filters' => $filter->toArray(),
-            'datacenterOptions' => $this->assessmentDatacenterOptions(),
+            'communityOptions' => $this->assessmentCommunityOptions(),
             'resourcesNeedingAttention' => $this->buildAttentionList(
                 scope: RunResourceAssessmentsJob::RESOURCE_SCOPE,
                 physicalObjectTypeId: $physicalObjectTypeId,
@@ -394,17 +394,17 @@ class AssessmentController extends Controller
     /**
      * @return list<array{id: int, name: string}>
      */
-    private function assessmentDatacenterOptions(): array
+    private function assessmentCommunityOptions(): array
     {
-        return array_values(Datacenter::query()
+        return array_values(Community::query()
             ->whereHas('resources.resourceAssessment', static function (Builder $query): void {
                 $query->where('status', ResourceAssessment::STATUS_COMPLETED);
             })
             ->orderBy('name')
             ->get(['id', 'name'])
-            ->map(static fn (Datacenter $datacenter): array => [
-                'id' => $datacenter->id,
-                'name' => $datacenter->name,
+            ->map(static fn (Community $community): array => [
+                'id' => $community->id,
+                'name' => $community->name,
             ])
             ->all());
     }

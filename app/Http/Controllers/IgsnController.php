@@ -8,45 +8,61 @@ use App\Enums\CacheKey;
 use App\Enums\DataCiteUrlUpdateScope;
 use App\Enums\UserRole;
 use App\Exceptions\DataCiteVerificationException;
+use App\Exceptions\JsonLdConversionException;
 use App\Exceptions\JsonValidationException;
 use App\Http\Requests\IndexIgsnsRequest;
-use App\Models\Datacenter;
+use App\Http\Requests\RegisterIgsnRequest;
+use App\Models\Community;
 use App\Models\DataCiteUrlUpdateRun;
 use App\Models\DateType;
 use App\Models\GeoLocation;
+use App\Models\IgsnLandingPageSetupRun;
 use App\Models\IgsnMetadata;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
+use App\Models\ResourceListingProjection;
 use App\Models\TitleType;
 use App\Models\User;
 use App\Services\ContactPersons\ContactPersonFilterService;
 use App\Services\Creators\ResourceCreatorNameResolverService;
+use App\Services\DataCite\DataCiteDateFormatService;
+use App\Services\DataCite\DataCiteProfileResourceService;
 use App\Services\DataCiteJsonExporter;
+use App\Services\DataCiteJsonLdContextService;
+use App\Services\DataCiteJsonLdToJsonConverterService;
 use App\Services\DataCiteLinkedDataExporter;
 use App\Services\DataCiteModeResolverService;
 use App\Services\DataCiteRegistrationFactoryService;
 use App\Services\DataCiteUrlUpdateRunPresenter;
-use App\Services\EmbargoService;
 use App\Services\IgsnRegistrationExclusionService;
+use App\Services\IgsnRegistrationPlanService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunPresenterService;
+use App\Services\IgsnRegistrationRunService;
 use App\Services\JsonSchemaValidator;
 use App\Services\ListingCountService;
+use App\Services\ResourceDoiPublicationService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
+use App\Services\Resources\IgsnListingHierarchyQueryService;
 use App\Services\Resources\IgsnListingQueryService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use JsonException;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
  * Controller for IGSN (International Generic Sample Number) resources.
@@ -61,6 +77,8 @@ class IgsnController extends Controller
         private readonly IgsnRegistrationRunPresenterService $igsnRegistrationRunPresenter,
         private readonly IgsnRegistrationExclusionService $igsnRegistrationExclusion,
         private readonly ResourceCreatorNameResolverService $creatorNameResolver,
+        private readonly IgsnListingHierarchyIndexService $hierarchyIndex,
+        private readonly IgsnListingHierarchyQueryService $hierarchyQuery,
     ) {}
 
     private const DEFAULT_SORT_KEY = 'updated_at';
@@ -74,7 +92,7 @@ class IgsnController extends Controller
         'sample_type',
         'material',
         'collection_date',
-        'upload_status',
+        'publicstatus',
         'created_at',
         'updated_at',
     ];
@@ -98,30 +116,32 @@ class IgsnController extends Controller
         $search = $criteria['search'];
         $prefix = $criteria['prefix'];
         $status = $criteria['status'];
-        $datacenterId = $criteria['datacenter_id'];
-        $withoutDatacenter = $criteria['without_datacenter'];
+        $communityId = $criteria['community_id'];
+        $withoutCommunity = $criteria['without_community'];
         $sortKey = $criteria['sort'];
         $sortDirection = $criteria['direction'];
+        $unit = $this->pageUnit($request, $criteria);
 
         $base = $this->baseQuery();
         $query = $this->buildQueryFrom($base);
 
-        $this->applyFilters($query, $prefix, $status, $datacenterId, $withoutDatacenter);
-        $this->applySearch($query, $search);
-        app(ContactPersonFilterService::class)->apply($query, $criteria['contact']);
+        if ($unit === 'roots') {
+            $this->hierarchyQuery->roots($query);
+        } else {
+            $this->applyListingFilters($query, $criteria);
+        }
         $this->applySorting($query, $sortKey, $sortDirection);
+        if ($request->isHierarchy()) {
+            $query->orderBy('resources.id');
+        }
 
         $paginated = $query->simplePaginate($perPage, ['*'], 'page', $page);
-        $filterFingerprint = $this->listingCountService->fingerprint($this->countCriteria($criteria));
-
-        // Resolve global vocabulary IDs once per request. Resolving these inside
-        // transformResource() would add two identical queries per list row.
-        $mainTitleTypeId = TitleType::query()->where('slug', 'MainTitle')->value('id');
-        $collectedDateTypeId = DateType::query()->where('slug', 'Collected')->value('id');
-
-        $igsns = $paginated->getCollection()->map(function (Resource $resource) use ($mainTitleTypeId, $collectedDateTypeId) {
-            return $this->transformResource($resource, $mainTitleTypeId, $collectedDateTypeId);
-        });
+        $resources = $paginated->getCollection();
+        $igsns = match ($unit) {
+            'roots' => $this->listingRows($resources, $this->hierarchyQuery->rowDetails($this->resourceIds($resources))),
+            'matches' => $this->matchingHierarchyRows($resources, $base),
+            default => $this->listingRows($resources),
+        };
 
         // Check if current user is admin (only admins can delete IGSNs)
         $user = $request->user();
@@ -140,7 +160,9 @@ class IgsnController extends Controller
 
         return Inertia::render('igsns/index', [
             'igsns' => $igsns,
+            'view' => $request->isHierarchy() ? 'hierarchy' : 'list',
             'pagination' => [
+                'unit' => $unit,
                 'current_page' => $paginated->currentPage(),
                 'last_page' => null,
                 'per_page' => $paginated->perPage(),
@@ -149,7 +171,7 @@ class IgsnController extends Controller
                 'to' => $paginated->lastItem(),
                 'has_more' => $paginated->hasMorePages(),
                 'count_status' => 'pending',
-                'filter_fingerprint' => $filterFingerprint,
+                'filter_fingerprint' => $this->countFingerprint($criteria, $unit),
             ],
             'sort' => [
                 'key' => $sortKey,
@@ -160,6 +182,8 @@ class IgsnController extends Controller
             'totalCount' => null,
             'canDelete' => $canDelete,
             'canRegister' => $canRegister,
+            'landingPageSetupRunId' => Inertia::always($user === null ? null : IgsnLandingPageSetupRun::latestFor($user)),
+            'canSendReviewLinks' => $user?->can('send-review-links') ?? false,
             // Replace cached migration permissions and run data on partial reloads.
             'canUpdateDataCiteLandingPageUrls' => Inertia::always($canUpdateDataCiteLandingPageUrls),
             'dataCiteUrlUpdateRun' => Inertia::always($urlUpdateRun === null ? null : $this->dataCiteUrlUpdateRunPresenter->run($urlUpdateRun)),
@@ -168,8 +192,8 @@ class IgsnController extends Controller
                 'contact' => $criteria['contact'],
                 'prefix' => $prefix,
                 'status' => $status,
-                'datacenter_id' => $datacenterId,
-                'without_datacenter' => $withoutDatacenter ?: null,
+                'community_id' => $communityId,
+                'without_community' => $withoutCommunity ?: null,
             ], static fn (mixed $value): bool => $value !== null),
             'filterOptions' => $this->getFilterOptionsData($base),
         ]);
@@ -182,48 +206,55 @@ class IgsnController extends Controller
     {
         $criteria = $this->resolveListingCriteria($request);
         $countCriteria = $this->countCriteria($criteria);
-        $fingerprint = $this->listingCountService->fingerprint($countCriteria);
+        $unit = $this->pageUnit($request, $criteria);
 
         $filteredTotal = $this->listingCountService->remember(
             CacheKey::IGSN_LISTING_COUNT,
             ['scope' => 'filtered', ...$countCriteria],
             function () use ($criteria): int {
                 $query = $this->baseQuery();
-                $this->applyFilters(
-                    $query,
-                    $criteria['prefix'],
-                    $criteria['status'],
-                    $criteria['datacenter_id'],
-                    $criteria['without_datacenter'],
-                );
-                $this->applySearch($query, $criteria['search']);
-                app(ContactPersonFilterService::class)->apply($query, $criteria['contact']);
+                $this->applyListingFilters($query, $criteria);
 
                 return $query->count();
             },
         );
 
-        $hasFilters = $criteria['search'] !== ''
-            || $criteria['contact'] !== null
-            || $criteria['prefix'] !== ''
-            || $criteria['status'] !== ''
-            || $criteria['datacenter_id'] !== null
-            || $criteria['without_datacenter'];
-
-        $inventoryTotal = $hasFilters
+        $inventoryTotal = $this->hasListingFilters($criteria)
             ? $this->listingCountService->remember(
                 CacheKey::IGSN_LISTING_COUNT,
                 ['scope' => 'inventory'],
                 fn (): int => $this->baseQuery()->count(),
             )
             : $filteredTotal;
+        $pageTotal = $unit === 'roots' ? $this->hierarchyQuery->roots($this->baseQuery())->count() : $filteredTotal;
 
         return response()->json([
-            'filter_fingerprint' => $fingerprint,
+            'filter_fingerprint' => $this->countFingerprint($criteria, $unit),
             'filtered_total' => $filteredTotal,
             'inventory_total' => $inventoryTotal,
-            'last_page' => max(1, (int) ceil($filteredTotal / $criteria['per_page'])),
+            'pagination_total' => $pageTotal,
+            'last_page' => max(1, (int) ceil($pageTotal / $criteria['per_page'])),
             'count_status' => 'ready',
+        ]);
+    }
+
+    public function children(Request $request, Resource $resource): JsonResponse
+    {
+        app(ResourceListingProjectionRefreshService::class)->flushPending();
+        $base = $this->baseQuery();
+        abort_unless((clone $base)->whereKey($resource->id)->exists(), 404);
+        $this->hierarchyIndex->refreshPending();
+        [$sortKey, $sortDirection] = $this->resolveSortState($request);
+        $page = max(1, min($request->integer('page', 1), intdiv(PHP_INT_MAX, IgsnListingHierarchyQueryService::CHILDREN_PER_PAGE)));
+        $query = $this->hierarchyQuery->children($this->buildQueryFrom($base), $resource->id);
+        $this->applySorting($query, $sortKey, $sortDirection);
+
+        $paginated = $query->orderBy('resources.id')->simplePaginate(IgsnListingHierarchyQueryService::CHILDREN_PER_PAGE, ['*'], 'page', $page);
+        $resources = $paginated->getCollection();
+
+        return response()->json([
+            'igsns' => $this->listingRows($resources, $this->hierarchyQuery->rowDetails($this->resourceIds($resources))),
+            'has_more' => $paginated->hasMorePages(),
         ]);
     }
 
@@ -231,10 +262,12 @@ class IgsnController extends Controller
      * Return available filter options for the IGSN list.
      *
      * Provides distinct IGSN prefixes (DOI part before the slash), distinct
-     * upload statuses, and Datacenters currently assigned to IGSNs.
+     * workflow statuses, and Communities currently assigned to IGSNs.
      */
     public function filterOptions(): JsonResponse
     {
+        app(ResourceListingProjectionRefreshService::class)->flushPending();
+
         return response()->json($this->getFilterOptionsData($this->baseQuery()));
     }
 
@@ -244,7 +277,7 @@ class IgsnController extends Controller
      * Shared between the JSON endpoint and the Inertia page props.
      *
      * @param  Builder<\App\Models\Resource>  $base
-     * @return array{prefixes: list<string>, statuses: list<string>, datacenters: list<array{id: int, name: string}>}
+     * @return array{prefixes: list<string>, statuses: list<string>, communities: list<array{id: int, name: string}>}
      */
     private function getFilterOptionsData(Builder $base): array
     {
@@ -252,8 +285,8 @@ class IgsnController extends Controller
         $prefixes = [];
         /** @var list<string> $statuses */
         $statuses = [];
-        /** @var list<array{id: int, name: string}> $datacenters */
-        $datacenters = [];
+        /** @var list<array{id: int, name: string}> $communities */
+        $communities = [];
 
         try {
             $driver = DB::getDriverName();
@@ -282,12 +315,12 @@ class IgsnController extends Controller
 
         try {
             /** @var list<string> $statuses */
-            $statuses = IgsnMetadata::query()
+            $statuses = ResourceListingProjection::query()
                 ->whereIn('resource_id', (clone $base)->select('id'))
-                ->selectRaw($this->listingStatusSql().' AS listing_status')
+                ->select('workflow_status')
                 ->distinct()
-                ->orderBy('listing_status')
-                ->pluck('listing_status')
+                ->orderBy('workflow_status')
+                ->pluck('workflow_status')
                 ->all();
         } catch (\Throwable $e) {
             Log::warning('Failed to load IGSN status filter options', [
@@ -297,20 +330,20 @@ class IgsnController extends Controller
         }
 
         try {
-            /** @var list<array{id: int, name: string}> $datacenters */
-            $datacenters = Datacenter::query()
+            /** @var list<array{id: int, name: string}> $communities */
+            $communities = Community::query()
                 ->whereIn('id', (clone $base)
-                    ->whereNotNull('datacenter_id')
-                    ->select('datacenter_id'))
+                    ->whereNotNull('community_id')
+                    ->select('community_id'))
                 ->orderBy('name')
                 ->get(['id', 'name'])
-                ->map(static fn (Datacenter $datacenter): array => [
-                    'id' => $datacenter->id,
-                    'name' => $datacenter->name,
+                ->map(static fn (Community $community): array => [
+                    'id' => $community->id,
+                    'name' => $community->name,
                 ])
                 ->all();
         } catch (\Throwable $e) {
-            Log::warning('Failed to load IGSN datacenter filter options', [
+            Log::warning('Failed to load IGSN community filter options', [
                 'exception' => $e::class,
                 'message' => $e->getMessage(),
             ]);
@@ -319,7 +352,7 @@ class IgsnController extends Controller
         return [
             'prefixes' => $prefixes,
             'statuses' => $statuses,
-            'datacenters' => $datacenters,
+            'communities' => $communities,
         ];
     }
 
@@ -351,43 +384,26 @@ class IgsnController extends Controller
 
     /**
      * Export an IGSN resource as DataCite JSON.
-     *
-     * All authenticated users can export IGSNs (confirmed requirement).
      */
-    public function exportJson(Resource $resource, JsonSchemaValidator $validator): StreamedResponse|JsonResponse
+    public function exportJson(Resource $resource, JsonSchemaValidator $validator): HttpResponse
     {
-        // Verify this is actually an IGSN resource (has igsnMetadata)
-        if ($resource->igsnMetadata === null) {
-            abort(404, 'IGSN not found.');
+        $this->ensureRegisteredForExport($resource);
+
+        if (request()->query('revision') === 'v2') {
+            return $this->downloadDataCiteProfile($resource, 'json');
         }
 
-        // Generate DataCite JSON
+        $filename = $this->exportFilename($resource, 'json');
+        $resource->doi = $resource->assignedIgsnDoi() ?? $resource->doi;
         $exporter = new DataCiteJsonExporter;
         $dataCiteData = $exporter->export($resource);
 
-        // Validate attributes against DataCite 4.7 schema
-        // Schema expects flat structure, export has data.attributes wrapper
         try {
             $validator->validate($dataCiteData['data']['attributes']);
         } catch (JsonValidationException $e) {
-            return response()->json([
-                'message' => 'JSON export validation failed against DataCite Schema.',
-                'errors' => $e->getErrors(),
-                'schema_version' => $e->getSchemaVersion(),
-            ], 422);
+            return $this->exportValidationError($e, 'JSON');
         }
 
-        // Generate filename from IGSN (stored in doi field)
-        $igsn = $resource->doi ?? "resource-{$resource->id}";
-        $safeIgsn = preg_replace('/[^a-zA-Z0-9._-]/', '-', $igsn);
-        if ($safeIgsn === null) {
-            // preg_replace returns null only on PCRE error
-            report(new \RuntimeException("preg_replace failed for IGSN: {$igsn}"));
-            $safeIgsn = "resource-{$resource->id}";
-        }
-        $filename = "igsn-{$safeIgsn}.json";
-
-        // Return as download with explicit Content-Disposition header
         return response()->streamDownload(function () use ($dataCiteData): void {
             echo json_encode($dataCiteData, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         }, $filename, [
@@ -399,52 +415,116 @@ class IgsnController extends Controller
     /**
      * Export an IGSN resource as DataCite Linked Data JSON-LD.
      */
-    public function exportJsonLd(Resource $resource): StreamedResponse|JsonResponse
-    {
-        if ($resource->igsnMetadata === null) {
-            abort(404, 'IGSN not found.');
+    public function exportJsonLd(
+        Resource $resource,
+        DataCiteLinkedDataExporter $exporter,
+        DataCiteJsonLdContextService $context,
+        DataCiteJsonLdToJsonConverterService $converter,
+        JsonSchemaValidator $validator,
+    ): HttpResponse {
+        $this->ensureRegisteredForExport($resource);
+
+        if (request()->query('revision') === 'v2') {
+            return $this->downloadDataCiteProfile($resource, 'jsonld');
         }
 
-        $exporter = new DataCiteLinkedDataExporter;
+        $filename = $this->exportFilename($resource, 'jsonld');
+        $resource->doi = $resource->assignedIgsnDoi() ?? $resource->doi;
         $jsonLd = $exporter->export($resource);
 
+        try {
+            $context->assertSupportedDocument($jsonLd);
+            $validator->validate($converter->convert($jsonLd, $context, numericCoordinates: true));
+            $content = json_encode($jsonLd, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        } catch (JsonValidationException $e) {
+            return $this->exportValidationError($e, 'JSON-LD');
+        } catch (JsonLdConversionException|JsonException $e) {
+            return response()->json(['message' => 'JSON-LD export validation failed. '.$e->getMessage()], 422);
+        }
+
+        return response($content, 200, [
+            'Content-Type' => 'application/ld+json; charset=utf-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+        ]);
+    }
+
+    private function ensureRegisteredForExport(Resource $resource): void
+    {
+        abort_if($resource->igsnMetadata === null, 404, 'IGSN not found.');
+
+        if (! $resource->hasConfirmedIgsnRegistration()) {
+            abort(response()->json([
+                'error' => 'igsn_registration_required',
+                'message' => 'Register this IGSN at DataCite before exporting its metadata.',
+            ], 422));
+        }
+    }
+
+    private function downloadDataCiteProfile(Resource $resource, string $format): HttpResponse
+    {
+        try {
+            return app(DataCiteProfileResourceService::class)->download($resource, $format);
+        } catch (UnprocessableEntityHttpException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    private function exportValidationError(JsonValidationException $e, string $format): JsonResponse
+    {
+        return response()->json([
+            'message' => "{$format} export validation failed against DataCite Schema.",
+            'errors' => $e->getErrors(),
+            'schema_version' => $e->getSchemaVersion(),
+        ], 422);
+    }
+
+    private function exportFilename(Resource $resource, string $extension): string
+    {
         $igsn = $resource->doi ?? "resource-{$resource->id}";
         $safeIgsn = preg_replace('/[^a-zA-Z0-9._-]/', '-', $igsn);
         if ($safeIgsn === null) {
             report(new \RuntimeException("preg_replace failed for IGSN: {$igsn}"));
             $safeIgsn = "resource-{$resource->id}";
         }
-        $filename = "igsn-{$safeIgsn}.jsonld";
 
-        return response()->streamDownload(function () use ($jsonLd): void {
-            echo json_encode($jsonLd, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        }, $filename, [
-            'Content-Type' => 'application/ld+json; charset=utf-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-        ]);
+        return "igsn-{$safeIgsn}.{$extension}";
     }
 
-    /**
-     * Register or update an IGSN at DataCite.
-     *
-     * For new registrations, sends a POST with the IGSN preserved as DOI.
-     * For already-registered IGSNs, sends a PUT to update metadata.
-     * Sets publicationYear to the current year (Issue #438).
-     */
-    public function registerAtDataCite(Request $request, Resource $resource): JsonResponse
-    {
-        // Authorization: users with DOI registration access may register IGSNs; Beginner users are forced to DataCite test mode.
+    public function registerAtDataCite(
+        RegisterIgsnRequest $request,
+        Resource $resource,
+        IgsnRegistrationPlanService $plans,
+        IgsnRegistrationRunService $runs,
+    ): JsonResponse {
+        /** @var User $user */
         $user = $request->user();
-        if (! $user?->can('register-doi')) {
-            abort(403, 'You are not authorized to register IGSNs.');
+
+        abort_if($resource->igsnMetadata === null, 404, 'IGSN not found.');
+        $approval = $request->parentApproval();
+        if ($approval !== null) {
+            if ($resource->hasConfirmedIgsnRegistration()) {
+                return $this->alreadyRegisteredResponse();
+            }
+            $run = $runs->start([$resource->id], $user, $approval);
+
+            return response()->json(['run' => $this->igsnRegistrationRunPresenter->run($run)], 202);
         }
 
-        // Verify this is an IGSN resource
-        $metadata = $resource->igsnMetadata;
-        if ($metadata === null) {
-            abort(404, 'IGSN not found.');
-        }
+        return $this->runSingleDataCiteAction($resource, $user, $plans);
+    }
 
+    public function updateMetadataAtDataCite(RegisterIgsnRequest $request, Resource $resource): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_if($resource->igsnMetadata === null, 404, 'IGSN not found.');
+
+        return $this->runSingleDataCiteAction($resource, $user);
+    }
+
+    private function runSingleDataCiteAction(Resource $resource, User $user, ?IgsnRegistrationPlanService $firstRegistration = null): JsonResponse
+    {
+        $update = $firstRegistration === null;
         $registrationLock = $this->igsnRegistrationExclusion->resourceLock($resource->id);
         if (! $registrationLock->get()) {
             return response()->json([
@@ -462,32 +542,71 @@ class IgsnController extends Controller
             }
 
             $resource->refresh();
+            $resource->loadMissing('landingPage');
+            $registered = $resource->hasConfirmedIgsnRegistration();
+            if (! $update && $registered) {
+                return $this->alreadyRegisteredResponse();
+            }
+            if ($update && ! $registered) {
+                return response()->json(['error' => 'igsn_registration_required', 'message' => 'Register this IGSN before updating its metadata.'], 409);
+            }
+            $productionRegistration = ! $update && ! app(DataCiteModeResolverService::class)->shouldUseTestMode($user);
+            if ($productionRegistration && $resource->needsIgsnReconciliation()) {
+                return $this->performDataCiteRegistration($resource, $user, false);
+            }
+            if ($resource->landingPage === null && ! ($productionRegistration && $resource->igsnMetadata?->registration_needs_verification)) {
+                if ($productionRegistration) {
+                    ResourceDoiPublicationService::clearImportedIgsnYear($resource);
+                }
 
-            return $this->performDataCiteRegistration($resource, $user);
+                return response()->json([
+                    'error' => 'Landing page required',
+                    'message' => 'A landing page must be set up before registering at DataCite.',
+                ], 422);
+            }
+            $plan = null;
+            if ($firstRegistration !== null) {
+                try {
+                    $plan = $firstRegistration->prepare([$resource->id], $user);
+                } catch (ValidationException $exception) {
+                    if ($productionRegistration) {
+                        ResourceDoiPublicationService::clearImportedIgsnYear($resource);
+                    }
+                    throw $exception;
+                }
+                $firstRegistration->requireApproval($plan, $user, null);
+                if ($productionRegistration) {
+                    ResourceDoiPublicationService::clearImportedIgsnYear($resource);
+                }
+            }
+
+            return $this->performDataCiteRegistration($resource, $user, $update, $plan->parents ?? []);
         } finally {
             $registrationLock->release();
         }
     }
 
-    private function performDataCiteRegistration(Resource $resource, User $user): JsonResponse
+    private function alreadyRegisteredResponse(): JsonResponse
+    {
+        $error = DataCiteVerificationException::igsnAlreadyRegistered();
+
+        return response()->json(['error' => $error->reason, 'message' => $error->getMessage()], 409);
+    }
+
+    /** @param array<int, array{resource_id: ?int, identifier: string}> $parents */
+    private function performDataCiteRegistration(Resource $resource, User $user, bool $update, array $parents = []): JsonResponse
     {
         $metadata = $resource->igsnMetadata;
         if ($metadata === null) {
             abort(404, 'IGSN not found.');
         }
 
-        // Check landing page requirement
-        $resource->loadMissing('landingPage');
-        if (! $resource->landingPage) {
-            return response()->json([
-                'error' => 'Landing page required',
-                'message' => 'A landing page must be set up before registering at DataCite.',
-            ], 422);
-        }
         if (app(DataCiteModeResolverService::class)->shouldUseTestMode($user)) {
             try {
-                $run = app(IgsnRegistrationPreviewService::class)->single($resource, $user);
-            } catch (\InvalidArgumentException|DataCiteVerificationException $exception) {
+                $run = app(IgsnRegistrationPreviewService::class)->single($resource, $user, $parents, $update);
+            } catch (DataCiteVerificationException $exception) {
+                return response()->json(['error' => $exception->reason, 'message' => $exception->getMessage()], 422);
+            } catch (\InvalidArgumentException $exception) {
                 return response()->json(['message' => $exception->getMessage()], 422);
             }
 
@@ -497,10 +616,7 @@ class IgsnController extends Controller
         $previousUploadState = $metadata->only(['upload_status', 'upload_error_message']);
         try {
             $service = app(DataCiteRegistrationFactoryService::class)->forMode(false);
-            $wasAlreadyRegistered = $service->shouldUpdateIgsn($resource, $metadata->registrationOperation());
-            $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERING);
-
-            if ($wasAlreadyRegistered) {
+            if ($update) {
                 // Already registered → update metadata
                 $response = $service->updateMetadata($resource);
                 $doi = $response['data']['id'] ?? $resource->doi;
@@ -523,7 +639,8 @@ class IgsnController extends Controller
             }
 
             // New registration
-            app(EmbargoService::class)->assertCanRegister($resource);
+            $service->verifyHistoricalIgsn($resource);
+            $metadata->updateStatus(IgsnMetadata::STATUS_REGISTERING);
             $response = $service->registerIgsn($resource);
             if (($response['complete'] ?? true) !== true) {
                 $metadata->markAsError('DOI publication needs reconciliation.');
@@ -552,11 +669,14 @@ class IgsnController extends Controller
                 'updated' => false,
             ]);
         } catch (DataCiteVerificationException $e) {
+            if ($e->reason === DataCiteVerificationException::IGSN_ALREADY_REGISTERED) {
+                return $this->alreadyRegisteredResponse();
+            }
             if ($e->retryable) {
                 // A retry must preserve the choice between registration and metadata update.
                 $metadata->update($previousUploadState);
             } else {
-                $metadata->markAsError($e->getMessage());
+                $metadata->markAsError($e->getMessage(), $update);
             }
 
             Log::warning('IGSN registration verification failed', [
@@ -572,7 +692,7 @@ class IgsnController extends Controller
             ], $e->retryable ? 503 : 422);
 
         } catch (\InvalidArgumentException $e) {
-            $metadata->markAsError($e->getMessage());
+            $metadata->markAsError($e->getMessage(), $update);
 
             Log::warning('IGSN registration invalid request', [
                 'resource_id' => $resource->id,
@@ -585,7 +705,7 @@ class IgsnController extends Controller
             ], 422);
 
         } catch (\RuntimeException $e) {
-            $metadata->markAsError($e->getMessage());
+            $metadata->markAsError($e->getMessage(), $update);
 
             Log::warning('IGSN registration runtime error', [
                 'resource_id' => $resource->id,
@@ -611,7 +731,7 @@ class IgsnController extends Controller
                 $errorMessage = $firstError['title'] ?? $firstError['detail'] ?? $errorMessage;
             }
 
-            $metadata->markAsError($errorMessage);
+            $metadata->markAsError($errorMessage, $update);
 
             Log::error('DataCite API error during IGSN registration', [
                 'resource_id' => $resource->id,
@@ -628,7 +748,7 @@ class IgsnController extends Controller
 
         } catch (\Exception $e) {
             $safeMessage = 'An unexpected error occurred during IGSN registration. Please contact support.';
-            $metadata->markAsError($safeMessage);
+            $metadata->markAsError($safeMessage, $update);
 
             Log::error('Unexpected error during IGSN registration', [
                 'resource_id' => $resource->id,
@@ -666,15 +786,67 @@ class IgsnController extends Controller
      */
     private function buildQueryFrom(Builder $base): Builder
     {
-        return (clone $base)
-            ->with([
-                'titles',
-                'igsnMetadata' => fn ($metadata) => $metadata->select('igsn_metadata.*')->selectRaw($this->listingStatusSql().' AS listing_status'),
-                'geoLocations',
-                'creators.creatorable',
-                'dates.dateType',
-                'landingPage',
-            ]);
+        return (clone $base)->select('resources.*')->addSelect([
+            'publicstatus' => ResourceListingProjection::query()->select('workflow_status')->whereColumn('resource_id', 'resources.id'),
+        ])->with([
+            'titles',
+            'igsnMetadata',
+            'geoLocations',
+            'successfulDoiPublications:id,resource_id,doi',
+            'latestDoiPublication:id,resource_id,operation,status',
+            'creators.creatorable',
+            'dates.dateType',
+            'landingPage',
+        ]);
+    }
+
+    /**
+     * @param  iterable<Resource>  $resources
+     * @param  array<int, array{parent_id: ?int, child_count: int, parent_unavailable: bool, context: bool}>  $details
+     * @return list<array<string, mixed>>
+     */
+    private function listingRows(iterable $resources, array $details = []): array
+    {
+        // Resolve vocabulary IDs once for the complete response, including context rows.
+        $mainTitleTypeId = TitleType::query()->where('slug', 'MainTitle')->value('id');
+        $collectedDateTypeId = DateType::query()->where('slug', 'Collected')->value('id');
+        $rows = [];
+        foreach ($resources as $resource) {
+            $row = $this->transformResource($resource, $mainTitleTypeId, $collectedDateTypeId);
+            if (isset($details[$resource->id])) {
+                $row['hierarchy'] = $details[$resource->id];
+            }
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  Collection<int, Resource>  $matches
+     * @param  Builder<Resource>  $base
+     * @return list<array<string, mixed>>
+     */
+    private function matchingHierarchyRows(Collection $matches, Builder $base): array
+    {
+        $matchIds = $this->resourceIds($matches);
+        $paths = $this->hierarchyQuery->ancestorPaths($matchIds);
+        $visible = $matches->keyBy('id')->all();
+        foreach (array_chunk(array_diff(array_keys($paths), $matchIds), 500) as $ids) {
+            $visible += $this->buildQueryFrom($base)->whereIntegerInRaw('resources.id', $ids)->get()->keyBy('id')->all();
+        }
+        $details = $this->hierarchyQuery->orderedMatches($matchIds, $paths, $visible);
+
+        return $this->listingRows(array_map(static fn (int $id): Resource => $visible[$id], array_keys($details)), $details);
+    }
+
+    /**
+     * @param  Collection<int, Resource>  $resources
+     * @return list<int>
+     */
+    private function resourceIds(Collection $resources): array
+    {
+        return array_values(array_map(static fn (int|string $id): int => (int) $id, $resources->modelKeys()));
     }
 
     /**
@@ -703,9 +875,18 @@ class IgsnController extends Controller
 
         // Get first creator
         $firstCreator = $resource->creators->first();
+        $unresolvedCollector = $metadata?->unresolvedCollectorName();
+
+        $status = $resource->getAttribute('publicstatus') ?? $resource->publicStatus();
+        $reviewUrl = $status === 'review' && $resource->landingPage?->hasDraftPreview() && request()->user()?->can('send-review-links')
+            ? $resource->landingPage->preview_url : null;
+        $registered = $resource->hasConfirmedIgsnRegistration();
 
         return [
             'id' => $resource->id,
+            'publicstatus' => $status,
+            'published_doi' => $status === 'published' ? ($metadata?->publication_check['doi'] ?? null) : null,
+            'review_url' => $reviewUrl,
             'igsn' => $resource->doi, // IGSN is stored in DOI field
             'title' => $mainTitle,
             'sample_type' => $metadata?->sample_type,
@@ -714,12 +895,17 @@ class IgsnController extends Controller
             'location' => $geoLocation->place ?? $this->formatCoordinates($geoLocation),
             'latitude' => $geoLocation?->point_latitude,
             'longitude' => $geoLocation?->point_longitude,
-            'upload_status' => $metadata?->getAttribute('listing_status') ?? IgsnMetadata::STATUS_PENDING,
-            'registration_operation' => $metadata?->registrationOperation(),
+            'upload_status' => $metadata->upload_status ?? IgsnMetadata::STATUS_PENDING,
+            'registration_operation' => $registered ? 'update' : ($metadata?->registration_needs_verification ? 'verify' : 'register'),
+            'can_export_datacite' => $registered && DataCiteDateFormatService::isPublicationYear((string) $resource->publication_year),
             'upload_error_message' => $metadata?->upload_error_message,
             'parent_resource_id' => $metadata?->parent_resource_id,
-            'collector' => $this->formatCreator($firstCreator),
+            'collector' => $unresolvedCollector ?? $this->formatCreator($firstCreator),
+            'collector_review' => $unresolvedCollector !== null && $resource->landingPage?->is_tombstone !== true
+                && request()->user()?->can('curate-igsn-collector')
+                ? ['name' => $unresolvedCollector, 'orcid' => $metadata->collector['orcid'] ?? null] : null,
             'has_landing_page' => $resource->landingPage !== null,
+            'landing_page_status' => $resource->landingPage?->status,
             'created_at' => $resource->created_at?->toISOString(),
             'updated_at' => $resource->updated_at?->toISOString(),
         ];
@@ -792,6 +978,9 @@ class IgsnController extends Controller
     private function resolveSortState(Request $request): array
     {
         $sortKey = $request->query('sort', self::DEFAULT_SORT_KEY);
+        if ($sortKey === 'upload_status') {
+            $sortKey = 'publicstatus';
+        }
         $sortDirection = $request->query('direction', self::DEFAULT_SORT_DIRECTION);
 
         if (! is_string($sortKey) || ! in_array($sortKey, self::ALLOWED_SORT_KEYS, true)) {
@@ -813,8 +1002,8 @@ class IgsnController extends Controller
      *     contact:?string,
      *     prefix:string,
      *     status:string,
-     *     datacenter_id:int|null,
-     *     without_datacenter:bool,
+     *     community_id:int|null,
+     *     without_community:bool,
      *     sort:string,
      *     direction:string
      * }
@@ -822,6 +1011,9 @@ class IgsnController extends Controller
     private function resolveListingCriteria(IndexIgsnsRequest $request): array
     {
         app(ResourceListingProjectionRefreshService::class)->flushPending();
+        if ($request->isHierarchy()) {
+            $this->hierarchyIndex->refreshPending();
+        }
         $search = trim((string) $request->query('search', ''));
 
         if (mb_strlen($search) < self::MIN_SEARCH_LENGTH) {
@@ -830,7 +1022,7 @@ class IgsnController extends Controller
 
         $status = trim((string) $request->query('status', ''));
 
-        if ($status !== '' && ! in_array($status, IgsnMetadata::getValidStatuses(), true)) {
+        if ($status !== '' && ! in_array($status, ['draft', 'curation', 'review', 'published'], true)) {
             $status = '';
         }
 
@@ -843,8 +1035,8 @@ class IgsnController extends Controller
             'search' => $search,
             'prefix' => trim((string) $request->query('prefix', '')),
             'status' => $status,
-            'datacenter_id' => $request->datacenterId(),
-            'without_datacenter' => $request->withoutDatacenter(),
+            'community_id' => $request->communityId(),
+            'without_community' => $request->withoutCommunity(),
             'sort' => $sortKey,
             'direction' => $sortDirection,
         ];
@@ -861,14 +1053,54 @@ class IgsnController extends Controller
             'contact' => $criteria['contact'],
             'prefix' => $criteria['prefix'],
             'status' => $criteria['status'],
-            'simulation' => $criteria['status'] !== '' && app(DataCiteModeResolverService::class)->shouldUseTestMode(request()->user()),
-            'datacenter_id' => $criteria['datacenter_id'],
-            'without_datacenter' => $criteria['without_datacenter'],
+            'community_id' => $criteria['community_id'],
+            'without_community' => $criteria['without_community'],
         ];
     }
 
+    /** @param array<string, mixed> $criteria */
+    private function hasListingFilters(array $criteria): bool
+    {
+        return $criteria['search'] !== ''
+            || $criteria['contact'] !== null
+            || $criteria['prefix'] !== ''
+            || $criteria['status'] !== ''
+            || $criteria['community_id'] !== null
+            || $criteria['without_community'];
+    }
+
     /**
-     * Apply prefix, status, and Datacenter filters to the query.
+     * @param  array<string, mixed>  $criteria
+     * @return 'samples'|'roots'|'matches'
+     */
+    private function pageUnit(IndexIgsnsRequest $request, array $criteria): string
+    {
+        if (! $request->isHierarchy()) {
+            return 'samples';
+        }
+
+        return $this->hasListingFilters($criteria) ? 'matches' : 'roots';
+    }
+
+    /** @param array<string, mixed> $criteria */
+    private function countFingerprint(array $criteria, string $unit): string
+    {
+        return $this->listingCountService->fingerprint([...$this->countCriteria($criteria), 'unit' => $unit]);
+    }
+
+    /**
+     * @param  Builder<Resource>  $query
+     * @param  array{prefix: string, status: string, community_id: ?int, without_community: bool, search: string, contact: ?string}  $criteria
+     */
+    private function applyListingFilters(Builder $query, array $criteria): void
+    {
+        $this->applyFilters($query, $criteria['prefix'], $criteria['status'], $criteria['community_id'], $criteria['without_community']);
+        $this->applySearch($query, $criteria['search']);
+        app(ContactPersonFilterService::class)->apply($query, $criteria['contact']);
+    }
+
+    /**
+     * Apply prefix, status, and Community filters to the query.
      *
      * @param  Builder<Resource>  $query
      */
@@ -876,8 +1108,8 @@ class IgsnController extends Controller
         Builder $query,
         string $prefix,
         string $status,
-        ?int $datacenterId,
-        bool $withoutDatacenter,
+        ?int $communityId,
+        bool $withoutCommunity,
     ): void {
         if ($prefix !== '') {
             // Escape SQL LIKE meta-characters in the prefix
@@ -886,15 +1118,13 @@ class IgsnController extends Controller
         }
 
         if ($status !== '') {
-            $query->whereHas('igsnMetadata', function (Builder $q) use ($status): void {
-                $q->whereRaw($this->listingStatusSql().' = ?', [$status]);
-            });
+            $query->whereIn('resources.id', ResourceListingProjection::query()->select('resource_id')->where('workflow_status', $status));
         }
 
-        if ($withoutDatacenter) {
-            $query->whereNull('datacenter_id');
-        } elseif ($datacenterId !== null) {
-            $query->where('datacenter_id', $datacenterId);
+        if ($withoutCommunity) {
+            $query->whereNull('community_id');
+        } elseif ($communityId !== null) {
+            $query->where('community_id', $communityId);
         }
     }
 
@@ -924,14 +1154,6 @@ class IgsnController extends Controller
         });
     }
 
-    /** @return literal-string */
-    private function listingStatusSql(): string
-    {
-        return app(DataCiteModeResolverService::class)->shouldUseTestMode(request()->user())
-            ? "CASE WHEN simulated_registered_at IS NOT NULL THEN 'registered' ELSE upload_status END"
-            : 'upload_status';
-    }
-
     /**
      * Apply sorting to the query.
      *
@@ -958,11 +1180,14 @@ class IgsnController extends Controller
                 }, $direction);
                 break;
 
+            case 'publicstatus':
+                $query->orderBy(ResourceListingProjection::query()->select('workflow_status_rank')->whereColumn('resource_id', 'resources.id'), $direction);
+                break;
+
             case 'sample_type':
             case 'material':
-            case 'upload_status':
                 $query->orderBy(function ($q) use ($sortKey) {
-                    return $q->selectRaw($sortKey === 'upload_status' ? $this->listingStatusSql() : $sortKey)
+                    return $q->select($sortKey)
                         ->from('igsn_metadata')
                         ->whereColumn('igsn_metadata.resource_id', 'resources.id')
                         ->limit(1);

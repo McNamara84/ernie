@@ -1,4 +1,6 @@
+import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
+import axios from 'axios';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +20,8 @@ function Editor({ initial, incoming = [], saved = true }: { initial: RelatedIden
             <button onClick={() => setOpen((value) => !value)}>Toggle section</button>
             <button onClick={() => editor.mergeImported(incoming)}>Import metadata</button>
             <output data-testid="stored-data">{JSON.stringify(editor.relatedWorks)}</output>
-            {open && <RelatedWorkField entries={editor.entries} displayEntries={editor.displayEntries} onChange={editor.setEntries} />}
+            <output data-testid="pending-updates">{JSON.stringify(editor.pendingLabelUpdates)}</output>
+            {open && <RelatedWorkField resourceId={1} entries={editor.entries} displayEntries={editor.displayEntries} onChange={editor.setEntries} />}
         </>
     );
 }
@@ -127,6 +130,102 @@ describe('Related Work display and edit integration', () => {
         await act(async () => resolve(new Response(JSON.stringify({ citation: 'Alpha resolved' }))));
         expect(stored().map(({ citation_label }) => citation_label)).toEqual(['Zulu edited while waiting', 'Alpha resolved', 'AAA']);
         expect(identifiers()).toEqual(['10.5880/pending', 'ark:/b', 'ark:/new']);
+    });
+
+    it.each(['label', 'relation type'])('updates only the matching card and keeps external selections until its %s changes', async (field) => {
+        const url = 'https://example.org/catalogue';
+        const matches = [
+            { id: 8, resourceId: 1, resourceTitle: 'Open record', identifier: url, relationType: 'References', label: 'Second old', token: 'local' },
+            { id: 9, resourceId: 2, resourceTitle: 'Other record', identifier: url, relationType: 'Cites', label: 'Other old', token: 'external' },
+        ];
+        const lookup = vi.spyOn(axios, 'post').mockResolvedValue({ data: { occurrences: matches, nextCursor: null } });
+        try {
+            render(
+                <Editor
+                    saved={false}
+                    initial={[
+                        { ...work(' ' + url + ' ', 'First old'), identifier_type: 'URL', id: 7, citation_proof: 'previous' },
+                        { ...work(url, 'Second old'), identifier_type: 'URL', relation_type: 'References', id: 8 },
+                    ]}
+                />,
+            );
+            fireEvent.click(screen.getByRole('button', { name: /import from csv/i }));
+            const file = new File([], 'labels.csv', { type: 'text/csv' });
+            Object.defineProperty(file, 'text', { value: async () => 'identifier;relation_type;label\n' + url + ';Cites;CSV; label' });
+            fireEvent.change(document.getElementById('csv-upload')!, { target: { files: [file] } });
+            const dialog = within(await screen.findByRole('dialog'));
+            fireEvent.click(dialog.getByRole('radio', { name: /CSV.*CSV; label/ }));
+            expect(dialog.queryByRole('checkbox', { name: /Open record/ })).not.toBeInTheDocument();
+            fireEvent.click(dialog.getByRole('checkbox', { name: /Other record/ }));
+            fireEvent.click(dialog.getByRole('button', { name: /Import 1/ }));
+            expect(stored().map(({ id, position, citation_label, citation_proof }) => [id, position, citation_label, citation_proof])).toEqual([
+                [7, 0, 'CSV; label', undefined],
+                [8, 1, 'Second old', undefined],
+            ]);
+            fireEvent.click(screen.getByRole('button', { name: 'Toggle section' }));
+            fireEvent.click(screen.getByRole('button', { name: 'Toggle section' }));
+            lookup.mockResolvedValue({
+                data: { occurrences: [matches[0], { ...matches[1], label: 'Edited since import', token: 'refreshed' }], nextCursor: null },
+            });
+            fireEvent.click(screen.getByRole('button', { name: 'Review pending updates' }));
+            const reopened = within(await screen.findByRole('dialog'));
+            expect(lookup.mock.lastCall?.[1]).toEqual({ urls: [url], after: 0 });
+            expect(reopened.getByRole('radio', { name: /CSV.*CSV; label/ })).toBeChecked();
+            expect(reopened.getByRole('checkbox', { name: /Other record.*Edited since import/ })).toBeChecked();
+            fireEvent.click(reopened.getByRole('button', { name: /Import 1/ }));
+            expect(JSON.parse(screen.getByTestId('pending-updates').textContent!)).toEqual([{ sourceIndex: 0, token: 'refreshed' }]);
+            if (field === 'label') {
+                fireEvent.change(screen.getAllByRole('textbox', { name: 'Citation label' })[0], { target: { value: 'Edited again' } });
+            } else {
+                const user = userEvent.setup();
+                await user.click(screen.getAllByRole('combobox', { name: 'Relation type' })[0]);
+                await user.click(await screen.findByRole('option', { name: /^Documents/i }));
+                expect(stored()[0]).toMatchObject({ relation_type: 'Documents', citation_label: 'CSV; label' });
+            }
+            expect(screen.queryByRole('button', { name: 'Review pending updates' })).not.toBeInTheDocument();
+            expect(JSON.parse(screen.getByTestId('pending-updates').textContent!)).toEqual([]);
+        } finally {
+            lookup.mockRestore();
+        }
+    });
+
+    it('can update a selected duplicate of the same URL and relation in the open resource', async () => {
+        const url = 'https://example.org/duplicate';
+        const duplicate = { ...work(url, 'Curated duplicate'), identifier_type: 'URL' as const, id: 8 };
+        const card = { ...duplicate, id: 9, citation_label: 'Original' };
+        const lookup = vi.spyOn(axios, 'post').mockResolvedValue({
+            data: {
+                occurrences: [
+                    {
+                        id: 8,
+                        resourceId: 1,
+                        resourceTitle: 'Open record',
+                        identifier: url,
+                        relationType: 'Cites',
+                        label: 'Stored duplicate',
+                        token: 'local',
+                    },
+                ],
+                nextCursor: null,
+            },
+        });
+        try {
+            render(<Editor initial={[duplicate, card]} saved={false} />);
+            fireEvent.click(screen.getByRole('button', { name: /import from csv/i }));
+            const file = new File(['identifier,relation_type,label\n' + url + ',Cites,Replacement'], 'labels.csv', { type: 'text/csv' });
+            fireEvent.change(document.getElementById('csv-upload')!, { target: { files: [file] } });
+            const dialog = within(await screen.findByRole('dialog'));
+            fireEvent.click(dialog.getByRole('radio', { name: /CSV.*Replacement/ }));
+            fireEvent.click(dialog.getByRole('checkbox', { name: /Current card: Curated duplicate/ }));
+            fireEvent.click(dialog.getByRole('button', { name: /Import 1/ }));
+            expect(stored().map(({ id, citation_label }) => [id, citation_label])).toEqual([
+                [8, 'Replacement'],
+                [9, 'Replacement'],
+            ]);
+            expect(JSON.parse(screen.getByTestId('pending-updates').textContent!)).toEqual([]);
+        } finally {
+            lookup.mockRestore();
+        }
     });
 
     it.each(['remove', 'replace identifier', 'edit label'])('does not overwrite a newer %s with a pending lookup', async (action) => {

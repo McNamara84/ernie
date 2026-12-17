@@ -88,7 +88,7 @@ it('returns large datasets efficiently', function () {
         ]);
 });
 
-it('handles special characters in organization names correctly', function () {
+it('handles special characters in organization names', function () {
     Storage::fake('local');
 
     $data = [

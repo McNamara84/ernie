@@ -72,14 +72,23 @@ final readonly class DataCitePartyMappingService
      */
     public function buildInstitutionNameIdentifier(Institution $institution): ?array
     {
-        if (! $institution->name_identifier) {
+        $identifier = $institution->name_identifier;
+        if ($identifier === null || trim($identifier) === '') {
             return null;
         }
 
-        $scheme = $institution->name_identifier_scheme ?? 'ROR';
+        $scheme = trim($institution->name_identifier_scheme ?? '');
+        if ($scheme === '') {
+            // DataCite requires a scheme. A ROR URL identifies it for legacy records.
+            if (! $this->rorLookup->isRorUrl($identifier)) {
+                return null;
+            }
+
+            $scheme = 'ROR';
+        }
 
         return [
-            'nameIdentifier' => $institution->name_identifier,
+            'nameIdentifier' => $identifier,
             'nameIdentifierScheme' => $scheme,
             'schemeUri' => $this->getSchemeUri($scheme),
         ];

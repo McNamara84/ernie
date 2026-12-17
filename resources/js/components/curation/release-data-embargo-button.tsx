@@ -14,6 +14,7 @@ import {
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import type { SharedData } from '@/types';
 
 export function ReleaseDataEmbargoButton({
@@ -67,6 +68,7 @@ export function ReleaseDataEmbargoButton({
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
+                        <ResourceFeedbackButton resourceId={resourceId} disabled={busy} />
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction onClick={() => void release()}>Release data</AlertDialogAction>
                     </AlertDialogFooter>

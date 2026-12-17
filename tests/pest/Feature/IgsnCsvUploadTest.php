@@ -1,5 +1,7 @@
 <?php
 
+use App\Exceptions\WfoPlantListUnavailable;
+use App\Jobs\ProcessIgsnCsvImport;
 use App\Models\ContributorType;
 use App\Models\DateType;
 use App\Models\FundingReference;
@@ -7,6 +9,7 @@ use App\Models\IgsnClassification;
 use App\Models\IgsnGeologicalAge;
 use App\Models\IgsnGeologicalUnit;
 use App\Models\IgsnMetadata;
+use App\Models\LandingPage;
 use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceDate;
@@ -14,10 +17,16 @@ use App\Models\TitleType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\WfoPlantListFixture;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    Storage::fake('local');
     // Seed required data
     $this->artisan('db:seed', ['--class' => 'TitleTypeSeeder']);
     $this->artisan('db:seed', ['--class' => 'ResourceTypeSeeder']);
@@ -47,6 +56,160 @@ function getDiveChildrenCsvPath(): string
 }
 
 describe('IGSN CSV Upload Controller', function () {
+    it('resolves an imported parent for the internal hierarchy when it arrives after its child', function (): void {
+        $this->withoutVite();
+        config(['datacite.production.igsn_prefix' => '10.60510']);
+        $childFile = UploadedFile::fake()->createWithContent('child.csv', <<<'CSV'
+igsn|name|title|parent_igsn|material|collector
+HIERARCHY.CHILD|AS-1|Archive split|https://doi.org/10.60510/HIERARCHY.PARENT|Rock|Fixture, Jo
+CSV);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $childFile])
+            ->assertOk()->assertJsonPath('created', 1);
+        $child = Resource::where('doi', 'HIERARCHY.CHILD')->sole();
+        $this->get('/igsns?view=hierarchy')->assertInertia(fn (Assert $page) => $page->has('igsns', 1)
+            ->where('igsns.0.id', $child->id)->where('igsns.0.hierarchy.parent_unavailable', true));
+
+        $parentFile = UploadedFile::fake()->createWithContent('parent.csv', <<<'CSV'
+igsn|name|title|parent_igsn|material|collector
+HIERARCHY.PARENT|CORE-1|Core section||Rock|Fixture, Jo
+CSV);
+        uploadIgsnCsvAndReadResult($this, ['file' => $parentFile])->assertOk()->assertJsonPath('created', 1);
+        $parent = Resource::where('doi', 'HIERARCHY.PARENT')->sole();
+        $this->get('/igsns?view=hierarchy')->assertInertia(fn (Assert $page) => $page->has('igsns', 1)
+            ->where('igsns.0.id', $parent->id)->where('igsns.0.hierarchy.child_count', 1));
+        $this->getJson("/igsns/{$parent->id}/children")->assertOk()
+            ->assertJsonPath('igsns.0.id', $child->id)->assertJsonPath('igsns.0.hierarchy.parent_id', $parent->id);
+        expect($child->igsnMetadata()->sole()->parent_resource_id)->toBeNull()
+            ->and($child->relatedIdentifiers()->sole()->identifier)->toBe('https://doi.org/10.60510/HIERARCHY.PARENT');
+    });
+
+    it('imports a biological child from a legacy CSV and prepares its registration preview', function () {
+        config(['datacite.test_mode' => true, 'datacite.test.username' => null, 'datacite.test.password' => null]);
+        WfoPlantListFixture::fakeRelease();
+        $this->artisan('igsn:sync-plant-list')->assertSuccessful();
+
+        $csv = "\xEF\xBB\xBF".<<<'CSV'
+igsn|name|parent_igsn|material|classification|collector
+TEST.1629.CHILD|Synthetic child|TEST.1629.PARENT|Biology|Picea glauca; LEAF; Picea sp.|Fixture, Jo
+CSV;
+        $file = UploadedFile::fake()->createWithContent('plant-sample.csv', $csv);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])
+            ->assertOk()->assertJson(['success' => true, 'created' => 1, 'errors' => [], 'warnings' => []]);
+
+        $resource = Resource::where('doi', 'TEST.1629.CHILD')->sole();
+        expect($resource->titles()->sole()->value)->toBe('Synthetic child')
+            ->and($resource->igsnMetadata->material)->toBe('Biology')
+            ->and($resource->relatedIdentifiers()->sole()->identifier)->toBe('TEST.1629.PARENT')
+            ->and($resource->relatedIdentifiers()->sole()->relationType->slug)->toBe('IsPartOf')
+            ->and($resource->igsnClassifications()->orderBy('position')->pluck('value')->all())
+            ->toBe(['Picea glauca', 'leaf', 'Picea sp.']);
+
+        $classifications = $resource->igsnClassifications()->orderBy('position')->get();
+        expect($classifications[0]->classification_type->value)->toBe('biology')
+            ->and($classifications[0]->taxon_reference)->toMatchArray([
+                'version' => '2026-06',
+                'record_id' => 1629001,
+                'submitted_name' => 'Picea glauca',
+                'name_id' => 'wfo-9000000001',
+                'taxon_id' => 'wfo-9000000101',
+                'status' => 'matched',
+            ])->and($classifications[1]->taxon_reference)->toBeNull()
+            ->and($classifications[2]->taxon_reference['rank'])->toBe('genus');
+
+        LandingPage::factory()->create(['resource_id' => $resource->id, 'is_published' => false]);
+        $this->postJson("/igsns/{$resource->id}/register")
+            ->assertUnprocessable()->assertJsonValidationErrors('parents');
+
+        $parentFile = UploadedFile::fake()->createWithContent('plant-parent.csv', <<<'CSV'
+igsn|name|title|material|collector
+TEST.1629.PARENT|Parent|Synthetic parent|Rock|Fixture, Jo
+CSV);
+        uploadIgsnCsvAndReadResult($this, ['file' => $parentFile])->assertOk()->assertJsonPath('created', 1);
+        $parent = Resource::where('doi', 'TEST.1629.PARENT')->sole();
+        LandingPage::factory()->create(['resource_id' => $parent->id, 'is_published' => false]);
+        $parentRun = $this->postJson("/igsns/{$parent->id}/register")
+            ->assertOk()->assertJsonPath('mode', 'simulation')->json('run.id');
+        $this->postJson("/igsns/batch-register/{$parentRun}/confirm-preview")->assertOk();
+
+        $run = $this->postJson("/igsns/{$resource->id}/register")
+            ->assertOk()->assertJsonPath('mode', 'simulation')->json('run.id');
+        $items = "/igsns/batch-register/{$run}/items";
+        $item = $this->getJson($items)->assertOk()->json('items.0.id');
+        $this->getJson("{$items}/{$item}/preview")
+            ->assertOk()
+            ->assertJsonPath('payload.data.attributes.doi', config('datacite.production.igsn_prefix').'/test.1629.child')
+            ->assertJsonPath('payload.data.attributes.titles.0.title', 'Synthetic child')
+            ->assertJsonPath('payload.data.attributes.types.resourceTypeGeneral', 'PhysicalObject');
+        $this->postJson("/igsns/batch-register/{$run}/confirm-preview")->assertOk();
+        expect($resource->fresh()->igsnMetadata->simulated_registered_at)->not->toBeNull();
+        Http::assertSentCount(2);
+    });
+
+    it('imports ambiguous plant names with a row warning and retains the original alias spelling', function () {
+        WfoPlantListFixture::fakeRelease();
+        $this->artisan('igsn:sync-plant-list')->assertSuccessful();
+        $csv = <<<'CSV'
+igsn|title|name|material|classification
+TEST.1629.ALIAS|Approved title|Synthetic sample|Biology|Rubus spectablis; Rubus spectabilis; Betula I
+CSV;
+        $file = UploadedFile::fake()->createWithContent('review.csv', $csv);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('created', 1)
+            ->assertJsonCount(1, 'warnings')
+            ->assertJsonPath('warnings.0.row', 2)
+            ->assertJsonPath('warnings.0.field', 'classification')
+            ->assertJsonPath('errors', []);
+
+        $sample = Resource::where('doi', 'TEST.1629.ALIAS')->sole();
+        $classifications = $sample->igsnClassifications()->orderBy('position')->get();
+        expect($sample->titles()->sole()->value)->toBe('Approved title')
+            ->and($classifications->pluck('value')->all())->toBe(['Rubus spectabilis', 'Betula I'])
+            ->and($classifications[0]->taxon_reference)->toMatchArray([
+                'status' => 'ambiguous',
+                'submitted_name' => 'Rubus spectablis',
+                'taxon_id' => null,
+            ])->and($classifications[0]->taxon_reference['candidates'])->toHaveCount(2);
+        Http::assertSentCount(2);
+    });
+
+    it('rejects the entire CSV if a biological classification is unknown', function () {
+        WfoPlantListFixture::fakeRelease();
+        $this->artisan('igsn:sync-plant-list')->assertSuccessful();
+        $csv = <<<'CSV'
+igsn|name|material|classification
+TEST.VALID|Valid plant|Biology|Picea fixtureana
+TEST.INVALID|Unknown plant|Biology|Picea glaucaa
+CSV;
+        $file = UploadedFile::fake()->createWithContent('invalid.csv', $csv);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('errors.0.row', 3)
+            ->assertJsonPath('errors.0.message', 'Unsupported IGSN biology classification: Picea glaucaa');
+        expect(IgsnMetadata::count())->toBe(0);
+    });
+
+    it('reports an unavailable WFO index without disrupting approved biological material terms', function () {
+        Http::preventStrayRequests()->fake();
+        $taxonFile = UploadedFile::fake()->createWithContent('plant.csv', "igsn|name|material|classification\nTEST.TAXON|Plant|Biology|Picea glauca");
+        $receipt = $this->actingAs($this->user)->postJson('/dashboard/upload-igsn-csv', ['file' => $taxonFile])->assertAccepted();
+        $job = Queue::connection('database')->pop(ProcessIgsnCsvImport::QUEUE);
+        try {
+            $job->fire();
+            $this->fail('The unavailable WFO list must cause a retry.');
+        } catch (WfoPlantListUnavailable $exception) {
+            $job->fail($exception);
+        }
+        $this->getJson($receipt->json('status_url'))->assertOk()
+            ->assertJsonPath('status', 'failed')
+            ->assertJsonPath('error.code', 'taxon_reference_unavailable');
+        expect(IgsnMetadata::count())->toBe(0);
+
+        $materialFile = UploadedFile::fake()->createWithContent('leaf.csv', "igsn|name|material|classification\nTEST.LEAF|Leaf sample|Biology|leaf");
+        uploadIgsnCsvAndReadResult($this, ['file' => $materialFile])->assertOk()->assertJsonPath('created', 1);
+        Http::assertNothingSent();
+    });
+
     it('can upload DOVE CSV file via endpoint', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent(
@@ -54,8 +217,7 @@ describe('IGSN CSV Upload Controller', function () {
             $csvContent
         );
 
-        $response = $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $response->assertStatus(200)
             ->assertJson(['success' => true]);
@@ -75,8 +237,7 @@ describe('IGSN CSV Upload Controller', function () {
             $csvContent
         );
 
-        $response = $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $response->assertStatus(200)
             ->assertJson(['success' => true]);
@@ -90,8 +251,7 @@ describe('IGSN CSV Upload Controller', function () {
 
         // First upload - should succeed
         $file1 = UploadedFile::fake()->createWithContent('test1.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file1])
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file1])
             ->assertStatus(200)
             ->assertJson(['success' => true, 'created' => 1]);
 
@@ -99,9 +259,8 @@ describe('IGSN CSV Upload Controller', function () {
 
         // Second upload with same IGSN - should be rejected (IGSN must be globally unique)
         $file2 = UploadedFile::fake()->createWithContent('test2.csv', $csvContent);
-        $response = $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file2])
-            ->assertStatus(422);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file2])
+            ->assertJsonPath('success', false);
 
         $responseData = $response->json();
         expect($responseData['success'])->toBe(false);
@@ -115,12 +274,11 @@ describe('IGSN CSV Upload Controller', function () {
 });
 
 describe('IGSN Data Storage', function () {
-    it('stores title correctly from CSV', function () {
+    it('stores the DOVE borehole title, sample metadata and local accession identifier', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])->assertJsonPath('created', 1);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $mainTitleTypeId = TitleType::where('slug', 'MainTitle')->value('id');
@@ -130,14 +288,29 @@ describe('IGSN Data Storage', function () {
         expect($mainTitle->value)->toContain('IGSN ICDP5068EH50001');
         expect($mainTitle->value)->toContain('Borehole');
         expect($mainTitle->value)->toContain('Sediment');
+
+        $metadata = $resource->igsnMetadata;
+
+        expect($metadata)->not->toBeNull();
+        expect($metadata->sample_type)->toBe('Borehole');
+        expect($metadata->material)->toBe('Sediment');
+        expect($metadata->upload_status)->toBe('uploaded');
+
+        $altIds = $resource->alternateIdentifiers;
+
+        // Should have name (5068_1_A) as alternateIdentifier with type "Local accession number"
+        expect($altIds->count())->toBeGreaterThanOrEqual(1);
+
+        $nameAltId = $altIds->firstWhere('value', '5068_1_A');
+        expect($nameAltId)->not->toBeNull();
+        expect($nameAltId->type)->toBe('Local accession number');
     });
 
-    it('stores collection dates correctly from CSV', function () {
+    it('stores the start and end of the DOVE collection period', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $collectedDateTypeId = DateType::where('slug', 'Collected')->value('id');
@@ -152,8 +325,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = "igsn|title|name|collection_start_date|collection_end_date\nIGSN123|Test Title|Test Name|2024-06-15|";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $collectedDateTypeId = DateType::where('slug', 'Collected')->value('id');
@@ -168,8 +340,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = "igsn|title|name|collection_start_date|collection_end_date\nIGSN456|Test Title|Test Name|2020|2024";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $collectedDateTypeId = DateType::where('slug', 'Collected')->value('id');
@@ -184,8 +355,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = "igsn|title|name|collection_start_date|collection_end_date\nIGSN789|Test Title|Test Name|2024-03|2024-09";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $collectedDateTypeId = DateType::where('slug', 'Collected')->value('id');
@@ -200,8 +370,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = "igsn|title|name|collection_start_date|collection_end_date\nIGSN000|Test Title|Test Name||";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $collectedDateTypeId = DateType::where('slug', 'Collected')->value('id');
@@ -210,88 +379,24 @@ describe('IGSN Data Storage', function () {
         expect($collectionDate)->toBeNull();
     });
 
-    it('stores IGSN metadata correctly from CSV', function () {
+    it('stores the named DOVE collector with their ORCID, identifier scheme and affiliation', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $metadata = $resource->igsnMetadata;
-
-        expect($metadata)->not->toBeNull();
-        expect($metadata->sample_type)->toBe('Borehole');
-        expect($metadata->material)->toBe('Sediment');
-        expect($metadata->upload_status)->toBe('uploaded');
-    });
-
-    it('stores geo location correctly from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $geoLocation = $resource->geoLocations->first();
-
-        expect($geoLocation)->not->toBeNull();
-        expect((float) $geoLocation->point_latitude)->toBeBetween(47.999, 48.001);
-        expect((float) $geoLocation->point_longitude)->toBeBetween(9.748, 9.750);
-    });
-
-    it('stores creator correctly from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])->assertJsonPath('created', 1);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $creator = $resource->creators->first();
 
         expect($creator)->not->toBeNull();
         expect($creator->creatorable)->not->toBeNull();
-        // Note: CSV has dedicated givenName/familyName columns which are used over collector field
-        // givenName=Gabriel, familyName=Gerald (from dedicated columns)
-        expect($creator->creatorable->given_name)->toBe('Gabriel');
-        expect($creator->creatorable->family_name)->toBe('Gerald');
-        expect($creator->creatorable->orcid)->toBe('https://orcid.org/0000-0001-9404-882X');
-    });
-
-    it('stores creator with ORCID correctly from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $creator = $resource->creators->first();
         $person = $creator->creatorable;
-
-        // Verify creator is stored with correct name parts from dedicated columns
-        // givenName=Gabriel, familyName=Gerald (from dedicated columns, not parsed from collector)
         expect($person->given_name)->toBe('Gabriel');
         expect($person->family_name)->toBe('Gerald');
-
-        // Verify ORCID is stored correctly with scheme
+        expect($person->orcid)->toBe('https://orcid.org/0000-0001-9404-882X');
         expect($person->name_identifier)->toBe('https://orcid.org/0000-0001-9404-882X');
         expect($person->name_identifier_scheme)->toBe('ORCID');
-    });
 
-    it('stores creator with affiliation from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $creator = $resource->creators->first();
-
-        // Verify affiliation is linked to creator
         $affiliations = $creator->affiliations;
         expect($affiliations->count())->toBeGreaterThanOrEqual(1);
 
@@ -299,40 +404,37 @@ describe('IGSN Data Storage', function () {
         expect($affiliation->name)->toContain('Leibniz');
     });
 
-    it('stores creator from collector name in "FamilyName, GivenName" format', function () {
-        $csvContent = "igsn|title|name|collector|orcid\nIGSN-CREATOR-1|Test|Name|Smith, Jane|0000-0002-1234-5678";
+    it('stores the display snapshot of an unstructured collector with a valid ORCID', function () {
+        $csvContent = "igsn|title|name|collector|orcid\nIGSN-CREATOR-1|Test|Name|Synthetic, Jamie|0000-0002-1825-0097";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $creator = $resource->creators->first();
 
-        expect($creator->creatorable->family_name)->toBe('Smith');
-        expect($creator->creatorable->given_name)->toBe('Jane');
+        expect($creator->name_snapshot)->toBe('Synthetic, Jamie')
+            ->and($creator->family_name_snapshot)->toBeNull()
+            ->and($creator->given_name_snapshot)->toBeNull()
+            ->and($resource->igsnMetadata->unresolvedCollectorName())->toBeNull();
     });
 
-    it('stores creator from collector name in "GivenName FamilyName" format', function () {
+    it('preserves the unstructured collector for review', function () {
         $csvContent = "igsn|title|name|collector\nIGSN-CREATOR-2|Test|Name|Jane Smith";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
-        $creator = $resource->creators->first();
-
-        expect($creator->creatorable->family_name)->toBe('Smith');
-        expect($creator->creatorable->given_name)->toBe('Jane');
+        expect($resource->creators->count())->toBe(0)
+            ->and($resource->igsnMetadata->unresolvedCollectorName())->toBe('Jane Smith');
     });
 
     it('does not create creator when collector is empty', function () {
         $csvContent = "igsn|title|name|collector\nIGSN-NO-CREATOR|Test|Name|";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         expect($resource->creators->count())->toBe(0);
@@ -342,8 +444,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = "igsn|title|name|givenName|familyName\nIGSN-SEPARATE-1|Test|Name|Max|Mustermann";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $creator = $resource->creators->first();
@@ -356,8 +457,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = "igsn|title|name|collector|givenName|familyName\nIGSN-PREFER-1|Test|Name|Ignored, Name|Maria|Garcia";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $creator = $resource->creators->first();
@@ -370,8 +470,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = "igsn|title|name|givenName|familyName\nIGSN-FAMILY-ONLY|Test|Name||Darwin";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $creator = $resource->creators->first();
@@ -380,30 +479,11 @@ describe('IGSN Data Storage', function () {
         expect($creator->creatorable->family_name)->toBe('Darwin');
     });
 
-    it('stores alternate identifiers (name and sample_other_names) from CSV per Issue #465', function () {
+    it('stores the contributor name from the DOVE CSV', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
-
-        $resource = Resource::whereHas('igsnMetadata')->first();
-        $altIds = $resource->alternateIdentifiers;
-
-        // Should have name (5068_1_A) as alternateIdentifier with type "Local accession number"
-        expect($altIds->count())->toBeGreaterThanOrEqual(1);
-
-        $nameAltId = $altIds->firstWhere('value', '5068_1_A');
-        expect($nameAltId)->not->toBeNull();
-        expect($nameAltId->type)->toBe('Local accession number');
-    });
-
-    it('stores contributors correctly from CSV', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $contributors = $resource->contributors;
@@ -418,12 +498,11 @@ describe('IGSN Data Storage', function () {
         expect($firstContributor->contributorable->given_name)->toBe('Flavio');
     });
 
-    it('stores related identifiers correctly from CSV', function () {
+    it('stores a nonempty related identifier from the CSV', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $relatedIds = $resource->relatedIdentifiers;
@@ -441,8 +520,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $metadata = $resource->igsnMetadata;
@@ -479,12 +557,11 @@ describe('IGSN Data Storage', function () {
         expect($metadata->operator)->toBe('H. Anger\'s Söhne Bohr- und Brunnenbau GmbH (Hessisch Lichtenau; Germany)');
     });
 
-    it('stores geo location with elevation and place from CSV', function () {
+    it('stores DOVE coordinates, elevation, unit and place', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])->assertJsonPath('created', 1);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $geoLocation = $resource->geoLocations->first();
@@ -502,8 +579,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $classifications = IgsnClassification::where('resource_id', $resource->id)->get();
@@ -516,8 +592,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $ages = IgsnGeologicalAge::where('resource_id', $resource->id)->get();
@@ -530,8 +605,7 @@ describe('IGSN Data Storage', function () {
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $metadata = $resource->igsnMetadata;
@@ -554,12 +628,11 @@ describe('IGSN Data Storage', function () {
 });
 
 describe('IGSN DIVE CSV Data Storage', function () {
-    it('stores DIVE CSV with all specific fields correctly', function () {
+    it('stores DIVE CSV with all specific fields', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $metadata = $resource->igsnMetadata;
@@ -582,12 +655,11 @@ describe('IGSN DIVE CSV Data Storage', function () {
             ->and($sizeEntry->type)->toBe('Total Cored Length');
     });
 
-    it('stores DIVE funding references correctly', function () {
+    it('stores DIVE funding references', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $funders = FundingReference::where('resource_id', $resource->id)->get();
@@ -601,12 +673,11 @@ describe('IGSN DIVE CSV Data Storage', function () {
         expect($funderNames)->toContain('DFG German Research Foundation');
     });
 
-    it('stores funderIdentifierType correctly for Crossref Funder IDs', function () {
+    it('classifies Crossref funder identifiers as Crossref Funder ID', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
 
@@ -633,8 +704,7 @@ igsn|title|name|funderName|funderIdentifier
 CSV;
         $file = UploadedFile::fake()->createWithContent('test.csv', $csv);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $funder = FundingReference::where('resource_id', $resource->id)->first();
@@ -645,12 +715,11 @@ CSV;
         expect($funder->funder_identifier_type_id)->toBeNull();
     });
 
-    it('stores DIVE geological ages and units correctly', function () {
+    it('stores DIVE geological ages and units', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
 
@@ -670,12 +739,11 @@ CSV;
         expect($unitValues)->toContain('Quaternary');
     });
 
-    it('stores DIVE multiple classifications correctly', function () {
+    it('stores DIVE multiple classifications', function () {
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $classifications = IgsnClassification::where('resource_id', $resource->id)->get();
@@ -691,8 +759,7 @@ CSV;
         $csvContent = file_get_contents(getDiveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
         $contributors = $resource->contributors()->with('contributorTypes')->get();
@@ -711,7 +778,7 @@ CSV;
     });
 });
 
-describe('IGSN Contributor Name Verification (Issue #485)', function () {
+describe('IGSN Contributor Name Verification', function () {
     it('creates distinct persons for contributors with unique ORCIDs', function () {
         // Verify that two contributors with different ORCIDs are stored as
         // separate Person records, each correctly linked to their own ORCID.
@@ -722,8 +789,7 @@ igsn|title|name|contributor|contributorType|identifier
 CSV;
         $file = UploadedFile::fake()->createWithContent('test.csv', $csv);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = App\Models\Resource::whereHas('igsnMetadata')->first();
         $contributors = $resource->contributors()->with('contributorable')->orderBy('position')->get();
@@ -761,8 +827,7 @@ igsn|title|name|contributor|contributorType|identifier
 CSV;
         $file = UploadedFile::fake()->createWithContent('test.csv', $csv);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = App\Models\Resource::whereHas('igsnMetadata')->first();
         $contributors = $resource->contributors()->with('contributorable')->get();
@@ -780,7 +845,7 @@ CSV;
         expect($venier->name_identifier)->toBe('https://orcid.org/0000-0002-2222-2222');
     });
 
-    it('correctly links contributor when ORCID matches the same person name', function () {
+    it('links the contributor when the ORCID and person name match', function () {
         // Pre-create "Zanetti, Alberto" with ORCID
         $existingPerson = Person::create([
             'family_name' => 'Zanetti',
@@ -796,8 +861,7 @@ igsn|title|name|contributor|contributorType|identifier
 CSV;
         $file = UploadedFile::fake()->createWithContent('test.csv', $csv);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = App\Models\Resource::whereHas('igsnMetadata')->first();
         $contributors = $resource->contributors()->with('contributorable')->get();
@@ -816,8 +880,7 @@ describe('IGSN Multi-Value Size Storage', function () {
         $csvContent = file_get_contents(getDiveChildrenCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         // Get the first resource (ICDP5071ECX0001 with size "0.9; 146")
         $resource = Resource::where('doi', 'ICDP5071ECX0001')->first();
@@ -848,8 +911,7 @@ describe('IGSN Multi-Value Size Storage', function () {
         $csvContent = file_get_contents(getDiveChildrenCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         // ICDP5071EC01001 (size "3; 123")
         $resource = Resource::where('doi', 'ICDP5071EC01001')->first();
@@ -874,12 +936,11 @@ describe('IGSN Multi-Value Size Storage', function () {
 });
 
 describe('IGSN List Page', function () {
-    it('displays uploaded IGSNs in table', function () {
+    it('lists the uploaded DOVE sample with its title, collection period and status', function () {
         // Upload CSV first
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file])->assertJsonPath('created', 1);
 
         // Visit /igsns page
         $response = $this->actingAs($this->user)->get('/igsns');
@@ -892,35 +953,10 @@ describe('IGSN List Page', function () {
             ->where('igsns.0.sample_type', 'Borehole')
             ->where('igsns.0.material', 'Sediment')
             ->where('igsns.0.upload_status', 'uploaded')
-        );
-    });
-
-    it('displays collection date correctly', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
-
-        $response = $this->actingAs($this->user)->get('/igsns');
-
-        $response->assertInertia(fn ($page) => $page
+            ->has('igsns.0.title')
+            ->where('igsns.0.title', fn (string $title): bool => str_contains($title, 'IGSN ICDP5068EH50001'))
             ->where('igsns.0.collection_date', '2021-04-12 – 2021-05-05')
         );
-    });
-
-    it('displays title correctly', function () {
-        $csvContent = file_get_contents(getDoveCsvPath());
-        $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
-
-        $response = $this->actingAs($this->user)->get('/igsns');
-
-        $response->assertInertia(function ($page) {
-            $page->has('igsns.0.title');
-            $igsns = $page->toArray()['props']['igsns'];
-            expect($igsns[0]['title'])->toContain('IGSN ICDP5068EH50001');
-        });
     });
 });
 
@@ -929,8 +965,7 @@ describe('IGSN Delete', function () {
         // Upload CSV first
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
 
@@ -949,8 +984,7 @@ describe('IGSN Delete', function () {
         // Upload as admin
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::whereHas('igsnMetadata')->first();
 
@@ -968,8 +1002,7 @@ describe('IGSN Exclusion from Resources', function () {
         // Upload IGSN CSV first
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         // Verify IGSN exists
         expect(IgsnMetadata::count())->toBe(1);
@@ -988,8 +1021,7 @@ describe('IGSN Exclusion from Resources', function () {
         // Upload IGSN CSV to create a Physical Object resource
         $csvContent = file_get_contents(getDoveCsvPath());
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         // Get filter options
         $response = $this->actingAs($this->user)->get('/resources/filter-options');
@@ -1003,15 +1035,14 @@ describe('IGSN Exclusion from Resources', function () {
     });
 });
 
-describe('ISO 8601 Datetime Collection Dates (Issue #508)', function () {
+describe('ISO 8601 Datetime Collection Dates', function () {
     it('stores full ISO 8601 datetime with timezone from CSV upload', function () {
         $csvContent = file_get_contents(
             base_path('tests/pest/dataset-examples/20260212_TEST_datetime-collection-dates.csv')
         );
         $file = UploadedFile::fake()->createWithContent('datetime-test.csv', $csvContent);
 
-        $response = $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $response->assertStatus(200)
             ->assertJson(['success' => true, 'created' => 2]);
@@ -1031,8 +1062,7 @@ describe('ISO 8601 Datetime Collection Dates (Issue #508)', function () {
         );
         $file = UploadedFile::fake()->createWithContent('datetime-test.csv', $csvContent);
 
-        $response = $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $response->assertStatus(200);
 
@@ -1051,18 +1081,20 @@ describe('ISO 8601 Datetime Collection Dates (Issue #508)', function () {
             base_path('tests/pest/dataset-examples/20260212_TEST_datetime-collection-dates.csv')
         );
         $file = UploadedFile::fake()->createWithContent('datetime-test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
-        $resource = Resource::where('doi', 'TEST-DT-CORE-001')->first();
-
-        $response = $this->actingAs($this->user)
-            ->get("/igsns/{$resource->id}/export/json");
+        $resource = Resource::where('doi', 'TEST-DT-CORE-001')->sole();
+        $export = "/igsns/{$resource->id}/export/json";
+        $this->getJson($export)->assertUnprocessable()->assertJsonPath('error', 'igsn_registration_required');
+        $resource->update(['publication_year' => 2031]);
+        $resource->igsnMetadata->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+        $response = $this->get($export);
 
         $response->assertOk();
         $json = json_decode($response->streamedContent(), true);
         $attributes = $json['data']['attributes'];
 
+        expect($attributes['publicationYear'])->toBe('2031');
         expect($attributes)->toHaveKey('dates');
         expect($attributes['dates'][0]['dateType'])->toBe('Collected');
         expect($attributes['dates'][0]['date'])
@@ -1075,8 +1107,7 @@ describe('ISO 8601 Datetime Collection Dates (Issue #508)', function () {
             base_path('tests/pest/dataset-examples/20260212_TEST_datetime-collection-dates.csv')
         );
         $file = UploadedFile::fake()->createWithContent('datetime-test.csv', $csvContent);
-        $this->actingAs($this->user)
-            ->post('/dashboard/upload-igsn-csv', ['file' => $file]);
+        uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $resource = Resource::where('doi', 'TEST-DT-CORE-001')->first();
 

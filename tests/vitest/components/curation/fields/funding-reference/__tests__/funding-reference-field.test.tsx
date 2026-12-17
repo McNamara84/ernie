@@ -359,7 +359,7 @@ describe('FundingReferenceField', () => {
             expect(onChange).not.toHaveBeenCalled();
         });
 
-        it('handles ROR loading errors gracefully', async () => {
+        it('clears the ROR loading indicator when the lookup fails', async () => {
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
             mockLoadRorFunders.mockRejectedValue(new Error('Network error'));
 

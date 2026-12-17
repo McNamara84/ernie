@@ -22,7 +22,7 @@ describe('UploadErrorModal', () => {
         expect(screen.getByText(/Upload failed due to validation errors/)).toBeInTheDocument();
     });
 
-    it('displays single error correctly', () => {
+    it('displays single error', () => {
         const errors: UploadError[] = [
             {
                 category: 'validation',

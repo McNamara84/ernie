@@ -6,16 +6,18 @@ namespace App\Observers;
 
 use App\Enums\PortalCacheArea;
 use App\Enums\PortalScope;
+use App\Jobs\VerifyIgsnPublicationJob;
 use App\Models\LandingPage;
 use App\Models\OaiPmhDeletedRecord;
 use App\Models\Resource;
 use App\Services\Assessment\AssessmentAverageSummaryVersionService;
-use App\Services\Assistance\AssistanceDatacenterOptionsCacheInvalidationService;
+use App\Services\Assistance\AssistanceCommunityOptionsCacheInvalidationService;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\OaiPmh\OaiPmhHarvestService;
 use App\Services\OaiPmh\OaiPmhSetService;
 use App\Services\PortalCacheInvalidationService;
 use App\Services\ResourceCacheService;
+use App\Support\IgsnIdentifier;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -24,8 +26,8 @@ use Illuminate\Support\Facades\Storage;
 /**
  * Observer for Resource model to handle cache invalidation.
  *
- * This observer automatically invalidates cached resource data
- * whenever a resource is created, updated, or deleted.
+ * Handles updates and deletions. The listing projection refresh invalidates
+ * caches for newly created resources together after the transaction commits.
  */
 class ResourceObserver
 {
@@ -37,19 +39,8 @@ class ResourceObserver
         private readonly OaiPmhSetService $oaiPmhSetService,
         private readonly LandingPageRenderDataCacheService $landingPageRenderDataCache,
         private readonly PortalCacheInvalidationService $portalCacheInvalidationService,
-        private readonly AssistanceDatacenterOptionsCacheInvalidationService $assistanceCacheInvalidationService,
+        private readonly AssistanceCommunityOptionsCacheInvalidationService $assistanceCacheInvalidationService,
     ) {}
-
-    /**
-     * Handle the Resource "created" event.
-     *
-     * Invalidates all resource caches since the new resource
-     * will appear in list views.
-     */
-    public function created(Resource $resource): void
-    {
-        $this->cacheService->invalidateAllResourceCaches();
-    }
 
     /**
      * Handle the Resource "updated" event.
@@ -74,15 +65,25 @@ class ResourceObserver
      */
     public function updated(Resource $resource): void
     {
-        if ($resource->wasChanged('doi')) {
+        $doiChanged = $resource->wasChanged('doi');
+        if ($doiChanged) {
             $this->trackOaiPmhIdentityChange($resource);
+            if ($resource->isIgsn() && $resource->igsnMetadata !== null) {
+                $previousDoi = IgsnIdentifier::forRegistration((string) $resource->getOriginal('doi'));
+                $currentDoi = IgsnIdentifier::forRegistration((string) $resource->doi);
+                $metadata = $resource->igsnMetadata;
+                if (strcasecmp($previousDoi, $currentDoi) !== 0 && ($metadata->isRegistered() || $metadata->publication_check !== null)) {
+                    $metadata->update(['registration_needs_verification' => true]);
+                }
+                VerifyIgsnPublicationJob::schedule($resource->id);
+            }
         }
 
         $this->cacheService->invalidateResourceCache($resource->id);
         $this->schedulePortalUpdateInvalidation($resource);
-        $this->invalidateLandingPageRenderCache($resource);
+        $this->invalidateLandingPageRenderCache($resource, $doiChanged);
 
-        if ($resource->wasChanged('datacenter_id')) {
+        if ($resource->wasChanged('community_id')) {
             $this->assistanceCacheInvalidationService->scheduleAfterCommit();
         }
 
@@ -96,7 +97,7 @@ class ResourceObserver
         // Use exists() query to avoid loading the entire model and prevent N+1 issues.
         // Note: If DOI is removed (set to null), the landing page's doi_prefix will be
         // set to null, effectively transitioning from DOI-based URL to draft URL format.
-        if ($resource->wasChanged('doi') && $resource->landingPage()->exists()) {
+        if ($doiChanged && $resource->landingPage()->exists()) {
             // Get the old DOI to invalidate any caches keyed by old DOI+slug
             $oldDoi = $resource->getOriginal('doi');
 
@@ -320,7 +321,7 @@ class ResourceObserver
             return;
         }
 
-        $visibleFields = ['doi', 'publication_year', 'resource_type_id', 'language_id', 'datacenter_id'];
+        $visibleFields = ['doi', 'publication_year', 'resource_type_id', 'language_id', 'community_id'];
         if (! $resource->wasChanged($visibleFields)) {
             return;
         }
@@ -329,7 +330,7 @@ class ResourceObserver
         $scopes = [$currentScope];
         $areas = [PortalCacheArea::PAGE];
 
-        if ($resource->wasChanged(['doi', 'publication_year', 'resource_type_id', 'datacenter_id'])) {
+        if ($resource->wasChanged(['doi', 'publication_year', 'resource_type_id', 'community_id'])) {
             $areas = [
                 ...$areas,
                 PortalCacheArea::COUNT,
@@ -342,11 +343,11 @@ class ResourceObserver
             $areas[] = PortalCacheArea::TEMPORAL_RANGE;
         }
 
-        if ($resource->wasChanged('datacenter_id')) {
-            $areas[] = PortalCacheArea::DATACENTER_FACETS;
+        if ($resource->wasChanged('community_id')) {
+            $areas[] = PortalCacheArea::COMMUNITY_FACETS;
         }
 
-        if ($currentScope === PortalScope::IGSN && $resource->wasChanged(['doi', 'datacenter_id'])) {
+        if ($currentScope === PortalScope::IGSN && $resource->wasChanged(['doi', 'community_id'])) {
             $areas[] = PortalCacheArea::IGSN_FACETS;
         }
 
@@ -390,12 +391,16 @@ class ResourceObserver
         return array_values($unique);
     }
 
-    private function invalidateLandingPageRenderCache(Resource $resource): void
+    private function invalidateLandingPageRenderCache(Resource $resource, bool $doiChanged = false): void
     {
         $resource->loadMissing('igsnMetadata');
 
         if ($resource->igsnMetadata !== null) {
-            $this->landingPageRenderDataCache->forgetForIgsnFamilies([(int) $resource->id]);
+            if ($doiChanged) {
+                $this->landingPageRenderDataCache->forgetForIgsnParentAfterCommit($resource, $resource->getOriginal('doi'));
+            } else {
+                $this->landingPageRenderDataCache->forgetForIgsnFamilies([(int) $resource->id]);
+            }
 
             return;
         }

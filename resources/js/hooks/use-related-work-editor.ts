@@ -72,7 +72,12 @@ export function useRelatedWorkEditor(initialItems: RelatedIdentifier[], sortInit
                             : after.citation_label_hash;
                     if (data.id === after.id && data.citation_label === label && data.citation_label_hash === hash) return entry;
                     changed = true;
-                    return { ...entry, data: { ...data, id: after.id, citation_label: label, citation_label_hash: hash } };
+                    const changedLabel = (label ?? '').trim() !== (data.citation_label ?? '').trim();
+                    return {
+                        ...entry,
+                        ...(changedLabel ? { labelTargets: [] } : {}),
+                        data: { ...data, id: after.id, citation_label: label, citation_label_hash: hash },
+                    };
                 });
                 return changed ? updated : current;
             });
@@ -81,10 +86,40 @@ export function useRelatedWorkEditor(initialItems: RelatedIdentifier[], sortInit
     );
 
     const relatedWorks = useMemo(() => state.entries.map(({ data }) => data), [state.entries]);
+    const pendingLabelUpdates = useMemo(
+        () =>
+            state.entries
+                .filter(({ data }) => data.identifier.trim() !== '')
+                .flatMap((entry, sourceIndex) => (entry.labelTargets ?? []).map(({ token }) => ({ sourceIndex, token }))),
+        [state.entries],
+    );
+    const acknowledgeLabelUpdates = useCallback(
+        (updates: typeof pendingLabelUpdates) => {
+            if (!updates.length) return;
+            const confirmed = new Set(updates.map(({ token }) => token));
+            setEntries((current) =>
+                current.map((entry) =>
+                    entry.labelTargets?.some(({ token }) => confirmed.has(token))
+                        ? { ...entry, labelTargets: entry.labelTargets.filter(({ token }) => !confirmed.has(token)) }
+                        : entry,
+                ),
+            );
+        },
+        [setEntries],
+    );
     const displayEntries = useMemo(() => {
         const byId = new Map(state.entries.map((entry) => [entry.clientId, entry]));
         return state.displayOrder.map((clientId) => byId.get(clientId)!);
     }, [state]);
 
-    return { entries: state.entries, displayEntries, relatedWorks, setEntries, mergeImported, acknowledgeSavedLabels };
+    return {
+        entries: state.entries,
+        displayEntries,
+        relatedWorks,
+        setEntries,
+        mergeImported,
+        acknowledgeSavedLabels,
+        pendingLabelUpdates,
+        acknowledgeLabelUpdates,
+    };
 }

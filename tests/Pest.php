@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Pest\Browser\Configuration;
 use Tests\TestCase;
@@ -132,3 +133,8 @@ expect()->extend('toBeSuccessfulResponse', function () {
 */
 
 require_once __DIR__.'/pest/Helpers.php';
+
+function communityRenameMigration(): Migration
+{
+    return require database_path('migrations/2026_12_07_000002_rename_datacenters_to_communities.php');
+}

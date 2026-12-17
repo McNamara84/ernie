@@ -11,6 +11,25 @@ function work(identifier: string, citation_label: string | null = identifier, ex
 }
 
 describe('useRelatedWorkEditor', () => {
+    it('maps pending targets to submitted rows and acknowledges just the submitted selections', () => {
+        const { result } = renderHook(() => useRelatedWorkEditor([work(''), work('url', 'CSV', { identifier_type: 'URL' })]));
+        act(() =>
+            result.current.setEntries((current) =>
+                current.map((entry, index) => (index ? { ...entry, labelTargets: [{ id: 8, token: 'first' }] } : entry)),
+            ),
+        );
+        const submitted = result.current.pendingLabelUpdates;
+        expect(submitted).toEqual([{ sourceIndex: 0, token: 'first' }]);
+        act(() => result.current.acknowledgeSavedLabels([{ id: 7, citation_label: 'CSV', citation_label_hash: 'hash' }]));
+        expect(result.current.pendingLabelUpdates).toEqual(submitted);
+        act(() =>
+            result.current.setEntries((current) =>
+                current.map((entry, index) => (index ? { ...entry, labelTargets: [...entry.labelTargets!, { id: 9, token: 'newer' }] } : entry)),
+            ),
+        );
+        act(() => result.current.acknowledgeLabelUpdates(submitted));
+        expect(result.current.pendingLabelUpdates).toEqual([{ sourceIndex: 0, token: 'newer' }]);
+    });
     it('reconciles saved labels by submitted card even when a user edits or removes a row while saving', () => {
         const items = [work('a', 'Before', { citation_label_hash: 'old' }), work('b', 'Original'), work('c', 'Curated')];
         const { result } = renderHook(() => useRelatedWorkEditor(items));

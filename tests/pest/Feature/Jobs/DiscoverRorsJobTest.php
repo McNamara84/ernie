@@ -119,7 +119,7 @@ describe('handle', function () {
             ->and($cached['startedAt'])->toBeString();
     });
 
-    it('tracks totalEntities correctly in completed status', function () {
+    it('preserves the total entity count in the completed status', function () {
         $uuid = Str::uuid()->toString();
         $cacheKey = DiscoverRorsJob::getCacheKey($uuid);
 

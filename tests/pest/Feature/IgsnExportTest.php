@@ -76,7 +76,7 @@ describe('IGSN JSON Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Rock',
             'material' => 'Granite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -180,7 +180,7 @@ describe('IGSN JSON Export', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -223,7 +223,7 @@ describe('IGSN JSON Export', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Export without DOI should succeed - DOI is only required for registration, not export
@@ -272,7 +272,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Rock',
             'material' => 'Granite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -295,7 +295,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -314,7 +314,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
         ]);
     });
 
-    it('includes schema version 4.6 in error response', function () {
+    it('includes the schema version in the error response', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
 
@@ -326,7 +326,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -348,7 +348,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
 
         IgsnMetadata::create([
             'resource_id' => $resource->id,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -383,7 +383,7 @@ describe('IGSN JSON Export with Schema Validation', function () {
         IgsnMetadata::create([
             'resource_id' => $resource->id,
             'sample_type' => 'Sediment',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -420,7 +420,7 @@ describe('IGSN ResourceType Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Core',
             'material' => 'Sedite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -455,7 +455,7 @@ describe('IGSN ResourceType Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Borehole',
             'material' => null,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -490,7 +490,7 @@ describe('IGSN ResourceType Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => null,
             'material' => 'Granite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -525,7 +525,7 @@ describe('IGSN ResourceType Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => null,
             'material' => null,
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -539,7 +539,7 @@ describe('IGSN ResourceType Export', function () {
         expect($types['resourceType'])->toBe('Physical Object');
     });
 
-    it('exports resourceType correctly in XML format', function () {
+    it('exports Core: Rock as a PhysicalObject in DataCite XML', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -611,7 +611,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Core',
             'material' => 'Sediment',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Add collection date range (like from CSV)
@@ -666,7 +666,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Borehole',
             'material' => 'Rock',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Add collection date with year-only format
@@ -717,7 +717,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Sample',
             'material' => 'Water',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Add collection date with only start date (open-ended)
@@ -797,7 +797,7 @@ describe('IGSN Collection Date Export', function () {
         expect($xml)->toContain('2021-04-12/2021-05-05</date>');
     });
 
-    it('exports ISO 8601 datetime with timezone in DataCite JSON (Issue #508)', function () {
+    it('exports ISO 8601 datetime with timezone in DataCite JSON', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -827,7 +827,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Core',
             'material' => 'Rock',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Store datetime values with timezone (as they would come from CSV import)
@@ -851,7 +851,7 @@ describe('IGSN Collection Date Export', function () {
             ->toBe('2023-05-15T09:35+02:00/2023-05-15T11:20+02:00');
     });
 
-    it('exports ISO 8601 datetime with timezone in DataCite XML (Issue #508)', function () {
+    it('exports ISO 8601 datetime with timezone in DataCite XML', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -904,7 +904,7 @@ describe('IGSN Collection Date Export', function () {
         expect($xml)->toContain('2023-05-15T09:35+02:00/2023-05-15T11:20+02:00</date>');
     });
 
-    it('exports open-ended ISO 8601 datetime in DataCite JSON (Issue #508)', function () {
+    it('exports open-ended ISO 8601 datetime in DataCite JSON', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -934,7 +934,7 @@ describe('IGSN Collection Date Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Core',
             'material' => 'Rock',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         // Open-ended: only start datetime, no end
@@ -993,7 +993,7 @@ describe('IGSN Creator Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Rock',
             'material' => 'Granite',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -1045,7 +1045,7 @@ describe('IGSN Creator Export', function () {
             'resource_id' => $resource->id,
             'sample_type' => 'Borehole',
             'material' => 'Sediment',
-            'upload_status' => 'pending',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
         ]);
 
         $response = $this->actingAs($user)
@@ -1174,7 +1174,7 @@ describe('IGSN Creator Export', function () {
         expect($creator['nameType'])->toBe('Personal');
     });
 
-    it('exports name field correctly when only familyName is provided', function () {
+    it('exports a family-only creator without a givenName', function () {
         $user = User::factory()->create();
         $resourceType = ResourceType::where('name', 'Physical Object')->first();
         $titleType = TitleType::where('name', 'Main Title')->first();
@@ -2239,7 +2239,7 @@ describe('IGSN AlternateIdentifier Export', function () {
 });
 
 describe('IGSN RelatedIdentifier Export', function () {
-    it('exports parent_igsn as relatedIdentifier with IsPartOf relation to JSON', function () {
+    it('exports a complete parent_igsn DOI as an IsPartOf relation to JSON', function () {
         $user = User::factory()->create();
         $physicalObjectType = ResourceType::where('slug', 'physical-object')->first();
         $mainTitleType = TitleType::where('slug', 'MainTitle')->first();
@@ -2294,7 +2294,7 @@ describe('IGSN RelatedIdentifier Export', function () {
         expect($json['data']['attributes'])->toHaveKey('relatedIdentifiers')
             ->and($json['data']['attributes']['relatedIdentifiers'])->toHaveCount(1)
             ->and($json['data']['attributes']['relatedIdentifiers'][0]['relatedIdentifier'])->toBe('10.58052/IGSN.PARENT')
-            ->and($json['data']['attributes']['relatedIdentifiers'][0]['relatedIdentifierType'])->toBe('IGSN')
+            ->and($json['data']['attributes']['relatedIdentifiers'][0]['relatedIdentifierType'])->toBe('DOI')
             ->and($json['data']['attributes']['relatedIdentifiers'][0]['relationType'])->toBe('IsPartOf');
     });
 
@@ -2365,7 +2365,7 @@ describe('IGSN RelatedIdentifier Export', function () {
         // Check first relation (parent IGSN)
         $parentRelation = collect($json['data']['attributes']['relatedIdentifiers'])
             ->firstWhere('relatedIdentifier', '10.58052/IGSN.PARENT');
-        expect($parentRelation['relatedIdentifierType'])->toBe('IGSN')
+        expect($parentRelation['relatedIdentifierType'])->toBe('DOI')
             ->and($parentRelation['relationType'])->toBe('IsPartOf');
 
         // Check second relation (cited paper)
@@ -2428,7 +2428,7 @@ describe('IGSN RelatedIdentifier Export', function () {
         // Check XML structure
         expect($xml)->toContain('<relatedIdentifiers>')
             ->and($xml)->toContain('</relatedIdentifiers>')
-            ->and($xml)->toContain('relatedIdentifierType="IGSN"')
+            ->and($xml)->toContain('relatedIdentifierType="DOI"')
             ->and($xml)->toContain('relationType="IsPartOf"')
             ->and($xml)->toContain('10.58052/IGSN.PARENT');
     });

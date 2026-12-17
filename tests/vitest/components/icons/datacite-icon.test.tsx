@@ -16,7 +16,7 @@ describe('DataCiteIcon', () => {
         expect(svg).toHaveClass('custom-class');
     });
 
-    it('applies size classes correctly', () => {
+    it('applies size classes', () => {
         const { container } = render(<DataCiteIcon className="size-8" />);
         const svg = container.querySelector('svg');
         expect(svg).toHaveClass('size-8');

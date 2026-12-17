@@ -61,7 +61,7 @@ describe('spdx:sync-licenses', function () {
         expect($mit->name)->toBe('MIT License');
     });
 
-    it('handles HTTP failure gracefully', function () {
+    it('exits unsuccessfully when the SPDX server returns an HTTP error', function () {
         Http::fake([
             'spdx.org/licenses/licenses.json' => Http::response('Server Error', 500),
         ]);
@@ -71,7 +71,7 @@ describe('spdx:sync-licenses', function () {
             ->assertExitCode(1);
     });
 
-    it('handles connection exception gracefully', function () {
+    it('exits unsuccessfully when the SPDX connection fails', function () {
         Http::fake([
             'spdx.org/licenses/licenses.json' => fn () => throw new ConnectionException('Timeout'),
         ]);

@@ -133,7 +133,7 @@ describe('Landing Page Template with Other Fields', function () {
 });
 
 describe('Landing Page Preview Session Storage', function () {
-    test('session preview stores template correctly', function () {
+    test('session preview stores template', function () {
         $user = User::factory()->create(['role' => UserRole::CURATOR]);
         $resource = Resource::factory()->create();
 

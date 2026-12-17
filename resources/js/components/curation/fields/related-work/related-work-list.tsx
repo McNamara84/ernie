@@ -37,7 +37,7 @@ export default function RelatedWorkList({
     return (
         <div className="space-y-3">
             <h4 className="text-sm font-medium text-foreground">Added Relations ({completedItemCount})</h4>
-            <div className="space-y-3" role="list" aria-label="Related works">
+            <div className="space-y-2" role="list" aria-label="Related works">
                 {entries.map(({ clientId, data }, index) => {
                     const validation = validationStatuses?.get(clientId);
                     const citationResolution = citationResolutionStates?.get(clientId);

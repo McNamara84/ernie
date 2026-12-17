@@ -12,19 +12,19 @@ use Illuminate\Support\Facades\Http;
 
 beforeEach(fn () => Cache::flush());
 
-it('never shortens a provider cooldown when another request fails later', function (int $laterSeconds) {
+it('never shortens a provider cooldown when another request fails later', function (int $laterSeconds, int $expectedSecondsFromStart) {
     $limiter = app(DataCitePublicApiLimiterService::class);
-    $started = now()->getTimestamp();
+    $started = $this->freezeSecond()->getTimestamp();
     $limiter->suspend(600);
     $this->travel(10)->seconds();
     (new DataCitePublicApiLimiterService)->suspend($laterSeconds);
-    $expiry = max($started + 600, now()->getTimestamp() + $laterSeconds);
+    $expiry = $started + $expectedSecondsFromStart;
     expect(Cache::get('datacite:public-discovery:unavailable'))->toBe($expiry);
     $this->travelTo(Carbon::createFromTimestamp($expiry - 1));
     expect($limiter->tryAcquire())->toBeFalse();
-    $this->travel(2)->seconds();
+    $this->travel(1)->second();
     expect($limiter->tryAcquire())->toBeTrue();
-})->with(['shorter network backoff' => 60, 'longer Retry-After' => 900]);
+})->with(['shorter network backoff' => [60, 600], 'longer Retry-After' => [900, 910]]);
 
 it('shares provider cooldowns between assistant modules without blocking Crossref', function () {
     Http::fake([

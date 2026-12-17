@@ -6,7 +6,7 @@ namespace App\Observers;
 
 use App\Enums\PortalCacheArea;
 use App\Enums\PortalScope;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\Institution;
 use App\Models\LandingPageDomain;
@@ -75,7 +75,7 @@ final class PortalSharedDependencyObserver
             $model instanceof LandingPageTemplate => $model->wasChanged('citation_author_display_limit'),
             $model instanceof LandingPageDomain => $model->wasChanged('domain'),
             $model instanceof ResourceType => $model->wasChanged(['name', 'slug']),
-            $model instanceof Datacenter => $model->wasChanged('name'),
+            $model instanceof Community => $model->wasChanged('name'),
             $model instanceof TitleType,
             $model instanceof DescriptionType => $model->wasChanged('slug'),
             default => false,
@@ -118,15 +118,15 @@ final class PortalSharedDependencyObserver
             static fn (Builder $query): Builder => $query->where('is_published', true),
         );
 
-        if ($model instanceof Datacenter) {
-            $resourceQuery->where('datacenter_id', $model->getKey());
+        if ($model instanceof Community) {
+            $resourceQuery->where('community_id', $model->getKey());
 
             return [
                 $this->scopesFor($resourceQuery),
                 [
                     PortalCacheArea::PAGE,
                     PortalCacheArea::COUNT,
-                    PortalCacheArea::DATACENTER_FACETS,
+                    PortalCacheArea::COMMUNITY_FACETS,
                     PortalCacheArea::IGSN_FACETS,
                     PortalCacheArea::MAP_PAYLOAD,
                     PortalCacheArea::MAP_EXTENT,

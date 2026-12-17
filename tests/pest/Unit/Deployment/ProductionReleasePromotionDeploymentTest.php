@@ -138,7 +138,7 @@ it('promotes immutable main artifacts after automated checks without environment
     }
 
     expect($scan['run'])->toContain('git show "${SOURCE_SHA}:$manifest"')
-        ->toContain('bash scripts/ci/scan-runtime-images.sh digests')
+        ->toContain('bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml"'."\n")
         ->and($steps->get('Verify promoted image manifests exist')['run'])
         ->toContain('docker buildx imagetools inspect "$APP_REF"')
         ->toContain('docker buildx imagetools inspect "$NGINX_REF"')

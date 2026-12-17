@@ -30,7 +30,7 @@ describe('AffiliationStatsCard', () => {
         expect(screen.getByText('Average affiliations per author/contributor')).toBeInTheDocument();
     });
 
-    it('displays zero values correctly', () => {
+    it('displays zero values', () => {
         const zeroData = {
             max_per_agent: 0,
             avg_per_agent: 0,
@@ -42,7 +42,7 @@ describe('AffiliationStatsCard', () => {
         expect(zeros).toHaveLength(2);
     });
 
-    it('renders large numbers correctly', () => {
+    it('renders large numbers', () => {
         const largeData = {
             max_per_agent: 42,
             avg_per_agent: 15.7,

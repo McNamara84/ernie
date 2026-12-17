@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Observers;
 
+use App\Models\IgsnMetadata;
 use App\Models\Resource;
 use App\Models\ResourceContributor;
 use App\Models\ResourceContributorTypePivot;
@@ -16,6 +17,10 @@ final class ResourceListingProjectionObserver
 
     public function saved(Model $model): void
     {
+        if ($model instanceof IgsnMetadata && $model->onlyPrivateFlagChanged()) {
+            return;
+        }
+
         $resourceId = $this->resourceId($model);
 
         if (is_numeric($resourceId)) {

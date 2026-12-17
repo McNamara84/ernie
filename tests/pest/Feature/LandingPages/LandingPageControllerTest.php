@@ -115,8 +115,8 @@ describe('Landing Page Creation', function () {
     });
 
     test('creating a draft landing page does not invalidate portal facet caches', function () {
-        portalFacetCacheRepository(CacheKey::PORTAL_DATACENTER_FACETS)
-            ->put(CacheKey::PORTAL_DATACENTER_FACETS->key(), ['stale-datacenter'], CacheKey::PORTAL_DATACENTER_FACETS->ttl());
+        portalFacetCacheRepository(CacheKey::PORTAL_COMMUNITY_FACETS)
+            ->put(CacheKey::PORTAL_COMMUNITY_FACETS->key(), ['stale-community'], CacheKey::PORTAL_COMMUNITY_FACETS->ttl());
         portalFacetCacheRepository(CacheKey::PORTAL_RESOURCE_TYPE_FACETS)
             ->put(CacheKey::PORTAL_RESOURCE_TYPE_FACETS->key(), ['stale-resource-type'], CacheKey::PORTAL_RESOURCE_TYPE_FACETS->ttl());
 
@@ -126,7 +126,7 @@ describe('Landing Page Creation', function () {
             'status' => 'draft',
         ])->assertCreated();
 
-        expect(portalFacetCacheRepository(CacheKey::PORTAL_DATACENTER_FACETS)->get(CacheKey::PORTAL_DATACENTER_FACETS->key()))->toBe(['stale-datacenter'])
+        expect(portalFacetCacheRepository(CacheKey::PORTAL_COMMUNITY_FACETS)->get(CacheKey::PORTAL_COMMUNITY_FACETS->key()))->toBe(['stale-community'])
             ->and(portalFacetCacheRepository(CacheKey::PORTAL_RESOURCE_TYPE_FACETS)->get(CacheKey::PORTAL_RESOURCE_TYPE_FACETS->key()))->toBe(['stale-resource-type']);
     });
 
@@ -338,8 +338,8 @@ describe('Landing Page Updates', function () {
     });
 
     test('can publish draft landing page', function () {
-        portalFacetCacheRepository(CacheKey::PORTAL_DATACENTER_FACETS)
-            ->put(CacheKey::PORTAL_DATACENTER_FACETS->key(), ['stale-datacenter'], CacheKey::PORTAL_DATACENTER_FACETS->ttl());
+        portalFacetCacheRepository(CacheKey::PORTAL_COMMUNITY_FACETS)
+            ->put(CacheKey::PORTAL_COMMUNITY_FACETS->key(), ['stale-community'], CacheKey::PORTAL_COMMUNITY_FACETS->ttl());
         portalFacetCacheRepository(CacheKey::PORTAL_RESOURCE_TYPE_FACETS)
             ->put(CacheKey::PORTAL_RESOURCE_TYPE_FACETS->key(), ['stale-resource-type'], CacheKey::PORTAL_RESOURCE_TYPE_FACETS->ttl());
 
@@ -354,7 +354,7 @@ describe('Landing Page Updates', function () {
             ->status->toBe('published')
             ->published_at->not->toBeNull();
 
-        expect(portalFacetCacheRepository(CacheKey::PORTAL_DATACENTER_FACETS)->get(CacheKey::PORTAL_DATACENTER_FACETS->key()))->toBeNull()
+        expect(portalFacetCacheRepository(CacheKey::PORTAL_COMMUNITY_FACETS)->get(CacheKey::PORTAL_COMMUNITY_FACETS->key()))->toBeNull()
             ->and(portalFacetCacheRepository(CacheKey::PORTAL_RESOURCE_TYPE_FACETS)->get(CacheKey::PORTAL_RESOURCE_TYPE_FACETS->key()))->toBeNull();
     });
 
@@ -362,8 +362,8 @@ describe('Landing Page Updates', function () {
         $this->landingPage->publish();
 
         Cache::put("landing-page.{$this->resource->id}", ['stale-landing-page']);
-        portalFacetCacheRepository(CacheKey::PORTAL_DATACENTER_FACETS)
-            ->put(CacheKey::PORTAL_DATACENTER_FACETS->key(), ['stale-datacenter'], CacheKey::PORTAL_DATACENTER_FACETS->ttl());
+        portalFacetCacheRepository(CacheKey::PORTAL_COMMUNITY_FACETS)
+            ->put(CacheKey::PORTAL_COMMUNITY_FACETS->key(), ['stale-community'], CacheKey::PORTAL_COMMUNITY_FACETS->ttl());
         portalFacetCacheRepository(CacheKey::PORTAL_RESOURCE_TYPE_FACETS)
             ->put(CacheKey::PORTAL_RESOURCE_TYPE_FACETS->key(), ['stale-resource-type'], CacheKey::PORTAL_RESOURCE_TYPE_FACETS->ttl());
 
@@ -375,7 +375,7 @@ describe('Landing Page Updates', function () {
         $response->assertOk();
 
         expect(Cache::get("landing-page.{$this->resource->id}"))->toBeNull()
-            ->and(portalFacetCacheRepository(CacheKey::PORTAL_DATACENTER_FACETS)->get(CacheKey::PORTAL_DATACENTER_FACETS->key()))->toBe(['stale-datacenter'])
+            ->and(portalFacetCacheRepository(CacheKey::PORTAL_COMMUNITY_FACETS)->get(CacheKey::PORTAL_COMMUNITY_FACETS->key()))->toBe(['stale-community'])
             ->and(portalFacetCacheRepository(CacheKey::PORTAL_RESOURCE_TYPE_FACETS)->get(CacheKey::PORTAL_RESOURCE_TYPE_FACETS->key()))->toBe(['stale-resource-type']);
     });
 

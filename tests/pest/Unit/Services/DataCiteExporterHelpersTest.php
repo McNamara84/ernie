@@ -153,10 +153,10 @@ describe('buildInstitutionNameIdentifier()', function (): void {
         expect($result)->toBeNull();
     });
 
-    it('returns ROR identifier data', function (): void {
+    it('returns ROR identifier data for a ROR URL with or without a scheme', function (?string $scheme): void {
         $institution = Institution::factory()->make([
             'name_identifier' => 'https://ror.org/04z8jg394',
-            'name_identifier_scheme' => 'ROR',
+            'name_identifier_scheme' => $scheme,
         ]);
 
         $result = $this->helper->buildInstitutionNameIdentifier($institution);
@@ -166,7 +166,38 @@ describe('buildInstitutionNameIdentifier()', function (): void {
             'nameIdentifierScheme' => 'ROR',
             'schemeUri' => 'https://ror.org/',
         ]);
-    });
+    })->with(['explicit ROR' => ['ROR'], 'legacy ROR URL' => [null]]);
+
+    it('omits an institution identifier with an unknown scheme', function (string $identifier, ?string $scheme): void {
+        $institution = Institution::factory()->make([
+            'name_identifier' => $identifier,
+            'name_identifier_scheme' => $scheme,
+        ]);
+
+        expect($this->helper->buildInstitutionNameIdentifier($institution))->toBeNull();
+    })->with([
+        'untyped GRID' => ['https://www.grid.ac/institutes/grid.1234.5', null],
+        'untyped bare identifier' => ['04z8jg394', null],
+        'similar hostname' => ['https://ror.org.example/04z8jg394', null],
+        'blank scheme' => ['org-1234', '   '],
+    ]);
+
+    it('preserves explicit non-ROR institution identifiers', function (string $identifier, string $scheme, string $schemeUri): void {
+        $institution = Institution::factory()->make([
+            'name_identifier' => $identifier,
+            'name_identifier_scheme' => $scheme,
+        ]);
+
+        expect($this->helper->buildInstitutionNameIdentifier($institution))->toBe([
+            'nameIdentifier' => $identifier,
+            'nameIdentifierScheme' => $scheme,
+            'schemeUri' => $schemeUri,
+        ]);
+    })->with([
+        'GRID' => ['grid.1234.5', 'GRID', 'https://www.grid.ac/'],
+        'ISNI' => ['https://isni.org/isni/0000000121032683', 'ISNI', 'https://isni.org/'],
+        'custom' => ['org-1234', 'Example', ''],
+    ]);
 });
 
 describe('getSchemeUri()', function (): void {

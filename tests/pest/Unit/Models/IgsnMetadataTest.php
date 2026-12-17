@@ -93,8 +93,7 @@ describe('getValidStatuses', function () {
     it('returns the registration and upload statuses', function () {
         $statuses = IgsnMetadata::getValidStatuses();
 
-        expect($statuses)->toHaveCount(8)
-            ->and($statuses)->toContain('pending', 'uploaded', 'validating', 'validated', 'registering', 'registered', 'unverified', 'error');
+        expect($statuses)->toBe(['pending', 'uploaded', 'validating', 'validated', 'registering', 'registered', 'error']);
     });
 });
 

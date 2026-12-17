@@ -6,6 +6,8 @@ namespace App\Jobs;
 
 use App\Enums\FeedbackCategory;
 use App\Mail\UserFeedbackMail;
+use App\Services\UserFeedbackScreenshotService;
+use Carbon\CarbonImmutable;
 use Illuminate\Bus\Batchable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -23,10 +25,14 @@ final class SendUserFeedbackEmail implements ShouldBeEncrypted, ShouldQueue
 
     public int $tries = 3;
 
+    /** @var list<string> */
+    public array $screenshots = [];
+
     /**
-     * @param  array{path: string, title: string}  $page
+     * @param  array{path: string, title: string, resource_id?: int}  $page
      * @param  array{appearance: string, resolved_theme: string, viewport_width: int, viewport_height: int, device_pixel_ratio: float|int, locale: string, timezone: string}  $environment
      * @param  list<array<string, int|string|null>>  $diagnostics
+     * @param  list<string>  $screenshots
      */
     public function __construct(
         public readonly string $feedbackId,
@@ -43,7 +49,10 @@ final class SendUserFeedbackEmail implements ShouldBeEncrypted, ShouldQueue
         public readonly int $recipientAdminId,
         public readonly string $recipientName,
         public readonly string $recipientEmail,
-    ) {}
+        array $screenshots = [],
+    ) {
+        $this->screenshots = $screenshots;
+    }
 
     /** @return array<int, int> */
     public function backoff(): array
@@ -56,6 +65,9 @@ final class SendUserFeedbackEmail implements ShouldBeEncrypted, ShouldQueue
         if ($this->batch()?->cancelled() === true) {
             return;
         }
+
+        $screenshotsExpired = $this->screenshots !== []
+            && CarbonImmutable::parse($this->submittedAt)->addDays(UserFeedbackScreenshotService::RETENTION_DAYS)->lessThanOrEqualTo(now());
 
         Mail::to($this->recipientEmail, $this->recipientName)->sendNow(new UserFeedbackMail(
             feedbackId: $this->feedbackId,
@@ -71,6 +83,8 @@ final class SendUserFeedbackEmail implements ShouldBeEncrypted, ShouldQueue
             diagnostics: $this->diagnostics,
             recipientAdminId: $this->recipientAdminId,
             recipientName: $this->recipientName,
+            screenshots: $screenshotsExpired ? [] : $this->screenshots,
+            screenshotsExpired: $screenshotsExpired,
         ));
     }
 

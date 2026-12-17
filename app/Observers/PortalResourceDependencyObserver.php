@@ -31,8 +31,8 @@ final class PortalResourceDependencyObserver
     public function saved(Model $model): void
     {
         if ($model instanceof IgsnMetadata
-            && ! $model->wasRecentlyCreated
-            && ! $model->wasChanged(['sample_type', 'material'])) {
+            && ! $model->wasChanged(['sample_type', 'material'])
+            && (! $model->wasRecentlyCreated || $model->onlyPrivateFlagChanged())) {
             return;
         }
 

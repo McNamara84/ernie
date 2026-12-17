@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\Language;
 use App\Models\Resource;
@@ -65,7 +65,7 @@ test('storing a resource with main-title persists with MainTitle TitleType ID an
         'is_active' => true,
     ]);
 
-    $datacenter = Datacenter::create(['name' => 'Test Datacenter']);
+    $community = Community::create(['name' => 'Test Community']);
 
     $payload = [
         'resourceId' => null,
@@ -94,7 +94,7 @@ test('storing a resource with main-title persists with MainTitle TitleType ID an
                 'description' => 'Test abstract',
             ],
         ],
-        'datacenters' => [$datacenter->id],
+        'communities' => [$community->id],
     ];
 
     $this->actingAs($user)

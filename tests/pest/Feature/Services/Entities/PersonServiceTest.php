@@ -107,7 +107,7 @@ describe('PersonService', function () {
             expect($person->name_identifier_scheme)->toBe('ORCID');
         });
 
-        it('handles missing firstName gracefully', function () {
+        it('stores the family name with a null given name when firstName is absent', function () {
             $data = [
                 'lastName' => 'OnlyLastName',
             ];

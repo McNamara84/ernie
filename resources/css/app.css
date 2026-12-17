@@ -4,7 +4,7 @@
 @import '@yaireo/tagify/dist/tagify.css';
 @import 'nprogress/nprogress.css';
 @import './home.css';
-@import './data-centres.css';
+@import './communities.css';
 
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
@@ -454,6 +454,24 @@
     outline: 2px solid var(--gfz-primary);
     outline-offset: 2px;
     border-radius: inherit;
+}
+
+/* Keep long field labels from crowding the repository name and envelope out of the value column. */
+[data-slot='landing-page-card']:has([data-igsn-repository-action]) {
+    container-type: inline-size;
+
+    & [data-slot='metadata-list'] > dt {
+        min-width: 0;
+        max-inline-size: 60cqi;
+        overflow-wrap: anywhere;
+    }
+
+    /* Independent lists stack below sm. Subgrids still have two columns. */
+    @media (width < 40rem) {
+        & [data-layout='independent'] > dt {
+            max-inline-size: none;
+        }
+    }
 }
 
 /* Landing page: scroll-triggered fade-in animation.

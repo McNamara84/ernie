@@ -31,7 +31,7 @@ function normalizedDoi(filters: ResourceImpactFilterState): string | null {
 function params(filters: ResourceImpactFilterState, page?: number, perPage?: number): Record<string, string | number> {
     return {
         ...(normalizedDoi(filters) ? { doi: normalizedDoi(filters) as string } : {}),
-        ...(filters.datacenter_id !== null ? { datacenter_id: filters.datacenter_id } : {}),
+        ...(filters.community_id !== null ? { community_id: filters.community_id } : {}),
         ...(page !== undefined ? { page } : {}),
         ...(perPage !== undefined ? { per_page: perPage } : {}),
     };
@@ -68,7 +68,7 @@ export function assistanceSummaryQueryOptions(filters: ResourceImpactFilterState
     const doi = normalizedDoi(filters);
 
     return queryOptions({
-        queryKey: queryKeys.assistance.summary(doi, filters.datacenter_id),
+        queryKey: queryKeys.assistance.summary(doi, filters.community_id),
         queryFn: ({ signal }) => get<AssistanceSummary>('/assistance/data/summary', filters, signal),
         enabled,
         retry: false,
@@ -87,7 +87,7 @@ export function assistanceReviewQueryOptions(
     const url = scope === 'all' ? '/assistance/data/all' : `/assistance/data/${encodeURIComponent(scope)}`;
 
     return queryOptions({
-        queryKey: queryKeys.assistance.review(scope, doi, filters.datacenter_id, page, perPage),
+        queryKey: queryKeys.assistance.review(scope, doi, filters.community_id, page, perPage),
         queryFn: ({ signal }) => get<PaginatedData<AssistanceResourceGroup>>(url, filters, signal, page, perPage),
         enabled,
         retry: false,

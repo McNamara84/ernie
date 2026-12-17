@@ -70,7 +70,7 @@ function MimeTypeSelect({
                                 setLimit(60);
                             }}
                         />
-                        <CommandList>
+                        <CommandList label="MIME types">
                             <CommandEmpty>{options.length === 0 ? 'Loading MIME types...' : 'No matching format.'}</CommandEmpty>
                             <CommandGroup heading="Most used in ERNIE first">
                                 {matching.slice(0, limit).map((option) => (

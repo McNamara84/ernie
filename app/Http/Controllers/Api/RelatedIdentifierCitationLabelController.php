@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\RelatedIdentifier\PreviewUrlLabelsRequest;
 use App\Http\Requests\RelatedIdentifier\ResolveCitationLabelRequest;
 use App\Services\Citations\RelatedIdentifierCitationLabelService;
+use App\Services\Citations\UrlLabelImportService;
 use App\Services\DataCiteApiService;
 use Illuminate\Http\JsonResponse;
 
@@ -46,5 +48,15 @@ class RelatedIdentifierCitationLabelController extends Controller
             'identifier' => $identifier,
             'identifier_type' => $identifierType,
         ]);
+    }
+
+    public function previewUrls(PreviewUrlLabelsRequest $request, UrlLabelImportService $labels): JsonResponse
+    {
+        /** @var list<string> $urls */
+        $urls = $request->validated('urls');
+        $user = $request->user();
+        abort_if($user === null, 401);
+
+        return response()->json($labels->preview($user, $urls, $request->integer('after')));
     }
 }

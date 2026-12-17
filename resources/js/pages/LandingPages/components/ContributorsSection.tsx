@@ -5,6 +5,7 @@ import { CollapsibleList } from './CollapsibleList';
 import { PersonMetadataLine } from './PersonMetadataLine';
 
 interface ContributorsSectionProps {
+    heading?: string;
     contributors: LandingPageContributor[];
     displayLimit?: number;
 }
@@ -13,7 +14,7 @@ interface ContributorsSectionProps {
  * Renders the list of contributors with ORCID/ROR icons and contributor type badges.
  * Collapses when there are more contributors than the configured display limit.
  */
-export function ContributorsSection({ contributors, displayLimit = 50 }: ContributorsSectionProps) {
+export function ContributorsSection({ heading = 'Contributors', contributors, displayLimit = 50 }: ContributorsSectionProps) {
     if (contributors.length === 0) {
         return null;
     }
@@ -21,7 +22,7 @@ export function ContributorsSection({ contributors, displayLimit = 50 }: Contrib
     return (
         <section className="mt-6" data-testid="contributors-section" aria-labelledby="heading-contributors">
             <h3 id="heading-contributors" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                Contributors
+                {heading}
             </h3>
             <CollapsibleList
                 items={contributors}

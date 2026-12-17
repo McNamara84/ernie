@@ -301,7 +301,7 @@ class EditorController extends Controller
                 'relatedIdentifiers.relationType',
                 'fundingReferences.funderIdentifierType',
                 'instruments',
-                'datacenter',
+                'community',
                 'landingPage.externalDomain',
                 'latestDoiPublication',
             ]);

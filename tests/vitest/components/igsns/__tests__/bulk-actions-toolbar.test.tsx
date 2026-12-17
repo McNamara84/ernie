@@ -38,6 +38,23 @@ describe('BulkActionsToolbar', () => {
         });
     });
 
+    describe('landing page setup', () => {
+        it('offers setup for an eligible selection and hands it to the dialog', async () => {
+            const onSetupLandingPages = vi.fn();
+            const { rerender } = render(<BulkActionsToolbar {...defaultProps} />);
+            expect(screen.queryByRole('button', { name: 'Set up landing pages' })).not.toBeInTheDocument();
+
+            rerender(<BulkActionsToolbar {...defaultProps} onSetupLandingPages={onSetupLandingPages} />);
+            await userEvent.click(screen.getByRole('button', { name: 'Set up landing pages' }));
+            expect(onSetupLandingPages).toHaveBeenCalledOnce();
+        });
+
+        it.each(['isDeleting', 'isRegistering'] as const)('disables setup while %s', (busy) => {
+            render(<BulkActionsToolbar {...defaultProps} {...{ [busy]: true }} onSetupLandingPages={vi.fn()} />);
+            expect(screen.getByRole('button', { name: 'Set up landing pages' })).toBeDisabled();
+        });
+    });
+
     describe('delete button', () => {
         it('renders delete button when canDelete is true', () => {
             render(<BulkActionsToolbar {...defaultProps} />);

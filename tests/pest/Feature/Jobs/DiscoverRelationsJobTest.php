@@ -124,7 +124,7 @@ describe('handle', function () {
             ->and($cached['startedAt'])->toBeString();
     });
 
-    it('tracks totalDois correctly in completed status', function () {
+    it('preserves the total DOI count in the completed status', function () {
         $uuid = Str::uuid()->toString();
         $cacheKey = DiscoverRelationsJob::getCacheKey($uuid);
 
