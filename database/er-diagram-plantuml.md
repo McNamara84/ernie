@@ -1492,6 +1492,7 @@ entity "igsn_metadata" as igsn_metadata {
     coordinate_system : VARCHAR(50)
     user_code : VARCHAR(255)
     description_json : JSON
+    collector : JSON <<nullable>>
     datacite_csv_metadata : JSON <<nullable>> //DataCite subjects from CSV//
     sample_image_source_url : VARCHAR(2048)
     sample_image_external_url : VARCHAR(2048)
