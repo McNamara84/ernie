@@ -30,7 +30,7 @@ export function EditorSettingsSaveBar({ isDirty, processing, recentlySuccessful 
                         {status}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>Domains and datacenters save immediately.</span>
+                    <span>Domains and communities save immediately.</span>
                 </div>
             </div>
             <LoadingButton type="submit" className="shrink-0 self-start sm:self-auto" loading={processing} disabled={!isDirty}>

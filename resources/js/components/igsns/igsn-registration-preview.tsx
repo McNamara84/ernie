@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { IgsnCoreDownload } from '@/pages/LandingPages/components/IgsnCoreDownload';
 
 interface PreviewItem {
     id: number;
@@ -54,6 +55,7 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
     const [lastPage, setLastPage] = useState(1);
     const [selectedId, setSelectedId] = useState<number>();
     const [json, setJson] = useState('');
+    const [parentNeedsReview, setParentNeedsReview] = useState(false);
     const [error, setError] = useState('');
     const [retry, setRetry] = useState(0);
     const selected = items.find((item) => item.id === selectedId);
@@ -80,12 +82,16 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
 
     useEffect(() => {
         setJson('');
+        setParentNeedsReview(false);
         if (selected?.status !== 'preview_ready') return;
         const request = new AbortController();
         void axios
-            .get<{ payload: object }>(`${path}/${selected.id}/preview`, { signal: request.signal })
+            .get<{ payload: object; parent_needs_review?: boolean }>(`${path}/${selected.id}/preview`, { signal: request.signal })
             .then(({ data }) => {
-                if (!request.signal.aborted) setJson(JSON.stringify(data.payload, null, 2));
+                if (!request.signal.aborted) {
+                    setJson(JSON.stringify(data.payload, null, 2));
+                    setParentNeedsReview(data.parent_needs_review === true);
+                }
             })
             .catch(() => {
                 if (!request.signal.aborted) setError('The JSON preview could not be loaded.');
@@ -115,7 +121,7 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
                             {items.map((item) => (
                                 <SelectItem key={item.id} value={String(item.id)}>
                                     {item.identifier}
-                                    {item.status === 'preview_ready' ? '' : ` (${item.status})`}
+                                    {item.status === 'preview_ready' ? '' : ` (${item.status.replaceAll('_', ' ')})`}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -144,6 +150,7 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
                 </div>
             )}
             {selected?.error_message && <p role="alert">{selected.error_message}</p>}
+            {selected?.status === 'already_registered' && <p>This IGSN is already registered.</p>}
             {json && (
                 <>
                     <p>
@@ -151,6 +158,8 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
                             ? 'Test successful! This JSON would be sent to DataCite to update the IGSN metadata:'
                             : registrationMessage}
                     </p>
+                    {parentNeedsReview && <p className="text-sm text-muted-foreground">The parent identifier requires review.</p>}
+                    {selected && <IgsnCoreDownload key={selected.id} url={path + '/' + selected.id + '/preview/core.xml'} preview />}
                     <Button
                         variant="outline"
                         size="sm"

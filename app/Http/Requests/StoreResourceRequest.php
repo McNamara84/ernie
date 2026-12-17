@@ -6,10 +6,12 @@ namespace App\Http\Requests;
 
 use App\Enums\AccessLevel;
 use App\Http\Requests\Concerns\AuthorizesResourceDoiChanges;
+use App\Http\Requests\Concerns\ResolvesCommunityAssignment;
 use App\Http\Requests\Concerns\ValidatesContentMetadata;
 use App\Http\Requests\Concerns\ValidatesEditorDates;
 use App\Http\Requests\Concerns\ValidatesRelatedItems;
 use App\Http\Requests\Concerns\ValidatesTemporalCoverages;
+use App\Http\Requests\Concerns\ValidatesUrlLabelUpdates;
 use App\Models\ContributorType;
 use App\Models\RelatedIdentifier;
 use App\Models\Resource;
@@ -33,10 +35,12 @@ use Illuminate\Validation\Validator;
 class StoreResourceRequest extends FormRequest
 {
     use AuthorizesResourceDoiChanges;
+    use ResolvesCommunityAssignment;
     use ValidatesContentMetadata;
     use ValidatesEditorDates;
     use ValidatesRelatedItems;
     use ValidatesTemporalCoverages;
+    use ValidatesUrlLabelUpdates;
 
     /**
      * Technical request-safety ceiling, deliberately above all audited Legacy cardinalities.
@@ -64,6 +68,7 @@ class StoreResourceRequest extends FormRequest
     {
         return [
             ...$this->contentMetadataRules(),
+            ...$this->urlLabelUpdateRules('validate'),
             'resourceId' => ['nullable', 'integer', Rule::exists('resources', 'id')],
             'doi' => [
                 'nullable',
@@ -99,6 +104,7 @@ class StoreResourceRequest extends FormRequest
             'authors' => ['required', 'array', 'min:1'],
             'authors.*.type' => ['required', Rule::in(['person', 'institution'])],
             'authors.*.position' => ['required', 'integer', 'min:0'],
+            'authors.*.keepSeparateInEditor' => ['sometimes', 'boolean'],
             'authors.*.resourceCreatorId' => ['nullable', 'integer', 'min:1'],
             'authors.*.orcid' => ['nullable', 'string', 'max:255'],
             'authors.*.firstName' => ['nullable', 'string', 'max:255'],
@@ -109,6 +115,8 @@ class StoreResourceRequest extends FormRequest
             'authors.*.isContact' => ['boolean'],
             'authors.*.institutionName' => ['nullable', 'string', 'max:255'],
             'authors.*.rorId' => ['nullable', 'string', 'max:255'],
+            'authors.*.identifier' => ['nullable', 'string', 'max:255'],
+            'authors.*.identifierType' => ['nullable', 'string', 'max:50', 'not_regex:/\Alabid\z/i'],
             'authors.*.affiliations' => ['nullable', 'array'],
             'authors.*.affiliations.*.value' => ['nullable', 'string', 'max:255'],
             'authors.*.affiliations.*.rorId' => ['nullable', 'string', 'max:255'],
@@ -224,9 +232,7 @@ class StoreResourceRequest extends FormRequest
             'instruments.*.pid' => ['required', 'string', 'max:512'],
             'instruments.*.pidType' => ['required', 'string', Rule::in(['Handle', 'DOI', 'URL'])],
             'instruments.*.name' => ['required', 'string', 'max:1024'],
-            'datacenter_id' => ['required', 'integer', Rule::exists('datacenters', 'id')],
-            'datacenters' => ['sometimes', 'array', 'max:1'],
-            'datacenters.*' => ['integer', 'distinct', Rule::exists('datacenters', 'id')],
+            ...$this->communityAssignmentRules(draft: false),
         ];
     }
 
@@ -240,15 +246,7 @@ class StoreResourceRequest extends FormRequest
         $this->embargoResource = $existing;
         $this->replace(app(EmbargoService::class)->normalizeInput($this->all(), $existing));
         $hasDoiInput = $this->has('doi');
-        $legacyDatacenters = $this->input('datacenters');
-
-        if (! $this->has('datacenter_id')
-            && is_array($legacyDatacenters)
-            && count($legacyDatacenters) <= 1) {
-            $this->merge([
-                'datacenter_id' => $legacyDatacenters[0] ?? null,
-            ]);
-        }
+        $this->normalizeCommunityAssignment();
 
         /** @var array<int, array<string, mixed>|mixed> $rawTitles */
         $rawTitles = $this->input('titles', []);
@@ -402,14 +400,20 @@ class StoreResourceRequest extends FormRequest
                 }
             }
 
+            $separateEntry = array_key_exists('keepSeparateInEditor', $author)
+                ? ['keepSeparateInEditor' => $author['keepSeparateInEditor']]
+                : [];
+
             if ($type === 'institution') {
                 $authors[] = [
                     'type' => 'institution',
                     'institutionName' => $this->normalizeString($author['institutionName'] ?? null),
                     'rorId' => $this->normalizeString($author['rorId'] ?? null),
+                    'identifier' => $this->normalizeString($author['identifier'] ?? null),
+                    'identifierType' => $this->normalizeString($author['identifierType'] ?? null),
                     'affiliations' => $affiliations,
                     'position' => (int) $index,
-                ];
+                ] + $separateEntry;
 
                 continue;
             }
@@ -436,7 +440,7 @@ class StoreResourceRequest extends FormRequest
                 'isContact' => $isContact,
                 'affiliations' => $affiliations,
                 'position' => (int) $index,
-            ];
+            ] + $separateEntry;
         }
 
         /** @var array<int, array<string, mixed>|mixed> $rawContributors */
@@ -1093,12 +1097,12 @@ class StoreResourceRequest extends FormRequest
             'titles.*.title.required' => '[Resource Information] Title #:position must not be empty.',
             'titles.*.title.max' => '[Resource Information] Title #:position exceeds the maximum length of :max characters.',
             'titles.*.titleType.required' => '[Resource Information] Title #:position must have a type.',
-            'datacenter_id.required' => '[Resource Information] A datacenter is required.',
-            'datacenter_id.integer' => '[Resource Information] The selected datacenter is invalid.',
-            'datacenter_id.exists' => '[Resource Information] The selected datacenter is invalid.',
-            'datacenters.max' => '[Resource Information] A resource can only be assigned to one datacenter.',
-            'datacenters.*.distinct' => '[Resource Information] Datacenter #:position is a duplicate.',
-            'datacenters.*.exists' => '[Resource Information] Datacenter #:position is not a valid datacenter.',
+            'community_id.required' => '[Resource Information] A community is required.',
+            'community_id.integer' => '[Resource Information] The selected community is invalid.',
+            'community_id.exists' => '[Resource Information] The selected community is invalid.',
+            'communities.max' => '[Resource Information] A resource can only be assigned to one community.',
+            'communities.*.distinct' => '[Resource Information] Community #:position is a duplicate.',
+            'communities.*.exists' => '[Resource Information] Community #:position is not a valid community.',
 
             // Licenses & Rights
             'licenses.required' => '[Licenses & Rights] At least one license is required.',
@@ -1120,6 +1124,7 @@ class StoreResourceRequest extends FormRequest
             'authors.*.email.email' => '[Authors] Author #:position has an invalid email address.',
             'authors.*.website.url' => '[Authors] Author #:position has an invalid website URL.',
             'authors.*.institutionName.max' => '[Authors] Author #:position institution name exceeds the maximum length.',
+            'authors.*.identifierType.not_regex' => '[Authors] Author #:position cannot use an MSL laboratory identifier.',
 
             // Contributors
             'contributors.*.type.required' => '[Contributors] Contributor #:position must have a type (person or institution).',
@@ -1245,20 +1250,7 @@ class StoreResourceRequest extends FormRequest
                     );
                 }
             },
-            function (Validator $validator): void {
-                $legacyDatacenters = $this->input('datacenters');
-                if (! is_array($legacyDatacenters) || count($legacyDatacenters) !== 1) {
-                    return;
-                }
-
-                $legacyId = (int) array_values($legacyDatacenters)[0];
-                $canonicalId = $this->input('datacenter_id');
-                $canonicalId = $canonicalId === null ? null : (int) $canonicalId;
-
-                if ($legacyId !== $canonicalId) {
-                    $validator->errors()->add('datacenter_id', '[Resource Information] The datacenter fields contain conflicting values.');
-                }
-            },
+            $this->validateCommunityAssignment(...),
             function (Validator $validator): void {
                 $licenses = $this->input('licenses', []);
                 $rawRights = $this->input('rawRights', []);

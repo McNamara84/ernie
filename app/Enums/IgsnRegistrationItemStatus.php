@@ -11,6 +11,7 @@ enum IgsnRegistrationItemStatus: string
     case PREVIEW_READY = 'preview_ready';
     case REGISTERED = 'registered';
     case UPDATED = 'updated';
+    case ALREADY_REGISTERED = 'already_registered';
     case FAILED = 'failed';
     case CANCELLED = 'cancelled';
 

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\CacheKey;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\LandingPage;
 use App\Models\Resource;
@@ -19,15 +19,15 @@ beforeEach(function () {
     Cache::flush();
 });
 
-it('counts every date entry across resource types, datacenters and unpublished imports', function () {
+it('counts every date entry across resource types, communities and unpublished imports', function () {
     $created = DateType::factory()->create(['slug' => 'created']);
     $collected = DateType::factory()->create(['slug' => 'collected', 'is_active' => false]);
     $unused = DateType::factory()->create(['slug' => 'unused']);
     $textType = ResourceType::factory()->create(['name' => 'Text', 'slug' => 'text']);
     // A renamed non-physical type must not be excluded by its display name or activation.
     $softwareType = ResourceType::factory()->create(['name' => 'PhysicalObject', 'slug' => 'software', 'is_active' => false]);
-    $dataset = Resource::factory()->create(['datacenter_id' => Datacenter::factory()->create()->id]);
-    $text = Resource::factory()->create(['resource_type_id' => $textType->id, 'datacenter_id' => Datacenter::factory()->create()->id]);
+    $dataset = Resource::factory()->create(['community_id' => Community::factory()->create()->id]);
+    $text = Resource::factory()->create(['resource_type_id' => $textType->id, 'community_id' => Community::factory()->create()->id]);
     LandingPage::factory()->create(['resource_id' => $text->id, 'is_published' => true]);
     $import = Resource::factory()->create(['resource_type_id' => $softwareType->id, 'doi' => null, 'legacy_source' => 'old_datasets']);
     $untyped = Resource::factory()->create(['resource_type_id' => null, 'doi' => null]);

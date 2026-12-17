@@ -11,6 +11,7 @@ use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\Title;
 use App\Models\User;
+use App\Support\IgsnFieldLayout;
 use Illuminate\Support\Facades\Session;
 
 covers(LandingPagePreviewController::class);
@@ -175,6 +176,10 @@ describe('Session Preview Creation', function () {
     });
 
     test('stores igsn custom template preview data and clears ftp_url for Physical Object resources', function () {
+        config([
+            'portal_map.basemap_style_url' => 'https://maps.example.test/light',
+            'portal_map.landing_page_dark_style_url' => 'https://maps.example.test/dark',
+        ]);
         $physicalObjectType = ResourceType::firstOrCreate(
             ['slug' => 'physical-object'],
             ['name' => 'Physical Object', 'slug' => 'physical-object', 'is_active' => true]
@@ -202,6 +207,14 @@ describe('Session Preview Creation', function () {
         expect($sessionData)
             ->toHaveKey('landing_page_template_id', $template->id)
             ->toHaveKey('ftp_url', null);
+
+        $this->get("/resources/{$resource->id}/landing-page/preview")
+            ->assertOk()->assertInertia(fn ($page) => $page
+            ->component('LandingPages/default_gfz_igsn')
+            ->where('mapConfig.basemap.styleUrl', 'https://maps.example.test/light')
+            ->where('mapConfig.basemap.darkStyleUrl', 'https://maps.example.test/dark')
+            ->where('mapConfig.basemap.language', 'en')
+            );
     });
 
     test('allows a deleted custom template id in the preview payload and renders without a custom override', function () {
@@ -251,6 +264,7 @@ describe('Session Preview Display', function () {
             ->assertInertia(fn ($page) => $page
                 ->where('documentTitle', 'Preview: Session preview dataset | GFZ Data Services')
                 ->where('isPreview', true)
+                ->where('feedbackResourceId', $this->resource->id)
             )
             ->assertSee('<title inertia>Preview: Session preview dataset | GFZ Data Services</title>', false)
             ->assertSee('<meta data-inertia="landing-page-robots" name="robots" content="noindex, nofollow">', false)
@@ -258,6 +272,7 @@ describe('Session Preview Display', function () {
     });
 
     test('can view temporary preview from session', function () {
+        config(['portal_map.basemap_style_url' => '']);
         config(['mail.landing_page_contact_cc' => 'datapub@example.test']);
         Session::put("landing_page_preview.{$this->resource->id}", [
             'template' => 'default_gfz',
@@ -279,6 +294,8 @@ describe('Session Preview Display', function () {
                 ->where('citationStyles.3.id', 'agu')
                 ->where('citationStyles.4.id', 'gsa')
                 ->where('hasDataPublicationTeamRecipient', true)
+                ->where('mapConfig.basemap.styleUrl', '')
+                ->where('mapConfig.basemap.darkStyleUrl', '')
                 ->where('supportsIso19115', true)
                 ->missing('metadataLinks')
                 ->where('isPreview', true)
@@ -404,6 +421,7 @@ describe('Session Preview Display', function () {
         $template = LandingPageTemplate::factory()->create([
             'created_by' => $this->user->id,
             'left_column_order' => $storedOrder,
+            'card_titles' => ['contributors' => 'Project partners'],
         ]);
 
         Session::put("landing_page_preview.{$this->resource->id}", [
@@ -417,6 +435,8 @@ describe('Session Preview Display', function () {
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
                 ->where('landingPage.landing_page_template_id', $template->id)
+                ->where('cardTitles.contributors', 'Project partners')
+                ->missing('igsnFieldLayout')
                 ->where('sectionOrder.leftColumn', [
                     'contact',
                     'files',
@@ -497,6 +517,8 @@ describe('Session Preview Display', function () {
             'created_by' => $this->user->id,
             'right_column_order' => ['location', 'abstract', 'methods', 'technical_info', 'series_information', 'table_of_contents', 'other', 'creators', 'contributors', 'funders', 'keywords', 'metadata_download'],
             'left_column_order' => ['contact', 'general', 'acquisition', 'model_description', 'related_work'],
+            'card_titles' => ['general' => 'Sample information'],
+            'igsn_field_layout' => ['general' => ['purpose']] + IgsnFieldLayout::defaults(),
             'logo_path' => 'landing-page-logos/test/custom-igsn-logo.png',
             'creator_display_limit' => 13,
             'contributor_display_limit' => 14,
@@ -517,6 +539,7 @@ describe('Session Preview Display', function () {
         $response->assertStatus(200)
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz_igsn')
+                ->where('feedbackResourceId', $resource->id)
                 ->where('landingPage.landing_page_template_id', $template->id)
                 ->has('sectionOrder', fn ($order) => $order
                     ->has('rightColumn')
@@ -530,6 +553,8 @@ describe('Session Preview Display', function () {
                     'model_description',
                     'related_work',
                 ])
+                ->where('cardTitles.general', 'Sample information')
+                ->where('igsnFieldLayout.general.0', 'purpose')
                 ->where('displayLimits.creators', 13)
                 ->where('displayLimits.contributors', 14)
                 ->where('displayLimits.citationAuthors', 15)
@@ -669,6 +694,8 @@ describe('Session Preview Display', function () {
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
                 ->where('landingPage.landing_page_template_id', $defaultTemplate->id)
+                ->where('cardTitles', null)
+                ->missing('igsnFieldLayout')
                 ->where('customLogoUrl', null)
                 ->has('sectionOrder.rightColumn')
                 ->has('sectionOrder.leftColumn')

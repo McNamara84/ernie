@@ -53,11 +53,9 @@ describe('DataCiteXmlValidator', function () {
 
             // This should fail schema validation (missing required elements)
             $result = $this->validator->validate($invalidXml);
-            expect($result)->toBeBool();
-
-            // Either has warnings or couldn't reach schema (network)
-            // Both are valid outcomes
-            expect($this->validator->hasWarnings() || ! $this->validator->hasWarnings())->toBeTrue();
+            expect($result)->toBeFalse()
+                ->and($this->validator->hasWarnings())->toBeTrue()
+                ->and($this->validator->getWarnings())->not->toBeEmpty();
         });
 
         it('returns formatted warning message when there are warnings', function () {
@@ -68,12 +66,8 @@ describe('DataCiteXmlValidator', function () {
                 </resource>';
 
             $result = $this->validator->validate($invalidXml);
-            expect($result)->toBeBool();
-
-            $message = $this->validator->getFormattedWarningMessage();
-
-            // Message is either null (no warnings/success) or a string (warnings exist)
-            expect($message === null || is_string($message))->toBeTrue();
+            expect($result)->toBeFalse()
+                ->and($this->validator->getFormattedWarningMessage())->toContain('DataCite schema v4.7');
         });
 
         it('returns null formatted message when no warnings', function () {
@@ -120,9 +114,7 @@ describe('DataCiteXmlValidator with complete DataCite XML', function () {
                 <titles>
                     <title>Test Title</title>
                 </titles>
-                <publisher>
-                    <publisherName>Test Publisher</publisherName>
-                </publisher>
+                <publisher>Test Publisher</publisher>
                 <publicationYear>2025</publicationYear>
                 <resourceType resourceTypeGeneral="Dataset">Dataset</resourceType>
             </resource>';
@@ -130,14 +122,6 @@ describe('DataCiteXmlValidator with complete DataCite XML', function () {
         $validator = new DataCiteXmlValidator;
         $result = $validator->validate($completeXml);
 
-        // May return true (valid) or false (schema fetch failed due to network)
-        // Both are valid outcomes - we're testing the service doesn't crash
-        expect($result)->toBeBool();
-
-        // If validation failed due to network, there should be a warning
-        if (! $result && $validator->hasWarnings()) {
-            $warnings = $validator->getWarnings();
-            expect($warnings)->toBeArray();
-        }
+        expect($result)->toBeTrue()->and($validator->getWarnings())->toBeEmpty();
     });
 });

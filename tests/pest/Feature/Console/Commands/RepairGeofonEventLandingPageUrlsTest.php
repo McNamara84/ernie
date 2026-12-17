@@ -3,14 +3,14 @@
 declare(strict_types=1);
 
 use App\Console\Commands\RepairGeofonEventLandingPageUrls;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\LandingPage;
 use App\Models\LandingPageDomain;
 use App\Models\Resource;
-use App\Services\DatacenterNameService;
+use App\Services\CommunityNameService;
 use App\Services\DataCiteMemberApiClient;
 use App\Services\GeofonEventLandingPageUrlRepairService;
-use App\Support\DatacenterNames;
+use App\Support\CommunityNames;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -84,14 +84,14 @@ beforeEach(function (): void {
 function geofonRepairResource(
     string $doi,
     string $path,
-    string $datacenter = DatacenterNames::GEOFON_EVENTS_DATACENTER,
+    string $community = CommunityNames::GEOFON_EVENTS_COMMUNITY,
     string $domain = 'https://geofon.gfz.de/',
 ): Resource {
-    $datacenterModel = Datacenter::query()->firstOrCreate(['name' => $datacenter]);
+    $communityModel = Community::query()->firstOrCreate(['name' => $community]);
     $domainModel = LandingPageDomain::query()->firstOrCreate(['domain' => $domain]);
     $resource = Resource::factory()->create([
         'doi' => $doi,
-        'datacenter_id' => $datacenterModel->id,
+        'community_id' => $communityModel->id,
     ]);
     LandingPage::factory()
         ->for($resource)
@@ -103,7 +103,7 @@ function geofonRepairResource(
             'external_path' => $path,
         ]);
 
-    return $resource->fresh(['datacenter', 'landingPage.externalDomain']);
+    return $resource->fresh(['community', 'landingPage.externalDomain']);
 }
 
 /** @return array<string, mixed> */
@@ -156,7 +156,7 @@ function fakeGeofonRepairApi(array &$remoteUrls): void
 it('performs a complete read-only dry run for stale local and DataCite URLs', function (): void {
     $doi = '10.1594/gfz.geofon.gfz2011axdw';
     $resource = geofonRepairResource($doi, 'db/eqpage.php?id=gfz2011axdw');
-    app(DatacenterNameService::class)->rename($resource->datacenter, 'Renamed GEOFON Events');
+    app(CommunityNameService::class)->rename($resource->community, 'Renamed GEOFON Events');
     $remoteUrls = [$doi => 'http://geofon.gfz.de/db/eqpage.php?id=gfz2011axdw'];
     fakeGeofonRepairApi($remoteUrls);
 
@@ -284,11 +284,11 @@ it('repairs either ERNIE or DataCite independently and is idempotent', function 
     ]);
 });
 
-it('reports a legacy GEOFON event URL outside the event datacenter without any request', function (): void {
+it('reports a legacy GEOFON event URL outside the event community without any request', function (): void {
     $resource = geofonRepairResource(
         '10.1594/gfz.geofon.gfz2009givj',
         'db/eqpage.php?id=gfz2009givj',
-        datacenter: 'Unexpected Datacenter',
+        community: 'Unexpected Community',
     );
     Http::fake();
 
@@ -297,15 +297,15 @@ it('reports a legacy GEOFON event URL outside the event datacenter without any r
     expect($result)->toMatchArray([
         'resources_scanned' => 1,
         'candidates' => 0,
-        'wrong_datacenter' => 1,
+        'wrong_community' => 1,
         'manual_review' => 1,
         'errors' => 0,
-    ])->and($result['records'][0]['overall_status'])->toBe('manual_review_wrong_datacenter')
+    ])->and($result['records'][0]['overall_status'])->toBe('manual_review_wrong_community')
         ->and($resource->landingPage->fresh()->external_path)->toBe('db/eqpage.php?id=gfz2009givj');
     Http::assertNothingSent();
 });
 
-it('requires manual review for invalid or non-GEOFON URLs in the event datacenter', function (): void {
+it('requires manual review for invalid or non-GEOFON URLs in the event community', function (): void {
     $foreignHost = geofonRepairResource(
         '10.1594/gfz.geofon.gfz2009groy',
         'db/eqpage.php?id=gfz2009groy',
@@ -649,7 +649,7 @@ it('supports DOI, after ID, limit, and requested DOI diagnostics', function (): 
 it('runs through Artisan, writes a spreadsheet-safe report, and returns failure for manual review', function (): void {
     $reportPath = storage_path('app/geofon-event-url-command-test.csv');
     File::delete($reportPath);
-    $datacenters = [
+    $communities = [
         '10.1594/gfz.geofon.gfz2009groy' => '=FORMULA',
         '10.1594/gfz.geofon.gfz2009kciu' => "\tTabbed value",
         '10.1594/gfz.geofon.gfz2010dzva' => "\nNewline value",
@@ -657,11 +657,11 @@ it('runs through Artisan, writes a spreadsheet-safe report, and returns failure 
         '10.1594/gfz.geofon.gfz2008ewsv' => "\u{00A0}@FORMULA",
         '10.1594/gfz.geofon.gfz2009gibb' => '  Harmless value',
     ];
-    foreach ($datacenters as $doi => $datacenter) {
+    foreach ($communities as $doi => $community) {
         geofonRepairResource(
             $doi,
             'db/eqpage.php?id='.str($doi)->afterLast('.'),
-            datacenter: $datacenter,
+            community: $community,
         );
     }
     Http::fake();
@@ -681,11 +681,11 @@ it('runs through Artisan, writes a spreadsheet-safe report, and returns failure 
     fclose($stream);
 
     expect($header)->toBeArray();
-    $datacenterColumn = array_search('datacenter', $header, true);
+    $communityColumn = array_search('community', $header, true);
     $statusColumn = array_search('overall_status', $header, true);
-    expect($datacenterColumn)->toBeInt()
+    expect($communityColumn)->toBeInt()
         ->and($statusColumn)->toBeInt()
-        ->and(array_column($rows, $datacenterColumn))->toBe([
+        ->and(array_column($rows, $communityColumn))->toBe([
             "'=FORMULA",
             "'\tTabbed value",
             "'\nNewline value",
@@ -693,7 +693,7 @@ it('runs through Artisan, writes a spreadsheet-safe report, and returns failure 
             "'\u{00A0}@FORMULA",
             '  Harmless value',
         ])->and(array_unique(array_column($rows, $statusColumn)))
-        ->toBe(['manual_review_wrong_datacenter']);
+        ->toBe(['manual_review_wrong_community']);
     File::delete($reportPath);
 });
 
@@ -732,7 +732,7 @@ it('fails the command when the CSV header or a data row cannot be written', func
     geofonRepairResource(
         '10.1594/gfz.geofon.gfz2009groy',
         'db/eqpage.php?id=gfz2009groy',
-        datacenter: 'Unexpected Datacenter',
+        community: 'Unexpected Community',
     );
 
     try {

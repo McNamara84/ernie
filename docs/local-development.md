@@ -1,5 +1,20 @@
 # Local Development
 
+## Rebuild the DataCite 4.7 v2 profile
+
+Use Python 3.9+ with the installed Composer lockfile and the project PHP container. The generator reads the local XSD and all its includes. Rebuild the structural schemas, examples and portable package in order.
+
+```sh
+python scripts/build_datacite_profile.py --package
+docker compose --env-file .env.docker -f docker-compose.dev.yml exec -T app php -d memory_limit=2G scripts/build-datacite-profile-examples.php
+python scripts/build_datacite_profile.py --package
+python scripts/build_datacite_profile.py --package --check
+npm run test:php -- tests/pest/Unit/Services/DataCiteProfileTest.php tests/pest/Feature/DataCiteProfileWorkflowTest.php
+node --test tests/node/datacite-profile-v2.test.mjs
+```
+
+For an independent XSD processor use JDK 17+ with `java scripts/CheckDataCiteXsd.java resources/data/scheme/datacite-4.7/metadata.xsd tests/pest/Fixtures/DataCiteProfile/typed-entity.xml`. For an upstream refresh, compare the pinned release XML and both test API responses before replacing fixtures. [Portable validator and field mapping](../packages/datacite-profile/README.md)
+
 ## Overview
 
 ERNIE uses a Docker-first local workflow. See [Branching and Releases](branching-and-releases.md)
@@ -88,7 +103,7 @@ If the repository stays under `D:\` or another NTFS path:
 
 3. Install host-side Node dependencies for frontend validation.
 
-    Use Node **26.13.1** from `.node-version` and npm **12.2.3** from
+    Use Node **26.15.0** from `.node-version` and npm **12.2.3** from
     `package.json`. After switching Node, install the pinned npm version:
 
     ```bash
@@ -110,7 +125,7 @@ If the repository stays under `D:\` or another NTFS path:
 
     Flatpak Git clients run the hook on the host through `flatpak-spawn --host`, where Docker, Node, and npm are installed. Git's repository and index environment is forwarded so the checks also respect an alternate staging index. The GitHub Desktop Flatpak already permits host execution; no additional Flatpak override is needed.
 
-    On Linux and macOS, the hook also checks `$VOLTA_HOME/bin` (or `~/.volta/bin`) when Node or npm is missing from the Git client's `PATH`, so a desktop Git client can use an existing Volta installation without loading shell startup files. The `volta` pins in `package.json` select Node **26.13.1** and npm **12.2.3** automatically for this checkout. Keep those pins aligned with `.node-version` and `packageManager` when updating the toolchain. Other installations must make both Node and npm available on the Git client's `PATH`. Use the Node version pinned in `.node-version` and restart the Git client after changing your Node installation or `PATH`.
+    On Linux and macOS, the hook also checks `$VOLTA_HOME/bin` (or `~/.volta/bin`) when Node or npm is missing from the Git client's `PATH`, so a desktop Git client can use an existing Volta installation without loading shell startup files. The `volta` pins in `package.json` select Node **26.15.0** and npm **12.2.3** automatically for this checkout. Keep those pins aligned with `.node-version` and `packageManager` when updating the toolchain. Other installations must make both Node and npm available on the Git client's `PATH`. Use the Node version pinned in `.node-version` and restart the Git client after changing your Node installation or `PATH`.
 
 5. Start Fast Mode.
 
@@ -124,6 +139,10 @@ If the repository stays under `D:\` or another NTFS path:
 
     - Main URL: `https://ernie.localhost:3333`
     - Localhost fallback after switching `ERNIE_DEV_HOST` and `ERNIE_DEV_SESSION_DOMAIN`: `https://localhost:3333`
+
+    The first build compiles Traefik 3.8.2 from its verified release archive
+    with `golang.org/x/net` 0.65.0. Allow a few extra minutes for Go to download
+    the modules and compile the proxy. The Docker build cache speeds up later builds.
 
     The Traefik dashboard uses port 8080 by default. If another local application
     such as ELMO uses that port, set `TRAEFIK_DASHBOARD_PORT=8084` in `.env.docker`
@@ -223,6 +242,7 @@ Default Fast Mode services:
 - db
 - redis
 - queue
+- igsn-import-queue
 - scheduler
 
 The scheduler waits for the application and database to become healthy, refreshes the persisted license usage ranking once at startup, and then runs Laravel's configured schedule continuously. The ranking is refreshed weekly after that initial backfill, so opening the Data Editor never needs to aggregate all stored resource-license associations.
@@ -241,6 +261,32 @@ npm run docker:dev:up
 npm run docker:dev:assessment
 npm run docker:dev:parity
 ```
+
+### IGSN CSV imports
+
+The dashboard submits the private CSV to a single database worker. After pulling
+the change, update both workers together so the general worker stops consuming
+the import queue.
+
+```bash
+docker compose --env-file .env.docker -f docker-compose.dev.yml up -d queue igsn-import-queue
+```
+
+Keep `IGSN_IMPORT_QUEUE` (default `igsn-imports`) distinct from other queues.
+The app and worker share the private storage volume. The worker validates
+up to 200 rows per job and resumes from a byte offset. Once the whole file
+passes validation it writes up to 20 rows per transaction.
+
+The owner can pause a run on the dashboard. The current transaction finishes
+first. Return to the same account and browser to resume from the saved position.
+The browser stores the receipt locally. Each pause expires after seven days.
+The Dashboard shows the deadline in local time. At expiry the status endpoint
+reports `csv_import_expired`. A late resume or the daily cleanup marks the run
+as failed and removes its private file and pending rows. Committed samples stay
+available. The rate and remaining time use progress observed while the tab is
+visible and reset after a pause.
+
+See [worker limits and performance checks](production-runtime-performance.md#igsn-csv-imports).
 
 ### Curation mail queue
 
@@ -340,11 +386,14 @@ and verifies them with `pip check`. The runtime includes their distribution
 metadata and console scripts. When updating CPython or the Apache Tika server,
 update the version and upstream checksum together in `Dockerfile.fuji`. The
 Java server is bundled so F-UJI can parse documents offline on its first request.
-CI checks both F-UJI modes, CA trust, metadata extraction, Chromium and an
-offline parse. The scan includes the Java libraries inside the server JAR.
+Tika 4 ships as a ZIP with a launcher and library directory. The image verifies
+the archive before unpacking it. The launcher in `docker/fuji/tika-java.sh`
+loads `tika-config.json` so Tika returns the `X-TIKA:content` field that
+F-UJI's Python client expects. CI checks the extracted text, both F-UJI modes,
+CA trust, metadata extraction and Chromium. Trivy scans the bundled Java libraries.
 
-F-UJI 4.0.1 restricts Pandas, Levenshtein, Tika, Uvicorn, and python-dateutil to
-specific release lines. Their newer incompatible releases require an upstream
+F-UJI 4.0.1 restricts pandas, Levenshtein, lxml, the Python Tika client,
+Uvicorn and python-dateutil to specific release lines. Newer releases require an upstream
 compatibility update. The image build keeps these constraints and fails if the
 installed Python packages become inconsistent.
 The image also installs `libatomic1`, which Playwright's bundled Node runtime
@@ -567,15 +616,17 @@ host dependencies installed with `npm ci`.
 
 ### Portal basemap
 
-The DOI and IGSN portal maps use the keyless OpenFreeMap vector basemap so geographic labels can prefer English and fall back to the local name when no English value exists. No account or API key is required. The public OpenFreeMap Liberty style is the default:
+The DOI and IGSN portals, landing pages and their previews use OpenFreeMap without an account or API key. Geographic names appear in English where available. Otherwise the map displays the local name. The portals use the base style in both themes. Landing pages follow the system color scheme.
 
 ```dotenv
 PORTAL_MAP_BASEMAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty
+LANDING_PAGE_MAP_DARK_STYLE_URL=
 ```
 
-Override the URL only to use a compatible style served by a self-hosted OpenFreeMap instance. Arbitrary MapLibre styles are not supported because the portal displays the fixed OpenFreeMap, OpenMapTiles, and OpenStreetMap attribution required by this basemap. The public service has no SLA, so self-hosting remains available if operational guarantees become necessary.
+With the default Liberty URL, a blank dark URL selects `https://tiles.openfreemap.org/styles/dark`. With a custom base URL, a blank dark URL reuses that same style. To self-host both styles, set both URLs to compatible OpenFreeMap styles. All maps display the OpenFreeMap, OpenMapTiles and OpenStreetMap attribution. The public service has no SLA.
 
-If the configured style or its tiles cannot be loaded, the portal remains usable and its ERNIE data overlays can still load, but the map shows the notice “The map background is temporarily unavailable. Reload the page later or contact support if the problem continues.” instead of falling back to a differently labelled map.
+Setting the base URL explicitly to an empty string disables background requests in both themes, including when a dark URL is configured. This is useful for browser tests. If the style, tiles or WebGL are unavailable, the map displays “The map background is temporarily unavailable.” ERNIE markers, shapes and descriptions remain interactive.
+
 - The development entrypoint copies `.env.docker` to `.env` when `.env` does not already exist.
 - The npm Docker wrappers always pass `--env-file .env.docker` so Compose and Laravel use the same source of truth.
 - Docker-managed `node_modules` live in the named Docker volume, not in your host checkout.
@@ -775,7 +826,7 @@ Production uses separate Repository accounts for ordinary GFZ DOIs and IGSNs. Co
 
 ### GEOFON seismic-event landing-page repair
 
-Use the authenticated, dry-run-first repair command for existing `GEOFON Seismic Events` Resources whose external landing page still uses the retired `db/eqpage.php` route. It checks the local and DataCite URLs independently, requires the event ID in both URLs to match the DOI suffix, and accepts only the known GEOFON event DOI namespaces and hosts. It also reports a matching retired local URL assigned to any other datacenter as manual review and never updates that Resource.
+Use the authenticated, dry-run-first repair command for existing `GEOFON Seismic Events` Resources whose external landing page still uses the retired `db/eqpage.php` route. It checks the local and DataCite URLs independently, requires the event ID in both URLs to match the DOI suffix, and accepts only the known GEOFON event DOI namespaces and hosts. It also reports a matching retired local URL assigned to any other community as manual review and never updates that Resource.
 
 Start with a complete audit:
 
@@ -784,7 +835,7 @@ npm run artisan -- resources:repair-geofon-event-landing-page-urls \
     --report=storage/app/geofon-event-url-audit.csv
 ```
 
-The dry run performs authenticated DataCite GETs and bounded reachability checks against the canonical `https://geofon.gfz.de/eqinfo/event.php?id=...` target, but it sends no PUT and changes no local row. Review every wrong-datacenter, unknown URL, event-ID mismatch, unreachable target, and API error before applying anything.
+The dry run performs authenticated DataCite GETs and bounded reachability checks against the canonical `https://geofon.gfz.de/eqinfo/event.php?id=...` target, but it sends no PUT and changes no local row. Review every wrong-community, unknown URL, event-ID mismatch, unreachable target, and API error before applying anything.
 
 Apply and verify one representative DOI first:
 
@@ -951,11 +1002,27 @@ After a new test DOI is registered, the success dialog displays the number of lo
 
 On `/igsns`, `DATACITE_TEST_MODE=true` prepares the DataCite request locally. Beginners also use this mode when the global setting is off. Set up a landing page, select the row's registration action or check up to 1000 samples and choose **Register Selected**. Local previews work without DataCite credentials and can use a draft landing page.
 
-The preview shows the color-coded JSON that ERNIE prepares for each sample. Choose an IGSN and use **Copy JSON** to copy it. Closing a finished preview marks its successful entries **Registered** for everyone using test mode. A second login or reload shows the same result. A draft landing page stays private. In production, a sample with only a simulated registration offers **Register at DataCite**.
+The preview shows the color-coded JSON that ERNIE prepares for each sample. Choose an IGSN and use **Copy JSON** to copy it. Closing a finished preview saves the simulation result. The sample keeps its workflow status. A draft landing page stays private. In production, a sample with only a simulated registration offers **Register at DataCite**.
 
-A single preview is prepared immediately. A batch uses the persistent `DATACITE_QUEUE` worker (default `datacite`). Closing a running batch lets preparation continue. Select **View registration progress** to return to the results. Errors identify individual samples. If a sample changes before confirmation, start a fresh preview for that sample.
+When a selected IGSN needs additional parent registrations, the confirmation dialog lists the required ancestors. Confirm to process them before their children, or cancel to keep the selection and return to the list. The 1,000-sample limit applies to the manual selection. An unavailable prerequisite stops the selection before the run starts. ERNIE accepts a verified external parent from the DataCite IGSN Catalog or the legacy Handle registry. [DataCite IGSN Catalog](https://support.datacite.org/docs/how-can-i-set-up-an-api-query-to-retrieve-igsn-ids) · [Handle REST API](https://www.handle.net/proxy_servlet.html)
 
-Production registration uses the configured IGSN repository and confirms DataCite's Findable state. The production queue supports cancellation, retries and reconciliation. An **Unverified** status identifies an older registration whose production origin needs checking. ERNIE verifies it with the repository on the next production action.
+A single preview with all prerequisites fulfilled is prepared immediately. A batch or a single action with added parents uses the persistent `DATACITE_QUEUE` worker (default `datacite`). Closing a running batch lets preparation continue. Select **View registration progress** to return to the results. Errors identify individual samples. If a sample changes before confirmation, start a fresh preview for that sample.
+
+New CSV imports have an empty publication year. During the first production registration, ERNIE sends the current year to the configured IGSN repository and stores it when DataCite confirms the Findable state. An older CSV sample keeps its imported year until a real attempt starts. If registration fails, its year is empty. If a response is lost, reconciliation can still confirm the year of the original request.
+
+The production queue supports cancellation, retries and reconciliation. **Register Selected** skips already registered samples and reports their count. ERNIE checks the responsible repository when a historical registration is uncertain. Use **Update Metadata at DataCite** on a registered sample to send corrections with its confirmed publication year.
+
+### Verify IGSN publications after deployment
+
+After applying the migrations, start the **one-time production inventory check** from the application directory. Set `DATACITE_TEST_MODE=false`, configure the production IGSN repository credentials and set `APP_URL` to the canonical public application URL.
+
+```sh
+php artisan igsn:verify-publication --apply --report=storage/logs/igsn-publication.csv
+```
+
+The command snapshots the sample IDs, prints a run UUID, checks production DataCite and follows each findable DOI to its configured published landing page. It reads the remote services and applies results locally. Run it in a persistent terminal. To sample the first 25 records without applying results, use `php artisan igsn:verify-publication --dry-run --limit=25`. Start a fresh run without a limit to cover the full inventory.
+
+After an interruption or an **Open** count above zero, wait for the reported retries to become due and run the same command with `--resume=<run-uuid>` and `--apply`. Resuming also checks samples whose DOI or published landing page has changed since their previous result. The CSV contains a result for each sample. A temporary outage preserves the last definitive result for the same DOI and target. New production registrations and changes to a sample's published target enqueue individual checks on the existing persistent `DATACITE_QUEUE` worker (default `datacite`). The historical inventory check starts manually.
 
 ### Migrated IGSN metadata and images
 
@@ -965,7 +1032,15 @@ Already stored sample images continue to use `IGSN_IMAGE_DISK`. Keep that disk p
 
 IGSN landing-page templates partition every module exactly once across a left column, a right column, and `Hidden cards`. Modules can be reordered or moved among all three zones; visible cards also provide a Hide action, and hidden cards can be restored directly to either column. `version_notice` may move between the visible columns but can never be hidden. The built-in `Templates IGSN` copy template uses General, Sample Family, Repositories, Map, Related Work, Download Metadata, Dates, and Citation on the left; Version Notice, Contributors, Authors, Location, Acquisition, and Funding References on the right; and hides the remaining optional modules. IGSN Location details and the Leaflet Map are independent cards, while Resource templates retain their combined Location / Map card.
 
-The migration `2026_09_14_000001_restructure_igsn_landing_page_templates.php` preserves the visible positions of existing custom IGSN cards, inserts Map directly after their former combined Location card, converts a disabled legacy Drilling setting into a hidden module, and removes the superseded `show_igsn_drilling` column. The `landing_pages:render_data:v9` cache namespace prevents pre-migration render payloads and citations with legacy DOI notation from bypassing the current three-zone layout and complete DOI resolver URLs.
+The migration `2026_09_14_000001_restructure_igsn_landing_page_templates.php` preserves the visible positions of existing custom IGSN cards, inserts Map directly after their former combined Location card, converts a disabled legacy Drilling setting into a hidden module, and removes the superseded `show_igsn_drilling` column. The later migration `2026_12_12_000001_add_card_titles_and_igsn_field_layout_to_landing_page_templates.php` adds nullable JSON overrides for titles on clones and field placement on IGSN clones. Deploy it before serving the new editor.
+
+The IGSN list and Sample Family card share `igsn_listing_hierarchy`. Apply migrations through `2026_12_16_000001_version_igsn_hierarchy_families.php` before serving the updated pages. The migration aligns binary key comparisons across both derived tables on MySQL and rebuilds the hierarchy for existing samples. A direct parent ID takes precedence. Otherwise, ERNIE combines unambiguous local `IsPartOf` and inverse `HasPart` references from `igsn_hierarchy_references` and falls back to the legacy `parent_igsn_handle` when neither supplies a parent. Conflicting declarations stay unresolved. The Artisan command `igsns:rebuild-listing-hierarchy` rebuilds both derived tables without changing source records or registrations.
+
+ERNIE stores the CSV field `is_private` for future use. Both values have the same effect on registration, metadata exports and landing pages. Sample Family links only to published pages. General and public metadata exports still require a published local parent with an established identifier. A registration preview can include the planned DOI of an approved draft parent. Generate a new preview to see changes to the registration JSON in a previously simulated workflow.
+
+Each index refresh updates the cache generation on affected family roots in the same transaction as the relationships. This lets a CSV batch invalidate earlier renders without scanning all siblings. IGSN landing pages check pending changes before reading the render cache and include the captured generation in its key. If recovery fails, ERNIE reports the error, renders from the last committed index without caching that response and retries on a later request. The card stays hidden for a single local sample and follows the selected template's placement and title.
+
+All communities now use the same initial field list in `resources/data/igsn-landing-page-fields.json`. Check ICDP templates before rollout. Previously hidden drilling values become visible when Acquisition is visible. An empty Drilling card stays off the page even if it is in a visible column. To keep drilling data separate, show Drilling on a clone and move the relevant fields there. Add new field IDs to the shared catalog and the typed value builder together. Existing custom layouts append new fields to their default cards.
 
 Cloned Resource landing-page templates use the same two-column interaction, but expose only Resource modules. Every module can be reordered or moved between columns and must occur exactly once across the complete layout. Description, people, funding, keyword, and metadata-download modules retain the existing shared metadata card in each occupied column; moving them does not create separate cards. The built-in `Templates Resources` copy template remains immutable and keeps the canonical layout used for new clones.
 
@@ -1077,53 +1152,53 @@ Each of the four public pages has an independent switch in `.env.docker`.
 | --- | --- |
 | `PUBLIC_HOME_ENABLED` | `/` |
 | `PUBLIC_FIND_ENABLED` | `/find` |
-| `PUBLIC_DATA_CENTRES_ENABLED` | `/data-centres` |
-| `PUBLIC_DATA_CENTRE_DESCRIPTION_ENABLED` | `/data-centres/description` |
+| `PUBLIC_COMMUNITIES_ENABLED` | `/communities` |
+| `PUBLIC_COMMUNITY_DESCRIPTION_ENABLED` | `/communities/description` |
 
 Local development and Stage default all four switches to `true`. Set
 `PUBLIC_HOME_ENABLED=false` to preview the production default. Direct visits to
 `/` then return HTTP 302 to `https://gfz-data-services.gfz.de/`, and **Home** in
 the public menu links directly there. With `true`, both open the ERNIE homepage.
-The Find and data-centre switches return HTTP 404 for their own page when disabled.
+The Find and community switches return HTTP 404 for their own page when disabled.
 Run `npm run docker:dev:backend:d` after changing `.env.docker` to recreate the app
 container. The switches apply to guests and signed-in users.
 
 For route configuration and Portainer instructions, see [public page routing
 and feature switches](production-container-deployment.md#public-page-routing-and-feature-switches).
 
-## Maintaining the Public Data Centres Catalogue
+## Maintaining the Public Communities Catalogue
 
-The public `/data-centres` and `/data-centres/description` pages use
-`DataCentreCatalogService` to join the local DOI portal's published datacenter
-facets with `resources/data/data-centres.json`. Only centres with published DOI
-resources appear; IGSN-only, unpublished, or empty centres are omitted. New names
+The public `/communities` and `/communities/description` pages use
+`CommunityCatalogService` to join the local DOI portal's published community
+facets with `resources/data/communities.json`. The catalogue lists communities with published
+DOI resources. The IGSN portal offers its own community filter. New names
 automatically receive a neutral text tile and description. There are no runtime
 requests to the production portal or TYPO3.
 
 To update the editorial content:
 
-1. Compare the Datacenters facet at <https://dataservices.gfz.de/doi-search> with
-   `tests/fixtures/data-centres-production.json`. Update the dated snapshot when
+1. Compare the Communities facet at <https://dataservices.gfz.de/doi-search> with
+   `tests/fixtures/communities-production.json`. Update the dated snapshot when
    the production selection changes; do not copy resource counts.
-2. Keep `datacenterName` as the original portal name used to attach reviewed
+2. Keep `communityName` as the original portal name used to attach reviewed
    editorial content. The catalogue resolves that historical name to the current
-   Datacenter ID, and links use the current name as their DOI filter value. Use
+   Community ID, and links use the current name as their DOI filter value. Use
    `displayName` and `shortName` for curated public labels. Preserve existing
    `slug` values so shared description links continue to work.
-   The `datacenter-` slug prefix is reserved for automatic fallbacks.
+   Reserve the `community-` and `datacenter-` prefixes for generated entries and their bookmarked aliases.
 3. Write English plain-text description paragraphs and HTTPS links using official
    project or institution sources. Record `sources`, `reviewedAt`, and `logoSource`
    for review. These provenance fields are not sent to the browser. Use a null
    logo and a `logoNote` if no suitable official asset is available.
-4. Store original logo assets in `public/images/data-centres/`, preserving their
+4. Store original logo assets in `public/images/communities/`, preserving their
    proportions, and record their real pixel dimensions. Refresh the Find preview
-   at `public/images/find/data-centres.png` when the page appearance changes.
+   at `public/images/find/communities.png` when the page appearance changes.
 5. Run the focused checks below, then the normal frontend/backend validation.
 
 ```bash
-npm run test:php -- tests/pest/Feature/DataCentresTest.php
-npm run test:run -- tests/vitest/pages/__tests__/data-centres.test.tsx
-npm run test:e2e:devstack -- critical/data-centres.spec.ts accessibility/data-centres-a11y.spec.ts
+npm run test:php -- tests/pest/Feature/CommunitiesTest.php
+npm run test:run -- tests/vitest/pages/__tests__/communities.test.tsx
+npm run test:e2e:devstack -- critical/communities.spec.ts accessibility/communities-a11y.spec.ts
 ```
 
 Browser layout and accessibility tests inject the repository catalogue into the
@@ -1133,7 +1208,7 @@ backend integration tests cover publication visibility, exact filters, and facet
 cache invalidation.
 
 A later administration interface can replace the repository content source
-behind the service. Keep its public `DataCentre` contract, stable name resolution,
+behind the service. Keep its public `Community` contract, stable name resolution,
 stable slugs, and publication-based selection unchanged.
 
 ## MySQL-Sensitive Pest Slice
@@ -1251,7 +1326,7 @@ npm run test:e2e:devstack -- critical/tombstone-pages.spec.ts --project=chromium
 
 ### Editor date type usage ordering
 
-The Data Editor's **Dates** dropdown orders ERNIE-enabled date types by their repository-wide usage, descending, with alphabetical ties. Each saved entry in `dates` counts once, including multiple entries of the same type on one resource and date ranges. All resource types, datacenters, imports and publication states contribute except `PhysicalObject`, identified by the stable `physical-object` slug. Resources without an assigned type also contribute.
+The Data Editor's **Dates** dropdown orders ERNIE-enabled date types by their repository-wide usage, descending, with alphabetical ties. Each saved entry in `dates` counts once, including multiple entries of the same type on one resource and date ranges. All resource types, communities, imports and publication states contribute except `PhysicalObject`, identified by the stable `physical-object` slug. Resources without an assigned type also contribute.
 
 Only the usage counts are cached for seven days under `editor:date_type_usage:v1`. The next request after expiry refreshes the counts; changes to enabled types and display names take effect on the next editor load. The Dates section continues to exclude system-managed dates and Coverage. New date rows select the first editable option in this order, while saved or imported date selections are preserved.
 
@@ -1520,13 +1595,41 @@ GitHub cancellation or runner loss can still abort the workflow. Diagnostic
 artifacts are retained for 14 days. This advisory workflow is excluded from the
 existing release and branch synchronization requirements.
 
-As of 3 November 2026, stable phpredis 6.3.0 fails to compile against PHP
-8.6.0RC4 because it references removed Zend/PHP APIs. The probe reports this
+As of 16 December 2026, stable phpredis 6.3.0 fails to compile against PHP
+8.6.0 because it references the removed `ZEND_WRONG_PARAM_COUNT` API. The probe reports this
 required-extension blocker and skips Composer and all later stages. An upstream
 extension update must be included in the repository before the locked project
 can pass this stage; the probe does not substitute unreviewed development code.
 
 ### Dependency update evidence
+
+#### 16 December 2026
+
+The current lockfiles include Laravel 13.48.0, the
+[Symfony 8.2.2 security fixes](https://github.com/symfony/symfony/releases/tag/v8.2.2),
+Vite 8.4.4 and Framer Motion 15.0.3. Run `npm ci` with Node 26.15.0 and
+npm 12.2.3. Rebuild the development services with `npm run docker:dev:up:d`
+to pick up the new images. For an existing checkout, also refresh the
+[separate Docker dependency volumes](testing.md). The MySQL server remains
+on 9.7.4 and uses the existing 9.7 volume.
+
+The development and frontend build stages apply the tar 7.5.24 fix for
+CVE-2026-140242 to npm 12.2.3's bundled tar 7.5.22. The check in
+`docker/patch-npm-tar.sh` skips other bundled versions. Remove the patch
+when npm includes the fix. Other tar advisories require v8, which breaks
+`npm ci` with this npm release. The PHP and Nginx release stages omit npm.
+
+Trivy 0.77.0 reported no HIGH or CRITICAL findings in the five release
+images. The separate Debian development image still had 211 findings at
+these severities with no distribution fix and 21 in npm's bundled tar.
+The same advisory can affect multiple Debian packages. Recheck both the
+base image and the bundled dependencies when updating PHP or npm.
+
+Pest 5.4.0 excludes PHPUnit versions above 13.4.7. ParaTest 7.31.0 requires
+PHPUnit 13.5.1 or later, so Composer selects ParaTest 7.29.0. Recheck these
+constraints when upgrading Pest.
+
+#### November 2026
 
 The version inventory, upstream constraints, validation results and image findings
 for the 19 November 2026 update are recorded in

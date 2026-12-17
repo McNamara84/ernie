@@ -5,18 +5,8 @@
  * Coordinates between list, items, quick-add, and CSV import.
  */
 
-import type { AffiliationSuggestion } from '@/types/affiliations';
-
 import ContributorList from './contributor-list';
-import type { ContributorEntry, ContributorType, InstitutionContributorEntry, PersonContributorEntry } from './types';
-
-interface ContributorFieldProps {
-    contributors: ContributorEntry[];
-    onChange: (contributors: ContributorEntry[]) => void;
-    affiliationSuggestions: AffiliationSuggestion[];
-    personRoleOptions: readonly string[];
-    institutionRoleOptions: readonly string[];
-}
+import type { ContributorEntry, ContributorFieldProps, ContributorType, InstitutionContributorEntry, PersonContributorEntry } from './types';
 
 /**
  * Creates an empty person contributor entry
@@ -62,6 +52,7 @@ const createEmptyContributor = (type: ContributorType = 'person'): ContributorEn
 export default function ContributorField({
     contributors,
     onChange,
+    onMakeAuthor,
     affiliationSuggestions,
     personRoleOptions,
     institutionRoleOptions,
@@ -96,6 +87,7 @@ export default function ContributorField({
                 contributors={contributors}
                 onAdd={() => handleAdd('person')}
                 onRemove={handleRemove}
+                onMakeAuthor={onMakeAuthor}
                 onContributorChange={handleContributorChange}
                 onReorder={handleReorder}
                 onBulkAdd={handleBulkAdd}

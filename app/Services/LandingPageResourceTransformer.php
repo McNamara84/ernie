@@ -32,6 +32,7 @@ use App\Models\Right;
 use App\Models\Subject;
 use App\Models\Title;
 use App\Services\Creators\ResourceCreatorNameResolverService;
+use App\Services\Igsn\Export\IgsnParentExportService;
 use App\Services\Igsn\IgsnDescriptionNormalizerService;
 use App\Services\Rights\CustomRightCatalogService;
 use App\Services\Subjects\SubjectEquivalenceService;
@@ -94,7 +95,7 @@ final class LandingPageResourceTransformer
             'resourceType',
             'language',
             'publisher',
-            'datacenter',
+            'community',
             'igsnMetadata.parentResource.landingPage.externalDomain',
             'igsnClassifications',
             'igsnGeologicalAges',
@@ -114,10 +115,13 @@ final class LandingPageResourceTransformer
     public function transform(Resource $resource): array
     {
         $resourceData = $resource->toArray();
+        if ($resource->isIgsn()) {
+            $resourceData['doi'] = $resource->assignedIgsnDoi();
+        }
 
-        $resourceData['datacenter'] = $resource->datacenter === null ? null : [
-            'id' => $resource->datacenter->id,
-            'name' => $resource->datacenter->name,
+        $resourceData['community'] = $resource->community === null ? null : [
+            'id' => $resource->community->id,
+            'name' => $resource->community->name,
         ];
 
         // Publisher metadata is used server-side for CSL formatting. Keep the
@@ -135,7 +139,8 @@ final class LandingPageResourceTransformer
             ])
             ->all();
 
-        $resourceData['related_identifiers'] = $resource->relatedIdentifiers
+        $relationships = app(IgsnParentExportService::class)->relationships($resource);
+        $resourceData['related_identifiers'] = $relationships['related']->values()
             ->map(static function (RelatedIdentifier $relatedId): array {
                 /** @var IdentifierType|null $identifierType */
                 $identifierType = $relatedId->identifierType;
@@ -271,7 +276,10 @@ final class LandingPageResourceTransformer
             })
             ->all();
 
+        $unresolvedCollector = $resource->igsnMetadata?->unresolvedCollectorName();
+        $legacyCreator = $resource->igsnMetadata?->collector['legacy_creator_id'] ?? null;
         $resourceData['creators'] = $resource->creators
+            ->reject(fn (ResourceCreator $creator): bool => $unresolvedCollector !== null && $creator->id === $legacyCreator)
             ->map(function (ResourceCreator $creator) use ($displayIdentityKeys): array {
                 /** @var Person|Institution|null $creatorable */
                 $creatorable = $creator->creatorable;
@@ -302,7 +310,24 @@ final class LandingPageResourceTransformer
                     ],
                 ];
             })
-            ->all();
+            ->values()->all();
+
+        if ($unresolvedCollector !== null) {
+            array_unshift($resourceData['creators'], [
+                'id' => 0,
+                'position' => 0,
+                'affiliations' => [],
+                'creatorable' => [
+                    'type' => 'Literal',
+                    'id' => null,
+                    'given_name' => null,
+                    'family_name' => null,
+                    'name_identifier' => null,
+                    'name_identifier_scheme' => null,
+                    'name' => $unresolvedCollector,
+                ],
+            ]);
+        }
 
         $resourceData['contributors'] = $resource->contributors
             ->map(static function (ResourceContributor $contributor) use ($displayIdentityKeys): array {
@@ -612,39 +637,14 @@ final class LandingPageResourceTransformer
             $measurements = new SupportCollection($resource->relationLoaded('igsnMeasurements')
                 ? $resource->igsnMeasurements->groupBy(static fn (IgsnMeasurement $measurement): string => $measurement->type->value)->all()
                 : []);
-            $descriptionGroups = $this->igsnDescriptionNormalizer->normalizeCsvPayload($descriptionJson);
             $legacyDescriptions = array_values(array_filter(
                 is_array($descriptionJson['material_descriptions'] ?? null) ? $descriptionJson['material_descriptions'] : [],
-                static fn (mixed $description): bool => is_string($description) && trim($description) !== '',
+                static fn (mixed $description): bool => is_string($description) && trim($description) !== '' && strcasecmp(trim($description), 'N/A') !== 0,
             ));
-            if ($descriptionGroups === [] && $legacyDescriptions !== []) {
-                $descriptionGroups = [[
-                    'entries' => array_map(
-                        static fn (string $description): array => ['value' => trim($description), 'scheme' => null],
-                        $legacyDescriptions,
-                    ),
-                ]];
-            }
             $igsn = $resource->doi !== null ? IgsnIdentifier::handleFromDoi($resource->doi) : null;
-            $parentDoi = $parent?->doi;
-            $parentIgsn = $parentDoi !== null ? IgsnIdentifier::handleFromDoi($parentDoi) : null;
-
-            if ($parentIgsn === null && is_string($descriptionJson['parent_igsn_handle'] ?? null)) {
-                $normalizedParent = IgsnIdentifier::normalizeInputToDoi($descriptionJson['parent_igsn_handle']);
-                $parentDoi ??= $normalizedParent;
-                $parentIgsn = $normalizedParent !== null ? IgsnIdentifier::handleFromDoi($normalizedParent) : null;
-            }
-
-            if ($parentIgsn === null) {
-                $partOf = $resource->relatedIdentifiers->first(
-                    static fn (RelatedIdentifier $identifier): bool => $identifier->relationType->slug === 'IsPartOf'
-                        && IgsnIdentifier::normalizeInputToDoi($identifier->identifier) !== null,
-                );
-                if ($partOf !== null) {
-                    $parentDoi = IgsnIdentifier::normalizeInputToDoi($partOf->identifier);
-                    $parentIgsn = $parentDoi !== null ? IgsnIdentifier::handleFromDoi($parentDoi) : null;
-                }
-            }
+            $parentReference = $relationships['parent'];
+            $parentDoi = ($parentReference['type'] ?? null) === 'DOI' ? $parentReference['identifier'] : null;
+            $parentIgsn = $parentReference['core'] ?? null;
 
             $alternateIdentifiers = $resource->relationLoaded('alternateIdentifiers')
                 ? $resource->alternateIdentifiers
@@ -694,7 +694,7 @@ final class LandingPageResourceTransformer
                 'collection_date_precision' => $meta->collection_date_precision,
                 'coordinate_system' => $meta->coordinate_system,
                 'sample_access' => $meta->sample_access,
-                'description_groups' => $descriptionGroups,
+                'description_groups' => $this->igsnDescriptionGroups($resource, $descriptionJson, $legacyDescriptions),
                 'material_descriptions' => $legacyDescriptions,
                 'comments' => array_values(array_filter(
                     is_array($descriptionJson['comments'] ?? null) ? $descriptionJson['comments'] : [],
@@ -770,6 +770,69 @@ final class LandingPageResourceTransformer
         }
 
         return $resourceData;
+    }
+
+    /**
+     * @param  array<mixed>  $metadata
+     * @param  list<string>  $legacy
+     * @return list<array{entries: list<array{value: string, scheme: string|null}>, kind?: 'lithology'}>
+     */
+    private function igsnDescriptionGroups(Resource $resource, array $metadata, array $legacy): array
+    {
+        $groups = $this->igsnDescriptionNormalizer->normalizeCsvPayload($metadata);
+        if ($groups !== [] && $resource->hasCoreSectionCsvDescriptions()) {
+            $groups = array_map(static fn (array $group): array => $group + ['kind' => 'lithology'], $groups);
+        } elseif ($groups === [] && $legacy !== []) {
+            $groups = [['entries' => array_map(static fn (string $text): array => ['value' => trim($text), 'scheme' => null], $legacy)]];
+        }
+
+        $general = $metadata['datacite_descriptions'] ?? null;
+        if (! is_array($general) || ! $resource->isIgsn()) {
+            return $groups;
+        }
+
+        $groupedIndices = $metadata['grouped_description_indices'] ?? null;
+        $legacyCopies = [];
+        if (is_array($groupedIndices)) {
+            foreach ($groupedIndices as $index) {
+                if (is_int($index)) {
+                    unset($general[$index]);
+                }
+            }
+        } else {
+            // Older imports lack source positions. Keep their previous best-effort match per JSON entry.
+            foreach ($groups as $group) {
+                if (isset($group['kind'])) {
+                    continue;
+                }
+                foreach ($group['entries'] as $entry) {
+                    $text = $entry['scheme'] === null ? $entry['value'] : $entry['scheme'].': '.$entry['value'];
+                    $legacyCopies[$text] = ($legacyCopies[$text] ?? 0) + 1;
+                }
+            }
+        }
+
+        $lines = [];
+        foreach ($general as $text) {
+            if (! is_string($text)) {
+                continue;
+            }
+            $text = trim($text);
+            if ($text === '' || strcasecmp($text, 'N/A') === 0) {
+                continue;
+            }
+            if (($legacyCopies[$text] ?? 0) > 0) {
+                $legacyCopies[$text]--;
+
+                continue;
+            }
+            $lines[] = $text;
+        }
+        if ($lines !== []) {
+            array_unshift($groups, ['entries' => [['value' => implode("\n", $lines), 'scheme' => null]]]);
+        }
+
+        return $groups;
     }
 
     /**

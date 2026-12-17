@@ -56,7 +56,7 @@ describe('StatsCard', () => {
         expect(screen.queryByTestId('test-icon')).not.toBeInTheDocument();
     });
 
-    it('displays large values correctly', () => {
+    it('displays large values', () => {
         render(<StatsCard title="Total" value="1,234,567" />);
 
         expect(screen.getByText('1,234,567')).toBeInTheDocument();

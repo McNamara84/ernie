@@ -6,8 +6,8 @@ use App\Enums\Igsn\IgsnClassificationType;
 use App\Enums\Igsn\IgsnMeasurementType;
 use App\Enums\Igsn\IgsnMetadataValueType;
 use App\Models\AlternateIdentifier;
+use App\Models\Community;
 use App\Models\ContributorType;
-use App\Models\Datacenter;
 use App\Models\DateType;
 use App\Models\Description;
 use App\Models\DescriptionType;
@@ -36,6 +36,7 @@ use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
 use App\Models\ResourceRight;
+use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\Subject;
 use App\Models\Title;
@@ -319,24 +320,24 @@ test('transformation is null-safe for optional relationships', function () {
         ->and($data['contributors'][0]['contributor_types'])->toBeArray();
 });
 
-test('exposes the canonical resource datacenter without leaking the full relation', function () {
+test('exposes the canonical resource community without leaking the full relation', function () {
     $transformer = new LandingPageResourceTransformer;
-    $datacenter = Datacenter::factory()->create(['name' => Datacenter::ICDP_NAME]);
-    $resource = Resource::factory()->create(['datacenter_id' => $datacenter->id]);
+    $community = Community::factory()->create(['name' => Community::ICDP_NAME]);
+    $resource = Resource::factory()->create(['community_id' => $community->id]);
     $resource->load($transformer->requiredRelations());
 
     $data = $transformer->transform($resource);
 
-    expect($transformer->requiredRelations())->toContain('datacenter')
-        ->and($data['datacenter'])->toBe([
-            'id' => $datacenter->id,
-            'name' => Datacenter::ICDP_NAME,
+    expect($transformer->requiredRelations())->toContain('community')
+        ->and($data['community'])->toBe([
+            'id' => $community->id,
+            'name' => Community::ICDP_NAME,
         ]);
 
-    $resourceWithoutDatacenter = Resource::factory()->create(['datacenter_id' => null]);
-    $resourceWithoutDatacenter->load($transformer->requiredRelations());
+    $resourceWithoutCommunity = Resource::factory()->create(['community_id' => null]);
+    $resourceWithoutCommunity->load($transformer->requiredRelations());
 
-    expect($transformer->transform($resourceWithoutDatacenter)['datacenter'])->toBeNull();
+    expect($transformer->transform($resourceWithoutCommunity)['community'])->toBeNull();
 });
 
 test('transforms landing page html alongside plain text descriptions', function () {
@@ -799,7 +800,7 @@ test('falls back to an unresolved rights URI when text and identifier are missin
         ]);
 });
 
-test('transforms multiple licenses correctly', function () {
+test('transforms multiple licenses', function () {
     $transformer = new LandingPageResourceTransformer;
 
     $resource = new Resource;
@@ -1587,6 +1588,111 @@ test('exposes igsn_metadata, igsn_classifications and dates for IGSN resources',
         ->and($data['igsn_classifications'][1]['value'])->toBe('Plutonic');
 });
 
+test('shows general CSV text before the groups and marks only new core section groups as lithology', function (
+    string $type, string $sampleType, bool $marked, bool $lithology,
+) {
+    $resource = new Resource;
+    $resource->forceFill(['id' => 1, 'doi' => '10.60510/test-section']);
+    $resource->setRelation('resourceType', (new ResourceType)->forceFill(['slug' => $type]));
+    $entries = [['value' => '0', 'scheme' => 'Top Depth within Section [cm]']];
+    $metadata = [
+        'description_groups' => [['entries' => $entries]],
+        'datacite_descriptions' => ['Curated length: 0.23'],
+    ];
+    if ($marked) {
+        $metadata['core_section_csv'] = true;
+    }
+    $igsn = (new IgsnMetadata)->forceFill(['sample_type' => $sampleType, 'description_json' => $metadata]);
+    $igsn->setRelation('parentResource', null);
+    $resource->setRelation('igsnMetadata', $igsn);
+    foreach (['titles', 'creators', 'contributors', 'relatedIdentifiers', 'descriptions', 'fundingReferences', 'subjects', 'geoLocations', 'rights', 'dates', 'igsnClassifications', 'igsnGeologicalUnits', 'alternateIdentifiers', 'sizes'] as $relation) {
+        $resource->setRelation($relation, new EloquentCollection);
+    }
+
+    $data = (new LandingPageResourceTransformer)->transform($resource)['igsn_metadata'];
+    $group = ['entries' => $entries];
+    if ($lithology) {
+        $group['kind'] = 'lithology';
+    }
+    $summary = ['entries' => [['value' => 'Curated length: 0.23', 'scheme' => null]]];
+    expect($data['description_groups'])->toBe($type === 'physical-object' ? [$summary, $group] : [$group])
+        ->and($data)->not->toHaveKeys(['description_json', 'datacite_descriptions', 'core_section_csv']);
+})->with([
+    'new core section' => ['physical-object', 'Core Section', true, true],
+    'new plural' => ['physical-object', ' CORE SECTIONS ', true, true],
+    'legacy core section' => ['physical-object', 'Core Section', false, false],
+    'different sample type' => ['physical-object', 'Core', true, false],
+    'different resource type' => ['dataset', 'Core Section', true, false],
+]);
+
+test('preserves CSV description order and repetition without duplicating structured entries', function (array $metadata, array $expected) {
+    $resource = legacyLandingResource([], []);
+    $resource->forceFill(['id' => 1, 'doi' => '10.60510/test-description']);
+    $resource->setRelation('resourceType', (new ResourceType)->forceFill(['slug' => 'physical-object']));
+    $igsn = (new IgsnMetadata)->forceFill(['sample_type' => 'Core Section', 'description_json' => $metadata]);
+    $igsn->setRelation('parentResource', null);
+    $resource->setRelation('igsnMetadata', $igsn);
+
+    $data = (new LandingPageResourceTransformer)->transform($resource)['igsn_metadata'];
+    expect($data['description_groups'])->toBe($expected)
+        ->and($igsn->description_json)->toBe($metadata);
+})->with([
+    'plain text without numbered columns' => [
+        ['datacite_descriptions' => [' Direction: NW ', 'Note: first; second', '0', 'Direction: NW', null, [], ' ', 'n/A']],
+        [['entries' => [['value' => "Direction: NW\nNote: first; second\n0\nDirection: NW", 'scheme' => null]]]],
+    ],
+    'only structured JSON' => [
+        [
+            'description_groups' => [['entries' => [['value' => 'NW', 'scheme' => 'Direction'], ['value' => 'Clay']]]],
+            'datacite_descriptions' => ['Direction: NW', 'Clay'],
+        ],
+        [['entries' => [['value' => 'NW', 'scheme' => 'Direction'], ['value' => 'Clay', 'scheme' => null]]]],
+    ],
+    'mixed legacy import without source positions' => [
+        [
+            'description_groups' => [['entries' => [['value' => 'NW', 'scheme' => 'Direction']]]],
+            'material_descriptions' => ['NW'],
+            'datacite_descriptions' => ['Direction: NW', 'Other: NW', 'Direction: NW', 'NW'],
+        ],
+        [
+            ['entries' => [['value' => "Other: NW\nDirection: NW\nNW", 'scheme' => null]]],
+            ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+        ],
+    ],
+    'only indexed JSON copies are hidden across multiple groups' => [
+        [
+            'description_groups' => [
+                ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+                ['entries' => [['value' => 'Clay', 'scheme' => null]]],
+            ],
+            'datacite_descriptions' => ['Direction: NW', 'Clay', 'Direction: NW', '0', 'Clay', 'Direction: NW'],
+            'grouped_description_indices' => [2, 4],
+        ],
+        [
+            ['entries' => [['value' => "Direction: NW\nClay\n0\nDirection: NW", 'scheme' => null]]],
+            ['entries' => [['value' => 'NW', 'scheme' => 'Direction']]],
+            ['entries' => [['value' => 'Clay', 'scheme' => null]]],
+        ],
+    ],
+    'lithology and general description are independent' => [
+        [
+            'core_section_csv' => true,
+            'description_groups' => [['entries' => [['value' => '0', 'scheme' => 'Top']]]],
+            'datacite_descriptions' => ['Top: 0'],
+        ],
+        [
+            ['entries' => [['value' => 'Top: 0', 'scheme' => null]]],
+            ['entries' => [['value' => '0', 'scheme' => 'Top']], 'kind' => 'lithology'],
+        ],
+    ],
+    'flat fallback' => [
+        ['material_descriptions' => ['Clay'], 'datacite_descriptions' => ['Angular', 'Clay']],
+        [['entries' => [['value' => 'Angular', 'scheme' => null]]], ['entries' => [['value' => 'Clay', 'scheme' => null]]]],
+    ],
+    'malformed text list' => [['datacite_descriptions' => 'ignore'], []],
+    'no descriptions' => [[], []],
+]);
+
 test('provides an unschemed description group for legacy flat IGSN descriptions', function () {
     $transformer = new LandingPageResourceTransformer;
     $resource = new Resource;
@@ -1628,18 +1734,19 @@ test('exposes locality description separately from location description', functi
     ]);
 });
 
-test('omits parent landing_page when parent is unpublished', function () {
+test('uses the parent publication status for General regardless of is_private', function (bool $published, bool $private): void {
     $transformer = new LandingPageResourceTransformer;
 
     $resource = new Resource;
     $resource->forceFill(['id' => 1]);
 
     $parentLandingPage = new LandingPage;
-    $parentLandingPage->forceFill(['id' => 7, 'slug' => 'parent-slug', 'is_published' => false]);
+    $parentLandingPage->forceFill(['id' => 7, 'slug' => 'parent-slug', 'is_published' => $published]);
 
     $parent = new Resource;
     $parent->forceFill(['id' => 99, 'doi' => '10.60510/igsn-parent']);
     $parent->setRelation('landingPage', $parentLandingPage);
+    $parent->setRelation('igsnMetadata', new IgsnMetadata(['is_private' => $private]));
 
     $igsn = new IgsnMetadata;
     $igsn->forceFill(['id' => 1, 'sample_type' => 'Rock']);
@@ -1660,16 +1767,23 @@ test('omits parent landing_page when parent is unpublished', function () {
 
     $data = $transformer->transform($resource);
 
-    expect($data['igsn_metadata']['parent']['doi'])->toBe('10.60510/igsn-parent');
-    expect($data['igsn_metadata']['parent']['landing_page'])->toBeNull();
-});
+    if ($published) {
+        expect($data['igsn_metadata']['parent']['doi'])->toBe($parent->doi)
+            ->and($data['igsn_metadata']['parent']['igsn'])->toBe('IGSN-PARENT');
+    } else {
+        expect($data['igsn_metadata']['parent'])->toBeNull();
+    }
+})->with([false, true])->with([false, true]);
 
 test('exposes the complete persisted IGSN sample family in the frontend contract', function (): void {
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
     $root = Resource::factory()->create([
+        'resource_type_id' => $type->id,
         'doi' => '10.60510/transformer-root',
         'identifier_type' => 'IGSN',
     ]);
     $child = Resource::factory()->create([
+        'resource_type_id' => $type->id,
         'doi' => '10.60510/transformer-child',
         'identifier_type' => 'IGSN',
     ]);

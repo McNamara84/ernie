@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $resource_type_id
  * @property string|null $resource_type_slug
  * @property string $resource_type_sort
- * @property int|null $datacenter_id
+ * @property int|null $community_id
  * @property int|null $curator_user_id
  * @property string $curator_name
  * @property int|null $publication_year
@@ -49,7 +49,7 @@ final class ResourceListingProjection extends Model
         'workflow_status_rank' => 'integer',
         'is_dashboard_draft' => 'boolean',
         'resource_type_id' => 'integer',
-        'datacenter_id' => 'integer',
+        'community_id' => 'integer',
         'curator_user_id' => 'integer',
         'publication_year' => 'integer',
         'sort_year' => 'integer',

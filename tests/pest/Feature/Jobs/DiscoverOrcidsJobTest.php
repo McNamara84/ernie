@@ -119,7 +119,7 @@ describe('handle', function () {
             ->and($cached['startedAt'])->toBeString();
     });
 
-    it('tracks totalPersons correctly in completed status', function () {
+    it('preserves the total person count in the completed status', function () {
         $uuid = Str::uuid()->toString();
         $cacheKey = DiscoverOrcidsJob::getCacheKey($uuid);
 

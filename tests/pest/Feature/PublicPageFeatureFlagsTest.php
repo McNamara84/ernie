@@ -8,16 +8,16 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 dataset('public page flags', [
     'find overview' => ['/find', 'find_enabled'],
-    'data centres' => ['/data-centres', 'data_centres_enabled'],
-    'data centre descriptions' => ['/data-centres/description', 'data_centre_description_enabled'],
+    'communities' => ['/communities', 'communities_enabled'],
+    'community descriptions' => ['/communities/description', 'community_description_enabled'],
 ]);
 
 it('serves or disables each public page independently', function (bool $home, bool $find, bool $centres, bool $description, bool $authenticated): void {
     config([
         'public_pages.home_enabled' => $home,
         'public_pages.find_enabled' => $find,
-        'public_pages.data_centres_enabled' => $centres,
-        'public_pages.data_centre_description_enabled' => $description,
+        'public_pages.communities_enabled' => $centres,
+        'public_pages.community_description_enabled' => $description,
     ]);
 
     if ($authenticated) {
@@ -27,8 +27,8 @@ it('serves or disables each public page independently', function (bool $home, bo
     foreach ([
         ['/', $home, 'home'],
         ['/find', $find, 'find'],
-        ['/data-centres', $centres, 'data-centres/index'],
-        ['/data-centres/description', $description, 'data-centres/description'],
+        ['/communities', $centres, 'communities/index'],
+        ['/communities/description', $description, 'communities/description'],
     ] as [$path, $enabled, $component]) {
         $response = $this->get($path);
 
@@ -85,8 +85,8 @@ it('keeps other public pages and both search portals available when all four pag
     config([
         'public_pages.home_enabled' => false,
         'public_pages.find_enabled' => false,
-        'public_pages.data_centres_enabled' => false,
-        'public_pages.data_centre_description_enabled' => false,
+        'public_pages.communities_enabled' => false,
+        'public_pages.community_description_enabled' => false,
     ]);
 
     foreach (['/about', '/legal-notice', '/doi-search', '/igsn-search', '/login', '/health'] as $path) {

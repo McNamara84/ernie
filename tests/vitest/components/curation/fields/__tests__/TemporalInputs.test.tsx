@@ -297,7 +297,7 @@ describe('TemporalInputs', () => {
     });
 
     describe('Edge Cases', () => {
-        test('handles midnight time correctly (00:00)', () => {
+        test('accepts midnight as 00:00', () => {
             const props = {
                 ...defaultProps,
                 startTime: '00:00',
@@ -308,7 +308,7 @@ describe('TemporalInputs', () => {
             expect(screen.queryByText(/time must be in/i)).not.toBeInTheDocument();
         });
 
-        test('handles end of day time correctly (23:59)', () => {
+        test('accepts 23:59 as the last minute of the day', () => {
             const props = {
                 ...defaultProps,
                 endTime: '23:59:59',
@@ -377,6 +377,96 @@ describe('TemporalInputs', () => {
 
             expect(screen.getByText(/Europe\/Berlin \(CET\/CEST\)/)).toBeInTheDocument();
             expect(screen.queryByText(/\(imported\)/)).not.toBeInTheDocument();
+        });
+    });
+
+    describe('Dates and times without a supplied timezone', () => {
+        const props = { ...defaultProps, timezone: '' };
+
+        test('renders all temporal input fields', () => {
+            const { container } = render(<TemporalInputs {...props} />);
+
+            expect(container.querySelector('#start-date')).toBeInTheDocument();
+            expect(container.querySelector('#end-date')).toBeInTheDocument();
+            expect(container.querySelector('#start-time')).toBeInTheDocument();
+            expect(container.querySelector('#end-time')).toBeInTheDocument();
+            expect(screen.getByRole('combobox', { name: /timezone/i })).toBeInTheDocument();
+        });
+
+        test('displays values', () => {
+            render(
+                <TemporalInputs
+                    {...props}
+                    startDate="2024-01-01"
+                    startTime="09:00"
+                    endDate="2024-12-31"
+                    endTime="17:00"
+                    timezone="Europe/Berlin"
+                />,
+            );
+
+            expect(screen.getByDisplayValue('2024-01-01')).toBeInTheDocument();
+            expect(screen.getByDisplayValue('2024-12-31')).toBeInTheDocument();
+            expect(screen.getByDisplayValue('09:00')).toBeInTheDocument();
+            expect(screen.getByDisplayValue('17:00')).toBeInTheDocument();
+        });
+
+        test('calls onChange when start date is changed', () => {
+            const { container } = render(<TemporalInputs {...props} />);
+
+            const startDateInput = container.querySelector('#start-date') as HTMLInputElement;
+
+            fireEvent.change(startDateInput, { target: { value: '2024-06-15' } });
+
+            expect(mockOnChange).toHaveBeenCalledWith('startDate', '2024-06-15');
+        });
+
+        test('start and end dates are optional', () => {
+            const { container } = render(<TemporalInputs {...props} />);
+
+            const startDateInput = container.querySelector('#start-date') as HTMLInputElement;
+            const endDateInput = container.querySelector('#end-date') as HTMLInputElement;
+
+            expect(startDateInput).not.toBeRequired();
+            expect(endDateInput).not.toBeRequired();
+        });
+
+        test('renders timezone selector as optional', () => {
+            render(<TemporalInputs {...props} />);
+
+            const timezoneSelect = screen.getByRole('combobox', { name: /timezone/i });
+            expect(timezoneSelect).toBeInTheDocument();
+            expect(timezoneSelect).not.toHaveAttribute('aria-required', 'true');
+        });
+
+        test('shows validation error when start date is after end date', () => {
+            render(<TemporalInputs {...props} startDate="2024-12-31" endDate="2024-01-01" />);
+
+            expect(screen.getByText(/Start date must be before or equal to end date/i)).toBeInTheDocument();
+        });
+
+        test('shows validation error when start time is after end time on same date', () => {
+            render(<TemporalInputs {...props} startDate="2024-01-01" endDate="2024-01-01" startTime="17:00" endTime="09:00" />);
+
+            expect(screen.getByText(/Start time must be before or equal to end time when dates are the same/i)).toBeInTheDocument();
+        });
+
+        test('time inputs are optional', () => {
+            const { container } = render(<TemporalInputs {...props} />);
+
+            const startTimeInput = container.querySelector('#start-time') as HTMLInputElement;
+            const endTimeInput = container.querySelector('#end-time') as HTMLInputElement;
+
+            expect(startTimeInput).not.toBeRequired();
+            expect(endTimeInput).not.toBeRequired();
+        });
+
+        test('displays section labels', () => {
+            render(<TemporalInputs {...props} />);
+
+            expect(screen.getByText(/^Temporal Information$/i)).toBeInTheDocument();
+            expect(screen.getByText(/^Start$/i)).toBeInTheDocument();
+            expect(screen.getByText(/^End$/i)).toBeInTheDocument();
         });
     });
 });

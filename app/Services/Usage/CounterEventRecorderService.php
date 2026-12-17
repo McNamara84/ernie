@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Usage;
 
 use App\Models\LandingPage;
+use App\Services\Igsn\IgsnDoiResolutionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +63,7 @@ final class CounterEventRecorderService
 
     public function eligible(Request $request): bool
     {
-        if (! $request->isMethod('GET') || $request->user() !== null) {
+        if (! $request->isMethod('GET') || $request->user() !== null || $request->userAgent() === IgsnDoiResolutionService::USER_AGENT) {
             return false;
         }
         foreach (['Purpose', 'Sec-Purpose', 'X-Purpose', 'X-Moz'] as $header) {

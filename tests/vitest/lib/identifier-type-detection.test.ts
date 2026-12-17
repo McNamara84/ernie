@@ -135,23 +135,23 @@ describe('detectIdentifierType', () => {
         });
 
         describe('DOI should NOT be detected for non-DOI identifiers', () => {
-            it('should not detect plain URLs as DOI', () => {
+            it('does not detect plain URLs as DOI', () => {
                 expect(detectIdentifierType('https://example.com/path')).not.toBe('DOI');
             });
 
-            it('should not detect handles as DOI', () => {
+            it('does not detect handles as DOI', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('DOI');
             });
 
-            it('should not detect handle URLs as DOI', () => {
+            it('does not detect handle URLs as DOI', () => {
                 expect(detectIdentifierType('https://hdl.handle.net/11234/56789')).not.toBe('DOI');
             });
 
-            it('should not detect text with spaces as DOI', () => {
+            it('does not detect text with spaces as DOI', () => {
                 expect(detectIdentifierType('10.5880 with spaces')).not.toBe('DOI');
             });
 
-            it('should not detect ARK identifiers as DOI', () => {
+            it('does not detect ARK identifiers as DOI', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v/f29')).not.toBe('DOI');
             });
         });
@@ -304,15 +304,15 @@ describe('detectIdentifierType', () => {
         });
 
         describe('ARK should NOT be detected for non-ARK identifiers', () => {
-            it('should not detect plain URLs as ARK', () => {
+            it('does not detect plain URLs as ARK', () => {
                 expect(detectIdentifierType('https://example.com/path')).not.toBe('ARK');
             });
 
-            it('should not detect DOIs as ARK', () => {
+            it('does not detect DOIs as ARK', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('ARK');
             });
 
-            it('should not detect handles as ARK', () => {
+            it('does not detect handles as ARK', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('ARK');
             });
         });
@@ -503,23 +503,23 @@ describe('detectIdentifierType', () => {
         });
 
         describe('arXiv should NOT be detected for non-arXiv identifiers', () => {
-            it('should not detect plain URLs as arXiv', () => {
+            it('does not detect plain URLs as arXiv', () => {
                 expect(detectIdentifierType('https://example.com/path')).not.toBe('arXiv');
             });
 
-            it('should not detect DOIs as arXiv', () => {
+            it('does not detect DOIs as arXiv', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('arXiv');
             });
 
-            it('should not detect handles as arXiv', () => {
+            it('does not detect handles as arXiv', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('arXiv');
             });
 
-            it('should not detect ARK as arXiv', () => {
+            it('does not detect ARK as arXiv', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v/f29')).not.toBe('arXiv');
             });
 
-            it('should not detect random numbers with dot as arXiv', () => {
+            it('does not detect random numbers with dot as arXiv', () => {
                 // Must be YYMM.NNNNN format - this is invalid month 99
                 expect(detectIdentifierType('9999.12345')).toBe('arXiv'); // Still matches pattern, but semantically invalid
             });
@@ -675,37 +675,37 @@ describe('detectIdentifierType', () => {
         });
 
         describe('bibcode should NOT be detected for non-bibcode identifiers', () => {
-            it('should not detect plain URLs as bibcode', () => {
+            it('does not detect plain URLs as bibcode', () => {
                 expect(detectIdentifierType('https://example.com/path')).not.toBe('bibcode');
             });
 
-            it('should not detect DOIs as bibcode', () => {
+            it('does not detect DOIs as bibcode', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('bibcode');
             });
 
-            it('should not detect arXiv IDs as bibcode', () => {
+            it('does not detect arXiv IDs as bibcode', () => {
                 // arXiv ID format is different from ADS arXiv bibcode format
                 expect(detectIdentifierType('2501.13958')).not.toBe('bibcode');
             });
 
-            it('should not detect arXiv with prefix as bibcode', () => {
+            it('does not detect arXiv with prefix as bibcode', () => {
                 expect(detectIdentifierType('arXiv:2501.13958')).not.toBe('bibcode');
             });
 
-            it('should not detect handles as bibcode', () => {
+            it('does not detect handles as bibcode', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('bibcode');
             });
 
-            it('should not detect ARK as bibcode', () => {
+            it('does not detect ARK as bibcode', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v')).not.toBe('bibcode');
             });
 
-            it('should not detect random 19-character string as bibcode', () => {
+            it('does not detect random 19-character string as bibcode', () => {
                 // 19 chars but doesn't match bibcode pattern
                 expect(detectIdentifierType('ABCDEFGHIJKLMNOPQRS')).not.toBe('bibcode');
             });
 
-            it('should not detect string starting with non-digit as bibcode', () => {
+            it('does not detect string starting with non-digit as bibcode', () => {
                 expect(detectIdentifierType('ABCD1234567890ABCDE')).not.toBe('bibcode');
             });
         });
@@ -966,36 +966,36 @@ describe('detectIdentifierType', () => {
         });
 
         describe('CSTR should NOT be detected for non-CSTR identifiers', () => {
-            it('should not detect plain URLs as CSTR', () => {
+            it('does not detect plain URLs as CSTR', () => {
                 expect(detectIdentifierType('https://example.com/path')).not.toBe('CSTR');
             });
 
-            it('should not detect DOIs as CSTR', () => {
+            it('does not detect DOIs as CSTR', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('CSTR');
             });
 
-            it('should not detect arXiv IDs as CSTR', () => {
+            it('does not detect arXiv IDs as CSTR', () => {
                 expect(detectIdentifierType('2501.13958')).not.toBe('CSTR');
             });
 
-            it('should not detect bibcodes as CSTR', () => {
+            it('does not detect bibcodes as CSTR', () => {
                 expect(detectIdentifierType('2024AJ....167...20Z')).not.toBe('CSTR');
             });
 
-            it('should not detect handles as CSTR', () => {
+            it('does not detect handles as CSTR', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('CSTR');
             });
 
-            it('should not detect ARK as CSTR', () => {
+            it('does not detect ARK as CSTR', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v')).not.toBe('CSTR');
             });
 
-            it('should not detect random numbers with dots as CSTR', () => {
+            it('does not detect random numbers with dots as CSTR', () => {
                 // Must have valid RA_CODE.TYPE.NAMESPACE.LOCAL_ID structure
                 expect(detectIdentifierType('12345.67.89')).not.toBe('CSTR');
             });
 
-            it('should not detect short numeric string as CSTR', () => {
+            it('does not detect short numeric string as CSTR', () => {
                 expect(detectIdentifierType('1234.56.test')).not.toBe('CSTR');
             });
         });
@@ -1295,43 +1295,43 @@ describe('detectIdentifierType', () => {
         });
 
         describe('EAN-13 should NOT be detected for non-EAN-13 identifiers', () => {
-            it('should not detect plain URLs as EAN-13', () => {
+            it('does not detect plain URLs as EAN-13', () => {
                 expect(detectIdentifierType('https://example.com/path')).not.toBe('EAN13');
             });
 
-            it('should not detect DOIs as EAN-13', () => {
+            it('does not detect DOIs as EAN-13', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('EAN13');
             });
 
-            it('should not detect arXiv IDs as EAN-13', () => {
+            it('does not detect arXiv IDs as EAN-13', () => {
                 expect(detectIdentifierType('2501.13958')).not.toBe('EAN13');
             });
 
-            it('should not detect bibcodes as EAN-13', () => {
+            it('does not detect bibcodes as EAN-13', () => {
                 expect(detectIdentifierType('2024AJ....167...20Z')).not.toBe('EAN13');
             });
 
-            it('should not detect handles as EAN-13', () => {
+            it('does not detect handles as EAN-13', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('EAN13');
             });
 
-            it('should not detect ARK as EAN-13', () => {
+            it('does not detect ARK as EAN-13', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v')).not.toBe('EAN13');
             });
 
-            it('should not detect CSTR as EAN-13', () => {
+            it('does not detect CSTR as EAN-13', () => {
                 expect(detectIdentifierType('CSTR:31253.11.sciencedb.j00001.00123')).not.toBe('EAN13');
             });
 
-            it('should not detect 12-digit number as EAN-13', () => {
+            it('does not detect 12-digit number as EAN-13', () => {
                 expect(detectIdentifierType('123456789012')).not.toBe('EAN13');
             });
 
-            it('should not detect 14-digit number as EAN-13', () => {
+            it('does not detect 14-digit number as EAN-13', () => {
                 expect(detectIdentifierType('12345678901234')).not.toBe('EAN13');
             });
 
-            it('should not detect alphanumeric string as EAN-13', () => {
+            it('does not detect alphanumeric string as EAN-13', () => {
                 expect(detectIdentifierType('400638133393A')).not.toBe('EAN13');
             });
         });
@@ -1909,51 +1909,51 @@ describe('detectIdentifierType', () => {
         });
 
         describe('EISSN should NOT be detected for non-EISSN identifiers', () => {
-            it('should not detect plain URLs as EISSN', () => {
+            it('does not detect plain URLs as EISSN', () => {
                 expect(detectIdentifierType('https://example.com/1234-5678')).not.toBe('EISSN');
             });
 
-            it('should not detect DOIs as EISSN', () => {
+            it('does not detect DOIs as EISSN', () => {
                 expect(detectIdentifierType('10.1234/5678')).not.toBe('EISSN');
             });
 
-            it('should not detect arXiv IDs as EISSN', () => {
+            it('does not detect arXiv IDs as EISSN', () => {
                 expect(detectIdentifierType('2501.13958')).not.toBe('EISSN');
             });
 
-            it('should not detect bibcodes as EISSN', () => {
+            it('does not detect bibcodes as EISSN', () => {
                 expect(detectIdentifierType('2024AJ....167...20Z')).not.toBe('EISSN');
             });
 
-            it('should not detect handles as EISSN', () => {
+            it('does not detect handles as EISSN', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('EISSN');
             });
 
-            it('should not detect ARK as EISSN', () => {
+            it('does not detect ARK as EISSN', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v')).not.toBe('EISSN');
             });
 
-            it('should not detect CSTR as EISSN', () => {
+            it('does not detect CSTR as EISSN', () => {
                 expect(detectIdentifierType('CSTR:31253.11.sciencedb.j00001.00123')).not.toBe('EISSN');
             });
 
-            it('should not detect EAN-13 as EISSN', () => {
+            it('does not detect EAN-13 as EISSN', () => {
                 expect(detectIdentifierType('4006381333931')).not.toBe('EISSN');
             });
 
-            it('should not detect 7-digit number as EISSN', () => {
+            it('does not detect 7-digit number as EISSN', () => {
                 expect(detectIdentifierType('1234567')).not.toBe('EISSN');
             });
 
-            it('should not detect 9-digit number as EISSN', () => {
+            it('does not detect 9-digit number as EISSN', () => {
                 expect(detectIdentifierType('123456789')).not.toBe('EISSN');
             });
 
-            it('should not detect alphanumeric string with wrong format as EISSN', () => {
+            it('does not detect alphanumeric string with wrong format as EISSN', () => {
                 expect(detectIdentifierType('12AB-56CD')).not.toBe('EISSN');
             });
 
-            it('should not detect hyphen in wrong position as EISSN', () => {
+            it('does not detect hyphen in wrong position as EISSN', () => {
                 expect(detectIdentifierType('12345-678')).not.toBe('EISSN');
             });
         });
@@ -2811,35 +2811,35 @@ describe('detectIdentifierType', () => {
         });
 
         describe('Handle should NOT be detected for non-Handle identifiers', () => {
-            it('should not detect plain URLs as Handle', () => {
+            it('does not detect plain URLs as Handle', () => {
                 expect(detectIdentifierType('https://example.com/resource')).not.toBe('Handle');
             });
 
-            it('should not detect arXiv IDs as Handle', () => {
+            it('does not detect arXiv IDs as Handle', () => {
                 expect(detectIdentifierType('2501.13958')).not.toBe('Handle');
             });
 
-            it('should not detect bibcodes as Handle', () => {
+            it('does not detect bibcodes as Handle', () => {
                 expect(detectIdentifierType('2024AJ....167...20Z')).not.toBe('Handle');
             });
 
-            it('should not detect ARK as Handle', () => {
+            it('does not detect ARK as Handle', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v')).not.toBe('Handle');
             });
 
-            it('should not detect CSTR as Handle', () => {
+            it('does not detect CSTR as Handle', () => {
                 expect(detectIdentifierType('CSTR:31253.11.sciencedb.j00001.00123')).not.toBe('Handle');
             });
 
-            it('should not detect EAN-13 as Handle', () => {
+            it('does not detect EAN-13 as Handle', () => {
                 expect(detectIdentifierType('4006381333931')).not.toBe('Handle');
             });
 
-            it('should not detect EISSN as Handle', () => {
+            it('does not detect EISSN as Handle', () => {
                 expect(detectIdentifierType('0378-5955')).not.toBe('Handle');
             });
 
-            it('should not detect text without slash as Handle', () => {
+            it('does not detect text without slash as Handle', () => {
                 expect(detectIdentifierType('just-some-text')).not.toBe('Handle');
             });
         });
@@ -3419,43 +3419,43 @@ describe('detectIdentifierType', () => {
         });
 
         describe('IGSN should NOT be detected for non-IGSN identifiers', () => {
-            it('should not detect plain URLs as IGSN', () => {
+            it('does not detect plain URLs as IGSN', () => {
                 expect(detectIdentifierType('https://example.com/resource')).not.toBe('IGSN');
             });
 
-            it('should not detect DOIs as IGSN', () => {
+            it('does not detect DOIs as IGSN', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('IGSN');
             });
 
-            it('should not detect arXiv IDs as IGSN', () => {
+            it('does not detect arXiv IDs as IGSN', () => {
                 expect(detectIdentifierType('2501.13958')).not.toBe('IGSN');
             });
 
-            it('should not detect bibcodes as IGSN', () => {
+            it('does not detect bibcodes as IGSN', () => {
                 expect(detectIdentifierType('2024AJ....167...20Z')).not.toBe('IGSN');
             });
 
-            it('should not detect handles as IGSN', () => {
+            it('does not detect handles as IGSN', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('IGSN');
             });
 
-            it('should not detect ARK as IGSN', () => {
+            it('does not detect ARK as IGSN', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v')).not.toBe('IGSN');
             });
 
-            it('should not detect CSTR as IGSN', () => {
+            it('does not detect CSTR as IGSN', () => {
                 expect(detectIdentifierType('CSTR:31253.11.sciencedb.j00001.00123')).not.toBe('IGSN');
             });
 
-            it('should not detect EAN-13 as IGSN', () => {
+            it('does not detect EAN-13 as IGSN', () => {
                 expect(detectIdentifierType('4006381333931')).not.toBe('IGSN');
             });
 
-            it('should not detect EISSN as IGSN', () => {
+            it('does not detect EISSN as IGSN', () => {
                 expect(detectIdentifierType('0378-5955')).not.toBe('IGSN');
             });
 
-            it('should not detect random text as IGSN', () => {
+            it('does not detect random text as IGSN', () => {
                 expect(detectIdentifierType('just-some-random-text')).not.toBe('IGSN');
             });
         });
@@ -3895,51 +3895,51 @@ describe('detectIdentifierType', () => {
         });
 
         describe('ISBN should NOT be detected for non-ISBN identifiers', () => {
-            it('should not detect plain URLs as ISBN', () => {
+            it('does not detect plain URLs as ISBN', () => {
                 expect(detectIdentifierType('https://example.com/resource')).not.toBe('ISBN');
             });
 
-            it('should not detect DOIs as ISBN', () => {
+            it('does not detect DOIs as ISBN', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('ISBN');
             });
 
-            it('should not detect arXiv IDs as ISBN', () => {
+            it('does not detect arXiv IDs as ISBN', () => {
                 expect(detectIdentifierType('2501.13958')).not.toBe('ISBN');
             });
 
-            it('should not detect bibcodes as ISBN', () => {
+            it('does not detect bibcodes as ISBN', () => {
                 expect(detectIdentifierType('2024AJ....167...20Z')).not.toBe('ISBN');
             });
 
-            it('should not detect handles as ISBN', () => {
+            it('does not detect handles as ISBN', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('ISBN');
             });
 
-            it('should not detect ARK as ISBN', () => {
+            it('does not detect ARK as ISBN', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v')).not.toBe('ISBN');
             });
 
-            it('should not detect CSTR as ISBN', () => {
+            it('does not detect CSTR as ISBN', () => {
                 expect(detectIdentifierType('CSTR:31253.11.sciencedb.j00001.00123')).not.toBe('ISBN');
             });
 
-            it('should not detect non-978/979 EAN-13 as ISBN', () => {
+            it('does not detect non-978/979 EAN-13 as ISBN', () => {
                 expect(detectIdentifierType('4006381333931')).not.toBe('ISBN');
             });
 
-            it('should not detect EISSN as ISBN', () => {
+            it('does not detect EISSN as ISBN', () => {
                 expect(detectIdentifierType('0378-5955')).not.toBe('ISBN');
             });
 
-            it('should not detect IGSN as ISBN', () => {
+            it('does not detect IGSN as ISBN', () => {
                 expect(detectIdentifierType('igsn:AU1101')).not.toBe('ISBN');
             });
 
-            it('should not detect 9-digit number as ISBN', () => {
+            it('does not detect 9-digit number as ISBN', () => {
                 expect(detectIdentifierType('123456789')).not.toBe('ISBN');
             });
 
-            it('should not detect 11-digit number as ISBN', () => {
+            it('does not detect 11-digit number as ISBN', () => {
                 expect(detectIdentifierType('12345678901')).not.toBe('ISBN');
             });
         });
@@ -4338,55 +4338,55 @@ describe('detectIdentifierType', () => {
         });
 
         describe('ISTC should NOT be detected for non-ISTC identifiers', () => {
-            it('should not detect plain URLs as ISTC', () => {
+            it('does not detect plain URLs as ISTC', () => {
                 expect(detectIdentifierType('https://example.com/resource')).not.toBe('ISTC');
             });
 
-            it('should not detect DOIs as ISTC', () => {
+            it('does not detect DOIs as ISTC', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('ISTC');
             });
 
-            it('should not detect arXiv IDs as ISTC', () => {
+            it('does not detect arXiv IDs as ISTC', () => {
                 expect(detectIdentifierType('2501.13958')).not.toBe('ISTC');
             });
 
-            it('should not detect bibcodes as ISTC', () => {
+            it('does not detect bibcodes as ISTC', () => {
                 expect(detectIdentifierType('2024AJ....167...20Z')).not.toBe('ISTC');
             });
 
-            it('should not detect handles as ISTC', () => {
+            it('does not detect handles as ISTC', () => {
                 expect(detectIdentifierType('11234/56789')).not.toBe('ISTC');
             });
 
-            it('should not detect ARK as ISTC', () => {
+            it('does not detect ARK as ISTC', () => {
                 expect(detectIdentifierType('ark:12148/btv1b8449691v')).not.toBe('ISTC');
             });
 
-            it('should not detect CSTR as ISTC', () => {
+            it('does not detect CSTR as ISTC', () => {
                 expect(detectIdentifierType('CSTR:31253.11.sciencedb.j00001.00123')).not.toBe('ISTC');
             });
 
-            it('should not detect EAN-13 as ISTC', () => {
+            it('does not detect EAN-13 as ISTC', () => {
                 expect(detectIdentifierType('4006381333931')).not.toBe('ISTC');
             });
 
-            it('should not detect ISBN as ISTC', () => {
+            it('does not detect ISBN as ISTC', () => {
                 expect(detectIdentifierType('978-0-306-40615-7')).not.toBe('ISTC');
             });
 
-            it('should not detect EISSN as ISTC', () => {
+            it('does not detect EISSN as ISTC', () => {
                 expect(detectIdentifierType('0378-5955')).not.toBe('ISTC');
             });
 
-            it('should not detect IGSN as ISTC', () => {
+            it('does not detect IGSN as ISTC', () => {
                 expect(detectIdentifierType('igsn:AU1101')).not.toBe('ISTC');
             });
 
-            it('should not detect 15-character hex string as ISTC', () => {
+            it('does not detect 15-character hex string as ISTC', () => {
                 expect(detectIdentifierType('0A9201031F4CB2C')).not.toBe('ISTC');
             });
 
-            it('should not detect 17-character hex string as ISTC', () => {
+            it('does not detect 17-character hex string as ISTC', () => {
                 expect(detectIdentifierType('0A9201031F4CB2CBA')).not.toBe('ISTC');
             });
         });
@@ -4704,43 +4704,43 @@ describe('detectIdentifierType', () => {
         });
 
         describe('LISSN should NOT be detected for non-LISSN identifiers', () => {
-            it('should not detect plain ISSN as LISSN (requires prefix)', () => {
+            it('does not detect plain ISSN as LISSN (requires prefix)', () => {
                 expect(detectIdentifierType('1756-6606')).not.toBe('LISSN');
             });
 
-            it('should not detect eISSN prefix as LISSN', () => {
+            it('does not detect eISSN prefix as LISSN', () => {
                 expect(detectIdentifierType('eISSN 1756-6606')).not.toBe('LISSN');
             });
 
-            it('should not detect p-ISSN prefix as LISSN', () => {
+            it('does not detect p-ISSN prefix as LISSN', () => {
                 expect(detectIdentifierType('p-ISSN 1756-6606')).not.toBe('LISSN');
             });
 
-            it('should not detect portal ISSN URL as LISSN', () => {
+            it('does not detect portal ISSN URL as LISSN', () => {
                 expect(detectIdentifierType('https://portal.issn.org/resource/ISSN/1756-6606')).not.toBe('LISSN');
             });
 
-            it('should not detect urn:issn as LISSN', () => {
+            it('does not detect urn:issn as LISSN', () => {
                 expect(detectIdentifierType('urn:issn:1756-6606')).not.toBe('LISSN');
             });
 
-            it('should not detect plain URLs as LISSN', () => {
+            it('does not detect plain URLs as LISSN', () => {
                 expect(detectIdentifierType('https://example.com/resource')).not.toBe('LISSN');
             });
 
-            it('should not detect DOIs as LISSN', () => {
+            it('does not detect DOIs as LISSN', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('LISSN');
             });
 
-            it('should not detect ISBN as LISSN', () => {
+            it('does not detect ISBN as LISSN', () => {
                 expect(detectIdentifierType('978-0-306-40615-7')).not.toBe('LISSN');
             });
 
-            it('should not detect ISTC as LISSN', () => {
+            it('does not detect ISTC as LISSN', () => {
                 expect(detectIdentifierType('0A9-2010-31F4-CB2C-B')).not.toBe('LISSN');
             });
 
-            it('should not detect compact ISSN without prefix as LISSN', () => {
+            it('does not detect compact ISSN without prefix as LISSN', () => {
                 expect(detectIdentifierType('17566606')).not.toBe('LISSN');
             });
         });
@@ -5037,43 +5037,43 @@ describe('detectIdentifierType', () => {
         });
 
         describe('LSID should NOT be detected for non-LSID identifiers', () => {
-            it('should not detect plain URN as LSID', () => {
+            it('does not detect plain URN as LSID', () => {
                 expect(detectIdentifierType('urn:isbn:0451450523')).not.toBe('LSID');
             });
 
-            it('should not detect DOI as LSID', () => {
+            it('does not detect DOI as LSID', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('LSID');
             });
 
-            it('should not detect Handle as LSID', () => {
+            it('does not detect Handle as LSID', () => {
                 expect(detectIdentifierType('2128/1885')).not.toBe('LSID');
             });
 
-            it('should not detect URL as LSID', () => {
+            it('does not detect URL as LSID', () => {
                 expect(detectIdentifierType('https://example.org/resource/123')).not.toBe('LSID');
             });
 
-            it('should not detect IGSN as LSID', () => {
+            it('does not detect IGSN as LSID', () => {
                 expect(detectIdentifierType('IGSN:AU1234567')).not.toBe('LSID');
             });
 
-            it('should not detect ARK as LSID', () => {
+            it('does not detect ARK as LSID', () => {
                 expect(detectIdentifierType('ark:/12345/abc123')).not.toBe('LSID');
             });
 
-            it('should not detect ISSN as LSID', () => {
+            it('does not detect ISSN as LSID', () => {
                 expect(detectIdentifierType('ISSN 1234-5678')).not.toBe('LSID');
             });
 
-            it('should not detect UUID without LSID prefix as LSID', () => {
+            it('does not detect UUID without LSID prefix as LSID', () => {
                 expect(detectIdentifierType('8BDC0735-FEA4-4298-83FA-D04F67C3FBEC')).not.toBe('LSID');
             });
 
-            it('should not detect incomplete LSID (missing namespace) as LSID', () => {
+            it('does not detect incomplete LSID (missing namespace) as LSID', () => {
                 expect(detectIdentifierType('urn:lsid:ebi.ac.uk:P34355')).not.toBe('LSID');
             });
 
-            it('should not detect invalid LSID authority as LSID', () => {
+            it('does not detect invalid LSID authority as LSID', () => {
                 expect(detectIdentifierType('urn:lsid::namespace:objectid')).not.toBe('LSID');
             });
         });
@@ -5358,43 +5358,43 @@ describe('detectIdentifierType', () => {
         });
 
         describe('PMID should NOT be detected for non-PMID identifiers', () => {
-            it('should not detect plain number as PMID (no prefix)', () => {
+            it('does not detect plain number as PMID (no prefix)', () => {
                 expect(detectIdentifierType('26360422')).not.toBe('PMID');
             });
 
-            it('should not detect DOI as PMID', () => {
+            it('does not detect DOI as PMID', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('PMID');
             });
 
-            it('should not detect ISSN as PMID', () => {
+            it('does not detect ISSN as PMID', () => {
                 expect(detectIdentifierType('ISSN 1234-5678')).not.toBe('PMID');
             });
 
-            it('should not detect ISBN as PMID', () => {
+            it('does not detect ISBN as PMID', () => {
                 expect(detectIdentifierType('ISBN 978-3-16-148410-0')).not.toBe('PMID');
             });
 
-            it('should not detect PMC URL as PMID', () => {
+            it('does not detect PMC URL as PMID', () => {
                 expect(detectIdentifierType('https://pmc.ncbi.nlm.nih.gov/articles/PMC5555555/')).not.toBe('PMID');
             });
 
-            it('should not detect PMCID prefix as PMID', () => {
+            it('does not detect PMCID prefix as PMID', () => {
                 expect(detectIdentifierType('PMCID: PMC5555555')).not.toBe('PMID');
             });
 
-            it('should not detect random URL as PMID', () => {
+            it('does not detect random URL as PMID', () => {
                 expect(detectIdentifierType('https://example.org/article/12345')).not.toBe('PMID');
             });
 
-            it('should not detect Handle as PMID', () => {
+            it('does not detect Handle as PMID', () => {
                 expect(detectIdentifierType('2128/1885')).not.toBe('PMID');
             });
 
-            it('should not detect LSID as PMID', () => {
+            it('does not detect LSID as PMID', () => {
                 expect(detectIdentifierType('urn:lsid:ebi.ac.uk:SWISS-PROT.accession:P34355:3')).not.toBe('PMID');
             });
 
-            it('should not detect PMID-like number in wrong format as PMID', () => {
+            it('does not detect PMID-like number in wrong format as PMID', () => {
                 expect(detectIdentifierType('PM ID 26360422')).not.toBe('PMID');
             });
         });
@@ -5617,43 +5617,43 @@ describe('detectIdentifierType', () => {
         });
 
         describe('PURL should NOT be detected for non-PURL identifiers', () => {
-            it('should not detect plain URL as PURL', () => {
+            it('does not detect plain URL as PURL', () => {
                 expect(detectIdentifierType('https://example.org/resource/123')).not.toBe('PURL');
             });
 
-            it('should not detect DOI URL as PURL', () => {
+            it('does not detect DOI URL as PURL', () => {
                 expect(detectIdentifierType('https://doi.org/10.5880/fidgeo.2025.072')).not.toBe('PURL');
             });
 
-            it('should not detect Handle URL as PURL', () => {
+            it('does not detect Handle URL as PURL', () => {
                 expect(detectIdentifierType('https://hdl.handle.net/2128/1885')).not.toBe('PURL');
             });
 
-            it('should not detect PubMed URL as PURL', () => {
+            it('does not detect PubMed URL as PURL', () => {
                 expect(detectIdentifierType('https://pubmed.ncbi.nlm.nih.gov/26360422')).not.toBe('PURL');
             });
 
-            it('should not detect ARK URL as PURL', () => {
+            it('does not detect ARK URL as PURL', () => {
                 expect(detectIdentifierType('https://n2t.net/ark:/12345/abc123')).not.toBe('PURL');
             });
 
-            it('should not detect bare purl.org without path as PURL', () => {
+            it('does not detect bare purl.org without path as PURL', () => {
                 expect(detectIdentifierType('http://purl.org')).not.toBe('PURL');
             });
 
-            it('should not detect bare purl.org/ without path as PURL', () => {
+            it('does not detect bare purl.org/ without path as PURL', () => {
                 expect(detectIdentifierType('http://purl.org/')).not.toBe('PURL');
             });
 
-            it('should not detect DOI as PURL', () => {
+            it('does not detect DOI as PURL', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('PURL');
             });
 
-            it('should not detect ISSN as PURL', () => {
+            it('does not detect ISSN as PURL', () => {
                 expect(detectIdentifierType('ISSN 1234-5678')).not.toBe('PURL');
             });
 
-            it('should not detect LSID as PURL', () => {
+            it('does not detect LSID as PURL', () => {
                 expect(detectIdentifierType('urn:lsid:ebi.ac.uk:SWISS-PROT.accession:P34355:3')).not.toBe('PURL');
             });
         });
@@ -5901,39 +5901,39 @@ describe('detectIdentifierType', () => {
         });
 
         describe('RRID should NOT be detected for non-RRID identifiers', () => {
-            it('should not detect plain authority_id as RRID (no prefix)', () => {
+            it('does not detect plain authority_id as RRID (no prefix)', () => {
                 expect(detectIdentifierType('AB_90755')).not.toBe('RRID');
             });
 
-            it('should not detect DOI as RRID', () => {
+            it('does not detect DOI as RRID', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('RRID');
             });
 
-            it('should not detect PMID as RRID', () => {
+            it('does not detect PMID as RRID', () => {
                 expect(detectIdentifierType('PMID: 26360422')).not.toBe('RRID');
             });
 
-            it('should not detect ISSN as RRID', () => {
+            it('does not detect ISSN as RRID', () => {
                 expect(detectIdentifierType('ISSN 1234-5678')).not.toBe('RRID');
             });
 
-            it('should not detect LSID as RRID', () => {
+            it('does not detect LSID as RRID', () => {
                 expect(detectIdentifierType('urn:lsid:ebi.ac.uk:SWISS-PROT.accession:P34355:3')).not.toBe('RRID');
             });
 
-            it('should not detect plain URL as RRID', () => {
+            it('does not detect plain URL as RRID', () => {
                 expect(detectIdentifierType('https://example.org/resource/123')).not.toBe('RRID');
             });
 
-            it('should not detect IGSN as RRID', () => {
+            it('does not detect IGSN as RRID', () => {
                 expect(detectIdentifierType('IGSN:AU1234567')).not.toBe('RRID');
             });
 
-            it('should not detect Handle as RRID', () => {
+            it('does not detect Handle as RRID', () => {
                 expect(detectIdentifierType('2128/1885')).not.toBe('RRID');
             });
 
-            it('should not detect SciCrunch URL without RRID as RRID', () => {
+            it('does not detect SciCrunch URL without RRID as RRID', () => {
                 expect(detectIdentifierType('https://scicrunch.org/resolver/AB_90755')).not.toBe('RRID');
             });
         });
@@ -6160,43 +6160,43 @@ describe('detectIdentifierType', () => {
         });
 
         describe('UPC should NOT be detected for non-UPC identifiers', () => {
-            it('should not detect plain 12 digits as UPC (no prefix)', () => {
+            it('does not detect plain 12 digits as UPC (no prefix)', () => {
                 expect(detectIdentifierType('036000291452')).not.toBe('UPC');
             });
 
-            it('should not detect EAN-13 as UPC (13 digits)', () => {
+            it('does not detect EAN-13 as UPC (13 digits)', () => {
                 expect(detectIdentifierType('UPC: 4006381333931')).not.toBe('UPC');
             });
 
-            it('should not detect ISBN as UPC', () => {
+            it('does not detect ISBN as UPC', () => {
                 expect(detectIdentifierType('ISBN 978-3-16-148410-0')).not.toBe('UPC');
             });
 
-            it('should not detect DOI as UPC', () => {
+            it('does not detect DOI as UPC', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('UPC');
             });
 
-            it('should not detect ISSN as UPC', () => {
+            it('does not detect ISSN as UPC', () => {
                 expect(detectIdentifierType('ISSN 1234-5678')).not.toBe('UPC');
             });
 
-            it('should not detect 11-digit number with UPC prefix as UPC', () => {
+            it('does not detect 11-digit number with UPC prefix as UPC', () => {
                 expect(detectIdentifierType('UPC: 03600029145')).not.toBe('UPC');
             });
 
-            it('should not detect 13-digit number with UPC prefix as UPC', () => {
+            it('does not detect 13-digit number with UPC prefix as UPC', () => {
                 expect(detectIdentifierType('UPC: 0360002914521')).not.toBe('UPC');
             });
 
-            it('should not detect Handle as UPC', () => {
+            it('does not detect Handle as UPC', () => {
                 expect(detectIdentifierType('2128/1885')).not.toBe('UPC');
             });
 
-            it('should not detect PMID as UPC', () => {
+            it('does not detect PMID as UPC', () => {
                 expect(detectIdentifierType('PMID: 26360422')).not.toBe('UPC');
             });
 
-            it('should not detect RRID as UPC', () => {
+            it('does not detect RRID as UPC', () => {
                 expect(detectIdentifierType('RRID:AB_90755')).not.toBe('UPC');
             });
         });
@@ -6579,47 +6579,47 @@ describe('detectIdentifierType', () => {
         });
 
         describe('URN should NOT be detected for other identifier types', () => {
-            it('should not detect DOI as URN', () => {
+            it('does not detect DOI as URN', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('URN');
             });
 
-            it('should not detect DOI URL as URN', () => {
+            it('does not detect DOI URL as URN', () => {
                 expect(detectIdentifierType('https://doi.org/10.5880/fidgeo.2025.072')).not.toBe('URN');
             });
 
-            it('should not detect Handle as URN', () => {
+            it('does not detect Handle as URN', () => {
                 expect(detectIdentifierType('hdl:2128/1885')).not.toBe('URN');
             });
 
-            it('should not detect ARK as URN', () => {
+            it('does not detect ARK as URN', () => {
                 expect(detectIdentifierType('ark:/12345/abc123')).not.toBe('URN');
             });
 
-            it('should not detect PURL as URN', () => {
+            it('does not detect PURL as URN', () => {
                 expect(detectIdentifierType('http://purl.org/dc/terms/subject')).not.toBe('URN');
             });
 
-            it('should not detect w3id as URN', () => {
+            it('does not detect w3id as URN', () => {
                 expect(detectIdentifierType('https://w3id.org/ro/crate/1.1')).not.toBe('URN');
             });
 
-            it('should not detect generic URL as URN', () => {
+            it('does not detect generic URL as URN', () => {
                 expect(detectIdentifierType('https://www.example.com/page')).not.toBe('URN');
             });
 
-            it('should not detect PMID as URN', () => {
+            it('does not detect PMID as URN', () => {
                 expect(detectIdentifierType('PMID: 26360422')).not.toBe('URN');
             });
 
-            it('should not detect RRID as URN', () => {
+            it('does not detect RRID as URN', () => {
                 expect(detectIdentifierType('RRID:AB_90755')).not.toBe('URN');
             });
 
-            it('should not detect text without urn: prefix as URN', () => {
+            it('does not detect text without urn: prefix as URN', () => {
                 expect(detectIdentifierType('uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6')).not.toBe('URN');
             });
 
-            it('should not detect plain text as URN', () => {
+            it('does not detect plain text as URN', () => {
                 expect(detectIdentifierType('some random text')).not.toBe('URN');
             });
         });
@@ -6817,51 +6817,51 @@ describe('detectIdentifierType', () => {
         });
 
         describe('w3id should NOT be detected for other identifier types', () => {
-            it('should not detect DOI as w3id', () => {
+            it('does not detect DOI as w3id', () => {
                 expect(detectIdentifierType('10.5880/fidgeo.2025.072')).not.toBe('w3id');
             });
 
-            it('should not detect DOI URL as w3id', () => {
+            it('does not detect DOI URL as w3id', () => {
                 expect(detectIdentifierType('https://doi.org/10.5880/fidgeo.2025.072')).not.toBe('w3id');
             });
 
-            it('should not detect purl.org as w3id', () => {
+            it('does not detect purl.org as w3id', () => {
                 expect(detectIdentifierType('http://purl.org/dc/terms/subject')).not.toBe('w3id');
             });
 
-            it('should not detect purl.oclc.org as w3id', () => {
+            it('does not detect purl.oclc.org as w3id', () => {
                 expect(detectIdentifierType('http://purl.oclc.org/ooxml/drawingml/main')).not.toBe('w3id');
             });
 
-            it('should not detect Handle as w3id', () => {
+            it('does not detect Handle as w3id', () => {
                 expect(detectIdentifierType('hdl:2128/1885')).not.toBe('w3id');
             });
 
-            it('should not detect ARK as w3id', () => {
+            it('does not detect ARK as w3id', () => {
                 expect(detectIdentifierType('ark:/12345/abc123')).not.toBe('w3id');
             });
 
-            it('should not detect generic URL as w3id', () => {
+            it('does not detect generic URL as w3id', () => {
                 expect(detectIdentifierType('https://www.example.com/page')).not.toBe('w3id');
             });
 
-            it('should not detect URN as w3id', () => {
+            it('does not detect URN as w3id', () => {
                 expect(detectIdentifierType('urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6')).not.toBe('w3id');
             });
 
-            it('should not detect similar domain as w3id (w3id.com)', () => {
+            it('does not detect similar domain as w3id (w3id.com)', () => {
                 expect(detectIdentifierType('https://w3id.com/something')).not.toBe('w3id');
             });
 
-            it('should not detect subdomain as w3id (sub.w3id.org)', () => {
+            it('does not detect subdomain as w3id (sub.w3id.org)', () => {
                 expect(detectIdentifierType('https://sub.w3id.org/something')).not.toBe('w3id');
             });
 
-            it('should not detect w3.org as w3id', () => {
+            it('does not detect w3.org as w3id', () => {
                 expect(detectIdentifierType('https://www.w3.org/TR/html5/')).not.toBe('w3id');
             });
 
-            it('should not detect plain text as w3id', () => {
+            it('does not detect plain text as w3id', () => {
                 expect(detectIdentifierType('w3id dpv purpose')).not.toBe('w3id');
             });
         });
@@ -7059,120 +7059,120 @@ describe('detectIdentifierType', () => {
 
         describe('Specific identifier URLs should NOT be detected as generic URL', () => {
             // Test case 2: PubMed URLs should be PMID
-            it('should detect PubMed URL as PMID, not URL', () => {
+            it('detects PubMed URL as PMID, not URL', () => {
                 expect(detectIdentifierType('https://pubmed.ncbi.nlm.nih.gov/26360422')).toBe('PMID');
                 expect(detectIdentifierType('https://pubmed.ncbi.nlm.nih.gov/26360422')).not.toBe('URL');
             });
 
-            it('should detect legacy PubMed URL as PMID, not URL', () => {
+            it('detects legacy PubMed URL as PMID, not URL', () => {
                 expect(detectIdentifierType('https://www.ncbi.nlm.nih.gov/pubmed/26360422')).toBe('PMID');
                 expect(detectIdentifierType('https://www.ncbi.nlm.nih.gov/pubmed/26360422')).not.toBe('URL');
             });
 
             // Test case 3: DOI URLs should be DOI
-            it('should detect DOI URL as DOI, not URL', () => {
+            it('detects DOI URL as DOI, not URL', () => {
                 expect(detectIdentifierType('https://doi.org/10.1038/nature12373')).toBe('DOI');
                 expect(detectIdentifierType('https://doi.org/10.1038/nature12373')).not.toBe('URL');
             });
 
-            it('should detect legacy DOI URL as DOI, not URL', () => {
+            it('detects legacy DOI URL as DOI, not URL', () => {
                 expect(detectIdentifierType('https://dx.doi.org/10.1038/nature12373')).toBe('DOI');
                 expect(detectIdentifierType('https://dx.doi.org/10.1038/nature12373')).not.toBe('URL');
             });
 
             // Handle URLs should be Handle
-            it('should detect Handle URL as Handle, not URL', () => {
+            it('detects Handle URL as Handle, not URL', () => {
                 expect(detectIdentifierType('https://hdl.handle.net/2128/1885')).toBe('Handle');
                 expect(detectIdentifierType('https://hdl.handle.net/2128/1885')).not.toBe('URL');
             });
 
             // ARK URLs should be ARK
-            it('should detect ARK URL as ARK, not URL', () => {
+            it('detects ARK URL as ARK, not URL', () => {
                 expect(detectIdentifierType('https://n2t.net/ark:/12345/abc123')).toBe('ARK');
                 expect(detectIdentifierType('https://n2t.net/ark:/12345/abc123')).not.toBe('URL');
             });
 
             // PURL URLs should be PURL
-            it('should detect PURL URL as PURL, not URL', () => {
+            it('detects PURL URL as PURL, not URL', () => {
                 expect(detectIdentifierType('http://purl.org/dc/terms/')).toBe('PURL');
                 expect(detectIdentifierType('http://purl.org/dc/terms/')).not.toBe('URL');
             });
 
             // W3ID URLs should be w3id (not PURL, not URL)
-            it('should detect W3ID URL as w3id, not URL', () => {
+            it('detects W3ID URL as w3id, not URL', () => {
                 expect(detectIdentifierType('https://w3id.org/ontologies/example/')).toBe('w3id');
                 expect(detectIdentifierType('https://w3id.org/ontologies/example/')).not.toBe('URL');
             });
 
             // SciCrunch RRID URLs should be RRID
-            it('should detect SciCrunch RRID URL as RRID, not URL', () => {
+            it('detects SciCrunch RRID URL as RRID, not URL', () => {
                 expect(detectIdentifierType('https://scicrunch.org/resolver/RRID:AB_90755')).toBe('RRID');
                 expect(detectIdentifierType('https://scicrunch.org/resolver/RRID:AB_90755')).not.toBe('URL');
             });
 
             // ISSN Portal URLs should be EISSN
-            it('should detect ISSN portal URL as EISSN, not URL', () => {
+            it('detects ISSN portal URL as EISSN, not URL', () => {
                 expect(detectIdentifierType('https://portal.issn.org/resource/ISSN/1234-5678')).toBe('EISSN');
                 expect(detectIdentifierType('https://portal.issn.org/resource/ISSN/1234-5678')).not.toBe('URL');
             });
 
             // LISSN Portal URLs should be LISSN
-            it('should detect LISSN portal URL as LISSN, not URL', () => {
+            it('detects LISSN portal URL as LISSN, not URL', () => {
                 expect(detectIdentifierType('https://portal.issn.org/resource/ISSN-L/1234-5678')).toBe('LISSN');
                 expect(detectIdentifierType('https://portal.issn.org/resource/ISSN-L/1234-5678')).not.toBe('URL');
             });
 
             // LSID URLs should be LSID
-            it('should detect lsid.io URL as LSID, not URL', () => {
+            it('detects lsid.io URL as LSID, not URL', () => {
                 expect(detectIdentifierType('https://lsid.io/urn:lsid:ebi.ac.uk:SWISS-PROT.accession:P34355:3')).toBe('LSID');
                 expect(detectIdentifierType('https://lsid.io/urn:lsid:ebi.ac.uk:SWISS-PROT.accession:P34355:3')).not.toBe('URL');
             });
 
             // ISBN OpenEdition URLs should be ISBN
-            it('should detect OpenEdition ISBN URL as ISBN, not URL', () => {
+            it('detects OpenEdition ISBN URL as ISBN, not URL', () => {
                 expect(detectIdentifierType('https://books.openedition.org/isbn/9783161484100')).toBe('ISBN');
                 expect(detectIdentifierType('https://books.openedition.org/isbn/9783161484100')).not.toBe('URL');
             });
         });
 
         describe('URL should NOT be detected for non-URL identifiers', () => {
-            it('should not detect bare DOI as URL', () => {
+            it('does not detect bare DOI as URL', () => {
                 expect(detectIdentifierType('10.1038/nature12373')).not.toBe('URL');
             });
 
-            it('should not detect PMID with prefix as URL', () => {
+            it('does not detect PMID with prefix as URL', () => {
                 expect(detectIdentifierType('PMID: 26360422')).not.toBe('URL');
             });
 
-            it('should not detect ISBN with prefix as URL', () => {
+            it('does not detect ISBN with prefix as URL', () => {
                 expect(detectIdentifierType('ISBN 978-3-16-148410-0')).not.toBe('URL');
             });
 
-            it('should not detect ISSN as URL', () => {
+            it('does not detect ISSN as URL', () => {
                 expect(detectIdentifierType('ISSN 1234-5678')).not.toBe('URL');
             });
 
-            it('should not detect RRID with prefix as URL', () => {
+            it('does not detect RRID with prefix as URL', () => {
                 expect(detectIdentifierType('RRID:AB_90755')).not.toBe('URL');
             });
 
-            it('should not detect UPC with prefix as URL', () => {
+            it('does not detect UPC with prefix as URL', () => {
                 expect(detectIdentifierType('UPC: 036000291452')).not.toBe('URL');
             });
 
-            it('should not detect IGSN with prefix as URL', () => {
+            it('does not detect IGSN with prefix as URL', () => {
                 expect(detectIdentifierType('IGSN: AU1234567')).not.toBe('URL');
             });
 
-            it('should not detect ARK prefix as URL', () => {
+            it('does not detect ARK prefix as URL', () => {
                 expect(detectIdentifierType('ark:/12345/abc123')).not.toBe('URL');
             });
 
-            it('should not detect Handle bare format as URL', () => {
+            it('does not detect Handle bare format as URL', () => {
                 expect(detectIdentifierType('2128/1885')).not.toBe('URL');
             });
 
-            it('should not detect LSID URN as URL', () => {
+            it('does not detect LSID URN as URL', () => {
                 expect(detectIdentifierType('urn:lsid:ebi.ac.uk:SWISS-PROT.accession:P34355:3')).not.toBe('URL');
             });
         });

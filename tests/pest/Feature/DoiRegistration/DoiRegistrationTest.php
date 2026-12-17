@@ -325,7 +325,7 @@ test('doi registration allows metadata update without a prefix', function () {
     ]);
 });
 
-test('doi registration handles datacite api errors gracefully', function () {
+test('returns the error and message when DataCite rejects DOI registration', function () {
     actingAs($this->user);
 
     LandingPage::factory()->create([

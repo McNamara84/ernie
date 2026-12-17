@@ -10,6 +10,41 @@ rollback paths, and troubleshooting procedures are documented in
 [stage-container-deployment.md](stage-container-deployment.md) and
 [production-container-deployment.md](production-container-deployment.md).
 
+## IGSN CSV imports
+
+Deploy one `igsn-import-queue` consumer per stack alongside the updated general
+worker. Keep the existing `IGSN_IMPORT_QUEUE` name across the app, workers and
+scheduler to preserve queued jobs. The import worker uses the application
+database connection and shares the private upload volume. It inherits both
+DCAT profile settings. Imports skip reconciliation for samples with neither a
+landing page nor an OAI-PMH format record. Real changes to shared metadata
+still trigger reconciliation.
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `IGSN_IMPORT_WORKER_CPUS` | `0.5` | Limits the import container to half a logical CPU. MySQL runs in its own container. |
+| `IGSN_IMPORT_SQL_BUDGET_MS` | `1500` | If SQL time during a write exceeds this value, defer that run's next job by one second per full budget, up to five seconds. Use `0` to disable the delay. |
+
+The delay applies to the next write after the current transaction commits.
+Other runs can advance during that delay. An owner can pause at a batch
+boundary and resume within seven days. The deadline runs from the latest
+transition to `paused` (`updated_at`). Status checks and repeated pause requests
+leave it unchanged. Keep the daily `prune-igsn-csv-import-files` schedule running.
+It marks expired runs as failed, removes staged payloads and deletes the private
+CSV after commit. A late resume triggers the same cleanup. Already saved samples
+remain available. Resume any paused imports before rolling back to a version
+that cannot read the paused state.
+
+On Stage, compare the same dashboard and editor requests before and during a
+representative import. Record the 95th percentile response time, VM CPU, and
+separate CPU readings for the worker and MySQL. Check the total run time and
+compare full 20-row batches near the beginning and end. The
+`IGSN CSV batch processed` log entry includes the import ID, sequence, phase,
+cumulative rows processed, elapsed time, SQL count and duration, and allocated
+PHP memory. Timings include synchronous work after commit. If the editor slows
+down, lower the CPU allowance for a busy worker or the SQL budget for a busy
+database, redeploy and repeat the same test. Change one value at a time.
+
 ## FAIR assessment services
 
 F-UJI and the dedicated `assessment-queue` workers are standard services in the Stage and Production Compose files. A normal Portainer stack deployment therefore creates them without a Compose profile. Before deploying an environment in which assessments should be available, configure `FUJI_ENABLED=true`, `FUJI_USERNAME`, and `FUJI_PASSWORD` in the Portainer stack environment. `FUJI_BASE_URL` normally remains at its internal default, `http://fuji:1071`.

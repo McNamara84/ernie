@@ -74,7 +74,7 @@ test('shows an empty response and prevents searching below the minimum length', 
     expect(onSearch).toHaveBeenCalledExactlyOnceWith('GFZ');
 });
 
-test('handles a search failure and verifies its expected diagnostic', async () => {
+test('shows the empty result and logs a rejected search once', async () => {
     using error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const failure = new Error('Search offline');
     await render(<AsyncCombobox onSearch={vi.fn().mockRejectedValue(failure)} debounceMs={20} />);

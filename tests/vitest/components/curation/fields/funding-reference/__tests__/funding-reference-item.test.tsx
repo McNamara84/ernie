@@ -285,7 +285,7 @@ describe('FundingReferenceItem', () => {
         expect(screen.getByRole('heading', { name: 'Funding #5' })).toBeInTheDocument();
     });
 
-    it('displays prefilled values correctly', () => {
+    it('displays prefilled values', () => {
         const prefilledFunding = {
             ...defaultFunding,
             funderName: 'Test Funder Name',

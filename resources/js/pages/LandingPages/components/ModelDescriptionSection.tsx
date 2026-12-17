@@ -6,6 +6,7 @@ import { resolveIdentifierUrl } from '../lib/resolveIdentifierUrl';
 import { LandingPageCard } from './LandingPageCard';
 
 interface ModelDescriptionSectionProps {
+    heading?: string;
     relatedIdentifiers: LandingPageRelatedIdentifier[];
     resourceType?: string | null;
 }
@@ -26,7 +27,7 @@ function descriptionHeading(resourceType?: string | null): string {
  *
  * Displays every renderable IsSupplementTo relation using persisted citation labels.
  */
-export function ModelDescriptionSection({ relatedIdentifiers, resourceType }: ModelDescriptionSectionProps) {
+export function ModelDescriptionSection({ heading, relatedIdentifiers, resourceType }: ModelDescriptionSectionProps) {
     const supplements = relatedIdentifiers.flatMap((relatedIdentifier) => {
         if (relatedIdentifier.relation_type !== 'IsSupplementTo') {
             return [];
@@ -41,12 +42,10 @@ export function ModelDescriptionSection({ relatedIdentifiers, resourceType }: Mo
         return null;
     }
 
-    const heading = descriptionHeading(resourceType);
-
     return (
         <LandingPageCard aria-labelledby="heading-model-description">
             <h2 id="heading-model-description" className="mb-4 text-lg font-semibold text-gray-900 dark:text-gray-100">
-                {heading}
+                {heading ?? descriptionHeading(resourceType)}
             </h2>
 
             <div className="space-y-3">

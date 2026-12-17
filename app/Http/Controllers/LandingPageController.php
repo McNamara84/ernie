@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Enums\CacheKey;
 use App\Exceptions\ResourceAlreadyExistsException;
 use App\Http\Requests\LandingPage\StoreLandingPageRequest;
 use App\Http\Requests\LandingPage\UpdateLandingPageRequest;
@@ -13,7 +12,7 @@ use App\Models\LandingPageLink;
 use App\Models\LandingPageTemplate;
 use App\Models\Resource;
 use App\Services\EmbargoService;
-use App\Services\KeywordSuggestionService;
+use App\Services\LandingPageCreationService;
 use App\Services\LandingPageDownloadAvailabilityService;
 use App\Services\LandingPageDownloadUrlSuggestionService;
 use App\Services\LandingPageLinkSyncService;
@@ -29,7 +28,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -134,7 +132,7 @@ class LandingPageController extends Controller
     }
 
     public function __construct(
-        private readonly KeywordSuggestionService $keywordService,
+        private readonly LandingPageCreationService $creation,
     ) {}
 
     /**
@@ -267,96 +265,26 @@ class LandingPageController extends Controller
             }
         }
 
-        // Wrap entire creation in transaction for atomicity.
-        // The existence check is INSIDE the transaction to prevent race conditions:
-        // Without this, two concurrent requests could both pass the check, then both
-        // try to create, causing a constraint violation on resource_id unique index.
-        // The try-catch handles both resource_id and slug uniqueness violations.
+        $template = $validated['template'];
+        $ftpUrl = self::templateSupportsFtpUrl($template) ? ($validated['ftp_url'] ?? null) : null;
+        $attributes = [
+            'template' => $template,
+            'landing_page_template_id' => self::templateSupportsCustomTemplateId($template) ? ($validated['landing_page_template_id'] ?? null) : null,
+            'ftp_url' => $ftpUrl,
+            'primary_download_label' => ! empty($ftpUrl) ? self::normalizeOptionalLabel($validated['primary_download_label'] ?? null) : null,
+            'ftp_format_id' => ! empty($ftpUrl) ? ($validated['ftp_format_id'] ?? null) : null,
+            'ftp_size_id' => ! empty($ftpUrl) ? ($validated['ftp_size_id'] ?? null) : null,
+            'downloads_unavailable' => false,
+            'is_published' => isset($validated['status']) ? $validated['status'] === 'published' : ($validated['is_published'] ?? false),
+        ];
+        if ($template === 'external') {
+            $attributes['external_domain_id'] = $validated['external_domain_id'];
+            $attributes['external_path'] = $validated['external_path'];
+        }
+        $links = self::templateSupportsLinks($template) ? self::normalizeContentDescriptorLinks($validated['links'] ?? []) : [];
+
         try {
-            $landingPage = DB::transaction(function () use ($validated, $resource, $request) {
-                /** @var Resource $lockedResource */
-                $lockedResource = Resource::query()
-                    ->lockForUpdate()
-                    ->findOrFail($resource->id);
-
-                // The parent row serializes creates for this resource. Locking a missing
-                // child row would also lock the MySQL index gap for unrelated drafts.
-                if ($lockedResource->landingPage()->exists()) {
-                    // Throw exception to signal "already exists" condition.
-                    // This maintains proper transaction semantics: if an exception occurs,
-                    // the transaction is rolled back. Using exceptions instead of null return
-                    // ensures atomicity - the exception is thrown BEFORE commit, so either
-                    // the create succeeds and commits, or the exception aborts the transaction.
-                    throw new ResourceAlreadyExistsException('landing page', $resource->id);
-                }
-
-                // Determine publication status.
-                // API supports both 'status' (preferred) and 'is_published' (legacy) fields.
-                $isPublished = false;
-                if (isset($validated['status'])) {
-                    $isPublished = $validated['status'] === 'published';
-                } elseif (isset($validated['is_published'])) {
-                    $isPublished = $validated['is_published'];
-                }
-
-                if (app(EmbargoService::class)->isEmbargoed($lockedResource)
-                    && $validated['template'] === 'external') {
-                    throw ValidationException::withMessages([
-                        'status' => 'Data embargoes require an internal landing page. Metadata may be published.',
-                    ]);
-                }
-
-                // Create landing page.
-                // Note: slug and doi_prefix are set automatically in the model's boot() method.
-                // The model will load titles.titleType if needed for slug generation.
-                // We don't set them here to avoid redundancy and ensure single source of truth.
-                $createData = [
-                    'template' => $validated['template'],
-                    'landing_page_template_id' => self::templateSupportsCustomTemplateId($validated['template'])
-                        ? ($validated['landing_page_template_id'] ?? null)
-                        : null,
-                    'ftp_url' => self::templateSupportsFtpUrl($validated['template'])
-                        ? ($validated['ftp_url'] ?? null)
-                        : null,
-                    'primary_download_label' => self::templateSupportsFtpUrl($validated['template'])
-                        && ! empty($validated['ftp_url'])
-                        ? self::normalizeOptionalLabel($validated['primary_download_label'] ?? null)
-                        : null,
-                    'ftp_format_id' => self::templateSupportsFtpUrl($validated['template'])
-                        && ! empty($validated['ftp_url'])
-                        ? ($validated['ftp_format_id'] ?? null)
-                        : null,
-                    'ftp_size_id' => self::templateSupportsFtpUrl($validated['template'])
-                        && ! empty($validated['ftp_url'])
-                        ? ($validated['ftp_size_id'] ?? null)
-                        : null,
-                    'downloads_unavailable' => false,
-                    'is_published' => $isPublished,
-                    'published_at' => $isPublished ? now() : null,
-                ];
-
-                // Add external landing page fields when template is 'external'
-                if ($validated['template'] === 'external') {
-                    $createData['external_domain_id'] = $validated['external_domain_id'];
-                    $createData['external_path'] = $validated['external_path'];
-                    $createData['ftp_url'] = null; // FTP URL not relevant for external pages
-                    $createData['primary_download_label'] = null;
-                    $createData['ftp_format_id'] = null;
-                    $createData['ftp_size_id'] = null;
-                    $createData['downloads_unavailable'] = false;
-                }
-
-                $landingPage = $lockedResource->landingPage()->create($createData);
-
-                // Create additional links inside the transaction for atomicity
-                if (! empty($validated['links']) && $validated['template'] !== 'external' && ! in_array($validated['template'], self::IGSN_ONLY_TEMPLATES, true)) {
-                    $landingPage->links()->createMany(self::normalizeContentDescriptorLinks($validated['links']));
-                }
-
-                app(UserActivityService::class)->landingChange($request->user(), $lockedResource, [], 'landing-page.store');
-
-                return $landingPage;
-            });
+            $landingPage = $this->creation->create($resource->id, $attributes, $request->user(), $links);
         } catch (ResourceAlreadyExistsException) {
             // Handle "already exists" condition from inside the transaction.
             // The exception is thrown BEFORE commit, so the transaction was never committed.
@@ -378,7 +306,7 @@ class LandingPageController extends Controller
             // Note: errorInfo may be null or have missing indices in edge cases,
             // so we use null coalescing for safety. We cast to int for consistent comparison.
             $errorCode = (int) ($e->errorInfo[1] ?? 0);
-            $errorMessage = $e->getMessage();
+            $errorMessage = $e->errorInfo[2] ?? $e->getMessage();
 
             // MySQL unique constraint violation
             if ($errorCode === 1062) {
@@ -434,21 +362,7 @@ class LandingPageController extends Controller
             throw $e;
         }
 
-        // Note: If we reach this point, the transaction succeeded and $landingPage
-        // is guaranteed to be a valid LandingPage instance. The catch blocks above
-        // handle all exception cases by returning early, so we never reach
-        // refresh() after a failed transaction.
-        $landingPage->refresh();
-        $landingPage->load(['externalDomain', 'files', 'links', 'landingPageTemplate']);
-
-        // Invalidate keyword suggestions cache if landing page was created as published
-        if ($landingPage->is_published) {
-            $this->keywordService->invalidateCache();
-            $this->invalidatePortalFacets();
-        }
-
-        $this->forgetLandingPageCache($resource->id);
-        $this->forgetDownloadUrlSuggestionsCache();
+        $landingPage->refresh()->load(['externalDomain', 'files', 'links', 'landingPageTemplate']);
 
         return response()->json([
             'message' => 'Landing page created successfully',
@@ -692,13 +606,7 @@ class LandingPageController extends Controller
         $landingPage = $updateResult['landing_page'];
         $becamePublished = $updateResult['became_published'];
 
-        if ($becamePublished) {
-            $this->keywordService->invalidateCache();
-            $this->invalidatePortalFacets();
-        }
-
-        $this->forgetLandingPageCache($resource->id);
-        $this->forgetDownloadUrlSuggestionsCache();
+        $this->creation->invalidateCaches($resource->id, $becamePublished);
 
         $freshLandingPage = LandingPage::query()
             ->with(['externalDomain', 'files', 'links', 'landingPageTemplate'])
@@ -739,8 +647,7 @@ class LandingPageController extends Controller
 
         $landingPage->delete();
 
-        $this->forgetLandingPageCache($resource->id);
-        $this->forgetDownloadUrlSuggestionsCache();
+        $this->creation->invalidateCaches($resource->id, false);
 
         return response()->json([
             'message' => 'Landing page deleted successfully',
@@ -771,6 +678,9 @@ class LandingPageController extends Controller
     public static function serializeSetupPayload(Resource $resource, LandingPage $page): array
     {
         $payload = self::serializeLandingPagePayload($resource, $page);
+        if ($resource->isIgsn() && ! Gate::allows('send-review-links')) {
+            unset($payload['preview_token'], $payload['preview_url']);
+        }
         if ($page->hasDraftPreview() && Gate::allows('send-review-links')) {
             $payload['review_status'] = app(ResourceReviewStatusService::class)->state($resource, $page);
         }
@@ -875,25 +785,5 @@ class LandingPageController extends Controller
         $label = trim($value);
 
         return $label === '' ? null : $label;
-    }
-
-    private function forgetLandingPageCache(int $resourceId): void
-    {
-        Cache::forget("landing-page.{$resourceId}");
-    }
-
-    private function forgetDownloadUrlSuggestionsCache(): void
-    {
-        LandingPageDownloadUrlSuggestionService::forgetAfterCommit();
-    }
-
-    /**
-     * Invalidate portal facet caches (datacenter + resource type).
-     */
-    private function invalidatePortalFacets(): void
-    {
-        foreach ([CacheKey::PORTAL_DATACENTER_FACETS, CacheKey::PORTAL_RESOURCE_TYPE_FACETS, CacheKey::PORTAL_TEMPORAL_RANGE] as $cacheKey) {
-            $cacheKey->forgetPortalVariants();
-        }
     }
 }

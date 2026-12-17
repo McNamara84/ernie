@@ -118,6 +118,7 @@ describe('ResourceCreator model', function (): void {
             'creatorable_type',
             'creatorable_id',
             'position',
+            'keep_separate_in_editor',
             'is_contact',
             'email',
             'website',
@@ -134,11 +135,12 @@ describe('ResourceCreator model', function (): void {
         expect($casts['position'])->toBe('integer');
     });
 
-    it('casts is_contact to boolean', function (): void {
+    it('casts the contact and separate author flags to booleans', function (): void {
         $creator = new ResourceCreator;
         $casts = $creator->getCasts();
 
-        expect($casts['is_contact'])->toBe('boolean');
+        expect($casts['is_contact'])->toBe('boolean')
+            ->and($casts['keep_separate_in_editor'])->toBe('boolean');
     });
 
     it('detects Person creatorable type', function (): void {

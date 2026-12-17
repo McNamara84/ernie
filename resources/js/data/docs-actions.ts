@@ -3,7 +3,7 @@ import type { DocsCapabilities } from '@/types/docs';
 export interface DocsAction {
     id: string;
     label: string;
-    area: 'editor' | 'resources';
+    area: 'editor' | 'resources' | 'igsns';
     requirements: string;
     onClick: string;
     afterConfirmation: string;
@@ -15,6 +15,21 @@ export interface DocsAction {
 }
 
 export const DOCS_ACTIONS: DocsAction[] = [
+    {
+        id: 'igsns-setup-landing-pages',
+        label: 'Set up landing pages',
+        area: 'igsns',
+        capability: 'manageLandingPages',
+        requirements: 'Select up to 1,000 samples in the IGSN list or hierarchy.',
+        onClick:
+            'Counts missing pages. Automatic per IGSN uses each sample’s community template or the IGSN default. You can also choose one custom IGSN template for all new pages.',
+        afterConfirmation: 'Starts a background run for missing pages. Publishing in ERNIE requires a separate confirmation.',
+        localEffect: 'Creates one landing page per eligible sample and skips existing pages, including drafts.',
+        externalEffect: 'DOI registration uses Register Selected. Publishing a page can schedule a read-only DOI verification.',
+        publicEffect:
+            'New pages are drafts by default. Choose Publish in ERNIE and confirm the number of new pages to make them publicly accessible.',
+        failure: 'Open View setup progress for the affected IGSNs and reasons. Correct the problem and review the selection again.',
+    },
     {
         id: 'editor-curation',
         label: 'Curation',
@@ -80,13 +95,15 @@ export const DOCS_ACTIONS: DocsAction[] = [
         label: 'Update DataCite metadata',
         area: 'editor',
         capability: 'registerDoi',
-        requirements:
-            'The landing page is published and the authenticated DataCite API confirms the same DOI in the configured repository as registered or findable.',
-        onClick: 'Validates the form and opens a confirmation dialog without submitting the update.',
-        afterConfirmation: 'Saves validated editor changes in ERNIE and updates the verified registration without changing DOI visibility.',
-        localEffect: 'The local record can be saved even if the subsequent DataCite update fails.',
-        externalEffect: 'Updates the existing DataCite record; it does not mint a new DOI. ORCID preflight runs before the remote write.',
-        publicEffect: 'Metadata for the existing DOI changes at DataCite after a successful request.',
+        requirements: 'The landing page is published and the resource has a locally assigned DOI.',
+        onClick:
+            'Validates the form and opens a dialog that checks the DOI in the configured DataCite repository. If the DOI is missing or in draft and publication is available, the dialog offers Publish DOI and landing page.',
+        afterConfirmation: 'Saves validated editor changes in ERNIE, then performs the update or publication you explicitly confirmed.',
+        localEffect: 'The local record can be saved even if the subsequent DataCite request fails.',
+        externalEffect:
+            'Updates the existing DataCite record for a verified registered or findable DOI. Publication creates a missing record or publishes a draft using the assigned DOI. ORCID preflight runs before the remote write.',
+        publicEffect:
+            'Metadata updates refresh the record without changing DOI visibility. Successful production publication makes the assigned DOI resolvable.',
         failure:
             'A successful local save remains stored if DataCite is temporarily busy or another DOI update is in progress (503). The external update is unconfirmed; wait briefly and retry. If a newer update supersedes yours (409), reload the resource, review its latest metadata, then confirm again. A locally stored DOI does not prove that it exists in this DataCite environment.',
     },

@@ -215,9 +215,10 @@ export default function SchemaDocumentationExplorer({ documentation: doc }: { do
     };
     const referenceUrl = doc.referenceUrl;
     const currentCode = view === 'reference' && field.example ? field.example : doc.examples.minimal.code;
+    const pageTitle = c.title.includes(doc.version) ? c.title : `${c.title} ${doc.version}`;
     return (
         <div className="igsn-docs schema-doc-explorer" lang={doc.locale}>
-            <Head title={`${c.title} ${doc.version} — ${c.standards}`}>
+            <Head title={`${pageTitle} — ${c.standards}`}>
                 <meta name="description" content={c.lead} />
             </Head>
             <PortalHeader portalKind="schemas" />

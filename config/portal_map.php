@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Support\OpenFreeMap;
+
 $maxZoom = min(18, max(1, (int) env('PORTAL_MAP_MAX_ZOOM', 18)));
 
 return [
     'enabled' => (bool) env('PORTAL_MAP_ENABLED', true),
     'max_zoom' => $maxZoom,
-    'basemap_style_url' => env('PORTAL_MAP_BASEMAP_STYLE_URL', 'https://tiles.openfreemap.org/styles/liberty'),
+    'basemap_style_url' => env('PORTAL_MAP_BASEMAP_STYLE_URL', OpenFreeMap::LIBERTY),
+    'landing_page_dark_style_url' => env('LANDING_PAGE_MAP_DARK_STYLE_URL', ''),
     'max_features' => max(100, (int) env('PORTAL_MAP_MAX_FEATURES', 1000)),
     'cluster_radius' => max(20, (int) env('PORTAL_MAP_CLUSTER_RADIUS', 60)),
     'shape_detail_zoom' => min(

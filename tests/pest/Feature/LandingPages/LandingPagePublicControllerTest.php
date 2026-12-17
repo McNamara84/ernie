@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\CacheKey;
 use App\Http\Controllers\LandingPagePublicController;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
@@ -18,6 +18,7 @@ use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\Title;
 use App\Models\User;
+use App\Support\IgsnFieldLayout;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -72,6 +73,62 @@ function invokeLandingPagePublicControllerHelper(string $method, mixed ...$argum
 }
 
 describe('Public Landing Page Access', function () {
+    test('resolves map styles outside the landing page render cache even when portal maps are disabled', function () {
+        config([
+            'portal_map.enabled' => false,
+            'portal_map.basemap_style_url' => 'https://tiles.openfreemap.org/styles/liberty',
+            'portal_map.landing_page_dark_style_url' => '',
+        ]);
+        $page = LandingPage::factory()->published()->create([
+            'resource_id' => $this->resource->id,
+            'doi_prefix' => $this->resource->doi,
+            'slug' => 'map-styles',
+        ]);
+
+        $this->get(landingPageUrl($page))->assertOk()->assertInertia(fn ($inertia) => $inertia
+            ->where('mapConfig.basemap.provider', 'openfreemap')
+            ->where('mapConfig.basemap.language', 'en')
+            ->where('mapConfig.basemap.styleUrl', 'https://tiles.openfreemap.org/styles/liberty')
+            ->where('mapConfig.basemap.darkStyleUrl', 'https://tiles.openfreemap.org/styles/dark')
+        );
+
+        config(['portal_map.basemap_style_url' => 'https://maps.example.test/custom']);
+        $this->get(landingPageUrl($page))->assertOk()->assertInertia(fn ($inertia) => $inertia
+            ->where('mapConfig.basemap.styleUrl', 'https://maps.example.test/custom')
+            ->where('mapConfig.basemap.darkStyleUrl', 'https://maps.example.test/custom')
+        );
+    });
+
+    test('passes the configured basemap to public and draft IGSN templates', function (bool $draft) {
+        config([
+            'portal_map.basemap_style_url' => 'https://maps.example.test/light',
+            'portal_map.landing_page_dark_style_url' => ' https://maps.example.test/dark ',
+        ]);
+        $resource = Resource::factory()->create([
+            'doi' => '10.60510/test.map',
+            'resource_type_id' => ResourceType::firstOrCreate(
+                ['slug' => 'physical-object'],
+                ['name' => 'Physical Object', 'is_active' => true],
+            )->id,
+        ]);
+        $factory = LandingPage::factory();
+        $page = ($draft ? $factory->draft() : $factory->published())->create([
+            'resource_id' => $resource->id,
+            'doi_prefix' => $resource->doi,
+            'slug' => 'igsn-map',
+            'template' => 'default_gfz_igsn',
+        ]);
+
+        $this->get(landingPageUrl($page, $draft ? $page->preview_token : null))
+            ->assertOk()->assertInertia(fn ($inertia) => $inertia
+            ->component('LandingPages/default_gfz_igsn')
+            ->where('isPreview', $draft)
+            ->where('mapConfig.basemap.language', 'en')
+            ->where('mapConfig.basemap.styleUrl', 'https://maps.example.test/light')
+            ->where('mapConfig.basemap.darkStyleUrl', 'https://maps.example.test/dark')
+            );
+    })->with([true, false]);
+
     test('uses the main title and public brand in Inertia and raw HTML', function () {
         Title::factory()->for($this->resource)->create([
             'value' => 'Published research dataset',
@@ -150,6 +207,7 @@ describe('Public Landing Page Access', function () {
 
         $this->get(landingPageUrl($landingPage))
             ->assertOk()
+            ->assertHeader('X-ERNIE-Resource-Id', (string) $resource->id)
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz_igsn')
                 ->where('documentTitle', 'Local sample GFZ-001 | GFZ Data Services')
@@ -278,6 +336,7 @@ describe('Preview Token Access', function () {
             ->assertInertia(fn ($page) => $page
                 ->where('documentTitle', 'Preview: Draft research dataset | GFZ Data Services')
                 ->where('isPreview', true)
+                ->missing('feedbackResourceId')
             )
             ->assertSee('<title inertia>Preview: Draft research dataset | GFZ Data Services</title>', false)
             ->assertSee('<meta data-inertia="landing-page-robots" name="robots" content="noindex, nofollow">', false)
@@ -285,6 +344,10 @@ describe('Preview Token Access', function () {
     });
 
     test('can access draft with valid preview token', function () {
+        config([
+            'portal_map.basemap_style_url' => ' ',
+            'portal_map.landing_page_dark_style_url' => 'https://maps.example.test/dark',
+        ]);
         $landingPage = LandingPage::factory()
             ->draft()
             ->create([
@@ -300,6 +363,8 @@ describe('Preview Token Access', function () {
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
                 ->where('isPreview', true)
+                ->where('mapConfig.basemap.styleUrl', '')
+                ->where('mapConfig.basemap.darkStyleUrl', '')
             );
     });
 
@@ -1023,7 +1088,7 @@ describe('External Landing Page Redirect', function () {
 });
 
 describe('Landing Page with Custom Template', function () {
-    test('inherits a cross-column Resource layout from the resource datacenter', function () {
+    test('inherits a cross-column Resource layout from the resource community', function () {
         $left = [
             'abstract',
             'methods',
@@ -1050,12 +1115,12 @@ describe('Landing Page with Custom Template', function () {
             'left_column_order' => $left,
             'right_column_order' => $right,
         ]);
-        $datacenter = Datacenter::factory()->create([
+        $community = Community::factory()->create([
             'landing_page_template_id' => $template->id,
         ]);
         $resource = Resource::factory()->create([
             'doi' => '10.5880/test.public.resource.inherited',
-            'datacenter_id' => $datacenter->id,
+            'community_id' => $community->id,
         ]);
         $landingPage = LandingPage::factory()
             ->published()
@@ -1071,25 +1136,26 @@ describe('Landing Page with Custom Template', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
-                ->where('landingPageTemplateSource', 'datacenter')
+                ->where('landingPageTemplateSource', 'community')
                 ->where('effectiveLandingPageTemplate.id', $template->id)
                 ->where('sectionOrder.leftColumn', $left)
                 ->where('sectionOrder.rightColumn', [...$right, 'usage'])
             );
     });
 
-    test('inherits a custom Resource template and header logo from the GFZ datacenter', function () {
+    test('inherits a custom Resource template and header logo from the GFZ community', function () {
         $template = LandingPageTemplate::factory()->create([
             'logo_path' => 'landing-page-logos/gfz-resource/header.png',
+            'card_titles' => ['dataset_description' => 'Research data'],
             'creator_display_limit' => 17,
         ]);
-        $gfz = Datacenter::factory()->create([
-            'name' => Datacenter::GFZ_NAME,
+        $gfz = Community::factory()->create([
+            'name' => Community::GFZ_NAME,
             'landing_page_template_id' => $template->id,
         ]);
         $resource = Resource::factory()->create([
             'doi' => '10.5880/test.public.gfz.resource',
-            'datacenter_id' => $gfz->id,
+            'community_id' => $gfz->id,
         ]);
         $landingPage = LandingPage::factory()
             ->published()
@@ -1105,29 +1171,33 @@ describe('Landing Page with Custom Template', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz')
-                ->where('landingPageTemplateSource', 'datacenter')
+                ->where('landingPageTemplateSource', 'community')
                 ->where('effectiveLandingPageTemplate.id', $template->id)
                 ->where('displayLimits.creators', 17)
+                ->where('cardTitles.dataset_description', 'Research data')
+                ->missing('igsnFieldLayout')
                 ->where('customLogoUrl', fn ($url) => str_contains($url, 'landing-page-logos/gfz-resource/header.png'))
             );
     });
 
-    test('inherits a custom IGSN template and header logo from the GFZ datacenter', function () {
+    test('inherits a custom IGSN template and header logo from the GFZ community', function () {
         $physicalObjectType = ResourceType::firstOrCreate(
             ['slug' => 'physical-object'],
             ['name' => 'Physical Object', 'slug' => 'physical-object', 'is_active' => true]
         );
         $template = LandingPageTemplate::factory()->igsn()->create([
+            'card_titles' => ['general' => 'Sample information'],
+            'igsn_field_layout' => ['general' => ['purpose']] + IgsnFieldLayout::defaults(),
             'logo_path' => 'landing-page-logos/gfz-igsn/header.png',
         ]);
-        $gfz = Datacenter::factory()->create([
-            'name' => Datacenter::GFZ_NAME,
+        $gfz = Community::factory()->create([
+            'name' => Community::GFZ_NAME,
             'igsn_landing_page_template_id' => $template->id,
         ]);
         $resource = Resource::factory()->create([
             'doi' => '10.5880/test.public.gfz.igsn',
             'resource_type_id' => $physicalObjectType->id,
-            'datacenter_id' => $gfz->id,
+            'community_id' => $gfz->id,
         ]);
         $landingPage = LandingPage::factory()
             ->published()
@@ -1143,8 +1213,10 @@ describe('Landing Page with Custom Template', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('LandingPages/default_gfz_igsn')
-                ->where('landingPageTemplateSource', 'datacenter')
+                ->where('landingPageTemplateSource', 'community')
                 ->where('effectiveLandingPageTemplate.id', $template->id)
+                ->where('cardTitles.general', 'Sample information')
+                ->where('igsnFieldLayout.general.0', 'purpose')
                 ->where('sectionOrder.hiddenSections', LandingPageTemplate::IGSN_HIDDEN_SECTIONS)
                 ->where('customLogoUrl', fn ($url) => str_contains($url, 'landing-page-logos/gfz-igsn/header.png'))
             );
@@ -1234,6 +1306,8 @@ describe('Landing Page with Custom Template', function () {
                 ->has('sectionOrder.rightColumn')
                 ->has('sectionOrder.leftColumn')
                 ->where('customLogoUrl', null)
+                ->where('cardTitles', null)
+                ->missing('igsnFieldLayout')
                 ->where('displayLimits.creators', 22)
                 ->where('displayLimits.contributors', 44)
                 ->where('displayLimits.citationAuthors', 66)

@@ -8,6 +8,7 @@ use App\Enums\DcatApFormat;
 use App\Models\LandingPage;
 use App\Models\Resource;
 use App\Services\DcatAp\DcatApReadinessService;
+use App\Services\Igsn\Export\IgsnCoreDownloadService;
 use App\Services\Igsn\Export\IgsnCoreSchemaResolver;
 use App\Services\Iso19115\Iso19115ResourceProfileService;
 
@@ -23,6 +24,7 @@ class LandingPageMetadataLinkService
     ) {}
 
     /**
+     * @param  list<string>|null  $coreFields
      * @return list<array{
      *     format: string,
      *     standard: string,
@@ -32,9 +34,13 @@ class LandingPageMetadataLinkService
      *     profile: string|null
      * }>
      */
-    public function for(Resource $resource, LandingPage $landingPage): array
+    public function for(Resource $resource, LandingPage $landingPage, ?array $coreFields = null): array
     {
         if (! $landingPage->isPublished() || $landingPage->doi_prefix === null) {
+            return [];
+        }
+        $igsn = $resource->isIgsn();
+        if ($igsn && $resource->assignedIgsnDoi() === null) {
             return [];
         }
 
@@ -45,7 +51,7 @@ class LandingPageMetadataLinkService
             $this->link('datacite-jsonld', 'DataCite', 'DataCite JSON-LD', "{$baseUrl}/datacite.jsonld", 'application/ld+json'),
         ];
 
-        if ($resource->isIgsn()) {
+        if ($igsn && ($coreFields ?? app(IgsnCoreDownloadService::class)->publicFields($resource)) === []) {
             $links[] = $this->link(
                 'igsn-core-2.0',
                 'IGSN 2.0 Core',
@@ -103,11 +109,15 @@ class LandingPageMetadataLinkService
         if (! $landingPage->isPublished() || $landingPage->doi_prefix === null) {
             return [];
         }
+        $doi = $resource->isIgsn() ? $resource->assignedIgsnDoi() : $landingPage->doi_prefix;
+        if ($doi === null) {
+            return [];
+        }
 
         $primaryType = $this->typeMapping->resolve($resource)->primaryType;
 
         $links = [
-            $this->signpostingLink('cite-as', 'https://doi.org/'.$landingPage->doi_prefix),
+            $this->signpostingLink('cite-as', 'https://doi.org/'.$doi),
             $this->signpostingLink('type', $primaryType),
             $this->signpostingLink('type', 'https://schema.org/AboutPage'),
         ];

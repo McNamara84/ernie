@@ -88,7 +88,7 @@ vi.mock('@/components/resources-filters', () => ({
         onRetryCount,
         isLoading,
     }: {
-        filters: { datacenter_id?: number; without_datacenter?: boolean; without_spdx_license?: boolean; search?: string };
+        filters: { community_id?: number; without_community?: boolean; without_spdx_license?: boolean; search?: string };
         onFilterChange: (filters: Record<string, unknown>) => void;
         totalCount: number | null;
         countStatus?: string;
@@ -101,11 +101,11 @@ vi.mock('@/components/resources-filters', () => ({
             <span data-testid="resource-count-status">{countStatus}</span>
             {countStatus === 'failed' && <button onClick={onRetryCount}>Retry count</button>}
             <span data-testid="resource-loading-state">{String(isLoading)}</span>
-            <button type="button" data-testid="select-datacenter" onClick={() => onFilterChange({ ...filters, datacenter_id: 7 })}>
-                Select datacenter
+            <button type="button" data-testid="select-community" onClick={() => onFilterChange({ ...filters, community_id: 7 })}>
+                Select community
             </button>
-            <button type="button" data-testid="select-without-datacenter" onClick={() => onFilterChange({ without_datacenter: true })}>
-                Select without datacenter
+            <button type="button" data-testid="select-without-community" onClick={() => onFilterChange({ without_community: true })}>
+                Select without community
             </button>
             <button
                 type="button"
@@ -114,8 +114,8 @@ vi.mock('@/components/resources-filters', () => ({
             >
                 Select without SPDX license
             </button>
-            <button type="button" data-testid="clear-datacenter" onClick={() => onFilterChange({ search: filters.search })}>
-                Clear datacenter
+            <button type="button" data-testid="clear-community" onClick={() => onFilterChange({ search: filters.search })}>
+                Clear community
             </button>
         </div>
     ),
@@ -250,7 +250,7 @@ describe('ResourcesPage', () => {
                           message: 'Request failed',
                           response: kind === 'cursor' ? { status: 422, data: { errors: { cursor: ['Invalid cursor'] } } } : undefined,
                       })
-                    : Promise.resolve({ data: { datacenters: [] } }),
+                    : Promise.resolve({ data: { communities: [] } }),
             );
             try {
                 await render(<ResourcesPage {...listProps} />);
@@ -310,7 +310,7 @@ describe('ResourcesPage', () => {
         it('preserves explicit filters and page size when restoring sorting', async () => {
             window.history.replaceState({}, '', '/resources?search=climate&per_page=25&without_spdx_license=1');
             localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'title', direction: 'asc' }));
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'without_datacenter' }));
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'without_community' }));
             await render(
                 <ResourcesPage
                     {...listProps}
@@ -329,7 +329,7 @@ describe('ResourcesPage', () => {
             });
         });
 
-        it('combines saved sorting and datacenter into one visit and pauses while validating the datacenter', async () => {
+        it('combines saved sorting and community into one visit and pauses while validating the community', async () => {
             let resolveOptions!: (data: unknown) => void;
             axiosGetMock.mockImplementation(
                 () =>
@@ -338,27 +338,27 @@ describe('ResourcesPage', () => {
                     }),
             );
             localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'desc' }));
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
             await render(<ResourcesPage {...listProps} />);
             await intersect();
             expect(loadMoreCalls()).toHaveLength(0);
             expect(routerMock.visit).not.toHaveBeenCalled();
             expect(localStorage.getItem('resources.sort-preference')).toBe('{"key":"id","direction":"desc"}');
-            await act(async () => resolveOptions({ data: { datacenters: [{ id: 7, name: 'GFZ' }] } }));
+            await act(async () => resolveOptions({ data: { communities: [{ id: 7, name: 'GFZ' }] } }));
             expect(routerMock.visit).toHaveBeenCalledTimes(1);
             expect(routerMock.visit).toHaveBeenCalledWith(
-                '/resources?sort_key=id&sort_direction=desc&per_page=50&datacenter_id=7',
+                '/resources?sort_key=id&sort_direction=desc&per_page=50&community_id=7',
                 expect.any(Object),
             );
             await intersect();
             expect(loadMoreCalls()).toHaveLength(0);
         });
 
-        it('restores sorting even when datacenter options fail', async () => {
+        it('restores sorting even when community options fail', async () => {
             const log = vi.spyOn(console, 'error').mockImplementation(() => {});
             axiosGetMock.mockRejectedValue(new Error('Options unavailable'));
             localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'desc' }));
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
             try {
                 await render(<ResourcesPage {...listProps} />);
                 await waitFor(() => expect(routerMock.visit).toHaveBeenCalledTimes(1));
@@ -377,13 +377,13 @@ describe('ResourcesPage', () => {
                     }),
             );
             localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'desc' }));
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
             await render(<ResourcesPage {...listProps} />);
-            fireEvent.click(screen.getByTestId('select-without-datacenter'));
-            await act(async () => resolveOptions({ data: { datacenters: [{ id: 7, name: 'GFZ' }] } }));
+            fireEvent.click(screen.getByTestId('select-without-community'));
+            await act(async () => resolveOptions({ data: { communities: [{ id: 7, name: 'GFZ' }] } }));
             expect(routerMock.visit).toHaveBeenCalledTimes(1);
             expect(routerMock.visit).toHaveBeenCalledWith(
-                '/resources?sort_key=updated_at&sort_direction=desc&per_page=50&without_datacenter=1',
+                '/resources?sort_key=updated_at&sort_direction=desc&per_page=50&without_community=1',
                 expect.any(Object),
             );
         });
@@ -550,7 +550,7 @@ describe('ResourcesPage', () => {
             const oldCallback = intersectionCallback;
             const signal = loadMoreCalls()[0][1].signal as AbortSignal;
             if (change === 'sort') fireEvent.click(screen.getByRole('button', { name: /sort by the resource title/i }));
-            if (change === 'filter') fireEvent.click(screen.getByTestId('select-without-datacenter'));
+            if (change === 'filter') fireEvent.click(screen.getByTestId('select-without-community'));
             if (change === 'history') {
                 rerender(
                     <ResourcesPage
@@ -578,7 +578,7 @@ describe('ResourcesPage', () => {
 
         it('ignores completion of superseded visits', async () => {
             await render(<ResourcesPage {...listProps} />);
-            fireEvent.click(screen.getByTestId('select-without-datacenter'));
+            fireEvent.click(screen.getByTestId('select-without-community'));
             const oldVisit = routerMock.visit.mock.calls[0][1];
             fireEvent.click(screen.getByRole('button', { name: /sort by the resource title/i }));
             act(() => {
@@ -595,7 +595,7 @@ describe('ResourcesPage', () => {
                 throw new Error('Navigation unavailable');
             });
             await render(<ResourcesPage {...listProps} />);
-            fireEvent.click(screen.getByTestId('select-without-datacenter'));
+            fireEvent.click(screen.getByTestId('select-without-community'));
             expect(screen.getByRole('button', { name: 'Reload list' })).toBeEnabled();
             await intersect();
             expect(loadMoreCalls()).toHaveLength(0);
@@ -640,14 +640,14 @@ describe('ResourcesPage', () => {
             expect(toastErrorMock).not.toHaveBeenCalled();
         });
 
-        it('restores both sorting and the without-datacenter preference without waiting for options', async () => {
+        it('restores both sorting and the without-community preference without waiting for options', async () => {
             axiosGetMock.mockImplementation(() => new Promise(() => {}));
             localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'desc' }));
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'without_datacenter' }));
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'without_community' }));
             await render(<ResourcesPage {...listProps} />);
             expect(routerMock.visit).toHaveBeenCalledTimes(1);
             expect(routerMock.visit).toHaveBeenCalledWith(
-                '/resources?sort_key=id&sort_direction=desc&per_page=50&without_datacenter=1',
+                '/resources?sort_key=id&sort_direction=desc&per_page=50&without_community=1',
                 expect.any(Object),
             );
         });
@@ -768,7 +768,7 @@ describe('ResourcesPage', () => {
         let resolveLoadMore: ((value: { data: { resources: unknown[]; pagination: Record<string, unknown> } }) => void) | undefined;
         axiosGetMock.mockImplementation((url: string) => {
             if (url === '/resources/filter-options') {
-                return Promise.resolve({ data: { datacenters: [] } });
+                return Promise.resolve({ data: { communities: [] } });
             }
 
             if (url === '/resources/load-more') {
@@ -842,7 +842,7 @@ describe('ResourcesPage', () => {
     it('loads the exact count asynchronously and accepts only the matching fingerprint', async () => {
         const count = Promise.withResolvers<{ data: { filter_fingerprint: string; total: number; count_status: string } }>();
         axiosGetMock
-            .mockResolvedValueOnce({ data: { datacenters: [] } })
+            .mockResolvedValueOnce({ data: { communities: [] } })
             .mockReturnValueOnce(count.promise);
 
         await render(
@@ -895,7 +895,7 @@ describe('ResourcesPage', () => {
         beforeEach(() => {
             requests = [];
             axiosGetMock.mockImplementation((url: string, config: { signal: AbortSignal; params: URLSearchParams }) => {
-                if (url !== '/resources/count') return Promise.resolve({ data: { datacenters: [] } });
+                if (url !== '/resources/count') return Promise.resolve({ data: { communities: [] } });
 
                 return new Promise((resolve, reject) => {
                     requests.push({
@@ -981,11 +981,11 @@ describe('ResourcesPage', () => {
                         ? { filter_fingerprint: 'contact-filter', total: 2, count_status: 'ready' }
                         : url === '/resources/load-more'
                           ? { resources: [], pagination: { has_more: false, next_cursor: null } }
-                          : { datacenters: [] },
+                          : { communities: [] },
             }),
         );
         window.history.replaceState({}, '', `/resources?contact=${contact}`);
-        localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ type: 'datacenter', datacenterId: 7 }));
+        localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ type: 'community', communityId: 7 }));
         await render(
             <ResourcesPage
                 resources={[{ id: 1, title: 'Contact resource', publicstatus: 'draft' } as never]}
@@ -1008,7 +1008,7 @@ describe('ResourcesPage', () => {
         act(() => intersectionCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
         await waitFor(() => expect(axiosGetMock.mock.calls.find(([url]) => url === '/resources/load-more')?.[1].params.get('contact')).toBe(contact));
         expect(routerMock.visit).not.toHaveBeenCalled();
-        fireEvent.click(screen.getByTestId('select-datacenter'));
+        fireEvent.click(screen.getByTestId('select-community'));
         expect(new URL(routerMock.visit.mock.calls.at(-1)![0], 'https://example.test').searchParams.get('contact')).toBe(contact);
         fireEvent.click(screen.getByRole('button', { name: /sort by the resource title/i }));
         expect(new URL(routerMock.visit.mock.calls.at(-1)![0], 'https://example.test').searchParams.get('contact')).toBe(contact);
@@ -1017,7 +1017,7 @@ describe('ResourcesPage', () => {
     it('serializes the without SPDX license filter for navigation, counts, and cursor requests', async () => {
         axiosGetMock.mockImplementation((url: string) => {
             if (url === '/resources/filter-options') {
-                return Promise.resolve({ data: { datacenters: [] } });
+                return Promise.resolve({ data: { communities: [] } });
             }
 
             if (url === '/resources/count') {
@@ -1087,7 +1087,7 @@ describe('ResourcesPage', () => {
 
     it('ignores a stale asynchronous count response', async () => {
         axiosGetMock
-            .mockResolvedValueOnce({ data: { datacenters: [] } })
+            .mockResolvedValueOnce({ data: { communities: [] } })
             .mockResolvedValueOnce({ data: { filter_fingerprint: 'stale', total: 999, count_status: 'ready' } });
 
         await render(
@@ -1117,7 +1117,7 @@ describe('ResourcesPage', () => {
     it('clears the loading state when a filter change aborts an in-flight cursor request', async () => {
         axiosGetMock.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
             if (url !== '/resources/load-more') {
-                return Promise.resolve({ data: { datacenters: [] } });
+                return Promise.resolve({ data: { communities: [] } });
             }
 
             return new Promise((_resolve, reject) => {
@@ -1148,7 +1148,7 @@ describe('ResourcesPage', () => {
         });
 
         await waitFor(() => expect(screen.getByTestId('resource-loading-state')).toHaveTextContent('true'));
-        fireEvent.click(screen.getByTestId('select-datacenter'));
+        fireEvent.click(screen.getByTestId('select-community'));
 
         await waitFor(() => expect(screen.getByTestId('resource-loading-state')).toHaveTextContent('false'));
     });
@@ -1167,7 +1167,7 @@ describe('ResourcesPage', () => {
         }
     });
 
-    describe('datacenter filter persistence', () => {
+    describe('community filter persistence', () => {
         const listProps = {
             resources: [],
             pagination: {
@@ -1183,35 +1183,35 @@ describe('ResourcesPage', () => {
             filters: {},
         };
 
-        it('restores a valid stored datacenter only on a clean resources URL', async () => {
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
+        it('restores a valid stored community only on a clean resources URL', async () => {
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
             axiosGetMock.mockResolvedValueOnce({
-                data: { datacenters: [{ id: 7, name: 'GFZ' }], resource_types: [], curators: [], statuses: [], year_range: {} },
+                data: { communities: [{ id: 7, name: 'GFZ' }], resource_types: [], curators: [], statuses: [], year_range: {} },
             });
 
             await render(<ResourcesPage {...listProps} />);
 
             await waitFor(() => {
                 expect(routerMock.visit).toHaveBeenCalledWith(
-                    '/resources?sort_key=updated_at&sort_direction=desc&per_page=50&datacenter_id=7',
+                    '/resources?sort_key=updated_at&sort_direction=desc&per_page=50&community_id=7',
                     expect.objectContaining({
                         preserveState: false,
                         replace: true,
                     }),
                 );
             });
-            expect(screen.getByTestId('resource-filter-state')).toHaveTextContent('"datacenter_id":7');
+            expect(screen.getByTestId('resource-filter-state')).toHaveTextContent('"community_id":7');
         });
 
-        it('restores the stored without-datacenter selection', async () => {
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'without_datacenter' }));
-            axiosGetMock.mockResolvedValueOnce({ data: { datacenters: [] } });
+        it('restores the stored without-community selection', async () => {
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'without_community' }));
+            axiosGetMock.mockResolvedValueOnce({ data: { communities: [] } });
 
             await render(<ResourcesPage {...listProps} />);
 
             await waitFor(() => {
                 expect(routerMock.visit).toHaveBeenCalledWith(
-                    '/resources?sort_key=updated_at&sort_direction=desc&per_page=50&without_datacenter=1',
+                    '/resources?sort_key=updated_at&sort_direction=desc&per_page=50&without_community=1',
                     expect.objectContaining({
                         preserveState: false,
                         replace: true,
@@ -1220,21 +1220,21 @@ describe('ResourcesPage', () => {
             });
         });
 
-        it('discards a stored datacenter that no longer exists', async () => {
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 99 }));
-            axiosGetMock.mockResolvedValueOnce({ data: { datacenters: [{ id: 7, name: 'GFZ' }] } });
+        it('discards a stored community that no longer exists', async () => {
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 99 }));
+            axiosGetMock.mockResolvedValueOnce({ data: { communities: [{ id: 7, name: 'GFZ' }] } });
 
             await render(<ResourcesPage {...listProps} />);
 
             await waitFor(() => expect(axiosGetMock).toHaveBeenCalledWith('/resources/filter-options'));
-            await waitFor(() => expect(localStorage.getItem('ernie.resources.datacenter-filter.v1')).toBeNull());
+            await waitFor(() => expect(localStorage.getItem('ernie.resources.community-filter.v1')).toBeNull());
             expect(routerMock.visit).not.toHaveBeenCalled();
         });
 
         it('does not restore over an explicit filtered URL', async () => {
             window.history.replaceState({}, '', '/resources?search=volcano');
-            localStorage.setItem('ernie.resources.datacenter-filter.v1', JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }));
-            axiosGetMock.mockResolvedValueOnce({ data: { datacenters: [{ id: 7, name: 'GFZ' }] } });
+            localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
+            axiosGetMock.mockResolvedValueOnce({ data: { communities: [{ id: 7, name: 'GFZ' }] } });
 
             await render(<ResourcesPage {...listProps} filters={{ search: 'volcano' }} />);
 
@@ -1243,16 +1243,16 @@ describe('ResourcesPage', () => {
             expect(screen.getByTestId('resource-filter-state')).toHaveTextContent('"search":"volcano"');
         });
 
-        it('updates and clears only the datacenter preference after user changes', async () => {
+        it('updates and clears only the community preference after user changes', async () => {
             await render(<ResourcesPage {...listProps} filters={{ search: 'volcano' }} />);
 
-            fireEvent.click(screen.getByTestId('select-datacenter'));
-            expect(localStorage.getItem('ernie.resources.datacenter-filter.v1')).toBe(
-                JSON.stringify({ version: 1, type: 'datacenter', datacenterId: 7 }),
+            fireEvent.click(screen.getByTestId('select-community'));
+            expect(localStorage.getItem('ernie.resources.community-filter.v1')).toBe(
+                JSON.stringify({ version: 1, type: 'community', communityId: 7 }),
             );
 
-            fireEvent.click(screen.getByTestId('clear-datacenter'));
-            expect(localStorage.getItem('ernie.resources.datacenter-filter.v1')).toBeNull();
+            fireEvent.click(screen.getByTestId('clear-community'));
+            expect(localStorage.getItem('ernie.resources.community-filter.v1')).toBeNull();
         });
     });
 

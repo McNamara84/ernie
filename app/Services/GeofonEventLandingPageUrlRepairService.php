@@ -8,7 +8,7 @@ use App\Enums\CacheKey;
 use App\Models\LandingPage;
 use App\Models\LandingPageDomain;
 use App\Models\Resource;
-use App\Support\DatacenterNames;
+use App\Support\CommunityNames;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
@@ -52,7 +52,7 @@ final class GeofonEventLandingPageUrlRepairService
             ->whereNotNull('doi')
             ->whereRaw("TRIM(doi) != ''")
             ->whereHas('landingPage', fn ($query) => $query->where('template', 'external'))
-            ->with(['datacenter', 'landingPage.externalDomain'])
+            ->with(['community', 'landingPage.externalDomain'])
             ->orderBy('id')
             ->chunkById(100, function (Collection $resources) use (
                 $apply,
@@ -75,21 +75,21 @@ final class GeofonEventLandingPageUrlRepairService
                     $result['resources_scanned']++;
                     $localUrl = $this->localUrl($resource->landingPage);
                     $localInspection = $this->urls->inspect($localUrl);
-                    $isExpectedDatacenter = app(DatacenterNameService::class)->matches(
-                        $resource->datacenter,
-                        DatacenterNames::GEOFON_EVENTS_DATACENTER,
+                    $isExpectedCommunity = app(CommunityNameService::class)->matches(
+                        $resource->community,
+                        CommunityNames::GEOFON_EVENTS_COMMUNITY,
                     );
 
-                    if (! $isExpectedDatacenter) {
+                    if (! $isExpectedCommunity) {
                         if ($localInspection['status'] === 'legacy') {
                             $this->appendRecord($result, $this->record(
                                 resource: $resource,
                                 localUrl: $localUrl,
                                 localStatus: 'manual_review',
-                                overallStatus: 'manual_review_wrong_datacenter',
+                                overallStatus: 'manual_review_wrong_community',
                                 eventId: $localInspection['event_id'],
                                 targetUrl: $localInspection['target_url'],
-                                message: 'A legacy GEOFON event URL is assigned to an unexpected or missing datacenter.',
+                                message: 'A legacy GEOFON event URL is assigned to an unexpected or missing community.',
                             ));
                         }
 
@@ -640,9 +640,9 @@ final class GeofonEventLandingPageUrlRepairService
                 || $lockedLandingPage->template !== 'external'
                 || $lockedLandingPage->external_domain_id !== $expectedDomainId
                 || $lockedLandingPage->external_path !== $expectedPath
-                || ! app(DatacenterNameService::class)->matches(
-                    $lockedResource->datacenter,
-                    DatacenterNames::GEOFON_EVENTS_DATACENTER,
+                || ! app(CommunityNameService::class)->matches(
+                    $lockedResource->community,
+                    CommunityNames::GEOFON_EVENTS_COMMUNITY,
                 )) {
                 return false;
             }
@@ -831,7 +831,7 @@ final class GeofonEventLandingPageUrlRepairService
         return [
             'resource_id' => $resource?->id,
             'doi' => $doi ?? $this->doiNormalizer->normalizeDoi((string) $resource?->doi),
-            'datacenter' => $resource?->datacenter?->name,
+            'community' => $resource?->community?->name,
             'event_id' => $eventId,
             'local_before_url' => $localUrl,
             'datacite_before_url' => $dataciteUrl,
@@ -866,8 +866,8 @@ final class GeofonEventLandingPageUrlRepairService
             $result['updated']++;
         } elseif (str_starts_with($status, 'manual_review_')) {
             $result['manual_review']++;
-            if ($status === 'manual_review_wrong_datacenter') {
-                $result['wrong_datacenter']++;
+            if ($status === 'manual_review_wrong_community') {
+                $result['wrong_community']++;
             }
         } elseif ($status === 'target_unreachable') {
             $result['target_unreachable']++;
@@ -901,7 +901,7 @@ final class GeofonEventLandingPageUrlRepairService
             'updated' => 0,
             'local_updated' => 0,
             'datacite_updated' => 0,
-            'wrong_datacenter' => 0,
+            'wrong_community' => 0,
             'manual_review' => 0,
             'target_unreachable' => 0,
             'concurrent_changes' => 0,

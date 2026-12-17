@@ -438,12 +438,26 @@ describe('News management', () => {
         expect(screen.getByText('Preview content').tagName).toBe('STRONG');
     });
 
-    it('reports preview errors without losing content', async () => {
+    it('skips previews for empty drafts and preserves the text when a preview fails', async () => {
         mocks.post.mockRejectedValue(new Error('offline'));
-        render(<ManageNews {...serverProps} />);
-        fireEvent.change(screen.getByLabelText('News text (Markdown)'), { target: { value: 'Keep this text' } });
-        expect(await screen.findByText('The preview could not be loaded. Your text is kept.')).toBeVisible();
-        expect(screen.getByLabelText('News text (Markdown)')).toHaveValue('Keep this text');
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            render(<ManageNews {...serverProps} />);
+            act(() => {
+                vi.runOnlyPendingTimers();
+            });
+            expect(mocks.post).not.toHaveBeenCalled();
+
+            const editor = screen.getByLabelText('News text (Markdown)');
+            fireEvent.change(editor, { target: { value: 'Keep this text' } });
+            await act(async () => {
+                await vi.runOnlyPendingTimersAsync();
+            });
+            expect(screen.getByText('The preview could not be loaded. Your text is kept.')).toBeVisible();
+            expect(editor).toHaveValue('Keep this text');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('does not discard unsaved edits when switching is cancelled', async () => {

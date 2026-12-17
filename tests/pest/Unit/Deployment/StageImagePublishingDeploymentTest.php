@@ -183,7 +183,7 @@ it('publishes a digest-pinned Stage deployment with a compare-and-swap branch up
         ->toBe('${{ needs.validate.outputs.fuji_image }}@${{ steps.existing.outputs.fuji_digest || steps.fuji-build.outputs.digest }}')
         ->and($publishedDigestScan['run'])
         ->toContain('git show "${SOURCE_SHA}:$manifest"')
-        ->toContain('bash scripts/ci/scan-runtime-images.sh digests')
+        ->toContain('bash scripts/ci/scan-runtime-images.sh digests "$RUNNER_TEMP/source-compose.yml"'."\n")
         ->and($createDeployment)
         ->toBeArray()
         ->and($createDeployment['id'] ?? null)->toBe('deployment')

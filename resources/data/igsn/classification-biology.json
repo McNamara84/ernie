@@ -209,6 +209,24 @@
             "value_uri": "http://purl.obolibrary.org/obo/BTO_0000284"
         },
         {
+            "value": "Betula I",
+            "definition": "Project label for a birch sample.",
+            "value_uri": null,
+            "project_label": true
+        },
+        {
+            "value": "Betula II",
+            "definition": "Project label for a birch sample.",
+            "value_uri": null,
+            "project_label": true
+        },
+        {
+            "value": "Berry",
+            "definition": "Project label for a berry sample.",
+            "value_uri": null,
+            "project_label": true
+        },
+        {
             "value": "Other",
             "definition": null,
             "value_uri": null

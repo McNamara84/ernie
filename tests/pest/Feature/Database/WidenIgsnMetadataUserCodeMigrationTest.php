@@ -43,7 +43,7 @@ function skipUnlessUserCodeLengthIsEnforced(): void
     }
 }
 
-it('persists the 77-character Medusa user code from issue 1192', function (): void {
+it('persists the 77-character Medusa user code', function (): void {
     skipUnlessUserCodeLengthIsEnforced();
 
     $userCode = 'COLD project / Climate Sensitivity of Glacial Landscape Dynamics / ERC-funded';

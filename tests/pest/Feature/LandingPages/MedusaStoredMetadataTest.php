@@ -10,7 +10,7 @@ use App\Services\LandingPageResourceTransformer;
 
 uses()->group('mysql-sensitive');
 
-it('exposes all stored Medusa legacy classifications from issue 1191', function (): void {
+it('exposes all stored Medusa legacy classifications from Medusa', function (): void {
     $cases = [
         [
             'values' => ['rock:bedrock igneous', 'rock:bedrock metamorphic', 'rock:skeleton'],
@@ -59,7 +59,7 @@ it('exposes all stored Medusa legacy classifications from issue 1191', function 
     }
 });
 
-it('preserves and exposes the long Medusa user code from issue 1192', function (): void {
+it('preserves and exposes the long Medusa user code', function (): void {
     /** @var Resource $resource */
     $resource = Resource::factory()->create();
     $metadata = IgsnMetadata::create(['resource_id' => $resource->id]);

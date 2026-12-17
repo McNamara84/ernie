@@ -4,6 +4,10 @@
  * to ensure consistency across environments.
  */
 
+export const ciRetries = process.env.CI
+  ? [{ count: 2, condition: /(?:^|: )(?:target crashed|page crashed|worker process exited unexpectedly)\b/im }]
+  : 0;
+
 /**
  * Test match patterns - organized by priority
  * 

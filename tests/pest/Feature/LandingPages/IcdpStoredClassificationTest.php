@@ -8,7 +8,7 @@ use App\Models\IgsnMetadata;
 use App\Models\Resource;
 use App\Services\LandingPageResourceTransformer;
 
-it('exposes every stored ICDP legacy classification from issue 1210', function (): void {
+it('exposes every stored ICDP legacy classification', function (): void {
     $values = [
         'MYL',
         'PROTOMYL',

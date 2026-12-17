@@ -41,21 +41,17 @@ beforeEach(function () {
 });
 
 describe('ResourceTestDataSeeder', function () {
-    test('creates 27 test resources', function () {
+    test('creates 27 resources with titles, abstracts and creators', function () {
         $testResources = Resource::where('doi', 'LIKE', '10.5880/testdata.%')->count();
 
         expect($testResources)->toBe(27);
-    });
 
-    test('all resources have a title', function () {
         $resourcesWithoutTitle = Resource::where('doi', 'LIKE', '10.5880/testdata.%')
             ->whereDoesntHave('titles')
             ->count();
 
         expect($resourcesWithoutTitle)->toBe(0);
-    });
 
-    test('all resources have an abstract (mandatory field)', function () {
         $resourcesWithoutAbstract = Resource::where('doi', 'LIKE', '10.5880/testdata.%')
             ->whereDoesntHave('descriptions', function ($query) {
                 $query->whereHas('descriptionType', fn ($q) => $q->where('slug', 'Abstract'));
@@ -63,9 +59,7 @@ describe('ResourceTestDataSeeder', function () {
             ->count();
 
         expect($resourcesWithoutAbstract)->toBe(0);
-    });
 
-    test('all resources have at least one creator', function () {
         $resourcesWithoutCreator = Resource::where('doi', 'LIKE', '10.5880/testdata.%')
             ->whereDoesntHave('creators')
             ->count();
@@ -103,7 +97,7 @@ describe('ResourceTestDataSeeder', function () {
 });
 
 describe('Scenario: Mandatory Fields Only', function () {
-    test('has correct structure', function () {
+    test('creates the mandatory metadata, contact email and CC-BY-4.0 license', function () {
         $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Mandatory Fields Only%'))
             ->first();
 
@@ -112,21 +106,11 @@ describe('Scenario: Mandatory Fields Only', function () {
         expect($resource->descriptions)->toHaveCount(1);
         expect($resource->rights)->toHaveCount(1);
         expect($resource->geoLocations)->toBeEmpty();
-    });
-
-    test('has contact person with email', function () {
-        $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Mandatory Fields Only%'))
-            ->first();
 
         $contactCreator = $resource->creators->first(fn ($c) => $c->is_contact);
 
         expect($contactCreator)->not->toBeNull();
         expect($contactCreator->email)->not->toBeNull();
-    });
-
-    test('has CC-BY-4.0 license', function () {
-        $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Mandatory Fields Only%'))
-            ->first();
 
         $license = $resource->rights->first();
 
@@ -136,7 +120,7 @@ describe('Scenario: Mandatory Fields Only', function () {
 });
 
 describe('Scenario: Fully Populated Resource', function () {
-    test('has all metadata fields populated', function () {
+    test('populates metadata and identifies affiliated creators by ORCID', function () {
         $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Fully Populated%'))
             ->first();
 
@@ -150,11 +134,6 @@ describe('Scenario: Fully Populated Resource', function () {
         expect($resource->relatedIdentifiers)->not->toBeEmpty();
         expect($resource->fundingReferences)->not->toBeEmpty();
         expect($resource->rights)->not->toBeEmpty();
-    });
-
-    test('has creators with ORCID and affiliations', function () {
-        $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Fully Populated%'))
-            ->first();
 
         $creatorWithOrcid = $resource->creators->first(function ($creator) {
             $person = $creator->creatorable;
@@ -188,7 +167,7 @@ describe('Scenario: Many Creators with ORCIDs', function () {
 });
 
 describe('Scenario: GeoLocations', function () {
-    test('points only scenario has 8 point locations', function () {
+    test('creates eight point locations with numeric coordinates', function () {
         $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Points Only%'))
             ->first();
 
@@ -198,6 +177,14 @@ describe('Scenario: GeoLocations', function () {
         $pointsWithCoords = $resource->geoLocations->filter(fn ($g) => $g->point_longitude !== null && $g->point_latitude !== null);
 
         expect($pointsWithCoords)->toHaveCount(8);
+
+        $geoLocation = $resource->geoLocations->first();
+
+        // Database stores as decimal, so check if numeric
+        expect(is_numeric($geoLocation->point_longitude))->toBeTrue();
+        expect(is_numeric($geoLocation->point_latitude))->toBeTrue();
+        expect((float) $geoLocation->point_longitude)->toBeGreaterThan(-180);
+        expect((float) $geoLocation->point_latitude)->toBeGreaterThan(-90);
     });
 
     test('bounding boxes scenario has 3 bounding boxes', function () {
@@ -231,23 +218,10 @@ describe('Scenario: GeoLocations', function () {
         expect($resource)->not->toBeNull();
         expect($resource->geoLocations)->toBeEmpty();
     });
-
-    test('geo-location coordinates are numeric values', function () {
-        $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Points Only%'))
-            ->first();
-
-        $geoLocation = $resource->geoLocations->first();
-
-        // Database stores as decimal, so check if numeric
-        expect(is_numeric($geoLocation->point_longitude))->toBeTrue();
-        expect(is_numeric($geoLocation->point_latitude))->toBeTrue();
-        expect((float) $geoLocation->point_longitude)->toBeGreaterThan(-180);
-        expect((float) $geoLocation->point_latitude)->toBeGreaterThan(-90);
-    });
 });
 
 describe('Scenario: Related Identifiers', function () {
-    test('has 6 related identifiers with real DOIs', function () {
+    test('creates six related DOIs with their relation types', function () {
         $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Many Related Identifiers%'))
             ->first();
 
@@ -267,11 +241,6 @@ describe('Scenario: Related Identifiers', function () {
             $found = $resource->relatedIdentifiers->first(fn ($r) => $r->identifier === $doi);
             expect($found)->not->toBeNull("DOI {$doi} should be present");
         }
-    });
-
-    test('related identifiers have correct relation types', function () {
-        $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Many Related Identifiers%'))
-            ->first();
 
         $relationTypes = $resource->relatedIdentifiers->map(fn ($r) => $r->relationType->slug)->toArray();
 
@@ -297,17 +266,12 @@ describe('Scenario: Funding References', function () {
 });
 
 describe('Scenario: Keywords/Subjects', function () {
-    test('many keywords scenario has 15 free-text keywords', function () {
+    test('stores fifteen free-text keywords with subject values', function () {
         $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Many Free-Text Keywords%'))
             ->first();
 
         expect($resource)->not->toBeNull();
         expect($resource->subjects)->toHaveCount(15);
-    });
-
-    test('subjects use correct column name (value)', function () {
-        $resource = Resource::whereHas('titles', fn ($q) => $q->where('value', 'LIKE', '%Many Free-Text Keywords%'))
-            ->first();
 
         $firstSubject = $resource->subjects->first();
 
@@ -425,36 +389,17 @@ describe('Scenario: Contributors', function () {
     });
 });
 
-describe('Landing Pages', function () {
-    test('all landing pages have unique slugs', function () {
-        $landingPages = LandingPage::whereHas('resource', function ($query) {
-            $query->where('doi', 'LIKE', '10.5880/testdata.%');
-        })->get();
+describe('Landing pages', function () {
+    test('publishes the sample landing pages with distinct slugs and timestamps', function () {
+        $pages = LandingPage::whereHas('resource', fn ($query) => $query->where('doi', 'LIKE', '10.5880/testdata.%'))->get();
 
-        $slugs = $landingPages->pluck('slug')->toArray();
-        $uniqueSlugs = array_unique($slugs);
+        expect($pages)->not->toBeEmpty()
+            ->and($pages->pluck('slug')->unique())->toHaveCount($pages->count());
 
-        expect(count($slugs))->toBe(count($uniqueSlugs));
-    });
-
-    test('landing pages are accessible by slug', function () {
-        // Find any landing page from our test resources
-        $landingPage = LandingPage::whereHas('resource', function ($query) {
-            $query->where('doi', 'LIKE', '10.5880/testdata.%');
-        })->first();
-
-        expect($landingPage)->not->toBeNull();
-        expect($landingPage->is_published)->toBeTrue();
-        expect($landingPage->slug)->not->toBeNull();
-    });
-
-    test('landing pages have published_at timestamp', function () {
-        $landingPages = LandingPage::whereHas('resource', function ($query) {
-            $query->where('doi', 'LIKE', '10.5880/testdata.%');
-        })->get();
-
-        foreach ($landingPages as $landingPage) {
-            expect($landingPage->published_at)->not->toBeNull();
+        foreach ($pages as $page) {
+            expect($page->slug)->not->toBeNull()
+                ->and($page->is_published)->toBeTrue()
+                ->and($page->published_at)->not->toBeNull();
         }
     });
 });

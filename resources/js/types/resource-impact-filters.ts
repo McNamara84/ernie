@@ -1,9 +1,9 @@
 export interface ResourceImpactFilterState {
     doi: string | null;
-    datacenter_id: number | null;
+    community_id: number | null;
 }
 
-export interface ResourceImpactDatacenterOption {
+export interface ResourceImpactCommunityOption {
     id: number;
     name: string;
 }

@@ -11,6 +11,7 @@ use App\Models\Resource;
 use App\Models\ResourceCreator;
 use App\Models\ResourceType;
 use App\Models\Title;
+use App\Services\Igsn\Export\IgsnCoreDownloadService;
 use App\Services\Igsn\Export\IgsnCoreSchemaResolver;
 use App\Services\Igsn\Export\IgsnCoreSourceBuilder;
 use App\Services\Igsn\Export\IgsnCoreVocabulary;
@@ -98,10 +99,11 @@ test('allows a published sample without contributors because the released XSD ma
         ->and($xml)->not->toContain('contributorName');
 });
 
-test('fails closed if the stylesheet or schema is unavailable or produces invalid XML', function (string $failure) {
+test('reports why a failed Core export has no XML attachment', function (string $failure, string $reason) {
     $page = coreLandingPage();
     if ($failure === 'schema') {
         config(['igsn_core.revisions.v1' => storage_path('does-not-exist')]);
+        expect(app(IgsnCoreDownloadService::class)->publicFields($page->resource))->toBe(['schema_unavailable']);
     } elseif ($failure === 'stylesheet') {
         config(['igsn_core.stylesheet' => storage_path('does-not-exist.xsl')]);
     } else {
@@ -112,13 +114,18 @@ test('fails closed if the stylesheet or schema is unavailable or produces invali
     try {
         $this->get($page->getPublicPath().'/metadata/igsn-core-2.0.xml')->assertStatus(500)
             ->assertHeaderMissing('Content-Disposition')->assertJsonPath('code', 'igsn_core_export_failed')
+            ->assertJsonPath('reason', $reason)
             ->assertDontSee(storage_path(), false);
     } finally {
         if (isset($path)) {
             unlink($path);
         }
     }
-})->with(['schema', 'stylesheet', 'invalid XML']);
+})->with([
+    'missing schema' => ['schema', 'schema_unavailable'],
+    'missing stylesheet' => ['stylesheet', 'xml_generation'],
+    'invalid XML' => ['invalid XML', 'schema_mismatch'],
+]);
 
 test('exposes Core in metadata discovery only for published physical objects', function (bool $physical, bool $published) {
     $page = coreLandingPage($physical, $published);

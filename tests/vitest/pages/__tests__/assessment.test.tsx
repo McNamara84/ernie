@@ -81,8 +81,8 @@ function makeProps(overrides: Partial<AssessmentPageProps> = {}): AssessmentPage
         showImprovementActorLabels: true,
         includeExternalResources: false,
         includeDraftReviewResources: false,
-        filters: { doi: null, datacenter_id: null },
-        datacenterOptions: [],
+        filters: { doi: null, community_id: null },
+        communityOptions: [],
         resourcesNeedingAttention: [
             {
                 id: 1,
@@ -169,6 +169,7 @@ describe('Assessment page', () => {
 
     it.each([
         [
+            'no resources',
             {
                 total: 0,
                 assessed: 0,
@@ -180,6 +181,7 @@ describe('Assessment page', () => {
             'No resources are available.',
         ],
         [
+            'unassessed resources',
             {
                 total: 5,
                 assessed: 0,
@@ -191,6 +193,7 @@ describe('Assessment page', () => {
             'No assessment results available yet. Run Check Resources to populate this list.',
         ],
         [
+            'failed and skipped assessments',
             {
                 total: 5,
                 assessed: 0,
@@ -202,6 +205,7 @@ describe('Assessment page', () => {
             'No completed resource assessments are available yet.',
         ],
         [
+            'completed assessments',
             {
                 total: 5,
                 assessed: 1,
@@ -212,7 +216,7 @@ describe('Assessment page', () => {
             },
             'No resources currently require attention.',
         ],
-    ])('renders the correct empty state message for resources: %s', (summary, expectedMessage) => {
+    ])('shows the empty state for %s', (_scenario, summary, expectedMessage) => {
         render(
             <AssessmentPage
                 {...makeProps({
@@ -294,7 +298,7 @@ describe('Assessment page', () => {
             <AssessmentPage
                 {...makeProps({
                     includeExternalResources: true,
-                    datacenterOptions: [{ id: 7, name: 'GFZ Data Services' }],
+                    communityOptions: [{ id: 7, name: 'GFZ Data Services' }],
                 })}
             />,
         );
@@ -312,7 +316,7 @@ describe('Assessment page', () => {
                     'igsnsNeedingAttention',
                     'resourceAssessmentSummary',
                     'igsnAssessmentSummary',
-                    'datacenterOptions',
+                    'communityOptions',
                     'resourceAssessmentRun',
                     'igsnAssessmentRun',
                 ],
@@ -327,7 +331,7 @@ describe('Assessment page', () => {
         render(
             <AssessmentPage
                 {...makeProps({
-                    filters: { doi: '10.5880/missing', datacenter_id: null },
+                    filters: { doi: '10.5880/missing', community_id: null },
                     resourcesNeedingAttention: [],
                     igsnsNeedingAttention: [],
                     resourceAssessmentSummary: { total: 0, assessed: 0, failed: 0, serviceErrors: 0, skipped: 0, unassessed: 0 },
@@ -336,15 +340,15 @@ describe('Assessment page', () => {
             />,
         );
 
-        expect(screen.getByText('No resources match the active DOI and Datacenter filters.')).toBeInTheDocument();
-        expect(screen.getByText('No IGSNs match the active DOI and Datacenter filters.')).toBeInTheDocument();
+        expect(screen.getByText('No resources match the active DOI and Community filters.')).toBeInTheDocument();
+        expect(screen.getByText('No IGSNs match the active DOI and Community filters.')).toBeInTheDocument();
     });
 
     it('retains status-aware empty states when a filtered assessment exists but failed', () => {
         render(
             <AssessmentPage
                 {...makeProps({
-                    filters: { doi: '10.5880/failed', datacenter_id: null },
+                    filters: { doi: '10.5880/failed', community_id: null },
                     resourcesNeedingAttention: [],
                     resourceAssessmentSummary: { total: 1, assessed: 0, failed: 1, serviceErrors: 0, skipped: 0, unassessed: 0 },
                 })}
@@ -352,7 +356,7 @@ describe('Assessment page', () => {
         );
 
         expect(screen.getByText('No completed resource assessments are available yet.')).toBeInTheDocument();
-        expect(screen.queryByText('No resources match the active DOI and Datacenter filters.')).not.toBeInTheDocument();
+        expect(screen.queryByText('No resources match the active DOI and Community filters.')).not.toBeInTheDocument();
     });
 
     it('removes the external-resource query parameter when returning to the default filter', () => {
@@ -544,7 +548,7 @@ describe('Assessment page', () => {
                 'igsnsNeedingAttention',
                 'resourceAssessmentSummary',
                 'igsnAssessmentSummary',
-                'datacenterOptions',
+                'communityOptions',
                 'resourceAssessmentRun',
                 'igsnAssessmentRun',
             ],
@@ -935,7 +939,7 @@ describe('Assessment page', () => {
                 'igsnsNeedingAttention',
                 'resourceAssessmentSummary',
                 'igsnAssessmentSummary',
-                'datacenterOptions',
+                'communityOptions',
                 'resourceAssessmentRun',
                 'igsnAssessmentRun',
             ],

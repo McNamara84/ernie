@@ -2404,7 +2404,7 @@ describe('SetupLandingPageModal', () => {
             });
         });
 
-        it('handles custom template API failure gracefully', async () => {
+        it('keeps the setup dialog open if custom templates cannot be loaded', async () => {
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             mockedAxiosGet.mockImplementation((url: string) => {
@@ -3153,7 +3153,7 @@ describe('SetupLandingPageModal', () => {
         });
     });
 
-    describe('Template Selection Persistence (Regression PR #674)', () => {
+    describe('Template Selection Persistence', () => {
         // Regression tests for the bug where a custom landing page template was
         // not retained when the Setup Landing Page dialog was reopened: the
         // loadLandingPageConfig() path did not hydrate landing_page_template_id
@@ -3472,7 +3472,7 @@ describe('SetupLandingPageModal', () => {
         });
     });
 
-    describe('Long Title Layout (Issue #670)', () => {
+    describe('Long Title Layout', () => {
         // Regression tests for issue #670: a very long resource title used to
         // break the modal layout (horizontal overflow, footer buttons cut off).
         // The fix introduces a three-zone flex layout (sticky header/footer,

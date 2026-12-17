@@ -24,7 +24,7 @@ final readonly class ResourceContactProjectorService
     ) {}
 
     /** @param iterable<int> $resourceIds */
-    public function refreshMany(iterable $resourceIds): void
+    public function refreshMany(iterable $resourceIds, bool $invalidateCaches = true): void
     {
         // Earlier migrations rebuild the listing before this table exists.
         if (! Schema::hasTable('resource_contact_points')) {
@@ -67,7 +67,7 @@ final readonly class ResourceContactProjectorService
             });
         }
 
-        if ($ids->isNotEmpty()) {
+        if ($invalidateCaches && $ids->isNotEmpty()) {
             $this->resourceCache->invalidateAllResourceCaches();
             $this->counts->scheduleInternalInvalidationAfterCommit();
         }

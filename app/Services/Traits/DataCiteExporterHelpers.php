@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Traits;
 
 use App\Models\Affiliation;
+use App\Models\Description;
 use App\Models\FundingReference;
 use App\Models\GeoLocation;
 use App\Models\Institution;
 use App\Models\Person;
+use App\Models\Resource;
 use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
@@ -16,6 +18,9 @@ use App\Models\Subject;
 use App\Services\DataCite\Mapping\DataCiteDescriptionMappingService;
 use App\Services\DataCite\Mapping\DataCiteFundingReferenceMappingService;
 use App\Services\DataCite\Mapping\DataCitePartyMappingService;
+use App\Services\DescriptionFormattingService;
+use App\Support\IgsnCsvDataCiteMapping;
+use App\Support\LanguageTag;
 use App\Support\SubjectBreadcrumbPath;
 
 /**
@@ -26,6 +31,74 @@ use App\Support\SubjectBreadcrumbPath;
  */
 trait DataCiteExporterHelpers
 {
+    /** @return list<array{subject: string, lang: string, subjectScheme?: string, schemeUri?: string, valueUri?: string, classificationCode?: string}> */
+    protected function dataCiteSubjects(Resource $resource): array
+    {
+        $subjects = [];
+
+        foreach ($resource->subjects as $subject) {
+            $language = trim((string) $subject->language);
+            $entry = [
+                'subject' => $this->dataCiteSubjectValue($subject),
+                'lang' => $language !== '' ? $language : 'en',
+            ];
+
+            if ($subject->subject_scheme) {
+                $entry['subjectScheme'] = $subject->subject_scheme;
+            }
+            if ($subject->scheme_uri) {
+                $entry['schemeUri'] = $subject->scheme_uri;
+            }
+            if ($subject->value_uri) {
+                $entry['valueUri'] = $subject->value_uri;
+            }
+            if ($subject->classification_code !== null && $subject->classification_code !== '') {
+                $entry['classificationCode'] = $subject->classification_code;
+            }
+
+            $subjects[] = $entry;
+        }
+
+        foreach ($this->igsnSubjects($resource) as $subject) {
+            // JSON object keys can come back in a different order from MySQL.
+            $entry = ['subject' => $subject['subject'], 'lang' => $subject['lang']];
+            if (isset($subject['valueUri'])) {
+                $entry['valueUri'] = $subject['valueUri'];
+            }
+            if (! in_array($entry, $subjects, true)) {
+                $subjects[] = $entry;
+            }
+        }
+
+        return $subjects;
+    }
+
+    /** @return list<array{subject: string, lang: 'en', valueUri?: string}> */
+    private function igsnSubjects(Resource $resource): array
+    {
+        $metadata = $resource->igsnMetadata;
+        if ($metadata === null || ! $resource->isIgsn()) {
+            return [];
+        }
+
+        // Only the original CSV mapping preserves multiple materials, spelling and ODM2 URIs.
+        $subjects = $metadata->datacite_csv_metadata['subjects'] ?? [];
+        if ($subjects !== []) {
+            return $subjects;
+        }
+
+        // Earlier imports and non-CSV samples retain the material and ordered classifications.
+        foreach ([$metadata->material, ...$resource->igsnClassifications->pluck('value')] as $value) {
+            foreach (explode(';', (string) $value) as $token) {
+                if (! IgsnCsvDataCiteMapping::isMissing($token)) {
+                    $subjects[] = ['subject' => trim($token), 'lang' => 'en'];
+                }
+            }
+        }
+
+        return $subjects;
+    }
+
     protected function dataCiteSubjectValue(Subject $subject): string
     {
         $isUnresolvedControlledSubject = trim((string) $subject->subject_scheme) !== ''
@@ -84,6 +157,7 @@ trait DataCiteExporterHelpers
             'sizes',
             'formats',
             'igsnMetadata', // For IGSN-specific creator/contributor handling
+            'igsnClassifications',
             'instruments', // For PID4INST instrument PIDs (IsCollectedBy)
         ];
     }
@@ -182,6 +256,101 @@ trait DataCiteExporterHelpers
         $value = $date->date_value ?? $date->start_date;
 
         return $value !== null && $value !== '' ? $value : null;
+    }
+
+    protected function dateInformation(Resource $resource, ResourceDate $date): ?string
+    {
+        $information = $date->date_information;
+        if ($resource->igsnMetadata?->csv_filename !== null && $date->isCollected() && $date->isOpenEndedRange()) {
+            return implode('; ', array_unique(array_filter([$information, 'Collection ongoing'])));
+        }
+
+        return $information;
+    }
+
+    protected function igsnCollectionMethodDescription(Resource $resource): ?string
+    {
+        $storedText = $resource->igsnMetadata?->collection_method_description;
+        if ($storedText === null) {
+            return null;
+        }
+
+        $text = app(DescriptionFormattingService::class)->formatForStorage($storedText)['plainText'];
+        if ($text === '') {
+            return null;
+        }
+
+        $mapper = $this->dataCiteDescriptionMapper();
+        $segments = $mapper->segments($text);
+        $alreadyIncluded = $resource->descriptions->contains(
+            static fn (Description $description): bool => $description->descriptionType->slug === 'Methods'
+                && $mapper->segments($description->value) === $segments,
+        );
+
+        return $alreadyIncluded ? null : $text;
+    }
+
+    protected function igsnSamplePurposeDescription(Resource $resource): ?string
+    {
+        $metadata = $resource->igsnMetadata;
+        if ($metadata === null || ! $resource->isIgsn()
+            || ($metadata->datacite_csv_metadata === null && trim((string) $metadata->csv_filename) === '')) {
+            return null;
+        }
+
+        $purpose = trim((string) $metadata->sample_purpose);
+        if (IgsnCsvDataCiteMapping::isMissing($purpose)) {
+            return null;
+        }
+
+        $text = 'Sample Purpose: '.$purpose;
+        $mapper = $this->dataCiteDescriptionMapper();
+        $segments = $mapper->segments($text);
+        $alreadyIncluded = $resource->descriptions->contains(
+            static fn (Description $description): bool => $description->descriptionType->slug === 'Other'
+                && LanguageTag::validOrNull($description->language) === 'en'
+                && $mapper->segments($description->value) === $segments,
+        );
+
+        return $alreadyIncluded ? null : $text;
+    }
+
+    /** @return list<array{description: string, descriptionType: 'Other', lang?: 'en'}> */
+    protected function igsnCsvDescriptions(Resource $resource): array
+    {
+        $descriptions = $resource->igsnMetadata?->description_json['datacite_descriptions'] ?? null;
+        if (! is_array($descriptions)) {
+            return [];
+        }
+
+        $coreSection = $resource->hasCoreSectionCsvDescriptions();
+        $entries = [];
+        foreach ($descriptions as $text) {
+            if (is_string($text) && trim($text) !== '') {
+                $entry = ['description' => $text, 'descriptionType' => 'Other'];
+                if ($coreSection) {
+                    $entry['lang'] = 'en';
+                }
+                $entries[] = $entry;
+            }
+        }
+
+        return $entries;
+    }
+
+    /** @return list<string> */
+    protected function igsnLocationDescriptions(Resource $resource): array
+    {
+        if ($resource->igsnMetadata === null) {
+            return [];
+        }
+
+        $descriptions = $resource->geoLocations->pluck('location_description')
+            ->map(static fn (?string $value): string => trim((string) $value))
+            ->filter(static fn (string $value): bool => $value !== '')
+            ->unique()->map(static fn (string $value): string => 'location_description: '.$value);
+
+        return array_values($descriptions->all());
     }
 
     /**

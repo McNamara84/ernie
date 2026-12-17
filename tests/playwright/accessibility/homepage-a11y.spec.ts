@@ -221,10 +221,10 @@ test.describe('Homepage accessibility', () => {
         await page.keyboard.press('ArrowDown');
         await expect(page.getByRole('menuitem', { name: 'Data Portal', exact: true })).toBeFocused();
         await page.keyboard.press('ArrowDown');
-        const dataCentres = page.getByRole('menuitem', { name: 'Data Centres', exact: true });
-        await expect(dataCentres).toBeFocused();
-        await expect(dataCentres).toHaveAttribute('href', 'https://gfz-data-services.gfz.de/find/data-centres');
-        await expectContrastingFocus(dataCentres);
+        const communities = page.getByRole('menuitem', { name: 'Communities', exact: true });
+        await expect(communities).toBeFocused();
+        await expect(communities).toHaveAttribute('href', '/communities');
+        await expectContrastingFocus(communities);
         await page.keyboard.press('ArrowDown');
         await expect(page.getByRole('menuitem', { name: 'IGSN Portal', exact: true })).toBeFocused();
         await expectContrastingFocus(page.getByRole('menuitem', { name: 'IGSN Portal', exact: true }));

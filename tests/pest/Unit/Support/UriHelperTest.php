@@ -56,7 +56,7 @@ describe('UriHelper (PHP 8.5 RFC 3986 URI Parser)', function () {
             }
         });
 
-        it('parses IPv4 host correctly', function () {
+        it('parses IPv4 host', function () {
             $uri = UriHelper::parse('http://192.168.1.1:8080/path');
 
             expect($uri)->not->toBeNull()
@@ -64,7 +64,7 @@ describe('UriHelper (PHP 8.5 RFC 3986 URI Parser)', function () {
                 ->and($uri->getPort())->toBe(8080);
         });
 
-        it('parses IPv6 host correctly', function () {
+        it('parses IPv6 host', function () {
             $uri = UriHelper::parse('http://[::1]:8080/path');
 
             expect($uri)->not->toBeNull()
@@ -349,7 +349,7 @@ describe('UriHelper (PHP 8.5 RFC 3986 URI Parser)', function () {
             expect(UriHelper::getScheme('mailto:user@example.com'))->toBe('mailto');
         });
 
-        it('handles very long URLs gracefully', function () {
+        it('retains the complete path from a long URL', function () {
             $longPath = '/'.str_repeat('a', 2000);
             $uri = 'https://example.com'.$longPath;
 

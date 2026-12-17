@@ -54,7 +54,7 @@ it('warms count, facet and map extent caches for both portal scopes', function (
     $mapCache = app(PortalMapCacheService::class);
 
     foreach (PortalScope::cases() as $scope) {
-        foreach ([CacheKey::PORTAL_TEMPORAL_RANGE, CacheKey::PORTAL_DATACENTER_FACETS] as $cacheKey) {
+        foreach ([CacheKey::PORTAL_TEMPORAL_RANGE, CacheKey::PORTAL_COMMUNITY_FACETS] as $cacheKey) {
             $repository = method_exists(Cache::getStore(), 'tags')
                 ? Cache::tags(PortalCacheNamespace::tags($cacheKey, $scope))
                 : Cache::store();

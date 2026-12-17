@@ -17,7 +17,13 @@ const point: GeoLocation = {
     polygon_points: null,
 };
 
-async function openLocationPage(page: Page, locations: readonly GeoLocation[], preview: boolean, igsn = false) {
+async function openLocationPage(
+    page: Page,
+    locations: readonly GeoLocation[],
+    preview: boolean,
+    igsn = false,
+    styles = { styleUrl: '', darkStyleUrl: '' },
+) {
     await prepareHtmlInterception(page);
     let injected = false;
     await page.route('**/10.5880/**', async (route) => {
@@ -29,6 +35,8 @@ async function openLocationPage(page: Page, locations: readonly GeoLocation[], p
             const payload = JSON.parse(raw);
             if (payload.component === 'LandingPages/default_gfz') {
                 payload.props.resource.geo_locations = locations;
+                // Keep geometry tests independent of the tile service and WebGL.
+                Object.assign(payload.props.mapConfig.basemap, styles);
                 if (igsn) {
                     payload.component = 'LandingPages/default_gfz_igsn';
                     payload.props.sectionOrder = null;
@@ -81,6 +89,17 @@ async function clickPath(page: Page, path: Locator) {
     // A horizontal SVG stroke has a zero-height bounding box, so Locator.click considers it invisible.
     // The hit-tested screen point still receives an ordinary, trusted mouse click.
     await page.mouse.click(position!.x, position!.y);
+}
+
+async function expectWaypointCoordinates(map: Locator, waypoint: Locator, coordinates: string) {
+    // Leaflet can refit the map under the pointer as the preview finishes laying out.
+    // Keep the pointer over the rendered waypoint while React mounts its coordinate tooltip.
+    await expect
+        .poll(async () => {
+            await waypoint.hover();
+            return map.locator('.leaflet-tooltip').allTextContents();
+        })
+        .toEqual([coordinates]);
 }
 
 async function expectKeyboardPopupAccess(page: Page, map: Locator, trigger: Locator, text: string) {
@@ -139,6 +158,71 @@ const describedLocations: GeoLocation[] = [
     },
 ];
 
+for (const igsn of [false, true]) {
+    test(`${igsn ? 'IGSN preview' : 'dataset'} switches OpenFreeMap styles without losing an open description`, async ({ page, browserName }) => {
+        test.skip(browserName !== 'chromium', 'The headless WebGL renderer is exercised in Chromium.');
+        const requests: string[] = [];
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.route('**/test-map/styles/*', async (route) => {
+            const name = new URL(route.request().url()).pathname.split('/').pop()!;
+            requests.push(name);
+            await route.fulfill({
+                json: {
+                    version: 8,
+                    sources: {},
+                    layers: [{ id: 'base', type: 'background', paint: { 'background-color': name === 'dark' ? '#333333' : '#eeeeee' } }],
+                },
+            });
+        });
+        const location = { ...point, point_latitude: 30, point_longitude: 31, place: 'Cairo field visit' };
+        await openLocationPage(page, [location], igsn, igsn, { styleUrl: '/test-map/styles/liberty', darkStyleUrl: '/test-map/styles/dark' });
+        const map = page.locator('.leaflet-container');
+        const expectReady = async (names: string[]) => {
+            await expect.poll(() => requests).toEqual(names);
+            await expect(map.locator('.leaflet-gl-layer canvas')).toHaveCount(1);
+            await expect(map.getByRole('status')).toHaveCount(0);
+            await expect(map.getByRole('alert')).toHaveCount(0);
+            for (const name of ['OpenFreeMap', 'OpenMapTiles', 'OpenStreetMap']) {
+                await expect(map.getByRole('link', { name: new RegExp(name) })).toBeVisible();
+            }
+        };
+        await expectReady(['liberty']);
+        await map.getByRole('button', { name: 'Show coverage description for point' }).press('Enter');
+        const popup = map.getByRole('dialog', { name: 'Coverage description' });
+        await expect(popup).toContainText('Cairo field visit');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await expectReady(['liberty', 'dark']);
+        await expect(popup).toContainText('Cairo field visit');
+        await expect(popup.locator('[tabindex="-1"]')).toBeFocused();
+    });
+}
+
+test('a failed style request keeps preview markers interactive without disclosing the preview URL or loading raster tiles', async ({
+    page,
+    browserName,
+}) => {
+    const styleUrl = 'https://maps.example.test/styles/unavailable';
+    const referrers: string[] = [];
+    const rasterHosts: string[] = [];
+    await page.route(styleUrl, async (route) => {
+        referrers.push((await route.request().headerValue('referer')) ?? '');
+        await route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' } });
+    });
+    await page.route(/^https:\/\/(?:tile\.openstreetmap\.org|[a-z]\.basemaps\.cartocdn\.com)\//, async (route) => {
+        rasterHosts.push(new URL(route.request().url()).hostname);
+        await route.abort();
+    });
+    await openLocationPage(page, [describedLocations[0]], true, false, { styleUrl, darkStyleUrl: styleUrl });
+    const map = page.locator('.leaflet-container');
+    await expect(map.getByRole('alert')).toHaveText('The map background is temporarily unavailable.');
+    await map.locator('.leaflet-marker-icon').click();
+    await expect(map.locator('.leaflet-popup-content')).toHaveText('Point coverage');
+    // Browsers without WebGL may reject the layer before requesting the style.
+    if (browserName === 'chromium') expect(referrers.length).toBeGreaterThan(0);
+    for (const referrer of referrers) expect(['', new URL('/', page.url()).href]).toContain(referrer);
+    expect(rasterHosts).toEqual([]);
+});
+
 for (const preview of [false, true]) {
     for (const [name, locations] of [
         ['identical polar points', [point, { ...point, id: 2 }, { ...point, id: 3 }]],
@@ -173,8 +257,11 @@ for (const preview of [false, true]) {
         }) => {
             await openLocationPage(page, describedLocations, preview, igsn);
             const map = page.locator('.leaflet-container');
+            await expect(map.getByRole('alert')).toHaveText('The map background is temporarily unavailable.');
+            await expect(map.locator('.leaflet-tile, .leaflet-gl-layer')).toHaveCount(0);
             // Leave room for popup auto-panning, especially in the narrower IGSN map column.
-            await map.getByRole('button', { name: 'Zoom out', exact: true }).click();
+            const zoomOut = map.getByRole('button', { name: 'Zoom out', exact: true });
+            if (await zoomOut.isEnabled()) await zoomOut.click();
             const popup = map.locator('.leaflet-popup-content');
             const marker = map.locator('.leaflet-marker-icon');
             await marker.click();
@@ -222,11 +309,8 @@ for (const preview of [false, true]) {
                 // Start a fresh hover after focus restoration and popup panning; let old tooltip animations finish.
                 await map.hover({ position: { x: 15, y: 80 } });
                 await expect(map.locator('.leaflet-tooltip')).toHaveCount(0);
-                await waypoint.hover();
                 const coordinate = describedLocations[3].polygon_points![index];
-                await expect(map.locator('.leaflet-tooltip')).toHaveText(
-                    `Lat: ${coordinate.latitude.toFixed(6)}, Lon: ${coordinate.longitude.toFixed(6)}`,
-                );
+                await expectWaypointCoordinates(map, waypoint, `Lat: ${coordinate.latitude.toFixed(6)}, Lon: ${coordinate.longitude.toFixed(6)}`);
                 await waypoint.click();
                 await expect(popup).toHaveText('Line coverage');
                 await expect(map.locator('.leaflet-tooltip')).toHaveCount(0);
@@ -271,8 +355,7 @@ for (const preview of [false, true]) {
         // Touch-like activation has no preceding mouseover, so it must not open even a coordinate tooltip.
         await waypoint.dispatchEvent('click');
         await expect(map.locator('.leaflet-tooltip')).toHaveCount(0);
-        await waypoint.hover();
-        await expect(map.locator('.leaflet-tooltip')).toHaveText('Lat: -30.000000, Lon: 100.000000');
+        await expectWaypointCoordinates(map, waypoint, 'Lat: -30.000000, Lon: 100.000000');
         await waypoint.click();
         await expect(map.locator('.leaflet-popup')).toHaveCount(0);
         await map.hover({ position: { x: 15, y: 80 } });
@@ -284,6 +367,7 @@ test('preview map keeps coverage visible after its container changes size withou
     await openLocationPage(page, describedLocations, true);
     const map = page.locator('.leaflet-container');
     const marker = map.locator('.leaflet-marker-icon');
+    const waypoint = map.getByRole('button', { name: 'Show coverage description for waypoint 3', exact: true });
 
     for (const width of [320, 640]) {
         await page.getByTestId('map-container').evaluate((element, size) => {
@@ -306,6 +390,7 @@ test('preview map keeps coverage visible after its container changes size withou
         await marker.click();
         await expect(map.locator('.leaflet-popup-content')).toHaveText('Point coverage');
         await map.getByRole('button', { name: 'Close popup' }).click();
+        await expectWaypointCoordinates(map, waypoint, 'Lat: -30.000000, Lon: 100.000000');
     }
 });
 
@@ -317,7 +402,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
             'München & Küste\n<img src=x onerror=alert(1)>\n' + 'https://example.test/'.repeat(30) + '\n' + 'Full coverage description\n'.repeat(50);
         await openLocationPage(page, [{ ...describedLocations[0], place: text }], false);
         const map = page.locator('.leaflet-container');
-        await map.locator('.leaflet-marker-icon').click();
+        const marker = map.getByRole('button', { name: 'Show coverage description for point', exact: true });
+        await expect(marker).toHaveAttribute('aria-haspopup', 'dialog');
+        await marker.press('Enter');
         const popup = map.locator('.leaflet-popup-content');
         await expect(popup).toHaveText(text);
         await expect(popup.locator('img')).toHaveCount(0);
@@ -377,7 +464,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         if (browserName === 'chromium') {
             await map.getByRole('button', { name: 'Fullscreen', exact: true }).click();
             await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
-            await map.locator('.leaflet-marker-icon').click();
+            await marker.press('Enter');
             await expect(popup).toHaveText(text);
             await map.getByRole('button', { name: 'Exit Fullscreen', exact: true }).click();
             await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);

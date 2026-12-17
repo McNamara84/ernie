@@ -115,7 +115,7 @@ describe('DataCiteXmlExporter - Required Fields', function () {
         expect($xml)->toContain('<identifier identifierType="DOI">10.82433/B09Z-4K37</identifier>');
     });
 
-    test('handles missing DOI gracefully', function () {
+    test('emits an empty DOI identifier when the DOI is absent', function () {
         $resource = Resource::factory()->create(['doi' => null]);
 
         $xml = $this->exporter->export($resource);

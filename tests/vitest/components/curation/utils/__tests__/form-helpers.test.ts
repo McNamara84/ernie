@@ -402,7 +402,7 @@ describe('mapInitialAuthorToEntry', () => {
         expect(mapInitialAuthorToEntry(undefined as unknown as Parameters<typeof mapInitialAuthorToEntry>[0])).toBeNull();
     });
 
-    it('maps person author correctly', () => {
+    it('maps person author', () => {
         const initial = {
             type: 'person' as const,
             resourceCreatorId: 42,
@@ -447,7 +447,7 @@ describe('mapInitialAuthorToEntry', () => {
         });
     });
 
-    it('maps institution author correctly', () => {
+    it('maps institution author', () => {
         const initial = {
             type: 'institution' as const,
             institutionName: ' GFZ Potsdam ',
@@ -518,7 +518,7 @@ describe('mapInitialContributorToEntry', () => {
         expect(mapInitialContributorToEntry(undefined as unknown as Parameters<typeof mapInitialContributorToEntry>[0])).toBeNull();
     });
 
-    it('maps person contributor correctly', () => {
+    it('maps person contributor', () => {
         const initial = {
             type: 'person' as const,
             orcid: '0000-0001-2345-6789',
@@ -561,7 +561,7 @@ describe('mapInitialContributorToEntry', () => {
         expect(personResult.website).toBe('');
     });
 
-    it('maps institution contributor correctly', () => {
+    it('maps institution contributor', () => {
         const initial = {
             type: 'institution' as const,
             institutionName: ' Research Center ',

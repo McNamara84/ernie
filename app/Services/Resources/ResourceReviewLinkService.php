@@ -35,6 +35,8 @@ final readonly class ResourceReviewLinkService
      */
     private const RELATIONS = [
         'landingPage',
+        'resourceType',
+        'igsnMetadata',
         'titles.titleType',
         'creators',
         'rights',
@@ -151,7 +153,7 @@ final readonly class ResourceReviewLinkService
                 continue;
             }
 
-            if ($resource->landingPage?->preview_url === null) {
+            if (! $resource->landingPage?->hasDraftPreview()) {
                 $invalidSelections[] = "#{$resourceId} has no review link";
             }
         }

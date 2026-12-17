@@ -1,12 +1,14 @@
 /**
  * @vitest-environment jsdom
  */
-import { fireEvent, render, screen, within } from '@tests/vitest/utils/render';
+import { act, fireEvent, render, screen, within } from '@tests/vitest/utils/render';
 import L from 'leaflet';
 import { MapContainer } from 'react-leaflet';
 import { describe, expect, it, vi } from 'vitest';
 
 const fitBoundsMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@/components/maps/OpenFreeMapBasemap', () => ({ OpenFreeMapBasemap: vi.fn(() => null) }));
 
 // Mock react-leaflet components since they require browser APIs
 vi.mock('react-leaflet', () => ({
@@ -20,9 +22,6 @@ vi.mock('react-leaflet', () => ({
         >
             {children}
         </div>
-    )),
-    TileLayer: vi.fn(({ noWrap, referrerPolicy, url }) => (
-        <div data-testid="tile-layer" data-no-wrap={String(noWrap)} data-referrer-policy={referrerPolicy} data-url={url} />
     )),
     Marker: vi.fn(({ position, children }) => (
         <div data-testid="marker" data-position={JSON.stringify(position)}>
@@ -103,7 +102,15 @@ vi.mock('leaflet/dist/images/marker-icon-2x.png', () => ({ default: 'marker-icon
 vi.mock('leaflet/dist/images/marker-icon.png', () => ({ default: 'marker-icon.png' }));
 vi.mock('leaflet/dist/images/marker-shadow.png', () => ({ default: 'marker-shadow.png' }));
 
+import { OpenFreeMapBasemap } from '@/components/maps/OpenFreeMapBasemap';
 import { LocationSection } from '@/pages/LandingPages/components/LocationSection';
+
+const basemap = {
+    provider: 'openfreemap',
+    styleUrl: 'https://maps.example.test/light',
+    darkStyleUrl: 'https://maps.example.test/dark',
+    language: 'en',
+} as const;
 
 describe('historical location failures', () => {
     const point = {
@@ -171,14 +178,13 @@ describe('historical location failures', () => {
 });
 
 describe('LocationSection', () => {
-
     describe('rendering', () => {
-        it('should not render when geoLocations is empty', () => {
+        it('does not render when geoLocations is empty', () => {
             const { container } = render(<LocationSection geoLocations={[]} />);
             expect(container.firstChild).toBeNull();
         });
 
-        it('should not render when geoLocations only has place names without coordinates', () => {
+        it('does not render when geoLocations only has place names without coordinates', () => {
             const { container } = render(
                 <LocationSection
                     geoLocations={[
@@ -200,7 +206,7 @@ describe('LocationSection', () => {
             expect(container.firstChild).toBeNull();
         });
 
-        it('should render the section title', () => {
+        it('renders the section title', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -223,7 +229,7 @@ describe('LocationSection', () => {
             expect(screen.getByText('Location')).toBeInTheDocument();
         });
 
-        it('should render MapContainer when valid coordinates exist', () => {
+        it('renders MapContainer when valid coordinates exist', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -246,9 +252,10 @@ describe('LocationSection', () => {
             expect(screen.getByTestId('map-container')).toBeInTheDocument();
         });
 
-        it('should render maps with a 1:1 aspect ratio and bounded world tiles', () => {
+        it('renders maps with a 1:1 aspect ratio and a single bounded world', () => {
             render(
                 <LocationSection
+                    basemap={basemap}
                     geoLocations={[
                         {
                             id: 1,
@@ -271,7 +278,8 @@ describe('LocationSection', () => {
             expect(JSON.parse(screen.getByTestId('leaflet-map').dataset.boundsOptions || '{}')).toEqual({ padding: [20, 20], maxZoom: 2 });
             expect(screen.getByTestId('leaflet-map').dataset.maxBoundsViscosity).toBe('1');
             expect(screen.getByTestId('leaflet-map').dataset.worldCopyJump).toBe('false');
-            expect(screen.getByTestId('tile-layer').dataset.noWrap).toBe('true');
+            expect(vi.mocked(MapContainer).mock.lastCall?.[0]).toMatchObject({ minZoom: 0, maxZoom: 18 });
+            expect(vi.mocked(OpenFreeMapBasemap).mock.lastCall?.[0]).toMatchObject({ renderWorldCopies: false, maxZoom: 18 });
             expect(fitBoundsMock).toHaveBeenCalledWith(expect.anything(), { padding: [20, 20], maxZoom: 2 });
         });
 
@@ -304,7 +312,7 @@ describe('LocationSection', () => {
     });
 
     describe('point locations', () => {
-        it('should render a Marker for point coordinates', () => {
+        it('renders a Marker for point coordinates', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -329,7 +337,7 @@ describe('LocationSection', () => {
             expect(marker.dataset.position).toBe('[52.3806,13.0661]');
         });
 
-        it('should render multiple Markers for multiple points', () => {
+        it('renders multiple Markers for multiple points', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -365,7 +373,7 @@ describe('LocationSection', () => {
             expect(markers).toHaveLength(2);
         });
 
-        it('should render the location description in the point marker popup', () => {
+        it('renders the location description in the point marker popup', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -388,7 +396,7 @@ describe('LocationSection', () => {
             expect(screen.getByTestId('popup')).toHaveTextContent('KOU Kourou maintained by: Bureau Central de Magnétisme Terrestre, BCMT');
         });
 
-        it('should keep each description associated with its point marker', () => {
+        it('keeps each description associated with its point marker', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -427,7 +435,7 @@ describe('LocationSection', () => {
             expect(within(markers[1]).queryByText('KOU Kourou')).not.toBeInTheDocument();
         });
 
-        it('should not render empty popups for point markers without descriptions', () => {
+        it('does not render empty popups for point markers without descriptions', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -465,7 +473,7 @@ describe('LocationSection', () => {
     });
 
     describe('bounding box locations', () => {
-        it('should render a Rectangle for bounding box coordinates', () => {
+        it('renders a Rectangle for bounding box coordinates', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -595,7 +603,7 @@ describe('LocationSection', () => {
     });
 
     describe('polygon locations', () => {
-        it('should render a Polygon for polygon coordinates', () => {
+        it('renders a Polygon for polygon coordinates', () => {
             const polygonPoints = [
                 { longitude: 9.19, latitude: 47.66 },
                 { longitude: 9.37, latitude: 47.5 },
@@ -634,7 +642,7 @@ describe('LocationSection', () => {
             ]);
         });
 
-        it('should not render Polygon with less than 3 points', () => {
+        it('does not render Polygon with less than 3 points', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -663,7 +671,7 @@ describe('LocationSection', () => {
     });
 
     describe('line locations', () => {
-        it('should render a Polyline and coordinate tooltips for every waypoint', () => {
+        it('renders a Polyline and coordinate tooltips for every waypoint', () => {
             const linePoints = [
                 { longitude: 13.0661, latitude: 52.3806 },
                 { longitude: 14.1234, latitude: 53.9876 },
@@ -700,7 +708,7 @@ describe('LocationSection', () => {
         });
     });
     describe('mixed locations', () => {
-        it('should render all geometry types together', () => {
+        it('renders all geometry types together', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -757,7 +765,7 @@ describe('LocationSection', () => {
             expect(screen.getByTestId('polygon')).toBeInTheDocument();
         });
 
-        it('should show a global coverage message without rendering a map for global-only coverage', () => {
+        it('shows a global coverage message without rendering a map for global-only coverage', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -783,7 +791,7 @@ describe('LocationSection', () => {
             expect(screen.queryByTestId('rectangle')).not.toBeInTheDocument();
         });
 
-        it('should render local point geometry and the message for mixed global and point coverage', () => {
+        it('renders local point geometry and the message for mixed global and point coverage', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -820,7 +828,7 @@ describe('LocationSection', () => {
             expect(screen.queryByTestId('rectangle')).not.toBeInTheDocument();
         });
 
-        it('should render only local rectangles for mixed global and local box coverage', () => {
+        it('renders only local rectangles for mixed global and local box coverage', () => {
             render(
                 <LocationSection
                     geoLocations={[
@@ -861,7 +869,7 @@ describe('LocationSection', () => {
         });
     });
 
-    describe('TileLayer', () => {
+    describe('OpenFreeMap background', () => {
         const sampleGeoLocations = [
             {
                 id: 1,
@@ -877,35 +885,70 @@ describe('LocationSection', () => {
             },
         ];
 
-        it('should render TileLayer with OpenStreetMap', () => {
+        it.each(['map', 'combined'] as const)('switches styles in the %s card without replacing the Leaflet map or geometry', (content) => {
+            const props = { basemap, geoLocations: sampleGeoLocations, content };
+            const { rerender } = render(<LocationSection {...props} />);
+            const map = screen.getByTestId('leaflet-map');
+            const marker = screen.getByTestId('marker');
+            const layer = vi.mocked(OpenFreeMapBasemap);
+            expect(layer.mock.lastCall?.[0].config).toMatchObject({ language: 'en', styleUrl: basemap.styleUrl });
+            rerender(<LocationSection {...props} isDark />);
+            expect(layer.mock.lastCall?.[0].config).toMatchObject({ language: 'en', styleUrl: basemap.darkStyleUrl });
+            expect(screen.getByTestId('leaflet-map')).toBe(map);
+            expect(screen.getByTestId('marker')).toBe(marker);
+            rerender(<LocationSection {...props} />);
+            expect(layer.mock.lastCall?.[0].config.styleUrl).toBe(basemap.styleUrl);
+        });
+
+        it('keeps the marker and map available through loading, failure and recovery', () => {
+            render(<LocationSection geoLocations={sampleGeoLocations} basemap={basemap} />);
+            const marker = screen.getByTestId('marker');
+            const { onStatusChange } = vi.mocked(OpenFreeMapBasemap).mock.lastCall![0];
+            expect(screen.getByRole('status')).toHaveTextContent('Loading map background...');
+            act(() => onStatusChange('error'));
+            expect(screen.getByRole('alert')).toHaveTextContent('The map background is temporarily unavailable.');
+            expect(screen.getByTestId('marker')).toBe(marker);
+            act(() => onStatusChange('ready'));
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+            expect(screen.getByTestId('marker')).toBe(marker);
+        });
+
+        it('does not contact a provider if the configuration is absent', () => {
             render(<LocationSection geoLocations={sampleGeoLocations} />);
-            expect(screen.getByTestId('tile-layer')).toBeInTheDocument();
+            expect(OpenFreeMapBasemap).not.toHaveBeenCalled();
+            expect(screen.getByRole('alert')).toHaveTextContent('The map background is temporarily unavailable.');
+            expect(screen.getByTestId('marker')).toBeInTheDocument();
         });
 
-        it('should use the official OpenStreetMap tile URL and send only the origin in light mode', () => {
-            render(<LocationSection geoLocations={sampleGeoLocations} />);
-            const tile = screen.getByTestId('tile-layer');
-            expect(tile.dataset.url).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
-            expect(tile.dataset.referrerPolicy).toBe('strict-origin');
-        });
-
-        it('should use CartoDB dark tiles when isDark is true', () => {
-            render(<LocationSection geoLocations={sampleGeoLocations} isDark={true} />);
-            const tile = screen.getByTestId('tile-layer');
-            expect(tile.dataset.url).toContain('basemaps.cartocdn.com');
-            expect(tile.dataset.url).toContain('dark_all');
-            expect(tile).not.toHaveAttribute('data-referrer-policy');
-        });
-
-        it('should use OpenStreetMap tiles when isDark is false', () => {
-            render(<LocationSection geoLocations={sampleGeoLocations} isDark={false} />);
-            const tile = screen.getByTestId('tile-layer');
-            expect(tile.dataset.url).toContain('openstreetmap.org');
+        it('skips the background for text-only, invalid and global coverage', () => {
+            const { rerender } = render(<LocationSection geoLocations={sampleGeoLocations} basemap={basemap} content="details" samplingLocation />);
+            rerender(<LocationSection geoLocations={[{ ...sampleGeoLocations[0], point_latitude: 92 }]} basemap={basemap} />);
+            expect(screen.getByTestId('invalid-geolocation-message')).toBeInTheDocument();
+            rerender(
+                <LocationSection
+                    geoLocations={[
+                        {
+                            ...sampleGeoLocations[0],
+                            point_longitude: null,
+                            point_latitude: null,
+                            geo_type: 'box',
+                            west_bound_longitude: -180,
+                            east_bound_longitude: 180,
+                            south_bound_latitude: -90,
+                            north_bound_latitude: 90,
+                        },
+                    ]}
+                    basemap={basemap}
+                />,
+            );
+            expect(screen.getByTestId('global-coverage-message')).toBeInTheDocument();
+            expect(OpenFreeMapBasemap).not.toHaveBeenCalled();
         });
     });
 
     describe('fullscreen support', () => {
-        it('should gracefully handle when fullscreen API is not available', () => {
+        it('gracefully handles when fullscreen API is not available', () => {
             // The FullscreenControl checks for requestFullscreen support
             // and only renders when it's available. In jsdom, it may or may not be mocked.
             // The component should not throw an error regardless.

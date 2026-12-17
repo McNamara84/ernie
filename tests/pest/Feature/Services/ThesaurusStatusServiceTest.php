@@ -78,7 +78,7 @@ describe('getLocalStatus', function () {
         ]);
     });
 
-    test('counts flat concepts correctly', function () {
+    test('counts flat concepts', function () {
         Storage::put('gcmd-platforms.json', json_encode([
             'lastUpdated' => '2025-01-10T12:00:00Z',
             'data' => [
@@ -144,7 +144,7 @@ describe('getLocalStatus', function () {
         expect($status['lastUpdated'])->toBe('2025-01-10T12:00:00Z');
     });
 
-    test('handles missing data key gracefully', function () {
+    test('reports the local thesaurus status when the concept data is missing', function () {
         Storage::put('gcmd-instruments.json', json_encode([
             'lastUpdated' => '2025-01-10T12:00:00Z',
             // No 'data' key
@@ -167,7 +167,7 @@ describe('getLocalStatus', function () {
         ]);
     });
 
-    test('handles missing lastUpdated key gracefully', function () {
+    test('reports the concept count and a null update date when the timestamp is absent', function () {
         Storage::put('gcmd-platforms.json', json_encode([
             'data' => [
                 ['id' => '1', 'text' => 'Platform A'],

@@ -6,6 +6,8 @@ set -eu
 # verified Docker dependencies without reading application sources over the
 # Docker Desktop bind mount for every build plugin.
 cd /var/www/pest-workspace
-ln -s /var/www/html/node_modules node_modules
+if [ ! -d node_modules ]; then
+    ln -s /var/www/html/node_modules node_modules
+fi
 export WAYFINDER_COMMAND='php -d memory_limit=2G artisan ernie:wayfinder-generate'
 npm run build

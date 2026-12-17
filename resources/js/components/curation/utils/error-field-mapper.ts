@@ -50,8 +50,8 @@ const SECTION_MAP: Record<string, SectionMapping> = {
     version: { sectionId: 'resource-info', sectionName: 'Resource Information' },
     language: { sectionId: 'resource-info', sectionName: 'Resource Information' },
     titles: { sectionId: 'resource-info', sectionName: 'Resource Information' },
-    datacenter_id: { sectionId: 'resource-info', sectionName: 'Resource Information' },
-    datacenters: { sectionId: 'resource-info', sectionName: 'Resource Information' },
+    community_id: { sectionId: 'resource-info', sectionName: 'Resource Information' },
+    communities: { sectionId: 'resource-info', sectionName: 'Resource Information' },
     licenses: { sectionId: 'licenses-rights', sectionName: 'Licenses & Rights' },
     customLicenses: { sectionId: 'licenses-rights', sectionName: 'Licenses & Rights' },
     authors: { sectionId: 'authors', sectionName: 'Authors' },
@@ -66,6 +66,7 @@ const SECTION_MAP: Record<string, SectionMapping> = {
     spatialTemporalCoverages: { sectionId: 'spatial-temporal-coverage', sectionName: 'Spatial & Temporal Coverage' },
     dates: { sectionId: 'dates', sectionName: 'Dates' },
     relatedIdentifiers: { sectionId: 'related-work', sectionName: 'Related Work' },
+    relatedWorkLabelUpdates: { sectionId: 'related-work', sectionName: 'Related Work' },
     instruments: { sectionId: 'used-instruments', sectionName: 'Used Instruments' },
     fundingReferences: { sectionId: 'funding-references', sectionName: 'Funding References' },
 };
@@ -80,8 +81,8 @@ const SIMPLE_FIELD_MAP: Record<string, string> = {
     accessLevel: '#accessLevel',
     version: '#version',
     language: '#language',
-    datacenter_id: '#datacenter',
-    datacenters: '#datacenter',
+    community_id: '#community',
+    communities: '#community',
 };
 
 /**
@@ -195,9 +196,9 @@ function resolveFieldSelector(backendKey: string, context: ErrorFieldMappingCont
                 }
 
                 return index === '0' ? '[data-testid="abstract-textarea"]' : null;
-            case 'datacenter_id':
-            case 'datacenters':
-                return '#datacenter';
+            case 'community_id':
+            case 'communities':
+                return '#community';
             case 'licenses':
                 return `[data-testid="license-select-${index}"]`;
             case 'customLicenses':

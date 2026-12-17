@@ -105,7 +105,7 @@ describe('EditorSettings page', () => {
                 descriptionTypes={[]}
                 relationTypes={[]}
                 identifierTypes={[]}
-                datacenters={[]}
+                communities={[]}
             />,
         );
         fireEvent.click(screen.getByRole('button', { name: /^Resource Types/ }));
@@ -145,7 +145,7 @@ describe('EditorSettings page', () => {
                 descriptionTypes={[]}
                 relationTypes={[]}
                 identifierTypes={[]}
-                datacenters={[]}
+                communities={[]}
             />,
         );
 
@@ -182,7 +182,7 @@ describe('EditorSettings page', () => {
                 descriptionTypes={[]}
                 relationTypes={[]}
                 identifierTypes={[]}
-                datacenters={[]}
+                communities={[]}
             />,
         );
         fireEvent.click(screen.getByRole('button', { name: /^Resource Types/ }));
@@ -208,7 +208,7 @@ describe('EditorSettings page', () => {
                 descriptionTypes={[]}
                 relationTypes={[]}
                 identifierTypes={[]}
-                datacenters={[]}
+                communities={[]}
             />,
         );
         fireEvent.click(screen.getByRole('button', { name: /^Resource Types/ }));
@@ -248,7 +248,7 @@ describe('License settings', () => {
                 descriptionTypes={[]}
                 relationTypes={[]}
                 identifierTypes={[]}
-                datacenters={[]}
+                communities={[]}
             />,
         );
         fireEvent.click(screen.getByRole('button', { name: /^Licenses/ }));
@@ -288,7 +288,7 @@ describe('Language settings', () => {
                 descriptionTypes={[]}
                 relationTypes={[]}
                 identifierTypes={[]}
-                datacenters={[]}
+                communities={[]}
             />,
         );
         fireEvent.click(screen.getByRole('button', { name: /^Languages/ }));
@@ -320,7 +320,7 @@ describe('Date Type settings', () => {
                 descriptionTypes={[]}
                 relationTypes={[]}
                 identifierTypes={[]}
-                datacenters={[]}
+                communities={[]}
             />,
         );
         fireEvent.click(screen.getByRole('button', { name: /^Date Types/ }));
@@ -354,7 +354,7 @@ const independentSettingsProps: React.ComponentProps<typeof EditorSettings> = {
     thesauri: [],
     pidSettings: [],
     landingPageDomains: [],
-    datacenters: [],
+    communities: [],
 };
 
 const editorSections = [

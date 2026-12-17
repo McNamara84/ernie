@@ -14,6 +14,7 @@ import { formatRelationType, getCopyableCitation, hasDisplayableIdentifier, Rela
 const RelationBrowserModal = lazy(() => import('./RelationBrowserModal').then((m) => ({ default: m.RelationBrowserModal })));
 
 interface RelatedWorkSectionProps {
+    heading?: string;
     relatedIdentifiers: LandingPageRelatedIdentifier[];
     /** Optional full identifier set used by the Relation Browser instead of the visible Related Work list. */
     relationBrowserRelatedIdentifiers?: LandingPageRelatedIdentifier[];
@@ -51,6 +52,7 @@ function groupRelatedIdentifiersByType(relations: LandingPageRelatedIdentifier[]
  * IsSupplementTo relations are excluded because the description section owns them.
  */
 export function RelatedWorkSection({
+    heading = 'Related Work',
     relatedIdentifiers,
     relationBrowserRelatedIdentifiers,
     relatedItems = [],
@@ -225,7 +227,7 @@ export function RelatedWorkSection({
         <LandingPageCard aria-labelledby="heading-related-work" data-testid="related-works-section">
             <div className="mb-4 flex items-center justify-between">
                 <h2 id="heading-related-work" className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                    Related Work
+                    {heading}
                 </h2>
                 <Button
                     variant="ghost"

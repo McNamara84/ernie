@@ -12,6 +12,7 @@ use App\Models\Resource;
 use App\Models\ResourceDoiPublication;
 use App\Models\ResourceTombstoneTransition;
 use App\Models\User;
+use App\Support\DataCiteRegistrationEvidence;
 use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * Authenticated DataCite REST API transport shared by all write paths.
+ *
+ * @phpstan-type BeforeWrite Closure(array<string, mixed> &$payload, ?DataCiteRegistrationEvidence $evidence): void
  */
 class DataCiteMemberApiClient
 {
@@ -51,6 +54,11 @@ class DataCiteMemberApiClient
     public function endpoint(): string
     {
         return $this->endpoint;
+    }
+
+    public function doiUrl(string $identifier): string
+    {
+        return "{$this->endpoint}/dois/".rawurlencode(trim($identifier));
     }
 
     public function contextFingerprint(): string
@@ -131,6 +139,20 @@ class DataCiteMemberApiClient
         );
     }
 
+    /** @param non-empty-list<string> $dois */
+    public function findRepositoryDois(array $dois, string $prefix): Response
+    {
+        $identifiers = array_map(fn (string $doi): string => '"'.addcslashes($doi, '\\"').'"', $dois);
+        $query = http_build_query([
+            'client-id' => $this->repositoryClientId($prefix),
+            'query' => 'doi:('.implode(' OR ', $identifiers).')',
+            'page' => ['size' => count($dois)],
+            'disable-facets' => 'true',
+        ], encoding_type: PHP_QUERY_RFC3986);
+
+        return $this->send('GET', "{$this->endpoint}/dois?{$query}", deferWhenLimited: true, credentialIdentifier: $prefix);
+    }
+
     /** Find a previously accepted create by its resource-specific stable target. */
     public function findDoisByUrl(string $targetUrl, string $prefix): Response
     {
@@ -149,7 +171,10 @@ class DataCiteMemberApiClient
         );
     }
 
-    /** @param array<string, mixed> $payload */
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  BeforeWrite|null  $beforeWrite
+     */
     public function createDoi(array $payload, bool $allowRetry = false, ?Closure $beforeWrite = null): Response
     {
         // An embargo create uses a durable reconciliation marker. A timed-out
@@ -167,7 +192,7 @@ class DataCiteMemberApiClient
     /**
      * @param  array<string, mixed>  $payload
      * @param  string|null  $writtenRevision  Receives this call's last PUT revision; verify under the DOI lock before acknowledging it later.
-     * @param  (Closure(): void)|null  $beforeWrite  Recheck local state under the DOI lock on every attempt, after admission waits.
+     * @param  BeforeWrite|null  $beforeWrite  Recheck local state under the DOI lock on every attempt, after admission waits.
      */
     public function updateDoi(string $identifier, array $payload, ?int $tombstoneTransitionId = null, ?string $expectedWriteRevision = null, ?string &$writtenRevision = null, ?Closure $beforeWrite = null, ?int $publicationId = null): Response
     {
@@ -235,7 +260,7 @@ class DataCiteMemberApiClient
 
     /**
      * @param  array<string, mixed>|null  $payload
-     * @param  (Closure(): void)|null  $beforeWrite
+     * @param  BeforeWrite|null  $beforeWrite
      */
     private function send(
         string $method,
@@ -274,7 +299,9 @@ class DataCiteMemberApiClient
                             return $delay;
                         }
 
-                        $beforeWrite?->__invoke();
+                        if ($payload !== null && $beforeWrite !== null) {
+                            $beforeWrite($payload, null);
+                        }
 
                         return $this->request($credentialIdentifier)->send($method, $url, $payload === null ? [] : ['json' => $payload]);
                     }, $deferWhenLimited);
@@ -290,7 +317,7 @@ class DataCiteMemberApiClient
             $writtenRevision = $writeRevision;
 
             if ($response->status() === 429) {
-                $this->limiter->imposeCooldown($this->retryAfterSeconds($response));
+                $this->limiter->imposeCooldown(self::retryAfterSeconds($response));
 
                 return $response;
             }
@@ -305,7 +332,7 @@ class DataCiteMemberApiClient
 
     /**
      * @param  array<string, mixed>  $payload
-     * @param  (Closure(): void)|null  $beforeWrite
+     * @param  BeforeWrite|null  $beforeWrite
      */
     private function sendWrite(string $identifier, string $url, array $payload, string &$revision, bool $deferWhenLimited, ?int $tombstoneTransitionId, ?Closure $beforeWrite, ?int $publicationId): Response
     {
@@ -340,7 +367,7 @@ class DataCiteMemberApiClient
                     if ($delay > 0) {
                         return $delay;
                     }
-                    $beforeWrite?->__invoke();
+                    $beforeWrite?->__invoke($prepared, $evidence);
                     $revision = DataCiteDoiWriteLockService::beginWrite($identifier, $this->testMode);
                     $response = $this->request($identifier)->put($url, $prepared);
                     if ($response->successful()) {
@@ -425,7 +452,7 @@ class DataCiteMemberApiClient
         return app(InteractiveApiRequestContextService::class)->isInteractive() ? min(2, $attempts) : $attempts;
     }
 
-    private function retryAfterSeconds(Response $response): int
+    public static function retryAfterSeconds(Response $response): int
     {
         $header = trim((string) $response->header('Retry-After'));
         if ($header !== '' && ctype_digit($header)) {
@@ -455,7 +482,7 @@ class DataCiteMemberApiClient
 
         $interactive = app(InteractiveApiRequestContextService::class)->isInteractive();
 
-        return Http::withBasicAuth($username, $password)
+        return Http::withBasicAuth($username, $password)->withoutRedirecting()
             ->withHeaders([
                 'Content-Type' => 'application/vnd.api+json',
                 'Accept' => 'application/vnd.api+json',
@@ -513,10 +540,5 @@ class DataCiteMemberApiClient
             ?? data_get($payload, 'data.attributes.prefix');
 
         return is_string($identifier) ? $identifier : null;
-    }
-
-    private function doiUrl(string $identifier): string
-    {
-        return "{$this->endpoint}/dois/".rawurlencode(trim($identifier));
     }
 }

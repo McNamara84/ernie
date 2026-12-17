@@ -5,10 +5,12 @@ use App\Models\ResourceType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    Storage::fake('local');
     $this->artisan('db:seed', ['--class' => 'TitleTypeSeeder']);
     $this->artisan('db:seed', ['--class' => 'ResourceTypeSeeder']);
     $this->artisan('db:seed', ['--class' => 'DateTypeSeeder']);
@@ -56,10 +58,9 @@ describe('IGSN CSV Upload Error Handling', function () {
     test('returns structured error for empty CSV', function () {
         $emptyCsv = UploadedFile::fake()->createWithContent('empty.csv', '');
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/dashboard/upload-igsn-csv', ['file' => $emptyCsv]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $emptyCsv]);
 
-        $response->assertStatus(422)
+        $response->assertOk()
             ->assertJson(['success' => false])
             ->assertJsonStructure([
                 'success',
@@ -85,10 +86,9 @@ describe('IGSN CSV Upload Error Handling', function () {
         $csvContent = "igsn|title|name\nEXISTING_IGSN_001|Test Title|Test Author";
         $file = UploadedFile::fake()->createWithContent('duplicate.csv', $csvContent);
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
-        $response->assertStatus(422)
+        $response->assertOk()
             ->assertJson(['success' => false])
             ->assertJsonStructure([
                 'success',
@@ -112,10 +112,9 @@ describe('IGSN CSV Upload Error Handling', function () {
         $csvContent = "igsn|title|name\nTEST_IGSN_001||Test Author";
         $file = UploadedFile::fake()->createWithContent('missing_title.csv', $csvContent);
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
-        $response->assertStatus(422)
+        $response->assertOk()
             ->assertJson(['success' => false])
             ->assertJsonStructure([
                 'success',
@@ -135,10 +134,9 @@ describe('IGSN CSV Upload Error Handling', function () {
         $csvContent = "igsn|title|name\n||";
         $file = UploadedFile::fake()->createWithContent('my-samples.csv', $csvContent);
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
-        $response->assertStatus(422);
+        $response->assertOk();
         expect($response->json('filename'))->toBe('my-samples.csv');
     });
 
@@ -152,10 +150,9 @@ describe('IGSN CSV Upload Error Handling', function () {
         $csvContent = "igsn|title|name\nDUPLICATE_001|Test Title|Test Author";
         $file = UploadedFile::fake()->createWithContent('test.csv', $csvContent);
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
-        $response->assertStatus(422);
+        $response->assertOk();
 
         $errors = $response->json('errors');
         expect($errors[0]['row'])->toBe(2); // Row 2 (after header)
@@ -176,10 +173,9 @@ describe('IGSN CSV Upload Error Handling', function () {
         $csvContent = "igsn|title|name\nDUP_001|Title 1|Author 1\nDUP_002|Title 2|Author 2";
         $file = UploadedFile::fake()->createWithContent('multiple_errors.csv', $csvContent);
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
-        $response->assertStatus(422);
+        $response->assertOk();
 
         $errors = $response->json('errors');
         expect($errors)->toHaveCount(2);
@@ -193,8 +189,7 @@ describe('IGSN CSV Upload Success Response', function () {
         $csvContent = "igsn|title|name\nNEW_IGSN_001|Test Title|Test Author";
         $file = UploadedFile::fake()->createWithContent('success-upload.csv', $csvContent);
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/dashboard/upload-igsn-csv', ['file' => $file]);
+        $response = uploadIgsnCsvAndReadResult($this->actingAs($this->user), ['file' => $file]);
 
         $response->assertStatus(200)
             ->assertJson(['success' => true]);

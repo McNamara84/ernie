@@ -2,7 +2,7 @@ import { Calendar, ChevronLeft, ChevronRight, Database, Filter, FlaskConical, Ge
 import { useEffect, useMemo, useState } from 'react';
 
 import { PortalClassificationFilter } from '@/components/portal/PortalClassificationFilter';
-import { PortalDatacenterFilter } from '@/components/portal/PortalDatacenterFilter';
+import { PortalCommunityFilter } from '@/components/portal/PortalCommunityFilter';
 import { PortalGeoFilter } from '@/components/portal/PortalGeoFilter';
 import { PortalMaterialFilter } from '@/components/portal/PortalMaterialFilter';
 import { PortalResourceTypeFilter } from '@/components/portal/PortalResourceTypeFilter';
@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import type {
-    DatacenterFacet,
+    CommunityFacet,
     GeoBounds,
     PortalBasePath,
     PortalFilters as PortalFilterValues,
@@ -35,7 +35,7 @@ interface PortalFiltersProps {
     onSearchChange: (query: string) => void;
     onKeywordSelect: (keyword: string) => void;
     onTypeChange: (type: string[]) => void;
-    onDatacenterChange: (datacenter: string[]) => void;
+    onCommunityChange: (community: string[]) => void;
     onKeywordsChange: (keywords: string[]) => void;
     onThesaurusKeywordsChange?: (nodeIds: string[]) => void;
     onSampleTypesChange?: (values: string[]) => void;
@@ -61,7 +61,7 @@ interface PortalFiltersProps {
     onTemporalFilterToggle: (enabled: boolean) => void;
     onTemporalChange: (temporal: TemporalFilterValue | null) => void;
     resourceTypeFacets: ResourceTypeFacet[];
-    datacenterFacets: DatacenterFacet[];
+    communityFacets: CommunityFacet[];
     showResourceTypeFilter?: boolean;
 }
 
@@ -75,7 +75,7 @@ type FilterSection =
     | 'temporal'
     | 'geographic'
     | 'resource-type'
-    | 'datacenter';
+    | 'community';
 
 function CountBadge({ count }: { count: number }) {
     return count > 0 ? (
@@ -93,7 +93,7 @@ export function PortalFilters({
     onSearchChange,
     onKeywordSelect,
     onTypeChange,
-    onDatacenterChange,
+    onCommunityChange,
     onKeywordsChange,
     onThesaurusKeywordsChange = () => undefined,
     onSampleTypesChange = () => undefined,
@@ -119,7 +119,7 @@ export function PortalFilters({
     onTemporalFilterToggle,
     onTemporalChange,
     resourceTypeFacets,
-    datacenterFacets,
+    communityFacets,
     showResourceTypeFilter = true,
 }: PortalFiltersProps) {
     const isIgsnPortal = basePath === '/igsn-search';
@@ -135,11 +135,11 @@ export function PortalFilters({
         if (temporalFilterEnabled) active.push('temporal');
         if (filters.bounds) active.push('geographic');
         if (!isIgsnPortal && (filters.type.length > 0 || filters.exclude_type)) active.push('resource-type');
-        if (filters.datacenter.length > 0) active.push('datacenter');
+        if (filters.community.length > 0) active.push('community');
         return active;
     }, [
         filters.classifications?.length,
-        filters.datacenter.length,
+        filters.community.length,
         filters.exclude_type,
         filters.geologicalAges?.length,
         filters.geologicalUnits?.length,
@@ -242,20 +242,16 @@ export function PortalFilters({
                     onValueChange={(values) => setOpenSections(values as FilterSection[])}
                     className="px-3"
                 >
-                    <AccordionItem value="datacenter">
+                    <AccordionItem value="community">
                         <AccordionTrigger className="items-center py-3 hover:no-underline">
                             <span className="flex items-center gap-2">
                                 <Database className="h-4 w-4" />
-                                Datacenter
+                                Community
                             </span>
-                            <CountBadge count={filters.datacenter.length} />
+                            <CountBadge count={filters.community.length} />
                         </AccordionTrigger>
                         <AccordionContent>
-                            <PortalDatacenterFilter
-                                facets={datacenterFacets}
-                                selectedNames={filters.datacenter}
-                                onSelectionChange={onDatacenterChange}
-                            />
+                            <PortalCommunityFilter facets={communityFacets} selectedNames={filters.community} onSelectionChange={onCommunityChange} />
                         </AccordionContent>
                     </AccordionItem>
 

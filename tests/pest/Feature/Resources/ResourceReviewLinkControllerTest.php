@@ -11,6 +11,7 @@ use App\Mail\ResourceReviewLinkMigration;
 use App\Models\ContributorType;
 use App\Models\Description;
 use App\Models\DescriptionType;
+use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\Person;
 use App\Models\Resource;
@@ -18,6 +19,7 @@ use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\ResourceCurationEvent;
 use App\Models\ResourceReviewLinkDispatch;
+use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\TitleType;
 use App\Models\User;
@@ -560,4 +562,26 @@ describe('recipient resolution and batch results', function (): void {
 
         expect($contributor->id)->toBeGreaterThan(0);
     });
+});
+
+test('sample review invitations validate the selection and deduplicate recipients per IGSN', function (): void {
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object', 'is_active' => true]);
+    $samples = collect(['SAMPLE-A', 'SAMPLE-B'])->map(function ($doi) use ($type): Resource {
+        $resource = createReviewMailResource($doi, ['resource_type_id' => $type->id, 'doi' => $doi, 'force_review_status' => false]);
+        IgsnMetadata::create(['resource_id' => $resource->id, 'upload_status' => 'uploaded', 'csv_filename' => 'review.csv']);
+
+        return $resource;
+    });
+    $ids = $samples->pluck('id')->all();
+    $this->actingAs(User::factory()->curator()->create());
+    $first = $samples->first();
+    addReviewMailContributor($first, 'reviewer@example.test');
+    addReviewMailContributor($first, 'REVIEWER@example.test');
+    $first->landingPage->forceFill(['manual_review' => true])->save();
+    $this->postJson('/resources/send-review-links', ['ids' => $ids])->assertUnprocessable();
+    Mail::assertNothingQueued();
+    $samples->last()->landingPage->forceFill(['manual_review' => true])->save();
+    $this->postJson('/resources/send-review-links', ['ids' => $ids])->assertStatus(207)
+        ->assertJsonPath('queued_messages', 1)->assertJsonPath('failed_resources.0.id', $samples->last()->id);
+    Mail::assertQueued(ResourceReviewLink::class, 1);
 });

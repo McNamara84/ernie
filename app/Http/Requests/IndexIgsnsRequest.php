@@ -11,6 +11,8 @@ final class IndexIgsnsRequest extends FormRequest
 {
     public const DEFAULT_PER_PAGE = 100;
 
+    public const PAGE_SIZE_COOKIE = 'igsns_page_size';
+
     public const PER_PAGE_OPTIONS = [10, 100, 1000];
 
     public const LEGACY_PER_PAGE_OPTIONS = [25, 50];
@@ -27,37 +29,55 @@ final class IndexIgsnsRequest extends FormRequest
     {
         return [
             'contact' => ['nullable', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+            'view' => ['nullable', 'string', Rule::in(['list', 'hierarchy'])],
             'per_page' => ['nullable', 'integer', Rule::in([...self::PER_PAGE_OPTIONS, ...self::LEGACY_PER_PAGE_OPTIONS])],
-            'datacenter_id' => [
+            'community_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('datacenters', 'id'),
-                Rule::prohibitedIf(fn (): bool => $this->boolean('without_datacenter')),
+                Rule::exists('communities', 'id'),
+                Rule::prohibitedIf(fn (): bool => $this->boolean('without_community')),
             ],
-            'without_datacenter' => ['nullable', 'boolean'],
+            'without_community' => ['nullable', 'boolean'],
         ];
     }
 
     public function perPage(): int
     {
-        $perPage = (int) ($this->validated('per_page') ?? self::DEFAULT_PER_PAGE);
+        $requestedSize = $this->validated('per_page');
+        if ($requestedSize === null) {
+            $cookie = $this->cookie(self::PAGE_SIZE_COOKIE);
+            foreach (self::PER_PAGE_OPTIONS as $option) {
+                if ($cookie === (string) $option) {
+                    return $option;
+                }
+            }
+
+            return self::DEFAULT_PER_PAGE;
+        }
+
+        $perPage = (int) $requestedSize;
 
         return in_array($perPage, self::PER_PAGE_OPTIONS, true)
             ? $perPage
             : self::DEFAULT_PER_PAGE;
     }
 
-    public function datacenterId(): ?int
+    public function isHierarchy(): bool
     {
-        $datacenterId = $this->validated('datacenter_id');
-
-        return $datacenterId === null || $datacenterId === ''
-            ? null
-            : (int) $datacenterId;
+        return $this->validated('view') === 'hierarchy';
     }
 
-    public function withoutDatacenter(): bool
+    public function communityId(): ?int
     {
-        return $this->boolean('without_datacenter');
+        $communityId = $this->validated('community_id');
+
+        return $communityId === null || $communityId === ''
+            ? null
+            : (int) $communityId;
+    }
+
+    public function withoutCommunity(): bool
+    {
+        return $this->boolean('without_community');
     }
 }

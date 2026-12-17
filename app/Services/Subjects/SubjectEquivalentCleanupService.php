@@ -167,7 +167,7 @@ final readonly class SubjectEquivalentCleanupService
     private function refreshCaches(int $resourceId): void
     {
         CacheKey::ASSISTANCE_TOTAL_PENDING_COUNT->forget();
-        CacheKey::ASSISTANCE_DATACENTER_OPTIONS->forget();
+        CacheKey::ASSISTANCE_COMMUNITY_OPTIONS->forget();
         app(ResourceCacheService::class)->invalidateResourceCache($resourceId);
         app(PortalCacheInvalidationService::class)->scheduleForResourceId($resourceId, [PortalCacheArea::PAGE, PortalCacheArea::COUNT,
             PortalCacheArea::KEYWORDS, PortalCacheArea::IGSN_FACETS, PortalCacheArea::MAP_PAYLOAD, PortalCacheArea::MAP_EXTENT]);

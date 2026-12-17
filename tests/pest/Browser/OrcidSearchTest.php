@@ -55,7 +55,7 @@ function openOrcidBrowserDialog(PendingAwaitablePage $page, string $kind, int $i
     $field = '[data-testid="'.$kind.'-'.$index.'-orcid-field"]';
     $page->click('[aria-label="Add '.($index === 0 ? 'first' : 'another').' '.$kind.'"]')
         ->click($field.' [aria-label="Search for ORCID"]')
-        ->assertVisible(ORCID_SEARCH_INPUT.':focus');
+        ->assertVisible(ORCID_SEARCH_INPUT)->assertFocused(ORCID_SEARCH_INPUT);
 
     return $field;
 }
@@ -112,10 +112,11 @@ it('waits for explicit submission during typing pauses and selects the intended 
     $page->assertVisible($second)->assertValue($field.' input', '');
     expect($this->searches->all())->toEqual([['q' => 'Ehrmann, Holger, GFZ', 'limit' => '20', 'mode' => 'person']]);
     Http::assertSentCount(1);
-    $page->keys(ORCID_SEARCH_INPUT, 'ArrowDown')->assertVisible($first.':focus')
-        ->keys($first, 'ArrowDown')->assertVisible($second.':focus')->keys($second, 'Enter')
+    $searchButton = $field.' [aria-label="Search for ORCID"]';
+    $page->keys(ORCID_SEARCH_INPUT, 'ArrowDown')->assertVisible($first)->assertFocused($first)
+        ->keys($first, 'ArrowDown')->assertVisible($second)->assertFocused($second)->keys($second, 'Enter')
         ->assertMissing(ORCID_SEARCH_INPUT)->assertValue($field.' input', ORCID_PROFILE_TWO)
-        ->assertVisible($field.' [aria-label="Search for ORCID"]:focus')
+        ->assertVisible($searchButton)->assertFocused($searchButton)
         ->assertSeeIn($field.' [id$="-orcid-status"]', 'ORCID verified');
     Http::assertSent(fn (Request $request) => str_ends_with($request->url(), '/'.ORCID_PROFILE_TWO));
     Http::assertSentCount(2);
@@ -138,8 +139,8 @@ it('opens contributor profiles by keyboard and mouse before explicitly choosing 
         ->assertVisible($choice)->assertAttribute($link, 'href', 'https://orcid.org/'.ORCID_PROFILE_ONE)
         ->assertAttribute($link, 'target', '_blank');
     $page->script("() => { const link = document.querySelector('$link'); link.href = new URL(link.href).pathname; }");
-    $page->keys(ORCID_SEARCH_INPUT, 'ArrowDown')->assertVisible($choice.':focus')
-        ->keys($choice, 'Tab')->assertVisible($link.':focus')->keys($link, 'Enter')
+    $page->keys(ORCID_SEARCH_INPUT, 'ArrowDown')->assertVisible($choice)->assertFocused($choice)
+        ->keys($choice, 'Tab')->assertVisible($link)->assertFocused($link)->keys($link, 'Enter')
         ->assertScript("Number(localStorage.getItem('orcid-profile-visits'))", 1)
         ->assertVisible(ORCID_SEARCH_INPUT)->assertValue($field.' input', '')
         ->click($link)->assertScript("Number(localStorage.getItem('orcid-profile-visits'))", 2)
@@ -161,10 +162,11 @@ it('ignores a late match after editing and a late failure after reopening the di
         ->fill(ORCID_SEARCH_INPUT, 'Ehrmann')->keys(ORCID_SEARCH_INPUT, 'Enter')
         ->assertSeeIn(ORCID_SEARCH_STATUS, 'No ORCID records found');
     $page->script("() => window.orcidReplies.get('Taylor')()");
+    $searchButton = $field.' [aria-label="Search for ORCID"]';
     $page->assertSeeIn(ORCID_SEARCH_STATUS, 'No ORCID records found')->assertMissing('[aria-label="ORCID search results"]')
         ->fill(ORCID_SEARCH_INPUT, 'Curie')->keys(ORCID_SEARCH_INPUT, 'Enter')->assertScript("window.orcidReplies.has('Curie')")
-        ->keys(ORCID_SEARCH_INPUT, 'Escape')->assertVisible($field.' [aria-label="Search for ORCID"]:focus')
-        ->click($field.' [aria-label="Search for ORCID"]');
+        ->keys(ORCID_SEARCH_INPUT, 'Escape')->assertVisible($searchButton)->assertFocused($searchButton)
+        ->click($searchButton);
     $page->script("() => window.orcidReplies.get('Curie')()");
     $page->assertValue(ORCID_SEARCH_INPUT, '')->assertSeeIn(ORCID_SEARCH_STATUS, 'at least two characters')->assertMissing('Try again');
     expect($this->searches->pluck('q')->all())->toBe(['Taylor', 'Ehrmann', 'Curie']);

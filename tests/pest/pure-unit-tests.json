@@ -5,6 +5,7 @@
   "Unit/Enums/LogDownloadPeriodTest.php",
   "Unit/Enums/UploadErrorCodeTest.php",
   "Unit/Enums/UserRoleTest.php",
+  "Unit/Services/DataCiteProfileTest.php",
   "Unit/Support/BooleanNormalizerTest.php",
   "Unit/Support/DescriptionTextNormalizerTest.php",
   "Unit/Support/FeedbackDiagnosticSanitizerTest.php",

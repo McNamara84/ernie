@@ -17,11 +17,6 @@ use Illuminate\Support\Facades\Log;
 class DataCiteXmlValidator
 {
     /**
-     * DataCite XSD schema URL (always use latest online version)
-     */
-    private const SCHEMA_URL = 'https://schema.datacite.org/meta/kernel-4.7/metadata.xsd';
-
-    /**
      * Validation warnings collected during validation
      *
      * @var array<string>
@@ -43,13 +38,13 @@ class DataCiteXmlValidator
         $this->warnings = [];
 
         // Enable user error handling
-        libxml_use_internal_errors(true);
+        $previous = libxml_use_internal_errors(true);
         libxml_clear_errors();
 
         try {
             // Parse XML
             $dom = new DOMDocument;
-            $loadResult = $dom->loadXML($xml);
+            $loadResult = $dom->loadXML($xml, LIBXML_NONET);
 
             if (! $loadResult) {
                 $errors = libxml_get_errors();
@@ -67,21 +62,11 @@ class DataCiteXmlValidator
 
             // Validate against XSD schema
             try {
-                // Attempt to fetch and validate against the remote schema
-                $validationResult = $dom->schemaValidate(self::SCHEMA_URL);
+                $validationResult = $dom->schemaValidate(resource_path('data/scheme/datacite-4.7/metadata.xsd'));
             } catch (Exception $schemaException) {
-                // Handle network/DNS errors when fetching remote schema
                 libxml_clear_errors();
-
-                Log::error('Failed to fetch DataCite XSD schema for validation', [
-                    'schema_url' => self::SCHEMA_URL,
-                    'error' => $schemaException->getMessage(),
-                ]);
-
-                $this->warnings[] = sprintf(
-                    'Could not validate against remote schema: %s. Network or DNS issue encountered.',
-                    $schemaException->getMessage()
-                );
+                Log::error('Could not apply the local DataCite 4.7 XSD', ['error' => $schemaException->getMessage()]);
+                $this->warnings[] = 'Could not apply the local DataCite 4.7 XSD: '.$schemaException->getMessage();
 
                 // Return false to indicate validation could not be completed
                 // Still allows download with warning
@@ -105,7 +90,6 @@ class DataCiteXmlValidator
                 // Log warnings for debugging
                 Log::warning('DataCite XML validation failed', [
                     'warnings' => $this->warnings,
-                    'schema_url' => self::SCHEMA_URL,
                 ]);
 
                 // Return false to indicate validation failure, but don't throw exception
@@ -121,7 +105,7 @@ class DataCiteXmlValidator
             throw $e;
         } finally {
             // Always restore error handling
-            libxml_use_internal_errors(false);
+            libxml_use_internal_errors($previous);
         }
     }
 
@@ -165,7 +149,7 @@ class DataCiteXmlValidator
             $message .= "\n... and ".($count - 3).' more warning(s).';
         }
 
-        $message .= "\n\nThe file will still be downloaded, but may not be fully compliant with DataCite schema v4.6.";
+        $message .= "\n\nThe file will still be downloaded, but may not be fully compliant with DataCite schema v4.7.";
 
         return $message;
     }

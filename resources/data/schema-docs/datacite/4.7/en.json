@@ -1,6 +1,7 @@
 {
     "revisions": {
-        "v1": "4.7 (current)"
+        "v1": "4.7 · v1 (historical)",
+        "v2": "4.7 · v2 (XSD profile)"
     },
     "citation": {
         "text": "DataCite Metadata Working Group. (2026). DataCite Metadata Schema for the Publication and Citation of Research Data and Other Research Outputs. Version 4.7. DataCite e.V.",

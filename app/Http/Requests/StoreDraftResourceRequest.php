@@ -7,10 +7,12 @@ namespace App\Http\Requests;
 use App\Enums\AccessLevel;
 use App\Enums\EditorDraftSaveIntent;
 use App\Http\Requests\Concerns\AuthorizesResourceDoiChanges;
+use App\Http\Requests\Concerns\ResolvesCommunityAssignment;
 use App\Http\Requests\Concerns\ValidatesContentMetadata;
 use App\Http\Requests\Concerns\ValidatesEditorDates;
 use App\Http\Requests\Concerns\ValidatesRelatedItems;
 use App\Http\Requests\Concerns\ValidatesTemporalCoverages;
+use App\Http\Requests\Concerns\ValidatesUrlLabelUpdates;
 use App\Models\RelatedIdentifier;
 use App\Models\ResourceCreator;
 use App\Models\TitleType;
@@ -38,10 +40,12 @@ use Illuminate\Validation\Validator;
 class StoreDraftResourceRequest extends FormRequest
 {
     use AuthorizesResourceDoiChanges;
+    use ResolvesCommunityAssignment;
     use ValidatesContentMetadata;
     use ValidatesEditorDates;
     use ValidatesRelatedItems;
     use ValidatesTemporalCoverages;
+    use ValidatesUrlLabelUpdates;
 
     /**
      * Keep draft request protection aligned with final resource validation.
@@ -67,6 +71,7 @@ class StoreDraftResourceRequest extends FormRequest
     {
         return [
             ...$this->contentMetadataRules(),
+            ...$this->urlLabelUpdateRules(EditorDraftSaveIntent::SAVE_DRAFT->value),
             'intent' => ['required', Rule::enum(EditorDraftSaveIntent::class)],
             'resourceId' => ['nullable', 'integer', Rule::exists('resources', 'id')],
             'doi' => [
@@ -108,6 +113,7 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.type' => ['required', Rule::in(['person', 'institution'])],
             'authors.*.position' => ['required', 'integer', 'min:0'],
             'authors.*.resourceCreatorId' => ['nullable', 'integer', 'min:1'],
+            'authors.*.keepSeparateInEditor' => ['sometimes', 'boolean'],
             'authors.*.orcid' => ['nullable', 'string', 'max:255'],
             'authors.*.firstName' => ['nullable', 'string', 'max:255'],
             'authors.*.lastName' => ['nullable', 'string', 'max:255'],
@@ -117,6 +123,8 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.isContact' => ['boolean'],
             'authors.*.institutionName' => ['nullable', 'string', 'max:255'],
             'authors.*.rorId' => ['nullable', 'string', 'max:255'],
+            'authors.*.identifier' => ['nullable', 'string', 'max:255'],
+            'authors.*.identifierType' => ['nullable', 'string', 'max:50', 'not_regex:/\Alabid\z/i'],
             'authors.*.affiliations' => ['nullable', 'array'],
             'authors.*.affiliations.*.value' => ['nullable', 'string', 'max:255'],
             'authors.*.affiliations.*.rorId' => ['nullable', 'string', 'max:255'],
@@ -231,10 +239,8 @@ class StoreDraftResourceRequest extends FormRequest
             'instruments.*.pid' => ['required', 'string', 'max:512'],
             'instruments.*.pidType' => ['required', 'string', Rule::in(['Handle', 'DOI', 'URL'])],
             'instruments.*.name' => ['required', 'string', 'max:1024'],
-            // A datacenter is optional for drafts, but remains singular.
-            'datacenter_id' => ['nullable', 'integer', Rule::exists('datacenters', 'id')],
-            'datacenters' => ['sometimes', 'nullable', 'array', 'max:1'],
-            'datacenters.*' => ['integer', 'distinct', Rule::exists('datacenters', 'id')],
+            // A community is optional for drafts, but remains singular.
+            ...$this->communityAssignmentRules(draft: true),
         ];
     }
 
@@ -252,15 +258,7 @@ class StoreDraftResourceRequest extends FormRequest
             $this->merge(['intent' => EditorDraftSaveIntent::SAVE_DRAFT->value]);
         }
 
-        $legacyDatacenters = $this->input('datacenters');
-
-        if (! $this->has('datacenter_id')
-            && is_array($legacyDatacenters)
-            && count($legacyDatacenters) <= 1) {
-            $this->merge([
-                'datacenter_id' => $legacyDatacenters[0] ?? null,
-            ]);
-        }
+        $this->normalizeCommunityAssignment();
 
         /** @var array<int, array<string, mixed>|mixed> $rawTitles */
         $rawTitles = $this->input('titles', []);
@@ -420,14 +418,20 @@ class StoreDraftResourceRequest extends FormRequest
                 continue;
             }
 
+            $separateEntry = array_key_exists('keepSeparateInEditor', $author)
+                ? ['keepSeparateInEditor' => $author['keepSeparateInEditor']]
+                : [];
+
             if ($type === 'institution') {
                 $authors[$index] = [
                     'type' => 'institution',
                     'institutionName' => $this->normalizeString($author['institutionName'] ?? null),
                     'rorId' => $this->normalizeString($author['rorId'] ?? null),
+                    'identifier' => $this->normalizeString($author['identifier'] ?? null),
+                    'identifierType' => $this->normalizeString($author['identifierType'] ?? null),
                     'affiliations' => $affiliations,
                     'position' => (int) $index,
-                ];
+                ] + $separateEntry;
 
                 continue;
             }
@@ -454,7 +458,7 @@ class StoreDraftResourceRequest extends FormRequest
                 'isContact' => $isContact,
                 'affiliations' => $affiliations,
                 'position' => (int) $index,
-            ];
+            ] + $separateEntry;
         }
 
         $authors = array_filter(
@@ -1027,6 +1031,7 @@ class StoreDraftResourceRequest extends FormRequest
             'authors.*.type.in' => '[Authors] Author #:position has an invalid type.',
             'authors.*.email.email' => '[Authors] Author #:position has an invalid email address.',
             'authors.*.website.url' => '[Authors] Author #:position has an invalid website URL.',
+            'authors.*.identifierType.not_regex' => '[Authors] Author #:position cannot use an MSL laboratory identifier.',
 
             // Contributors
             'contributors.*.type.required' => '[Contributors] Contributor #:position must have a type (person or institution).',
@@ -1085,12 +1090,12 @@ class StoreDraftResourceRequest extends FormRequest
             'instruments.*.pidType.required' => '[Used Instruments] Instrument #:position requires a PID type.',
             'instruments.*.pidType.in' => '[Used Instruments] Instrument #:position has an invalid PID type.',
 
-            // Datacenters
-            'datacenter_id.integer' => '[Resource Information] The selected datacenter is invalid.',
-            'datacenter_id.exists' => '[Resource Information] The selected datacenter is invalid.',
-            'datacenters.max' => '[Resource Information] A resource can only be assigned to one datacenter.',
-            'datacenters.*.distinct' => '[Resource Information] Datacenter #:position is a duplicate.',
-            'datacenters.*.exists' => '[Resource Information] Datacenter #:position is not a valid datacenter.',
+            // Communities
+            'community_id.integer' => '[Resource Information] The selected community is invalid.',
+            'community_id.exists' => '[Resource Information] The selected community is invalid.',
+            'communities.max' => '[Resource Information] A resource can only be assigned to one community.',
+            'communities.*.distinct' => '[Resource Information] Community #:position is a duplicate.',
+            'communities.*.exists' => '[Resource Information] Community #:position is not a valid community.',
         ];
     }
 
@@ -1128,20 +1133,7 @@ class StoreDraftResourceRequest extends FormRequest
             function (Validator $validator): void {
                 $this->validateEditorDates($validator);
             },
-            function (Validator $validator): void {
-                $legacyDatacenters = $this->input('datacenters');
-                if (! is_array($legacyDatacenters) || count($legacyDatacenters) !== 1) {
-                    return;
-                }
-
-                $legacyId = (int) array_values($legacyDatacenters)[0];
-                $canonicalId = $this->input('datacenter_id');
-                $canonicalId = $canonicalId === null ? null : (int) $canonicalId;
-
-                if ($legacyId !== $canonicalId) {
-                    $validator->errors()->add('datacenter_id', '[Resource Information] The datacenter fields contain conflicting values.');
-                }
-            },
+            $this->validateCommunityAssignment(...),
             // Validate title type slugs against DB
             function (Validator $validator): void {
                 /** @var mixed $candidateTitles */

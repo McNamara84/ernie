@@ -1,0 +1,29 @@
+{
+  "release": "https://schema.datacite.org/meta/kernel-4.7/example/",
+  "releaseFull": "datacite-example-full-v4.xml",
+  "api": "https://api.test.datacite.org/dois/10.82433/B09Z-4K37",
+  "detailedQuery": "?affiliation=true&publisher=true",
+  "retrieved": "2026-12-06",
+  "apiMetadataVersion": 42,
+  "apiXmlSha256": "5189446195ca9dddfa551f82636b1632a4474b1cb08b472350a8902c3f94a175",
+  "sha256": {
+    "api-full-detailed.json": "dc12584134a2beb7d9b091ff472b2b47976fe87d27b8492c097404fa33146611",
+    "api-full.json": "7b184685f38744be12f951656f57c937dc6bbbe3289be3ba6c292fb0f924a31f",
+    "demonstrations/datacite-example-audiovisual-v4.xml": "cf9756a53db55867faf2b79fc8d7bb58ca407829046fa4fe9358b91ca05896d1",
+    "demonstrations/datacite-example-award-v4.xml": "be0dd731238c4881c45e0f56f07a9af4a85ac26b7e28fb21d2005943bf8d9856",
+    "demonstrations/datacite-example-coverage-v4.xml": "32b87d81ccf9797c556ef8818df0c76c325d5cb91dd4e55e04ab62a0ae458455",
+    "demonstrations/datacite-example-dataset-v4.xml": "bde4f7181b375532124fb1ed735995bc842483ef988cb099e2864f612335a779",
+    "demonstrations/datacite-example-multilingual-v4.xml": "145847441abd907b2a28a28bfbad991295709c9baf501a365f742de3cf187ac3",
+    "demonstrations/datacite-example-parallel-languages-v4.xml": "47e8cfbb9cfb0f63eb33a050fdaf6bb9d94c747f039719462b08389ba5d94029",
+    "demonstrations/datacite-example-poster-v4.xml": "6dd17841173e6be87371705a195f47d4b790a0aeef8cd616abef02057a7cf7d0",
+    "demonstrations/datacite-example-presentation-v4.xml": "10821fbf34384c1dc44ad4f2eae9e335f253090ddd1c24ecf55990ffb25a15a7",
+    "demonstrations/datacite-example-project-v4.xml": "0138ca77201dc12c82d0641ce82b16ba3381ab1f30ad4db8f07ac985654f7031",
+    "demonstrations/datacite-example-relateditem1-v4.xml": "8285415cc7728878ea828ddf48ba77a2c555c66d3002afa8e0ad539a1959cd53",
+    "demonstrations/datacite-example-relateditem2-v4.xml": "23baceaf7ac903ca4fa4c2ce43d7480e9e86de497a35b7777537662558c9053d",
+    "demonstrations/datacite-example-relateditem3-v4.xml": "bb52e711ff688304f8e980c96fb2dda05134366a8cb992cf3ce12a55a0ce6f3b",
+    "demonstrations/datacite-example-relationtypeinformation-v4.xml": "958c3e850c1d54458b1b5fb2bc74331cd85ca76d8b07cebe4b812d9848d56036",
+    "demonstrations/datacite-example-translation-original-v4.xml": "fe75976b7f22f0fd3da53618d19930f68e4a6a84009a1cd941d13bfc504f30be",
+    "demonstrations/datacite-example-translation-translated-v4.xml": "aed2bb8599812e77ac3e370c90d3be7fbacfb93f50c6102202967e03a4cd7826",
+    "release-full.xml": "cb3033e25d3ab259b00bde7ae6a5865aaa46e3884e19cc596509efaec591840d"
+  }
+}

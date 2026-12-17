@@ -7,7 +7,7 @@ namespace App\Http\Controllers;
 use App\Enums\CacheKey;
 use App\Http\Requests\Resource\LoadMoreResourcesRequest;
 use App\Http\Resources\FilterOptionsResource;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\Resource;
 use App\Models\ResourceListingProjection;
 use App\Models\ResourceType;
@@ -76,7 +76,7 @@ class ResourceFilterController extends Controller
             CacheKey::RESOURCE_FILTER_OPTIONS->ttl(),
             fn (): array => [
                 'resource_types' => $this->loadResourceTypes(),
-                'datacenters' => $this->loadDatacenters(),
+                'communities' => $this->loadCommunities(),
                 'curators' => $this->loadCurators(),
                 'year_range' => $this->loadYearRange(),
                 // Single source of truth: the same allow-list used for request
@@ -89,27 +89,27 @@ class ResourceFilterController extends Controller
     }
 
     /**
-     * Return datacenters assigned to at least one non-IGSN resource.
+     * Return communities assigned to at least one non-IGSN resource.
      *
      * @return array<int, array{id:int, name:string}>
      */
-    private function loadDatacenters(): array
+    private function loadCommunities(): array
     {
         try {
-            return Datacenter::query()
+            return Community::query()
                 ->whereIn('id', ResourceListingProjection::query()
                     ->where('is_igsn', false)
-                    ->whereNotNull('datacenter_id')
-                    ->select('datacenter_id'))
+                    ->whereNotNull('community_id')
+                    ->select('community_id'))
                 ->orderBy('name')
                 ->get(['id', 'name'])
-                ->map(fn (Datacenter $datacenter): array => [
-                    'id' => $datacenter->id,
-                    'name' => $datacenter->name,
+                ->map(fn (Community $community): array => [
+                    'id' => $community->id,
+                    'name' => $community->name,
                 ])
                 ->all();
         } catch (Throwable $e) {
-            Log::warning('Failed to load datacenter filter options', [
+            Log::warning('Failed to load community filter options', [
                 'exception' => $e::class,
                 'message' => $e->getMessage(),
             ]);

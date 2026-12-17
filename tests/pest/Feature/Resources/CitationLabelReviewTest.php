@@ -271,5 +271,12 @@ it('round trips signed editor labels and handles stale or manually edited text',
     $entry['originalCitationLabelHash'] = hash('sha256', 'Concurrent correction');
     $this->postJson($url, [...$draft, 'relatedIdentifiers' => [$entry]])->assertOk();
     expect($row->fresh()->citation_label)->toBe('Manual edit')->and($row->fresh()->citation_label_parts)->toBeNull();
+
+    // A changed identifier type selects a different target, even when its text is identical.
+    $retyped = ['id' => $row->id, 'identifier' => $this->doi, 'identifierType' => 'Handle', 'relationType' => 'Cites',
+        'citationLabel' => 'Handle label', 'originalCitationLabelHash' => $entry['originalCitationLabelHash']];
+    $this->postJson($url, [...$draft, 'relatedIdentifiers' => [$retyped]])->assertOk();
+    $row->refresh();
+    expect($row->identifierType->slug)->toBe('Handle')->and($row->citation_label)->toBe('Handle label');
     Http::assertSentCount(1);
 });

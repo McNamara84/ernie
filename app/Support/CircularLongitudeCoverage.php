@@ -107,7 +107,7 @@ final class CircularLongitudeCoverage
             $resultEast = $currentEnd;
         }
 
-        if ($largestGap <= self::EPSILON || $resultWest === null || $resultEast === null) {
+        if ($largestGap <= self::EPSILON) {
             return ['west' => -180.0, 'east' => 180.0];
         }
 

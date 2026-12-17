@@ -196,6 +196,18 @@ describe('editor synchronization', function () {
         expect($saved->geoLocations->pluck('id')->all())->toBe($old->pluck('id')->all());
     });
 
+    it('saves an interval with only an end date and skips the empty coverage row', function (): void {
+        [$saved] = app(ResourceStorageService::class)->store([...$this->data, 'spatialTemporalCoverages' => [
+            ['type' => 'point'],
+            ['type' => 'point', 'endDate' => '2026-08-27'],
+        ]]);
+
+        $interval = $saved->geoLocations()->sole();
+        expect($interval->start_date)->toBeNull()
+            ->and($interval->end_date)->toBe('2026-08-27')
+            ->and($interval->temporal_mode)->toBe('interval');
+    });
+
     it('preserves unedited geometry, null type and temporal semantics while changing a description', function () {
         $old = GeoLocation::factory()->create([
             'resource_id' => $this->resource->id, ...pointLocationAttributes(), 'geo_type' => null,

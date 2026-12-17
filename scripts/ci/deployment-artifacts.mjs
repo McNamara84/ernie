@@ -2,10 +2,11 @@ import { Buffer } from 'node:buffer';
 
 const shaPattern = /^[a-f0-9]{40}$/u;
 const digestPattern = /^sha256:[a-f0-9]{64}$/u;
-export const imageKinds = ['app', 'nginx', 'fuji'];
+const legacyImageKinds = ['app', 'nginx', 'fuji'];
+const infrastructureKinds = ['db', 'redis'];
 
 export function validateArtifact(record, { repository, branch, sha, version } = {}) {
-    if (!record || record.schema !== 1 || !['main', 'dev'].includes(record.branch)
+    if (!record || ![1, 2].includes(record.schema) || !['main', 'dev'].includes(record.branch)
         || !shaPattern.test(record.sha) || !/^[\w.-]+\/[\w.-]+$/u.test(record.repository)
         || typeof record.version !== 'string' || !/^\d+\.\d+\.\d+[\w.+-]*$/u.test(record.version)) {
         throw new Error('Invalid deployment artifact record.');
@@ -14,7 +15,11 @@ export function validateArtifact(record, { repository, branch, sha, version } = 
         if (expected !== undefined && record[key] !== expected) throw new Error(`Artifact ${key} does not match the candidate.`);
     }
     const owner = record.repository.split('/')[0].toLowerCase();
-    for (const kind of imageKinds) {
+    const kinds = record.schema === 2 ? [...legacyImageKinds, ...infrastructureKinds] : legacyImageKinds;
+    if (record.schema === 1 && infrastructureKinds.some((kind) => Object.hasOwn(record.images ?? {}, kind))) {
+        throw new Error('Infrastructure images require a schema 2 artifact record.');
+    }
+    for (const kind of kinds) {
         const prefix = `ghcr.io/${owner}/ernie-${kind}@`;
         const ref = record.images?.[kind];
         if (typeof ref !== 'string' || !ref.startsWith(prefix) || !digestPattern.test(ref.slice(prefix.length))) {
@@ -90,6 +95,9 @@ export async function publishArtifact(github, repo, record) {
 export function artifactOutputs(core, artifact) {
     core.setOutput('exists', artifact ? 'true' : 'false');
     if (!artifact) return;
-    for (const kind of imageKinds) core.setOutput(`${kind}_digest`, artifact.record.images[kind].split('@')[1]);
+    for (const kind of legacyImageKinds) core.setOutput(`${kind}_digest`, artifact.record.images[kind].split('@')[1]);
+    if (artifact.record.schema === 2) {
+        for (const kind of infrastructureKinds) core.setOutput(`${kind}_ref`, artifact.record.images[kind]);
+    }
     core.setOutput('artifact_commit', artifact.commit);
 }

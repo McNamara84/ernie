@@ -54,7 +54,7 @@ describe('registerFromPaths', function () {
         expect(count($registrar->getAll()))->toBeGreaterThanOrEqual(3);
     });
 
-    it('skips invalid manifest paths gracefully', function () {
+    it('registers no assistants from invalid manifest paths', function () {
         $registrar = new AssistantRegistrar;
         $registrar->registerFromPaths(['/non/existent/manifest.json']);
 

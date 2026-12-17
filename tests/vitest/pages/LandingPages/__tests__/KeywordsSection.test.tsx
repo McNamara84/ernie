@@ -29,7 +29,7 @@ const gcmdKeyword = (id: number, subject: string, overrides: Partial<LandingPage
 });
 
 describe('KeywordsSection', () => {
-    it('renders the normalized issue 1531 subjects once with their concept filters', () => {
+    it('renders the normalized GCMD subjects once with their concept filters', () => {
         const aquifer = 'https://gcmd.earthdata.nasa.gov/kms/concept/a957363b-2f2c-4169-a656-c2f24933eb72';
         const instrument = 'https://gcmd.earthdata.nasa.gov/kms/concept/ff564c87-78f2-47eb-a857-a4bdc0a71ae5';
         render(
@@ -128,7 +128,7 @@ describe('KeywordsSection', () => {
         );
     });
 
-    it('renders all six Issue 1319 legacy MSL subjects as controlled keywords', () => {
+    it('renders all six legacy MSL subjects as controlled keywords', () => {
         const values = [
             ['lava flow', 'EPOS WP16 Analogue Geologic Structure'],
             ['volcano', 'EPOS WP16 Analogue Geologic Structure'],

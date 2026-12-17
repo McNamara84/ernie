@@ -59,7 +59,7 @@ describe('format detection and basic conversion', function () {
         'array id' => [[]],
     ]);
 
-    it('handles missing @id gracefully', function () {
+    it('omits the DOI for JSON-LD without an @id', function () {
         $jsonLd = [
             '@context' => app(DataCiteJsonLdContextService::class)->url(),
             'titles' => ['title' => ['value' => 'Test']],

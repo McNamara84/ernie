@@ -44,7 +44,7 @@ describe('CoverageAnalysis', () => {
         expect(chartWrapper).toBeInTheDocument();
     });
 
-    it('handles zero total datasets gracefully', () => {
+    it('renders the coverage chart with zero datasets', () => {
         render(<CoverageAnalysis data={mockData} totalDatasets={0} />);
 
         expect(screen.getByTestId('responsive-container')).toBeInTheDocument();

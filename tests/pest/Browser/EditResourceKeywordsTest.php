@@ -7,125 +7,62 @@ use App\Models\Resource;
 use App\Models\Subject;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Vite;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 uses(RefreshDatabase::class);
 
-/**
- * Pest v4 Browser Tests for editing existing resources with keywords.
- *
- * Regression tests for Issue #600: Editing resources with subjects crashed
- * because filtered keyword collections had non-sequential PHP array keys,
- * causing JSON serialization as objects instead of arrays.
- *
- * @see https://github.com/McNamara84/ernie/issues/600
- * @see https://pestphp.com/docs/browser-testing
- */
-describe('Edit Resource with Keywords', function (): void {
-
-    it('loads editor without JS errors for resource with mixed subject types', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create(['role' => UserRole::CURATOR]);
-
-        $resource = Resource::factory()->create();
-
-        // Create free-text keywords first (filtered out for GCMD, creating key gaps)
-        Subject::factory()->count(5)->create([
-            'resource_id' => $resource->id,
-            'subject_scheme' => null,
-        ]);
-
-        // Create GCMD keywords after free-text (will have non-zero keys after filtering)
-        Subject::factory()->gcmd()->count(3)->create([
-            'resource_id' => $resource->id,
-        ]);
-
-        // Create GEMET keywords after GCMD (also non-zero keys after filtering)
-        Subject::factory()->count(2)->create([
-            'resource_id' => $resource->id,
-            'value' => 'Environmental monitoring',
-            'subject_scheme' => 'GEMET - GEneral Multilingual Environmental Thesaurus',
-            'scheme_uri' => 'https://www.eionet.europa.eu/gemet/',
-            'value_uri' => 'https://www.eionet.europa.eu/gemet/concept/2054',
-        ]);
-
-        $this->actingAs($user);
-
-        visit("/resources/{$resource->id}/edit")
-            ->assertNoSmoke();
-    });
-
-    it('displays GCMD keywords correctly when editing existing resource', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create(['role' => UserRole::CURATOR]);
-
-        $resource = Resource::factory()->create();
-
-        // Free-text keywords to create non-sequential keys
-        Subject::factory()->count(3)->create([
-            'resource_id' => $resource->id,
-            'subject_scheme' => null,
-        ]);
-
-        Subject::factory()->gcmd()->create([
-            'resource_id' => $resource->id,
-            'value' => 'EARTHQUAKES',
-            'value_uri' => 'https://gcmd.earthdata.nasa.gov/kms/concept/test-uuid',
-        ]);
-
-        $this->actingAs($user);
-
-        visit("/resources/{$resource->id}/edit")
-            ->assertNoSmoke()
-            ->assertSee('EARTHQUAKES');
-    });
-
-    it('displays free keywords correctly when editing existing resource', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create(['role' => UserRole::CURATOR]);
-
-        $resource = Resource::factory()->create();
-
-        Subject::factory()->create([
-            'resource_id' => $resource->id,
-            'value' => 'seismology',
-            'subject_scheme' => null,
-        ]);
-
-        Subject::factory()->gcmd()->count(4)->create([
-            'resource_id' => $resource->id,
-        ]);
-
-        $this->actingAs($user);
-
-        visit("/resources/{$resource->id}/edit")
-            ->assertNoSmoke()
-            ->assertSee('seismology');
-    });
-
-    it('displays GEMET keywords correctly when editing existing resource', function (): void {
-        /** @var TestCase $this */
-        $user = User::factory()->create(['role' => UserRole::CURATOR]);
-
-        $resource = Resource::factory()->create();
-
-        // GCMD keywords first to create key gaps for GEMET
-        Subject::factory()->gcmd()->count(4)->create([
-            'resource_id' => $resource->id,
-        ]);
-
-        Subject::factory()->create([
-            'resource_id' => $resource->id,
-            'value' => 'Air pollution',
-            'subject_scheme' => 'GEMET - GEneral Multilingual Environmental Thesaurus',
-            'scheme_uri' => 'https://www.eionet.europa.eu/gemet/',
-            'value_uri' => 'https://www.eionet.europa.eu/gemet/concept/197',
-        ]);
-
-        $this->actingAs($user);
-
-        visit("/resources/{$resource->id}/edit")
-            ->assertNoSmoke()
-            ->assertSee('Air pollution');
-    });
+beforeEach(function (): void {
+    /** @var TestCase $this */
+    config()->set('cache.default', 'file');
+    app(Vite::class)
+        ->useHotFile(storage_path('framework/testing-vite.hot'))
+        ->useBuildDirectory('build');
+    $this->actingAs(User::factory()->create(['role' => UserRole::CURATOR]));
 });
+
+it('shows stored free-text, GCMD and GEMET keywords together when reopening a resource', function (): void {
+    $resource = Resource::factory()->create();
+    $subjects = Subject::factory()->for($resource);
+    $gemet = $subjects->state([
+        'subject_scheme' => 'GEMET - GEneral Multilingual Environmental Thesaurus',
+        'scheme_uri' => 'https://www.eionet.europa.eu/gemet/',
+    ]);
+
+    // Interleave the schemes so that filtering any one of them leaves gaps in the original keys.
+    $subjects->create(['value' => 'seismology']);
+    $subjects->gcmd()->create(['value' => 'EARTHQUAKES']);
+    $gemet->create(['value' => 'Air pollution', 'value_uri' => 'https://www.eionet.europa.eu/gemet/concept/197']);
+    $subjects->create(['value' => 'geophysics']);
+    $subjects->gcmd()->create();
+    $gemet->create(['value' => 'Environmental monitoring', 'value_uri' => 'https://www.eionet.europa.eu/gemet/concept/2054']);
+
+    visit('/editor?resourceId='.$resource->id)
+        ->waitForText('seismology')
+        ->assertSee('geophysics')
+        ->assertSee('EARTHQUAKES')
+        ->assertSee('Air pollution')
+        ->assertSee('Environmental monitoring')
+        ->assertNoSmoke();
+});
+
+it('shows imported GEMET and MSL subjects only once in the editor', function (): void {
+    $xml = file_get_contents(base_path('tests/pest/dataset-examples/issue-1199-subjects.xml'));
+    expect($xml)->toBeString();
+
+    $upload = $this->postJson('/dashboard/upload-xml', [
+        'file' => UploadedFile::fake()->createWithContent('issue-1199-subjects.xml', $xml),
+    ])->assertOk();
+    $resourceId = (int) $upload->json('resourceId');
+    expect($resourceId)->toBeGreaterThan(0);
+
+    $page = visit('/editor?resourceId='.$resourceId)
+        ->waitForText('geophysics')
+        ->assertNoSmoke()
+        ->assertCount('button[aria-label="Remove geophysics"]', 1)
+        ->assertCount('button[aria-label="Remove Materials > Mineralogy"]', 1);
+
+    expect($page->script('() => document.querySelectorAll(`[aria-label="Remove geophysics"], [aria-label="Remove Materials > Mineralogy"]`).length'))
+        ->toBe(2);
+})->group('browser', 'uploads');

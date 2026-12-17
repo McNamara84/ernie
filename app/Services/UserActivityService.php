@@ -26,6 +26,18 @@ final class UserActivityService
         return ['id' => $id, 'name' => $this->text($name ?? "User #{$id}")];
     }
 
+    /** @param array{id: int, name: string}|null $actor */
+    public function recordIgsnImport(?array $actor, Resource $resource, string $mainTitle, string $operationId): void
+    {
+        // The importer has just written the only title and knows the resource kind.
+        $this->record($actor, 'igsn.imported', 'imported from CSV', [
+            'kind' => 'IGSN',
+            'id' => $resource->id,
+            'title' => $this->text($mainTitle),
+            'doi' => $resource->doi,
+        ], operationId: $operationId);
+    }
+
     /** @return array{kind: string, id: int, title: string, doi: ?string} */
     public function subject(Resource $resource): array
     {
@@ -70,11 +82,11 @@ final class UserActivityService
 
         $resource->load([
             ...array_diff(Resource::DATACITE_EXPORT_RELATIONS, ['landingPage', 'rights']),
-            'resourceRights.right', 'instruments', 'igsnClassifications', 'igsnGeologicalAges',
+            'resourceRights.right', 'instruments', 'igsnGeologicalAges',
             'igsnGeologicalUnits', 'igsnOperators', 'igsnMethods', 'igsnMeasurements', 'igsnMetadataValues',
         ]);
         $fields = array_intersect_key($resource->attributesToArray(), array_flip([
-            'doi', 'publication_year', 'datacenter_id',
+            'doi', 'publication_year', 'community_id',
             'version', 'access_level', 'workflow_status_override', 'force_review_status',
         ]));
         foreach ($resource->getRelations() as $key => $relation) {
@@ -104,7 +116,7 @@ final class UserActivityService
         }
         $resource->loadMissing($relations);
         $fields = array_intersect_key($resource->attributesToArray(), array_flip([
-            'doi', 'publication_year', 'datacenter_id', 'version', 'access_level',
+            'doi', 'publication_year', 'community_id', 'version', 'access_level',
             'workflow_status_override', 'force_review_status',
         ]));
         $fields['resource_type'] = $resource->resource_type_id;

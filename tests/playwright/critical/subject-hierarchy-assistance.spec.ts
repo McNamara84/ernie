@@ -114,7 +114,7 @@ async function openReview(page: Page) {
                 manifests: [manifest],
                 sections: { [assistantId]: groups },
                 allAssistantResources: groups,
-                datacenterOptions: [],
+                communityOptions: [],
                 pendingAssistanceTotalCount: pending ? 1 : 0,
             };
             return JSON.stringify(payload).replaceAll('<', '\\u003c');

@@ -10,6 +10,7 @@ use App\Models\LandingPage;
 use App\Models\OaiPmhFormatRecord;
 use App\Models\OaiPmhHarvest;
 use App\Models\OaiPmhResumptionToken;
+use App\Models\Publisher;
 use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\Title;
@@ -77,6 +78,27 @@ it('reconciles each edited aggregate once after replacing child metadata', funct
         DB::flushQueryLog();
     }
 })->with([1, 25]);
+
+it('ignores unchanged shared metadata but reconciles real changes and retires former datasets', function (): void {
+    config(['dcatap.epos.enabled' => true]);
+    $resource = oaiDcatResource(['publisher_id' => Publisher::factory()->create()->id]);
+    $publisher = $resource->publisher;
+    expect(OaiPmhFormatRecord::where('resource_id', $resource->id)->where('status', 'active')->count())->toBe(2);
+    DB::enableQueryLog();
+    try {
+        $publisher->save();
+        expect(oaiDcatReconciledResources())->toBeEmpty();
+        $publisher->update(['name' => 'Changed Publisher']);
+        expect(oaiDcatReconciledResources())->toBe([$resource->id, $resource->id]);
+        $publisher->save();
+        expect(oaiDcatReconciledResources())->toHaveCount(2);
+    } finally {
+        DB::disableQueryLog();
+        DB::flushQueryLog();
+    }
+    DB::transaction(fn () => $resource->igsnMetadata()->create(['csv_filename' => 'migration.csv', 'upload_status' => 'uploaded']));
+    expect(OaiPmhFormatRecord::where('resource_id', $resource->id)->where('status', 'deleted')->count())->toBe(2);
+});
 
 it('merges touch requests across committed nested transactions', function (bool $outerTouch): void {
     $resource = oaiDcatResource();

@@ -40,8 +40,8 @@ final class CurationOverviewService
         if (! empty($filters['curator'])) {
             $this->assigned($query, (int) $filters['curator']);
         }
-        if (! empty($filters['datacenter'])) {
-            $query->where('listing.datacenter_id', (int) $filters['datacenter']);
+        if (! empty($filters['community'])) {
+            $query->where('listing.community_id', (int) $filters['community']);
         }
         if ($filters['unassigned'] ?? false) {
             $query->whereNull('curation.lead_curator_id');
@@ -89,14 +89,14 @@ final class CurationOverviewService
             'created' => 'resources.created_at', 'deadline' => 'listing.curation_deadline',
             'progress' => 'listing.curation_progress', default => 'listing.curation_activity_at',
         };
-        $query = $this->query($filters, $user)->with(['curators', 'datacenter'])
+        $query = $this->query($filters, $user)->with(['curators', 'community'])
             ->withCasts(['curation_activity_at' => 'immutable_datetime']);
         if ($column === 'listing.curation_deadline') {
             $query->orderByRaw('listing.curation_deadline IS NULL');
         }
 
         return $query->orderBy($column, ($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc')->orderBy('resources.id')
-            ->select(['resources.id', 'resources.doi', 'resources.created_at', 'resources.datacenter_id',
+            ->select(['resources.id', 'resources.doi', 'resources.created_at', 'resources.community_id',
                 'listing.main_title as curation_title', 'listing.workflow_status', 'listing.curation_progress', 'listing.curation_open',
                 'listing.curation_waiting_since', 'listing.curation_needs_help', 'listing.curation_deadline',
                 'listing.curation_activity_at', 'listing.curation_contact', 'curation.lead_curator_id']);
@@ -113,7 +113,7 @@ final class CurationOverviewService
 
         return [
             'id' => $resource->id, 'title' => $resource->getAttribute('curation_title') ?: 'Untitled Resource',
-            'doi' => $resource->doi, 'datacenter' => $resource->datacenter?->name, 'contact' => $resource->getAttribute('curation_contact'),
+            'doi' => $resource->doi, 'community' => $resource->community?->name, 'contact' => $resource->getAttribute('curation_contact'),
             'created_at' => $resource->created_at?->toISOString(), 'status' => $resource->getAttribute('workflow_status'),
             'lead_id' => $resource->getAttribute('lead_curator_id'),
             'curators' => $resource->curators->map(fn (User $member): array => ['id' => $member->id, 'name' => $member->name])->all(),

@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Http\Controllers\AssistanceController;
 use App\Http\Controllers\AssistanceDataController;
+use App\Http\Middleware\NormalizeCommunityFilters;
 use App\Services\Assistance\AssistantRegistrar;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Support\Facades\Event;
@@ -66,15 +67,19 @@ class AssistantServiceProvider extends ServiceProvider
             ->group(function () use ($registrar) {
                 // Index page — always present
                 Route::get('/', [AssistanceController::class, 'index'])
+                    ->middleware(NormalizeCommunityFilters::class)
                     ->name('assistance');
 
                 Route::get('/data/summary', [AssistanceDataController::class, 'summary'])
+                    ->middleware(NormalizeCommunityFilters::class)
                     ->name('assistance.data.summary');
 
                 Route::get('/data/all', [AssistanceDataController::class, 'all'])
+                    ->middleware(NormalizeCommunityFilters::class)
                     ->name('assistance.data.all');
 
                 Route::get('/data/{assistantId}', [AssistanceDataController::class, 'assistant'])
+                    ->middleware(NormalizeCommunityFilters::class)
                     ->where('assistantId', '[a-z0-9-]+')
                     ->name('assistance.data.assistant');
 

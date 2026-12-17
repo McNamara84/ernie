@@ -80,9 +80,12 @@ class BatchIgsnController extends Controller
         $message = $count === 1
             ? 'IGSN deleted successfully.'
             : "{$count} IGSNs deleted successfully.";
+        $listing = $request->query('view') === 'hierarchy'
+            ? $request->only(['view', 'search', 'prefix', 'status', 'community_id', 'without_community', 'contact', 'sort', 'direction', 'per_page'])
+            : [];
 
         return redirect()
-            ->route('igsns.index')
+            ->route('igsns.index', $listing)
             ->with('success', $message);
     }
 

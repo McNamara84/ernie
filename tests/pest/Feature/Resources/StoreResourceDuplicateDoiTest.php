@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\Language;
 use App\Models\Resource;
@@ -52,7 +52,7 @@ beforeEach(function () {
         'is_active' => true,
     ]);
 
-    Datacenter::create(['name' => 'Test Datacenter']);
+    Community::create(['name' => 'Test Community']);
 });
 
 describe('Store Resource - DOI Uniqueness Validation', function () {
@@ -81,7 +81,7 @@ describe('Store Resource - DOI Uniqueness Validation', function () {
             'descriptions' => [
                 ['descriptionType' => 'abstract', 'description' => 'Test abstract'],
             ],
-            'datacenters' => [Datacenter::first()->id],
+            'communities' => [Community::first()->id],
         ], $overrides);
     };
 

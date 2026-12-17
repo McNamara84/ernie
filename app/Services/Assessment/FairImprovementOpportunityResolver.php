@@ -476,7 +476,6 @@ final class FairImprovementOpportunityResolver
         $testGaps = [];
         $matchedTestIdentifiers = [];
         $hasMatchingTest = false;
-        $hasValidTestScore = false;
 
         foreach ($rule['testIdentifiers'] as $testIdentifier) {
             if (! isset($testMap[$testIdentifier])) {
@@ -489,8 +488,6 @@ final class FairImprovementOpportunityResolver
             if ($gap === null) {
                 continue;
             }
-
-            $hasValidTestScore = true;
 
             if ($gap <= self::COMPARISON_TOLERANCE) {
                 continue;
@@ -505,11 +502,7 @@ final class FairImprovementOpportunityResolver
                 ? max($testGaps)
                 : array_sum($testGaps);
             $sourceKey = $rule['metricIdentifier'].':'.implode(',', $matchedTestIdentifiers);
-        } elseif (
-            $rule['requiresTestDetails']
-            || $hasMatchingTest
-            || $hasValidTestScore
-        ) {
+        } elseif ($rule['requiresTestDetails'] || $hasMatchingTest) {
             return null;
         } else {
             $gain = $metricGap;

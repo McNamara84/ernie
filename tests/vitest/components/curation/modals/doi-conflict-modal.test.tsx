@@ -44,64 +44,64 @@ describe('DoiConflictModal', () => {
     });
 
     describe('Rendering', () => {
-        it('should render the modal when open', () => {
+        it('renders the modal when open', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             expect(screen.getByText('DOI already in use')).toBeInTheDocument();
             expect(screen.getByText(/This DOI is already stored in the ERNIE database/)).toBeInTheDocument();
         });
 
-        it('should not render when closed', () => {
+        it('does not render when closed', () => {
             render(<DoiConflictModal {...defaultProps} open={false} />);
 
             expect(screen.queryByText('DOI already in use')).not.toBeInTheDocument();
         });
 
-        it('should display the existing DOI', () => {
+        it('displays the existing DOI', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             expect(screen.getByText('10.5880/test.2026.001')).toBeInTheDocument();
         });
 
-        it('should display the existing resource title', () => {
+        it('displays the existing resource title', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             expect(screen.getByText('Existing Test Resource')).toBeInTheDocument();
         });
 
-        it('should display the last assigned DOI', () => {
+        it('displays the last assigned DOI', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             expect(screen.getByText('10.5880/test.2026.003')).toBeInTheDocument();
         });
 
-        it('should display the suggested DOI', () => {
+        it('displays the suggested DOI', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             expect(screen.getByText('10.5880/test.2026.004')).toBeInTheDocument();
         });
 
-        it('should hide suggested DOI section when hasSuggestion is false', () => {
+        it('hides suggested DOI section when hasSuggestion is false', () => {
             render(<DoiConflictModal {...defaultProps} hasSuggestion={false} suggestedDoi="" />);
 
             expect(screen.queryByText('Suggested DOI:')).not.toBeInTheDocument();
             expect(screen.getByText(/No DOI suggestion could be generated/)).toBeInTheDocument();
         });
 
-        it('should show suggested DOI section when hasSuggestion is true', () => {
+        it('shows suggested DOI section when hasSuggestion is true', () => {
             render(<DoiConflictModal {...defaultProps} hasSuggestion={true} />);
 
             expect(screen.getByText('Suggested DOI:')).toBeInTheDocument();
             expect(screen.getByText('10.5880/test.2026.004')).toBeInTheDocument();
         });
 
-        it('should hide "use suggested" button when hasSuggestion is false', () => {
+        it('hides "use suggested" button when hasSuggestion is false', () => {
             render(<DoiConflictModal {...defaultProps} hasSuggestion={false} suggestedDoi="" />);
 
             expect(screen.queryByRole('button', { name: 'Use suggestion' })).not.toBeInTheDocument();
         });
 
-        it('should render link to existing resource when ID is provided', () => {
+        it('renders link to existing resource when ID is provided', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             const link = screen.getByRole('link', { name: /Existing Test Resource/i });
@@ -109,14 +109,14 @@ describe('DoiConflictModal', () => {
             expect(link).toHaveAttribute('target', '_blank');
         });
 
-        it('should render without link when resource ID is not provided', () => {
+        it('renders without link when resource ID is not provided', () => {
             render(<DoiConflictModal {...defaultProps} existingResourceId={undefined} />);
 
             expect(screen.queryByRole('link', { name: /Existing Test Resource/i })).not.toBeInTheDocument();
             expect(screen.getByText('Existing Test Resource')).toBeInTheDocument();
         });
 
-        it('should not show resource title section when title is not provided', () => {
+        it('does not show resource title section when title is not provided', () => {
             render(<DoiConflictModal {...defaultProps} existingResourceTitle={undefined} />);
 
             expect(screen.queryByText('Existing resource:')).not.toBeInTheDocument();
@@ -124,19 +124,19 @@ describe('DoiConflictModal', () => {
     });
 
     describe('Buttons', () => {
-        it('should render close button', () => {
+        it('renders close button', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             expect(screen.getAllByRole('button', { name: 'Close' }).at(-1)).toBeInTheDocument();
         });
 
-        it('should render "use suggested" button when callback is provided', () => {
+        it('renders "use suggested" button when callback is provided', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             expect(screen.getByRole('button', { name: 'Use suggestion' })).toBeInTheDocument();
         });
 
-        it('should not render "use suggested" button when callback is not provided', () => {
+        it('does not render "use suggested" button when callback is not provided', () => {
             render(<DoiConflictModal {...defaultProps} onUseSuggested={undefined} />);
 
             expect(screen.queryByRole('button', { name: 'Use suggestion' })).not.toBeInTheDocument();
@@ -144,7 +144,7 @@ describe('DoiConflictModal', () => {
     });
 
     describe('Interactions', () => {
-        it('should call onOpenChange when close button is clicked', async () => {
+        it('calls onOpenChange when close button is clicked', async () => {
             const user = userEvent.setup();
             const onOpenChange = vi.fn();
             render(<DoiConflictModal {...defaultProps} onOpenChange={onOpenChange} />);
@@ -154,7 +154,7 @@ describe('DoiConflictModal', () => {
             expect(onOpenChange).toHaveBeenCalledWith(false);
         });
 
-        it('should call onUseSuggested with suggested DOI when button is clicked', async () => {
+        it('calls onUseSuggested with suggested DOI when button is clicked', async () => {
             const user = userEvent.setup();
             const onUseSuggested = vi.fn();
             const onOpenChange = vi.fn();
@@ -168,7 +168,7 @@ describe('DoiConflictModal', () => {
     });
 
     describe('Copy to Clipboard', () => {
-        it('should show success toast when copy succeeds', async () => {
+        it('shows success toast when copy succeeds', async () => {
             const user = userEvent.setup();
 
             render(<DoiConflictModal {...defaultProps} />);
@@ -181,7 +181,7 @@ describe('DoiConflictModal', () => {
             });
         });
 
-        it('should handle clipboard write failure gracefully', async () => {
+        it('keeps the DOI dialog and copy control available when clipboard access fails', async () => {
             // In JSDOM, clipboard operations may fail. We test that the component
             // handles this gracefully by clicking the copy button and verifying
             // the component doesn't crash.
@@ -203,7 +203,7 @@ describe('DoiConflictModal', () => {
             expect(screen.getByRole('dialog')).toBeInTheDocument();
         });
 
-        it('should have aria-labels on copy buttons', () => {
+        it('has aria-labels on copy buttons', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             // Both copy buttons should have accessible labels
@@ -213,7 +213,7 @@ describe('DoiConflictModal', () => {
     });
 
     describe('Accessibility', () => {
-        it('should have accessible dialog structure', () => {
+        it('has accessible dialog structure', () => {
             render(<DoiConflictModal {...defaultProps} />);
 
             // Dialog should be present

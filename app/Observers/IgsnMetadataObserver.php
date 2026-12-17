@@ -24,18 +24,17 @@ final class IgsnMetadataObserver
         private readonly ListingCountService $listingCountService,
     ) {}
 
-    public function created(IgsnMetadata $metadata): void
-    {
-        $this->listingCountService->scheduleInternalInvalidationAfterCommit();
-    }
-
     public function updated(IgsnMetadata $metadata): void
     {
         if ($metadata->wasChanged(['upload_status', 'simulated_registered_at'])) {
             $this->listingCountService->scheduleInternalInvalidationAfterCommit();
         }
 
-        if (! $metadata->wasChanged(self::PUBLIC_IMAGE_FIELDS)) {
+        if ($metadata->wasChanged(['upload_status', 'registration_needs_verification', 'simulated_registered_at', 'csv_filename'])) {
+            $this->landingPageCache->forgetForIgsnParentAfterCommit($metadata->resource);
+        }
+
+        if (! $metadata->wasChanged([...self::PUBLIC_IMAGE_FIELDS, 'collector'])) {
             return;
         }
 

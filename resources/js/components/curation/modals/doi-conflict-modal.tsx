@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { cn } from '@/lib/utils';
 
 /** Timeout duration in milliseconds for resetting the copied state indicator */
@@ -20,6 +21,7 @@ export interface DoiConflictModalProps {
     existingResourceTitle?: string;
     /** The ID of the existing resource (optional, for linking) */
     existingResourceId?: number;
+    resourceId?: number | null;
     /** The last globally assigned DOI */
     lastAssignedDoi: string;
     /** The suggested next available DOI */
@@ -40,6 +42,7 @@ export function DoiConflictModal({
     existingDoi,
     existingResourceTitle,
     existingResourceId,
+    resourceId,
     lastAssignedDoi,
     suggestedDoi,
     hasSuggestion = true,
@@ -194,6 +197,7 @@ export function DoiConflictModal({
                 </div>
 
                 <DialogFooter className="gap-2 sm:gap-0">
+                    <ResourceFeedbackButton resourceId={resourceId} />
                     <Button type="button" variant="outline" onClick={handleClose}>
                         Close
                     </Button>

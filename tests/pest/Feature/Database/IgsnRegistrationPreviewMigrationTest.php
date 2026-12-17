@@ -6,6 +6,12 @@ use App\Models\IgsnMetadata;
 use App\Models\IgsnRegistrationRun;
 use App\Models\Resource;
 use App\Models\ResourceDoiPublication;
+use App\Models\ResourceListingProjection;
+use App\Models\ResourceType;
+use App\Models\Title;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 uses()->group('database', 'mysql-sensitive');
@@ -106,4 +112,83 @@ test('rolling back leaves unverified statuses assigned after the backfill intact
     }
     expect($sandbox->refresh()->simulated_registered_at)->not->toBeNull()
         ->and($sample->refresh()->simulated_registered_at)->toBeNull();
+});
+
+test('the publication audit migration replaces unverified with a registration check and rebuilds the listing locally', function (): void {
+    $migration = require database_path('migrations/2026_12_07_000001_verify_igsn_publications.php');
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object', 'is_active' => true]);
+    $resource = Resource::factory()->create(['resource_type_id' => $type->id, 'doi' => 'HISTORICAL']);
+    Title::factory()->for($resource)->create();
+    $sample = IgsnMetadata::create(['resource_id' => $resource->id, 'upload_status' => 'unverified']);
+    $migration->down();
+    Http::fake();
+    $migration->up();
+    $migration->up();
+    expect($sample->refresh()->upload_status)->toBe('uploaded')->and($sample->registrationOperation())->toBe('verify')
+        ->and($sample->toArray())->not->toHaveKey('legacy_unverified_pending')
+        ->and(ResourceListingProjection::whereKey($resource->id)->value('workflow_status'))->toBe('curation');
+    Http::assertNothingSent();
+});
+
+test('rolling back the publication migration restores only its still-pending legacy conversions', function (): void {
+    $migration = require database_path('migrations/2026_12_07_000001_verify_igsn_publications.php');
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object', 'is_active' => true]);
+    $createSample = function (string $suffix, string $status) use ($type): IgsnMetadata {
+        $resource = Resource::factory()->create(['resource_type_id' => $type->id, 'doi' => '10.60510/rollback-'.$suffix]);
+
+        return IgsnMetadata::create(['resource_id' => $resource->id, 'upload_status' => $status]);
+    };
+
+    $pending = $createSample('pending', 'unverified');
+    $confirmed = $createSample('confirmed', 'unverified');
+    $requeued = $createSample('requeued', 'unverified');
+    $requestedAgain = $createSample('requested-again', 'unverified');
+    $failed = $createSample('failed', 'unverified');
+    $existing = $createSample('existing', 'registered');
+    $migration->up();
+
+    $pending->refresh()->recordPublicationCheck(['result' => 'retry']);
+    $pending->saveQuietly();
+    $requestedAgain->refresh()->update(['registration_needs_verification' => true]);
+    $confirmed->refresh()->updateStatus(IgsnMetadata::STATUS_REGISTERED);
+    $failed->refresh()->markAsError('Registration failed');
+    $requeued->refresh()->recordPublicationCheck(['result' => 'not_findable', 'state' => 'missing', 'owned' => true]);
+    $requeued->save();
+    expect($requeued->registration_needs_verification)->toBeFalse();
+    $requeued->resource->update(['doi' => '10.60510/requeued-again']);
+    $existing->resource->update(['doi' => '10.60510/existing-changed']);
+    $new = $createSample('new', 'uploaded');
+    $new->update(['registration_needs_verification' => true]);
+
+    expect($existing->refresh()->registration_needs_verification)->toBeTrue()
+        ->and($requeued->refresh()->registration_needs_verification)->toBeTrue();
+    $migration->up(); // A resumed backfill must retain the original set.
+    $migration->down();
+    try {
+        expect($pending->refresh()->upload_status)->toBe('unverified')
+            ->and($existing->refresh()->upload_status)->toBe('registered')
+            ->and($new->refresh()->upload_status)->toBe('uploaded')
+            ->and($confirmed->refresh()->upload_status)->toBe('registered')
+            ->and($requeued->refresh()->upload_status)->toBe('uploaded')
+            ->and($requestedAgain->refresh()->upload_status)->toBe('uploaded')
+            ->and($failed->refresh()->upload_status)->toBe('error');
+    } finally {
+        $migration->up();
+    }
+});
+
+test('rolling back a publication migration without recorded provenance preserves the current upload statuses', function (): void {
+    $migration = require database_path('migrations/2026_12_07_000001_verify_igsn_publications.php');
+    $sample = IgsnMetadata::create(['resource_id' => Resource::factory()->create()->id, 'upload_status' => 'unverified']);
+    $migration->up();
+    Schema::table('igsn_metadata', fn (Blueprint $table) => $table->dropColumn('legacy_unverified_pending'));
+    try {
+        expect($sample->refresh()->registration_needs_verification)->toBeTrue();
+        $migration->down();
+        expect($sample->refresh()->upload_status)->toBe('uploaded')
+            ->and(Schema::hasColumn('igsn_metadata', 'registration_needs_verification'))->toBeFalse()
+            ->and(Schema::hasTable('igsn_publication_audit_items'))->toBeFalse();
+    } finally {
+        $migration->up();
+    }
 });

@@ -7,7 +7,9 @@ namespace App\Http\Controllers;
 use App\Enums\UserRole;
 use App\Http\Requests\StoreUserFeedbackRequest;
 use App\Jobs\DispatchUserFeedbackEmails;
+use App\Models\Resource;
 use App\Models\User;
+use App\Services\UserFeedbackScreenshotService;
 use App\Support\FeedbackDiagnosticSanitizer;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -20,6 +22,7 @@ final class UserFeedbackController extends Controller
 {
     public function __construct(
         private readonly FeedbackDiagnosticSanitizer $sanitizer,
+        private readonly UserFeedbackScreenshotService $screenshots,
     ) {}
 
     public function __invoke(StoreUserFeedbackRequest $request): JsonResponse
@@ -48,6 +51,14 @@ final class UserFeedbackController extends Controller
         $feedbackId = (string) Str::uuid();
         $submittedAt = CarbonImmutable::now('UTC')->toIso8601String();
         $data = $request->feedbackData();
+        $page = $data['page'];
+        if (isset($page['resource_id'])) {
+            $resource = Resource::query()->find($page['resource_id']);
+            if ($resource === null || ! $user->can('view', $resource)) {
+                unset($page['resource_id']);
+            }
+        }
+
         $recipients = array_values($admins->map(static fn (User $admin): array => [
             'id' => $admin->id,
             'name' => $admin->name,
@@ -62,6 +73,7 @@ final class UserFeedbackController extends Controller
         }, $data['diagnostics']);
 
         try {
+            $screenshots = $this->screenshots->store($feedbackId, $data['screenshots']);
             DispatchUserFeedbackEmails::dispatch(
                 feedbackId: $feedbackId,
                 category: $data['category'],
@@ -72,12 +84,17 @@ final class UserFeedbackController extends Controller
                 submittedByRole: $user->role->label(),
                 submittedAt: $submittedAt,
                 userAgent: $this->sanitizer->userAgent($request->userAgent()),
-                page: $data['page'],
+                page: $page,
                 environment: $data['environment'],
                 diagnostics: $diagnostics,
                 recipients: $recipients,
+                screenshots: $screenshots,
             );
         } catch (Throwable $exception) {
+            if ($data['screenshots'] !== []) {
+                $this->screenshots->delete($feedbackId);
+            }
+
             Log::error('User feedback queue dispatch failed', [
                 'feedback_id' => $feedbackId,
                 'submitted_by_user_id' => $user->id,

@@ -19,6 +19,7 @@ export const personAuthorSchema = z
     .object({
         id: z.string(),
         type: z.literal('person'),
+        keepSeparateInEditor: z.boolean().optional(),
         resourceCreatorId: z.number().int().positive().optional(),
         orcid: orcidSchema,
         firstName: z.string(),
@@ -47,7 +48,10 @@ export type PersonAuthorFormData = z.infer<typeof personAuthorSchema>;
 export const institutionAuthorSchema = z.object({
     id: z.string(),
     type: z.literal('institution'),
+    keepSeparateInEditor: z.boolean().optional(),
     institutionName: z.string().min(1, 'Institution name is required'),
+    identifier: z.string().max(255).optional(),
+    identifierType: z.string().max(50).optional(),
     affiliations: z.array(affiliationTagSchema).default([]),
     affiliationsInput: z.string().default(''),
 });

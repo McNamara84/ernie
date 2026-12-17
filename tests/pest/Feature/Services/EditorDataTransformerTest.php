@@ -55,7 +55,7 @@ describe('transformResource', function (): void {
             'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes',
             'descriptions.descriptionType', 'dates.dateType', 'subjects', 'geoLocations',
             'relatedIdentifiers.identifierType', 'relatedIdentifiers.relationType',
-            'fundingReferences.funderIdentifierType', 'instruments', 'datacenter', 'landingPage.externalDomain',
+            'fundingReferences.funderIdentifierType', 'instruments', 'community', 'landingPage.externalDomain',
         ]);
 
         $phases = [];
@@ -172,7 +172,7 @@ describe('transformResource', function (): void {
 // =========================================================================
 
 describe('transformTitles', function (): void {
-    it('transforms main title correctly', function (): void {
+    it('transforms main title', function (): void {
         Title::factory()->create([
             'resource_id' => $this->resource->id,
             'value' => 'Test Dataset Title',
@@ -198,7 +198,7 @@ describe('transformTitles', function (): void {
         expect($result[0]['titleType'])->toBe('alternative-title');
     });
 
-    it('transforms subtitle correctly', function (): void {
+    it('transforms subtitle', function (): void {
         Title::factory()->subtitle()->create([
             'resource_id' => $this->resource->id,
             'value' => 'A Subtitle',
@@ -448,6 +448,24 @@ describe('transformCreators', function (): void {
                 'Sommer, Philipp',
                 'Sommer, Philipp S.',
             ]);
+    });
+
+    it('groups legacy creator rows while preserving a separate author for the same identity and name', function (): void {
+        $person = Person::factory()->create(['given_name' => 'Ada', 'family_name' => 'Lovelace']);
+        foreach ([false, false, true] as $position => $separate) {
+            ResourceCreator::factory()->forPerson($person)->create([
+                'resource_id' => $this->resource->id,
+                'position' => $position,
+                'keep_separate_in_editor' => $separate,
+            ]);
+        }
+
+        $this->resource->load(['creators.creatorable', 'creators.affiliations', 'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes']);
+        $authors = $this->transformer->transformCreators($this->resource)['authors'];
+
+        expect(array_column($authors, 'position'))->toBe([0, 2])
+            ->and(array_column($authors, 'lastName'))->toBe(['Lovelace', 'Lovelace'])
+            ->and($authors[1]['keepSeparateInEditor'])->toBeTrue();
     });
 
     it('transforms person creator to author', function (): void {
@@ -726,6 +744,29 @@ describe('transformCreators', function (): void {
             ->and($result['authors'][0]['institutionName'])->toBe('GFZ Potsdam');
     });
 
+    it('exposes rorId only for ROR institution identifiers', function (string $identifier, ?string $scheme, string $rorId): void {
+        $institution = Institution::factory()->create([
+            'name_identifier' => $identifier,
+            'name_identifier_scheme' => $scheme,
+        ]);
+        ResourceCreator::factory()->forInstitution($institution)->create(['resource_id' => $this->resource->id]);
+        ResourceContributor::factory()->forInstitution($institution)->create(['resource_id' => $this->resource->id]);
+
+        $this->resource->load(['creators.creatorable', 'creators.affiliations', 'contributors.contributorable', 'contributors.affiliations', 'contributors.contributorTypes']);
+        $result = $this->transformer->transformCreators($this->resource);
+
+        $identity = ['identifier' => $identifier, 'identifierType' => $scheme, 'rorId' => $rorId];
+        expect($result['authors'][0])->toMatchArray($identity)
+            ->and($result['contributors'][0])->toMatchArray($identity);
+    })->with([
+        'ROR' => ['https://ror.org/04z8jg394', 'ROR', 'https://ror.org/04z8jg394'],
+        'lowercase ROR' => ['https://ror.org/04z8jg394', 'ror', 'https://ror.org/04z8jg394'],
+        'GRID' => ['grid.1234.5', 'GRID', ''],
+        'ISNI' => ['https://isni.org/isni/0000000121032683', 'ISNI', ''],
+        'custom' => ['org-1234', 'Example', ''],
+        'untyped' => ['org-1234', null, ''],
+    ]);
+
     it('filters out MSL laboratories from authors', function (): void {
         $lab = Institution::factory()->create([
             'name' => 'Test Lab',
@@ -789,7 +830,7 @@ describe('transformCreators', function (): void {
             ->and($result['authors'][0]['affiliations'][0]['rorId'])->toBe('https://ror.org/04z8jg394');
     });
 
-    it('transforms person contributor correctly', function (): void {
+    it('transforms person contributor', function (): void {
         $person = Person::factory()->create(['given_name' => 'Jane', 'family_name' => 'Smith']);
         ResourceContributor::factory()->forPerson($person)->create([
             'resource_id' => $this->resource->id,
@@ -806,7 +847,7 @@ describe('transformCreators', function (): void {
             ->and($result['contributors'][0]['lastName'])->toBe('Smith');
     });
 
-    it('transforms institution contributor correctly', function (): void {
+    it('transforms institution contributor', function (): void {
         $institution = Institution::factory()->create(['name' => 'Partner Institute']);
         ResourceContributor::factory()->forInstitution($institution)->create([
             'resource_id' => $this->resource->id,
@@ -1100,7 +1141,7 @@ describe('transformDescriptions', function (): void {
         $this->seed(DescriptionTypeSeeder::class);
     });
 
-    it('correctly maps PascalCase slug Abstract to frontend format', function (): void {
+    it('maps the Abstract description to the frontend type', function (): void {
         $abstractType = DescriptionType::where('slug', 'Abstract')->first();
         Description::create([
             'resource_id' => $this->resource->id,
@@ -1116,7 +1157,7 @@ describe('transformDescriptions', function (): void {
             ->and($result[0]['description'])->toBe('Test abstract content');
     });
 
-    it('correctly maps SeriesInformation type via kebab-case conversion', function (): void {
+    it('maps the series-information slug to SeriesInformation', function (): void {
         $seriesInfoType = DescriptionType::where('slug', 'SeriesInformation')->first();
         Description::create([
             'resource_id' => $this->resource->id,
@@ -1130,7 +1171,7 @@ describe('transformDescriptions', function (): void {
         expect($result[0]['type'])->toBe('SeriesInformation');
     });
 
-    it('correctly maps TechnicalInfo type', function (): void {
+    it('maps the technical-info slug to TechnicalInfo', function (): void {
         $techType = DescriptionType::where('slug', 'TechnicalInfo')->first();
         Description::create([
             'resource_id' => $this->resource->id,

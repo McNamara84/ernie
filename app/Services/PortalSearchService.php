@@ -7,7 +7,7 @@ namespace App\Services;
 use App\Enums\CacheKey;
 use App\Enums\PortalScope;
 use App\Enums\ScienceTopic;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\GeoLocation;
 use App\Models\Institution;
@@ -22,7 +22,7 @@ use App\Services\Creators\ResourceCreatorNameResolverService;
 use App\Services\Igsn\IgsnMaterialHierarchyService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourcePartySearchNormalizerService;
-use App\Support\DatacenterNames;
+use App\Support\CommunityNames;
 use App\Support\LegacyMslScheme;
 use App\Support\PortalCacheNamespace;
 use App\Support\PortalIgsnSearchPattern;
@@ -62,9 +62,11 @@ class PortalSearchService
         $this->creatorNameResolver = $creatorNameResolver ?? new ResourceCreatorNameResolverService;
     }
 
-    private const DEFAULT_PER_PAGE = 20;
+    public const DEFAULT_PER_PAGE = 20;
 
     private const MAX_PER_PAGE = 50;
+
+    private const MAX_PORTAL_PER_PAGE = 100;
 
     /**
      * Map legacy type filter values to resource type slugs.
@@ -111,7 +113,7 @@ class PortalSearchService
      *     classifications?: string[]|null,
      *     geological_ages?: string[]|null,
      *     geological_units?: string[]|null,
-     *     datacenter?: string[]|null,
+     *     community?: string[]|null,
      *     bounds?: array{north: float, south: float, east: float, west: float}|null,
      *     temporal?: array{dateType: string, yearFrom: int, yearTo: int}|null,
      *     page?: int,
@@ -148,7 +150,7 @@ class PortalSearchService
         $query = $this->buildQuery($filters);
         $perPage = min(
             $filters['per_page'] ?? self::DEFAULT_PER_PAGE,
-            self::MAX_PER_PAGE,
+            self::MAX_PORTAL_PER_PAGE,
         );
 
         /** @var Paginator<int, Resource> */
@@ -187,7 +189,7 @@ class PortalSearchService
      *     classifications?: string[]|null,
      *     geological_ages?: string[]|null,
      *     geological_units?: string[]|null,
-     *     datacenter?: string[]|null,
+     *     community?: string[]|null,
      *     bounds?: array{north: float, south: float, east: float, west: float}|null,
      *     temporal?: array{dateType: string, yearFrom: int, yearTo: int}|null,
      * }  $filters
@@ -237,7 +239,7 @@ class PortalSearchService
      *     classifications?: string[]|null,
      *     geological_ages?: string[]|null,
      *     geological_units?: string[]|null,
-     *     datacenter?: string[]|null,
+     *     community?: string[]|null,
      *     bounds?: array{north: float, south: float, east: float, west: float}|null,
      *     temporal?: array{dateType: string, yearFrom: int, yearTo: int}|null,
      * }  $filters
@@ -318,8 +320,8 @@ class PortalSearchService
             $this->applyIgsnGeologicalUnitFilter($query, $filters['geological_units'] ?? null);
         }
 
-        // Apply datacenter filter
-        $this->applyDatacenterFilter($query, $filters['datacenter'] ?? null);
+        // Apply community filter
+        $this->applyCommunityFilter($query, $filters['community'] ?? null);
 
         // Apply temporal date filter
         $this->applyTemporalFilter($query, $filters['temporal'] ?? null);
@@ -448,32 +450,32 @@ class PortalSearchService
     }
 
     /**
-     * Apply datacenter filter by name.
+     * Apply community filter by name.
      *
-     * An empty array or null means "no filter" (show all datacenters).
-     * Uses OR logic: a resource matching ANY of the selected datacenters is included.
+     * An empty array or null means "no filter" (show all communities).
+     * Uses OR logic: a resource matching ANY of the selected communities is included.
      *
      * @param  Builder<Resource>  $query
-     * @param  string[]|null  $datacenterNames
+     * @param  string[]|null  $communityNames
      */
-    private function applyDatacenterFilter(Builder $query, ?array $datacenterNames): void
+    private function applyCommunityFilter(Builder $query, ?array $communityNames): void
     {
-        if ($datacenterNames === null || $datacenterNames === []) {
+        if ($communityNames === null || $communityNames === []) {
             return;
         }
 
-        $datacenterNames = array_values(array_unique(array_filter(
-            array_map(trim(...), $datacenterNames),
+        $communityNames = array_values(array_unique(array_filter(
+            array_map(trim(...), $communityNames),
             static fn (string $v): bool => $v !== '',
         )));
 
-        if ($datacenterNames === []) {
+        if ($communityNames === []) {
             return;
         }
 
-        $ids = app(DatacenterNameService::class)->idsForNames($datacenterNames);
+        $ids = app(CommunityNameService::class)->idsForNames($communityNames);
 
-        $query->whereIn('resources.datacenter_id', array_values(array_unique($ids)));
+        $query->whereIn('resources.community_id', array_values(array_unique($ids)));
     }
 
     /**
@@ -519,23 +521,23 @@ class PortalSearchService
     }
 
     /**
-     * Get datacenter facets with counts for published resources.
+     * Get community facets with counts for published resources.
      *
-     * Returns only datacenters that have at least one published resource,
+     * Returns only communities that have at least one published resource,
      * sorted naturally and case-insensitively by name.
      *
      * @return array<int, array{name: string, count: int}>
      */
-    public function getDatacenterFacets(?PortalScope $scope = null): array
+    public function getCommunityFacets(?PortalScope $scope = null): array
     {
-        $cacheKey = CacheKey::PORTAL_DATACENTER_FACETS;
+        $cacheKey = CacheKey::PORTAL_COMMUNITY_FACETS;
 
         /** @var array<int, array{name: string, count: int}> $facets */
         $facets = $this->rememberFacet($cacheKey, $scope, function () use ($scope): array {
-            $results = Datacenter::query()
-                ->select('datacenters.name')
+            $results = Community::query()
+                ->select('communities.name')
                 ->selectRaw('COUNT(DISTINCT resources.id) as resources_count')
-                ->join('resources', 'resources.datacenter_id', '=', 'datacenters.id')
+                ->join('resources', 'resources.community_id', '=', 'communities.id')
                 ->join('landing_pages', 'landing_pages.resource_id', '=', 'resources.id')
                 ->leftJoin('resource_types', 'resource_types.id', '=', 'resources.resource_type_id')
                 ->where('landing_pages.is_published', true)
@@ -551,7 +553,7 @@ class PortalSearchService
                     $scope === PortalScope::IGSN,
                     fn (Builder $query): Builder => $query->where('resource_types.slug', PortalScope::PHYSICAL_SAMPLE_RESOURCE_TYPE),
                 )
-                ->groupBy('datacenters.id', 'datacenters.name')
+                ->groupBy('communities.id', 'communities.name')
                 ->get();
 
             return $results->map(fn ($row): array => [
@@ -1008,7 +1010,7 @@ class PortalSearchService
 
                 return;
             case ScienceTopic::ScientificDrilling:
-                $this->applyDatacenterFilter($query, [DatacenterNames::SDDB_DATACENTER]);
+                $this->applyCommunityFilter($query, [CommunityNames::SDDB_COMMUNITY]);
 
                 return;
             case ScienceTopic::Modeling:

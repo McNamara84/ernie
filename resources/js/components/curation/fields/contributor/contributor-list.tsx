@@ -18,12 +18,13 @@ import type { AffiliationSuggestion, AffiliationTag } from '@/types/affiliations
 import type { ParsedContributor } from '../contributor-csv-import';
 import ContributorCsvImport from '../contributor-csv-import';
 import ContributorItem from './contributor-item';
-import type { ContributorEntry, ContributorRoleTag, ContributorType } from './types';
+import type { ContributorEntry, ContributorFieldProps, ContributorRoleTag, ContributorType } from './types';
 
 interface ContributorListProps {
     contributors: ContributorEntry[];
     onAdd: () => void;
     onRemove: (index: number) => void;
+    onMakeAuthor?: ContributorFieldProps['onMakeAuthor'];
     onContributorChange: (index: number, contributor: ContributorEntry) => void;
     onReorder: (contributors: ContributorEntry[]) => void;
     onBulkAdd?: (contributors: ContributorEntry[]) => void;
@@ -39,6 +40,7 @@ export default function ContributorList({
     contributors,
     onAdd,
     onRemove,
+    onMakeAuthor,
     onContributorChange,
     onReorder,
     onBulkAdd,
@@ -256,6 +258,7 @@ export default function ContributorList({
                                 onAffiliationsChange={(value) => handleAffiliationsChange(index, value)}
                                 onContributorChange={(updatedContributor) => onContributorChange(index, updatedContributor)}
                                 onRemove={() => onRemove(index)}
+                                onMakeAuthor={onMakeAuthor && (() => onMakeAuthor(contributor.id))}
                                 canRemove
                                 affiliationSuggestions={affiliationSuggestions}
                                 personRoleOptions={personRoleOptions}

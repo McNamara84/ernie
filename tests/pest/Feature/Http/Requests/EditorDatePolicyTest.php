@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\AccessLevel;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DescriptionType;
 use App\Models\Resource;
 use App\Models\ResourceType;
@@ -34,7 +34,7 @@ beforeEach(function (): void {
         'licenses' => [Right::factory()->create()->identifier],
         'authors' => [['type' => 'person', 'position' => 0, 'firstName' => 'Example', 'lastName' => 'Author', 'isContact' => false, 'affiliations' => []]],
         'descriptions' => [['descriptionType' => 'abstract', 'description' => 'A dataset with historical observations and future projections.']],
-        'datacenter_id' => Datacenter::create(['name' => 'Date validation tests'])->id,
+        'community_id' => Community::create(['name' => 'Date validation tests'])->id,
     ];
 });
 

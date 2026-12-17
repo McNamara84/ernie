@@ -6,11 +6,13 @@ namespace App\Jobs;
 
 use App\Enums\CacheKey;
 use App\Enums\PortalCacheArea;
-use App\Models\Datacenter;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\Description;
 use App\Models\DescriptionType;
 use App\Models\Institution;
+use App\Models\LandingPage;
+use App\Models\LandingPageDomain;
 use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceDate;
@@ -36,7 +38,10 @@ use InvalidArgumentException;
 
 final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable;
+    use SerializesModels {
+        __unserialize as private restoreQueuedProperties;
+    }
 
     public const EVENT_UPDATED = 'updated';
 
@@ -47,11 +52,12 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
     /** @var list<class-string> */
     private const SUPPORTED_DEPENDENCIES = [
         ResourceType::class,
-        Datacenter::class,
+        Community::class,
         Right::class,
         User::class,
         Person::class,
         Institution::class,
+        LandingPageDomain::class,
         TitleType::class,
         DescriptionType::class,
         DateType::class,
@@ -81,6 +87,15 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
         }
     }
 
+    /** @param array<string, mixed> $values */
+    public function __unserialize(array $values): void
+    {
+        if (($values['dependencyType'] ?? null) === 'App\\Models\\Datacenter') {
+            $values['dependencyType'] = Community::class;
+        }
+        $this->restoreQueuedProperties($values);
+    }
+
     public function handle(
         ResourceListingProjectionRefreshService $scheduler,
         ResourceCacheService $resourceCacheService,
@@ -106,6 +121,11 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
         }
 
         $scheduler->scheduleMany($resourceIds);
+        if ($this->dependencyType === LandingPageDomain::class) {
+            foreach ($resourceIds as $resourceId) {
+                VerifyIgsnPublicationJob::schedule($resourceId);
+            }
+        }
 
         if ($this->dependencyType === Person::class || $this->dependencyType === Institution::class) {
             $portalCacheInvalidationService->scheduleForResourceIds($resourceIds, [
@@ -188,14 +208,18 @@ final class RefreshResourceListingProjectionsForDependencyJob implements ShouldQ
     private function nextResourceIds(): Collection
     {
         $ids = match ($this->dependencyType) {
+            LandingPageDomain::class => LandingPage::query()->where('external_domain_id', $this->dependencyId)
+                ->where('is_published', true)->whereHas('resource.igsnMetadata')
+                ->where('resource_id', '>', $this->afterResourceId)->orderBy('resource_id')
+                ->limit(self::BATCH_SIZE)->pluck('resource_id'),
             ResourceType::class => ResourceListingProjection::query()
                 ->where('resource_type_id', $this->dependencyId)
                 ->where('resource_id', '>', $this->afterResourceId)
                 ->orderBy('resource_id')
                 ->limit(self::BATCH_SIZE)
                 ->pluck('resource_id'),
-            Datacenter::class => ResourceListingProjection::query()
-                ->where('datacenter_id', $this->dependencyId)
+            Community::class => ResourceListingProjection::query()
+                ->where('community_id', $this->dependencyId)
                 ->where('resource_id', '>', $this->afterResourceId)
                 ->orderBy('resource_id')
                 ->limit(self::BATCH_SIZE)

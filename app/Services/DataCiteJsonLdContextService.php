@@ -69,16 +69,23 @@ final class DataCiteJsonLdContextService
         'fundingReference' => ['funderName', 'funderIdentifier', 'awardNumber', 'awardTitle'],
     ];
 
+    public function __construct(private readonly ?string $origin = null, private readonly ?DoiSuggestionService $doiValidator = null) {}
+
     public function url(): string
     {
-        $override = trim((string) config('datacite.linked_data.context_url'));
+        $override = $this->origin === null ? trim((string) config('datacite.linked_data.context_url')) : '';
 
         return $override !== '' ? $override : $this->localUrl();
     }
 
     public function localUrl(): string
     {
-        return rtrim((string) config('app.url'), '/').self::PATH;
+        return $this->base().self::PATH;
+    }
+
+    private function base(): string
+    {
+        return rtrim($this->origin ?? (string) config('app.url'), '/');
     }
 
     /** Resolve the root identifier to a valid bare DOI, preserving suffix casing. */
@@ -89,7 +96,7 @@ final class DataCiteJsonLdContextService
         }
 
         $doi = preg_replace('~^https?://(?:dx\.)?doi\.org/~i', '', trim($id));
-        if ($doi === null || ! app(DoiSuggestionService::class)->isValidDoiFormat($id)) {
+        if ($doi === null || ! ($this->doiValidator ?? app(DoiSuggestionService::class))->isValidDoiFormat($id)) {
             throw new JsonLdConversionException('Invalid DataCite JSON-LD @id: expected a valid DOI or DOI resolver URL.');
         }
 
@@ -99,7 +106,7 @@ final class DataCiteJsonLdContextService
     /** Compare DOI identifiers without treating resolver URLs or casing as different DOIs. */
     public function assertDoiMatches(string $doi, mixed $identifier): void
     {
-        $validator = app(DoiSuggestionService::class);
+        $validator = $this->doiValidator ?? app(DoiSuggestionService::class);
         if (! is_string($identifier) || ! $validator->isValidDoiFormat($identifier)
             || $validator->normalizeDoi($doi) !== $validator->normalizeDoi($identifier)) {
             throw new JsonLdConversionException('DataCite JSON-LD DOI identifier must match @id.');
@@ -118,8 +125,8 @@ final class DataCiteJsonLdContextService
             || ! in_array($document['@context'], [
                 $this->localUrl(),
                 $this->url(),
-                rtrim((string) config('app.url'), '/').self::ALIAS_PATH,
-                rtrim((string) config('app.url'), '/').self::LEGACY_PATH,
+                $this->base().self::ALIAS_PATH,
+                $this->base().self::LEGACY_PATH,
                 ...self::LEGACY_CONTEXTS,
             ], true)) {
             throw new JsonLdConversionException('Unsupported JSON-LD context. Upload an ERNIE DataCite JSON-LD export or DataCite JSON/XML.');

@@ -1,5 +1,5 @@
 ﻿import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor } from '@tests/vitest/utils/render';
+import { act, fireEvent, render, screen, waitFor } from '@tests/vitest/utils/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ContactModal } from '@/pages/LandingPages/components/ContactModal';
@@ -222,12 +222,26 @@ describe('ContactModal', () => {
             expect(screen.getByText('Please enter your name.')).toBeInTheDocument();
         });
 
-        it('has HTML5 email validation on email field', async () => {
+        it('marks empty required fields after submission and rejects a malformed email address', async () => {
+            const user = userEvent.setup();
             render(<ContactModal {...defaultProps} />);
 
-            const emailInput = screen.getByLabelText(/your email/i);
-            expect(emailInput).toHaveAttribute('type', 'email');
-            expect(emailInput).toHaveAttribute('required');
+            const email = screen.getByRole<HTMLInputElement>('textbox', { name: /your email/i });
+            const fields = [screen.getByRole('textbox', { name: /your name/i }), email, screen.getByRole('textbox', { name: /^message/i })];
+            for (const field of fields) {
+                expect(field).toBeRequired();
+                expect(field.matches(':user-invalid')).toBe(false);
+            }
+
+            await user.click(screen.getByRole('button', { name: /send message/i }));
+            for (const field of fields) {
+                expect(field.matches(':user-invalid')).toBe(true);
+            }
+            await user.type(email, 'invalid');
+            expect(email.validity.typeMismatch).toBe(true);
+            await user.type(email, '@example.org');
+            expect(email).toBeValid();
+            expect(mockFetch).not.toHaveBeenCalled();
         });
 
         it('shows error when message is too short', async () => {
@@ -333,6 +347,37 @@ describe('ContactModal', () => {
             await waitFor(() => {
                 expect(screen.getByText(/message sent successfully/i)).toBeInTheDocument();
             });
+        });
+
+        it.each(['timeout', 'dismiss', 'unmount'])('only auto-closes a still-open repository confirmation after three seconds (%s)', async (mode) => {
+            vi.useFakeTimers();
+            try {
+                mockFetch.mockResolvedValueOnce({ ok: true });
+                const { unmount } = render(
+                    <ContactModal
+                        {...defaultProps}
+                        selectedPerson={null}
+                        contactPersons={[]}
+                        repositoryContact={{ type: 'current', label: 'Archive', has_email: true }}
+                    />,
+                );
+                fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: 'Test User' } });
+                fireEvent.change(screen.getByLabelText(/your email/i), { target: { value: 'test@example.org' } });
+                fireEvent.change(screen.getByRole('textbox', { name: /message/i }), { target: { value: 'Please describe the sample.' } });
+                await act(async () => {
+                    fireEvent.click(screen.getByRole('button', { name: /send message/i }));
+                });
+                expect(screen.getByText(/message sent successfully/i)).toBeInTheDocument();
+                act(() => vi.advanceTimersByTime(2999));
+                expect(mockOnClose).not.toHaveBeenCalled();
+
+                if (mode === 'unmount') unmount();
+                if (mode === 'dismiss') fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+                act(() => vi.advanceTimersByTime(1));
+                expect(mockOnClose).toHaveBeenCalledTimes(mode === 'unmount' ? 0 : 1);
+            } finally {
+                vi.useRealTimers();
+            }
         });
 
         it('does not promise team delivery for a data request when the team recipient is unavailable', async () => {

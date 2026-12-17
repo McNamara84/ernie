@@ -99,6 +99,7 @@ export default function DataCiteDocsOverviewPage({ documentation: doc }: { docum
                         {home.source}
                     </a>
                     <a href={doc.manifestUrl}>{c.manifest}</a>
+                    {doc.recommendedUrl && doc.revision === 'v1' && <a href={doc.recommendedUrl}>Recommended profile guide</a>}
                     <a href={doc.igsnUrl}>{home.igsn}</a>
                 </div>
                 <p className="schema-doc-rule-source">

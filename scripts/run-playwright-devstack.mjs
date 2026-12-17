@@ -82,16 +82,22 @@ export function runPlaywrightDevstack(
     );
     const hotPath = join(rootDirectory, 'public', 'hot');
     const removeBrowserRouting = prepareBrowserRouting(rootDirectory, backend);
+    const importQueueSuffix = backend === 'native' ? '-playwright' : '';
     let originalHot;
     let backendRestored = false;
+    const browserCompose = [...compose, '-f', 'docker-compose.playwright-test.yml'];
     try {
         if (backend === 'native') {
-            timings.measure('Browser backend workspace', () =>
-                execute('docker', [...compose, 'exec', '-T', 'app', 'sh', '/var/www/html/scripts/prepare-pest-workspace.sh']),
-            );
+            timings.measure('Browser backend workspace', () => {
+                execute('docker', [...compose, 'exec', '-T', 'app', 'sh', '/var/www/html/scripts/prepare-pest-workspace.sh']);
+                execute('docker', [...compose, 'exec', '-T', 'app', 'ln', '-s', '/var/www/html/node_modules', '/var/www/pest-workspace/node_modules']);
+            });
+            browserCompose.push('-f', 'docker-compose.playwright-native.yml');
         }
         timings.measure('Browser backend preparation', () =>
-            execute('docker', [...compose, '-f', 'docker-compose.playwright-test.yml', 'up', '-d', '--wait', 'app', 'webserver']),
+            execute('docker', [...browserCompose, 'up', '-d', '--wait', 'app', 'webserver'], {
+                env: { ...process.env, ERNIE_PLAYWRIGHT_IGSN_IMPORT_QUEUE_SUFFIX: importQueueSuffix },
+            }),
         );
         timings.measure('Refresh browser routing', () => reloadWebserver(execute));
         // Compose applies .env.docker to the app, while Playwright runs on the host.
@@ -135,6 +141,11 @@ export function runPlaywrightDevstack(
         timings.measure('Browser HTTP readiness', () =>
             execute(process.execPath, ['scripts/wait-for-playwright-backend.mjs', process.env.PLAYWRIGHT_BASE_URL ?? 'https://ernie.localhost:3333']),
         );
+        timings.measure('IGSN import worker', () => execute('docker', [
+            ...compose, 'exec', '-T', '-d', '--user', 'www-data',
+            ...(backend === 'native' ? ['--workdir', '/var/www/pest-workspace'] : []),
+            'app', 'sh', '-c', 'exec php -d memory_limit=2G artisan queue:work database --queue="$IGSN_IMPORT_QUEUE" --sleep=1',
+        ]));
         timings.measure('Playwright', () => execute(process.execPath, testArgs, {
             env: { ...process.env, PUBLIC_HOME_ENABLED: publicHomeEnabled },
         }));

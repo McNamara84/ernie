@@ -19,7 +19,9 @@ use App\Services\LandingPageDownloadAvailabilityService;
 use App\Services\LandingPageLinkSyncService;
 use App\Services\LandingPageResourceTransformer;
 use App\Services\LandingPageTemplateResolverService;
+use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Usage\CounterReadService;
+use App\Support\OpenFreeMap;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Session;
@@ -189,40 +191,21 @@ class LandingPagePreviewController extends Controller
         $resourceTypeSlug = $resource->resourceType?->slug;
         $template = LandingPageTemplate::normalizeBuiltInTemplateForResource($rawTemplate, $resourceTypeSlug);
 
+        // Session previews bypass the public render cache and its recovery step.
+        if ($resource->isIgsn()) {
+            rescue(app(IgsnListingHierarchyIndexService::class)->refreshPending(...));
+        }
+
         // Prepare the same frontend payload as LandingPagePublicController
         $resourceData = $transformer->transform($resource);
         $documentMetadata = $documentMetadataService->resolve($resourceData, $template, true);
 
-        $sectionOrder = null;
-        $customLogoUrl = null;
         $landingPageTemplateId = LandingPageController::templateSupportsCustomTemplateId($template)
             && is_numeric($previewData['landing_page_template_id'] ?? null)
             ? (int) $previewData['landing_page_template_id']
             : null;
 
         $resolvedTemplate = $templateResolver->resolve($resource, $landingPageTemplateId);
-        $templateConfig = $resolvedTemplate['template'];
-
-        if ($templateConfig->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN) {
-            $igsnOrders = LandingPageTemplate::normalizeIgsnSectionOrders(
-                $templateConfig->left_column_order,
-                $templateConfig->right_column_order,
-                $templateConfig->hidden_sections ?? [],
-            );
-            $sectionOrder = [
-                'rightColumn' => $igsnOrders['right'],
-                'leftColumn' => $igsnOrders['left'],
-                'hiddenSections' => $igsnOrders['hidden'],
-            ];
-        } else {
-            $resourceOrders = LandingPageTemplate::normalizeResourceSectionOrders(
-                $templateConfig->left_column_order,
-                $templateConfig->right_column_order,
-                $templateConfig->hidden_sections ?? [],
-            );
-            $sectionOrder = ['rightColumn' => $resourceOrders['right'], 'leftColumn' => $resourceOrders['left'], 'hiddenSections' => $resourceOrders['hidden']];
-        }
-        $customLogoUrl = $templateConfig->logo_url;
 
         $availability = app(LandingPageDownloadAvailabilityService::class);
         $resource->loadMissing('landingPage.files', 'landingPage.links');
@@ -283,28 +266,18 @@ class LandingPagePreviewController extends Controller
             'documentTitle' => $documentMetadata['title'],
             'citationStyles' => $citationService->format($resource),
             'landingPage' => $tempLandingPage,
+            'mapConfig' => OpenFreeMap::landingPageConfig(),
             'hasDataPublicationTeamRecipient' => $dataPublicationTeamRecipientService->isAvailable(),
             'supportsIso19115' => $isoProfile->supports($resource),
             'supportsIso19115Json' => $isoProfile->supportsJson($resource),
             'supportsDcatAp' => app(DcatApResourceProfileService::class)->supports($resource),
             'supportsEposDcatAp' => app(DcatApResourceProfileService::class)->supports($resource, DcatApFormat::Epos),
             'isPreview' => true,
+            'feedbackResourceId' => $resource->id,
             'embargoPending' => $embargoPending,
             'embargoDate' => $embargoPending ? app(EmbargoService::class)->availableDate($resource) : null,
             'embargoDue' => $embargoPending && app(EmbargoService::class)->isDue($resource),
-            'sectionOrder' => $sectionOrder,
-            'customLogoUrl' => $customLogoUrl,
-            'landingPageTemplateSource' => $resolvedTemplate['source'],
-            'effectiveLandingPageTemplate' => $templateConfig->only(['id', 'name', 'slug']),
-            'displayLimits' => [
-                'creators' => $templateConfig->creator_display_limit,
-                'contributors' => $templateConfig->contributor_display_limit,
-                'citationAuthors' => $templateConfig->citation_author_display_limit,
-            ],
-            'typeVisibility' => [
-                'excludedDateTypes' => $templateConfig->excludedDateTypeSlugs(),
-                'excludedRelationTypes' => $templateConfig->excludedRelationTypeSlugs(),
-            ],
+            ...$templateResolver->renderProps($resolvedTemplate),
         ])->withViewData([
             'landingPageDocumentMetadata' => $documentMetadata,
         ]);

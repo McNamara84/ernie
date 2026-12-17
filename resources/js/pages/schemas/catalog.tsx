@@ -54,6 +54,16 @@ export default function SchemaCatalogPage({ catalog }: { catalog: SchemaCatalog 
                                         </dd>
                                     </div>
                                 </dl>
+                                {entry.contextUrl && (
+                                    <a className="schema-catalog-manifest" href={entry.contextUrl}>
+                                        JSON-LD context
+                                    </a>
+                                )}
+                                {entry.packageUrl && (
+                                    <a className="schema-catalog-manifest" href={entry.packageUrl}>
+                                        Offline validator (ZIP)
+                                    </a>
+                                )}
                                 <a className="schema-catalog-manifest" href={entry.manifestUrl}>
                                     {c.checksums}
                                 </a>

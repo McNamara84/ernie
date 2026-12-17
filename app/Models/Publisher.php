@@ -45,6 +45,14 @@ class Publisher extends Model
         return static::where('is_default', true)->first();
     }
 
+    public static function defaultForDataCite(): self
+    {
+        return static::getDefault() ?? new self([
+            'name' => 'GFZ Data Services', 'identifier' => 'https://doi.org/10.17616/R3VQ0S',
+            'identifier_scheme' => 're3data', 'scheme_uri' => 'https://re3data.org/', 'language' => 'en',
+        ]);
+    }
+
     /**
      * @param  Builder<Publisher>  $query
      * @return Builder<Publisher>

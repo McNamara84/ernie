@@ -46,7 +46,7 @@ describe('AuthorCsvImport', () => {
         cleanup();
     });
 
-    it('renders initial state correctly', () => {
+    it('renders initial state', () => {
         render(<AuthorCsvImport onImport={mockOnImport} onClose={mockOnClose} />);
 
         expect(screen.getByText('CSV Bulk Import')).toBeInTheDocument();
@@ -302,7 +302,7 @@ person,Erika,Musterfrau`;
         );
     });
 
-    it('handles file drop correctly', async () => {
+    it('handles file drop', async () => {
         render(<AuthorCsvImport onImport={mockOnImport} onClose={mockOnClose} />);
 
         const csvContent = `Type,First Name,Last Name
@@ -371,7 +371,7 @@ person,Test,User`;
         );
     });
 
-    it('parses contact person field correctly', async () => {
+    it('parses contact person field', async () => {
         render(<AuthorCsvImport onImport={mockOnImport} onClose={mockOnClose} />);
 
         const csvContent = `Type,First Name,Last Name,Contact Person
@@ -393,7 +393,7 @@ person,Non,Contact,no`;
         );
     });
 
-    it('parses multiple affiliations correctly', async () => {
+    it('parses multiple affiliations', async () => {
         render(<AuthorCsvImport onImport={mockOnImport} onClose={mockOnClose} />);
 
         const csvContent = `Type,First Name,Last Name,Affiliations

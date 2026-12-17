@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { IgsnMethodsSection } from '@/pages/LandingPages/components/IgsnMethodsSection';
 import type { LandingPageIgsnMetadata } from '@/types/landing-page';
+
+import { SampleCard } from './igsn-card-fixture';
 
 describe('IgsnMethodsSection', () => {
     it('uses the unique scheme/value pair as the metadata row key', () => {
@@ -15,7 +16,7 @@ describe('IgsnMethodsSection', () => {
         } as LandingPageIgsnMetadata;
 
         try {
-            render(<IgsnMethodsSection igsn={igsn} />);
+            render(<SampleCard card="igsn_methods" igsn={igsn} />);
 
             expect(screen.getAllByText('Method')).toHaveLength(2);
             expect(screen.getByText('First value')).toBeInTheDocument();

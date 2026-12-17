@@ -7,6 +7,7 @@ namespace App\Http\Requests;
 use App\Models\LandingPageTemplate;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -34,7 +35,17 @@ class UpdateLandingPageTemplateRequest extends FormRequest
             ? LandingPageTemplate::IGSN_SECTIONS
             : LandingPageTemplate::RESOURCE_SECTIONS;
 
+        if ($template->isDefault() && $this->hasAny(['card_titles', 'igsn_field_layout'])) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'Only display settings and community assignments can be updated on built-in copy templates.',
+                'error' => 'default_template_immutable',
+            ], 403));
+        }
+
         return [
+            'card_titles' => ['sometimes', 'nullable', Rule::array($template->editableTitleKeys())],
+            'card_titles.*' => ['nullable', 'string', 'max:120', 'not_regex:/[\p{Cc}\p{Zl}\p{Zp}]/u'],
+            'igsn_field_layout' => $isIgsn ? ['sometimes', 'nullable', 'array'] : ['missing'],
             'name' => ['sometimes', 'filled', 'string', 'min:1', 'max:255', Rule::unique('landing_page_templates', 'name')->ignore($template->id)],
             'right_column_order' => ['sometimes', 'array'],
             'right_column_order.*' => ['required', 'string', Rule::in($allowedSections)],
@@ -49,8 +60,8 @@ class UpdateLandingPageTemplateRequest extends FormRequest
             'excluded_date_type_ids.*' => ['required', 'integer', 'distinct', Rule::exists('date_types', 'id')],
             'excluded_relation_type_ids' => ['sometimes', 'array'],
             'excluded_relation_type_ids.*' => ['required', 'integer', 'distinct', Rule::exists('relation_types', 'id')],
-            'datacenter_ids' => ['sometimes', 'array'],
-            'datacenter_ids.*' => ['integer', 'distinct', Rule::exists('datacenters', 'id')],
+            'community_ids' => ['sometimes', 'array'],
+            'community_ids.*' => ['integer', 'distinct', Rule::exists('communities', 'id')],
         ];
     }
 
@@ -127,6 +138,10 @@ class UpdateLandingPageTemplateRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
+        if (! $this->has('community_ids') && $this->has('datacenter_ids')) {
+            $this->merge(['community_ids' => $this->input('datacenter_ids')]);
+        }
+
         if ($this->has('name') && is_string($this->input('name'))) {
             $this->merge(['name' => trim($this->input('name'))]);
         }

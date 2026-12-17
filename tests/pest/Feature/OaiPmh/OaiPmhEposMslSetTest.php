@@ -80,7 +80,7 @@ test('the project set is discoverable even without published records', function 
     expect((string) $empty->error['code'])->toBe('noRecordsMatch');
 });
 
-test('project harvesting returns the published union once in every format', function (string $verb, string $format) {
+test('both list verbs return each published EPOS and MSL resource once', function (string $format) {
     $epos = createEposMslResource(['ePoS']);
     $msl = createEposMslResource(["\t MSL \r\n"]);
     $both = createEposMslResource(['EPOS', 'MSL', 'EPOS']);
@@ -94,14 +94,16 @@ test('project harvesting returns the published union once in every format', func
     $withoutPage = createEposMslResource();
     $withoutPage->landingPage->delete();
 
-    $response = $this->get("/oai-pmh?verb={$verb}&metadataPrefix={$format}&set=epos-msl")->assertOk();
-    expect(eposMslIdentifiers($response->getContent()))->toEqualCanonicalizing([
-        eposMslId($epos), eposMslId($msl), eposMslId($both),
-    ]);
-    foreach (eposMslHeaders($response->getContent()) as $header) {
-        expect(array_map('strval', iterator_to_array($header->setSpec, false)))->toContain('epos-msl');
+    foreach (['ListIdentifiers', 'ListRecords'] as $verb) {
+        $response = $this->get("/oai-pmh?verb={$verb}&metadataPrefix={$format}&set=epos-msl")->assertOk();
+        expect(eposMslIdentifiers($response->getContent()))->toEqualCanonicalizing([
+            eposMslId($epos), eposMslId($msl), eposMslId($both),
+        ]);
+        foreach (eposMslHeaders($response->getContent()) as $header) {
+            expect(array_map('strval', iterator_to_array($header->setSpec, false)))->toContain('epos-msl');
+        }
     }
-})->with(['ListRecords', 'ListIdentifiers'])->with(['oai_dc', 'oai_datacite', 'iso19115_3']);
+})->with(['oai_dc', 'oai_datacite', 'iso19115_3']);
 
 test('project membership is in unfiltered and single-record headers', function (string $format) {
     $resource = createEposMslResource();

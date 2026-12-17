@@ -58,7 +58,8 @@ class Institution extends Model
      */
     public function hasRor(): bool
     {
-        return $this->name_identifier_scheme === 'ROR' && $this->name_identifier !== null;
+        return strcasecmp(trim($this->name_identifier_scheme ?? ''), 'ROR') === 0
+            && $this->name_identifier !== null;
     }
 
     /**

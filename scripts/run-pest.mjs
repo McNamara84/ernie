@@ -44,7 +44,7 @@ const usesCoverageDriver = pestArgs.some(
 // Listing the whole suite still loads its PHP definitions. Keep this read-only
 // discovery off the slow host bind mount, using a freshly synchronized snapshot.
 const nativeDiscovery = pestArgs.includes('--list-tests') && !usesCoverageDriver;
-const nativeWorkspace = nativeDiscovery || Boolean(jsonLdReportToken) || Boolean(dcatReportToken);
+const nativeWorkspace = nativeDiscovery || process.env.ERNIE_PEST_NATIVE_WORKSPACE === '1' || Boolean(jsonLdReportToken) || Boolean(dcatReportToken);
 
 function run(command, args) {
     const result = spawnSync(command, args, {
@@ -60,11 +60,10 @@ function run(command, args) {
 }
 
 function dockerPest(args, { coverage = false, workspace = false } = {}) {
-    const usesShardDiscovery = args.some((argument) => argument === '--update-shards' || argument.startsWith('--shard'));
-    const parallelArgs = args.includes('--parallel')
+    const parallelArgs = args.includes('--parallel') || args.includes('-p')
         ? [
               ...(args.some((argument) => argument.startsWith('--processes')) ? [] : [`--processes=${processCount}`]),
-              ...(usesShardDiscovery || args.some((argument) => argument.startsWith('--passthru-php'))
+              ...(args.some((argument) => argument.startsWith('--passthru-php'))
                   ? []
                   : [`--passthru-php='-d' 'memory_limit=${phpMemoryLimit}'`]),
           ]

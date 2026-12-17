@@ -44,7 +44,7 @@ export default function Find() {
                             repository hosted at the GFZ Helmholtz Centre for Geosciences in Potsdam, Germany.
                         </p>
                         <p className="max-w-5xl text-base leading-8 text-muted-foreground">
-                            Search by text or keywords and narrow the results by data centre, resource type, location or time period. Explore
+                            Search by text or keywords and narrow the results by community, resource type, location or time period. Explore
                             georeferenced records on the map and open a publication&apos;s landing page for its description, citation and access
                             information.
                         </p>
@@ -57,11 +57,11 @@ export default function Find() {
                     </div>
                 </section>
 
-                <section aria-labelledby="find-data-centres" className="grid items-center gap-8 py-9 sm:py-12 lg:grid-cols-2 lg:gap-10">
-                    <Link href="/data-centres" className="block min-w-0 lg:order-last">
+                <section aria-labelledby="find-communities" className="grid items-center gap-8 py-9 sm:py-12 lg:grid-cols-2 lg:gap-10">
+                    <Link href="/communities" className="block min-w-0 lg:order-last">
                         <img
-                            src="/images/find/data-centres.png"
-                            alt="Data Centres overview with logos of participating projects and networks"
+                            src="/images/find/communities.png"
+                            alt="Communities overview with logos of participating projects and networks"
                             width={1440}
                             height={900}
                             className="h-auto w-full"
@@ -70,21 +70,21 @@ export default function Find() {
                         />
                     </Link>
                     <div className="min-w-0 space-y-5">
-                        <h2 id="find-data-centres" className="text-2xl font-semibold tracking-tight">
-                            <Link href="/data-centres" className="underline-offset-4 hover:underline">
-                                Data Centres
+                        <h2 id="find-communities" className="text-2xl font-semibold tracking-tight">
+                            <Link href="/communities" className="underline-offset-4 hover:underline">
+                                Communities
                             </Link>
                         </h2>
                         <p className="max-w-5xl text-base leading-8 text-muted-foreground [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4">
-                            During the past years we have developed several{' '}
+                            GFZ Data Services provides{' '}
                             <a
                                 href={gfzDataServicesUrls.glossary}
                                 title="A DOI is an online reference assigned to a digital resource (e.g. an article in a journal or research data) to give it a unique and permanent reference on the Internet."
                             >
                                 DOI
                             </a>{' '}
-                            minting services for larger projects and international services and networks. Our Data Centres organise data publications
-                            according to their projects, networks or services affinity and may have project-specific landing page designs.
+                            minting services for projects, networks and research institutions. Communities group their publications and samples in the
+                            search portals. Some communities also have their own landing page design.
                         </p>
                     </div>
                 </section>

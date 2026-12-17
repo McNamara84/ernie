@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-import { verifyProjectCoverage } from './check-codecov-coverage.mjs';
+import { hasBackendAndFrontendCoverage, verifyProjectCoverage } from './check-codecov-coverage.mjs';
 
 export function latestPestRun(runs, { commit, event, branch, pullRequest, headRepository }) {
     return runs.filter((run) => run.head_sha === commit && run.event === event && run.head_branch === branch
@@ -53,10 +53,7 @@ export async function checkCiProjectCoverage({
         }
         if (pest?.status === 'completed' && pest.conclusion === 'success') {
             const report = await json(`https://api.codecov.io/api/v2/github/${repository.replace('/', '/repos/')}/commits/${commit}/`);
-            const files = report?.report?.files;
-            if (report?.state === 'complete' && report.totals?.sessions >= baseline.totals.sessions
-                && Array.isArray(files) && files.some((file) => file.name?.startsWith('app/'))
-                && files.some((file) => file.name?.startsWith('resources/js/'))) {
+            if (report?.state === 'complete' && hasBackendAndFrontendCoverage(report)) {
                 return {
                     ...verifyProjectCoverage(report, baseline, commit, {
                         successfulSuites: { backend: pest.conclusion, frontend: frontendResult },

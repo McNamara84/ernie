@@ -61,7 +61,7 @@ export type CurationRow = {
     id: number;
     title: string;
     doi: string | null;
-    datacenter: string | null;
+    community: string | null;
     contact: string | null;
     created_at: string;
     status: string;

@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 function getRorIdsCommandZipData(array $organizations): string
@@ -137,9 +138,8 @@ it('fetches and stores ROR affiliation suggestions and FundRef index entries', f
         'https://example.org/ror-data-latest.zip' => Http::response(getRorIdsCommandZipData($organizations), 200),
     ]);
 
-    $outputPath = storage_path('app/testing/'.Str::random(8).'-ror-affiliations.json');
+    $outputPath = Storage::fake()->path('ror/ror-affiliations.json');
     $fundrefIndexPath = dirname($outputPath).DIRECTORY_SEPARATOR.'ror-fundref-index.json';
-    File::ensureDirectoryExists(dirname($outputPath));
 
     $this->artisan('get-ror-ids', ['--output' => $outputPath])
         ->assertExitCode(0);

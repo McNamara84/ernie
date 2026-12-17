@@ -88,7 +88,7 @@ export default function Home({ topics, news }: { topics: ScienceTopic[]; news: P
                                 name="q"
                                 type="search"
                                 maxLength={500}
-                                placeholder="Search for data, datacenters, science keywords"
+                                placeholder="Search for data, communities, science keywords"
                                 className="h-12 bg-background"
                             />
                             <Button

@@ -1,10 +1,22 @@
 <?php
 
+use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\User;
+use App\Services\Citations\RelatedIdentifierCitationLabelService;
+use App\Services\Citations\RelatedWorkCitation;
+use App\Services\DataCiteJsonExporter;
+use App\Services\DataCiteXmlExporter;
+use App\Services\Editor\EditorDataTransformer;
+use App\Services\LandingPageResourceTransformer;
+use App\Services\ResourceStorageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Support\SubjectDuplicateFixtures as F;
+
+use function Pest\Laravel\withoutVite;
 
 uses(RefreshDatabase::class);
 
@@ -78,7 +90,7 @@ XML;
     ]);
 });
 
-it('resolves resourceTypeGeneral to a seeded resource type whose name contains spaces (Issue: PR #679 review)', function () {
+it('resolves resourceTypeGeneral to a seeded resource type whose name contains spaces', function () {
     // Regression: DataCite XML carries `resourceTypeGeneral` as a PascalCase
     // enum (e.g. `PhysicalObject`, `JournalArticle`), but the seeded
     // `resource_types.name` column is the human-readable form with spaces
@@ -727,3 +739,568 @@ XML;
         ],
     ]);
 });
+
+it('stores one GEMET and one MSL subject identically after XML and JSON uploads', function (): void {
+    $this->actingAs(User::factory()->create());
+    $fixture = base_path('tests/pest/dataset-examples/issue-1199-subjects.xml');
+    $file = UploadedFile::fake()->createWithContent('issue-1199.xml', (string) file_get_contents($fixture));
+
+    $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])->assertOk();
+    $resource = Resource::query()->findOrFail((int) $response->json('resourceId'));
+    $sessionData = getXmlUploadData($response);
+
+    expect($sessionData['controlledKeywords'])->toHaveCount(2)
+        ->and($sessionData['gcmdKeywords'])->toHaveCount(1)
+        ->and($sessionData['mslKeywords'])->toHaveCount(1)
+        ->and($sessionData['gemetKeywords'])->toHaveCount(1)
+        ->and($resource->subjects)->toHaveCount(2)
+        ->and($resource->subjects->where('subject_scheme', 'GEMET - GEneral Multilingual Environmental Thesaurus'))->toHaveCount(1)
+        ->and($resource->subjects->where('subject_scheme', 'EPOS MSL vocabulary'))->toHaveCount(1)
+        ->and($resource->subjects->where('value', 'geophysics')->first()?->language)->toBe('de')
+        ->and($resource->subjects->where('value', 'Mineralogy')->first()?->breadcrumb_path)->toBe('Materials > Mineralogy');
+
+    loadExistingResourceInEditor($this, $resource->id)->assertOk();
+
+    $json = dataCiteJson(minimalAttributes([
+        'subjects' => [
+            [
+                'subject' => 'geophysics',
+                'subjectScheme' => 'GEMET - GEneral Multilingual Environmental Thesaurus',
+                'schemeUri' => 'http://www.eionet.europa.eu/gemet/concept/',
+                'valueUri' => 'http://www.eionet.europa.eu/gemet/concept/3650',
+                'lang' => 'de',
+            ],
+            [
+                'subject' => 'Materials > Mineralogy',
+                'subjectScheme' => 'EPOS MSL vocabulary',
+                'schemeUri' => 'https://epos-msl.uu.nl/voc',
+                'valueUri' => 'https://epos-msl.uu.nl/voc/materials/mineralogy',
+                'lang' => 'en',
+            ],
+        ],
+    ]));
+    $jsonResponse = $this->postJson('/dashboard/upload-json', [
+        'file' => UploadedFile::fake()->createWithContent('issue-1199.json', $json),
+    ])->assertOk();
+
+    $subjectFields = static fn (Resource $resource): array => $resource->subjects()
+        ->orderBy('subject_scheme')
+        ->get([
+            'value',
+            'language',
+            'subject_scheme',
+            'scheme_uri',
+            'value_uri',
+            'classification_code',
+            'breadcrumb_path',
+        ])
+        ->map(static fn ($subject): array => $subject->attributesToArray())
+        ->all();
+
+    $jsonResource = Resource::query()->findOrFail((int) $jsonResponse->json('resourceId'));
+
+    expect($subjectFields($resource))->toBe($subjectFields($jsonResource));
+});
+
+describe('Controlled subject identities', function (): void {
+    beforeEach(function (): void {
+        F::fake();
+        $this->actingAs(User::factory()->create());
+    });
+
+    it('imports equivalent controlled subjects once and preserves them through an editor roundtrip', function (string $format, string $case): void {
+        $subjects = array_map(static fn (array $row): array => array_filter([
+            'subject' => $row['value'], 'subjectScheme' => $row['subject_scheme'], 'schemeUri' => $row['scheme_uri'],
+            'valueUri' => $row['value_uri'], 'lang' => $row['language'],
+        ], static fn ($value) => $value !== null), F::rows($case));
+        if ($format === 'json') {
+            $content = dataCiteJson(minimalAttributes(['subjects' => $subjects]));
+        } else {
+            $xml = new SimpleXMLElement('<resource xmlns="http://datacite.org/schema/kernel-4"><titles><title>Issue 1531</title></titles><publisher>GFZ</publisher><publicationYear>2026</publicationYear><resourceType resourceTypeGeneral="Dataset">Dataset</resourceType><subjects/></resource>');
+            foreach ($subjects as $row) {
+                $node = $xml->subjects->addChild('subject', htmlspecialchars($row['subject']));
+                foreach (array_diff_key($row, ['subject' => true, 'lang' => true]) as $key => $value) {
+                    $node->addAttribute($key === 'schemeUri' ? 'schemeURI' : ($key === 'valueUri' ? 'valueURI' : $key), $value);
+                }
+            }
+            $content = $xml->asXML();
+        }
+        $response = $this->postJson('/dashboard/upload-'.$format, ['file' => UploadedFile::fake()->createWithContent('issue-1531.'.$format, $content)])->assertOk();
+        $resource = Resource::findOrFail($response->json('resourceId'));
+        expect($resource->subjects)->toHaveCount(1);
+        $keywords = app(EditorDataTransformer::class)->transformGcmdKeywords($resource);
+        [$resource, $updated] = app(ResourceStorageService::class)->store(['resourceId' => $resource->id, 'year' => 2026,
+            'titles' => [['title' => 'Issue 1531', 'titleType' => 'MainTitle']], 'authors' => [],
+            'resourceType' => $resource->resource_type_id, 'gcmdKeywords' => [...$keywords, ...$keywords]], auth()->id());
+        $resource->refresh();
+        expect($updated)->toBeTrue()->and($resource->subjects)->toHaveCount(1)
+            ->and(app(LandingPageResourceTransformer::class)->transform($resource)['subjects'])->toHaveCount(1)
+            ->and(app(DataCiteJsonExporter::class)->export($resource)['data']['attributes']['subjects'])->toHaveCount(1);
+        $export = app(DataCiteXmlExporter::class)->export($resource);
+        expect(substr_count($export, '<subject '))->toBe(1);
+    })->with(['json', 'xml'])->with(['aquifers', 'instruments']);
+
+    it('retains unresolved GCMD subjects with an explicit legacy marker when the vocabulary is missing', function (): void {
+        Storage::disk('local')->delete('gcmd-instruments.json');
+        $json = dataCiteJson(minimalAttributes(['subjects' => [
+            ['subject' => 'In Situ/Laboratory Instruments', 'subjectScheme' => 'GCMD Instruments'],
+            ['subject' => 'In Situ/Laboratory Instruments', 'subjectScheme' => 'Instruments', 'valueUri' => F::INSTRUMENT],
+        ]]));
+        $response = $this->postJson('/dashboard/upload-json', ['file' => UploadedFile::fake()->createWithContent('unresolved.json', $json)])->assertOk();
+        $resource = Resource::findOrFail($response->json('resourceId'));
+        $keywords = app(EditorDataTransformer::class)->transformGcmdKeywords($resource);
+        expect($resource->subjects)->toHaveCount(2)->and(array_column($keywords, 'isLegacy'))->toContain(true);
+    });
+
+    it('preserves a foreign concept URI even when its UUID matches a GCMD concept', function (): void {
+        $foreign = str_replace('gcmd.earthdata.nasa.gov', 'example.org', F::AQUIFER);
+        $subjects = array_map(static fn (string $uri): array => ['subject' => F::PATH,
+            'subjectScheme' => 'Science Keywords', 'valueUri' => $uri], [F::AQUIFER, $foreign]);
+        $response = $this->postJson('/dashboard/upload-json', ['file' => UploadedFile::fake()->createWithContent(
+            'conflict.json', dataCiteJson(minimalAttributes(['subjects' => $subjects]))
+        )])->assertOk();
+        $resource = Resource::findOrFail($response->json('resourceId'));
+        expect($resource->subjects)->toHaveCount(2)->and($resource->subjects->pluck('value_uri')->all())->toContain($foreign, F::AQUIFER);
+    });
+})->group('subject-identity');
+
+describe('Related identifiers in the editor', function (): void {
+    test('xml upload preserves related works for editor prefill', function () {
+        $this->actingAs(User::factory()->create());
+        withoutVite();
+
+        $xmlPath = base_path('tests/pest/dataset-examples/datacite-example-dataset-v4.xml');
+        $xmlContent = file_get_contents($xmlPath);
+
+        expect($xmlContent)->not->toBeFalse();
+
+        $file = UploadedFile::fake()->createWithContent('datacite-example-dataset-v4.xml', (string) $xmlContent);
+
+        $uploadResponse = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $sessionKey = $uploadResponse->json('sessionKey');
+
+        expect($sessionKey)->toBeString()->not->toBe('');
+
+        $this->get(route('editor', ['xmlSession' => $sessionKey]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('editor')
+                ->has('relatedWorks', 4)
+                ->where('relatedWorks.0.identifier', 'https://www.nationalgallery.org.uk/research/research-resources/research-papers/improving-our-environment')
+                ->where('relatedWorks.0.identifier_type', 'URL')
+                ->where('relatedWorks.0.relation_type', 'IsSupplementTo')
+                ->where('relatedWorks.1.identifier', 'https://research.ng-london.org.uk/scientific/env/')
+                ->where('relatedWorks.1.identifier_type', 'URL')
+                ->where('relatedWorks.1.relation_type', 'IsSourceOf')
+                ->where('relatedWorks.2.identifier', '10.1080/00393630.2018.1504449/')
+                ->where('relatedWorks.2.identifier_type', 'DOI')
+                ->where('relatedWorks.2.relation_type', 'IsSupplementedBy')
+                ->where('relatedWorks.3.identifier', '10.5281/zenodo.7629200')
+                ->where('relatedWorks.3.identifier_type', 'DOI')
+                ->where('relatedWorks.3.relation_type', 'IsDocumentedBy')
+            );
+    });
+
+    test('xml upload skips related works with invalid type values', function () {
+        $this->actingAs(User::factory()->create());
+        withoutVite();
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+        <titles>
+            <title>Test</title>
+        </titles>
+        <publicationYear>2026</publicationYear>
+        <relatedIdentifiers>
+            <relatedIdentifier relatedIdentifierType="URL" relationType="IsSupplementTo">https://example.org/valid</relatedIdentifier>
+            <relatedIdentifier relatedIdentifierType="NOT_A_TYPE" relationType="IsSupplementTo">https://example.org/invalid-type</relatedIdentifier>
+            <relatedIdentifier relatedIdentifierType="URL" relationType="NOT_A_RELATION">https://example.org/invalid-relation</relatedIdentifier>
+        </relatedIdentifiers>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('invalid-related-types.xml', $xml);
+
+        $uploadResponse = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $sessionKey = $uploadResponse->json('sessionKey');
+
+        $this->get(route('editor', ['xmlSession' => $sessionKey]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('editor')
+                ->has('relatedWorks', 1)
+                ->where('relatedWorks.0.identifier', 'https://example.org/valid')
+                ->where('relatedWorks.0.identifier_type', 'URL')
+                ->where('relatedWorks.0.relation_type', 'IsSupplementTo')
+            );
+    });
+
+    test('xml upload accepts translation relation types', function () {
+        $this->actingAs(User::factory()->create());
+        withoutVite();
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+        <titles>
+            <title>Test</title>
+        </titles>
+        <publicationYear>2026</publicationYear>
+        <relatedIdentifiers>
+            <relatedIdentifier relatedIdentifierType="DOI" relationType="HasTranslation">10.1000/translation.1</relatedIdentifier>
+            <relatedIdentifier relatedIdentifierType="DOI" relationType="IsTranslationOf">10.1000/original.1</relatedIdentifier>
+        </relatedIdentifiers>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('translation-relations.xml', $xml);
+
+        $uploadResponse = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $sessionKey = $uploadResponse->json('sessionKey');
+
+        $this->get(route('editor', ['xmlSession' => $sessionKey]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('editor')
+                ->has('relatedWorks', 2)
+                ->where('relatedWorks.0.identifier', '10.1000/translation.1')
+                ->where('relatedWorks.0.identifier_type', 'DOI')
+                ->where('relatedWorks.0.relation_type', 'HasTranslation')
+                ->where('relatedWorks.1.identifier', '10.1000/original.1')
+                ->where('relatedWorks.1.identifier_type', 'DOI')
+                ->where('relatedWorks.1.relation_type', 'IsTranslationOf')
+            );
+    });
+
+    test('xml upload canonicalizes human readable related work type values', function () {
+        $this->actingAs(User::factory()->create());
+        withoutVite();
+
+        $mock = Mockery::mock(RelatedIdentifierCitationLabelService::class);
+        $mock->shouldReceive('lookupBestEffort')
+            ->once()
+            ->with('10.1000/readable.1', 'DOI', Mockery::type('float'))
+            ->andReturn(new RelatedWorkCitation('Doe, J. (2026): XML imported citation. Publisher.'));
+        $mock->shouldReceive('resolveBestEffortBatchForStorage')
+            ->once()
+            ->with(Mockery::type('array'), Mockery::type('float'))
+            ->andReturnUsing(fn (array $relatedIdentifiers): array => $relatedIdentifiers);
+        $this->app->instance(RelatedIdentifierCitationLabelService::class, $mock);
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+        <titles>
+            <title>Test</title>
+        </titles>
+        <publicationYear>2026</publicationYear>
+        <relatedIdentifiers>
+            <relatedIdentifier relatedIdentifierType="doi" relationType="Is Cited By">10.1000/readable.1</relatedIdentifier>
+        </relatedIdentifiers>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('human-readable-related-types.xml', $xml);
+
+        $uploadResponse = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $sessionKey = $uploadResponse->json('sessionKey');
+
+        $this->get(route('editor', ['xmlSession' => $sessionKey]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('editor')
+                ->has('relatedWorks', 1)
+                ->where('relatedWorks.0.identifier', '10.1000/readable.1')
+                ->where('relatedWorks.0.identifier_type', 'DOI')
+                ->where('relatedWorks.0.relation_type', 'IsCitedBy')
+                ->where('relatedWorks.0.citation_label', 'Doe, J. (2026): XML imported citation. Publisher.')
+            );
+    });
+})->group('related-identifier-import');
+
+describe('Multilingual descriptions, titles and keywords', function (): void {
+    test('extracts xml:lang attribute from titles', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles>
+        <title xml:lang="en">English Title</title>
+        <title titleType="AlternativeTitle" xml:lang="de">Deutscher Titel</title>
+      </titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('title-lang.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $response->assertSessionDataPath('titles.0.language', 'en');
+        $response->assertSessionDataPath('titles.1.language', 'de');
+        $response->assertSessionDataPath('titles.1.titleType', 'alternative-title');
+    });
+
+    test('title language is null when xml:lang is not present', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles>
+        <title>No Language Title</title>
+      </titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('title-no-lang.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $response->assertSessionDataPath('titles.0.language', null);
+    });
+
+    test('extracts xml:lang attribute from descriptions', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles><title>Test</title></titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <descriptions>
+        <description descriptionType="Abstract" xml:lang="en">English abstract</description>
+        <description descriptionType="Methods" xml:lang="de">Deutsche Methoden</description>
+      </descriptions>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('desc-lang.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $response->assertSessionDataPath('descriptions.0.language', 'en');
+        $response->assertSessionDataPath('descriptions.0.type', 'Abstract');
+        $response->assertSessionDataPath('descriptions.1.language', 'de');
+        $response->assertSessionDataPath('descriptions.1.type', 'Methods');
+    });
+
+    test('description language is null when xml:lang is not present', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles><title>Test</title></titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <descriptions>
+        <description descriptionType="Abstract">No language abstract</description>
+      </descriptions>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('desc-no-lang.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $response->assertSessionDataPath('descriptions.0.language', null);
+    });
+
+    test('preserves mixed description content with line break elements', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles><title>Test</title></titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <descriptions>
+        <description descriptionType="Abstract" xml:lang="en">First paragraph.<br/><br/>Second paragraph with fire data.<br/>Third paragraph.</description>
+      </descriptions>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('desc-with-breaks.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $response->assertSessionDataCount(1, 'descriptions');
+        $response->assertSessionDataPath('descriptions.0.type', 'Abstract');
+        $response->assertSessionDataPath('descriptions.0.language', 'en');
+        $response->assertSessionDataPath(
+            'descriptions.0.description',
+            "First paragraph.\n\nSecond paragraph with fire data.\nThird paragraph."
+        );
+    });
+
+    test('preserves text inside nested mixed description elements', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles><title>Test</title></titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <descriptions>
+        <description>This keeps <em>emphasized text</em> and <custom>custom child text</custom> intact.</description>
+      </descriptions>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('desc-with-nested-elements.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $response->assertSessionDataCount(1, 'descriptions');
+        $response->assertSessionDataPath('descriptions.0.type', 'Other');
+        $response->assertSessionDataPath(
+            'descriptions.0.description',
+            'This keeps emphasized text and custom child text intact.'
+        );
+    });
+
+    test('filters mixed descriptions that only contain line breaks and whitespace', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles><title>Test</title></titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <descriptions>
+        <description descriptionType="Methods"> <br/> <custom>   </custom> </description>
+        <description descriptionType="Other">Still useful.</description>
+      </descriptions>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('empty-mixed-description.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $response->assertSessionDataCount(1, 'descriptions');
+        $response->assertSessionDataPath('descriptions.0.type', 'Other');
+        $response->assertSessionDataPath('descriptions.0.description', 'Still useful.');
+    });
+
+    test('chronostratigraphic keyword text is leaf node of path', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles><title>Test</title></titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <subjects>
+        <subject subjectScheme="International Chronostratigraphic Chart"
+                 schemeURI="http://resource.geosciml.org/vocabulary/timescale/gts2020"
+                 valueURI="http://resource.geosciml.org/classifier/ics/ischart/Jurassic"
+                 xml:lang="en">Phanerozoic &gt; Mesozoic &gt; Jurassic</subject>
+        <subject subjectScheme="International Chronostratigraphic Chart"
+                 schemeURI="http://resource.geosciml.org/vocabulary/timescale/gts2020"
+                 valueURI="http://resource.geosciml.org/classifier/ics/ischart/Paleozoic"
+                 xml:lang="en">Phanerozoic &gt; Paleozoic</subject>
+      </subjects>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('chronostrat.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $gcmdKeywords = $response->sessionData('gcmdKeywords');
+        expect($gcmdKeywords)->toHaveCount(2);
+
+        // Text should be the leaf node, not the full path
+        expect($gcmdKeywords[0]['text'])->toBe('Jurassic');
+        expect($gcmdKeywords[0]['path'])->toBe('Phanerozoic > Mesozoic > Jurassic');
+        expect($gcmdKeywords[0]['scheme'])->toBe('International Chronostratigraphic Chart');
+        expect($gcmdKeywords[0]['id'])->toBe('http://resource.geosciml.org/classifier/ics/ischart/Jurassic');
+
+        expect($gcmdKeywords[1]['text'])->toBe('Paleozoic');
+        expect($gcmdKeywords[1]['path'])->toBe('Phanerozoic > Paleozoic');
+    });
+
+    test('chronostratigraphic keyword with single-level path uses text as-is', function () {
+        $this->actingAs(User::factory()->create());
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles><title>Test</title></titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <subjects>
+        <subject subjectScheme="International Chronostratigraphic Chart"
+                 schemeURI="http://resource.geosciml.org/vocabulary/timescale/gts2020"
+                 valueURI="http://resource.geosciml.org/classifier/ics/ischart/Phanerozoic"
+                 xml:lang="en">Phanerozoic</subject>
+      </subjects>
+    </resource>
+    XML;
+
+        $file = UploadedFile::fake()->createWithContent('chronostrat-single.xml', $xml);
+
+        $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+            ->assertOk();
+
+        $gcmdKeywords = $response->sessionData('gcmdKeywords');
+        expect($gcmdKeywords)->toHaveCount(1);
+        expect($gcmdKeywords[0]['text'])->toBe('Phanerozoic');
+        expect($gcmdKeywords[0]['path'])->toBe('Phanerozoic');
+    });
+})->group('description-import');

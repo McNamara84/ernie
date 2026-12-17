@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Enums\FeedbackCategory;
+use App\Services\UserFeedbackScreenshotService;
+use Illuminate\Bus\Batch;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -29,11 +31,15 @@ final class DispatchUserFeedbackEmails implements ShouldBeEncrypted, ShouldBeUni
 
     public int $uniqueFor = self::IDEMPOTENCY_TTL_SECONDS;
 
+    /** @var list<string> */
+    public array $screenshots = [];
+
     /**
-     * @param  array{path: string, title: string}  $page
+     * @param  array{path: string, title: string, resource_id?: int}  $page
      * @param  array{appearance: string, resolved_theme: string, viewport_width: int, viewport_height: int, device_pixel_ratio: float|int, locale: string, timezone: string}  $environment
      * @param  list<array<string, int|string|null>>  $diagnostics
      * @param  list<array{id: int, name: string, email: string}>  $recipients
+     * @param  list<string>  $screenshots
      */
     public function __construct(
         public readonly string $feedbackId,
@@ -49,7 +55,10 @@ final class DispatchUserFeedbackEmails implements ShouldBeEncrypted, ShouldBeUni
         public readonly array $environment,
         public readonly array $diagnostics,
         public readonly array $recipients,
-    ) {}
+        array $screenshots = [],
+    ) {
+        $this->screenshots = $screenshots;
+    }
 
     /** @return array<int, int> */
     public function backoff(): array
@@ -92,13 +101,24 @@ final class DispatchUserFeedbackEmails implements ShouldBeEncrypted, ShouldBeUni
                 recipientAdminId: $recipient['id'],
                 recipientName: $recipient['name'],
                 recipientEmail: $recipient['email'],
+                screenshots: $this->screenshots,
             ), $this->recipients);
 
-            Bus::batch($jobs)
+            $batch = Bus::batch($jobs)
                 ->name("User feedback {$this->feedbackId}")
                 ->allowFailures()
-                ->onConnection('database')
-                ->dispatch();
+                ->onConnection('database');
+
+            if ($this->screenshots !== []) {
+                $feedbackId = $this->feedbackId;
+                $batch->then(static function (Batch $batch) use ($feedbackId): void {
+                    if (! $batch->cancelled()) {
+                        app(UserFeedbackScreenshotService::class)->delete($feedbackId);
+                    }
+                });
+            }
+
+            $batch->dispatch();
 
             // The standard database cache, batch repository, and queue share the
             // application database, so this marker commits atomically with the batch.

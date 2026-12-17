@@ -1618,8 +1618,8 @@ export default function AssistancePage({
     allAssistantResources,
     assistanceCollapsedAssistantIds,
     relationTypes = [],
-    filters = { doi: null, datacenter_id: null },
-    datacenterOptions: initialDatacenterOptions,
+    filters = { doi: null, community_id: null },
+    communityOptions: initialCommunityOptions,
     perPage = 25,
 }: AssistancePageProps) {
     const hasInitialReviewData = sections !== undefined;
@@ -1627,7 +1627,7 @@ export default function AssistancePage({
     const queryClient = useQueryClient();
     const summaryQuery = useAssistanceSummary(filters, !hasInitialReviewData);
     const summaryError = summaryQuery.error instanceof AssistanceRequestError ? summaryQuery.error : null;
-    const datacenterOptions = initialDatacenterOptions ?? summaryQuery.data?.datacenterOptions ?? [];
+    const communityOptions = initialCommunityOptions ?? summaryQuery.data?.communityOptions ?? [];
     const { states, patch, addProcessingId, removeProcessingId, pollingRefs } = useSectionState(manifests);
     const [acceptanceInputs, setAcceptanceInputs] = useState<Record<string, SuggestionAcceptanceInput>>({});
     const [pendingHierarchyDecline, setPendingHierarchyDecline] = useState<{ manifest: AssistantManifest; id: number } | null>(null);
@@ -1685,8 +1685,8 @@ export default function AssistancePage({
 
         router.reload({
             only: allAssistantResources
-                ? ['sections', 'allAssistantResources', 'pendingCounts', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount']
-                : ['sections', 'datacenterOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
+                ? ['sections', 'allAssistantResources', 'pendingCounts', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount']
+                : ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
         });
     }, [allAssistantResources, hasInitialReviewData, queryClient]);
 
@@ -1701,11 +1701,11 @@ export default function AssistancePage({
             if (nextFilters.doi === null) params.delete('doi');
             else params.set('doi', nextFilters.doi);
 
-            if (nextFilters.datacenter_id === null) params.delete('datacenter_id');
-            else params.set('datacenter_id', String(nextFilters.datacenter_id));
+            if (nextFilters.community_id === null) params.delete('community_id');
+            else params.set('community_id', String(nextFilters.community_id));
 
             router.get('/assistance', Object.fromEntries(params.entries()), {
-                only: hasInitialReviewData ? ['filters', 'datacenterOptions', 'sections', 'allAssistantResources', 'pendingCounts'] : ['filters'],
+                only: hasInitialReviewData ? ['filters', 'communityOptions', 'sections', 'allAssistantResources', 'pendingCounts'] : ['filters'],
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
@@ -2198,7 +2198,7 @@ export default function AssistancePage({
 
                 {summaryQuery.isPending && !hasInitialReviewData && (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Spinner size="sm" /> Loading counts and Datacenter options...
+                        <Spinner size="sm" /> Loading counts and Community options...
                     </div>
                 )}
 
@@ -2209,7 +2209,7 @@ export default function AssistancePage({
                     >
                         <AlertTriangle className="h-4 w-4 text-destructive" aria-hidden="true" />
                         <span>
-                            Counts and Datacenter options could not be loaded
+                            Counts and Community options could not be loaded
                             {summaryError?.status ? ` (HTTP ${summaryError.status})` : ''}.
                         </span>
                         {summaryError && <span className="font-mono text-xs text-muted-foreground">Request ID: {summaryError.requestId}</span>}
@@ -2219,7 +2219,7 @@ export default function AssistancePage({
                     </div>
                 )}
 
-                <ResourceImpactFilters filters={filters} datacenterOptions={datacenterOptions} onChange={handleFiltersChange} />
+                <ResourceImpactFilters filters={filters} communityOptions={communityOptions} onChange={handleFiltersChange} />
 
                 {/* Progress indicators */}
                 {manifests.map((manifest) => {
@@ -2248,7 +2248,7 @@ export default function AssistancePage({
                         onRorFollowUps={enqueueRorBulkMatches}
                         renderSuggestion={renderCard}
                         acceptanceInputs={acceptanceInputs}
-                        hasActiveFilters={filters.doi !== null || filters.datacenter_id !== null}
+                        hasActiveFilters={filters.doi !== null || filters.community_id !== null}
                         filters={filters}
                         perPage={perPage}
                     />

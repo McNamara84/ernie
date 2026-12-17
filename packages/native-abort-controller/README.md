@@ -3,7 +3,7 @@
 `swagger-client@3.39.0` still depends on the deprecated `node-abort-controller`
 polyfill. This private adapter preserves its two CommonJS named exports while
 using the platform implementations already available in ERNIE's required Node
-26.13.1 runtime and supported browsers. It contains no copied upstream code.
+26.15.0 runtime and supported browsers. It contains no copied upstream code.
 
 The adapter is a private npm workspace whose package name and compatibility
 version match Swagger Client's dependency. The root dependency selects that

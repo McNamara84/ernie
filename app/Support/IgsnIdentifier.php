@@ -6,6 +6,28 @@ namespace App\Support;
 
 class IgsnIdentifier
 {
+    public static function parentDeclaration(?string $identifier): ?string
+    {
+        $value = trim((string) $identifier);
+
+        return in_array(strtoupper($value), ['', 'N/A', '#N/A'], true) ? null : $value;
+    }
+
+    public static function completeDoi(?string $identifier): ?string
+    {
+        $value = trim((string) $identifier);
+        $value = preg_replace('~^https?://(?:dx\.)?doi\.org/~i', '', $value) ?? $value;
+
+        return preg_match('~^10\.\d{4,}(?:\.\d+)*/\S+$~D', $value) === 1 ? $value : null;
+    }
+
+    public static function legacyHandle(string $identifier): ?string
+    {
+        $value = preg_replace('~^https?://hdl\.handle\.net/~i', '', trim($identifier)) ?? $identifier;
+
+        return preg_match('~^10273/[A-Za-z0-9][A-Za-z0-9._-]*$~D', $value) === 1 ? $value : null;
+    }
+
     public static function normalizeInputToDoi(mixed $input, ?string $prefix = null): ?string
     {
         if ($input === null) {

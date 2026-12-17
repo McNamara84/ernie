@@ -18,7 +18,7 @@ vi.mock('@inertiajs/react', () => ({
         props: {
             auth: { user: { can_manage_landing_page_templates: true } },
             templates: [template],
-            datacenters: [],
+            communities: [],
             dateTypes: [],
             relationTypes: [],
             logoUploadConstraints: {
@@ -78,6 +78,7 @@ const template: LandingPageTemplateConfig = {
 test('persists module ordering after actual keyboard dragging in the template editor', async ({ user }) => {
     await render(<LandingPageTemplatesPage />);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('tab', { name: 'Cards & titles' }).click();
     const handle = page.getByRole('button', { name: 'Reorder Creators / Authors', exact: true });
     handle.element().focus();
     await user.keyboard('[Space]');
@@ -89,12 +90,13 @@ test('persists module ordering after actual keyboard dragging in the template ed
     expect(put.mock.calls[0][0]).toBe('/landing-pages/2');
     const order = put.mock.calls[0][1].right_column_order as string[];
     expect(order.indexOf('contributors')).toBeLessThan(order.indexOf('creators'));
-    expect(reload).toHaveBeenCalledExactlyOnceWith({ only: ['templates', 'datacenters'] });
+    expect(reload).toHaveBeenCalledExactlyOnceWith({ only: ['templates', 'communities'] });
 });
 
 test('hides and restores a module through its real column controls before saving', async () => {
     await render(<LandingPageTemplatesPage />);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByRole('tab', { name: 'Cards & titles' }).click();
     await page.getByRole('button', { name: 'Hide Keywords / Subjects', exact: true }).click();
     await expect.element(page.getByRole('button', { name: 'Show Keywords / Subjects in right column', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Show Keywords / Subjects in right column', exact: true }).click();
