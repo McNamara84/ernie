@@ -4189,7 +4189,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             On the Resources page, open <strong>DataCite profile</strong> and choose <strong>4.7 (XSD profile)</strong> for XML, JSON
                             and JSON-LD downloads that preserve the DataCite XML structure, including batch exports. The selector starts at{' '}
                             <strong>Default</strong>. In the editor, choose the profile before uploading a complete XML record. Read the field guides
-                            for DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile) for the offline validator and the official full
+                            for DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile) for the field mapping and the official full
                             example. <a href="/schemas/datacite/4.7/v2/docs">Read the XSD profile guides</a>.
                         </p>
                         <p>

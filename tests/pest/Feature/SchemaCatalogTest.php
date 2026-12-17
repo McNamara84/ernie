@@ -41,6 +41,5 @@ test('describes the historical catalogue entries when DataCite v1 is recommended
         ->where('catalog.entries.1.fixedArtifactUrl', url('/schemas/datacite/4.7/v1/schema.json'))
         ->where('catalog.entries.2.title', 'DataCite JSON-LD')
         ->where('catalog.entries.2.kind', 'JSON-LD 1.1 context')
-        ->where('catalog.entries.2.fixedArtifactUrl', url('/schemas/datacite/4.7/v1/context.jsonld'))
-        ->where('catalog.entries.2.packageUrl', null));
+        ->where('catalog.entries.2.fixedArtifactUrl', url('/schemas/datacite/4.7/v1/context.jsonld')));
 });

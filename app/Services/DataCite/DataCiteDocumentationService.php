@@ -254,7 +254,7 @@ final class DataCiteDocumentationService
             }
             foreach (['json', 'jsonld'] as $format) {
                 $override['introduction'][$format] = $override['start'];
-                $override['validation'][$format] = $override['check'] + ['code' => 'php validate.php validate '.$format.' examples/full.'.$format];
+                $override['validation'][$format] = $override['check'];
             }
             $this->content = array_replace($this->content, $override);
         }

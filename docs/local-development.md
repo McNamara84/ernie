@@ -2,18 +2,18 @@
 
 ## Rebuild the DataCite 4.7 v2 profile
 
-Use Python 3.9+ with the installed Composer lockfile and the project PHP container. The generator reads the local XSD and all its includes. Rebuild the structural schemas, examples and portable package in order.
+Use Python 3.9+ and the project PHP container. The generator reads the local XSD and all its includes. Rebuild the structural schemas, examples and manifest in order.
 
 ```sh
-python scripts/build_datacite_profile.py --package
+python scripts/build_datacite_profile.py --manifest
 docker compose --env-file .env.docker -f docker-compose.dev.yml exec -T app php -d memory_limit=2G scripts/build-datacite-profile-examples.php
-python scripts/build_datacite_profile.py --package
-python scripts/build_datacite_profile.py --package --check
+python scripts/build_datacite_profile.py --manifest
+python scripts/build_datacite_profile.py --manifest --check
 npm run test:php -- tests/pest/Unit/Services/DataCiteProfileTest.php tests/pest/Feature/DataCiteProfileWorkflowTest.php
 node --test tests/node/datacite-profile-v2.test.mjs
 ```
 
-For an independent XSD processor use JDK 17+ with `java scripts/CheckDataCiteXsd.java resources/data/scheme/datacite-4.7/metadata.xsd tests/pest/Fixtures/DataCiteProfile/typed-entity.xml`. For an upstream refresh, compare the pinned release XML and both test API responses before replacing fixtures. [Portable validator and field mapping](../packages/datacite-profile/README.md)
+For an independent XSD processor use JDK 17+ with `java scripts/CheckDataCiteXsd.java resources/data/scheme/datacite-4.7/metadata.xsd tests/pest/Fixtures/DataCiteProfile/typed-entity.xml`. For an upstream refresh, compare the pinned release XML and both test API responses before replacing fixtures. [Profile guide and field mapping](datacite-profile.md)
 
 ## Overview
 

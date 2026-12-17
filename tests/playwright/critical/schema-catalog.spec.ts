@@ -45,6 +45,11 @@ test('visitors can find every metadata guide and fetch the published files from 
     await expect(page.getByRole('menuitem', { name: 'Data Portal', exact: true })).toHaveAttribute('href', '/doi-search');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('article')).toHaveCount(3);
+    const buttonTops = await page
+        .getByRole('link', { name: /^Read documentation: / })
+        .evaluateAll((links) => links.map((link) => Math.round(link.getBoundingClientRect().top)));
+    expect(buttonTops).toHaveLength(3);
+    expect(new Set(buttonTops).size, `documentation buttons start at ${buttonTops.join(', ')}`).toBe(1);
     if (testInfo.project.name === 'chromium') {
         expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations).toEqual([]);
         await page.screenshot({ path: testInfo.outputPath('schema-catalog-desktop.png'), fullPage: true });

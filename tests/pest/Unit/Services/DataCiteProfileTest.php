@@ -6,8 +6,6 @@ use App\Support\DataCite\Profile\DataCiteProfile;
 use App\Support\DataCite\Profile\ProfileCodec;
 use App\Support\DataCite\Profile\ProfileMigration;
 use App\Support\DataCite\Profile\ProfileXml;
-use Illuminate\Filesystem\Filesystem;
-use Symfony\Component\Process\Process;
 
 covers(DataCiteProfile::class, ProfileCodec::class, ProfileXml::class, ProfileMigration::class);
 
@@ -249,68 +247,6 @@ it('retains the lexical form of float boundaries, open XML and ordered polygons'
     }
     $invalid = str_replace('polygonPoint>', 'inPolygonPoint>', $polygon);
     expect(fn () => $profile->convert(str_replace($polygon, $invalid, $xml), 'xml', 'json'))->toThrow(InvalidArgumentException::class);
-});
-
-it('executes the published validator without the application or network', function () {
-    $zip = new ZipArchive;
-    $dir = sys_get_temp_dir().'/datacite-profile-'.bin2hex(random_bytes(5));
-    $archive = dirname(__DIR__, 4).'/resources/data/scheme/datacite/4.7/v2/datacite-4.7-v2.zip';
-    expect($zip->open($archive))->toBeTrue();
-    try {
-        $zip->extractTo($dir);
-        $zip->close();
-        $root = dirname(__DIR__, 4);
-        foreach (glob($root.'/app/Support/DataCite/Profile/*.php') as $source) {
-            expect(hash_file('sha256', $dir.'/src/'.basename($source)))->toBe(hash_file('sha256', $source));
-        }
-        expect(hash_file('sha256', $dir.'/validate.php'))->toBe(hash_file('sha256', $root.'/packages/datacite-profile/validate.php'));
-        $depth = DataCiteProfile::MAX_JSON_DEPTH;
-        $overLimit = '{"value":'.str_repeat('[', $depth).'0'.str_repeat(']', $depth).'}';
-        foreach (['json', 'jsonld'] as $format) {
-            $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'validate', $format, '-'], $dir);
-            $run->setInput($overLimit);
-            expect($run->run())->toBe(1)->and($run->getErrorOutput())->toContain('depth');
-        }
-        foreach ([['xml', 'full.xml', 0], ['json', 'full.json', 0], ['jsonld', 'full.jsonld', 0], ['json', 'invalid-publisher.json', 1]] as [$format, $file, $status]) {
-            $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'validate', $format, 'examples/'.$file], $dir);
-            expect($run->run())->toBe($status, $run->getErrorOutput());
-        }
-        foreach (['v1' => 'legacy-compact.jsonld', 'rest' => 'api-full-detailed.json'] as $input => $file) {
-            $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'convert', $input, 'json', '-'], $dir);
-            $run->setInput(dataCiteFixture($file));
-            expect($run->run())->toBe(0, $run->getErrorOutput());
-            expect(DataCiteProfile::parse($run->getOutput())->doi)->toBe($input === 'v1' ? '10.9999/prior' : '10.82433/b09z-4k37');
-        }
-        $profile = DataCiteProfile::parse(file_get_contents($dir.'/examples/minimal.json'));
-        $profile->publicationYear = 7;
-        $profile->relatedItems = [(object) [
-            'relatedItemType' => 'Dataset', 'relationType' => 'HasMetadata',
-            'relatedItemIdentifier' => (object) [
-                'relatedItemIdentifier' => 'https://example.org/item', 'relatedItemIdentifierType' => 'URL',
-                'schemeURI' => 'https://example.org/scheme',
-            ],
-        ]];
-        $toRest = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'convert', 'json', 'rest', '-'], $dir);
-        $toRest->setInput(DataCiteProfile::json($profile));
-        expect($toRest->run())->toBe(0, $toRest->getErrorOutput());
-        $attributes = DataCiteProfile::parse($toRest->getOutput())->data->attributes;
-        $identifier = $attributes->relatedItems[0]->relatedItemIdentifier;
-        expect($attributes->publicationYear)->toBe('0007')
-            ->and($identifier->schemeUri)->toBe('https://example.org/scheme')->and(property_exists($identifier, 'schemeURI'))->toBeFalse();
-        $fromRest = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'convert', 'rest', 'json', '-'], $dir);
-        $fromRest->setInput($toRest->getOutput());
-        expect($fromRest->run())->toBe(0, $fromRest->getErrorOutput())
-            ->and(DataCiteProfile::canonical(DataCiteProfile::parse($fromRest->getOutput())))->toBe(DataCiteProfile::canonical($profile));
-
-        unlink($dir.'/xsd/include/xml.xsd');
-        $run = new Process([PHP_BINARY, '-d', 'memory_limit=2G', 'validate.php', 'validate', 'xml', 'examples/minimal.xml'], $dir);
-        expect($run->run())->toBe(2);
-        file_put_contents($dir.'/manifest.json', '{');
-        expect($run->run())->toBe(2);
-        expect($run->getErrorOutput())->toContain('validation manifest');
-    } finally {
-        (new Filesystem)->deleteDirectory($dir);
-    }
 });
 
 it('migrates a fixed v1 compact document and keeps a modern alternative DOI distinct', function () {
