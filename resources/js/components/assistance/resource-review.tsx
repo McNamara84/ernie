@@ -283,6 +283,8 @@ export function ResourceReview({
     );
     const [collapsedAssistantIds, setCollapsedAssistantIds] = useState<string[]>(savedCollapsedAssistantIds);
     const preferenceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const preferenceRequestQueueRef = useRef<Promise<void>>(Promise.resolve());
+    const latestRequestedCollapsedIdsRef = useRef<readonly string[]>(savedCollapsedAssistantIds);
     const [selected, setSelected] = useState<Set<string>>(() => new Set());
     const [pendingHierarchyDecline, setPendingHierarchyDecline] = useState<AssistanceResourceGroup | null>(null);
     const [processingResources, setProcessingResources] = useState<Set<number>>(() => new Set());
@@ -351,13 +353,29 @@ export function ResourceReview({
     }, [filters.community_id, filters.doi, perPage]);
 
     const persistCollapsedAssistantIds = useCallback((ids: readonly string[], immediate = false) => {
+        latestRequestedCollapsedIdsRef.current = ids;
+
         const persist = () => {
             preferenceTimeoutRef.current = null;
             // Persist in the background instead of through an Inertia visit: the preference
             // endpoint must not navigate, and a redirect "back" cannot be resolved reliably
-            // because the edge server sends `Referrer-Policy: no-referrer`.
-            axios.put(ASSISTANCE_ACCORDION_PREFERENCE_URL, { collapsed_assistant_ids: [...ids] }).catch(() => {
-                toast.error('Failed to save the assistant display preference.');
+            // because the edge server sends `Referrer-Policy: no-referrer`. The queue keeps
+            // writes in order, so an older request can never finish after a newer one.
+            preferenceRequestQueueRef.current = preferenceRequestQueueRef.current.then(async () => {
+                try {
+                    await axios.put(ASSISTANCE_ACCORDION_PREFERENCE_URL, { collapsed_assistant_ids: [...ids] });
+                } catch {
+                    toast.error('Failed to save the assistant display preference.');
+                    return;
+                }
+
+                // Mirror the saved preference into Inertia's page and history props, so a
+                // back navigation restores the saved state instead of the stale page prop.
+                // Only the newest requested state is mirrored: syncing an older one would
+                // reset accordion changes the user made while this request was running.
+                if (equalStringArrays(ids, latestRequestedCollapsedIdsRef.current)) {
+                    router.replaceProp('assistanceCollapsedAssistantIds', [...ids]);
+                }
             });
         };
 
