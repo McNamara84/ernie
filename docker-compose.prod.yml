@@ -13,12 +13,15 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # PHP-FPM starts only after the entrypoint has run all pending migrations.
+    # A release with many or slow migrations must not fail the stack deploy;
+    # a passing check still marks the container healthy immediately.
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 9000"]
       interval: 5s
       timeout: 3s
       retries: 30
-      start_period: 10s
+      start_period: 600s
     environment:
       - APP_KEY=${APP_KEY:?Set APP_KEY to the shared deployment key}
       - COUNTER_SESSION_SECRET=${COUNTER_SESSION_SECRET:-}
