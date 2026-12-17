@@ -15,9 +15,9 @@ vi.mock('@inertiajs/react', () => ({
             {children}
         </a>
     ),
-    router: { get: vi.fn(), put: vi.fn() },
+    router: { get: vi.fn(), replaceProp: vi.fn() },
 }));
-vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), isAxiosError: vi.fn(() => false) } }));
+vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), isAxiosError: vi.fn(() => false) } }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const manifest: AssistantManifest = {
@@ -114,7 +114,6 @@ function memoryStorage(): Storage {
 }
 
 beforeEach(() => {
-
     if (window.localStorage === undefined) {
         Object.defineProperty(window, 'localStorage', {
             configurable: true,
@@ -124,6 +123,7 @@ beforeEach(() => {
 
     window.localStorage.clear();
     vi.mocked(axios.isAxiosError).mockReturnValue(false);
+    vi.mocked(axios.put).mockResolvedValue({ status: 204, data: '' });
 });
 
 describe('resource-oriented assistance review', () => {
@@ -434,16 +434,93 @@ describe('resource-oriented assistance review', () => {
         await user.click(screen.getByRole('button', { name: 'Test assistant, 1 resource with suggestions' }));
 
         await waitFor(() =>
-            expect(vi.mocked(router.put)).toHaveBeenCalledWith(
-                '/settings/assistance-accordion',
-                { collapsed_assistant_ids: [manifest.id] },
-                expect.objectContaining({
-                    preserveScroll: true,
-                    preserveState: true,
-                    only: ['assistanceCollapsedAssistantIds'],
-                }),
-            ),
+            expect(vi.mocked(axios.put)).toHaveBeenCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] }),
         );
+    });
+
+    it('saves Assistant toggles in the background without an Inertia visit that could navigate away', async () => {
+        const user = userEvent.setup();
+        renderReview([suggestion(1, 'Background save candidate')]);
+        await user.click(screen.getByRole('tab', { name: 'By assistant' }));
+        vi.mocked(axios.put).mockClear();
+        vi.mocked(router.get).mockClear();
+
+        await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+
+        expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(router.get)).not.toHaveBeenCalled();
+    });
+
+    it('sends accordion preference saves one after another so a delayed older save cannot win', async () => {
+        const user = userEvent.setup();
+        renderReview([suggestion(1, 'Serialized save candidate')]);
+        await user.click(screen.getByRole('tab', { name: 'By assistant' }));
+        vi.mocked(axios.put).mockClear();
+        vi.mocked(router.replaceProp).mockClear();
+
+        let finishFirstSave: (value: unknown) => void = () => {};
+        vi.mocked(axios.put).mockImplementationOnce(() => new Promise((resolve) => (finishFirstSave = resolve)));
+
+        await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+        await user.click(screen.getByRole('button', { name: 'Expand all' }));
+
+        // The newer save waits until the delayed older one has finished.
+        expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(axios.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] });
+
+        finishFirstSave({ status: 204, data: '' });
+
+        await waitFor(() => expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(2));
+        expect(vi.mocked(axios.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [] });
+        // Only the newest requested state reaches the Inertia history props.
+        await waitFor(() => expect(vi.mocked(router.replaceProp)).toHaveBeenCalledTimes(1));
+        expect(vi.mocked(router.replaceProp)).toHaveBeenCalledWith('assistanceCollapsedAssistantIds', []);
+        expect(screen.getByRole('button', { name: 'Test assistant, 1 resource with suggestions' })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('mirrors a saved preference into the Inertia history props for back navigation', async () => {
+        const user = userEvent.setup();
+        renderReview([suggestion(1, 'History sync candidate')]);
+        await user.click(screen.getByRole('tab', { name: 'By assistant' }));
+        vi.mocked(router.replaceProp).mockClear();
+
+        await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+
+        await waitFor(() => expect(vi.mocked(router.replaceProp)).toHaveBeenCalledWith('assistanceCollapsedAssistantIds', [manifest.id]));
+    });
+
+    it('does not touch the props of another page when a save finishes after leaving the Assistance page', async () => {
+        const user = userEvent.setup();
+        const { unmount } = renderReview([suggestion(1, 'Late response candidate')]);
+        await user.click(screen.getByRole('tab', { name: 'By assistant' }));
+        vi.mocked(axios.put).mockClear();
+        vi.mocked(router.replaceProp).mockClear();
+
+        let finishSave: (value: unknown) => void = () => {};
+        vi.mocked(axios.put).mockImplementationOnce(() => new Promise((resolve) => (finishSave = resolve)));
+
+        await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+        expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(1);
+
+        unmount();
+        finishSave({ status: 204, data: '' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(vi.mocked(router.replaceProp)).not.toHaveBeenCalled();
+    });
+
+    it('leaves the Inertia history props unchanged when the preference save fails', async () => {
+        const user = userEvent.setup();
+        renderReview([suggestion(1, 'Failed history sync candidate')]);
+        await user.click(screen.getByRole('tab', { name: 'By assistant' }));
+        vi.mocked(router.replaceProp).mockClear();
+        vi.mocked(toast.error).mockClear();
+        vi.mocked(axios.put).mockRejectedValueOnce(new Error('Request failed'));
+
+        await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save the assistant display preference.'));
+        expect(vi.mocked(router.replaceProp)).not.toHaveBeenCalled();
     });
 
     it('collapses and expands all Assistants immediately with matching disabled states', async () => {
@@ -458,17 +535,13 @@ describe('resource-oriented assistance review', () => {
 
         await user.click(collapseAll);
 
-        expect(vi.mocked(router.put)).toHaveBeenLastCalledWith(
-            '/settings/assistance-accordion',
-            { collapsed_assistant_ids: [manifest.id] },
-            expect.any(Object),
-        );
+        expect(vi.mocked(axios.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] });
         expect(collapseAll).toBeDisabled();
         expect(expandAll).toBeEnabled();
 
         await user.click(expandAll);
 
-        expect(vi.mocked(router.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [] }, expect.any(Object));
+        expect(vi.mocked(axios.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [] });
         expect(collapseAll).toBeEnabled();
         expect(expandAll).toBeDisabled();
     });
@@ -478,11 +551,10 @@ describe('resource-oriented assistance review', () => {
         renderReview([suggestion(1, 'Failed persistence candidate')]);
         await user.click(screen.getByRole('tab', { name: 'By assistant' }));
 
+        vi.mocked(axios.put).mockRejectedValueOnce(new Error('Request failed'));
         await user.click(screen.getByRole('button', { name: 'Collapse all' }));
-        const options = vi.mocked(router.put).mock.calls.at(-1)?.[2];
-        options?.onError?.({});
 
-        expect(toast.error).toHaveBeenCalledWith('Failed to save the assistant display preference.');
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save the assistant display preference.'));
         expect(screen.getByRole('button', { name: 'Test assistant, 1 resource with suggestions' })).toHaveAttribute('aria-expanded', 'false');
     });
 
