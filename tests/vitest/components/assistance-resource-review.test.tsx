@@ -489,6 +489,26 @@ describe('resource-oriented assistance review', () => {
         await waitFor(() => expect(vi.mocked(router.replaceProp)).toHaveBeenCalledWith('assistanceCollapsedAssistantIds', [manifest.id]));
     });
 
+    it('does not touch the props of another page when a save finishes after leaving the Assistance page', async () => {
+        const user = userEvent.setup();
+        const { unmount } = renderReview([suggestion(1, 'Late response candidate')]);
+        await user.click(screen.getByRole('tab', { name: 'By assistant' }));
+        vi.mocked(axios.put).mockClear();
+        vi.mocked(router.replaceProp).mockClear();
+
+        let finishSave: (value: unknown) => void = () => {};
+        vi.mocked(axios.put).mockImplementationOnce(() => new Promise((resolve) => (finishSave = resolve)));
+
+        await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+        expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(1);
+
+        unmount();
+        finishSave({ status: 204, data: '' });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(vi.mocked(router.replaceProp)).not.toHaveBeenCalled();
+    });
+
     it('leaves the Inertia history props unchanged when the preference save fails', async () => {
         const user = userEvent.setup();
         renderReview([suggestion(1, 'Failed history sync candidate')]);

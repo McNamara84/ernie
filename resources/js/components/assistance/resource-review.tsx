@@ -285,6 +285,7 @@ export function ResourceReview({
     const preferenceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const preferenceRequestQueueRef = useRef<Promise<void>>(Promise.resolve());
     const latestRequestedCollapsedIdsRef = useRef<readonly string[]>(savedCollapsedAssistantIds);
+    const isMountedRef = useRef(false);
     const [selected, setSelected] = useState<Set<string>>(() => new Set());
     const [pendingHierarchyDecline, setPendingHierarchyDecline] = useState<AssistanceResourceGroup | null>(null);
     const [processingResources, setProcessingResources] = useState<Set<number>>(() => new Set());
@@ -373,7 +374,9 @@ export function ResourceReview({
                 // back navigation restores the saved state instead of the stale page prop.
                 // Only the newest requested state is mirrored: syncing an older one would
                 // reset accordion changes the user made while this request was running.
-                if (equalStringArrays(ids, latestRequestedCollapsedIdsRef.current)) {
+                // After an unmount (the user navigated away), replaceProp would change the
+                // now active page instead of the Assistance history entry, so skip it.
+                if (isMountedRef.current && equalStringArrays(ids, latestRequestedCollapsedIdsRef.current)) {
                     router.replaceProp('assistanceCollapsedAssistantIds', [...ids]);
                 }
             });
@@ -424,7 +427,11 @@ export function ResourceReview({
     }, [updateCollapsedAssistantIds]);
 
     useEffect(() => {
+        isMountedRef.current = true;
+
         return () => {
+            isMountedRef.current = false;
+
             if (preferenceTimeoutRef.current !== null) {
                 clearTimeout(preferenceTimeoutRef.current);
                 preferenceTimeoutRef.current = null;
