@@ -11,6 +11,11 @@
         ],
         "fixes": [
             {
+                "title": "Steady Calendar in the Data Editor",
+                "description": "The date calendar in the Data Editor keeps the same height in every month, so its arrows and days no longer jump under the pointer when you change the month. A month you just chose also stays selected when you leave the year field.",
+                "references": [{ "type": "pull_request", "number": 1705, "url": "https://github.com/McNamara84/ernie/pull/1705" }]
+            },
+            {
                 "title": "Upload JSON-LD Files Saved in ELMO",
                 "description": "JSON-LD files saved in ELMO can be uploaded again. Empty fields of a new ELMO dataset, such as the missing DOI, are ignored as in the XML upload, and a rejected JSON-LD file now names the reason.",
                 "references": [{ "type": "issue", "number": 1552, "url": "https://github.com/McNamara84/ernie/issues/1552" }]

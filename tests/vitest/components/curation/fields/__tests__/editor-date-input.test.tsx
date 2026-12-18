@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -269,6 +269,38 @@ describe('EditorDateInput', () => {
         expect(yearInput).toHaveAttribute('aria-invalid', 'false');
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { name: 'within a year', initial: '2020-09-24', month: '9', year: 2020, grid: 'October 2020' },
+        { name: 'across a year boundary', initial: '2020-12-10', month: '0', year: 2021, grid: 'January 2021' },
+    ])('keeps a month change $name when the year blurs before the month renders', async ({ initial, month, year, grid }) => {
+        const user = userEvent.setup();
+        render(<DateInputHarness initial={initial} />);
+        await user.click(screen.getByRole('button', { name: 'Choose date' }));
+        const yearInput = screen.getByRole('spinbutton', { name: 'Year' });
+        act(() => yearInput.focus());
+
+        // One batch dispatches the blur with the handlers of the previous month's render.
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Go to the Next Month' }));
+            yearInput.blur();
+        });
+
+        expect(screen.getByRole('combobox', { name: 'Choose the Month' })).toHaveValue(month);
+        expect(yearInput).toHaveValue(year);
+        expect(screen.getByRole('grid', { name: grid })).toBeInTheDocument();
+    });
+
+    it('shows six weeks in every month so the calendar keeps its height', async () => {
+        const user = userEvent.setup();
+        render(<DateInputHarness initial="2020-09-24" />);
+        await user.click(screen.getByRole('button', { name: 'Choose date' }));
+        // September 2020 spans five calendar weeks and August 2020 spans six.
+        expect(screen.getAllByRole('row')).toHaveLength(6);
+        await user.click(screen.getByRole('button', { name: 'Go to the Previous Month' }));
+        expect(screen.getByRole('combobox', { name: 'Choose the Month' })).toHaveValue('7');
+        expect(screen.getAllByRole('row')).toHaveLength(6);
     });
 
     it('commits a calendar year on blur without changing a reduced-precision date', async () => {

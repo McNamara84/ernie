@@ -185,6 +185,8 @@ async function chooseMonthAndYear(page: Page, month: string, year: string) {
     await monthSelect.selectOption(month);
     await expect(monthSelect).toHaveValue(month);
     await expect(yearInput).toHaveValue(year);
+    // selectOption writes the select value itself; wait until the calendar renders that month.
+    await expect(await dayButton(page, Number(year), Number(month), 15)).toBeVisible();
     await expect(picker).toBeVisible();
 }
 
