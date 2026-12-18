@@ -14,12 +14,12 @@
     "license": "GPL-3.0-or-later",
     "require": {
         "ext-xsl": "*",
-        "php": "^8.5.13",
+        "php": "^8.5.14",
         "inertiajs/inertia-laravel": "^3.8.0",
         "laravel/framework": "^13.48.0",
         "laravel/tinker": "^3.2.0",
         "laravel/wayfinder": "^0.1.23",
-        "league/commonmark": "^2.10.13",
+        "league/commonmark": "^2.10.15",
         "nitotm/efficient-language-detector": "^3.2.0",
         "opis/json-schema": "^2.6.3",
         "saloonphp/xml-wrangler": "^1.5.1",
@@ -105,8 +105,8 @@
             "php-http/discovery": true
         },
         "platform": {
-            "php": "8.5.13",
-            "ext-xsl": "8.5.13"
+            "php": "8.5.14",
+            "ext-xsl": "8.5.14"
         }
     },
     "prefer-stable": true

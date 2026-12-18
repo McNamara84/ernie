@@ -596,7 +596,7 @@ when the patch changes. Remove the patch when the plugin handles the input pipe 
 
 ### Linux WebKit rendering regression
 
-`playwright` and `@playwright/test` both accept **^1.66.0**. The previous
+`playwright` and `@playwright/test` both accept **^1.66.1**. The previous
 1.63.0 compatibility pin avoided Playwright 1.64.0 and 1.64.1. Their bundled
 WebKit r2370 can stop producing animation frames on
 two-CPU Linux runners when a page uses `backdrop-filter`. This makes ordinary
@@ -794,7 +794,7 @@ including `ernie.localhost`, to the host:
 ```powershell
 $playwrightModules = Join-Path $PWD 'node_modules'
 $playwrightVersion = node -p "require('./package-lock.json').packages['node_modules/playwright'].version"
-$playwrightDigest = 'sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b'
+$playwrightDigest = 'sha256:07fc423d482c7c7f6d901f2f0ed3b1c8d091210f10d413a4ea03d8d3a24ec8d7'
 $playwrightImage = "mcr.microsoft.com/playwright:v${playwrightVersion}-resolute@${playwrightDigest}"
 docker run --rm --init -i -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" $playwrightImage node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
 $env:PW_TEST_CONNECT_WS_ENDPOINT = 'ws://127.0.0.1:39333/'

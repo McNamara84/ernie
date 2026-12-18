@@ -103,7 +103,7 @@ If the repository stays under `D:\` or another NTFS path:
 
 3. Install host-side Node dependencies for frontend validation.
 
-    Use Node **26.15.0** from `.node-version` and npm **12.2.3** from
+    Use Node **26.15.1** from `.node-version` and npm **12.2.3** from
     `package.json`. After switching Node, install the pinned npm version:
 
     ```bash
@@ -125,7 +125,7 @@ If the repository stays under `D:\` or another NTFS path:
 
     Flatpak Git clients run the hook on the host through `flatpak-spawn --host`, where Docker, Node, and npm are installed. Git's repository and index environment is forwarded so the checks also respect an alternate staging index. The GitHub Desktop Flatpak already permits host execution; no additional Flatpak override is needed.
 
-    On Linux and macOS, the hook also checks `$VOLTA_HOME/bin` (or `~/.volta/bin`) when Node or npm is missing from the Git client's `PATH`, so a desktop Git client can use an existing Volta installation without loading shell startup files. The `volta` pins in `package.json` select Node **26.15.0** and npm **12.2.3** automatically for this checkout. Keep those pins aligned with `.node-version` and `packageManager` when updating the toolchain. Other installations must make both Node and npm available on the Git client's `PATH`. Use the Node version pinned in `.node-version` and restart the Git client after changing your Node installation or `PATH`.
+    On Linux and macOS, the hook also checks `$VOLTA_HOME/bin` (or `~/.volta/bin`) when Node or npm is missing from the Git client's `PATH`, so a desktop Git client can use an existing Volta installation without loading shell startup files. The `volta` pins in `package.json` select Node **26.15.1** and npm **12.2.3** automatically for this checkout. Keep those pins aligned with `.node-version` and `packageManager` when updating the toolchain. Other installations must make both Node and npm available on the Git client's `PATH`. Use the Node version pinned in `.node-version` and restart the Git client after changing your Node installation or `PATH`.
 
 5. Start Fast Mode.
 
@@ -1602,6 +1602,27 @@ extension update must be included in the repository before the locked project
 can pass this stage; the probe does not substitute unreviewed development code.
 
 ### Dependency update evidence
+
+#### 18 December 2026
+
+PHP [8.5.14](https://www.php.net/releases/8_5_14.php) is the 17 December security
+release. Both Dockerfiles pin the same verified image digest for Linux amd64 and
+arm64. Composer requires at least PHP 8.5.14 and resolves against PHP/ext-xsl
+8.5.14. Rebuild the application and worker images with `npm run docker:dev:up:d`
+before installing the updated Composer lockfile and running the backend checks.
+
+Node updates to 26.15.1; run `npm ci` with Node 26.15.1 and npm 12.2.3. The
+update also includes TypeScript 7.1.2, Playwright 1.66.1 with the matching
+browser-server image digest, Traefik 3.8.3, `shivammathur/setup-php` 2.41.0 and
+four compatible F-UJI Python updates. The Composer image and the Python base of
+the DCAT-AP validator keep their tags with refreshed digests. MySQL stays on 9.7.4 and
+uses the existing 9.7 volume.
+
+Paratest 7.30 and later require PHPUnit 13.4.8 or later, which Pest 5.4.0
+excludes. RapidFuzz 4 is excluded by the Levenshtein release pinned by F-UJI.
+PHP 8.6 remains limited to the compatibility probe until phpredis supports it.
+[dependency-update-audit.json](dependency-update-audit.json) records the full
+inventory, constraints and validation results.
 
 #### 16 December 2026
 
