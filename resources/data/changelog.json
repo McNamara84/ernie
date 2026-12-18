@@ -8,6 +8,13 @@
                 "description": "When a landing page template cannot be deleted, the dialog lists the IGSNs or DOIs that still use it, links each one to the IGSN or Resource list and copies all listed identifiers with one click. Assigned communities are named as well.",
                 "references": [{ "type": "issue", "number": 1693, "url": "https://github.com/McNamara84/ernie/issues/1693" }]
             }
+        ],
+        "fixes": [
+            {
+                "title": "Steady Calendar in the Data Editor",
+                "description": "The date calendar in the Data Editor keeps the same height in every month, so its arrows and days no longer jump under the pointer when you change the month. A month you just chose also stays selected when you leave the year field.",
+                "references": [{ "type": "pull_request", "number": 1705, "url": "https://github.com/McNamara84/ernie/pull/1705" }]
+            }
         ]
     },
     {
