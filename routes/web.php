@@ -658,6 +658,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
             ->name('landing-page-templates.update');
         Route::delete('landing-pages/{landingPageTemplate}', [LandingPageTemplateController::class, 'destroy'])
             ->name('landing-page-templates.destroy');
+        Route::get('landing-pages/{landingPageTemplate}/usage', [LandingPageTemplateController::class, 'usage'])
+            ->name('landing-page-templates.usage');
         Route::post('landing-pages/{landingPageTemplate}/logo', [LandingPageTemplateController::class, 'uploadLogo'])
             ->name('landing-page-templates.upload-logo');
         Route::delete('landing-pages/{landingPageTemplate}/logo', [LandingPageTemplateController::class, 'deleteLogo'])

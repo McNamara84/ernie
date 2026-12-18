@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import { HeaderLogoPreview } from '@/components/landing-pages/header-logo-preview';
 import { CommunityAssignmentField, TemplateEditorDialog } from '@/components/landing-pages/template-editor-dialog';
+import { TemplateUsageList } from '@/components/landing-pages/template-usage-list';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -499,6 +500,7 @@ export default function LandingPageTemplatesPage() {
                             )}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
+                    {deleteTemplate && <TemplateUsageList key={deleteTemplate.id} template={deleteTemplate} />}
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction

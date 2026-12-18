@@ -81,21 +81,37 @@ const dndContextMock = vi.hoisted(() => ({
 }));
 
 vi.mock('axios', () => {
+    const get = vi.fn();
     const post = vi.fn();
     const put = vi.fn();
     const deleteMethod = vi.fn();
+    const isCancel = vi.fn(() => false);
     const isAxiosError = vi.fn((value: unknown): value is { isAxiosError: true } => {
         return typeof value === 'object' && value !== null && (value as { isAxiosError?: boolean }).isAxiosError === true;
     });
-    return { default: { post, put, delete: deleteMethod, isAxiosError }, post, put, delete: deleteMethod, isAxiosError };
+    return {
+        default: { get, post, put, delete: deleteMethod, isAxiosError, isCancel },
+        get,
+        post,
+        put,
+        delete: deleteMethod,
+        isAxiosError,
+        isCancel,
+    };
 });
 
+const mockedAxiosGet = axios.get as Mock;
 const mockedAxiosPost = axios.post as Mock;
 const mockedAxiosPut = axios.put as Mock;
 const mockedAxiosDelete = axios.delete as Mock;
 
 vi.mock('@inertiajs/react', () => ({
     Head: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+    Link: ({ href, children, ...props }: { href: string; children?: React.ReactNode }) => (
+        <a href={href} {...props}>
+            {children}
+        </a>
+    ),
     router: routerMock,
     usePage: () => ({
         props: {
@@ -292,6 +308,9 @@ describe('LandingPageTemplatesPage', () => {
             { id: 12, name: 'Cites', slug: 'Cites', is_active: false },
         ];
         mockLogoUploadConstraints.maxSizeKb = 2048;
+        mockedAxiosGet.mockResolvedValue({
+            data: { template_type: 'resource', total: 0, limit: 50, landing_pages: [], communities: [] },
+        });
     });
 
     describe('Clone editor', () => {
@@ -1714,6 +1733,86 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(deleteButtons[0]); // Geophysics Template has 2 pages
 
             expect(screen.getByText(/currently used by 2 landing page/i)).toBeInTheDocument();
+        });
+
+        it('lists the DOIs that use the template with links into the Resource list', async () => {
+            mockedAxiosGet.mockResolvedValue({
+                data: {
+                    template_type: 'resource',
+                    total: 2,
+                    limit: 50,
+                    landing_pages: [
+                        {
+                            landing_page_id: 21,
+                            resource_id: 7,
+                            identifier: '10.5880/GFZ.1.2.2026.001',
+                            title: 'Seismic data',
+                            is_published: true,
+                            list_url: '/resources?search=10.5880%2FGFZ.1.2.2026.001',
+                        },
+                        {
+                            landing_page_id: 22,
+                            resource_id: 8,
+                            identifier: null,
+                            title: 'Unregistered dataset',
+                            is_published: false,
+                            list_url: '/resources?search=Unregistered%20dataset',
+                        },
+                    ],
+                    communities: [],
+                },
+            });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]); // Geophysics Template has 2 pages
+
+            expect(mockedAxiosGet).toHaveBeenCalledWith(
+                `/landing-pages/${customTemplate.id}/usage`,
+                expect.objectContaining({ signal: expect.any(AbortSignal) }),
+            );
+            const list = await screen.findByRole('list', { name: 'Landing pages using this template' });
+            expect(within(list).getByRole('link', { name: '10.5880/GFZ.1.2.2026.001' })).toHaveAttribute(
+                'href',
+                '/resources?search=10.5880%2FGFZ.1.2.2026.001',
+            );
+            expect(within(list).getByRole('link', { name: 'Draft #8' })).toHaveAttribute('href', '/resources?search=Unregistered%20dataset');
+            expect(screen.getByRole('heading', { name: 'DOIs using this template' })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /Copy IDs/i })).toBeInTheDocument();
+        });
+
+        it('does not request the usage of an unused template', async () => {
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template (no pages)
+
+            expect(screen.getByText('Delete Template')).toBeInTheDocument();
+            expect(mockedAxiosGet).not.toHaveBeenCalled();
+            expect(screen.queryByTestId('template-usage')).not.toBeInTheDocument();
+        });
+
+        it('names the communities that block deleting a template without landing pages', async () => {
+            mockTemplates = [
+                {
+                    ...customTemplateNoLogo,
+                    communities: [{ id: 4, name: 'ICDP' }],
+                    communities_count: 1,
+                },
+            ];
+            mockedAxiosGet.mockResolvedValue({
+                data: { template_type: 'resource', total: 0, limit: 50, landing_pages: [], communities: [{ id: 4, name: 'ICDP' }] },
+            });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getByRole('button', { name: /Delete/i }));
+
+            await waitFor(() => expect(mockedAxiosGet).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}/usage`, expect.anything()));
+            expect(screen.getByTestId('template-usage-communities')).toHaveTextContent('Assigned to community: ICDP.');
+            expect(screen.queryByRole('list', { name: 'Landing pages using this template' })).not.toBeInTheDocument();
+            const confirmDelete = screen.getAllByRole('button', { name: /Delete/i }).find((btn) => btn.closest('[role="alertdialog"]'));
+            expect(confirmDelete).toBeDisabled();
         });
 
         it('deletes template successfully', async () => {
