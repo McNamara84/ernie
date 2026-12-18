@@ -308,9 +308,18 @@ describe('LandingPageTemplatesPage', () => {
             { id: 12, name: 'Cites', slug: 'Cites', is_active: false },
         ];
         mockLogoUploadConstraints.maxSizeKb = 2048;
-        mockedAxiosGet.mockResolvedValue({
-            data: { template_type: 'resource', total: 0, limit: 50, landing_pages: [], communities: [] },
-        });
+        // Usage as the server reports it: only the Geophysics Template (2 pages) is in use.
+        mockedAxiosGet.mockImplementation((url: string) =>
+            Promise.resolve({
+                data: {
+                    template_type: 'resource',
+                    total: url === `/landing-pages/${customTemplate.id}/usage` ? 2 : 0,
+                    limit: 50,
+                    landing_pages: [],
+                    communities: [],
+                },
+            }),
+        );
     });
 
     describe('Clone editor', () => {
@@ -1779,6 +1788,30 @@ describe('LandingPageTemplatesPage', () => {
             expect(within(list).getByRole('link', { name: 'Draft #8' })).toHaveAttribute('href', '/resources?search=Unregistered%20dataset');
             expect(screen.getByRole('heading', { name: 'DOIs using this template' })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /Copy IDs/i })).toBeInTheDocument();
+        });
+
+        it('enables Delete when the loaded usage shows the template is no longer in use', async () => {
+            mockedAxiosGet.mockResolvedValue({ data: { template_type: 'resource', total: 0, limit: 50, landing_pages: [], communities: [] } });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]); // cards still say 2 pages
+
+            await waitFor(() => expect(screen.queryByText(/currently used by/i)).not.toBeInTheDocument());
+            expect(screen.queryByTestId('template-usage')).not.toBeInTheDocument();
+            expect(screen.getAllByRole('button', { name: /Delete/i }).find((btn) => btn.closest('[role="alertdialog"]'))).toBeEnabled();
+        });
+
+        it('shows the count of the loaded usage instead of the stale count of the card', async () => {
+            mockedAxiosGet.mockResolvedValue({ data: { template_type: 'resource', total: 5, limit: 50, landing_pages: [], communities: [] } });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]);
+
+            expect(await screen.findByText(/currently used by 5 landing page/i)).toBeInTheDocument();
+            expect(mockedAxiosGet).toHaveBeenCalledTimes(1);
+            expect(screen.getAllByRole('button', { name: /Delete/i }).find((btn) => btn.closest('[role="alertdialog"]'))).toBeDisabled();
         });
 
         it('does not request the usage of an unused template', async () => {

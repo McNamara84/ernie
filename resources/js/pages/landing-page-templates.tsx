@@ -71,6 +71,15 @@ interface PageProps extends SharedData {
     [key: string]: unknown;
 }
 
+function withUsageCounts(template: LandingPageTemplateConfig, usage: LandingPageTemplateUsage): LandingPageTemplateConfig {
+    return {
+        ...template,
+        landing_pages_count: usage.total,
+        communities: usage.communities,
+        communities_count: usage.communities.length,
+    };
+}
+
 function summaryTitle(template: LandingPageTemplateConfig, key: IgsnSection | ResourceSection) {
     const label = template.template_type === 'igsn' ? IGSN_SECTION_LABELS[key as IgsnSection] : SECTION_LABELS[key];
     return key === 'version_notice' || template.is_default ? label : (template.card_titles?.[key] ?? label);
@@ -194,12 +203,7 @@ export default function LandingPageTemplatesPage() {
         }
 
         setDeleteUsage(usage);
-        setDeleteTemplate({
-            ...template,
-            landing_pages_count: usage.total,
-            communities: usage.communities,
-            communities_count: usage.communities.length,
-        });
+        setDeleteTemplate(withUsageCounts(template, usage));
     };
 
     // --- Logo Upload ---
@@ -562,6 +566,9 @@ export default function LandingPageTemplatesPage() {
                             key={`${deleteTemplate.id}-${deleteUsage ? 'server' : 'props'}`}
                             template={deleteTemplate}
                             initialUsage={deleteUsage}
+                            // Counts on the cards can be stale in both directions: the loaded usage decides
+                            // whether the template is still in use and whether Delete is enabled.
+                            onUsageLoaded={(usage) => setDeleteTemplate(withUsageCounts(deleteTemplate, usage))}
                         />
                     )}
                     <AlertDialogFooter>

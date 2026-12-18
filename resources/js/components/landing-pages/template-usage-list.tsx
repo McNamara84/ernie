@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import axios, { isAxiosError } from 'axios';
 import { Copy } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,9 @@ interface TemplateUsageListProps {
 
     /** Usage already loaded by the caller, e.g. after the server rejected a deletion; skips the request */
     initialUsage?: LandingPageTemplateUsage | null;
+
+    /** Called with the usage loaded from the server, so the caller can refresh stale counts */
+    onUsageLoaded?: (usage: LandingPageTemplateUsage) => void;
 }
 
 type UsageState = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; usage: LandingPageTemplateUsage };
@@ -33,10 +36,15 @@ export function templateIsInUse(template: TemplateUsageListProps['template']): b
  * Lists the landing pages and communities that still use a template, so the
  * curator can open each one and switch its template before deleting this one.
  */
-export function TemplateUsageList({ template, initialUsage = null }: TemplateUsageListProps) {
+export function TemplateUsageList({ template, initialUsage = null, onUsageLoaded }: TemplateUsageListProps) {
     const inUse = templateIsInUse(template);
     const [state, setState] = useState<UsageState>(initialUsage ? { status: 'loaded', usage: initialUsage } : { status: 'loading' });
     const hasInitialUsage = initialUsage !== null;
+    // Kept in a ref so a new callback on every render does not refetch the usage.
+    const onUsageLoadedRef = useRef(onUsageLoaded);
+    useEffect(() => {
+        onUsageLoadedRef.current = onUsageLoaded;
+    }, [onUsageLoaded]);
 
     useEffect(() => {
         if (!inUse || hasInitialUsage) {
@@ -48,7 +56,10 @@ export function TemplateUsageList({ template, initialUsage = null }: TemplateUsa
 
         axios
             .get<LandingPageTemplateUsage>(`/landing-pages/${template.id}/usage`, { signal: controller.signal })
-            .then((response) => setState({ status: 'loaded', usage: response.data }))
+            .then((response) => {
+                setState({ status: 'loaded', usage: response.data });
+                onUsageLoadedRef.current?.(response.data);
+            })
             .catch((error: unknown) => {
                 if (axios.isCancel(error) || (isAxiosError(error) && error.code === 'ERR_CANCELED')) {
                     return;

@@ -126,6 +126,40 @@ describe('TemplateUsageList', () => {
         expect(screen.getByTestId('template-usage-more')).toHaveTextContent('… and 1 more');
     });
 
+    it('reports the loaded usage to the caller', async () => {
+        const loaded = usage({ total: 9 });
+        mockedGet.mockResolvedValue({ data: loaded });
+        const onUsageLoaded = vi.fn();
+
+        render(<TemplateUsageList template={igsnTemplate} onUsageLoaded={onUsageLoaded} />);
+
+        await waitFor(() => expect(onUsageLoaded).toHaveBeenCalledWith(loaded));
+        expect(onUsageLoaded).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports nothing when the usage cannot be loaded or was passed in', async () => {
+        mockedGet.mockRejectedValue({ isAxiosError: true, code: 'ERR_BAD_RESPONSE' });
+        const onUsageLoaded = vi.fn();
+
+        const { unmount } = render(<TemplateUsageList template={igsnTemplate} onUsageLoaded={onUsageLoaded} />);
+        await screen.findByRole('alert');
+        unmount();
+        render(<TemplateUsageList template={igsnTemplate} initialUsage={usage()} onUsageLoaded={onUsageLoaded} />);
+
+        expect(onUsageLoaded).not.toHaveBeenCalled();
+    });
+
+    it('does not refetch when the caller passes a new callback', async () => {
+        const { rerender } = render(<TemplateUsageList template={igsnTemplate} onUsageLoaded={vi.fn()} />);
+        await screen.findByRole('list', { name: 'Landing pages using this template' });
+
+        const latest = vi.fn();
+        rerender(<TemplateUsageList template={igsnTemplate} onUsageLoaded={latest} />);
+
+        expect(mockedGet).toHaveBeenCalledTimes(1);
+        expect(latest).not.toHaveBeenCalled();
+    });
+
     it('renders nothing and sends no request for an unused template', () => {
         const { container } = render(
             <TemplateUsageList template={{ id: 1, template_type: 'resource', landing_pages_count: 0, communities_count: 0 }} />,
