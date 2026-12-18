@@ -97,11 +97,11 @@ describe('usageEntryLabel', () => {
 
 describe('templateIsInUse', () => {
     it.each([
-        [{ landing_pages_count: 1, communities_count: 0 }, true],
-        [{ landing_pages_count: 0, communities_count: 2 }, true],
-        [{ landing_pages_count: 0, communities_count: 0 }, false],
-        [{}, false],
-    ])('returns the expected value for %o', (counts, expected) => {
+        { name: 'used by landing pages', counts: { landing_pages_count: 1, communities_count: 0 }, expected: true },
+        { name: 'assigned to communities', counts: { landing_pages_count: 0, communities_count: 2 }, expected: true },
+        { name: 'with zero counts', counts: { landing_pages_count: 0, communities_count: 0 }, expected: false },
+        { name: 'without counts', counts: {}, expected: false },
+    ])('returns $expected for a template $name', ({ counts, expected }) => {
         expect(templateIsInUse({ id: 1, template_type: 'resource', ...counts })).toBe(expected);
     });
 });
