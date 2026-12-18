@@ -99,7 +99,11 @@ export function EditorDateInput({
         setYearTouched(true);
         if (!validYear) return;
         const maxMonth = !allowFuture && year === maxYear ? today.getMonth() : 11;
-        setMonth(createEditorCalendarDate(year, Math.min(month.getMonth(), maxMonth)));
+        // The year also commits on blur, which can follow a month change that has not rendered yet.
+        // That newer month wins over this render's year draft, which may still name the previous year.
+        setMonth((current) =>
+            current !== month || current.getFullYear() === year ? current : createEditorCalendarDate(year, Math.min(current.getMonth(), maxMonth)),
+        );
     };
 
     return (
@@ -193,6 +197,9 @@ export function EditorDateInput({
                             }}
                             captionLayout="dropdown-months"
                             navLayout="after"
+                            // A constant six-week grid keeps the popover height fixed. When it opens above the
+                            // field, a five/six-week month change would otherwise move the arrows and days.
+                            fixedWeeks
                             startMonth={editorDateToCalendarDate(EDITOR_MIN_DATE, 'iso')}
                             endMonth={
                                 allowFuture ? editorDateToCalendarDate(EDITOR_MAX_DATE, 'iso') : createEditorCalendarDate(maxYear, today.getMonth())
