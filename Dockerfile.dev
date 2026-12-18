@@ -5,7 +5,7 @@
 # Usage: docker-compose -f docker-compose.dev.yml up --build
 # =============================================================================
 
-ARG PHP_IMAGE=php:8.5.13-fpm-trixie@sha256:d553ecd923f2c205b416b0823015d9dc1553ac6f45cc9eda534eccb5fa7fd1d9
+ARG PHP_IMAGE=php:8.5.14-fpm-trixie@sha256:35085904729fc0bf800edc2269e1db176ce268eb4eb22e5c7b49795fbcc6bd0c
 FROM mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac AS legacy-mysql-dump-client
 
 # -----------------------------------------------------------------------------
@@ -22,8 +22,8 @@ ARG XDEBUG_VERSION=3.5.3
 ARG INSTALL_XDEBUG=1
 ARG XDEBUG_SHA256=f073de91bea046106abf4d6071c963ea71e58571df6ce58948ceca89d121cb2d
 ARG NPM_VERSION=12.2.3
-ARG NODE_CHECKSUM_ARM64=9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
-ARG NODE_CHECKSUM_X64=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+ARG NODE_CHECKSUM_ARM64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
+ARG NODE_CHECKSUM_X64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
 
 # Copy the exact Node.js version from the repository's single source of truth.
 COPY .node-version /tmp/.node-version
@@ -209,7 +209,7 @@ RUN echo "xdebug.mode=off" >> /usr/local/etc/php/conf.d/docker-php-ext-xdebug.in
     && echo "xdebug.client_port=9003" >> /usr/local/etc/php/conf.d/docker-php-ext-xdebug.ini
 
 # Install Composer
-COPY --from=composer:2.11.4@sha256:872f2298b722b665f5f3e6d8589d77fdc37f509da946e6835e59d08b86d0f9d6 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 /usr/bin/composer /usr/bin/composer
 
 # Create symlink for php in /bin so it's available in all shells
 RUN ln -s /usr/local/bin/php /bin/php

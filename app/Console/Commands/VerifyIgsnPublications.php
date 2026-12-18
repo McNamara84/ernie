@@ -141,7 +141,7 @@ final class VerifyIgsnPublications extends Command
             return false;
         }
         try {
-            $fields = ['doi', 'previous_status', 'workflow_status', 'previous_upload_status', 'state', 'datacite_url', 'expected', 'reached', 'result', 'reason', 'checked_at', 'duration_ms'];
+            $fields = ['doi', 'previous_status', 'workflow_status', 'previous_upload_status', 'state', 'datacite_url', 'expected', 'reached', 'result', 'reason', 'error', 'checked_at', 'duration_ms'];
             fputcsv($stream, ['resource_id', ...$fields], escape: '');
             foreach ((clone $items)->orderBy('resource_id')->lazyById(100, 'resource_id') as $item) {
                 $values = json_decode($item->observation ?? '{}', true, flags: JSON_THROW_ON_ERROR);

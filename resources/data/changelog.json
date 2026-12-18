@@ -1,5 +1,36 @@
 [
     {
+        "version": "1.3.1",
+        "date": "2026-12-18",
+        "fixes": [
+            {
+                "title": "Mark Registered IGSNs as Published Again",
+                "description": "The publication check confirms IGSNs that DataCite reports as findable again and moves them from Curation to Published.",
+                "references": [{ "type": "pull_request", "number": 1701, "url": "https://github.com/McNamara84/ernie/pull/1701" }]
+            },
+            {
+                "title": "Keep the Assistance Page Open",
+                "description": "Expanding or collapsing an Assistant card on the Assistance page no longer returns you to the Dashboard.",
+                "references": [{ "type": "pull_request", "number": 1699, "url": "https://github.com/McNamara84/ernie/pull/1699" }]
+            },
+            {
+                "title": "Reliable Updates with Many Database Changes",
+                "description": "ERNIE now allows enough time to prepare the database during an update, so updates with many database changes complete reliably.",
+                "references": [{ "type": "pull_request", "number": 1698, "url": "https://github.com/McNamara84/ernie/pull/1698" }]
+            },
+            {
+                "title": "Aligned Schema Catalogue Buttons",
+                "description": "Buttons in the schema catalogue line up across all cards. The catalogue now explains that ERNIE validates DataCite 4.7 metadata during import instead of offering a separate offline validator.",
+                "references": [{ "type": "pull_request", "number": 1700, "url": "https://github.com/McNamara84/ernie/pull/1700" }]
+            },
+            {
+                "title": "PHP and Dependency Security Updates",
+                "description": "Updated PHP to 8.5.14 and refreshed application dependencies and container images.",
+                "references": [{ "type": "pull_request", "number": 1702, "url": "https://github.com/McNamara84/ernie/pull/1702" }]
+            }
+        ]
+    },
+    {
         "version": "1.3.0",
         "date": "2026-12-17",
         "features": [
