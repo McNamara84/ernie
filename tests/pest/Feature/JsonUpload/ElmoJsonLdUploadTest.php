@@ -122,6 +122,14 @@ it('names the reason when a JSON-LD file is rejected', function (array $changes,
         ['creators' => ['creator' => ['creatorName' => ['value' => 'Doe, Jane'], 'affiliation' => ['attrs' => ['affiliationIdentifier' => 'https://ror.org/04z8jg394']]]]],
         'Invalid DataCite JSON-LD affiliation: expected a scalar value.',
     ],
+    'empty unknown root field' => [
+        ['unexpected' => []],
+        'Unsupported DataCite JSON-LD field: unexpected.',
+    ],
+    'attribute of another term on an empty literal' => [
+        ['language' => ['attrs' => ['dateType' => 'Created']]],
+        'Invalid DataCite JSON-LD language: expected a scalar value.',
+    ],
     'unknown context' => [
         ['@context' => 'https://example.org/context.jsonld'],
         'Unsupported JSON-LD context. Upload an ERNIE DataCite JSON-LD export or DataCite JSON/XML.',

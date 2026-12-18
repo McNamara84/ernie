@@ -98,8 +98,8 @@ final class DataCiteJsonLdContextService
         }
 
         foreach ($document as $term => $node) {
-            // JSON object keys such as "0" are decoded as integers; the strict check rejects them later.
-            if (str_starts_with((string) $term, '@')) {
+            // Keywords, unknown fields and numeric keys stay for the strict check to reject.
+            if (! in_array($term, $this->rootTerms(), true)) {
                 continue;
             }
             $kept = $this->keptElement($node, (string) $term);
@@ -111,6 +111,16 @@ final class DataCiteJsonLdContextService
         }
 
         return $document;
+    }
+
+    /**
+     * Metadata terms the compact profile supports at the document root.
+     *
+     * @return list<string>
+     */
+    private function rootTerms(): array
+    {
+        return ['identifier', 'publisher', 'publicationYear', 'resourceType', 'language', 'version', ...array_keys(self::COLLECTIONS)];
     }
 
     /**
@@ -181,8 +191,10 @@ final class DataCiteJsonLdContextService
             return false;
         }
 
+        // Only attributes valid for this term may be dropped; others stay for the strict check to reject.
+        $allowed = array_intersect(self::ATTRIBUTES[$term] ?? [], self::DESCRIPTOR_ATTRIBUTES);
         foreach ($node['attrs'] as $name => $value) {
-            if (! in_array($name, self::DESCRIPTOR_ATTRIBUTES, true) || ! is_scalar($value)) {
+            if (! in_array($name, $allowed, true) || ! is_scalar($value)) {
                 return false;
             }
         }
@@ -251,7 +263,7 @@ final class DataCiteJsonLdContextService
             throw new JsonLdConversionException('Unsupported JSON-LD context. Upload an ERNIE DataCite JSON-LD export or DataCite JSON/XML.');
         }
 
-        $rootKeys = ['@context', '@id', '@type', 'identifier', 'publisher', 'publicationYear', 'resourceType', 'language', 'version', ...array_keys(self::COLLECTIONS)];
+        $rootKeys = ['@context', '@id', '@type', ...$this->rootTerms()];
         foreach (array_keys($document) as $key) {
             if (! in_array($key, $rootKeys, true)) {
                 throw new JsonLdConversionException('Unsupported DataCite JSON-LD field: '.$key.'.');

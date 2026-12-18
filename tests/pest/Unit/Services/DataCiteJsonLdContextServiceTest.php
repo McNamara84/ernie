@@ -164,19 +164,26 @@ it('keeps legacy literals with identifying or invalid attributes for the strict 
     'null entry in a list' => [['titles' => ['title' => [['value' => 'Research'], null]]], 'title: expected a scalar value.'],
     'unknown key next to the wrapper' => [['titles' => ['title' => [], 'note' => ['value' => 'x']]], 'Unsupported DataCite JSON-LD field: note.'],
     'unknown child element' => [['descriptions' => ['description' => ['attrs' => ['descriptionType' => 'Abstract'], 'br' => [], 'value' => 'Line']]], 'Unsupported DataCite JSON-LD field: br.'],
+    'attribute of another term on a root literal' => [['language' => ['attrs' => ['dateType' => 'Created']]], 'language: expected a scalar value.'],
+    'attribute on a literal without attributes' => [['version' => ['attrs' => ['lang' => 'en']]], 'version: expected a scalar value.'],
+    'attribute of another term on a nested literal' => [['creators' => ['creator' => ['creatorName' => ['value' => 'Doe, Jane'], 'nameIdentifier' => ['attrs' => ['identifierType' => 'DOI']]]]], 'nameIdentifier: expected a scalar value.'],
+    'attribute of another term in a collection' => [['titles' => ['title' => ['attrs' => ['descriptionType' => 'Abstract']]]], 'title: expected a scalar value.'],
 ]);
 
-it('keeps numeric root keys for the strict check', function () {
+it('keeps unknown and numeric root keys for the strict check', function (string $json, string $field) {
     $context = app(DataCiteJsonLdContextService::class);
-    $document = json_decode('{"@context": "'.DataCiteJsonLdContextService::LEGACY_CONTEXTS[0].'", "0": []}', true, flags: JSON_THROW_ON_ERROR);
+    $document = json_decode('{"@context": "'.DataCiteJsonLdContextService::LEGACY_CONTEXTS[0].'", '.$json.'}', true, flags: JSON_THROW_ON_ERROR);
     $normalized = $context->withoutEmptyLegacyElements($document);
 
-    expect($normalized)->toBe(['@context' => DataCiteJsonLdContextService::LEGACY_CONTEXTS[0]]);
-
-    $scalar = json_decode('{"@context": "'.DataCiteJsonLdContextService::LEGACY_CONTEXTS[0].'", "0": "x"}', true, flags: JSON_THROW_ON_ERROR);
-    expect(fn () => $context->assertSupportedDocument($context->withoutEmptyLegacyElements($scalar)))
-        ->toThrow(JsonLdConversionException::class, 'Unsupported DataCite JSON-LD field: 0.');
-});
+    expect($normalized)->toBe($document)
+        ->and(fn () => $context->assertSupportedDocument($normalized))
+        ->toThrow(JsonLdConversionException::class, 'Unsupported DataCite JSON-LD field: '.$field.'.');
+})->with([
+    'empty unknown field' => ['"unexpected": []', 'unexpected'],
+    'unknown field with descriptive attributes' => ['"unexpected": {"attrs": {"lang": "en"}}', 'unexpected'],
+    'empty numeric key' => ['"0": []', '0'],
+    'scalar numeric key' => ['"0": "x"', '0'],
+]);
 
 it('leaves documents outside the legacy contexts unchanged', function (mixed $contextUrl) {
     $context = app(DataCiteJsonLdContextService::class);
