@@ -1884,6 +1884,158 @@ describe('LandingPageTemplatesPage', () => {
             await waitFor(() => {
                 expect(toast.error).toHaveBeenCalledWith('Template is currently in use.');
             });
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            expect(mockedAxiosGet).not.toHaveBeenCalled();
+        });
+
+        const confirmDeleteButton = () => screen.getAllByRole('button', { name: /Delete/i }).find((btn) => btn.closest('[role="alertdialog"]'));
+
+        it('keeps the dialog open and lists the blocking pages when the server rejects a deletion with stale counts', async () => {
+            const { toast } = await import('sonner');
+            const usageUrl = `/landing-pages/${customTemplateNoLogo.id}/usage`;
+            mockedAxiosDelete.mockRejectedValue({
+                isAxiosError: true,
+                response: {
+                    status: 422,
+                    data: {
+                        message: 'This template is currently used by 1 landing page(s) and cannot be deleted.',
+                        error: 'template_in_use',
+                        usage_url: usageUrl,
+                    },
+                },
+            });
+            mockedAxiosGet.mockResolvedValue({
+                data: {
+                    template_type: 'resource',
+                    total: 1,
+                    limit: 50,
+                    landing_pages: [
+                        {
+                            landing_page_id: 31,
+                            resource_id: 9,
+                            identifier: '10.5880/GFZ.NEW',
+                            title: 'Assigned in another session',
+                            is_published: false,
+                            list_url: '/resources?search=10.5880%2FGFZ.NEW',
+                        },
+                    ],
+                    communities: [{ id: 4, name: 'ICDP' }],
+                },
+            });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template: counts say unused
+            expect(mockedAxiosGet).not.toHaveBeenCalled();
+            await user.click(confirmDeleteButton()!);
+
+            const list = await screen.findByRole('list', { name: 'Landing pages using this template' });
+            expect(within(list).getByRole('link', { name: '10.5880/GFZ.NEW' })).toHaveAttribute('href', '/resources?search=10.5880%2FGFZ.NEW');
+            expect(toast.error).toHaveBeenCalledWith('This template is currently used by 1 landing page(s) and cannot be deleted.');
+            expect(mockedAxiosGet).toHaveBeenCalledTimes(1);
+            expect(mockedAxiosGet).toHaveBeenCalledWith(usageUrl);
+            expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates'] });
+            expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+            expect(screen.getByText(/currently used by 1 landing page/i)).toBeInTheDocument();
+            expect(screen.getByTestId('template-usage-communities')).toHaveTextContent('Assigned to community: ICDP.');
+            expect(confirmDeleteButton()).toBeDisabled();
+        });
+
+        it('closes the dialog when the usage of a rejected deletion cannot be loaded', async () => {
+            mockedAxiosDelete.mockRejectedValue({
+                isAxiosError: true,
+                response: {
+                    status: 422,
+                    data: { message: 'Blocked', error: 'template_assigned_to_communities', usage_url: '/landing-pages/3/usage' },
+                },
+            });
+            mockedAxiosGet.mockRejectedValue(new Error('Network error'));
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]);
+            await user.click(confirmDeleteButton()!);
+
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            expect(mockedAxiosGet).toHaveBeenCalledWith('/landing-pages/3/usage');
+        });
+
+        it('ignores a usage URL on errors other than 422', async () => {
+            mockedAxiosDelete.mockRejectedValue({
+                isAxiosError: true,
+                response: { status: 500, data: { message: 'Server error', usage_url: '/landing-pages/3/usage' } },
+            });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]);
+            await user.click(confirmDeleteButton()!);
+
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            expect(mockedAxiosGet).not.toHaveBeenCalled();
+        });
+
+        it('ignores the usage of a rejected deletion that arrives after another template was opened', async () => {
+            let resolveStaleUsage!: (value: unknown) => void;
+            mockedAxiosDelete.mockRejectedValue({
+                isAxiosError: true,
+                response: { status: 422, data: { message: 'Blocked', usage_url: '/landing-pages/3/usage' } },
+            });
+            mockedAxiosGet.mockImplementation((url: string) =>
+                url === '/landing-pages/3/usage'
+                    ? new Promise((resolve) => {
+                          resolveStaleUsage = resolve;
+                      })
+                    : Promise.resolve({ data: { template_type: 'resource', total: 2, limit: 50, landing_pages: [], communities: [] } }),
+            );
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template
+            await user.click(confirmDeleteButton()!);
+            await waitFor(() => expect(mockedAxiosGet).toHaveBeenCalledWith('/landing-pages/3/usage'));
+
+            await user.click(screen.getByRole('button', { name: 'Cancel' }));
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]); // Geophysics Template, 2 pages
+
+            await act(async () => {
+                resolveStaleUsage({
+                    data: { template_type: 'resource', total: 7, limit: 50, landing_pages: [], communities: [{ id: 4, name: 'ICDP' }] },
+                });
+            });
+
+            expect(screen.getByRole('alertdialog')).toHaveTextContent('Geophysics Template');
+            expect(screen.getByText(/currently used by 2 landing page/i)).toBeInTheDocument();
+            expect(screen.queryByText(/currently used by 7 landing page/i)).not.toBeInTheDocument();
+            expect(screen.queryByTestId('template-usage-communities')).not.toBeInTheDocument();
+        });
+
+        it('fetches the usage again when the dialog is reopened after a rejected deletion', async () => {
+            mockedAxiosDelete.mockRejectedValue({
+                isAxiosError: true,
+                response: { status: 422, data: { message: 'Blocked', usage_url: '/landing-pages/3/usage' } },
+            });
+            mockedAxiosGet.mockResolvedValue({
+                data: { template_type: 'resource', total: 1, limit: 50, landing_pages: [], communities: [] },
+            });
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]);
+            await user.click(confirmDeleteButton()!);
+            await screen.findByRole('list', { name: 'Landing pages using this template' });
+
+            await user.click(screen.getByRole('button', { name: 'Cancel' }));
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]); // Geophysics Template
+
+            await waitFor(() =>
+                expect(mockedAxiosGet).toHaveBeenLastCalledWith(
+                    `/landing-pages/${customTemplate.id}/usage`,
+                    expect.objectContaining({ signal: expect.any(AbortSignal) }),
+                ),
+            );
         });
     });
 

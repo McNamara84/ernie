@@ -38,6 +38,7 @@ import type {
     IgsnSection,
     LandingPageTemplateCommunity,
     LandingPageTemplateConfig,
+    LandingPageTemplateUsage,
     LandingPageTypeOption,
     ResourceSection,
 } from '@/types/landing-page';
@@ -92,6 +93,8 @@ export default function LandingPageTemplatesPage() {
     // Delete dialog
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleteTemplate, setDeleteTemplate] = useState<LandingPageTemplateConfig | null>(null);
+    const [deleteUsage, setDeleteUsage] = useState<LandingPageTemplateUsage | null>(null);
+    const openDeleteTemplateRef = useRef<LandingPageTemplateConfig | null>(null);
     const [deleting, setDeleting] = useState(false);
 
     // Logo upload
@@ -148,9 +151,45 @@ export default function LandingPageTemplatesPage() {
             } else {
                 toast.error('Failed to delete template');
             }
+
+            const usageUrl: unknown = isAxiosError(error) && error.response?.status === 422 ? error.response.data?.usage_url : undefined;
+            if (typeof usageUrl === 'string') {
+                // The counts shown when the dialog opened were stale: keep the dialog open
+                // and show what blocks the deletion, as reported by the server.
+                await showBlockingUsage(deleteTemplate, usageUrl);
+            } else {
+                setDeleteOpen(false);
+            }
         } finally {
             setDeleting(false);
         }
+    };
+
+    const showBlockingUsage = async (template: LandingPageTemplateConfig, usageUrl: string) => {
+        router.reload({ only: ['templates'] });
+
+        let usage: LandingPageTemplateUsage | null;
+        try {
+            usage = (await axios.get<LandingPageTemplateUsage>(usageUrl)).data;
+        } catch {
+            usage = null;
+        }
+
+        // The dialog may have been closed or opened for another template meanwhile.
+        if (openDeleteTemplateRef.current !== template) return;
+
+        if (usage === null) {
+            setDeleteOpen(false);
+            return;
+        }
+
+        setDeleteUsage(usage);
+        setDeleteTemplate({
+            ...template,
+            landing_pages_count: usage.total,
+            communities: usage.communities,
+            communities_count: usage.communities.length,
+        });
     };
 
     // --- Logo Upload ---
@@ -388,7 +427,9 @@ export default function LandingPageTemplatesPage() {
                                             size="sm"
                                             className="ml-auto text-destructive hover:text-destructive"
                                             onClick={() => {
+                                                openDeleteTemplateRef.current = tmpl;
                                                 setDeleteTemplate(tmpl);
+                                                setDeleteUsage(null);
                                                 setDeleteOpen(true);
                                             }}
                                         >
@@ -500,12 +541,22 @@ export default function LandingPageTemplatesPage() {
                             )}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
-                    {deleteTemplate && <TemplateUsageList key={deleteTemplate.id} template={deleteTemplate} />}
+                    {deleteTemplate && (
+                        <TemplateUsageList
+                            key={`${deleteTemplate.id}-${deleteUsage ? 'server' : 'props'}`}
+                            template={deleteTemplate}
+                            initialUsage={deleteUsage}
+                        />
+                    )}
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                            onClick={handleDelete}
+                            onClick={(event) => {
+                                // Keep the dialog open until the request settles so a rejection can show its usage list.
+                                event.preventDefault();
+                                void handleDelete();
+                            }}
                             disabled={deleting || (deleteTemplate?.landing_pages_count ?? 0) > 0 || (deleteTemplate?.communities_count ?? 0) > 0}
                         >
                             {deleting ? 'Deleting...' : 'Delete'}

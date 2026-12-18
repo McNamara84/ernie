@@ -117,6 +117,15 @@ describe('TemplateUsageList', () => {
         Object.defineProperty(navigator, 'clipboard', { value: originalClipboard, configurable: true });
     });
 
+    it('shows a usage loaded by the caller without sending a request', () => {
+        render(<TemplateUsageList template={igsnTemplate} initialUsage={usage({ total: 4 })} />);
+
+        expect(mockedGet).not.toHaveBeenCalled();
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(within(screen.getByRole('list', { name: 'Landing pages using this template' })).getAllByRole('listitem')).toHaveLength(3);
+        expect(screen.getByTestId('template-usage-more')).toHaveTextContent('… and 1 more');
+    });
+
     it('renders nothing and sends no request for an unused template', () => {
         const { container } = render(
             <TemplateUsageList template={{ id: 1, template_type: 'resource', landing_pages_count: 0, communities_count: 0 }} />,

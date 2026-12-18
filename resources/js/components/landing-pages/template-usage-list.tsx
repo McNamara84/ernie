@@ -10,6 +10,9 @@ import type { LandingPageTemplateConfig, LandingPageTemplateUsage, LandingPageTe
 
 interface TemplateUsageListProps {
     template: Pick<LandingPageTemplateConfig, 'id' | 'template_type' | 'landing_pages_count' | 'communities' | 'communities_count'>;
+
+    /** Usage already loaded by the caller, e.g. after the server rejected a deletion; skips the request */
+    initialUsage?: LandingPageTemplateUsage | null;
 }
 
 type UsageState = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; usage: LandingPageTemplateUsage };
@@ -30,12 +33,13 @@ export function templateIsInUse(template: TemplateUsageListProps['template']): b
  * Lists the landing pages and communities that still use a template, so the
  * curator can open each one and switch its template before deleting this one.
  */
-export function TemplateUsageList({ template }: TemplateUsageListProps) {
+export function TemplateUsageList({ template, initialUsage = null }: TemplateUsageListProps) {
     const inUse = templateIsInUse(template);
-    const [state, setState] = useState<UsageState>({ status: 'loading' });
+    const [state, setState] = useState<UsageState>(initialUsage ? { status: 'loaded', usage: initialUsage } : { status: 'loading' });
+    const hasInitialUsage = initialUsage !== null;
 
     useEffect(() => {
-        if (!inUse) {
+        if (!inUse || hasInitialUsage) {
             return;
         }
 
@@ -54,7 +58,7 @@ export function TemplateUsageList({ template }: TemplateUsageListProps) {
             });
 
         return () => controller.abort();
-    }, [inUse, template.id]);
+    }, [hasInitialUsage, inUse, template.id]);
 
     if (!inUse) {
         return null;
