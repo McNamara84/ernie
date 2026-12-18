@@ -100,8 +100,10 @@ export function EditorDateInput({
         if (!validYear) return;
         const maxMonth = !allowFuture && year === maxYear ? today.getMonth() : 11;
         // The year also commits on blur, which can follow a month change that has not rendered yet.
-        // Keep the latest month when the year is unchanged instead of restoring the month of this render.
-        setMonth((current) => (current.getFullYear() === year ? current : createEditorCalendarDate(year, Math.min(current.getMonth(), maxMonth))));
+        // That newer month wins over this render's year draft, which may still name the previous year.
+        setMonth((current) =>
+            current !== month || current.getFullYear() === year ? current : createEditorCalendarDate(year, Math.min(current.getMonth(), maxMonth)),
+        );
     };
 
     return (

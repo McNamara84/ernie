@@ -271,21 +271,25 @@ describe('EditorDateInput', () => {
         expect(onValueChange).not.toHaveBeenCalled();
     });
 
-    it('keeps a month change when the unchanged year blurs before the month renders', async () => {
+    it.each([
+        { name: 'within a year', initial: '2020-09-24', month: '9', year: 2020, grid: 'October 2020' },
+        { name: 'across a year boundary', initial: '2020-12-10', month: '0', year: 2021, grid: 'January 2021' },
+    ])('keeps a month change $name when the year blurs before the month renders', async ({ initial, month, year, grid }) => {
         const user = userEvent.setup();
-        render(<DateInputHarness initial="2020-09-24" />);
+        render(<DateInputHarness initial={initial} />);
         await user.click(screen.getByRole('button', { name: 'Choose date' }));
         const yearInput = screen.getByRole('spinbutton', { name: 'Year' });
         act(() => yearInput.focus());
 
-        // One batch dispatches the blur with the handlers of the September render.
+        // One batch dispatches the blur with the handlers of the previous month's render.
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Go to the Next Month' }));
             yearInput.blur();
         });
 
-        expect(screen.getByRole('combobox', { name: 'Choose the Month' })).toHaveValue('9');
-        expect(yearInput).toHaveValue(2020);
+        expect(screen.getByRole('combobox', { name: 'Choose the Month' })).toHaveValue(month);
+        expect(yearInput).toHaveValue(year);
+        expect(screen.getByRole('grid', { name: grid })).toBeInTheDocument();
     });
 
     it('shows six weeks in every month so the calendar keeps its height', async () => {
