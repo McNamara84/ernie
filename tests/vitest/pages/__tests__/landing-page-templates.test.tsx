@@ -2046,6 +2046,73 @@ describe('LandingPageTemplatesPage', () => {
             expect(confirmDeleteButton()).toBeEnabled();
         });
 
+        describe('when the deletion settles after the dialog was closed and reopened', () => {
+            async function startDeleteThenReopen(reopenIndex: number) {
+                let settleDelete!: { resolve: (value: unknown) => void; reject: (reason: unknown) => void };
+                mockedAxiosDelete.mockImplementation(
+                    () =>
+                        new Promise((resolve, reject) => {
+                            settleDelete = { resolve, reject };
+                        }),
+                );
+                const user = userEvent.setup();
+                render(<LandingPageTemplatesPage />);
+
+                await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template
+                await user.click(confirmDeleteButton()!);
+                await waitFor(() => expect(mockedAxiosDelete).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}`));
+
+                await user.click(screen.getByRole('button', { name: 'Cancel' }));
+                await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+                await user.click(screen.getAllByRole('button', { name: /Delete/i })[reopenIndex]);
+                mockedAxiosGet.mockClear();
+
+                return settleDelete;
+            }
+
+            it('ignores a late rejection with a usage URL', async () => {
+                const settleDelete = await startDeleteThenReopen(0); // Geophysics Template
+
+                await act(async () => {
+                    settleDelete.reject({
+                        isAxiosError: true,
+                        response: { status: 422, data: { message: 'Blocked', usage_url: '/landing-pages/3/usage' } },
+                    });
+                });
+
+                expect(mockedAxiosGet).not.toHaveBeenCalledWith('/landing-pages/3/usage');
+                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates'] });
+                expect(screen.getByRole('alertdialog')).toHaveTextContent('Geophysics Template');
+                expect(screen.getByText(/currently used by 2 landing page/i)).toBeInTheDocument();
+            });
+
+            it('keeps the reopened dialog after a late rejection without usage URL', async () => {
+                const { toast } = await import('sonner');
+                const settleDelete = await startDeleteThenReopen(1); // same template
+
+                await act(async () => {
+                    settleDelete.reject(new Error('Network error'));
+                });
+
+                expect(toast.error).toHaveBeenCalledWith('Failed to delete template');
+                expect(screen.getByRole('alertdialog')).toHaveTextContent('Minimal Template');
+                expect(confirmDeleteButton()).toBeEnabled();
+            });
+
+            it('keeps the reopened dialog after a late success', async () => {
+                const { toast } = await import('sonner');
+                const settleDelete = await startDeleteThenReopen(0); // Geophysics Template
+
+                await act(async () => {
+                    settleDelete.resolve({ data: { message: 'Deleted' } });
+                });
+
+                expect(toast.success).toHaveBeenCalledWith('Template deleted successfully');
+                expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates'] });
+                expect(screen.getByRole('alertdialog')).toHaveTextContent('Geophysics Template');
+            });
+        });
+
         it('fetches the usage again when the dialog is reopened after a rejected deletion', async () => {
             mockedAxiosDelete.mockRejectedValue({
                 isAxiosError: true,

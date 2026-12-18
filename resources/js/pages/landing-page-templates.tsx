@@ -140,13 +140,21 @@ export default function LandingPageTemplatesPage() {
     // --- Delete ---
     const handleDelete = async () => {
         if (!deleteTemplate) return;
+        const template = deleteTemplate;
+        // Captured before the request: the dialog may be closed or reopened, even for the
+        // same template, while it runs. Only the dialog that sent it may be changed.
+        const dialogSession = deleteDialogSessionRef.current;
+        const isSameDialog = () => deleteDialogSessionRef.current === dialogSession;
+
         setDeleting(true);
         try {
-            await axios.delete(`/landing-pages/${deleteTemplate.id}`);
+            await axios.delete(`/landing-pages/${template.id}`);
             toast.success('Template deleted successfully');
-            setDeleteOpen(false);
-            setDeleteTemplate(null);
             router.reload({ only: ['templates'] });
+            if (isSameDialog()) {
+                setDeleteOpen(false);
+                setDeleteTemplate(null);
+            }
         } catch (error) {
             if (isAxiosError(error) && error.response?.data?.message) {
                 toast.error(error.response.data.message);
@@ -158,8 +166,8 @@ export default function LandingPageTemplatesPage() {
             if (typeof usageUrl === 'string') {
                 // The counts shown when the dialog opened were stale: keep the dialog open
                 // and show what blocks the deletion, as reported by the server.
-                await showBlockingUsage(deleteTemplate, usageUrl);
-            } else {
+                await showBlockingUsage(template, usageUrl, isSameDialog);
+            } else if (isSameDialog()) {
                 setDeleteOpen(false);
             }
         } finally {
@@ -167,9 +175,9 @@ export default function LandingPageTemplatesPage() {
         }
     };
 
-    const showBlockingUsage = async (template: LandingPageTemplateConfig, usageUrl: string) => {
-        const dialogSession = deleteDialogSessionRef.current;
+    const showBlockingUsage = async (template: LandingPageTemplateConfig, usageUrl: string, isSameDialog: () => boolean) => {
         router.reload({ only: ['templates'] });
+        if (!isSameDialog()) return;
 
         let usage: LandingPageTemplateUsage | null;
         try {
@@ -178,8 +186,7 @@ export default function LandingPageTemplatesPage() {
             usage = null;
         }
 
-        // The dialog may have been closed or reopened meanwhile, even for the same template.
-        if (deleteDialogSessionRef.current !== dialogSession) return;
+        if (!isSameDialog()) return;
 
         if (usage === null) {
             setDeleteOpen(false);
