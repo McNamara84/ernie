@@ -2011,6 +2011,41 @@ describe('LandingPageTemplatesPage', () => {
             expect(screen.queryByTestId('template-usage-communities')).not.toBeInTheDocument();
         });
 
+        it('ignores the usage of a rejected deletion that arrives after the same template was reopened', async () => {
+            let resolveStaleUsage!: (value: unknown) => void;
+            mockedAxiosDelete.mockRejectedValue({
+                isAxiosError: true,
+                response: { status: 422, data: { message: 'Blocked', usage_url: '/landing-pages/3/usage' } },
+            });
+            mockedAxiosGet.mockImplementation(
+                () =>
+                    new Promise((resolve) => {
+                        resolveStaleUsage = resolve;
+                    }),
+            );
+            const user = userEvent.setup();
+            render(<LandingPageTemplatesPage />);
+
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template
+            await user.click(confirmDeleteButton()!);
+            await waitFor(() => expect(mockedAxiosGet).toHaveBeenCalledWith('/landing-pages/3/usage'));
+
+            await user.click(screen.getByRole('button', { name: 'Cancel' }));
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // same template again
+
+            await act(async () => {
+                resolveStaleUsage({
+                    data: { template_type: 'resource', total: 7, limit: 50, landing_pages: [], communities: [{ id: 4, name: 'ICDP' }] },
+                });
+            });
+
+            expect(screen.getByRole('alertdialog')).toHaveTextContent('Minimal Template');
+            expect(screen.queryByText(/currently used by 7 landing page/i)).not.toBeInTheDocument();
+            expect(screen.queryByTestId('template-usage')).not.toBeInTheDocument();
+            expect(confirmDeleteButton()).toBeEnabled();
+        });
+
         it('fetches the usage again when the dialog is reopened after a rejected deletion', async () => {
             mockedAxiosDelete.mockRejectedValue({
                 isAxiosError: true,

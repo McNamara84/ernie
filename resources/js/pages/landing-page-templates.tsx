@@ -94,7 +94,9 @@ export default function LandingPageTemplatesPage() {
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleteTemplate, setDeleteTemplate] = useState<LandingPageTemplateConfig | null>(null);
     const [deleteUsage, setDeleteUsage] = useState<LandingPageTemplateUsage | null>(null);
-    const openDeleteTemplateRef = useRef<LandingPageTemplateConfig | null>(null);
+    // Counts every opening and closing of the delete dialog, so a usage response
+    // that arrives after the dialog was closed or reopened can be discarded.
+    const deleteDialogSessionRef = useRef(0);
     const [deleting, setDeleting] = useState(false);
 
     // Logo upload
@@ -166,6 +168,7 @@ export default function LandingPageTemplatesPage() {
     };
 
     const showBlockingUsage = async (template: LandingPageTemplateConfig, usageUrl: string) => {
+        const dialogSession = deleteDialogSessionRef.current;
         router.reload({ only: ['templates'] });
 
         let usage: LandingPageTemplateUsage | null;
@@ -175,8 +178,8 @@ export default function LandingPageTemplatesPage() {
             usage = null;
         }
 
-        // The dialog may have been closed or opened for another template meanwhile.
-        if (openDeleteTemplateRef.current !== template) return;
+        // The dialog may have been closed or reopened meanwhile, even for the same template.
+        if (deleteDialogSessionRef.current !== dialogSession) return;
 
         if (usage === null) {
             setDeleteOpen(false);
@@ -427,7 +430,7 @@ export default function LandingPageTemplatesPage() {
                                             size="sm"
                                             className="ml-auto text-destructive hover:text-destructive"
                                             onClick={() => {
-                                                openDeleteTemplateRef.current = tmpl;
+                                                deleteDialogSessionRef.current += 1;
                                                 setDeleteTemplate(tmpl);
                                                 setDeleteUsage(null);
                                                 setDeleteOpen(true);
@@ -527,7 +530,13 @@ export default function LandingPageTemplatesPage() {
             )}
 
             {/* Delete Confirmation */}
-            <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <AlertDialog
+                open={deleteOpen}
+                onOpenChange={(open) => {
+                    deleteDialogSessionRef.current += 1;
+                    setDeleteOpen(open);
+                }}
+            >
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Delete Template</AlertDialogTitle>
