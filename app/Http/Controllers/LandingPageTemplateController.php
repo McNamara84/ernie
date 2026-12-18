@@ -37,12 +37,13 @@ class LandingPageTemplateController extends Controller
     public const USAGE_PREVIEW_LIMIT = 50;
 
     /**
-     * Minimum length of a search term accepted by the Resource and IGSN lists.
+     * Minimum length of a search term that the IGSN list applies
+     * (IgsnController::MIN_SEARCH_LENGTH). The Resource list has no minimum.
      */
-    private const LIST_SEARCH_MIN_LENGTH = 3;
+    private const IGSN_LIST_SEARCH_MIN_LENGTH = 3;
 
     /**
-     * Maximum length of a search term accepted by the Resource and IGSN lists.
+     * Maximum length of a search term accepted by the Resource list.
      */
     private const LIST_SEARCH_MAX_LENGTH = 255;
 
@@ -528,11 +529,13 @@ class LandingPageTemplateController extends Controller
      * Build the URL of the IGSN or Resource list filtered to one record.
      *
      * The DOI or IGSN is preferred; drafts without an identifier fall back to
-     * their main title. Terms the lists would ignore yield no link.
+     * their main title. Terms the target list would ignore yield no link:
+     * the IGSN list ignores searches shorter than three characters, while
+     * the Resource list accepts every non-empty term.
      */
     private function usageListUrl(?string $searchTerm, bool $isIgsn): ?string
     {
-        if ($searchTerm === null || mb_strlen($searchTerm) < self::LIST_SEARCH_MIN_LENGTH) {
+        if ($searchTerm === null || ($isIgsn && mb_strlen($searchTerm) < self::IGSN_LIST_SEARCH_MIN_LENGTH)) {
             return null;
         }
 

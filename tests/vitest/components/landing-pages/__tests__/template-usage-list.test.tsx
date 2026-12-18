@@ -309,6 +309,16 @@ describe('TemplateUsageList', () => {
         await waitFor(() => expect(screen.getByTestId('template-usage-communities')).toHaveTextContent('Assigned to communities: GIPP, ICDP.'));
     });
 
+    it('shows only the communities when the landing page count is missing', () => {
+        mockedGet.mockReturnValue(new Promise(() => undefined));
+
+        render(<TemplateUsageList template={{ id: 4, template_type: 'igsn', communities: [{ id: 1, name: 'ICDP' }], communities_count: 1 }} />);
+
+        expect(mockedGet).toHaveBeenCalledWith('/landing-pages/4/usage', expect.anything());
+        expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+        expect(screen.getByTestId('template-usage-communities')).toHaveTextContent('Assigned to community: ICDP.');
+    });
+
     it.each([
         [1, 'Assigned to 1 community. Remove the assignment in the template editor first.'],
         [3, 'Assigned to 3 communities. Remove the assignment in the template editor first.'],

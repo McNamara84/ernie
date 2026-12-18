@@ -1271,8 +1271,32 @@ describe('Usage', function (): void {
             ->assertJsonPath('landing_pages.0.list_url', null);
     })->with([
         'no title' => [null],
-        'too short title' => ['ab'],
         'blank title' => ['   '],
+    ]);
+
+    it('links short draft titles in the Resource list, which has no minimum search length', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, null, 'ab');
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('landing_pages.0.title', 'ab')
+            ->assertJsonPath('landing_pages.0.list_url', '/resources?search=ab');
+    });
+
+    it('returns no IGSN list link for titles shorter than the IGSN search minimum', function (string $title, ?string $listUrl): void {
+        $template = LandingPageTemplate::factory()->igsn()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, null, $title);
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('landing_pages.0.title', $title)
+            ->assertJsonPath('landing_pages.0.list_url', $listUrl);
+    })->with([
+        'two characters' => ['ab', null],
+        'three characters' => ['abc', '/igsns?view=list&search=abc'],
     ]);
 
     it('ignores non-main titles', function (): void {
