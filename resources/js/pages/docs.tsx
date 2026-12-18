@@ -3729,7 +3729,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <p className="text-sm text-amber-900 dark:text-amber-100">
                                 <strong>Note:</strong> Built-in copy templates only allow display-limit and community-assignment changes and cannot be
                                 deleted. Clone one to customize its layout or Hidden cards. A custom template cannot be deleted while a landing page
-                                uses it explicitly or a community inherits it.
+                                uses it explicitly or a community inherits it. In that case, the delete dialog lists the IGSNs or DOIs of up to 50
+                                landing pages that use the template, with a link to each entry in the IGSN or Resource list where you can choose a
+                                different template, and a <strong>Copy IDs</strong> button for the listed identifiers. It also names the communities
+                                that inherit the template.
                             </p>
                         </div>
                     </>

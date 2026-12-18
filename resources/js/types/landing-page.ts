@@ -191,6 +191,41 @@ export interface LandingPageTemplateConfig {
     updated_at: string;
 }
 
+/**
+ * One landing page that uses a template, returned by `/landing-pages/{id}/usage`.
+ */
+export interface LandingPageTemplateUsageEntry {
+    landing_page_id: number;
+    resource_id: number;
+
+    /** IGSN or DOI; null for drafts without an identifier */
+    identifier: string | null;
+
+    /** Main title of the Resource or Sample */
+    title: string | null;
+
+    is_published: boolean;
+
+    /** IGSN or Resource list filtered to this record; null if it cannot be found by search */
+    list_url: string | null;
+}
+
+/**
+ * Landing pages and communities that still use a template (delete dialog).
+ */
+export interface LandingPageTemplateUsage {
+    template_type: 'resource' | 'igsn';
+
+    /** Number of all landing pages that use the template */
+    total: number;
+
+    /** Maximum number of entries in `landing_pages` */
+    limit: number;
+
+    landing_pages: LandingPageTemplateUsageEntry[];
+    communities: Array<{ id: number; name: string }>;
+}
+
 export interface LandingPageTypeOption {
     id: number;
     name: string;

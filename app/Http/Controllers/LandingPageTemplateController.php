@@ -11,6 +11,7 @@ use App\Http\Requests\StoreLandingPageTemplateRequest;
 use App\Http\Requests\UpdateLandingPageTemplateRequest;
 use App\Models\Community;
 use App\Models\DateType;
+use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
 use App\Models\RelationType;
 use App\Models\Resource;
@@ -29,6 +30,22 @@ use Inertia\Response;
 class LandingPageTemplateController extends Controller
 {
     use AuthorizesRequests;
+
+    /**
+     * Maximum number of landing pages listed by the usage endpoint.
+     */
+    public const USAGE_PREVIEW_LIMIT = 50;
+
+    /**
+     * Minimum length of a search term that the IGSN list applies
+     * (IgsnController::MIN_SEARCH_LENGTH). The Resource list has no minimum.
+     */
+    private const IGSN_LIST_SEARCH_MIN_LENGTH = 3;
+
+    /**
+     * Maximum length of a search term accepted by the Resource list.
+     */
+    private const LIST_SEARCH_MAX_LENGTH = 255;
 
     /**
      * Display the template management page.
@@ -215,6 +232,48 @@ class LandingPageTemplateController extends Controller
     }
 
     /**
+     * List the landing pages and communities that still use a template.
+     *
+     * The delete dialog shows this list so curators can find the IGSNs or DOIs
+     * whose template they have to change before the template can be deleted.
+     */
+    public function usage(LandingPageTemplate $landingPageTemplate): JsonResponse
+    {
+        $this->authorize('update', $landingPageTemplate);
+
+        $isIgsn = $landingPageTemplate->template_type === LandingPageTemplate::TEMPLATE_TYPE_IGSN;
+
+        $landingPages = $landingPageTemplate->landingPages()
+            ->with(['resource:id,doi', 'resource.titles.titleType'])
+            ->orderBy('resource_id')
+            ->orderBy('id')
+            ->limit(self::USAGE_PREVIEW_LIMIT)
+            ->get(['id', 'resource_id', 'landing_page_template_id', 'is_published']);
+
+        $communityRelation = $isIgsn
+            ? $landingPageTemplate->igsnCommunities()
+            : $landingPageTemplate->communities();
+
+        $communities = $communityRelation
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        return response()->json([
+            'template_type' => $landingPageTemplate->template_type,
+            'total' => $landingPageTemplate->getUsageCount(),
+            'limit' => self::USAGE_PREVIEW_LIMIT,
+            'landing_pages' => $landingPages
+                ->map(fn (LandingPage $landingPage): array => $this->serializeUsageEntry($landingPage, $isIgsn))
+                ->values()
+                ->all(),
+            'communities' => $communities
+                ->map(fn (Community $community): array => ['id' => $community->id, 'name' => $community->name])
+                ->values()
+                ->all(),
+        ]);
+    }
+
+    /**
      * Delete a custom template.
      */
     public function destroy(LandingPageTemplate $landingPageTemplate): JsonResponse
@@ -231,8 +290,9 @@ class LandingPageTemplateController extends Controller
         $landingPageUsage = $landingPageTemplate->getUsageCount();
         if ($landingPageUsage > 0) {
             return response()->json([
-                'message' => 'This template is currently in use by '.$landingPageUsage.' landing page(s) and cannot be deleted.',
+                'message' => 'This template is currently used by '.$landingPageUsage.' landing page(s) and cannot be deleted.',
                 'error' => 'template_in_use',
+                'usage_url' => route('landing-page-templates.usage', $landingPageTemplate, false),
             ], 422);
         }
 
@@ -241,6 +301,7 @@ class LandingPageTemplateController extends Controller
             return response()->json([
                 'message' => 'This template is assigned to '.$communityUsage.' community(s) and cannot be deleted.',
                 'error' => 'template_assigned_to_communities',
+                'usage_url' => route('landing-page-templates.usage', $landingPageTemplate, false),
             ], 422);
         }
 
@@ -439,6 +500,52 @@ class LandingPageTemplateController extends Controller
         }
 
         return $serialized;
+    }
+
+    /**
+     * Describe one landing page of the usage list with a link into the list
+     * (IGSNs or Resources) where its template can be changed.
+     *
+     * @return array{landing_page_id: int, resource_id: int, identifier: string|null, title: string|null, is_published: bool, list_url: string|null}
+     */
+    private function serializeUsageEntry(LandingPage $landingPage, bool $isIgsn): array
+    {
+        $resource = $landingPage->resource;
+        $identifier = $resource->doi !== null && trim($resource->doi) !== '' ? trim($resource->doi) : null;
+        $title = $resource->main_title;
+        $title = $title !== null && trim($title) !== '' ? trim($title) : null;
+
+        return [
+            'landing_page_id' => $landingPage->id,
+            'resource_id' => $landingPage->resource_id,
+            'identifier' => $identifier,
+            'title' => $title,
+            'is_published' => (bool) $landingPage->is_published,
+            'list_url' => $this->usageListUrl($identifier ?? $title, $isIgsn),
+        ];
+    }
+
+    /**
+     * Build the URL of the IGSN or Resource list filtered to one record.
+     *
+     * The DOI or IGSN is preferred; drafts without an identifier fall back to
+     * their main title. Terms the target list would ignore yield no link:
+     * the IGSN list ignores searches shorter than three characters, while
+     * the Resource list accepts every non-empty term.
+     */
+    private function usageListUrl(?string $searchTerm, bool $isIgsn): ?string
+    {
+        if ($searchTerm === null || ($isIgsn && mb_strlen($searchTerm) < self::IGSN_LIST_SEARCH_MIN_LENGTH)) {
+            return null;
+        }
+
+        $searchTerm = mb_substr($searchTerm, 0, self::LIST_SEARCH_MAX_LENGTH);
+
+        if ($isIgsn) {
+            return route('igsns.index', ['view' => 'list', 'search' => $searchTerm], false);
+        }
+
+        return route('resources', ['search' => $searchTerm], false);
     }
 
     /**

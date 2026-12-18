@@ -13,6 +13,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children?: React.ReactNode }) => children }));
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
+    Link: ({ href, children }: { href: string; children?: React.ReactNode }) => <a href={href}>{children}</a>,
     router: { reload },
     usePage: () => ({
         props: {
