@@ -1706,14 +1706,16 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>DataCite JSON (standard API format)</li>
                             <li>DataCite 4.7 JSON (XSD profile) and DataCite 4.7 JSON-LD (XSD profile), both with lossless XML conversion</li>
                             <li>
-                                Historical ERNIE DataCite JSON-LD with a supported <code>@context</code>
+                                Historical ERNIE DataCite JSON-LD and JSON-LD saved in ELMO, each with a supported <code>@context</code>
                             </li>
                             <li>ELMO's legacy DataCite {LEGACY_ELMO_ENVELOPE_SCHEMA_VERSION} + ISO envelope format</li>
                         </ul>
                         <p>
                             JSON-LD uploads must use ERNIE&apos;s versioned profile, a compatible mirror configured by the administrator, or one of
                             the two legacy ERNIE contexts listed under <em>JSON-LD Export</em>. Unsupported profiles produce an upload error (HTTP
-                            422) before a draft is created. Use DataCite JSON or XML for metadata in other formats.
+                            422) before a draft is created, and the error names the reason. Use DataCite JSON or XML for metadata in other formats. In
+                            files with a legacy context, such as JSON-LD saved in ELMO, empty fields like a missing DOI are ignored as in the XML
+                            upload.
                         </p>
 
                         <h4>Upload Process</h4>
@@ -4257,7 +4259,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </li>
                             <li>A compatible context mirror configured by the administrator</li>
                             <li>
-                                The legacy ERNIE context <code>https://schema.stage.datacite.org/linked-data/context/fullcontext.jsonld</code>
+                                The legacy ERNIE context <code>https://schema.stage.datacite.org/linked-data/context/fullcontext.jsonld</code>, also
+                                used by JSON-LD files saved in ELMO
                             </li>
                             <li>
                                 The legacy ERNIE context <code>https://schema.datacite.org/meta/kernel-4.7/doc/jsonldcontext.jsonld</code>
@@ -4268,6 +4271,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             422) before a draft is created. Use an ERNIE JSON-LD export or DataCite JSON/XML for import. The legacy context URLs are
                             recognized offline and are not used for new downloads. Ordinary DataCite JSON files must omit <code>@context</code>. The
                             versioned context is publicly accessible without signing in and its responses set no cookies.
+                        </p>
+                        <p>
+                            JSON-LD with a legacy context is derived from DataCite XML. Empty elements in such files, for example an identifier
+                            without a DOI in a new ELMO dataset, are ignored like empty elements in an XML upload. Elements that still carry an
+                            identifier, such as an affiliation with a ROR ID but no name, are rejected. A rejected JSON-LD file produces an upload
+                            error that names the reason.
                         </p>
                         <p>
                             If the file includes <code>@id</code>, it must contain a valid DOI, either as a bare DOI or an HTTP(S) resolver URL at{' '}

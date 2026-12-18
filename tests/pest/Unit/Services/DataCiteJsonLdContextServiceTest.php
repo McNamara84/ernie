@@ -75,3 +75,140 @@ it('keeps optional fields absent and preserves structural objects without litera
         ->and($document['resourceType']['value'])->toBe('')
         ->and($document['relatedItems']['relatedItem'])->not->toHaveKey('value');
 });
+
+/**
+ * @return array<string, mixed>
+ */
+function elmoJsonLdFixture(): array
+{
+    return json_decode((string) file_get_contents(base_path('tests/pest/Fixtures/JsonLd/elmo-new-dataset.jsonld')), true, flags: JSON_THROW_ON_ERROR);
+}
+
+it('removes empty XML elements from legacy JSON-LD documents', function (string $legacy, array $fields, array $expected) {
+    $context = app(DataCiteJsonLdContextService::class);
+    $document = ['@context' => $legacy, '@id' => 'https://doi.org/10.5880/elmo.2026.001', ...$fields];
+
+    expect($context->withoutEmptyLegacyElements($document))
+        ->toBe(['@context' => $legacy, '@id' => 'https://doi.org/10.5880/elmo.2026.001', ...$expected]);
+})->with(DataCiteJsonLdContextService::LEGACY_CONTEXTS)->with([
+    'identifier with only its type' => [['identifier' => ['attrs' => ['identifierType' => 'DOI']]], []],
+    'empty publication year' => [['publicationYear' => []], []],
+    'empty language' => [['language' => []], []],
+    'version with empty attrs' => [['version' => ['attrs' => []]], []],
+    'empty collection' => [['relatedIdentifiers' => []], []],
+    'empty wrapped collection' => [['contributors' => ['contributor' => []]], []],
+    'collection of empty literals' => [['titles' => ['title' => [['attrs' => ['lang' => 'en']], []]]], []],
+    'empty entry next to a value' => [
+        ['titles' => ['title' => [['attrs' => ['lang' => 'en']], ['value' => 'Kept']]]],
+        ['titles' => ['title' => [['value' => 'Kept']]]],
+    ],
+    'unwrapped collection' => [
+        ['subjects' => [['value' => 'seismology'], []]],
+        ['subjects' => [['value' => 'seismology']]],
+    ],
+    'empty creator names and laboratory identifier' => [
+        ['creators' => ['creator' => ['creatorName' => ['value' => 'Doe, Jane'], 'givenName' => [], 'familyName' => [], 'nameIdentifier' => ['attrs' => ['nameIdentifierScheme' => 'labid']]]]],
+        ['creators' => ['creator' => ['creatorName' => ['value' => 'Doe, Jane']]]],
+    ],
+    'empty related identifier without its identifier' => [
+        ['relatedIdentifiers' => ['relatedIdentifier' => ['attrs' => ['relatedIdentifierType' => 'DOI', 'relationType' => 'IsCitedBy']]]],
+        [],
+    ],
+    'empty coordinates remove the location' => [
+        ['geoLocations' => ['geoLocation' => ['geoLocationPoint' => ['pointLongitude' => [], 'pointLatitude' => []]]]],
+        [],
+    ],
+    'empty funding award number' => [
+        ['fundingReferences' => ['fundingReference' => ['funderName' => ['value' => 'DFG'], 'awardNumber' => ['attrs' => []], 'awardTitle' => []]]],
+        ['fundingReferences' => ['fundingReference' => ['funderName' => ['value' => 'DFG']]]],
+    ],
+    'empty nested related item children' => [
+        ['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other'], 'value' => ['relatedItemIdentifier' => ['attrs' => ['relatedItemIdentifierType' => 'DOI']], 'volume' => [], 'titles' => ['title' => ['value' => 'Nested']]]]]],
+        ['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other'], 'value' => ['titles' => ['title' => ['value' => 'Nested']]]]]],
+    ],
+    'related item whose value is empty' => [
+        ['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other'], 'value' => ['volume' => []]]]],
+        ['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other']]]],
+    ],
+]);
+
+it('keeps legacy elements that are not empty', function (array $fields) {
+    $context = app(DataCiteJsonLdContextService::class);
+    $document = ['@context' => DataCiteJsonLdContextService::LEGACY_CONTEXTS[0], ...$fields];
+
+    expect($context->withoutEmptyLegacyElements($document))->toBe($document);
+})->with([
+    'identifier with value' => [['identifier' => ['attrs' => ['identifierType' => 'DOI'], 'value' => '10.5880/elmo.2026.001']]],
+    'empty string value' => [['version' => ['value' => '']]],
+    'plain literals' => [['publicationYear' => '2026', 'language' => 'en']],
+    'resource type without value' => [['resourceType' => ['attrs' => ['resourceTypeGeneral' => 'Dataset']]]],
+    'structural related item without value' => [['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other']]]]],
+    'creator without a name' => [['creators' => ['creator' => ['attrs' => []]]]],
+]);
+
+it('keeps legacy literals with identifying or invalid attributes for the strict check', function (array $fields, string $message) {
+    $context = app(DataCiteJsonLdContextService::class);
+    $document = ['@context' => DataCiteJsonLdContextService::LEGACY_CONTEXTS[1], ...$fields];
+    $normalized = $context->withoutEmptyLegacyElements($document);
+
+    expect($normalized)->toBe($document)
+        ->and(fn () => $context->assertSupportedDocument($normalized))->toThrow(JsonLdConversionException::class, $message);
+})->with([
+    'affiliation identifier without name' => [['creators' => ['creator' => ['creatorName' => ['value' => 'Doe, Jane'], 'affiliation' => ['attrs' => ['affiliationIdentifier' => 'https://ror.org/04z8jg394', 'affiliationIdentifierScheme' => 'ROR']]]]], 'affiliation: expected a scalar value.'],
+    'subject value URI without keyword' => [['subjects' => ['subject' => ['attrs' => ['valueUri' => 'https://example.org/keyword']]]], 'subject: expected a scalar value.'],
+    'rights URI without label' => [['rightsList' => ['rights' => ['attrs' => ['rightsUri' => 'https://creativecommons.org/licenses/by/4.0/']]]], 'rights: expected a scalar value.'],
+    'date information without date' => [['dates' => ['date' => ['attrs' => ['dateType' => 'Other', 'dateInformation' => 'Field season']]]], 'date: expected a scalar value.'],
+    'null attribute' => [['identifier' => ['attrs' => ['identifierType' => null]]], 'identifier: expected a scalar value.'],
+    'non-object attributes' => [['version' => ['attrs' => 'en']], 'version: expected a scalar value.'],
+    'null literal' => [['language' => null], 'language: expected a scalar value.'],
+    'null entry in a list' => [['titles' => ['title' => [['value' => 'Research'], null]]], 'title: expected a scalar value.'],
+    'unknown key next to the wrapper' => [['titles' => ['title' => [], 'note' => ['value' => 'x']]], 'Unsupported DataCite JSON-LD field: note.'],
+    'unknown child element' => [['descriptions' => ['description' => ['attrs' => ['descriptionType' => 'Abstract'], 'br' => [], 'value' => 'Line']]], 'Unsupported DataCite JSON-LD field: br.'],
+]);
+
+it('keeps numeric root keys for the strict check', function () {
+    $context = app(DataCiteJsonLdContextService::class);
+    $document = json_decode('{"@context": "'.DataCiteJsonLdContextService::LEGACY_CONTEXTS[0].'", "0": []}', true, flags: JSON_THROW_ON_ERROR);
+    $normalized = $context->withoutEmptyLegacyElements($document);
+
+    expect($normalized)->toBe(['@context' => DataCiteJsonLdContextService::LEGACY_CONTEXTS[0]]);
+
+    $scalar = json_decode('{"@context": "'.DataCiteJsonLdContextService::LEGACY_CONTEXTS[0].'", "0": "x"}', true, flags: JSON_THROW_ON_ERROR);
+    expect(fn () => $context->assertSupportedDocument($context->withoutEmptyLegacyElements($scalar)))
+        ->toThrow(JsonLdConversionException::class, 'Unsupported DataCite JSON-LD field: 0.');
+});
+
+it('leaves documents outside the legacy contexts unchanged', function (mixed $contextUrl) {
+    $context = app(DataCiteJsonLdContextService::class);
+    $document = ['identifier' => ['attrs' => ['identifierType' => 'DOI']], 'version' => [], 'titles' => ['title' => ['attrs' => ['lang' => 'en']]]];
+    if ($contextUrl !== false) {
+        $document['@context'] = is_string($contextUrl) ? str_replace('{app}', rtrim((string) config('app.url'), '/'), $contextUrl) : $contextUrl;
+    }
+
+    expect($context->withoutEmptyLegacyElements($document))->toBe($document);
+})->with([
+    'ERNIE profile' => ['{app}'.DataCiteJsonLdContextService::PATH],
+    'ERNIE alias' => ['{app}'.DataCiteJsonLdContextService::ALIAS_PATH],
+    'previous ERNIE URL' => ['{app}'.DataCiteJsonLdContextService::LEGACY_PATH],
+    'unknown context' => ['https://example.org/context.jsonld'],
+    'context list' => [[DataCiteJsonLdContextService::LEGACY_CONTEXTS[0]]],
+    'null context' => [null],
+    'missing context' => [false],
+]);
+
+it('accepts JSON-LD saved in ELMO only after removing its empty elements', function () {
+    $context = app(DataCiteJsonLdContextService::class);
+    $document = elmoJsonLdFixture();
+
+    expect(fn () => $context->assertSupportedDocument($document))
+        ->toThrow(JsonLdConversionException::class, 'identifier: expected a scalar value.');
+
+    $normalized = $context->withoutEmptyLegacyElements($document);
+    $context->assertSupportedDocument($normalized);
+
+    expect($normalized)->not->toHaveKeys(['identifier', 'relatedIdentifiers'])
+        ->and($normalized['contributors']['contributor'][1])->not->toHaveKey('nameIdentifier')
+        ->and($normalized['contributors']['contributor'][1]['contributorName'])->toBe(['value' => 'ELMO Test Laboratory'])
+        ->and($normalized['creators'])->toBe($document['creators'])
+        ->and($normalized['fundingReferences'])->toBe($document['fundingReferences']);
+});

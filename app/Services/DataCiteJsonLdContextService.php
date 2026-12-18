@@ -69,7 +69,126 @@ final class DataCiteJsonLdContextService
         'fundingReference' => ['funderName', 'funderIdentifier', 'awardNumber', 'awardTitle'],
     ];
 
+    /**
+     * Attributes that only describe a literal. A literal without value that carries nothing else
+     * is an empty XML element; identifying attributes such as affiliationIdentifier are kept.
+     */
+    private const DESCRIPTOR_ATTRIBUTES = [
+        'identifierType', 'nameType', 'nameIdentifierScheme', 'affiliationIdentifierScheme',
+        'publisherIdentifierScheme', 'schemeUri', 'schemeURI', 'schemeType', 'lang', 'titleType',
+        'subjectScheme', 'dateType', 'alternateIdentifierType', 'relatedIdentifierType', 'relationType',
+        'resourceTypeGeneral', 'relatedMetadataScheme', 'relatedItemIdentifierType', 'numberType',
+        'rightsIdentifierScheme', 'descriptionType', 'funderIdentifierType',
+    ];
+
     public function __construct(private readonly ?string $origin = null, private readonly ?DoiSuggestionService $doiValidator = null) {}
+
+    /**
+     * JSON-LD in a legacy context is derived from DataCite XML, for example by ELMO, where an empty
+     * element means "not set". Remove such empty elements, as the XML import ignores them, before
+     * the strict profile check. ERNIE's own versioned profile is returned unchanged.
+     *
+     * @param  array<string, mixed>  $document
+     * @return array<string, mixed>
+     */
+    public function withoutEmptyLegacyElements(array $document): array
+    {
+        if (! in_array($document['@context'] ?? null, self::LEGACY_CONTEXTS, true)) {
+            return $document;
+        }
+
+        foreach ($document as $term => $node) {
+            // JSON object keys such as "0" are decoded as integers; the strict check rejects them later.
+            if (str_starts_with((string) $term, '@')) {
+                continue;
+            }
+            $kept = $this->keptElement($node, (string) $term);
+            if ($kept === []) {
+                unset($document[$term]);
+            } else {
+                $document[$term] = $kept[0];
+            }
+        }
+
+        return $document;
+    }
+
+    /**
+     * @return array{}|array{0: mixed} No entry when the element is empty, otherwise the pruned element
+     */
+    private function keptElement(mixed $node, string $term): array
+    {
+        if (! is_array($node)) {
+            return [$node];
+        }
+        if ($node === []) {
+            return [];
+        }
+
+        if (isset(self::COLLECTIONS[$term])) {
+            $singular = self::COLLECTIONS[$term];
+            if (! array_key_exists($singular, $node)) {
+                return $this->keptElement($node, $singular);
+            }
+            if (count($node) !== 1) {
+                // Unknown keys next to the wrapper are left to the strict check.
+                return [$node];
+            }
+            $kept = $this->keptElement($node[$singular], $singular);
+
+            return $kept === [] ? [] : [[$singular => $kept[0]]];
+        }
+
+        if (array_is_list($node)) {
+            $entries = [];
+            foreach ($node as $entry) {
+                $kept = $this->keptElement($entry, $term);
+                if ($kept !== []) {
+                    $entries[] = $kept[0];
+                }
+            }
+
+            return $entries === [] ? [] : [$entries];
+        }
+
+        $children = self::CHILDREN[$term] ?? null;
+        if ($children !== null) {
+            foreach ([...$children, ...($term === 'relatedItem' ? ['value'] : [])] as $child) {
+                if (! array_key_exists($child, $node)) {
+                    continue;
+                }
+                $kept = $this->keptElement($node[$child], $child === 'value' ? $term : $child);
+                if ($kept === []) {
+                    unset($node[$child]);
+                } else {
+                    $node[$child] = $kept[0];
+                }
+            }
+
+            return $node === [] ? [] : [$node];
+        }
+
+        return $this->isEmptyLiteral($node, $term) ? [] : [$node];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $node
+     */
+    private function isEmptyLiteral(array $node, string $term): bool
+    {
+        // A resource type without value keeps its resourceTypeGeneral (see the strict profile).
+        if ($term === 'resourceType' || array_keys($node) !== ['attrs'] || ! is_array($node['attrs'])) {
+            return false;
+        }
+
+        foreach ($node['attrs'] as $name => $value) {
+            if (! in_array($name, self::DESCRIPTOR_ATTRIBUTES, true) || ! is_scalar($value)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     public function url(): string
     {
