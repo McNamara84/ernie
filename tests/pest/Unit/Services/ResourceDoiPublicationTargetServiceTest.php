@@ -12,6 +12,8 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
 
+require_once __DIR__.'/../../Support/GuzzleCurlOptionFixtures.php';
+
 covers(ResourceDoiPublicationTargetService::class);
 
 beforeEach(function (): void {
@@ -76,12 +78,13 @@ it('pins public DNS answers for HEAD, fallback GET and redirects while preservin
         return [$address];
     }));
     Http::fake(function (Request $request, array $options) use ($pin) {
+        assertGuzzleAcceptsCurlOptions($options);
         expect($request->hasHeader('Authorization'))->toBeFalse()
             ->and($options['allow_redirects'])->toBeFalse()
             ->and($options['proxy'])->toBe('')
             ->and($options['verify'])->toBeTrue()
             ->and($options['curl'][CURLOPT_RESOLVE])->toBe([$pin])
-            ->and($options['curl'][CURLOPT_PROXY])->toBe('')
+            ->and($options['curl'])->not->toHaveKey(CURLOPT_PROXY)
             ->and($options['curl'][CURLOPT_FRESH_CONNECT])->toBeTrue()
             ->and($options['curl'][CURLOPT_FORBID_REUSE])->toBeTrue();
         if ($request->method() === 'GET') {

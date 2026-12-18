@@ -17,6 +17,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /** @phpstan-type RegistrationCheck array{doi: string, state: string, repository: string, publication_year: ?int, datacite_url: ?string, checked_at: string} */
 final class IgsnPublicationCheckService
@@ -177,7 +178,13 @@ final class IgsnPublicationCheckService
             return [...$check, 'result' => 'retry', 'reason' => 'datacite_http_'.$error->response->status(),
                 'retry_after' => DataCiteMemberApiClient::retryAfterSeconds($error->response)];
         } catch (ConnectionException|\RuntimeException|\InvalidArgumentException $error) {
-            return [...$check, 'result' => 'retry', 'reason' => $error instanceof DataCiteVerificationException ? $error->reason : 'verification_unavailable'];
+            if ($error instanceof DataCiteVerificationException) {
+                return [...$check, 'result' => 'retry', 'reason' => $error->reason];
+            }
+
+            // Keep the cause in the run so a systematic failure is diagnosable from the report.
+            return [...$check, 'result' => 'retry', 'reason' => 'verification_unavailable',
+                'error' => Str::limit(class_basename($error).': '.$error->getMessage(), 300)];
         }
     }
 

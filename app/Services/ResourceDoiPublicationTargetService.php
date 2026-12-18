@@ -105,13 +105,14 @@ class ResourceDoiPublicationTargetService
         // address without changing TLS SNI or the Host header. Proxies and
         // pooled connections must not bypass this destination check.
         // Literal IP URLs already fix the destination and need no DNS entry.
+        // Guzzle rejects raw curl options outside its allow-list. An empty
+        // "proxy" option disables proxying and pins CURLOPT_PROXY itself.
         return Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->setHandler(new CurlHandler)->withOptions([
             'proxy' => '',
             'verify' => true,
             'curl' => [
                 CURLOPT_RESOLVE => filter_var($destination['host'], FILTER_VALIDATE_IP) !== false
                     ? [] : [$destination['curl_resolve']],
-                CURLOPT_PROXY => '',
                 CURLOPT_FRESH_CONNECT => true,
                 CURLOPT_FORBID_REUSE => true,
             ],
