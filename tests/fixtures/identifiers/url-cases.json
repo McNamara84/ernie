@@ -23,6 +23,9 @@
     { "value": "https://doi.org/10.82210/abc123", "type": "RAiD", "url": "https://raid.org/10.82210/abc123" },
     { "value": "doi:10.82210/abc123", "type": "RAiD", "url": "https://raid.org/10.82210/abc123" },
     { "value": "https://raid.org/", "type": "RAiD", "url": null },
+    { "value": "https://raid.org", "type": "RAiD", "url": null },
+    { "value": "10.82210/", "type": "RAiD", "url": null },
+    { "value": "doi: 10.82210/abc123", "type": "RAiD", "url": "https://raid.org/10.82210/abc123" },
     {
         "value": "swh:1:rev:0123456789abcdef0123456789abcdef01234567",
         "type": "SWHID",

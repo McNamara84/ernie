@@ -776,6 +776,18 @@ describe('isPartOf (RAiD projects)', function () {
         ]);
     });
 
+    it('takes a missing project name from a later duplicate', function () {
+        $resource = createSchemaOrgResource();
+        ($this->addRelated)($resource, '10.82210/project', 0);
+        ($this->addRelated)($resource, 'https://raid.org/10.82210/other', 1, 'Other project');
+        ($this->addRelated)($resource, 'doi:10.82210/project', 2, 'Project name');
+
+        expect($this->exporter->export($resource->fresh())['isPartOf'])->toBe([
+            ['@id' => 'https://raid.org/10.82210/project', 'name' => 'Project name'],
+            ['@id' => 'https://raid.org/10.82210/other', 'name' => 'Other project'],
+        ]);
+    });
+
     it('omits the name of a project without title', function () {
         $resource = createSchemaOrgResource();
         ($this->addRelated)($resource, 'https://raid.org/10.82210/untitled', 0, '  ');
@@ -793,6 +805,8 @@ describe('isPartOf (RAiD projects)', function () {
         ($this->addRelated)($resource, '10.82210/referenced', 0, 'Referenced RAiD', relation: $references->id);
         ($this->addRelated)($resource, '10.5880/parent', 1, 'Parent DOI', type: $doiType->id);
         ($this->addRelated)($resource, 'https://raid.org/', 2, 'Invalid RAiD');
+        ($this->addRelated)($resource, 'https://raid.org', 3, 'RAiD without slash');
+        ($this->addRelated)($resource, '10.82210/', 4, 'RAiD without suffix');
 
         $result = $this->exporter->export($resource->fresh());
 

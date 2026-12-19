@@ -247,27 +247,27 @@ class SchemaOrgJsonLdExporter
      */
     private function buildProjectIsPartOf(Resource $resource): array
     {
+        /** @var array<string, array{'@id': string, name?: string}> $projects */
         $projects = [];
-        $seen = [];
         foreach ($resource->relatedIdentifiers as $relatedIdentifier) {
             if (! $relatedIdentifier->isRaidProject()) {
                 continue;
             }
             $url = IdentifierUrl::raid($relatedIdentifier->identifier);
-            if ($url === null || isset($seen[strtolower($url)])) {
+            if ($url === null) {
                 continue;
             }
-            $seen[strtolower($url)] = true;
 
-            $project = ['@id' => $url];
+            // The first occurrence keeps its position; a later duplicate may supply a missing name.
+            $key = strtolower($url);
+            $projects[$key] ??= ['@id' => $url];
             $title = trim((string) $relatedIdentifier->citation_label);
-            if ($title !== '') {
-                $project['name'] = $title;
+            if ($title !== '' && ! isset($projects[$key]['name'])) {
+                $projects[$key]['name'] = $title;
             }
-            $projects[] = $project;
         }
 
-        return $projects;
+        return array_values($projects);
     }
 
     /**

@@ -45,7 +45,7 @@ export function resolveIdentifierUrl(identifier: string, identifierType: string)
             return `https://nbn-resolving.org/${id}`;
         case 'RAiD': {
             const raid = stripRaidPrefix(id);
-            return raid ? `https://raid.org/${raid}` : null;
+            return RAID_PATTERN.test(raid) ? `https://raid.org/${raid}` : null;
         }
         default:
             return null;
@@ -97,6 +97,9 @@ export function normalizeDoiKey(value: string): string {
         .replace(/^https?:\/\/(dx\.)?doi\.org\/?/i, '')
         .replace(/^doi:\s*/i, '');
 }
+
+/** A bare RAiD: non-empty prefix and suffix, e.g. 10.82210/abc or legacy 1234/test. */
+const RAID_PATTERN = /^[A-Za-z0-9._-]+\/[^\s<>"\\]+$/;
 
 /** Strips raid.org, DOI resolver and doi: prefixes, returning the bare RAiD. */
 function stripRaidPrefix(value: string): string {
