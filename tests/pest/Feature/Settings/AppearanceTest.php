@@ -9,7 +9,7 @@ use function Pest\Laravel\withoutVite;
 uses(RefreshDatabase::class);
 
 test('guests are redirected to login when accessing settings root', function () {
-    $this->get(route('settings'))->assertRedirect(route('login'));
+    $this->get(route('settings.redirect'))->assertRedirect(route('login'));
 });
 
 test('guests are redirected to login when accessing appearance settings', function () {

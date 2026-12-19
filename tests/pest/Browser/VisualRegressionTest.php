@@ -137,7 +137,7 @@ describe('Authenticated Pages Visual Regression', function (): void {
         ]);
         $this->actingAs($user);
 
-        visit('/settings')
+        visit('/data-editor-settings')
             ->assertNoSmoke()
             ->assertScreenshotMatches();
     });

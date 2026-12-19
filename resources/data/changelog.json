@@ -7,6 +7,11 @@
                 "title": "See Which Samples Still Use a Template",
                 "description": "When a landing page template cannot be deleted, the dialog lists the IGSNs or DOIs that still use it, links each one to the IGSN or Resource list and copies all listed identifiers with one click. Assigned communities are named as well.",
                 "references": [{ "type": "issue", "number": 1693, "url": "https://github.com/McNamara84/ernie/issues/1693" }]
+            },
+            {
+                "title": "Data Editor Settings at Their Own Address",
+                "description": "The Editor Settings are now called Data Editor Settings and open at /data-editor-settings. Old links to /settings still lead Admins and Group Leaders there and everyone else to their profile settings.",
+                "references": [{ "type": "issue", "number": 1445, "url": "https://github.com/McNamara84/ernie/issues/1445" }]
             }
         ],
         "fixes": [

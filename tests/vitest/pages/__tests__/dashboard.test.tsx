@@ -64,7 +64,7 @@ vi.mock('@/routes', () => {
 
     return {
         dashboard: () => makeRoute('/dashboard'),
-        settings: (params?: { query?: Record<string, string | number> }) => makeRoute('/settings', params?.query),
+        dataEditorSettings: (params?: { query?: Record<string, string | number> }) => makeRoute('/data-editor-settings', params?.query),
         editor: (params?: { query?: Record<string, string | number> }) => makeRoute('/editor', params?.query),
         changelog: () => makeRoute('/changelog'),
         about: () => makeRoute('/about'),
@@ -123,7 +123,7 @@ describe('Dashboard', () => {
         const props = usePageMock().props;
         usePageMock.mockReturnValue({ props: { ...props, thesaurusReviewReminder: { period: '2026-Q4', isDue: true, completedAt: null } } });
         await render(<Dashboard />);
-        expect(screen.getByRole('link', { name: /Quarterly thesaurus review/ })).toHaveAttribute('href', '/settings?section=thesauri');
+        expect(screen.getByRole('link', { name: /Quarterly thesaurus review/ })).toHaveAttribute('href', '/data-editor-settings?section=thesauri');
     });
 
     beforeEach(() => {
@@ -248,7 +248,7 @@ describe('Dashboard', () => {
         expect(screen.getByRole('link', { name: /create resource/i })).toHaveAttribute('href', '/editor');
         expect(screen.getByRole('link', { name: /resume latest resource/i })).toHaveAttribute('href', '/editor?resourceId=12');
         expect(screen.getByRole('link', { name: /review assistance/i })).toHaveAttribute('href', '/assistance');
-        expect(screen.getByRole('link', { name: /adjust settings/i })).toHaveAttribute('href', '/settings');
+        expect(screen.getByRole('link', { name: /adjust settings/i })).toHaveAttribute('href', '/data-editor-settings');
         expect(screen.getByRole('link', { name: /arctic campaign dataset/i })).toHaveAttribute('href', '/editor?resourceId=12');
         expect(screen.getByText('Curation')).toBeInTheDocument();
         expect(screen.getByText('Draft')).toBeInTheDocument();

@@ -9,7 +9,7 @@ describe('EditorSettingsSaveBar', () => {
     it('shows a disabled clean state and explains immediate saves', () => {
         render(<EditorSettingsSaveBar isDirty={false} processing={false} recentlySuccessful={false} />);
 
-        expect(screen.getByRole('heading', { name: 'Editor Settings', level: 1 })).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'Data Editor Settings', level: 1 })).toBeInTheDocument();
         expect(screen.getByTestId('settings-save-status')).toHaveTextContent('No unsaved changes');
         expect(screen.getByText('Domains and communities save immediately.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();

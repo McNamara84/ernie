@@ -183,7 +183,7 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             <div className="mt-4 rounded-lg border border-violet-200 bg-violet-50 p-4 dark:border-violet-900 dark:bg-violet-950">
                                 <p className="text-sm text-violet-900 dark:text-violet-100">
                                     <strong>Workspace Switcher:</strong> Use <strong>Curation</strong> for day-to-day metadata work and{' '}
-                                    <strong>Administration</strong> for destinations such as Users, Statistics, Editor Settings, Landing Pages,
+                                    <strong>Administration</strong> for destinations such as Users, Statistics, Data Editor Settings, Landing Pages,
                                     Assistance, and Assessment. ERNIE remembers your last selected workspace locally.
                                 </p>
                             </div>
@@ -335,8 +335,8 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         </p>
                         {permissions.accessEditorSettings && (
                             <p>
-                                Admins and Group Leaders also have an <strong>Editor Settings</strong> entry at <code>/settings</code>. That page
-                                controls ERNIE configuration and is separate from your personal settings.
+                                Admins and Group Leaders also have a <strong>Data Editor Settings</strong> entry. That page at{' '}
+                                <code>/data-editor-settings</code> controls ERNIE configuration and is separate from your personal settings.
                             </p>
                         )}
 
@@ -594,16 +594,17 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
             {
                 id: 'editor-settings',
                 capability: 'accessEditorSettings',
-                title: 'Editor Settings',
+                title: 'Data Editor Settings',
                 icon: Settings,
                 minRole: 'group_leader',
                 content: (
                     <>
                         <h3>Editor Configuration</h3>
                         <p>
-                            You can configure the Data Editor at <code>/settings</code> (Editor Settings). For Admins and Group Leaders, the page is
-                            available from the <strong>Administration</strong> workspace in the authenticated sidebar, next to other privileged
-                            destinations such as <strong>Users</strong>, <strong>Landing Pages</strong>, and role-specific operations pages:
+                            You can configure the Data Editor at <code>/data-editor-settings</code> (Data Editor Settings). For Admins and Group
+                            Leaders, the page is available from the <strong>Administration</strong> workspace in the authenticated sidebar, next to
+                            other privileged destinations such as <strong>Users</strong>, <strong>Landing Pages</strong>, and role-specific operations
+                            pages:
                         </p>
 
                         <h4>Page Layout and Saving</h4>
@@ -717,7 +718,7 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             </li>
                             <li>
                                 <strong>RAiD (Research Activity Identifier):</strong> Public research activity records discovered through DataCite.
-                                RAiD projects can be updated from Editor Settings and provided to ELMO via the API.
+                                RAiD projects can be updated from Data Editor Settings and provided to ELMO via the API.
                             </li>
                             <li>Enable/disable PID registries for ERNIE and/or ELMO independently</li>
                             <li>Check registry counts for possible updates</li>
@@ -726,10 +727,10 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
 
                         <h4>Refresh the Instrument Registry</h4>
                         <p>
-                            In <strong>Editor Settings → Persistent Identifiers → PIDINST</strong>, use <strong>Check for Updates</strong> to compare
-                            B2INST and DataCite record counts separately with the last successful synchronization. Source counts include excluded and
-                            overlapping records; the local count shows the instruments offered after merging. Equal DOIs appear once with B2INST
-                            metadata. Older lists require one full refresh to include DataCite.
+                            In <strong>Data Editor Settings → Persistent Identifiers → PIDINST</strong>, use <strong>Check for Updates</strong> to
+                            compare B2INST and DataCite record counts separately with the last successful synchronization. Source counts include
+                            excluded and overlapping records; the local count shows the instruments offered after merging. Equal DOIs appear once with
+                            B2INST metadata. Older lists require one full refresh to include DataCite.
                         </p>
                         <p>
                             An unchanged count does not prove that instrument metadata is current. Admins and Group Leaders can select{' '}
@@ -781,36 +782,36 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <h4>Update ICS Chronostratigraphy (CLI)</h4>
                         <DocsCodeBlock code="php artisan get-chronostrat-timescale" />
                         <p className="text-sm text-muted-foreground">
-                            Downloads the International Chronostratigraphic Chart from the ARDC Linked Data API. Can also be triggered from Editor
-                            Settings.
+                            Downloads the International Chronostratigraphic Chart from the ARDC Linked Data API. Can also be triggered from Data
+                            Editor Settings.
                         </p>
 
                         <h4>Update GEMET Thesaurus (CLI)</h4>
                         <DocsCodeBlock code="php artisan get-gemet-thesaurus" />
                         <p className="text-sm text-muted-foreground">
-                            Downloads the GEMET vocabulary from the EIONET REST API. Can also be triggered from Editor Settings.
+                            Downloads the GEMET vocabulary from the EIONET REST API. Can also be triggered from Data Editor Settings.
                         </p>
 
                         <h4>Update Analytical Methods (CLI)</h4>
                         <DocsCodeBlock code="php artisan get-analytical-methods" />
                         <p className="text-sm text-muted-foreground">
                             Downloads the Analytical Methods for Geochemistry and Cosmochemistry vocabulary from the ARDC Linked Data API
-                            (EarthChem/GEOROC). The vocabulary version can be configured in Editor Settings. Can also be triggered from Editor
-                            Settings.
+                            (EarthChem/GEOROC). The vocabulary version can be configured in Data Editor Settings. Can also be triggered from Data
+                            Editor Settings.
                         </p>
 
                         <h4>Update European Science Vocabulary (CLI)</h4>
                         <DocsCodeBlock code="php artisan get-euroscivoc" />
                         <p className="text-sm text-muted-foreground">
                             Downloads the European Science Vocabulary (EuroSciVoc) from the Publications Office of the European Union. EuroSciVoc is a
-                            taxonomy of fields of science based on the OECD Frascati Manual. Can also be triggered from Editor Settings.
+                            taxonomy of fields of science based on the OECD Frascati Manual. Can also be triggered from Data Editor Settings.
                         </p>
 
                         <h4>Update CGI Simple Lithology (CLI)</h4>
                         <DocsCodeBlock code="php artisan get-cgi-simple-lithology" />
                         <p className="text-sm text-muted-foreground">
                             Downloads and validates CGI Simple Lithology from the official CGI vocabulary SPARQL API. The previous local copy remains
-                            available if a download or validation fails. Can also be triggered from Editor Settings.
+                            available if a download or validation fails. Can also be triggered from Data Editor Settings.
                         </p>
 
                         <h4>Update PIDINST Instruments (CLI)</h4>
@@ -848,13 +849,13 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <h4>Update ROR Affiliations (CLI)</h4>
                         <DocsCodeBlock code="php artisan get-ror-ids" />
                         <p className="text-sm text-muted-foreground">
-                            Downloads the full ROR data dump from Zenodo. Can also be triggered from Editor Settings.
+                            Downloads the full ROR data dump from Zenodo. Can also be triggered from Data Editor Settings.
                         </p>
 
                         <h4>Update RAiD Projects (CLI)</h4>
                         <DocsCodeBlock code="php artisan get-raid-projects" />
                         <p className="text-sm text-muted-foreground">
-                            Downloads public RAiD project records discovered through DataCite. Can also be triggered from Editor Settings.
+                            Downloads public RAiD project records discovered through DataCite. Can also be triggered from Data Editor Settings.
                         </p>
 
                         <h4>Update MSL Keywords</h4>
@@ -865,8 +866,8 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <p className="text-sm text-muted-foreground">
                             Resolves the newest stable version from the Utrecht University vocabulary repository, validates it, and replaces the local
                             laboratory vocabulary only after a successful download. Run this command once after the feature is first deployed, or
-                            perform the first update from the Thesauri card in Editor Settings. Until then, the vocabulary is reported as unavailable
-                            even when its ERNIE or ELMO toggle is enabled.
+                            perform the first update from the Thesauri card in Data Editor Settings. Until then, the vocabulary is reported as
+                            unavailable even when its ERNIE or ELMO toggle is enabled.
                         </p>
 
                         <h4>Backfill Related Work Citation Labels</h4>
@@ -1322,7 +1323,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             Admins and Group Leaders can review broader subject tags using the Subject Hierarchy Correction assistant. Run its{' '}
                             <strong>Check</strong> or <strong>Check all</strong> to find resources with an explicitly assigned broader term whose
                             terminal descendants are not all assigned. If a vocabulary is reported as unavailable, update that vocabulary in{' '}
-                            <strong>Editor Settings</strong> and run the check again.
+                            <strong>Data Editor Settings</strong> and run the check again.
                         </p>
                         <WorkflowSteps>
                             <WorkflowSteps.Step number={1} title="Choose narrower terms">
@@ -1605,10 +1606,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </a>
                         </p>
 
-                        <h4>Independent Editor Settings</h4>
+                        <h4>Independent Data Editor Settings</h4>
                         <p>
-                            Admins and Group Leaders configure ERNIE, ELMO and ELMO-MSL independently under Editor Settings. Each editor has its own
-                            selections for metadata types, dates, languages, contributor roles, thesauri and PID offerings. Licenses also have
+                            Admins and Group Leaders configure ERNIE, ELMO and ELMO-MSL independently under Data Editor Settings. Each editor has its
+                            own selections for metadata types, dates, languages, contributor roles, thesauri and PID offerings. Licenses also have
                             separate Resource Type exclusions. Abstract remains enabled for every editor. ELMO-MSL starts with a one-time copy of the
                             ELMO selections; subsequent changes affect only the selected editor.
                         </p>
@@ -2025,7 +2026,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         {permissions.accessEditorSettings && (
                             <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
                                 <p className="text-sm text-blue-900 dark:text-blue-100">
-                                    <strong>Tip:</strong> Administrators can configure which resource types are available in Editor Settings.
+                                    <strong>Tip:</strong> Administrators can configure which resource types are available in Data Editor Settings.
                                 </p>
                             </div>
                         )}
@@ -2068,7 +2069,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <strong>Note:</strong> Communities are for internal categorization only and are not included in DataCite metadata
                                 exports.
                                 {permissions.accessEditorSettings &&
-                                    ' Administrators and Group Leaders can manage the list of available communities in Editor Settings.'}
+                                    ' Administrators and Group Leaders can manage the list of available communities in Data Editor Settings.'}
                             </p>
                         </div>
                     </>
@@ -3552,8 +3553,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950">
                             <p className="text-sm text-blue-900 dark:text-blue-100">
-                                <strong>Note:</strong> Available domains are managed by administrators in Editor Settings. If you need a domain that
-                                is not listed, contact your administrator.
+                                <strong>Note:</strong> Available domains are managed by administrators in Data Editor Settings. If you need a domain
+                                that is not listed, contact your administrator.
                             </p>
                         </div>
                     </>

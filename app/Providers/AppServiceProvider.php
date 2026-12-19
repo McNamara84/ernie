@@ -399,8 +399,8 @@ class AppServiceProvider extends ServiceProvider
      * They are used for global permissions that are not tied to a specific model.
      *
      * Role-based access control (Issue #379):
-     * - Admin: Full access to all areas (Logs, Statistics, Users, Editor Settings)
-     * - Group Leader: Statistics, Users, Editor Settings (no Logs)
+     * - Admin: Full access to all areas (Logs, Statistics, Users, Data Editor Settings)
+     * - Group Leader: Statistics, Users, Data Editor Settings (no Logs)
      * - Curator: No access to any administrative features
      * - Beginner: Same as Curator, additionally restricted to test DOI registration only
      */
@@ -431,7 +431,7 @@ class AppServiceProvider extends ServiceProvider
                 || $user->role === UserRole::GROUP_LEADER;
         });
 
-        // Access to Editor Settings page (Admin, Group Leader)
+        // Access to Data Editor Settings page (Admin, Group Leader)
         Gate::define('access-editor-settings', function (User $user): bool {
             return $user->role === UserRole::ADMIN
                 || $user->role === UserRole::GROUP_LEADER;

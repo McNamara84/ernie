@@ -20,7 +20,7 @@ use function Pest\Laravel\withoutVite;
 uses(RefreshDatabase::class);
 
 test('guests are redirected to login when accessing editor settings', function () {
-    $this->get(route('settings'))->assertRedirect(route('login'));
+    $this->get(route('data-editor-settings'))->assertRedirect(route('login'));
 });
 
 test('admin users can view editor settings page', function () {
@@ -37,9 +37,9 @@ test('admin users can view editor settings page', function () {
     Setting::create(['key' => 'max_licenses', 'value' => '99']);
     $this->actingAs($user);
     withoutVite();
-    $response = $this->get(route('settings'))->assertOk();
+    $response = $this->get(route('data-editor-settings'))->assertOk();
     $response->assertInertia(fn (Assert $page) => $page
-        ->component('settings/index')
+        ->component('data-editor-settings')
         ->has('resourceTypes', 1)
         ->has('titleTypes', 1)
         ->has('licenses', 1)
@@ -70,7 +70,7 @@ test('admin users can update resource and title types and settings', function (b
     $this->actingAs($user);
 
     $descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
-    $this->post(route('settings.update'), [
+    $this->post(route('data-editor-settings.update'), [
         'resourceTypes' => [
             ['id' => $type->id, 'name' => 'Data Set', 'active' => false, 'elmo_active' => true],
         ],
@@ -138,7 +138,7 @@ test('group leaders return to editor settings after a vocabulary request', funct
     DateType::factory()->create();
     DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract']);
 
-    $page = $this->get(route('settings'))->assertOk()->viewData('page');
+    $page = $this->get(route('data-editor-settings'))->assertOk()->viewData('page');
     $payload = Arr::only($page['props'], ['titleTypes', 'licenses', 'languages', 'dateTypes', 'descriptionTypes']);
     $payload['resourceTypes'] = [[
         'id' => $text->id,
@@ -156,14 +156,14 @@ test('group leaders return to editor settings after a vocabulary request', funct
 
     // The production referrer policy leaves the stale session URL as the only target for back().
     $redirect = $this->withSession(['_previous.url' => route('vocabularies.gcmd-platforms')])
-        ->post(route('settings.update'), $payload, $headers)
-        ->assertRedirectToRoute('settings');
+        ->post(route('data-editor-settings.update'), $payload, $headers)
+        ->assertRedirectToRoute('data-editor-settings');
     expect(session('success'))->toBe($saved ? 'Settings updated' : null);
 
     $settings = $this->get($redirect->headers->get('Location'), $headers)
         ->assertOk()
         ->assertHeader('X-Inertia', 'true')
-        ->assertJsonPath('component', 'settings/index');
+        ->assertJsonPath('component', 'data-editor-settings');
     expect(array_keys($settings->json('props.errors')))->toBe($saved ? [] : ['resourceTypes.0.name']);
     expect($text->refresh()->is_active)->toBe($saved)
         ->and($text->is_elmo_active)->toBeFalse()
@@ -188,8 +188,8 @@ test('legacy limit inputs are no longer validated or persisted', function () {
     $descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
     $this->actingAs($user);
 
-    $response = $this->from(route('settings'))
-        ->post(route('settings.update'), [
+    $response = $this->from(route('data-editor-settings'))
+        ->post(route('data-editor-settings.update'), [
             'resourceTypes' => [
                 ['id' => $type->id, 'name' => 'Data Set', 'active' => true, 'elmo_active' => false],
             ],
@@ -238,7 +238,7 @@ test('thesaurus settings are auto-created when missing', function () {
     withoutVite();
 
     // Access the settings page - this should auto-create missing thesaurus settings
-    $response = $this->get(route('settings'))->assertOk();
+    $response = $this->get(route('data-editor-settings'))->assertOk();
 
     // Verify every centralized thesaurus definition now exists.
     expect(ThesaurusSetting::count())->toBe(10);
@@ -270,7 +270,7 @@ test('thesaurus settings are auto-created when missing', function () {
 
     // Verify all thesauri are returned in the response.
     $response->assertInertia(fn (Assert $page) => $page
-        ->component('settings/index')
+        ->component('data-editor-settings')
         ->has('thesauri', 10)
         ->where('thesauri', fn ($thesauri) => $thesauri->contains('type', ThesaurusSetting::TYPE_SCIENCE_KEYWORDS)
             && $thesauri->contains('type', ThesaurusSetting::TYPE_PLATFORMS)
@@ -311,7 +311,7 @@ test('MSL Laboratories displays the local wrapper version when the setting has n
         ->update(['version' => null]);
     $user = User::factory()->admin()->create();
 
-    $response = $this->actingAs($user)->get(route('settings'))->assertOk();
+    $response = $this->actingAs($user)->get(route('data-editor-settings'))->assertOk();
 
     $response->assertInertia(fn (Assert $page) => $page
         ->where('thesauri', fn ($thesauri) => $thesauri
@@ -342,7 +342,7 @@ test('admin can set all resource types to inactive at once', function () {
     $this->actingAs($user);
 
     $descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
-    $this->post(route('settings.update'), [
+    $this->post(route('data-editor-settings.update'), [
         'resourceTypes' => [
             ['id' => $rt1->id, 'name' => 'Dataset', 'active' => false, 'elmo_active' => false],
             ['id' => $rt2->id, 'name' => 'Collection', 'active' => false, 'elmo_active' => false],
@@ -379,7 +379,7 @@ test('admin can set all resource types to active at once', function () {
     $this->actingAs($user);
 
     $descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
-    $this->post(route('settings.update'), [
+    $this->post(route('data-editor-settings.update'), [
         'resourceTypes' => [
             ['id' => $rt1->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
             ['id' => $rt2->id, 'name' => 'Collection', 'active' => true, 'elmo_active' => true],
@@ -416,7 +416,7 @@ test('admin can set all licenses to inactive at once', function () {
     $this->actingAs($user);
 
     $descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
-    $this->post(route('settings.update'), [
+    $this->post(route('data-editor-settings.update'), [
         'resourceTypes' => [
             ['id' => $type->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
         ],
@@ -453,7 +453,7 @@ test('admin can set all languages to inactive at once', function () {
     $this->actingAs($user);
 
     $descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
-    $this->post(route('settings.update'), [
+    $this->post(route('data-editor-settings.update'), [
         'resourceTypes' => [
             ['id' => $type->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
         ],
@@ -490,7 +490,7 @@ test('admin can set all title types to inactive at once', function () {
     $this->actingAs($user);
 
     $descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
-    $this->post(route('settings.update'), [
+    $this->post(route('data-editor-settings.update'), [
         'resourceTypes' => [
             ['id' => $type->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
         ],
@@ -527,7 +527,7 @@ test('admin can set all date types to inactive at once', function () {
     $this->actingAs($user);
 
     $descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
-    $this->post(route('settings.update'), [
+    $this->post(route('data-editor-settings.update'), [
         'resourceTypes' => [
             ['id' => $type->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
         ],

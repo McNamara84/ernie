@@ -33,6 +33,14 @@ beforeEach(function (): void {
     Storage::fake('local');
 });
 
+it('points to the Data Editor Settings when a local hierarchy is missing', function (string $scheme): void {
+    expect(fn () => app(SubjectHierarchyVocabularyService::class)->graph($scheme))
+        ->toThrow(RuntimeException::class, 'The local hierarchy is missing. Update this vocabulary in Data Editor Settings.');
+})->with([
+    'unsupported vocabulary without a local cache file' => 'Unknown Vocabulary',
+    'supported vocabulary that was never downloaded' => 'Platforms',
+]);
+
 it('preserves all parent edges and deduplicates shared terminal concepts', function (): void {
     $graph = unitHierarchyGraph([rawHierarchyNode('root'), rawHierarchyNode('left', ['root']), rawHierarchyNode('right', ['root']),
         rawHierarchyNode('leaf', ['left', 'right'])]);

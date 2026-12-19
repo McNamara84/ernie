@@ -285,7 +285,7 @@ describe('EditorSettings with Thesauri', function () {
 
         $this->actingAs($user);
 
-        $response = $this->get(route('settings'));
+        $response = $this->get(route('data-editor-settings'));
 
         $response->assertInertia(fn ($assert) => $assert
             ->has('thesauri', 10)
@@ -339,7 +339,7 @@ describe('EditorSettings with Thesauri', function () {
 
         $this->actingAs($user);
 
-        $this->post(route('settings.update'), [
+        $this->post(route('data-editor-settings.update'), [
             'resourceTypes' => [
                 ['id' => $resourceType->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
             ],

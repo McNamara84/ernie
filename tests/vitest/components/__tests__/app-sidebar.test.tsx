@@ -209,7 +209,7 @@ vi.mock('@/components/app-logo', () => ({
 
 vi.mock('@/routes', () => ({
     dashboard: () => ({ url: '/dashboard' }),
-    settings: () => ({ url: '/settings' }),
+    dataEditorSettings: () => ({ url: '/data-editor-settings' }),
 }));
 
 import { settleRender } from '@tests/vitest/helpers/settled-render';
@@ -239,7 +239,7 @@ describe('AppSidebar', () => {
     });
 
     it('hides News when its capability is absent', async () => {
-        mockUrl = '/settings';
+        mockUrl = '/data-editor-settings';
         await render(<AppSidebar />);
         expect(screen.queryByRole('link', { name: 'Manage News' })).not.toBeInTheDocument();
     });
@@ -312,7 +312,7 @@ describe('AppSidebar', () => {
         const sectionCalls = NavSectionMock.mock.calls;
         expect(sectionCalls.map((call) => call[0].label)).toEqual(['Team', 'Configuration', 'Operations']);
         expect(sectionCalls[0][0].items.map((item: NavItem) => item.title)).toEqual(['Users']);
-        expect(sectionCalls[1][0].items.map((item: NavItem) => item.title)).toEqual(['Editor Settings']);
+        expect(sectionCalls[1][0].items.map((item: NavItem) => item.title)).toEqual(['Data Editor Settings']);
         expect(sectionCalls[2][0].items.map((item: NavItem) => item.title)).toEqual(['Database', 'Statistics', 'Logs']);
     });
 
@@ -334,12 +334,12 @@ describe('AppSidebar', () => {
         const sectionCalls = NavSectionMock.mock.calls;
         expect(sectionCalls.map((call) => call[0].label)).toEqual(['Team', 'Configuration', 'Operations']);
         expect(sectionCalls[0][0].items.map((item: NavItem) => item.title)).toEqual(['Users']);
-        expect(sectionCalls[1][0].items.map((item: NavItem) => item.title)).toEqual(['Editor Settings']);
+        expect(sectionCalls[1][0].items.map((item: NavItem) => item.title)).toEqual(['Data Editor Settings']);
         expect(sectionCalls[2][0].items.map((item: NavItem) => item.title)).toEqual(['Statistics']);
     });
 
     it('does not render a leading separator when the team section is filtered out', async () => {
-        mockUrl = '/settings';
+        mockUrl = '/data-editor-settings';
         setMockUser({
             role: 'admin',
             can_access_users: false,
@@ -434,7 +434,7 @@ describe('AppSidebar', () => {
 
         const configurationSection = NavSectionMock.mock.calls.find((call) => call[0].label === 'Configuration');
         expect(configurationSection).toBeDefined();
-        expect(configurationSection?.[0].items.map((item: NavItem) => item.title)).toEqual(['Editor Settings', 'Landing Pages']);
+        expect(configurationSection?.[0].items.map((item: NavItem) => item.title)).toEqual(['Data Editor Settings', 'Landing Pages']);
     });
 
     it('restores the stored administration workspace on global routes without rendering an open-page section', async () => {
@@ -527,7 +527,7 @@ describe('AppSidebar', () => {
             'Data Portal',
         ]);
         expect(toolsSection?.[0].items.map((item: NavItem) => item.title)).toEqual(['Assistance', 'Assessment']);
-        expect(administrationSection?.[0].items.map((item: NavItem) => item.title)).toEqual(['Logs', 'Editor Settings', 'Landing Pages']);
+        expect(administrationSection?.[0].items.map((item: NavItem) => item.title)).toEqual(['Logs', 'Data Editor Settings', 'Landing Pages']);
     });
 
     it('hides the workspace switcher when privileged users have no administration destinations', async () => {
