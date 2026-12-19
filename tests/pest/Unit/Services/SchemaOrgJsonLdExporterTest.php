@@ -738,6 +738,109 @@ describe('SWHID identifiers', function () {
     });
 });
 
+describe('isPartOf (RAiD projects)', function () {
+    beforeEach(function () {
+        $this->raidType = IdentifierType::where('slug', 'RAiD')->firstOrFail();
+        $this->isPartOf = RelationType::where('slug', 'IsPartOf')->firstOrFail();
+        $this->addRelated = fn (Resource $resource, string $value, int $position, ?string $label = null, ?int $type = null, ?int $relation = null) => $resource->relatedIdentifiers()->create([
+            'identifier' => $value,
+            'identifier_type_id' => $type ?? $this->raidType->id,
+            'relation_type_id' => $relation ?? $this->isPartOf->id,
+            'citation_label' => $label,
+            'position' => $position,
+        ]);
+    });
+
+    it('maps one project to isPartOf with its RAiD URL and title', function () {
+        $resource = createSchemaOrgResource();
+        ($this->addRelated)($resource, 'https://raid.org/10.71613/86e95be1', 0, 'NESP RL Project 5.6');
+
+        $result = $this->exporter->export($resource->fresh());
+
+        expect($result['isPartOf'])->toBe([
+            ['@id' => 'https://raid.org/10.71613/86e95be1', 'name' => 'NESP RL Project 5.6'],
+        ]);
+    });
+
+    it('keeps the stored order, normalises RAiDs and drops duplicates', function () {
+        $resource = createSchemaOrgResource();
+        ($this->addRelated)($resource, '10.82210/second', 1, 'Second project');
+        ($this->addRelated)($resource, 'https://raid.org/10.71613/first', 0, 'First project');
+        ($this->addRelated)($resource, 'doi:10.82210/second', 2, 'Duplicate');
+
+        $result = $this->exporter->export($resource->fresh());
+
+        expect($result['isPartOf'])->toBe([
+            ['@id' => 'https://raid.org/10.71613/first', 'name' => 'First project'],
+            ['@id' => 'https://raid.org/10.82210/second', 'name' => 'Second project'],
+        ]);
+    });
+
+    it('takes a missing project name from a later duplicate', function () {
+        $resource = createSchemaOrgResource();
+        ($this->addRelated)($resource, '10.82210/project', 0);
+        ($this->addRelated)($resource, 'https://raid.org/10.82210/other', 1, 'Other project');
+        ($this->addRelated)($resource, 'doi:10.82210/project', 2, 'Project name');
+
+        expect($this->exporter->export($resource->fresh())['isPartOf'])->toBe([
+            ['@id' => 'https://raid.org/10.82210/project', 'name' => 'Project name'],
+            ['@id' => 'https://raid.org/10.82210/other', 'name' => 'Other project'],
+        ]);
+    });
+
+    it('recognises projects by the RAiD type slug when its display name was changed', function () {
+        $this->raidType->update(['name' => 'Research Activity Identifier']);
+        $resource = createSchemaOrgResource();
+        ($this->addRelated)($resource, '10.82210/renamed', 0, 'Renamed type project');
+
+        expect($this->exporter->export($resource->fresh())['isPartOf'])
+            ->toBe([['@id' => 'https://raid.org/10.82210/renamed', 'name' => 'Renamed type project']]);
+    });
+
+    it('omits the name of a project without title', function () {
+        $resource = createSchemaOrgResource();
+        ($this->addRelated)($resource, 'https://raid.org/10.82210/untitled', 0, '  ');
+
+        expect($this->exporter->export($resource->fresh())['isPartOf'])
+            ->toBe([['@id' => 'https://raid.org/10.82210/untitled']]);
+    });
+
+    it('does not change the export of a Resource without projects', function () {
+        $resource = createSchemaOrgResource();
+        $before = $this->exporter->export($resource);
+
+        $doiType = IdentifierType::where('slug', 'DOI')->firstOrFail();
+        $references = RelationType::where('slug', 'References')->firstOrFail();
+        ($this->addRelated)($resource, '10.82210/referenced', 0, 'Referenced RAiD', relation: $references->id);
+        ($this->addRelated)($resource, '10.5880/parent', 1, 'Parent DOI', type: $doiType->id);
+        ($this->addRelated)($resource, 'https://raid.org/', 2, 'Invalid RAiD');
+        ($this->addRelated)($resource, 'https://raid.org', 3, 'RAiD without slash');
+        ($this->addRelated)($resource, '10.82210/', 4, 'RAiD without suffix');
+
+        $result = $this->exporter->export($resource->fresh());
+
+        expect($result)->not->toHaveKey('isPartOf')
+            ->and($result)->toBe($before);
+    });
+
+    it('keeps SWHID identifiers next to projects', function () {
+        $resource = createSchemaOrgResource();
+        ($this->addRelated)($resource, 'https://raid.org/10.82210/project', 0, 'Project');
+        ($this->addRelated)(
+            $resource,
+            'swh:1:rel:f059f67da934b408306be0175c1f076590b68b7f',
+            1,
+            type: IdentifierType::where('slug', 'SWHID')->firstOrFail()->id,
+            relation: RelationType::where('slug', 'IsIdenticalTo')->firstOrFail()->id,
+        );
+
+        $result = $this->exporter->export($resource->fresh());
+
+        expect($result['identifier'])->toHaveCount(2)
+            ->and($result['isPartOf'])->toBe([['@id' => 'https://raid.org/10.82210/project', 'name' => 'Project']]);
+    });
+});
+
 function createSchemaOrgResource(?string $doi = '10.5880/test.2025.001'): Resource
 {
     $mainTitleType = TitleType::where('slug', 'MainTitle')->first();

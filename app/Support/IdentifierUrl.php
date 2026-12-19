@@ -24,6 +24,19 @@ final class IdentifierUrl
         return preg_match('~^10\.\d{4,}(?:\.\d+)*/[^\s<>"\\\\]+$~uD', $value) === 1 ? $value : null;
     }
 
+    /**
+     * Normalise a stored RAiD (bare, doi:, doi.org or raid.org form) to its raid.org URL.
+     */
+    public static function raid(?string $value): ?string
+    {
+        $id = preg_replace('~^https?://raid\.org/+~i', '', trim((string) $value)) ?? '';
+        $id = preg_replace('~^https?://(?:dx\.)?doi\.org/+~i', '', $id) ?? '';
+        $id = preg_replace('/^doi:\s*/i', '', $id) ?? '';
+
+        // prefix/suffix, both non-empty; also keeps legacy forms such as 1234/test
+        return preg_match('~^[A-Za-z0-9._-]+/[^\x00-\x20<>"\\\\]+$~D', $id) === 1 ? 'https://raid.org/'.$id : null;
+    }
+
     public static function resolve(?string $value, string $type): ?string
     {
         $id = trim((string) $value);
@@ -31,6 +44,9 @@ final class IdentifierUrl
             $doi = self::doi($id);
 
             return $doi === null ? null : 'https://doi.org/'.$doi;
+        }
+        if ($type === 'RAiD') {
+            return self::raid($id);
         }
         if ($id === '' || preg_match('/[\x00-\x20<>"\\\\]/', $id)) {
             return null;
@@ -52,7 +68,6 @@ final class IdentifierUrl
             'ISBN' => 'https://search.worldcat.org/isbn/'.$id,
             'ISSN' => 'https://portal.issn.org/resource/ISSN/'.$id,
             'URN' => 'https://nbn-resolving.org/'.$id,
-            'RAiD' => 'https://raid.org/'.$id,
             'SWHID' => Swhid::resolveUrl($id),
             default => null,
         };
