@@ -58,7 +58,7 @@ test.describe('Quarterly thesaurus review', () => {
             await expect(reminder).toBeVisible();
             await reminder.focus();
             await page.keyboard.press('Enter');
-            await expect(page).toHaveURL(/\/settings\?section=thesauri$/);
+            await expect(page).toHaveURL(/\/data-editor-settings\?section=thesauri$/);
             await expect(trigger(page)).toBeFocused();
             await expect(trigger(page)).toHaveAttribute('aria-expanded', 'true');
             await page.goto('/dashboard');
