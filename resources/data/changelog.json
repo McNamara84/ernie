@@ -12,6 +12,11 @@
                 "title": "Data Editor Settings at Their Own Address",
                 "description": "The Editor Settings are now called Data Editor Settings and open at /data-editor-settings. Old links to /settings still lead Admins and Group Leaders there and everyone else to their profile settings.",
                 "references": [{ "type": "issue", "number": 1445, "url": "https://github.com/McNamara84/ernie/issues/1445" }]
+            },
+            {
+                "title": "RAiD Projects of All Registration Agencies",
+                "description": "The RAiD update in the Data Editor Settings now loads the RAiDs of all registration agencies registered at DataCite, not only those of the Australian Research Data Commons. Each RAiD is stored once, so the local and remote counts match after an update, and a download link is only offered where the registration agency provides one.",
+                "references": [{ "type": "issue", "number": 1407, "url": "https://github.com/McNamara84/ernie/issues/1407" }]
             }
         ],
         "fixes": [

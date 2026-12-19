@@ -855,7 +855,9 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <h4>Update RAiD Projects (CLI)</h4>
                         <DocsCodeBlock code="php artisan get-raid-projects" />
                         <p className="text-sm text-muted-foreground">
-                            Downloads public RAiD project records discovered through DataCite. Can also be triggered from Data Editor Settings.
+                            Downloads the public RAiD project records of all registration agencies registered at DataCite and stores each RAiD once. A
+                            download link is only stored for RAiDs of the Australian Research Data Commons. The DataCite query can be changed with{' '}
+                            <code>RAID_DATACITE_QUERY</code>. Can also be triggered from Data Editor Settings.
                         </p>
 
                         <h4>Update MSL Keywords</h4>
