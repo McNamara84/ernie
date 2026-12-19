@@ -130,11 +130,11 @@ final class SitemapService
 
     public function pageCount(SitemapCategory $category): int
     {
-        if (! $category->isLandingPageCategory()) {
-            return 1;
-        }
-
-        return count($this->summary()[$category->value]);
+        return match ($category) {
+            SitemapCategory::STATIC => 1,
+            SitemapCategory::DOI => count($this->summary()['doi']),
+            SitemapCategory::IGSN => count($this->summary()['igsn']),
+        };
     }
 
     /**
