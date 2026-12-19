@@ -446,6 +446,25 @@ test('exports RAiD projects as project initiatives with their RAiD URL', functio
         ->and(app(Iso19115XmlValidator::class)->validate($xml)->isValid())->toBeTrue();
 });
 
+test('recognises RAiD projects by slug when the identifier type was renamed', function () {
+    [$resource, $exporter] = iso19115Resource();
+    $raid = IdentifierType::firstOrCreate(['slug' => 'RAiD'], ['name' => 'RAiD', 'is_active' => true]);
+    $raid->update(['name' => 'Research Activity Identifier']);
+    RelatedIdentifier::create([
+        'resource_id' => $resource->id,
+        'identifier' => '10.82210/renamed',
+        'identifier_type_id' => $raid->id,
+        'relation_type_id' => RelationType::firstOrCreate(['slug' => 'IsPartOf'], ['name' => 'IsPartOf', 'is_active' => true])->id,
+        'position' => 0,
+    ]);
+
+    [, $xpath] = parseIso19115($exporter->export($resource->fresh()));
+
+    expect($xpath->evaluate('string(//mri:MD_AssociatedResource//mcc:code/gco:CharacterString)'))->toBe('https://raid.org/10.82210/renamed')
+        ->and($xpath->evaluate('string(//mri:MD_AssociatedResource//mcc:codeSpace/gco:CharacterString)'))->toBe('RAiD')
+        ->and($xpath->evaluate('string(//mri:DS_InitiativeTypeCode/@codeListValue)'))->toBe('project');
+});
+
 test('does not export an initiative type without RAiD projects', function () {
     [$resource, $exporter] = iso19115Resource();
     $raid = IdentifierType::firstOrCreate(['slug' => 'RAiD'], ['name' => 'RAiD', 'is_active' => true]);

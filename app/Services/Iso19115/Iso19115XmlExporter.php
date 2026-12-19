@@ -849,7 +849,7 @@ class Iso19115XmlExporter
             $this->associatedResource(
                 $identification,
                 $identifier,
-                $relatedIdentifier->identifierType->name,
+                $isProject ? 'RAiD' : $relatedIdentifier->identifierType->name,
                 $associationType,
                 $relatedIdentifier->citation_label,
                 $isProject ? self::RAID_INITIATIVE_TYPE : null,

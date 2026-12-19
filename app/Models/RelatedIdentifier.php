@@ -141,7 +141,7 @@ class RelatedIdentifier extends Model
      */
     public function isRaidProject(): bool
     {
-        return $this->identifierType->name === 'RAiD'
+        return $this->identifierType->slug === 'RAiD'
             && $this->relationType->slug === 'IsPartOf';
     }
 

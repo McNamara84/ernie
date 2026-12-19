@@ -788,6 +788,15 @@ describe('isPartOf (RAiD projects)', function () {
         ]);
     });
 
+    it('recognises projects by the RAiD type slug when its display name was changed', function () {
+        $this->raidType->update(['name' => 'Research Activity Identifier']);
+        $resource = createSchemaOrgResource();
+        ($this->addRelated)($resource, '10.82210/renamed', 0, 'Renamed type project');
+
+        expect($this->exporter->export($resource->fresh())['isPartOf'])
+            ->toBe([['@id' => 'https://raid.org/10.82210/renamed', 'name' => 'Renamed type project']]);
+    });
+
     it('omits the name of a project without title', function () {
         $resource = createSchemaOrgResource();
         ($this->addRelated)($resource, 'https://raid.org/10.82210/untitled', 0, '  ');
