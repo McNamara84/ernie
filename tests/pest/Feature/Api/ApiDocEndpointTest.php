@@ -230,6 +230,11 @@ it('returns the OpenAPI documentation as JSON', function () {
         ->assertJsonPath('components.schemas.RaidProject.properties.url.type.0', 'string')
         ->assertJsonPath('components.schemas.RaidProject.properties.url.type.1', 'null')
         ->assertJsonPath('components.schemas.RaidProject.properties.url.format', 'uri')
+        ->assertJsonPath('components.schemas.RaidProject.properties.downloadUrl.type.1', 'null')
+        ->assertJsonPath(
+            'components.schemas.RaidProject.properties.downloadUrl.description',
+            'Download link of the RAiD record. Only set for RAiDs of the Australian Research Data Commons; null for RAiDs of other registration agencies.'
+        )
         ->assertJsonPath('components.schemas.PidAvailability.example.raid.displayName', 'RAiD (Research Activity Identifier)')
         ->assertJsonPath('components.schemas.RorAffiliations.description', 'ROR affiliations data with metadata wrapper')
         ->assertJsonPath('components.schemas.MslLaboratoriesResponse.additionalProperties', false)

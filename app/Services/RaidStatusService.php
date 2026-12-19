@@ -102,6 +102,10 @@ class RaidStatusService
         return rtrim((string) config('raid.datacite_endpoint'), '/');
     }
 
+    /**
+     * Must stay the query that get-raid-projects uses, so that the remote
+     * count matches the number of stored projects after an update.
+     */
     private function searchQuery(): string
     {
         return (string) config('raid.search_query');

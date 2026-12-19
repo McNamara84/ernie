@@ -7316,6 +7316,7 @@
                     "downloadUrl": {
                         "type": ["string", "null"],
                         "format": "uri",
+                        "description": "Download link of the RAiD record. Only set for RAiDs of the Australian Research Data Commons; null for RAiDs of other registration agencies.",
                         "example": "https://static.prod.raid.org.au/raids/10.71613/65b180be.download/"
                     },
                     "publicationYear": {
