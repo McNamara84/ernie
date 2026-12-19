@@ -1,0 +1,191 @@
+{
+    "@context": "https://schema.stage.datacite.org/linked-data/context/fullcontext.jsonld",
+    "identifier": {
+        "attrs": {
+            "identifierType": "DOI"
+        }
+    },
+    "creators": {
+        "creator": {
+            "creatorName": {
+                "attrs": {
+                    "nameType": "Personal"
+                },
+                "value": "Doe, Jane"
+            },
+            "givenName": {
+                "value": "Jane"
+            },
+            "familyName": {
+                "value": "Doe"
+            },
+            "nameIdentifier": {
+                "attrs": {
+                    "nameIdentifierScheme": "ORCID",
+                    "schemeURI": "https://orcid.org/"
+                },
+                "value": "0000-0002-1825-0097"
+            },
+            "affiliation": {
+                "attrs": {
+                    "affiliationIdentifier": "https://ror.org/04z8jg394",
+                    "affiliationIdentifierScheme": "ROR",
+                    "schemeURI": "https://ror.org"
+                },
+                "value": "GFZ Helmholtz Centre for Geosciences"
+            }
+        }
+    },
+    "titles": {
+        "title": {
+            "attrs": {
+                "lang": "en"
+            },
+            "value": "Seismic records of the ELMO test array"
+        }
+    },
+    "publisher": {
+        "attrs": {
+            "lang": "en"
+        },
+        "value": "GFZ Data Services"
+    },
+    "publicationYear": {
+        "value": "2026"
+    },
+    "resourceType": {
+        "attrs": {
+            "resourceTypeGeneral": "Dataset"
+        },
+        "value": "Dataset"
+    },
+    "subjects": {
+        "subject": [
+            {
+                "attrs": {
+                    "lang": "en"
+                },
+                "value": "seismology"
+            },
+            {
+                "attrs": {
+                    "lang": "en"
+                },
+                "value": "test array"
+            }
+        ]
+    },
+    "contributors": {
+        "contributor": [
+            {
+                "attrs": {
+                    "contributorType": "ContactPerson"
+                },
+                "contributorName": {
+                    "value": "Roe, Richard"
+                },
+                "givenName": {
+                    "value": "Richard"
+                },
+                "familyName": {
+                    "value": "Roe"
+                },
+                "affiliation": {
+                    "value": "GFZ Helmholtz Centre for Geosciences"
+                }
+            },
+            {
+                "attrs": {
+                    "contributorType": "HostingInstitution"
+                },
+                "contributorName": {
+                    "value": "ELMO Test Laboratory"
+                },
+                "nameIdentifier": {
+                    "attrs": {
+                        "nameIdentifierScheme": "labid"
+                    }
+                },
+                "affiliation": {
+                    "value": "GFZ Helmholtz Centre for Geosciences"
+                }
+            }
+        ]
+    },
+    "dates": {
+        "date": {
+            "attrs": {
+                "dateType": "Created"
+            },
+            "value": "2026-11-11"
+        }
+    },
+    "language": {
+        "value": "en"
+    },
+    "relatedIdentifiers": [],
+    "rightsList": {
+        "rights": {
+            "attrs": {
+                "rightsURI": "https://creativecommons.org/licenses/by/4.0/legalcode",
+                "rightsIdentifier": "CC-BY-4.0",
+                "rightsIdentifierScheme": "SPDX",
+                "schemeURI": "https://spdx.org/licenses/",
+                "lang": "en"
+            },
+            "value": "Creative Commons Attribution 4.0 International"
+        }
+    },
+    "descriptions": {
+        "description": {
+            "attrs": {
+                "descriptionType": "Abstract",
+                "lang": "en"
+            },
+            "value": "Records of a temporary seismic test array, saved as JSON-LD in ELMO."
+        }
+    },
+    "geoLocations": {
+        "geoLocation": {
+            "geoLocationPlace": {
+                "value": "Hochvogel summit"
+            },
+            "geoLocationBox": {
+                "westBoundLongitude": {
+                    "value": "10.42"
+                },
+                "eastBoundLongitude": {
+                    "value": "10.45"
+                },
+                "southBoundLatitude": {
+                    "value": "47.37"
+                },
+                "northBoundLatitude": {
+                    "value": "47.39"
+                }
+            }
+        }
+    },
+    "fundingReferences": {
+        "fundingReference": {
+            "funderName": {
+                "value": "Deutsche Forschungsgemeinschaft"
+            },
+            "funderIdentifier": {
+                "attrs": {
+                    "funderIdentifierType": "Crossref Funder ID"
+                },
+                "value": "https://doi.org/10.13039/501100001659"
+            },
+            "awardNumber": {
+                "attrs": {
+                    "awardURI": "https://gepris.dfg.de/gepris/projekt/12345678"
+                },
+                "value": "12345678"
+            },
+            "awardTitle": {
+                "value": "ELMO test array"
+            }
+        }
+    }
+}
