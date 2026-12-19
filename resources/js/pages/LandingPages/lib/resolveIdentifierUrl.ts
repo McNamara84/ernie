@@ -103,7 +103,12 @@ const RAID_PATTERN = /^[A-Za-z0-9._-]+\/[^\s<>"\\]+$/;
 
 /** Strips raid.org, DOI resolver and doi: prefixes, returning the bare RAiD. */
 function stripRaidPrefix(value: string): string {
-    return normalizeDoiKey(value.replace(/^https?:\/\/raid\.org\/+/i, ''));
+    // Same steps as IdentifierUrl::raid() on the server.
+    return value
+        .trim()
+        .replace(/^https?:\/\/raid\.org\/+/i, '')
+        .replace(/^https?:\/\/(?:dx\.)?doi\.org\/+/i, '')
+        .replace(/^doi:\s*/i, '');
 }
 
 /** Strips the Handle resolver URL prefix, returning the bare handle. */
