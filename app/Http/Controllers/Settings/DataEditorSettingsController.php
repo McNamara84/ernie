@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
-class EditorSettingsController extends Controller
+class DataEditorSettingsController extends Controller
 {
     public function __construct(
         private readonly ThesaurusStatusService $thesaurusStatusService,
@@ -187,7 +187,7 @@ class EditorSettingsController extends Controller
                 ])->toArray(),
             ]);
 
-        return Inertia::render('settings/index', [
+        return Inertia::render('data-editor-settings', [
             'thesaurusReviewReminder' => $reminders->status(),
             'focusSection' => $request->query('section') === 'thesauri' ? 'thesauri' : null,
             'resourceTypes' => $resourceTypes,
@@ -462,7 +462,7 @@ class EditorSettingsController extends Controller
 
         $this->elmoRefreshDispatcher->dispatch($refreshEditors, 'editor-settings');
 
-        return to_route('settings')->with('success', 'Settings updated');
+        return to_route('data-editor-settings')->with('success', 'Settings updated');
     }
 
     /**

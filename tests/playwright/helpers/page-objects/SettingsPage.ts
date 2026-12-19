@@ -58,7 +58,7 @@ export class SettingsPage {
    * Navigate to settings page (profile by default)
    */
   async goto() {
-    await this.page.goto('/settings');
+    await this.page.goto('/settings/profile');
     // Wait for Inertia.js/React hydration
     await this.page.waitForLoadState('networkidle');
     await expect(this.heading).toBeVisible({ timeout: 30000 });
@@ -69,7 +69,7 @@ export class SettingsPage {
    * @param section - Section name (profile, password, appearance, etc.)
    */
   async gotoSection(section: 'profile' | 'password' | 'appearance' | 'editor') {
-    await this.page.goto(`/settings/${section}`);
+    await this.page.goto(section === 'editor' ? '/data-editor-settings' : `/settings/${section}`);
     // Wait for Inertia.js/React hydration
     await this.page.waitForLoadState('networkidle');
     await expect(this.heading).toBeVisible({ timeout: 30000 });

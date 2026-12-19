@@ -75,7 +75,7 @@ vi.mock('lucide-react', () => ({
 }));
 vi.mock('@/routes', () => ({
     dashboard: () => '/dashboard',
-    settings: () => ({ url: '/settings' }),
+    dataEditorSettings: () => ({ url: '/data-editor-settings' }),
     changelog: () => ({ url: '/changelog' }),
     docs: () => ({ url: '/docs' }),
 }));
@@ -118,8 +118,8 @@ describe('AppHeader', () => {
         apiDocLinks.forEach((link) => expect(link).toHaveAttribute('href', '/api/v1/doc'));
         const editorLinks = screen.getAllByRole('link', { name: /^editor$/i });
         editorLinks.forEach((link) => expect(link).toHaveAttribute('href', '/editor'));
-        const settingsLinks = screen.getAllByRole('link', { name: /editor settings/i });
-        settingsLinks.forEach((link) => expect(link).toHaveAttribute('href', '/settings'));
+        const settingsLinks = screen.getAllByRole('link', { name: /^data editor settings$/i });
+        settingsLinks.forEach((link) => expect(link).toHaveAttribute('href', '/data-editor-settings'));
         const navs = screen.getAllByRole('navigation');
         expect(within(navs[0]).queryByRole('link', { name: /editor settings/i })).not.toBeInTheDocument();
         const changelogTexts = screen.getAllByText(/changelog/i);

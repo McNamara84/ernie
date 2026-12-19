@@ -122,7 +122,7 @@ export const COMMON_AUTH_ROUTES: Record<string, string> = {
     dashboard: '/dashboard',
     editor: '/editor',
     resources: '/resources',
-    settings: '/settings',
+    dataEditorSettings: '/data-editor-settings',
     logout: '/logout',
 };
 

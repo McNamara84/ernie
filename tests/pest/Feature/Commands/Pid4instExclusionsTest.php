@@ -139,7 +139,7 @@ it('reports actual published counts and exclusions through the job and reloaded 
     $status = Cache::get(UpdatePidJob::getCacheKey($id));
     expect($status)->toMatchArray(['status' => 'completed', 'itemCount' => 1, 'excludedCount' => 1, 'refreshPending' => false])
         ->and($status['exclusions'])->toBe([['id' => '44jr3-qtj89', 'reasonCode' => 'unregistered_handle', 'source' => 'b2inst']]);
-    $this->actingAs(User::factory()->admin()->create())->get('/settings')->assertOk()->assertInertia(fn (Assert $page) => $page
+    $this->actingAs(User::factory()->admin()->create())->get('/data-editor-settings')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('pidSettings', fn ($settings): bool => collect($settings)->contains(fn ($setting): bool => $setting['type'] === 'pid4inst' && $setting['excludedCount'] === 1 && $setting['itemCount'] === 1)));
 });
 

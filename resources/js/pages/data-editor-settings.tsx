@@ -22,7 +22,7 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { getSelectAllState } from '@/lib/select-all';
-import { settings } from '@/routes';
+import { dataEditorSettings } from '@/routes';
 import { type BreadcrumbItem } from '@/types';
 import type { LandingPageDownloadUrlSuggestionItem } from '@/types/landing-page';
 import type { ThesaurusReviewReminder } from '@/types/thesaurus-review';
@@ -144,7 +144,7 @@ interface EditorSettingsProps {
     communities: CommunityRow[];
 }
 
-const breadcrumbs: BreadcrumbItem[] = [{ title: 'Editor Settings', href: settings().url }];
+const breadcrumbs: BreadcrumbItem[] = [{ title: 'Data Editor Settings', href: dataEditorSettings().url }];
 
 export default function EditorSettings({
     downloadUrlSuggestions = [],
@@ -698,7 +698,7 @@ export default function EditorSettings({
             // Preserve the installation default until this section is explicitly changed.
             return orderUnchanged ? otherSettings : { ...otherSettings, downloadUrlSuggestionOrder: order };
         });
-        post(settings().url, {
+        post(dataEditorSettings().url, {
             onSuccess: () => {
                 setSavedDownloadUrlSuggestionOrder(data.downloadUrlSuggestionOrder);
                 // Keep edits made during the request dirty against the submitted snapshot.
@@ -709,7 +709,7 @@ export default function EditorSettings({
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Editor Settings" />
+            <Head title="Data Editor Settings" />
             <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-4">
                 <EditorSettingsSaveBar isDirty={isDirty} processing={processing} recentlySuccessful={recentlySuccessful} />
 

@@ -632,7 +632,7 @@ describe('Docs page', () => {
     it('hides privileged guidance throughout the beginner documentation', async () => {
         const { user } = renderDocsPage('beginner');
 
-        expect(screen.queryByText(/Admins and Group Leaders also have an Editor Settings entry/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Admins and Group Leaders also have a Data Editor Settings entry/)).not.toBeInTheDocument();
 
         await openDatasetsTab(user);
         expect(screen.queryByText(/Administrators can configure which resource types/)).not.toBeInTheDocument();

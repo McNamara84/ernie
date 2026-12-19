@@ -20,7 +20,7 @@ final class SubjectHierarchyCacheService
     {
         return $this->withSnapshotLock($file, LOCK_SH, function () use ($file): array {
             if (! Storage::exists($file) || ! Storage::exists('subject-hierarchies/'.$file)) {
-                throw new RuntimeException('The local hierarchy is missing. Update this vocabulary in Editor Settings.');
+                throw new RuntimeException('The local hierarchy is missing. Update this vocabulary in Data Editor Settings.');
             }
             $hierarchy = Storage::get('subject-hierarchies/'.$file);
             $source = Storage::get($file);

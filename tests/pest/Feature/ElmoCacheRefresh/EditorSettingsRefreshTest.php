@@ -56,7 +56,7 @@ beforeEach(function (): void {
     IdentifierTypePattern::create(['identifier_type_id' => $identifier->id, 'type' => 'validation', 'pattern' => '^original$', 'is_active' => true, 'priority' => 10]);
     ThesaurusSetting::updateOrCreate(['type' => 'chronostratigraphy'], [...$flags, 'display_name' => 'Chronostratigraphy', 'version' => '2024-1']);
     PidSetting::updateOrCreate(['type' => 'pid4inst'], [...$flags, 'display_name' => 'PID4INST']);
-    $props = $this->get('/settings')->assertOk()->viewData('page')['props'];
+    $props = $this->get('/data-editor-settings')->assertOk()->viewData('page')['props'];
     $this->payload = array_intersect_key($props, array_flip([
         'resourceTypes', 'titleTypes', 'licenses', 'languages', 'dateTypes', 'descriptionTypes',
         'contributorPersonRoles', 'contributorInstitutionRoles', 'contributorBothRoles',
@@ -82,7 +82,7 @@ it('refreshes only the variant whose activation changed', function (string $grou
         : 0;
     $payload[$group][$index][$field] = ! $payload[$group][$index][$field];
 
-    $this->post('/settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
 
     Bus::assertDispatchedTimes(RefreshElmoCacheJob::class, 1);
     Bus::assertDispatched(RefreshElmoCacheJob::class, fn ($job): bool => $job->editor === $editor);
@@ -96,7 +96,7 @@ it('ignores ERNIE-only activation changes', function (string $group): void {
         ? array_search('RefreshMethods', array_column($payload[$group], 'slug'), true)
         : 0;
     $payload[$group][$index][$field] = ! $payload[$group][$index][$field];
-    $this->post('/settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
     Bus::assertNothingDispatched();
 })->with('refresh settings groups');
 
@@ -105,7 +105,7 @@ it('saves MSL-only settings without dispatch while upstream MSL routes are not r
     $payload = $this->payload;
     $payload['resourceTypes'][0]['elmo_msl_active'] = ! $payload['resourceTypes'][0]['elmo_msl_active'];
     $row = $payload['resourceTypes'][0];
-    $this->post('/settings', $payload)->assertSessionHasNoErrors()->assertSessionHas('success');
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors()->assertSessionHas('success');
     expect(ResourceType::findOrFail($row['id'])->is_elmo_msl_active)->toBe($row['elmo_msl_active']);
     Bus::assertNothingDispatched();
     Http::assertNothingSent();
@@ -117,14 +117,14 @@ it('ignores unchanged values and reordered request rows', function (): void {
         $rows = array_reverse($rows);
     }
     unset($rows);
-    $this->post('/settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
     Bus::assertNothingDispatched();
 });
 
 it('refreshes both variants for shared visible names and slugs', function (string $group, string $field): void {
     $payload = $this->payload;
     $payload[$group][0][$field] .= ' revised';
-    $this->post('/settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
     Bus::assertDispatchedTimes(RefreshElmoCacheJob::class, 2);
 })->with([['resourceTypes', 'name'], ['titleTypes', 'name'], ['titleTypes', 'slug']]);
 
@@ -135,7 +135,7 @@ it('refreshes shared changes only where the row is visible', function (bool $elm
     $payload['resourceTypes'][0]['elmo_active'] = $elmo;
     $payload['resourceTypes'][0]['elmo_msl_active'] = $msl;
     $payload['resourceTypes'][0]['name'] .= ' revised';
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertDispatchedTimes(RefreshElmoCacheJob::class, $count);
 })->with([[true, false, 1], [false, true, 1], [false, false, 0]]);
 
@@ -143,15 +143,15 @@ it('compares license exclusion sets independently of order and timestamps', func
     $types = ResourceType::factory()->count(2)->create();
     $payload = $this->payload;
     $payload['licenses'][0]['elmo_excluded_resource_type_ids'] = $types->pluck('id')->all();
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertDispatchedTimes(RefreshElmoCacheJob::class, 1);
     Bus::assertDispatched(RefreshElmoCacheJob::class, fn ($job): bool => $job->editor === EditorContext::ELMO);
     Bus::fake([RefreshElmoCacheJob::class]);
     $payload['licenses'][0]['elmo_excluded_resource_type_ids'] = array_reverse($types->pluck('id')->all());
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertNothingDispatched();
     $payload['licenses'][0]['elmo_excluded_resource_type_ids'] = [];
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertDispatchedTimes(RefreshElmoCacheJob::class, 1);
 });
 
@@ -168,7 +168,7 @@ it('ignores ERNIE exclusions and preserves omitted external fields', function ()
         unset($row);
     }
     unset($rows);
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertNothingDispatched();
 });
 
@@ -178,14 +178,14 @@ it('uses the actual Abstract values instead of a rejected deactivation', functio
     foreach (['active', 'elmo_active', 'elmo_msl_active'] as $field) {
         $payload['descriptionTypes'][$index][$field] = false;
     }
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertNothingDispatched();
 });
 
 it('detects shared contributor category changes', function (): void {
     $payload = $this->payload;
     $payload['contributorPersonRoles'][0]['category'] = 'institution';
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertDispatchedTimes(RefreshElmoCacheJob::class, 2);
 });
 
@@ -193,7 +193,7 @@ it('detects active identifier pattern and priority changes', function (string $f
     $payload = $this->payload;
     $index = array_search('RefreshIdentifier', array_column($payload['identifierTypes'], 'slug'), true);
     $payload['identifierTypes'][$index]['patterns'][0][$field] = $value;
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertDispatchedTimes(RefreshElmoCacheJob::class, 2);
 })->with([['pattern', '^revised$'], ['priority', 50], ['is_active', false]]);
 
@@ -203,7 +203,7 @@ it('ignores changes to inactive identifier patterns', function (): void {
     $index = array_search('RefreshIdentifier', array_column($payload['identifierTypes'], 'slug'), true);
     $payload['identifierTypes'][$index]['patterns'][0]['is_active'] = false;
     $payload['identifierTypes'][$index]['patterns'][0]['pattern'] = '^revised$';
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertNothingDispatched();
 });
 
@@ -211,10 +211,10 @@ it('does not refresh on invalid or unauthorized settings requests', function (bo
     $payload = $this->payload;
     if ($authorized) {
         $payload['resourceTypes'][0]['elmo_active'] = 'invalid';
-        $this->post('/settings', $payload)->assertSessionHasErrors();
+        $this->post('/data-editor-settings', $payload)->assertSessionHasErrors();
     } else {
         $this->actingAs(User::factory()->create());
-        $this->post('/settings', $payload)->assertForbidden();
+        $this->post('/data-editor-settings', $payload)->assertForbidden();
     }
     Bus::assertNothingDispatched();
 })->with([true, false]);
@@ -223,7 +223,7 @@ it('holds settings refreshes until the outer transaction commits or rolls back',
     $payload = $this->payload;
     $payload['resourceTypes'][0]['elmo_active'] = ! $payload['resourceTypes'][0]['elmo_active'];
     DB::beginTransaction();
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     Bus::assertNothingDispatched();
     if ($commit) {
         DB::commit();
@@ -238,14 +238,14 @@ it('preserves successful settings when queue insertion fails', function (): void
     $payload = $this->payload;
     $payload['resourceTypes'][0]['name'] = 'Saved despite queue failure';
     Bus::shouldReceive('dispatch')->twice()->andThrow(new RuntimeException('queue failed'));
-    $this->post('/settings', $payload)->assertSessionHasNoErrors()->assertSessionHas('success');
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors()->assertSessionHas('success');
     expect(ResourceType::findOrFail($payload['resourceTypes'][0]['id'])->name)->toBe('Saved despite queue failure');
 });
 
 it('does no snapshot work while the integration is disabled', function (): void {
     config(['elmo.enabled' => false]);
     expect(app(EditorSettingsChangeService::class)->snapshot())->toBe([]);
-    $this->post('/settings', $this->payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $this->payload)->assertSessionHasNoErrors();
     Bus::assertNothingDispatched();
 });
 

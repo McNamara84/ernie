@@ -7,7 +7,7 @@ import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EDITOR_SETTINGS_SECTION_ORDER } from '@/components/settings/editor-settings-section';
-import EditorSettings from '@/pages/settings/index';
+import EditorSettings from '@/pages/data-editor-settings';
 
 const render = settleRender(rawRender);
 
@@ -93,7 +93,7 @@ vi.mock('@inertiajs/react', async () => {
     };
 });
 
-vi.mock('@/routes', () => ({ settings: () => ({ url: '/settings' }) }));
+vi.mock('@/routes', () => ({ dataEditorSettings: () => ({ url: '/data-editor-settings' }) }));
 
 vi.mock('@/layouts/app-layout', () => {
     return {
@@ -404,7 +404,7 @@ describe('EditorSettings accordion page', () => {
         );
         await user.click(screen.getByRole('button', { name: 'Save changes' }));
         expect(formHarness.post).toHaveBeenCalledWith(
-            '/settings',
+            '/data-editor-settings',
             expect.objectContaining({
                 contributorPersonRoles: [],
                 contributorInstitutionRoles: expect.arrayContaining([expect.objectContaining({ id: 1, category: 'institution' })]),
@@ -584,7 +584,7 @@ describe('EditorSettings accordion page', () => {
 
         await user.click(save);
         expect(formHarness.post).toHaveBeenCalledWith(
-            '/settings',
+            '/data-editor-settings',
             expect.objectContaining({
                 resourceTypes: expect.arrayContaining([expect.objectContaining({ name: 'Updated Dataset' })]),
             }),
@@ -649,7 +649,7 @@ describe('EditorSettings accordion page', () => {
         await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
         expect(formHarness.post).toHaveBeenLastCalledWith(
-            '/settings',
+            '/data-editor-settings',
             expect.objectContaining({
                 downloadUrlSuggestionOrder: ['https://example.org/', 'https://datapub.gfz.de/download'],
                 resourceTypes: defaultProps.resourceTypes,
@@ -754,7 +754,7 @@ describe('EditorSettings accordion page', () => {
         await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
         expect(formHarness.post).toHaveBeenCalledWith(
-            '/settings',
+            '/data-editor-settings',
             expect.objectContaining({
                 licenses: [expect.objectContaining({ identifier })],
             }),

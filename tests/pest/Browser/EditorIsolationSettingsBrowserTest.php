@@ -22,7 +22,7 @@ it('saves and reloads an independent MSL resource type selection in the real set
     Right::factory()->create();
     DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract']);
     $type = ResourceType::factory()->create(['name' => 'Browser resource type', 'is_active' => true, 'is_elmo_active' => false, 'is_elmo_msl_active' => false]);
-    $page = visit('/settings')->assertNoSmoke()->click('Resource Types');
+    $page = visit('/data-editor-settings')->assertNoSmoke()->click('Resource Types');
     $page->click('#elmo-msl-active-'.$type->id)
         ->assertChecked('#elmo-msl-active-'.$type->id)
         ->assertChecked('#active-'.$type->id)
@@ -35,6 +35,6 @@ it('saves and reloads an independent MSL resource type selection in the real set
     $this->getJson('/api/v1/resource-types/ernie')->assertOk()->assertJsonFragment(['id' => $type->id]);
     $this->getJson('/api/v1/resource-types/elmo', $headers)->assertOk()->assertJsonMissing(['id' => $type->id]);
     $this->getJson('/api/v1/resource-types/elmo-msl', $headers)->assertOk()->assertJsonFragment(['id' => $type->id]);
-    visit('/settings')->click('Resource Types')->assertChecked('#elmo-msl-active-'.$type->id)
+    visit('/data-editor-settings')->click('Resource Types')->assertChecked('#elmo-msl-active-'.$type->id)
         ->assertChecked('#active-'.$type->id)->assertNotChecked('#elmo-active-'.$type->id);
 });
