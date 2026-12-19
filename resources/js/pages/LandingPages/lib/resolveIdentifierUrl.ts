@@ -43,8 +43,10 @@ export function resolveIdentifierUrl(identifier: string, identifierType: string)
             return `https://portal.issn.org/resource/ISSN/${id}`;
         case 'URN':
             return `https://nbn-resolving.org/${id}`;
-        case 'RAiD':
-            return `https://raid.org/${id}`;
+        case 'RAiD': {
+            const raid = stripRaidPrefix(id);
+            return raid ? `https://raid.org/${raid}` : null;
+        }
         default:
             return null;
     }
@@ -94,6 +96,11 @@ export function normalizeDoiKey(value: string): string {
         .trim()
         .replace(/^https?:\/\/(dx\.)?doi\.org\/?/i, '')
         .replace(/^doi:\s*/i, '');
+}
+
+/** Strips raid.org, DOI resolver and doi: prefixes, returning the bare RAiD. */
+function stripRaidPrefix(value: string): string {
+    return normalizeDoiKey(value.replace(/^https?:\/\/raid\.org\/+/i, ''));
 }
 
 /** Strips the Handle resolver URL prefix, returning the bare handle. */

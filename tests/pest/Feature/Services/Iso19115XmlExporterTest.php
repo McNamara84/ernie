@@ -408,6 +408,61 @@ test('maps every approved DataCite relation type and omits ambiguous relations',
     ['Other', null],
 ]);
 
+test('exports RAiD projects as project initiatives with their RAiD URL', function () {
+    [$resource, $exporter] = iso19115Resource();
+    $raid = IdentifierType::firstOrCreate(['slug' => 'RAiD'], ['name' => 'RAiD', 'is_active' => true]);
+    $doi = IdentifierType::firstOrCreate(['slug' => 'DOI'], ['name' => 'DOI', 'is_active' => true]);
+    $isPartOf = RelationType::firstOrCreate(['slug' => 'IsPartOf'], ['name' => 'IsPartOf', 'is_active' => true]);
+    foreach ([
+        ['10.82210/bare', $raid, 'Bare project'],
+        ['https://raid.org/10.71613/url', $raid, null],
+        ['10.5880/parent', $doi, 'Parent collection'],
+    ] as $position => [$identifier, $type, $label]) {
+        RelatedIdentifier::create([
+            'resource_id' => $resource->id,
+            'identifier' => $identifier,
+            'identifier_type_id' => $type->id,
+            'relation_type_id' => $isPartOf->id,
+            'citation_label' => $label,
+            'position' => $position,
+        ]);
+    }
+
+    $xml = $exporter->export($resource->fresh());
+    [, $xpath] = parseIso19115($xml);
+    $associated = '//mri:associatedResource/mri:MD_AssociatedResource';
+
+    expect((float) $xpath->evaluate("count({$associated})"))->toBe(3.0)
+        ->and($xpath->evaluate("string(({$associated})[1]//cit:title/gco:CharacterString)"))->toBe('Bare project')
+        ->and($xpath->evaluate("string(({$associated})[1]//mcc:code/gco:CharacterString)"))->toBe('https://raid.org/10.82210/bare')
+        ->and($xpath->evaluate("string(({$associated})[1]//mcc:codeSpace/gco:CharacterString)"))->toBe('RAiD')
+        ->and($xpath->evaluate("string(({$associated})[1]/mri:associationType/mri:DS_AssociationTypeCode/@codeListValue)"))->toBe('largerWorkCitation')
+        ->and($xpath->evaluate("string(({$associated})[1]/mri:initiativeType/mri:DS_InitiativeTypeCode/@codeListValue)"))->toBe('project')
+        ->and($xpath->evaluate("string(({$associated})[1]/mri:initiativeType/mri:DS_InitiativeTypeCode/@codeList)"))->toEndWith('#ISO19115-1.1.mri.DS_InitiativeTypeCode')
+        ->and($xpath->evaluate("string(({$associated})[2]//cit:title/gco:CharacterString)"))->toBe('https://raid.org/10.71613/url')
+        ->and($xpath->evaluate("string(({$associated})[2]/mri:initiativeType/mri:DS_InitiativeTypeCode/@codeListValue)"))->toBe('project')
+        ->and($xpath->evaluate("string(({$associated})[3]//mcc:code/gco:CharacterString)"))->toBe('10.5880/parent')
+        ->and((float) $xpath->evaluate("count(({$associated})[3]/mri:initiativeType)"))->toBe(0.0)
+        ->and(app(Iso19115XmlValidator::class)->validate($xml)->isValid())->toBeTrue();
+});
+
+test('does not export an initiative type without RAiD projects', function () {
+    [$resource, $exporter] = iso19115Resource();
+    $raid = IdentifierType::firstOrCreate(['slug' => 'RAiD'], ['name' => 'RAiD', 'is_active' => true]);
+    $references = RelationType::firstOrCreate(['slug' => 'References'], ['name' => 'References', 'is_active' => true]);
+    RelatedIdentifier::create([
+        'resource_id' => $resource->id,
+        'identifier' => '10.82210/referenced',
+        'identifier_type_id' => $raid->id,
+        'relation_type_id' => $references->id,
+        'position' => 0,
+    ]);
+
+    [, $xpath] = parseIso19115($exporter->export($resource->fresh()));
+
+    expect((float) $xpath->evaluate('count(//mri:initiativeType)'))->toBe(0.0);
+});
+
 test('exports alternate titles, methods, controlled keywords, rights and bounding boxes in schema order', function () {
     [$resource, $exporter] = iso19115Resource();
     Title::factory()->alternativeTitle()->create([

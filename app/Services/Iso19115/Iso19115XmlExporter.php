@@ -14,6 +14,7 @@ use App\Models\ResourceCreator;
 use App\Services\Creators\ResourceCreatorNameResolverService;
 use App\Services\LandingPageDownloadAvailabilityService;
 use App\Services\TemporalCoverageValueService;
+use App\Support\IdentifierUrl;
 use App\Support\SubjectBreadcrumbPath;
 use App\Support\UriHelper;
 use DOMDocument;
@@ -122,6 +123,9 @@ class Iso19115XmlExporter
         'IsRequiredBy' => 'dependency',
         'IsDerivedFrom' => 'source',
     ];
+
+    /** DS_InitiativeTypeCode of an associated research project (RAiD). */
+    private const RAID_INITIATIVE_TYPE = 'project';
 
     private DOMDocument $dom;
 
@@ -834,6 +838,10 @@ class Iso19115XmlExporter
         foreach ($resource->relatedIdentifiers as $relatedIdentifier) {
             $associationType = self::ASSOCIATION_TYPE_MAP[$relatedIdentifier->relationType->slug] ?? null;
             $identifier = trim($relatedIdentifier->identifier);
+            $isProject = $relatedIdentifier->isRaidProject();
+            if ($isProject) {
+                $identifier = IdentifierUrl::raid($identifier) ?? '';
+            }
             if ($associationType === null || $identifier === '') {
                 continue;
             }
@@ -844,6 +852,7 @@ class Iso19115XmlExporter
                 $relatedIdentifier->identifierType->name,
                 $associationType,
                 $relatedIdentifier->citation_label,
+                $isProject ? self::RAID_INITIATIVE_TYPE : null,
             );
         }
 
@@ -869,6 +878,7 @@ class Iso19115XmlExporter
         string $identifierType,
         string $associationType,
         ?string $label,
+        ?string $initiativeType = null,
     ): void {
         $property = $this->append($identification, self::MRI_NAMESPACE, 'mri:associatedResource');
         $associated = $this->append($property, self::MRI_NAMESPACE, 'mri:MD_AssociatedResource');
@@ -897,6 +907,17 @@ class Iso19115XmlExporter
             'DS_AssociationTypeCode',
             $associationType,
         );
+        if ($initiativeType !== null) {
+            $this->code(
+                $associated,
+                self::MRI_NAMESPACE,
+                'mri:initiativeType',
+                self::MRI_NAMESPACE,
+                'mri:DS_InitiativeTypeCode',
+                'DS_InitiativeTypeCode',
+                $initiativeType,
+            );
+        }
     }
 
     private function buildKeywords(DOMElement $identification, Resource $resource): void

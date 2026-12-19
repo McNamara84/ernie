@@ -6,10 +6,12 @@ use App\Enums\AccessLevel;
 use App\Enums\CacheKey;
 use App\Http\Controllers\LandingPagePublicController;
 use App\Models\DateType;
+use App\Models\IdentifierType;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
 use App\Models\LandingPageLink;
 use App\Models\Person;
+use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\ResourceCreator;
 use App\Models\ResourceType;
@@ -435,6 +437,23 @@ test('JSON-LD encoding cannot be terminated by metadata containing script markup
         ->and($html)->not->toContain('</script><script>alert(1)</script>')
         ->and($html)->toContain('\u003C/script\u003E')
         ->and($jsonLd['name'])->toBe($dangerousTitle);
+});
+
+test('embedded JSON-LD links the RAiD projects of a published Resource', function () {
+    [$resource, $landingPage] = machineMetadataLandingPage();
+    $resource->relatedIdentifiers()->create([
+        'identifier' => '10.82210/landing.project',
+        'identifier_type_id' => IdentifierType::firstOrCreate(['slug' => 'RAiD'], ['name' => 'RAiD', 'is_active' => true])->id,
+        'relation_type_id' => RelationType::firstOrCreate(['slug' => 'IsPartOf'], ['name' => 'IsPartOf', 'is_active' => true])->id,
+        'citation_label' => 'Landing page project',
+        'position' => 0,
+    ]);
+
+    $jsonLd = decodedEmbeddedSchemaOrg($this->get($landingPage->getPublicPath())->assertOk()->getContent());
+
+    expect($jsonLd['isPartOf'])->toBe([
+        ['@id' => 'https://raid.org/10.82210/landing.project', 'name' => 'Landing page project'],
+    ]);
 });
 
 test('invalid UTF-8 metadata is substituted instead of failing public rendering', function () {

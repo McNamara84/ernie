@@ -17,6 +17,11 @@
                 "title": "RAiD Projects of All Registration Agencies",
                 "description": "The RAiD update in the Data Editor Settings now loads the RAiDs of all registration agencies registered at DataCite, not only those of the Australian Research Data Commons. Each RAiD is stored once, so the local and remote counts match after an update, and a download link is only offered where the registration agency provides one.",
                 "references": [{ "type": "issue", "number": 1407, "url": "https://github.com/McNamara84/ernie/issues/1407" }]
+            },
+            {
+                "title": "Research Projects in Search Engine and Catalogue Metadata",
+                "description": "Research projects linked by RAiD are now part of the schema.org metadata of landing pages and of the ISO 19115-3 export, so Google Dataset Search and metadata catalogues can connect a Resource with its projects. RAiD links also open correctly when the RAiD was stored with a raid.org or doi.org address.",
+                "references": [{ "type": "issue", "number": 1406, "url": "https://github.com/McNamara84/ernie/issues/1406" }]
             }
         ],
         "fixes": [

@@ -13,6 +13,7 @@ use App\Services\SchemaOrg\DatasetMetadataService;
 use App\Services\SchemaOrg\DescribedObjectMetadataService;
 use App\Services\SchemaOrg\MediaObjectMetadataService;
 use App\Services\SchemaOrg\SoftwareMetadataService;
+use App\Support\IdentifierUrl;
 use App\Support\OrcidNormalizer;
 use App\Support\Swhid;
 
@@ -164,6 +165,12 @@ class SchemaOrgJsonLdExporter
             $jsonLd['funding'] = $this->transformFunding($attributes['fundingReferences']);
         }
 
+        // Research projects (RAiD IsPartOf), following the DataCite mapping of IsPartOf
+        $projects = $this->buildProjectIsPartOf($resource);
+        if ($projects !== []) {
+            $jsonLd['isPartOf'] = $projects;
+        }
+
         // Version
         if (isset($attributes['version']) && $attributes['version'] !== '') {
             $jsonLd['version'] = $attributes['version'];
@@ -228,6 +235,39 @@ class SchemaOrgJsonLdExporter
         }
 
         return $identifiers;
+    }
+
+    /**
+     * Map the RAiD projects of a Resource to schema.org isPartOf.
+     *
+     * No @type: the range of isPartOf is CreativeWork or URL, and ResearchProject
+     * is not a CreativeWork.
+     *
+     * @return list<array{'@id': string, name?: string}>
+     */
+    private function buildProjectIsPartOf(Resource $resource): array
+    {
+        $projects = [];
+        $seen = [];
+        foreach ($resource->relatedIdentifiers as $relatedIdentifier) {
+            if (! $relatedIdentifier->isRaidProject()) {
+                continue;
+            }
+            $url = IdentifierUrl::raid($relatedIdentifier->identifier);
+            if ($url === null || isset($seen[strtolower($url)])) {
+                continue;
+            }
+            $seen[strtolower($url)] = true;
+
+            $project = ['@id' => $url];
+            $title = trim((string) $relatedIdentifier->citation_label);
+            if ($title !== '') {
+                $project['name'] = $title;
+            }
+            $projects[] = $project;
+        }
+
+        return $projects;
     }
 
     /**

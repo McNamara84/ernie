@@ -136,6 +136,15 @@ class RelatedIdentifier extends Model
         return $this->source === self::SOURCE_RELATION_SUGGESTION_ASSISTANT;
     }
 
+    /**
+     * A research project link: a RAiD the Resource IsPartOf.
+     */
+    public function isRaidProject(): bool
+    {
+        return $this->identifierType?->name === 'RAiD'
+            && $this->relationType?->slug === 'IsPartOf';
+    }
+
     /** @return BelongsTo<Resource, static> */
     public function resource(): BelongsTo
     {
