@@ -367,6 +367,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('public-landing-jsonld', function (Request $request) {
             return $this->publicDiscoveryLimit($request, 'landing-jsonld', 'public_landing_jsonld_per_minute', 30);
         });
+
+        RateLimiter::for('public-sitemap', function (Request $request) {
+            return $this->publicDiscoveryLimit($request, 'sitemap', 'public_sitemap_per_minute', 30);
+        });
     }
 
     private function publicDiscoveryLimit(Request $request, string $surface, string $publicLimitKey, int $defaultAttempts, ?string $aiSurface = null): Limit|Unlimited

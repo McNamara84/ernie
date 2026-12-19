@@ -176,6 +176,31 @@ absent. An explicit `false` is respected. GET and HEAD requests to
 corresponding enabled page, preserving the query and browser fragment.
 When the catalogue is disabled, the Find menu links to the external GFZ catalogue.
 
+## Sitemap and robots.txt
+
+ERNIE serves `/sitemap.xml` for search engines (since 1.3.2). It is a sitemap
+index that references `/sitemaps/static-1.xml`, `/sitemaps/doi-N.xml` and
+`/sitemaps/igsn-N.xml`. The files list the public static pages that are switched
+on, and every published Resource and IGSN landing page with a DOI. Drafts,
+tombstones and external landing pages are left out. `lastmod` is the OAI-PMH
+datestamp of the Resource. All URLs use `APP_URL`, so Production must keep
+`APP_URL=https://dataservices.gfz.de`.
+
+`/robots.txt` is no longer a static file in `public/`. ERNIE serves the rules
+from `resources/robots/robots.txt` and adds the line
+`Sitemap: {APP_URL}/sitemap.xml`. Edit the crawler rules in that file.
+
+| Portainer stack variable | Purpose | Default |
+| --- | --- | --- |
+| `SITEMAP_ENABLED` | `false` returns HTTP 404 for the sitemap and removes the `Sitemap` line | `true` |
+| `SITEMAP_CACHE_TTL` | Seconds until publications and depublications appear | `3600` |
+| `SITEMAP_URLS_PER_FILE` | URLs per sitemap file, at most 50,000 | `50000` |
+| `BOT_PROTECTION_PUBLIC_SITEMAP_PER_MINUTE` | Sitemap requests per minute and client | `30` |
+
+After the first Production deployment, submit
+`https://dataservices.gfz.de/sitemap.xml` in Google Search Console and Bing
+Webmaster Tools.
+
 ### Deploying the Communities schema change
 
 1. Rehearse the upgrade and rollback on a Stage copy. Record the Resource and IGSN

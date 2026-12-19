@@ -32,6 +32,7 @@
         "identifier-patterns",
         "oai-schema",
         "oai-services",
+        "sitemap",
         "curation",
         "communities",
         "news"
@@ -41,6 +42,7 @@
     },
     "slices": {
         "communities": ["tests/pest/Feature/Database/CommunityRenameMigrationTest.php"],
+        "sitemap": ["tests/pest/Feature/Sitemap/SitemapTest.php"],
         "news": [
             "tests/pest/Feature/News",
             "tests/pest/Feature/Database/NewsMigrationTest.php",
