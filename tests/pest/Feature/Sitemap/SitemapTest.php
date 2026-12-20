@@ -136,19 +136,14 @@ describe('sitemap index', function (): void {
             ->assertHeader('Content-Type', 'application/xml; charset=UTF-8');
     });
 
-    it('gives every file the newest lastmod of its entries', function (): void {
+    it('lists the files without lastmod, because removing a URL does not change the newest date', function (): void {
         sitemapLandingPage('10.5880/gfz.2026.001', updatedAt: '2026-02-01 10:00:00');
-        sitemapLandingPage('10.5880/gfz.2026.002', updatedAt: '2026-03-15 12:30:45');
         sitemapLandingPage('10.60510/ICDP5054EHW1001', igsn: true, updatedAt: '2026-04-01 00:00:00');
 
-        $entries = collect(sitemapEntries($this->get('/sitemap.xml')))->keyBy('loc');
-        $staticLastmods = array_filter(array_column(sitemapEntries($this->get('/sitemaps/static-1.xml')), 'lastmod'));
+        $response = $this->get('/sitemap.xml');
 
-        expect($entries['https://dataservices.example.org/sitemaps/doi-1.xml']['lastmod'])->toBe('2026-03-15T12:30:45Z')
-            ->and($entries['https://dataservices.example.org/sitemaps/igsn-1.xml']['lastmod'])->toBe('2026-04-01T00:00:00Z')
-            // The static file contains the Data Portal pages and the pages dated by the newest release.
-            ->and($staticLastmods)->toContain('2026-04-01T00:00:00Z')
-            ->and($entries['https://dataservices.example.org/sitemaps/static-1.xml']['lastmod'])->toBe(max($staticLastmods));
+        expect(array_column(sitemapEntries($response), 'lastmod'))->toBe([null, null, null])
+            ->and($response->getContent())->not->toContain('<lastmod>');
     });
 
     it('still lists one file per category when nothing is published', function (): void {
@@ -331,10 +326,7 @@ describe('splitting', function (): void {
             'https://dataservices.example.org/sitemaps/doi-2.xml',
             'https://dataservices.example.org/sitemaps/doi-3.xml',
             'https://dataservices.example.org/sitemaps/igsn-1.xml',
-        ])
-            ->and($index['https://dataservices.example.org/sitemaps/doi-1.xml']['lastmod'])->toBe('2026-01-02T00:00:00Z')
-            ->and($index['https://dataservices.example.org/sitemaps/doi-2.xml']['lastmod'])->toBe('2026-01-04T00:00:00Z')
-            ->and($index['https://dataservices.example.org/sitemaps/doi-3.xml']['lastmod'])->toBe('2026-01-05T00:00:00Z');
+        ]);
 
         $locs = [
             ...sitemapLocs($this->get('/sitemaps/doi-1.xml')),
@@ -359,6 +351,19 @@ describe('splitting', function (): void {
 
         expect(sitemapLocs($this->get('/sitemaps/doi-1.xml')))->toHaveCount(3);
         $this->get('/sitemaps/doi-2.xml')->assertNotFound();
+    });
+
+    it('keeps every remaining landing page listed when one is withdrawn during the cache period', function (): void {
+        $pages = collect(range(1, 4))->map(fn (int $number): LandingPage => sitemapLandingPage("10.5880/gfz.2026.00{$number}"));
+        $url = fn (LandingPage $page): string => "https://dataservices.example.org/{$page->doi_prefix}/{$page->slug}";
+
+        // The index and the first file are cached before a page of the first file is withdrawn.
+        expect(sitemapLocs($this->get('/sitemaps/doi-1.xml')))->toBe([$url($pages[0]), $url($pages[1])]);
+        DB::table('landing_pages')->where('id', $pages[1]->id)->update(['is_published' => false]);
+
+        // Without fixed file contents, the third page would move into the cached first file and disappear.
+        expect(sitemapLocs($this->get('/sitemaps/doi-2.xml')))->toBe([$url($pages[2]), $url($pages[3])]);
+        $this->get('/sitemaps/doi-3.xml')->assertNotFound();
     });
 
     it('splits a category before a file would exceed the size limit', function (): void {
@@ -549,6 +554,7 @@ describe('caching', function (): void {
     });
 
     it('lets HTTP caches keep a document only for the rest of the cache period', function (): void {
+        $this->freezeTime();
         $this->get('/sitemaps/doi-1.xml')->assertHeader('Cache-Control', 'max-age=3600, public');
 
         $this->travel(1000)->seconds();
@@ -558,6 +564,7 @@ describe('caching', function (): void {
     });
 
     it('expires the index together with the files it references', function (): void {
+        $this->freezeTime();
         config(['sitemap.urls_per_file' => 1]);
         sitemapLandingPage('10.5880/gfz.2026.001');
 

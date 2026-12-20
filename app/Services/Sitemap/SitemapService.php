@@ -27,12 +27,13 @@ use XMLWriter;
  * lastmod is the OAI-PMH datestamp: the later of the last metadata change and
  * the publication of the landing page.
  *
- * All documents belong to one generation: the page boundaries are computed
- * once per cache period, and the index and every file expire together with
- * them, so the index never references files of another generation.
+ * All documents belong to one generation: the landing pages of every file are
+ * fixed once per cache period, and the index and every file expire together
+ * with them. A page that is withdrawn meanwhile drops out of its file, but no
+ * other landing page moves to another file, so none can fall out of the index.
  *
- * @phpstan-type SitemapPage array{offset: int, limit: int, lastmod: string|null}
- * @phpstan-type SitemapGeneration array{generated_at: int, doi: non-empty-list<SitemapPage>, igsn: non-empty-list<SitemapPage>}
+ * @phpstan-type SitemapPage array{ids: list<int>}
+ * @phpstan-type SitemapGeneration array{generated_at: int, doi: non-empty-list<SitemapPage>, igsn: non-empty-list<SitemapPage>, doi_lastmod: string|null, igsn_lastmod: string|null}
  * @phpstan-type SitemapEntry array{loc: string, lastmod: string|null}
  */
 final class SitemapService
@@ -91,17 +92,6 @@ final class SitemapService
         return CacheKey::SITEMAP->ttl();
     }
 
-    /**
-     * Seconds that HTTP caches may keep a document: the remaining lifetime of
-     * the current generation, so clients never keep it beyond the cache period.
-     */
-    public function freshnessSeconds(): int
-    {
-        $ttl = $this->cacheTtl();
-
-        return $ttl <= 0 ? 0 : max(0, min($ttl, $this->generation()['generated_at'] + $ttl - now()->getTimestamp()));
-    }
-
     public function urlsPerFile(): int
     {
         return max(1, min(self::PROTOCOL_MAX_URLS, (int) config('sitemap.urls_per_file', self::PROTOCOL_MAX_URLS)));
@@ -120,20 +110,21 @@ final class SitemapService
 
     /**
      * The sitemap index that references every sitemap file.
+     *
+     * The files are listed without lastmod: a withdrawn landing page changes
+     * its file without changing the newest date of the remaining entries, so
+     * a date derived from the entries could make crawlers skip a changed file.
      */
-    public function index(): string
+    public function index(): SitemapDocument
     {
         $generation = $this->generation();
 
         return $this->rememberDocument($generation, 'index', function () use ($generation): string {
-            $files = [[
-                'loc' => $this->fileUrl(SitemapCategory::STATIC, 1),
-                'lastmod' => $this->latest(array_column($this->staticEntries($generation), 'lastmod')),
-            ]];
+            $files = [['loc' => $this->fileUrl(SitemapCategory::STATIC, 1), 'lastmod' => null]];
 
             foreach ([SitemapCategory::DOI, SitemapCategory::IGSN] as $category) {
-                foreach ($this->pages($generation, $category) as $index => $page) {
-                    $files[] = ['loc' => $this->fileUrl($category, $index + 1), 'lastmod' => $page['lastmod']];
+                foreach (array_keys($this->pages($generation, $category)) as $index) {
+                    $files[] = ['loc' => $this->fileUrl($category, $index + 1), 'lastmod' => null];
                 }
             }
 
@@ -144,7 +135,7 @@ final class SitemapService
     /**
      * One sitemap file, or null if the category has no such page.
      */
-    public function document(SitemapCategory $category, int $page): ?string
+    public function document(SitemapCategory $category, int $page): ?SitemapDocument
     {
         $generation = $this->generation();
 
@@ -184,19 +175,26 @@ final class SitemapService
     }
 
     /**
-     * The page boundaries of both landing page categories, computed once per cache period.
+     * The landing pages of every file of both categories, fixed once per cache period.
      *
      * @return SitemapGeneration
      */
     private function generation(): array
     {
         $ttl = $this->cacheTtl();
-        $build = fn (): array => [
-            SitemapCategory::DOI->value => $this->pageBoundaries(SitemapCategory::DOI),
-            SitemapCategory::IGSN->value => $this->pageBoundaries(SitemapCategory::IGSN),
-            // Taken after the queries, so the generation never outlives its documents.
-            'generated_at' => now()->getTimestamp(),
-        ];
+        $build = function (): array {
+            $doi = $this->partition(SitemapCategory::DOI);
+            $igsn = $this->partition(SitemapCategory::IGSN);
+
+            return [
+                'doi' => $doi['pages'],
+                'doi_lastmod' => $doi['lastmod'],
+                'igsn' => $igsn['pages'],
+                'igsn_lastmod' => $igsn['lastmod'],
+                // Taken after the queries, so the generation never outlives its documents.
+                'generated_at' => now()->getTimestamp(),
+            ];
+        };
 
         /** @var SitemapGeneration */
         return $this->cache->remember(
@@ -212,53 +210,46 @@ final class SitemapService
 
     /**
      * Splits a category into files that stay within both protocol limits: the
-     * number of URLs and the size in bytes. A page covers a range of rows of
-     * the ordered query; rows that cannot be listed are skipped inside it.
+     * number of URLs and the size in bytes. Each file keeps the IDs of its
+     * landing pages, so its content cannot shift when other pages change.
      *
-     * @return non-empty-list<SitemapPage>
+     * @return array{pages: non-empty-list<SitemapPage>, lastmod: string|null}
      */
-    private function pageBoundaries(SitemapCategory $category): array
+    private function partition(SitemapCategory $category): array
     {
         $perPage = $this->urlsPerFile();
         $maxBytes = $this->maxBytesPerFile();
         $emptyBytes = $this->documentOverheadBytes();
 
         $pages = [];
-        $current = null;
-        $position = -1;
+        $ids = [];
+        $bytes = $emptyBytes;
+        $lastmod = null;
 
         foreach ($this->landingPageQuery($category)->cursor() as $row) {
-            $position++;
             $entry = $this->entry($row);
             if ($entry === null) {
                 continue;
             }
 
-            $bytes = $this->entryBytes($entry);
-            if ($current !== null && ($current['count'] >= $perPage || $maxBytes < $current['bytes'] + $bytes)) {
-                $pages[] = $current;
-                $current = null;
+            $entryBytes = $this->entryBytes($entry);
+            if ($ids !== [] && (count($ids) >= $perPage || $maxBytes < $bytes + $entryBytes)) {
+                $pages[] = ['ids' => $ids];
+                $ids = [];
+                $bytes = $emptyBytes;
             }
 
-            $current ??= ['offset' => $position, 'limit' => 0, 'count' => 0, 'bytes' => $emptyBytes, 'lastmod' => null];
-            $current['limit'] = $position - $current['offset'] + 1;
-            $current['count']++;
-            $current['bytes'] += $bytes;
-            $current['lastmod'] = $this->latest([$current['lastmod'], $entry['lastmod']]);
+            $ids[] = (int) $row->landing_page_id;
+            $bytes += $entryBytes;
+            $lastmod = $this->latest([$lastmod, $entry['lastmod']]);
         }
 
-        if ($current !== null) {
-            $pages[] = $current;
+        // An empty category still has one (empty) file, so the index always lists it.
+        if ($ids !== [] || $pages === []) {
+            $pages[] = ['ids' => $ids];
         }
 
-        if ($pages === []) {
-            return [['offset' => 0, 'limit' => 0, 'lastmod' => null]];
-        }
-
-        return array_map(
-            static fn (array $page): array => ['offset' => $page['offset'], 'limit' => $page['limit'], 'lastmod' => $page['lastmod']],
-            $pages,
-        );
+        return ['pages' => $pages, 'lastmod' => $lastmod];
     }
 
     /**
@@ -267,12 +258,13 @@ final class SitemapService
      */
     private function landingPageEntries(SitemapCategory $category, array $page): array
     {
-        if ($page['limit'] === 0) {
+        if ($page['ids'] === []) {
             return [];
         }
 
+        // The public conditions still apply, so a page withdrawn since then is left out.
         $entries = [];
-        $rows = $this->landingPageQuery($category)->offset($page['offset'])->limit($page['limit'])->cursor();
+        $rows = $this->landingPageQuery($category)->whereIntegerInRaw('landing_pages.id', $page['ids'])->cursor();
 
         foreach ($rows as $row) {
             $entry = $this->entry($row);
@@ -325,7 +317,7 @@ final class SitemapService
         return DB::table('landing_pages')
             ->join('resources', 'resources.id', '=', 'landing_pages.resource_id')
             ->leftJoin('resource_types', 'resource_types.id', '=', 'resources.resource_type_id')
-            ->select(['resources.id', 'landing_pages.doi_prefix', 'landing_pages.slug'])
+            ->select(['landing_pages.id AS landing_page_id', 'landing_pages.doi_prefix', 'landing_pages.slug'])
             ->selectRaw(self::LASTMOD_SQL.' AS lastmod')
             ->where('landing_pages.is_published', true)
             ->where('landing_pages.is_tombstone', false)
@@ -358,8 +350,8 @@ final class SitemapService
             }
 
             $lastmod = match ($route) {
-                'portal.doi' => $this->latest(array_column($generation['doi'], 'lastmod')),
-                'portal.igsn' => $this->latest(array_column($generation['igsn'], 'lastmod')),
+                'portal.doi' => $generation['doi_lastmod'],
+                'portal.igsn' => $generation['igsn_lastmod'],
                 default => $release,
             };
 
@@ -451,25 +443,29 @@ final class SitemapService
     }
 
     /**
-     * Caches a document of a generation until the generation expires.
+     * Caches a document of a generation until the generation expires. HTTP
+     * caches may keep it for the same remaining lifetime of that generation.
      *
      * @param  SitemapGeneration  $generation
      * @param  Closure(): string  $resolver
      */
-    private function rememberDocument(array $generation, string $name, Closure $resolver): string
+    private function rememberDocument(array $generation, string $name, Closure $resolver): SitemapDocument
     {
         $ttl = $this->cacheTtl();
-        $remaining = $ttl <= 0 ? 0 : max(1, $generation['generated_at'] + $ttl - now()->getTimestamp());
+        $remaining = $ttl <= 0 ? 0 : max(0, $generation['generated_at'] + $ttl - now()->getTimestamp());
+        $cacheSeconds = $ttl <= 0 ? 0 : max(1, $remaining);
 
-        return $this->cache->remember(
+        $xml = $this->cache->remember(
             CacheKey::SITEMAP->repository(),
             CacheKey::SITEMAP->key("{$this->settingsKey()}:{$generation['generated_at']}:{$name}"),
-            $remaining,
-            $remaining,
+            $cacheSeconds,
+            $cacheSeconds,
             $resolver,
             self::LOCK_SECONDS,
             self::LOCK_WAIT_SECONDS,
         );
+
+        return new SitemapDocument($xml, min($ttl, $remaining));
     }
 
     /** Changed limits take effect at once instead of mixing old and new page boundaries. */

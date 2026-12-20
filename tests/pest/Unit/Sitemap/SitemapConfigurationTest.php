@@ -24,13 +24,18 @@ it('caches sitemaps for the configured period under their own tag', function ():
     expect(CacheKey::SITEMAP->ttl())->toBe(0);
 });
 
-it('documents the defaults in the example environment', function (): void {
-    $example = (string) file_get_contents(base_path('.env.example'));
+it('documents the defaults in the example environment', function (string $exampleFile): void {
+    $example = str_replace("\r\n", "\n", (string) file_get_contents(base_path($exampleFile)));
 
     expect($example)->toContain("SITEMAP_ENABLED=true\n")
         ->toContain("SITEMAP_CACHE_TTL=3600\n")
         ->toContain("SITEMAP_URLS_PER_FILE=50000\n")
         ->and((require base_path('config/sitemap.php'))['max_bytes'])->toBe(50 * 1024 * 1024);
+})->with(['.env.example', '.env.docker.example']);
+
+it('documents the sitemap rate limit for the Docker environment', function (): void {
+    expect((string) file_get_contents(base_path('.env.docker.example')))
+        ->toContain('BOT_PROTECTION_PUBLIC_SITEMAP_PER_MINUTE=30');
 });
 
 it('forwards the sitemap settings to the web application', function (string $composeFile): void {
@@ -41,4 +46,4 @@ it('forwards the sitemap settings to the web application', function (string $com
         ->toContain('SITEMAP_CACHE_TTL=${SITEMAP_CACHE_TTL:-3600}')
         ->toContain('SITEMAP_URLS_PER_FILE=${SITEMAP_URLS_PER_FILE:-50000}')
         ->toContain('BOT_PROTECTION_PUBLIC_SITEMAP_PER_MINUTE=${BOT_PROTECTION_PUBLIC_SITEMAP_PER_MINUTE:-30}');
-})->with(['docker-compose.stage.yml', 'docker-compose.prod.yml']);
+})->with(['docker-compose.dev.yml', 'docker-compose.stage.yml', 'docker-compose.prod.yml']);
