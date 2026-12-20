@@ -235,6 +235,23 @@ describe('landing page sitemap files', function (): void {
         ]);
     });
 
+    it('skips DOI addresses that the landing page controller rejects', function (string $doi): void {
+        $valid = sitemapLandingPage('10.5880/gfz.2026.001');
+        $rejected = sitemapLandingPage('10.5880/gfz.2026.002');
+        DB::table('landing_pages')->where('id', $rejected->id)->update(['doi_prefix' => $doi]);
+
+        expect(sitemapLocs($this->get('/sitemaps/doi-1.xml')))->toBe([
+            "https://dataservices.example.org/10.5880/gfz.2026.001/{$valid->slug}",
+        ]);
+        // The controller answers 404 for the skipped address as well.
+        $this->get("/{$doi}/{$rejected->slug}")->assertNotFound();
+    })->with([
+        'consecutive slashes' => '10.5880/foo//bar',
+        'segment starting with a dot' => '10.5880/.foo',
+        'trailing slash' => '10.5880/foo/',
+        'dot before a slash' => '10.5880/foo./bar',
+    ]);
+
     it('orders the entries by Resource so that the files stay stable', function (): void {
         $pages = collect(range(1, 4))->map(fn (int $number): LandingPage => sitemapLandingPage("10.5880/gfz.2026.00{$number}"));
 
@@ -271,6 +288,18 @@ describe('lastmod', function (): void {
 
         expect(sitemapEntries($this->get('/sitemaps/doi-1.xml'))[0]['lastmod'])->toBe('2026-02-20T17:45:30Z');
     });
+
+    it('omits lastmod instead of failing when a stored date cannot be read', function (): void {
+        $page = sitemapLandingPage('10.5880/gfz.2026.001', publishedAt: null);
+        DB::table('resources')->where('id', $page->resource_id)->update(['updated_at' => 'not a date']);
+
+        $response = $this->get('/sitemaps/doi-1.xml')->assertOk();
+
+        expect(sitemapEntries($response))->toBe([[
+            'loc' => "https://dataservices.example.org/10.5880/gfz.2026.001/{$page->slug}",
+            'lastmod' => null,
+        ]]);
+    })->skip(fn (): bool => DB::getDriverName() !== 'sqlite', 'MySQL rejects invalid datetimes in strict mode.');
 
     it('omits lastmod when neither date is known', function (): void {
         sitemapLandingPage('10.5880/gfz.2026.001', updatedAt: null, publishedAt: null);
@@ -330,6 +359,49 @@ describe('splitting', function (): void {
 
         expect(sitemapLocs($this->get('/sitemaps/doi-1.xml')))->toHaveCount(3);
         $this->get('/sitemaps/doi-2.xml')->assertNotFound();
+    });
+
+    it('splits a category before a file would exceed the size limit', function (): void {
+        config(['sitemap.urls_per_file' => 50000]);
+        // Equal lengths, so every entry has the same size.
+        $pages = collect(range(1, 5))->map(fn (int $number): LandingPage => sitemapLandingPage(
+            "10.5880/gfz.2026.00{$number}",
+            page: ['slug' => "dataset-00{$number}"],
+        ));
+        $service = app(SitemapService::class);
+        $allFive = strlen((string) $service->document(SitemapCategory::DOI, 1));
+        config(['sitemap.urls_per_file' => 1]);
+        $one = strlen((string) $service->document(SitemapCategory::DOI, 1));
+        $entryBytes = intdiv($allFive - $one, 4);
+        $overheadBytes = $one - $entryBytes;
+        Cache::flush();
+
+        // Room for exactly two entries per file.
+        config(['sitemap.urls_per_file' => 50000, 'sitemap.max_bytes' => $overheadBytes + 2 * $entryBytes]);
+        Log::spy();
+
+        // The index and the static file are not split; only the DOI files are read here.
+        $files = $service->pageCount(SitemapCategory::DOI);
+        $locs = [];
+        foreach (range(1, $files) as $file) {
+            $response = $this->get("/sitemaps/doi-{$file}.xml")->assertOk();
+            expect(strlen((string) $response->getContent()))->toBeLessThanOrEqual(config('sitemap.max_bytes'));
+            $locs = [...$locs, ...sitemapLocs($response)];
+        }
+
+        expect($files)->toBe(3)
+            ->and($locs)->toBe($pages->map(fn (LandingPage $page): string => "https://dataservices.example.org/{$page->doi_prefix}/{$page->slug}")->all());
+        Log::shouldNotHaveReceived('error');
+    });
+
+    it('never allows more than 50 MB per file', function (): void {
+        config(['sitemap.max_bytes' => PHP_INT_MAX]);
+
+        expect(app(SitemapService::class)->maxBytesPerFile())->toBe(SitemapService::PROTOCOL_MAX_BYTES);
+
+        config(['sitemap.max_bytes' => 0]);
+
+        expect(app(SitemapService::class)->maxBytesPerFile())->toBe(1);
     });
 
     it('never uses more than 50,000 URLs per file', function (): void {
@@ -474,6 +546,34 @@ describe('caching', function (): void {
         $this->travel(3601)->seconds();
 
         expect(sitemapLocs($this->get('/sitemaps/doi-1.xml')))->toBe([]);
+    });
+
+    it('lets HTTP caches keep a document only for the rest of the cache period', function (): void {
+        $this->get('/sitemaps/doi-1.xml')->assertHeader('Cache-Control', 'max-age=3600, public');
+
+        $this->travel(1000)->seconds();
+
+        $this->get('/sitemaps/doi-1.xml')->assertHeader('Cache-Control', 'max-age=2600, public');
+        $this->get('/sitemap.xml')->assertHeader('Cache-Control', 'max-age=2600, public');
+    });
+
+    it('expires the index together with the files it references', function (): void {
+        config(['sitemap.urls_per_file' => 1]);
+        sitemapLandingPage('10.5880/gfz.2026.001');
+
+        // A file request builds the generation; the index is first requested shortly before it expires.
+        $this->get('/sitemaps/doi-1.xml')->assertOk();
+        sitemapLandingPage('10.5880/gfz.2026.002');
+        $this->travel(3500)->seconds();
+
+        $index = $this->get('/sitemap.xml')->assertHeader('Cache-Control', 'max-age=100, public');
+        expect(array_filter(sitemapLocs($index), static fn (string $loc): bool => str_contains($loc, '/sitemaps/doi-')))->toHaveCount(1);
+        $this->get('/sitemaps/doi-2.xml')->assertNotFound();
+
+        $this->travel(101)->seconds();
+
+        expect(array_filter(sitemapLocs($this->get('/sitemap.xml')), static fn (string $loc): bool => str_contains($loc, '/sitemaps/doi-')))->toHaveCount(2);
+        $this->get('/sitemaps/doi-2.xml')->assertOk();
     });
 
     it('builds every request anew when caching is turned off', function (): void {

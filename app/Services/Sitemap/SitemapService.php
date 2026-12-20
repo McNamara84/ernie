@@ -8,6 +8,7 @@ use App\Enums\CacheKey;
 use App\Enums\PortalScope;
 use App\Enums\SitemapCategory;
 use App\Services\FlexibleCacheService;
+use App\Support\LandingPageDoiPrefix;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Query\Builder;
@@ -21,26 +22,38 @@ use XMLWriter;
  * according to the sitemaps protocol (https://www.sitemaps.org/protocol.html).
  *
  * A landing page is listed when OAI-PMH would also list it (published, with
- * DOI), it is still available (no tombstone) and it is served by ERNIE itself
- * (no external landing page). Its lastmod is the OAI-PMH datestamp: the later
- * of the last metadata change and the publication of the landing page.
+ * DOI), it is still available (no tombstone), it is served by ERNIE itself
+ * (no external landing page) and the public route accepts its address. Its
+ * lastmod is the OAI-PMH datestamp: the later of the last metadata change and
+ * the publication of the landing page.
+ *
+ * All documents belong to one generation: the page boundaries are computed
+ * once per cache period, and the index and every file expire together with
+ * them, so the index never references files of another generation.
+ *
+ * @phpstan-type SitemapPage array{offset: int, limit: int, lastmod: string|null}
+ * @phpstan-type SitemapGeneration array{generated_at: int, doi: non-empty-list<SitemapPage>, igsn: non-empty-list<SitemapPage>}
+ * @phpstan-type SitemapEntry array{loc: string, lastmod: string|null}
  */
 final class SitemapService
 {
     public const string XML_NAMESPACE = 'http://www.sitemaps.org/schemas/sitemap/0.9';
 
-    /** Hard limit of the sitemaps protocol. */
+    /** Hard limits of the sitemaps protocol. */
     public const int PROTOCOL_MAX_URLS = 50000;
+
+    public const int PROTOCOL_MAX_BYTES = 50 * 1024 * 1024;
 
     /** Same definition as the OAI-PMH datestamp (OaiPmhService::effectiveDatestamp()). */
     private const string LASTMOD_SQL = 'CASE WHEN landing_pages.published_at IS NOT NULL'
         .' AND (resources.updated_at IS NULL OR landing_pages.published_at > resources.updated_at)'
         .' THEN landing_pages.published_at ELSE resources.updated_at END';
 
-    /** Same patterns as the public landing page route (routes/web.php). */
-    private const string DOI_PATTERN = '~^10\.[0-9]+/[a-zA-Z0-9._/-]+$~';
-
+    /** Same slug pattern as the public landing page route (routes/web.php). */
     private const string SLUG_PATTERN = '~^[a-z0-9-]+$~';
+
+    /** Database datetimes in UTC, the format of the MySQL and SQLite drivers. */
+    private const string DATABASE_DATETIME_PATTERN = '/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/';
 
     private const int LOCK_SECONDS = 120;
 
@@ -78,9 +91,25 @@ final class SitemapService
         return CacheKey::SITEMAP->ttl();
     }
 
+    /**
+     * Seconds that HTTP caches may keep a document: the remaining lifetime of
+     * the current generation, so clients never keep it beyond the cache period.
+     */
+    public function freshnessSeconds(): int
+    {
+        $ttl = $this->cacheTtl();
+
+        return $ttl <= 0 ? 0 : max(0, min($ttl, $this->generation()['generated_at'] + $ttl - now()->getTimestamp()));
+    }
+
     public function urlsPerFile(): int
     {
         return max(1, min(self::PROTOCOL_MAX_URLS, (int) config('sitemap.urls_per_file', self::PROTOCOL_MAX_URLS)));
+    }
+
+    public function maxBytesPerFile(): int
+    {
+        return max(1, min(self::PROTOCOL_MAX_BYTES, (int) config('sitemap.max_bytes', self::PROTOCOL_MAX_BYTES)));
     }
 
     /** Absolute URL of the sitemap index, based on APP_URL. */
@@ -94,19 +123,17 @@ final class SitemapService
      */
     public function index(): string
     {
-        return $this->remember('index', function (): string {
-            $summary = $this->summary();
+        $generation = $this->generation();
+
+        return $this->rememberDocument($generation, 'index', function () use ($generation): string {
             $files = [[
                 'loc' => $this->fileUrl(SitemapCategory::STATIC, 1),
-                'lastmod' => $this->latestRaw(array_column($this->staticEntries($summary), 'lastmod')),
+                'lastmod' => $this->latest(array_column($this->staticEntries($generation), 'lastmod')),
             ]];
 
             foreach ([SitemapCategory::DOI, SitemapCategory::IGSN] as $category) {
-                foreach ($summary[$category->value] as $index => $lastmod) {
-                    $files[] = [
-                        'loc' => $this->fileUrl($category, $index + 1),
-                        'lastmod' => $this->formatLastmod($lastmod),
-                    ];
+                foreach ($this->pages($generation, $category) as $index => $page) {
+                    $files[] = ['loc' => $this->fileUrl($category, $index + 1), 'lastmod' => $page['lastmod']];
                 }
             }
 
@@ -119,94 +146,173 @@ final class SitemapService
      */
     public function document(SitemapCategory $category, int $page): ?string
     {
-        if ($page < 1 || $page > $this->pageCount($category)) {
+        $generation = $this->generation();
+
+        if ($category === SitemapCategory::STATIC) {
+            return $page === 1
+                ? $this->rememberDocument($generation, 'static-1', fn (): string => $this->render('urlset', 'url', $this->staticEntries($generation)))
+                : null;
+        }
+
+        $boundaries = $this->pages($generation, $category)[$page - 1] ?? null;
+        if ($page < 1 || $boundaries === null) {
             return null;
         }
 
-        return $this->remember("{$category->value}-{$page}", fn (): string => $category === SitemapCategory::STATIC
-            ? $this->render('urlset', 'url', $this->staticEntries($this->summary()))
-            : $this->render('urlset', 'url', $this->landingPageEntries($category, $page)));
+        return $this->rememberDocument(
+            $generation,
+            "{$category->value}-{$page}",
+            fn (): string => $this->render('urlset', 'url', $this->landingPageEntries($category, $boundaries)),
+        );
     }
 
     public function pageCount(SitemapCategory $category): int
     {
+        return $category === SitemapCategory::STATIC ? 1 : count($this->pages($this->generation(), $category));
+    }
+
+    /**
+     * @param  SitemapGeneration  $generation
+     * @return non-empty-list<SitemapPage>
+     */
+    private function pages(array $generation, SitemapCategory $category): array
+    {
         return match ($category) {
-            SitemapCategory::STATIC => 1,
-            SitemapCategory::DOI => count($this->summary()['doi']),
-            SitemapCategory::IGSN => count($this->summary()['igsn']),
+            SitemapCategory::IGSN => $generation['igsn'],
+            default => $generation['doi'],
         };
     }
 
     /**
-     * Newest raw lastmod value per sitemap file of each landing page category.
-     * An empty category still has one (empty) file, so the index stays stable.
+     * The page boundaries of both landing page categories, computed once per cache period.
      *
-     * @return array{doi: non-empty-list<string|null>, igsn: non-empty-list<string|null>}
+     * @return SitemapGeneration
      */
-    private function summary(): array
+    private function generation(): array
     {
-        /** @var array{doi: non-empty-list<string|null>, igsn: non-empty-list<string|null>} */
-        return $this->remember('summary', fn (): array => [
-            SitemapCategory::DOI->value => $this->pageLastmods(SitemapCategory::DOI),
-            SitemapCategory::IGSN->value => $this->pageLastmods(SitemapCategory::IGSN),
-        ]);
+        $ttl = $this->cacheTtl();
+        $build = fn (): array => [
+            SitemapCategory::DOI->value => $this->pageBoundaries(SitemapCategory::DOI),
+            SitemapCategory::IGSN->value => $this->pageBoundaries(SitemapCategory::IGSN),
+            // Taken after the queries, so the generation never outlives its documents.
+            'generated_at' => now()->getTimestamp(),
+        ];
+
+        /** @var SitemapGeneration */
+        return $this->cache->remember(
+            CacheKey::SITEMAP->repository(),
+            CacheKey::SITEMAP->key($this->settingsKey().':generation'),
+            $ttl,
+            $ttl,
+            $build,
+            self::LOCK_SECONDS,
+            self::LOCK_WAIT_SECONDS,
+        );
     }
 
     /**
-     * @return non-empty-list<string|null>
+     * Splits a category into files that stay within both protocol limits: the
+     * number of URLs and the size in bytes. A page covers a range of rows of
+     * the ordered query; rows that cannot be listed are skipped inside it.
+     *
+     * @return non-empty-list<SitemapPage>
      */
-    private function pageLastmods(SitemapCategory $category): array
+    private function pageBoundaries(SitemapCategory $category): array
     {
         $perPage = $this->urlsPerFile();
+        $maxBytes = $this->maxBytesPerFile();
+        $emptyBytes = $this->documentOverheadBytes();
+
         $pages = [];
-        $position = 0;
+        $current = null;
+        $position = -1;
 
-        $rows = $this->landingPageQuery($category)
-            ->select('resources.id')
-            ->selectRaw(self::LASTMOD_SQL.' AS lastmod')
-            ->cursor();
-
-        foreach ($rows as $row) {
-            $page = intdiv($position++, $perPage);
-            $lastmod = $this->rawValue($row->lastmod ?? null);
-            $current = $pages[$page] ?? null;
-            $pages[$page] = $current === null || ($lastmod !== null && $lastmod > $current) ? $lastmod : $current;
-        }
-
-        return $pages === [] ? [null] : array_values($pages);
-    }
-
-    /**
-     * @return list<array{loc: string, lastmod: string|null}>
-     */
-    private function landingPageEntries(SitemapCategory $category, int $page): array
-    {
-        $perPage = $this->urlsPerFile();
-        $entries = [];
-
-        $rows = $this->landingPageQuery($category)
-            ->select(['resources.id', 'landing_pages.doi_prefix', 'landing_pages.slug'])
-            ->selectRaw(self::LASTMOD_SQL.' AS lastmod')
-            ->offset(($page - 1) * $perPage)
-            ->limit($perPage)
-            ->cursor();
-
-        foreach ($rows as $row) {
-            $doi = (string) $row->doi_prefix;
-            $slug = (string) $row->slug;
-
-            // Such a landing page cannot be reached through the public route.
-            if (preg_match(self::DOI_PATTERN, $doi) !== 1 || preg_match(self::SLUG_PATTERN, $slug) !== 1) {
+        foreach ($this->landingPageQuery($category)->cursor() as $row) {
+            $position++;
+            $entry = $this->entry($row);
+            if ($entry === null) {
                 continue;
             }
 
-            $entries[] = [
-                'loc' => $this->absoluteUrl("/{$doi}/{$slug}"),
-                'lastmod' => $this->formatLastmod($this->rawValue($row->lastmod ?? null)),
-            ];
+            $bytes = $this->entryBytes($entry);
+            if ($current !== null && ($current['count'] >= $perPage || $maxBytes < $current['bytes'] + $bytes)) {
+                $pages[] = $current;
+                $current = null;
+            }
+
+            $current ??= ['offset' => $position, 'limit' => 0, 'count' => 0, 'bytes' => $emptyBytes, 'lastmod' => null];
+            $current['limit'] = $position - $current['offset'] + 1;
+            $current['count']++;
+            $current['bytes'] += $bytes;
+            $current['lastmod'] = $this->latest([$current['lastmod'], $entry['lastmod']]);
+        }
+
+        if ($current !== null) {
+            $pages[] = $current;
+        }
+
+        if ($pages === []) {
+            return [['offset' => 0, 'limit' => 0, 'lastmod' => null]];
+        }
+
+        return array_map(
+            static fn (array $page): array => ['offset' => $page['offset'], 'limit' => $page['limit'], 'lastmod' => $page['lastmod']],
+            $pages,
+        );
+    }
+
+    /**
+     * @param  SitemapPage  $page
+     * @return list<SitemapEntry>
+     */
+    private function landingPageEntries(SitemapCategory $category, array $page): array
+    {
+        if ($page['limit'] === 0) {
+            return [];
+        }
+
+        $entries = [];
+        $rows = $this->landingPageQuery($category)->offset($page['offset'])->limit($page['limit'])->cursor();
+
+        foreach ($rows as $row) {
+            $entry = $this->entry($row);
+            if ($entry !== null) {
+                $entries[] = $entry;
+            }
         }
 
         return $entries;
+    }
+
+    /**
+     * @return SitemapEntry|null null if the public route would not serve this address
+     */
+    private function entry(object $row): ?array
+    {
+        $doi = is_string($row->doi_prefix ?? null) ? $row->doi_prefix : '';
+        $slug = is_string($row->slug ?? null) ? $row->slug : '';
+
+        if (! LandingPageDoiPrefix::isValid($doi) || preg_match(self::SLUG_PATTERN, $slug) !== 1) {
+            return null;
+        }
+
+        return [
+            'loc' => $this->absoluteUrl("/{$doi}/{$slug}"),
+            'lastmod' => $this->formatLastmod(is_string($row->lastmod ?? null) ? $row->lastmod : null),
+        ];
+    }
+
+    /**
+     * Size of the entry as XMLWriter writes it. The validated address contains
+     * no characters that XML escapes, so the size is exact.
+     *
+     * @param  SitemapEntry  $entry
+     */
+    private function entryBytes(array $entry): int
+    {
+        return strlen('<url><loc>'.htmlspecialchars($entry['loc'], ENT_XML1).'</loc>'
+            .($entry['lastmod'] === null ? '' : '<lastmod>'.$entry['lastmod'].'</lastmod>')
+            .'</url>');
     }
 
     /**
@@ -219,6 +325,8 @@ final class SitemapService
         return DB::table('landing_pages')
             ->join('resources', 'resources.id', '=', 'landing_pages.resource_id')
             ->leftJoin('resource_types', 'resource_types.id', '=', 'resources.resource_type_id')
+            ->select(['resources.id', 'landing_pages.doi_prefix', 'landing_pages.slug'])
+            ->selectRaw(self::LASTMOD_SQL.' AS lastmod')
             ->where('landing_pages.is_published', true)
             ->where('landing_pages.is_tombstone', false)
             ->where('landing_pages.template', '!=', 'external')
@@ -236,10 +344,10 @@ final class SitemapService
     }
 
     /**
-     * @param  array{doi: non-empty-list<string|null>, igsn: non-empty-list<string|null>}  $summary
-     * @return list<array{loc: string, lastmod: string|null}>
+     * @param  SitemapGeneration  $generation
+     * @return list<SitemapEntry>
      */
-    private function staticEntries(array $summary): array
+    private function staticEntries(array $generation): array
     {
         $release = $this->releaseLastmod();
         $entries = [];
@@ -250,8 +358,8 @@ final class SitemapService
             }
 
             $lastmod = match ($route) {
-                'portal.doi' => $this->formatLastmod($this->latestRaw($summary[SitemapCategory::DOI->value])),
-                'portal.igsn' => $this->formatLastmod($this->latestRaw($summary[SitemapCategory::IGSN->value])),
+                'portal.doi' => $this->latest(array_column($generation['doi'], 'lastmod')),
+                'portal.igsn' => $this->latest(array_column($generation['igsn'], 'lastmod')),
                 default => $release,
             };
 
@@ -287,9 +395,39 @@ final class SitemapService
     }
 
     /**
-     * @param  list<array{loc: string, lastmod: string|null}>  $entries
+     * Bytes of a non-empty urlset without its entries (declaration, root element).
+     */
+    private function documentOverheadBytes(): int
+    {
+        $probe = ['loc' => 'x', 'lastmod' => null];
+
+        return strlen($this->xml('urlset', 'url', [$probe])) - $this->entryBytes($probe);
+    }
+
+    /**
+     * @param  list<SitemapEntry>  $entries
      */
     private function render(string $root, string $element, array $entries): string
+    {
+        $xml = $this->xml($root, $element, $entries);
+
+        // Only possible if a single URL is larger than the configured limit.
+        $maxBytes = $this->maxBytesPerFile();
+        if (strlen($xml) > $maxBytes) {
+            Log::error('Sitemap: a sitemap file exceeds the configured size limit.', [
+                'bytes' => strlen($xml),
+                'max_bytes' => $maxBytes,
+                'urls' => count($entries),
+            ]);
+        }
+
+        return $xml;
+    }
+
+    /**
+     * @param  list<SitemapEntry>  $entries
+     */
+    private function xml(string $root, string $element, array $entries): string
     {
         $writer = new XMLWriter;
         $writer->openMemory();
@@ -308,40 +446,36 @@ final class SitemapService
 
         $writer->endElement();
         $writer->endDocument();
-        $xml = $writer->outputMemory();
 
-        $maxBytes = (int) config('sitemap.max_bytes', 50 * 1024 * 1024);
-        if (strlen($xml) > $maxBytes) {
-            Log::error('Sitemap: a sitemap file exceeds the size limit of the sitemaps protocol; lower SITEMAP_URLS_PER_FILE.', [
-                'bytes' => strlen($xml),
-                'max_bytes' => $maxBytes,
-                'urls' => count($entries),
-            ]);
-        }
-
-        return $xml;
+        return $writer->outputMemory();
     }
 
     /**
-     * @template TValue
+     * Caches a document of a generation until the generation expires.
      *
-     * @param  Closure(): TValue  $resolver
-     * @return TValue
+     * @param  SitemapGeneration  $generation
+     * @param  Closure(): string  $resolver
      */
-    private function remember(string $name, Closure $resolver): mixed
+    private function rememberDocument(array $generation, string $name, Closure $resolver): string
     {
         $ttl = $this->cacheTtl();
+        $remaining = $ttl <= 0 ? 0 : max(1, $generation['generated_at'] + $ttl - now()->getTimestamp());
 
-        // The file size is part of the key, so a changed SITEMAP_URLS_PER_FILE never mixes old and new pages.
         return $this->cache->remember(
             CacheKey::SITEMAP->repository(),
-            CacheKey::SITEMAP->key("{$this->urlsPerFile()}:{$name}"),
-            $ttl,
-            $ttl,
+            CacheKey::SITEMAP->key("{$this->settingsKey()}:{$generation['generated_at']}:{$name}"),
+            $remaining,
+            $remaining,
             $resolver,
             self::LOCK_SECONDS,
             self::LOCK_WAIT_SECONDS,
         );
+    }
+
+    /** Changed limits take effect at once instead of mixing old and new page boundaries. */
+    private function settingsKey(): string
+    {
+        return "{$this->urlsPerFile()}:{$this->maxBytesPerFile()}";
     }
 
     private function fileUrl(SitemapCategory $category, int $page): string
@@ -359,26 +493,26 @@ final class SitemapService
     }
 
     /**
-     * Raw database datetimes and formatted W3C datetimes both compare correctly as strings.
+     * Formatted W3C datetimes compare correctly as strings.
      *
      * @param  list<string|null>  $values
      */
-    private function latestRaw(array $values): ?string
+    private function latest(array $values): ?string
     {
         $values = array_filter($values, static fn (?string $value): bool => $value !== null);
 
         return $values === [] ? null : max($values);
     }
 
-    private function rawValue(mixed $value): ?string
-    {
-        return is_string($value) && $value !== '' ? $value : null;
-    }
-
     private function formatLastmod(?string $value): ?string
     {
-        if ($value === null) {
+        if ($value === null || $value === '') {
             return null;
+        }
+
+        // Fast path for the stored UTC format; this runs for every listed landing page.
+        if (preg_match(self::DATABASE_DATETIME_PATTERN, $value, $parts) === 1) {
+            return "{$parts[1]}T{$parts[2]}Z";
         }
 
         try {

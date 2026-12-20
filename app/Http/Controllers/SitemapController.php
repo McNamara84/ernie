@@ -46,7 +46,8 @@ final class SitemapController extends Controller
             // The sitemap is for crawlers; it should not appear in search results itself.
             'X-Robots-Tag' => 'noindex',
         ]);
-        $response->setPublic()->setMaxAge($this->sitemaps->cacheTtl());
+        // Never longer than the server keeps this generation, so clients see changes within the cache period.
+        $response->setPublic()->setMaxAge($this->sitemaps->freshnessSeconds());
         $response->setEtag(hash('sha256', $xml));
         $response->isNotModified($request);
 

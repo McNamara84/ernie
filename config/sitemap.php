@@ -24,5 +24,6 @@ return [
     'urls_per_file' => (int) env('SITEMAP_URLS_PER_FILE', 50000),
 
     // The sitemaps protocol allows at most 50 MB (uncompressed) per file.
+    // Files are split before they would exceed this size.
     'max_bytes' => 50 * 1024 * 1024,
 ];
