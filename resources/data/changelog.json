@@ -22,6 +22,11 @@
                 "title": "Research Projects in Search Engine and Catalogue Metadata",
                 "description": "Research projects linked by RAiD are now part of the schema.org metadata of landing pages and of the ISO 19115-3 export, so Google Dataset Search and metadata catalogues can connect a Resource with its projects. RAiD links also open correctly when the RAiD was stored with a raid.org or doi.org address.",
                 "references": [{ "type": "issue", "number": 1406, "url": "https://github.com/McNamara84/ernie/issues/1406" }]
+            },
+            {
+                "title": "Sitemap for Search Engines",
+                "description": "Search engines such as Google Dataset Search now find every published Resource and IGSN landing page through the sitemap at /sitemap.xml, which robots.txt points to. New, changed and withdrawn landing pages appear there within an hour.",
+                "references": [{ "type": "issue", "number": 1419, "url": "https://github.com/McNamara84/ernie/issues/1419" }]
             }
         ],
         "fixes": [

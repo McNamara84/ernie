@@ -65,10 +65,12 @@ use App\Http\Controllers\ResourceInventoryController;
 use App\Http\Controllers\ResourceReviewLinkController;
 use App\Http\Controllers\ResourceReviewStatusController;
 use App\Http\Controllers\ResourceTombstoneController;
+use App\Http\Controllers\RobotsTxtController;
 use App\Http\Controllers\SchemaCatalogController;
 use App\Http\Controllers\Settings\PidSettingsController;
 use App\Http\Controllers\Settings\ThesaurusReviewCompletionController;
 use App\Http\Controllers\Settings\ThesaurusSettingsController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StaticPageController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\SystemMetricsController;
@@ -135,6 +137,22 @@ Route::get('/sanctum/csrf-cookie', CsrfCookieController::class)
 if (app()->environment('local', 'testing')) {
     Route::get('/debug', DebugController::class)->name('debug');
 }
+
+// Crawler entry points (#1419). No session or CSRF cookie, so crawlers get cacheable responses.
+Route::get('/robots.txt', RobotsTxtController::class)
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])
+    ->name('robots');
+
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])
+    ->middleware('throttle:public-sitemap')
+    ->name('sitemap.index');
+
+Route::get('/sitemaps/{category}-{page}.xml', [SitemapController::class, 'show'])
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])
+    ->middleware('throttle:public-sitemap')
+    ->where(['category' => 'static|doi|igsn', 'page' => '[1-9][0-9]{0,5}'])
+    ->name('sitemap.show');
 
 Route::get('/', [StaticPageController::class, 'home'])->middleware('cache.headers:no_store;private')->name('home');
 

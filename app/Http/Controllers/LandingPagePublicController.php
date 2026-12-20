@@ -28,6 +28,7 @@ use App\Services\LandingPageTemplateResolverService;
 use App\Services\PublicTraffic\PublicTrafficRecorderService;
 use App\Services\Usage\CounterEventRecorderService;
 use App\Services\Usage\CounterReadService;
+use App\Support\LandingPageDoiPrefix;
 use App\Support\OpenFreeMap;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -79,7 +80,7 @@ class LandingPagePublicController extends Controller
      * Valid examples: 10.5880/test.data/subset, 10.5880/GFZ.1.2.2024.001
      * Invalid examples: 10.5880//test, 10.5880/./test, 10.5880/.test, 10.5880/test.
      */
-    private const DOI_PREFIX_PATTERN = '/^10\.[0-9]+\/[a-zA-Z0-9_-][a-zA-Z0-9._-]*(\/[a-zA-Z0-9_-][a-zA-Z0-9._-]*)*$/';
+    private const DOI_PREFIX_PATTERN = LandingPageDoiPrefix::PATTERN;
 
     /**
      * Display a public landing page for a resource with DOI.
@@ -655,9 +656,7 @@ class LandingPagePublicController extends Controller
     {
         // Quick checks for common malformed patterns before full regex.
         // These are fast string operations that catch obvious issues.
-        $quickCheckFailed = str_contains($doiPrefix, '//')
-            || str_contains($doiPrefix, '/.')
-            || str_contains($doiPrefix, './');
+        $quickCheckFailed = LandingPageDoiPrefix::hasMalformedBoundary($doiPrefix);
 
         if ($quickCheckFailed) {
             Log::warning(
