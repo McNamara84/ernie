@@ -19,10 +19,10 @@ function recorder(version = '9.7.2', failSlice) {
     };
 }
 
-test('complete MySQL inventory retains 35 reset boundaries including the community migration', () => {
+test('complete MySQL inventory retains 36 reset boundaries including the community migration', () => {
     const slices = resolveMysqlSlices();
-    assert.equal(slices.length, 35);
-    assert.equal(new Set(slices.map(({ name }) => name)).size, 35);
+    assert.equal(slices.length, 36);
+    assert.equal(new Set(slices.map(({ name }) => name)).size, 36);
     assert.deepEqual(
         slices.find(({ name }) => name === 'editor-background'),
         resolveMysqlSlices('editor-background')[0],
@@ -36,6 +36,7 @@ test('complete MySQL inventory retains 35 reset boundaries including the communi
     ]);
     for (const { paths } of slices) for (const path of paths) assert.ok(existsSync(path), path);
     assert.deepEqual(resolveMysqlSlices('communities')[0].paths, ['tests/pest/Feature/Database/CommunityRenameMigrationTest.php']);
+    assert.deepEqual(resolveMysqlSlices('sitemap')[0].paths, ['tests/pest/Feature/Sitemap/SitemapTest.php']);
     assert.deepEqual(slices.at(-1), resolveMysqlSlices('news')[0]);
     assert.ok(resolveMysqlSlices('news')[0].paths.includes('tests/pest/Feature/Database/NewsConcurrencyTest.php'));
     assert.ok(resolveMysqlSlices('curation')[0].paths.includes('tests/pest/Feature/Database/CurationConcurrencyTest.php'));
@@ -66,7 +67,7 @@ test('isolated MySQL groups start from the same migrated schema and seed rows', 
     runMysqlTests({ execute: recording.execute });
     assert.equal(recording.calls.filter((args) => args[0] === 'up').length, 1);
     const tests = recording.calls.filter((args) => args.includes('./vendor/bin/pest'));
-    assert.equal(tests.length, 35);
+    assert.equal(tests.length, 36);
     let previousTest = -1;
     const dump = recording.calls.find((args) => args.includes('mysqldump'));
     const snapshot = dump.find((arg) => arg.startsWith('--result-file=')).slice('--result-file='.length);
