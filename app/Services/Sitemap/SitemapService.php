@@ -9,6 +9,7 @@ use App\Enums\PortalScope;
 use App\Enums\SitemapCategory;
 use App\Services\FlexibleCacheService;
 use App\Support\LandingPageDoiPrefix;
+use App\Support\SitemapDocument;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Query\Builder;

@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\SitemapCategory;
-use App\Services\Sitemap\SitemapDocument;
 use App\Services\Sitemap\SitemapService;
+use App\Support\SitemapDocument;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 

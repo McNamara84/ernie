@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Services\Sitemap;
+namespace App\Support;
 
 use Stringable;
 
