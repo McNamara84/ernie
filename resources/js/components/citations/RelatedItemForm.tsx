@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus, Search, Trash2 } from 'lucide-react';
-import { useEffect } from 'react';
-import { type Resolver, useFieldArray, useForm } from 'react-hook-form';
+import { AlertTriangle, Plus, Search, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { type FieldPath, type Resolver, useFieldArray, useForm, useWatch } from 'react-hook-form';
 
+import { IdentifierChecksumHint } from '@/components/curation/fields/identifier-checksum-hint';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -11,8 +12,14 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCitationLookup } from '@/hooks/use-citation-lookup';
+import {
+    checksumWarningText,
+    type IdentifierChecksumLookup,
+    useIdentifierChecksum,
+    useIdentifierChecksumBatch,
+} from '@/hooks/use-identifier-checksum';
 import { type RelatedItemInput, relatedItemSchema } from '@/lib/validations/related-item';
-import type { RelatedItem } from '@/types/related-item';
+import type { RelatedItem, RelatedItemAffiliation } from '@/types/related-item';
 
 export interface RelatedItemFormOption {
     value: string;
@@ -34,6 +41,95 @@ interface RelatedItemFormProps {
     submitting?: boolean;
     /** Whether the DOI autofill feature is enabled. Defaults to true. */
     enableLookup?: boolean;
+    /** Laravel validation errors (`errors` of a 422 response), keyed by field path. */
+    serverErrors?: Record<string, string[]> | null;
+}
+
+type PersonSection = 'creators' | 'contributors';
+
+interface PersonIdentifiers {
+    name_identifier?: string | null;
+    name_identifier_scheme?: string | null;
+    affiliations?: RelatedItemAffiliation[];
+}
+
+function firstServerError(serverErrors: Record<string, string[]> | null | undefined, key: string): string | undefined {
+    return serverErrors?.[key]?.[0];
+}
+
+/**
+ * Check digit warnings and server errors for the identifiers of one creator or
+ * contributor. These values come from the DOI lookup or the stored item and have
+ * no input of their own, so the hint names the value.
+ */
+function PersonIdentifierFeedback({
+    section,
+    index,
+    person,
+    checksumOf,
+    serverErrors,
+}: {
+    section: PersonSection;
+    index: number;
+    person: PersonIdentifiers | undefined;
+    checksumOf: IdentifierChecksumLookup;
+    serverErrors?: Record<string, string[]> | null;
+}) {
+    const prefix = `${section}.${index}`;
+    const testPrefix = `related-item-${section}-${index}`;
+    const nameIdentifier = person?.name_identifier?.trim() ?? '';
+    const entries = [
+        {
+            key: 'name-identifier',
+            error: firstServerError(serverErrors, `${prefix}.name_identifier`),
+            state: checksumOf(person?.name_identifier_scheme, person?.name_identifier),
+            label: `${person?.name_identifier_scheme?.trim() || 'Name identifier'} ${nameIdentifier}`,
+        },
+        ...(person?.affiliations ?? []).map((affiliation, affiliationIndex) => ({
+            key: `affiliation-${affiliationIndex}`,
+            error: firstServerError(serverErrors, `${prefix}.affiliations.${affiliationIndex}.affiliation_identifier`),
+            state: checksumOf(affiliation.scheme, affiliation.affiliation_identifier),
+            label: `Affiliation ${affiliation.name} (${affiliation.affiliation_identifier?.trim() ?? ''})`,
+        })),
+    ].filter((entry) => entry.error !== undefined || checksumWarningText(entry.state) !== null);
+
+    if (entries.length === 0) return null;
+
+    return (
+        <div className="space-y-1 sm:col-span-full">
+            {entries.map((entry) =>
+                entry.error !== undefined ? (
+                    <p key={entry.key} role="alert" className="text-sm text-destructive" data-testid={`${testPrefix}-${entry.key}-error`}>
+                        {entry.error}
+                    </p>
+                ) : (
+                    <IdentifierChecksumHint
+                        key={entry.key}
+                        id={`${testPrefix}-${entry.key}-checksum`}
+                        state={entry.state}
+                        label={entry.label}
+                        data-testid={`${testPrefix}-${entry.key}-checksum-warning`}
+                    />
+                ),
+            )}
+        </div>
+    );
+}
+
+function personHasFeedback(
+    section: PersonSection,
+    people: PersonIdentifiers[] | undefined,
+    checksumOf: IdentifierChecksumLookup,
+    serverErrors: Record<string, string[]> | null | undefined,
+): boolean {
+    return (people ?? []).some(
+        (person, index) =>
+            checksumWarningText(checksumOf(person.name_identifier_scheme, person.name_identifier)) !== null ||
+            (person.affiliations ?? []).some(
+                (affiliation) => checksumWarningText(checksumOf(affiliation.scheme, affiliation.affiliation_identifier)) !== null,
+            ) ||
+            Object.keys(serverErrors ?? {}).some((key) => key.startsWith(`${section}.${index}.`)),
+    );
 }
 
 function emptyDefaults(): RelatedItemInput {
@@ -77,6 +173,7 @@ export function RelatedItemForm({
     onCancel,
     submitting = false,
     enableLookup = true,
+    serverErrors,
 }: RelatedItemFormProps) {
     const form = useForm<RelatedItemInput>({
         resolver: zodResolver(relatedItemSchema) as Resolver<RelatedItemInput>,
@@ -88,6 +185,40 @@ export function RelatedItemForm({
     const contributors = useFieldArray({ control: form.control, name: 'contributors' });
 
     const lookup = useCitationLookup();
+    const [openSections, setOpenSections] = useState<string[]>(['identifier', 'titles']);
+
+    // Live check digit verification. Invalid values are rejected when the item is saved,
+    // so the plain server message is shown (there is no draft for related items).
+    const [identifierValue, identifierTypeValue, creatorValues, contributorValues] = useWatch({
+        control: form.control,
+        name: ['identifier', 'identifier_type', 'creators', 'contributors'],
+    });
+    const identifierChecksum = useIdentifierChecksum(identifierTypeValue, identifierValue);
+    const personChecksumItems = useMemo(
+        () =>
+            [...(creatorValues ?? []), ...(contributorValues ?? [])].flatMap((person) => [
+                { type: person.name_identifier_scheme, value: person.name_identifier },
+                ...(person.affiliations ?? []).map((affiliation) => ({ type: affiliation.scheme, value: affiliation.affiliation_identifier })),
+            ]),
+        [creatorValues, contributorValues],
+    );
+    const personChecksumOf = useIdentifierChecksumBatch(personChecksumItems);
+    const creatorsNeedAttention = personHasFeedback('creators', creatorValues, personChecksumOf, serverErrors);
+    const contributorsNeedAttention = personHasFeedback('contributors', contributorValues, personChecksumOf, serverErrors);
+
+    // Show server validation errors (422) on the affected fields and open their sections.
+    useEffect(() => {
+        if (!serverErrors) return;
+
+        const sections = new Set<string>();
+        for (const [key, messages] of Object.entries(serverErrors)) {
+            if (messages[0]) form.setError(key as FieldPath<RelatedItemInput>, { type: 'server', message: messages[0] });
+            const section = key.split('.')[0];
+            if (section === 'identifier' || section === 'identifier_type') sections.add('identifier');
+            if (section === 'titles' || section === 'creators' || section === 'contributors') sections.add(section);
+        }
+        if (sections.size > 0) setOpenSections((current) => [...new Set([...current, ...sections])]);
+    }, [serverErrors, form]);
 
     // Apply lookup result to form when it arrives.
     useEffect(() => {
@@ -212,7 +343,7 @@ export function RelatedItemForm({
                     )}
                 />
 
-                <Accordion type="multiple" defaultValue={['identifier', 'titles']} className="w-full">
+                <Accordion type="multiple" value={openSections} onValueChange={setOpenSections} className="w-full">
                     {/* Identifier + Lookup */}
                     <AccordionItem value="identifier">
                         <AccordionTrigger>Identifier (optional)</AccordionTrigger>
@@ -259,6 +390,14 @@ export function RelatedItemForm({
                                     </div>
                                 ) : null}
                             </div>
+                            {form.formState.errors.identifier?.type === 'server' ? null : (
+                                <IdentifierChecksumHint
+                                    id="related-item-identifier-checksum"
+                                    state={identifierChecksum}
+                                    className="mt-2"
+                                    data-testid="related-item-identifier-checksum-warning"
+                                />
+                            )}
                             {lookup.error ? <p className="mt-2 text-sm text-destructive">{lookup.error}</p> : null}
                             {lookup.result?.source === 'not_found' ? (
                                 <p className="mt-2 text-sm text-muted-foreground">No metadata found for this identifier.</p>
@@ -345,7 +484,11 @@ export function RelatedItemForm({
 
                     {/* Creators */}
                     <AccordionItem value="creators">
-                        <AccordionTrigger>Creators ({creators.fields.length})</AccordionTrigger>
+                        <AccordionTrigger>
+                            <span className="inline-flex items-center gap-2">
+                                Creators ({creators.fields.length}){creatorsNeedAttention ? <IdentifierAttentionMarker /> : null}
+                            </span>
+                        </AccordionTrigger>
                         <AccordionContent>
                             <div className="space-y-3">
                                 {creators.fields.map((fieldItem, idx) => (
@@ -391,6 +534,13 @@ export function RelatedItemForm({
                                         >
                                             <Trash2 className="h-4 w-4" />
                                         </Button>
+                                        <PersonIdentifierFeedback
+                                            section="creators"
+                                            index={idx}
+                                            person={creatorValues?.[idx]}
+                                            checksumOf={personChecksumOf}
+                                            serverErrors={serverErrors}
+                                        />
                                     </div>
                                 ))}
                                 <Button
@@ -418,7 +568,11 @@ export function RelatedItemForm({
 
                     {/* Contributors */}
                     <AccordionItem value="contributors">
-                        <AccordionTrigger>Contributors ({contributors.fields.length})</AccordionTrigger>
+                        <AccordionTrigger>
+                            <span className="inline-flex items-center gap-2">
+                                Contributors ({contributors.fields.length}){contributorsNeedAttention ? <IdentifierAttentionMarker /> : null}
+                            </span>
+                        </AccordionTrigger>
                         <AccordionContent>
                             <div className="space-y-3">
                                 {contributors.fields.map((fieldItem, idx) => (
@@ -486,6 +640,13 @@ export function RelatedItemForm({
                                         >
                                             <Trash2 className="h-4 w-4" />
                                         </Button>
+                                        <PersonIdentifierFeedback
+                                            section="contributors"
+                                            index={idx}
+                                            person={contributorValues?.[idx]}
+                                            checksumOf={personChecksumOf}
+                                            serverErrors={serverErrors}
+                                        />
                                     </div>
                                 ))}
                                 <Button
@@ -674,5 +835,14 @@ export function RelatedItemForm({
                 </div>
             </form>
         </Form>
+    );
+}
+
+function IdentifierAttentionMarker() {
+    return (
+        <span className="inline-flex items-center gap-1 text-xs font-normal text-amber-700 dark:text-amber-400">
+            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+            Check identifiers
+        </span>
     );
 }

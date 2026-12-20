@@ -2219,6 +2219,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 is performed.
                             </li>
                             <li>
+                                ROR IDs, ORCID iDs and ISNIs end in check digits. ERNIE shows a warning for a mistyped ID; <strong>Save Draft</strong>{' '}
+                                keeps it, <strong>Validate</strong> rejects it.
+                            </li>
+                            <li>
                                 Finish pending institution and funder inputs before saving, previewing or registering metadata. Autosave pauses until
                                 the input is resolved.
                             </li>
@@ -2643,6 +2647,19 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </WorkflowSteps.Step>
                         </WorkflowSteps>
 
+                        <h4>Check Digits</h4>
+                        <p>
+                            ISBN, ISSN (including e-ISSN and ISSN-L), EAN-13 and UPC identifiers carry a check digit. ERNIE checks it when you leave
+                            the identifier field and after a CSV import, and shows a warning on the card when the digit is wrong. Prefixes such as{' '}
+                            <code>ISBN</code>, <code>urn:isbn:</code> or an ISSN Portal URL are accepted. Values ERNIE cannot read, such as{' '}
+                            <code>9780306406157 (pbk.)</code>, are not checked and do not block saving.
+                        </p>
+                        <p>
+                            <strong>Save Draft</strong> keeps an identifier with a wrong check digit, so you can correct it later.{' '}
+                            <strong>Validate</strong> rejects it and names the card in the error list. Typical causes are a mistyped or swapped digit
+                            and an ISBN-10 check digit kept after adding the 978 prefix.
+                        </p>
+
                         <h4>Alphabetical Display</h4>
                         <p>
                             Opening a saved resource displays Related Works alphabetically by their saved Citation Labels, across all relation types.
@@ -2830,6 +2847,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     Every related item requires at least one <em>MainTitle</em>. Creators support ORCID and ROR affiliations;
                                     contributors additionally carry a <em>contributorType</em> (Editor, Translator, …).
                                 </p>
+                                <p>
+                                    ERNIE checks the check digits of ISBN, ISSN, EAN-13 and UPC identifiers and of ORCID iD, ISNI and ROR name and
+                                    affiliation identifiers. A wrong check digit is shown while you edit, and the item cannot be saved until it is
+                                    corrected.
+                                </p>
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={4} title="Save & Reorder">
                                 <p>
@@ -2913,7 +2935,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </li>
                             <li>
                                 <strong>Funder Identifier:</strong> ROR, Crossref Funder ID, ISNI, GRID, or Other identifier shown as a badge after a
-                                funder match is selected.
+                                funder match is selected. ROR and ISNI identifiers with a wrong check digit show a warning;{' '}
+                                <strong>Save Draft</strong> keeps them, <strong>Validate</strong> rejects them.
                             </li>
                             <li>
                                 <strong>Show award details:</strong> Expands the optional award fields for grant-level metadata.

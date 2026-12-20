@@ -13,8 +13,8 @@
     ],
     "license": "GPL-3.0-or-later",
     "require": {
-        "ext-xsl": "*",
         "php": "^8.5.14",
+        "ext-xsl": "*",
         "inertiajs/inertia-laravel": "^3.8.0",
         "laravel/framework": "^13.48.0",
         "laravel/tinker": "^3.2.0",
@@ -22,6 +22,7 @@
         "league/commonmark": "^2.10.15",
         "nitotm/efficient-language-detector": "^3.2.0",
         "opis/json-schema": "^2.6.3",
+        "php-stdnum/php-stdnum": "^0.4.0",
         "saloonphp/xml-wrangler": "^1.5.1",
         "seboettg/citeproc-php": "^2.7.1"
     },
@@ -87,7 +88,9 @@
     },
     "extra": {
         "laravel": {
-            "dont-discover": []
+            "dont-discover": [
+                "php-stdnum/php-stdnum"
+            ]
         },
         "patches": {
             "pestphp/pest-plugin-browser": {

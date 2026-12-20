@@ -29,6 +29,7 @@ use App\Http\Controllers\EditorController;
 use App\Http\Controllers\EditorLoadProgressController;
 use App\Http\Controllers\GuidedTourAssignmentController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\IdentifierChecksumController;
 use App\Http\Controllers\IgsnCollectorController;
 use App\Http\Controllers\IgsnController;
 use App\Http\Controllers\IgsnCoreDocumentationController;
@@ -636,6 +637,11 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     // DOI validation endpoint (proxy to avoid CORS issues)
     Route::post('api/validate-doi', [DoiValidationController::class, 'validateDoi'])
         ->name('api.validate-doi');
+
+    // Offline check-digit feedback for ISBN, ISSN, EAN-13, UPC, ROR, ISNI and ORCID in the editor
+    Route::post('api/identifiers/check', IdentifierChecksumController::class)
+        ->middleware('throttle:identifier-checksum')
+        ->name('api.identifiers.check');
 
     // DOI duplicate check endpoint - used by the editor form to validate DOI uniqueness
     // Rate limited to 60 requests per minute per user to prevent abuse

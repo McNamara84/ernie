@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "8447b97e1949bf03969684acf08d661a",
+    "content-hash": "4b102df2105912ff4894e8b5643f8889",
     "packages": [
         {
             "name": "brick/math",
@@ -3421,6 +3421,136 @@
             ],
             "time": "2026-10-28T08:36:50+00:00",
             "published-time": "2026-10-28T15:53:46+00:00"
+        },
+        {
+            "name": "php-stdnum/php-stdnum",
+            "version": "v0.4.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/php-stdnum/php-stdnum.git",
+                "reference": "535542e321cf20b44cb1bc1285f0912df2b9da33"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/php-stdnum/php-stdnum/zipball/535542e321cf20b44cb1bc1285f0912df2b9da33",
+                "reference": "535542e321cf20b44cb1bc1285f0912df2b9da33",
+                "shasum": ""
+            },
+            "require": {
+                "ext-ctype": "*",
+                "ext-json": "*",
+                "php": "^8.3",
+                "php-64bit": "*"
+            },
+            "conflict": {
+                "illuminate/contracts": "<10.0",
+                "symfony/validator": "<6.4"
+            },
+            "require-dev": {
+                "doctrine/dbal": "^3.10 || ^4.5",
+                "ext-bcmath": "*",
+                "illuminate/contracts": "^11.0 || ^12.0",
+                "illuminate/support": "^11.0 || ^12.0",
+                "illuminate/translation": "^11.0 || ^12.0",
+                "illuminate/validation": "^11.0 || ^12.0",
+                "laravel/pint": "^1.18",
+                "nyholm/psr7": "^1.8",
+                "pestphp/pest": "^3.5",
+                "phpstan/phpstan": "^2.0",
+                "psr/http-client": "^1.0",
+                "psr/http-factory": "^1.0",
+                "psr/http-message": "^2.0",
+                "psr/simple-cache": "^3.0",
+                "spaze/phpstan-disallowed-calls": "^4.15",
+                "symfony/config": "^6.4 || ^7.0 || ^8.0",
+                "symfony/dependency-injection": "^6.4 || ^7.0 || ^8.0",
+                "symfony/form": "^6.4 || ^7.0 || ^8.0",
+                "symfony/http-kernel": "^6.4 || ^7.0 || ^8.0",
+                "symfony/serializer": "^6.4 || ^7.0 || ^8.0",
+                "symfony/validator": "^6.4 || ^7.0 || ^8.0"
+            },
+            "suggest": {
+                "doctrine/dbal": "For generated identifier DBAL types (^3.10 or ^4.5)",
+                "doctrine/doctrine-bundle": "For explicit Symfony Doctrine type registration",
+                "doctrine/orm": "For optional ORM persistence using generated identifier types",
+                "fakerphp/faker": "1.24.0 or 1.24.1 for explicitly registering Stdnum\\FakerPHP\\IdentifierProvider on a Faker generator",
+                "illuminate/contracts": "For generic IdentifierRule and the dedicated CNP validation rule",
+                "illuminate/database": "For the generic Eloquent IdentifierCast",
+                "illuminate/http": "For IdentifierResource HTTP presentation with selectable masking",
+                "illuminate/support": "For Stdnum\\Laravel\\StdnumServiceProvider and the dedicated CNP provider",
+                "illuminate/translation": "For localized Laravel validation messages",
+                "illuminate/validation": "For generic stdnum declarative validation and IdentifierRule",
+                "psr/http-client": "PSR-18 HTTP client to run the VIES existence verifier (Stdnum\\Vies\\Vies)",
+                "psr/http-factory": "PSR-17 request factory for the VIES existence verifier",
+                "psr/simple-cache": "PSR-16 cache for the VIES existence verifier",
+                "symfony/config": "For optional Symfony Bundle configuration",
+                "symfony/dependency-injection": "For optional Symfony validation service registration",
+                "symfony/form": "For the generic IdentifierType and data transformer",
+                "symfony/http-kernel": "For Stdnum\\Symfony\\StdnumBundle or the dedicated CNP Bundle",
+                "symfony/serializer": "For opt-in identifier normalization and denormalization",
+                "symfony/validator": "For generic Identifier constraints and dedicated CNP validation"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Stdnum\\RO\\Cnp\\Laravel\\CnpServiceProvider",
+                        "Stdnum\\Laravel\\StdnumServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "files": [
+                    "src/Support/functions.php",
+                    "src/RO/Cnp/Functions.php"
+                ],
+                "psr-4": {
+                    "Stdnum\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Gabriel Marinescu",
+                    "email": "gabriel.marinescu@gmail.com"
+                }
+            ],
+            "description": "International identifier validation, normalization, formatting, detection and deterministic test-data generation for PHP, with optional Laravel, Symfony, Doctrine and FakerPHP integrations.",
+            "homepage": "https://php-stdnum.org/",
+            "keywords": [
+                "IBAN",
+                "ISBN",
+                "checksum",
+                "doctrine",
+                "faker",
+                "fakerphp",
+                "identifier",
+                "laravel",
+                "national-id",
+                "normalization",
+                "passport",
+                "postal-code",
+                "stdnum",
+                "symfony",
+                "tax-id",
+                "test-data",
+                "validation",
+                "value-object",
+                "vat",
+                "vies"
+            ],
+            "support": {
+                "docs": "https://php-stdnum.org/library/docs/",
+                "email": "contact@php-stdnum.org",
+                "issues": "https://github.com/php-stdnum/php-stdnum/issues",
+                "security": "https://github.com/php-stdnum/php-stdnum/security/policy",
+                "source": "https://github.com/php-stdnum/php-stdnum"
+            },
+            "time": "2026-12-19T07:00:42+00:00",
+            "published-time": "2026-12-19T07:18:50+00:00"
         },
         {
             "name": "phpoption/phpoption",
@@ -13422,8 +13552,8 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "ext-xsl": "*",
-        "php": "^8.5.14"
+        "php": "^8.5.14",
+        "ext-xsl": "*"
     },
     "platform-dev": {},
     "platform-overrides": {

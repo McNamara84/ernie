@@ -315,6 +315,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(6)->by((string) ($account->id ?? $request->ip()));
         });
 
+        // Debounced editor typing plus one batch per related-work list or CSV import.
+        RateLimiter::for('identifier-checksum', fn (Request $request): Limit => Limit::perMinute(120)
+            ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for('related-identifier-labels', fn (Request $request): Limit => Limit::perMinute(30)
             ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
