@@ -490,9 +490,11 @@ describe('caching', function (): void {
     it('builds the cached documents with APP_URL regardless of the request host', function (): void {
         sitemapLandingPage('10.5880/gfz.2026.001');
 
-        $locs = sitemapLocs($this->get('http://ernie.old-host.example/sitemaps/doi-1.xml'));
+        // The request goes to localhost; only APP_URL names dataservices.example.org.
+        $response = $this->get('/sitemaps/doi-1.xml')->assertOk();
 
-        expect($locs[0])->toStartWith('https://dataservices.example.org/10.5880/gfz.2026.001/');
+        expect(sitemapLocs($response)[0])->toStartWith('https://dataservices.example.org/10.5880/gfz.2026.001/')
+            ->and($response->getContent())->not->toContain('localhost');
     });
 });
 

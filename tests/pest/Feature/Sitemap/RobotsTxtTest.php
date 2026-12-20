@@ -24,11 +24,13 @@ it('serves the crawler rules unchanged and ends with the Sitemap line', function
 });
 
 it('takes the host of the Sitemap line from APP_URL, not from the request', function (): void {
+    // The request goes to localhost; only APP_URL names dataservices.gfz.de.
     config(['app.url' => 'https://dataservices.gfz.de/']);
 
-    $content = (string) $this->get('http://ernie.old-host.example/robots.txt')->getContent();
+    $content = (string) $this->get('/robots.txt')->assertOk()->getContent();
 
-    expect($content)->toEndWith("Sitemap: https://dataservices.gfz.de/sitemap.xml\n");
+    expect($content)->toEndWith("Sitemap: https://dataservices.gfz.de/sitemap.xml\n")
+        ->not->toContain('localhost');
 });
 
 it('omits the Sitemap line when the sitemap is disabled', function (): void {
