@@ -1,9 +1,13 @@
 import { FUNDER_IDENTIFIER_TYPES, type FunderIdentifierType } from './types';
 
 /**
- * Detects the funderIdentifierType of an identifier, the same way as the backend
+ * Detects the funderIdentifierType of an identifier like the backend
  * (`App\Support\FunderIdentifierTypeDetector`). Legacy funding references were
  * stored without a type; Validate infers it before checking the check digits.
+ *
+ * Unlike the backend, the host must start the identifier (after an optional
+ * scheme and "www."), so "example.org/?ror.org/…" is not a ROR ID. Every ID that
+ * these registries issue starts with their host, so both sides agree on them.
  */
 export function detectFunderIdentifierType(identifier: string | null | undefined): FunderIdentifierType | null {
     const trimmed = identifier?.trim() ?? '';
@@ -15,10 +19,10 @@ export function detectFunderIdentifierType(identifier: string | null | undefined
         .replace(/^https?:\/\//, '')
         .replace(/^www\./, '');
 
-    if (normalized.includes('ror.org/')) return FUNDER_IDENTIFIER_TYPES.ROR;
-    if (/doi\.org\/10\.13039\//.test(normalized)) return FUNDER_IDENTIFIER_TYPES.CROSSREF;
-    if (normalized.includes('isni.org') || /^[0-9]{15}[0-9X]$/i.test(trimmed.replace(/[\s-]/g, ''))) return FUNDER_IDENTIFIER_TYPES.ISNI;
-    if (normalized.includes('grid.ac')) return FUNDER_IDENTIFIER_TYPES.GRID;
+    if (/^ror\.org\//.test(normalized)) return FUNDER_IDENTIFIER_TYPES.ROR;
+    if (/^doi\.org\/10\.13039\//.test(normalized)) return FUNDER_IDENTIFIER_TYPES.CROSSREF;
+    if (/^isni\.org(?:\/|$)/.test(normalized) || /^[0-9]{15}[0-9X]$/i.test(trimmed.replace(/[\s-]/g, ''))) return FUNDER_IDENTIFIER_TYPES.ISNI;
+    if (/^grid\.ac(?:\/|$)/.test(normalized)) return FUNDER_IDENTIFIER_TYPES.GRID;
 
     return FUNDER_IDENTIFIER_TYPES.OTHER;
 }

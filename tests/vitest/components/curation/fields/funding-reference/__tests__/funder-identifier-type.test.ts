@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { detectFunderIdentifierType, effectiveFunderIdentifierType } from '@/components/curation/fields/funding-reference/funder-identifier-type';
 
-// Mirrors tests/pest/Unit/Support/FunderIdentifierTypeDetectorTest.php, so both sides infer the same type.
+// Mirrors tests/pest/Unit/Support/FunderIdentifierTypeDetectorTest.php, so both sides infer the same type for real IDs.
 describe('detectFunderIdentifierType', () => {
     it.each([null, undefined, '', '   '])('returns null for %j', (identifier) => {
         expect(detectFunderIdentifierType(identifier)).toBeNull();
@@ -29,6 +29,14 @@ describe('detectFunderIdentifierType', () => {
         ['grid.ac/institutes/grid.12345.a', 'GRID'],
         ['funder-42', 'Other'],
         ['00000001216267301', 'Other'],
+        // The registry host must start the identifier.
+        ['https://example.org/ror.org/02t274463', 'Other'],
+        ['https://ror.org.example.com/02t274463', 'Other'],
+        ['https://example.org/?u=https://isni.org/isni/0000000121032683', 'Other'],
+        ['https://isni.org.example.com/isni/x', 'Other'],
+        ['https://isni.org', 'ISNI'],
+        ['https://example.org/doi.org/10.13039/501100000780', 'Other'],
+        ['https://grid.ac.example.com/grid.4991.5', 'Other'],
     ])('detects %s as %s', (identifier, type) => {
         expect(detectFunderIdentifierType(identifier)).toBe(type);
     });
