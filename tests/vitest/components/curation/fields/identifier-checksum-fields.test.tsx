@@ -185,6 +185,28 @@ describe('Funding reference identifier check digits', () => {
         expect(requests).toEqual([[{ type: type.toUpperCase(), value: identifier }]]);
     });
 
+    it.each([
+        ['ISNI', '0000000121032684', null, ISNI_MESSAGE],
+        ['ISNI', 'https://isni.org/isni/0000000121032684', '', ISNI_MESSAGE],
+        ['ROR', TYPO_ROR, '  ', ROR_MESSAGE],
+    ])('detects a missing type like Validate and checks the %s %s', async (type, identifier, storedType, message) => {
+        const requests = installChecksumServer();
+        renderFunding({ funderIdentifier: identifier, funderIdentifierType: storedType });
+
+        expect(await screen.findByTestId('funding-reference-checksum-warning-0', {}, { timeout: 3000 })).toHaveTextContent(message);
+        expect(screen.getByRole('link')).toHaveTextContent(`${type}: ${identifier}`);
+        expect(requests).toEqual([[{ type, value: identifier }]]);
+    });
+
+    it('treats an untyped ROR ID from the local directory as known', async () => {
+        const requests = installChecksumServer();
+        renderFunding({ funderIdentifier: KNOWN_ROR, funderIdentifierType: null });
+
+        await settle();
+        expect(requests).toHaveLength(0);
+        expect(screen.getByRole('link')).toHaveTextContent(`ROR: ${KNOWN_ROR}`);
+    });
+
     it('warns that the check could not be performed when the request fails', async () => {
         installChecksumServer({ status: 500 });
         renderFunding({ funderIdentifier: '0000000121032684', funderIdentifierType: 'ISNI' });
@@ -199,7 +221,8 @@ describe('Funding reference identifier check digits', () => {
         ['a Crossref Funder ID', 'https://doi.org/10.13039/501100001659', 'Crossref Funder ID'],
         ['a GRID ID', 'grid.23731.34', 'GRID'],
         ['a missing identifier', '', 'ISNI'],
-        ['a missing type', '0000000121032684', null],
+        ['an untyped identifier that is neither ROR nor ISNI', 'funder-42', null],
+        ['an untyped Crossref Funder ID', 'https://doi.org/10.13039/501100001659', ''],
     ])('does not check %s', async (_label, identifier, type) => {
         const requests = installChecksumServer();
         renderFunding({ funderIdentifier: identifier, funderIdentifierType: type });

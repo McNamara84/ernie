@@ -83,14 +83,18 @@ const storedItem: RelatedItem = {
     ],
 };
 
-function renderForm(initialValue: Partial<RelatedItem> = storedItem, serverErrors?: Record<string, string[]> | null) {
+function renderForm(
+    initialValue: Partial<RelatedItem> = storedItem,
+    serverErrors?: Record<string, string[]> | null,
+    onSubmit: (values: unknown) => void = vi.fn(),
+) {
     return render(
         <RelatedItemForm
             initialValue={initialValue}
             resourceTypes={resourceTypes}
             relationTypes={relationTypes}
             contributorTypes={contributorTypes}
-            onSubmit={vi.fn()}
+            onSubmit={onSubmit}
             enableLookup={false}
             serverErrors={serverErrors}
         />,
@@ -149,13 +153,16 @@ describe('RelatedItemForm check digit warnings', () => {
         );
 
         await user.click(creatorsTrigger);
-        expect(screen.getByTestId('related-item-creators-0-name-identifier-checksum-warning')).toHaveTextContent(
-            `ORCID ${INVALID_ORCID}: ${MESSAGES.ORCID}`,
-        );
-        expect(screen.getByTestId('related-item-creators-0-affiliation-0-checksum-warning')).toHaveTextContent(
-            `Affiliation GFZ (${INVALID_ROR}): ${MESSAGES.ROR}`,
-        );
+        // A flagged identifier gets an input, described by the warning.
+        const orcidInput = screen.getByRole('textbox', { name: 'ORCID of Doe, Jane' });
+        expect(orcidInput).toHaveValue(INVALID_ORCID);
+        expect(orcidInput).toHaveAttribute('aria-describedby', 'related-item-creators-0-name-identifier-message');
+        expect(screen.getByTestId('related-item-creators-0-name-identifier-checksum-warning')).toHaveTextContent(MESSAGES.ORCID);
+        expect(screen.getByRole('textbox', { name: 'ROR of affiliation GFZ' })).toHaveValue(INVALID_ROR);
+        expect(screen.getByTestId('related-item-creators-0-affiliation-0-checksum-warning')).toHaveTextContent(MESSAGES.ROR);
+        // Valid identifiers stay out of the way.
         expect(screen.queryByTestId('related-item-creators-1-name-identifier-checksum-warning')).not.toBeInTheDocument();
+        expect(screen.queryByRole('textbox', { name: 'ORCID of Roe, Rick' })).not.toBeInTheDocument();
 
         await user.click(screen.getByRole('button', { name: /Contributors \(1\)/ }));
         expect(screen.getByTestId('related-item-contributors-0-name-identifier-checksum-warning')).toHaveTextContent(MESSAGES.ORCID);
@@ -173,9 +180,8 @@ describe('RelatedItemForm check digit warnings', () => {
         });
 
         await user.click(await screen.findByRole('button', { name: /Creators \(1\).*Check identifiers/ }, { timeout: 3000 }));
-        expect(screen.getByTestId('related-item-creators-0-name-identifier-checksum-warning')).toHaveTextContent(
-            'ISNI 0000000121032683: Could not verify the check digit',
-        );
+        expect(screen.getByTestId('related-item-creators-0-name-identifier-checksum-warning')).toHaveTextContent('Could not verify the check digit');
+        expect(screen.getByRole('textbox', { name: 'ISNI of Doe, Jane' })).toHaveValue('0000000121032683');
     });
 
     it('shows 422 errors on the identifier and on creator and contributor identifiers', async () => {
@@ -199,6 +205,143 @@ describe('RelatedItemForm check digit warnings', () => {
         await settle();
         expect(screen.queryByTestId('related-item-identifier-checksum-warning')).not.toBeInTheDocument();
         expect(screen.queryByTestId('related-item-creators-0-name-identifier-checksum-warning')).not.toBeInTheDocument();
+    });
+
+    it('lets curators correct a flagged identifier and keeps the input while they type', async () => {
+        installChecksumServer();
+        const onSubmit = vi.fn();
+        const user = userEvent.setup();
+        renderForm({ ...storedItem, identifier: null, identifier_type: null, contributors: [] }, undefined, onSubmit);
+
+        await user.click(await screen.findByRole('button', { name: /Creators \(2\).*Check identifiers/ }, { timeout: 3000 }));
+        const orcidInput = screen.getByRole('textbox', { name: 'ORCID of Doe, Jane' });
+
+        await user.clear(orcidInput);
+        await settle();
+        expect(screen.getByRole('textbox', { name: 'ORCID of Doe, Jane' })).toHaveValue('');
+        expect(screen.getByRole('button', { name: 'Remove ORCID of Doe, Jane' })).toBeDisabled();
+
+        await user.type(orcidInput, '0000-0002-1825-0097');
+        await settle();
+        expect(screen.queryByTestId('related-item-creators-0-name-identifier-checksum-warning')).not.toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'ORCID of Doe, Jane' })).toHaveValue('0000-0002-1825-0097');
+
+        await user.click(screen.getByRole('button', { name: /^Save$/ }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(onSubmit.mock.calls[0][0].creators[0]).toMatchObject({
+            name: 'Doe, Jane',
+            name_identifier: '0000-0002-1825-0097',
+            name_identifier_scheme: 'ORCID',
+        });
+    });
+
+    it('removes a flagged identifier without removing the person or the affiliation', async () => {
+        installChecksumServer();
+        const onSubmit = vi.fn();
+        const user = userEvent.setup();
+        renderForm({ ...storedItem, identifier: null, identifier_type: null, contributors: [] }, undefined, onSubmit);
+
+        await user.click(await screen.findByRole('button', { name: /Creators \(2\).*Check identifiers/ }, { timeout: 3000 }));
+        await user.click(screen.getByRole('button', { name: 'Remove ORCID of Doe, Jane' }));
+        await user.click(screen.getByRole('button', { name: 'Remove ROR of affiliation GFZ' }));
+        await settle();
+
+        expect(screen.queryByTestId('related-item-creators-0-name-identifier-checksum-warning')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('related-item-creators-0-affiliation-0-checksum-warning')).not.toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'ROR of affiliation GFZ' })).toHaveValue('');
+        expect(screen.getByRole('button', { name: /^Creators \(2\)$/ })).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: /^Save$/ }));
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        const [jane, rick] = onSubmit.mock.calls[0][0].creators;
+        expect(jane).toMatchObject({ name: 'Doe, Jane', name_identifier: null });
+        expect(jane.affiliations).toEqual([expect.objectContaining({ name: 'GFZ', affiliation_identifier: null })]);
+        expect(rick).toMatchObject({ name: 'Roe, Rick', name_identifier: '0000-0002-1825-0097' });
+    });
+
+    it('clears a server error as soon as the identifier is edited', async () => {
+        installChecksumServer();
+        const user = userEvent.setup();
+        renderForm({ ...storedItem, identifier: null, identifier_type: null, contributors: [] }, { 'creators.0.name_identifier': [MESSAGES.ORCID] });
+
+        const input = await screen.findByRole('textbox', { name: 'ORCID of Doe, Jane' });
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByTestId('related-item-creators-0-name-identifier-error')).toHaveTextContent(MESSAGES.ORCID);
+
+        await user.clear(input);
+        expect(screen.queryByTestId('related-item-creators-0-name-identifier-error')).not.toBeInTheDocument();
+        expect(input).toHaveAttribute('aria-invalid', 'false');
+        // The live check takes over for the edited value.
+        await user.type(input, INVALID_ORCID);
+        await settle();
+        expect(screen.getByTestId('related-item-creators-0-name-identifier-checksum-warning')).toHaveTextContent(MESSAGES.ORCID);
+    });
+
+    it.each([
+        ['the error of a removed creator does not move to the next one', 'creators.0.name_identifier', 'Remove creator 1', null],
+        ['an error moves with its creator when a row above is removed', 'creators.1.name_identifier', 'Remove creator 1', 'Rick has a wrong ORCID.'],
+    ])('%s', async (_label, errorKey, removeLabel, expectedError) => {
+        installChecksumServer();
+        const user = userEvent.setup();
+        renderForm(
+            {
+                ...storedItem,
+                identifier: null,
+                identifier_type: null,
+                creators: [
+                    person({ name_identifier: '0000-0001-5109-3700', name_identifier_scheme: 'ORCID' }),
+                    person({ name: 'Roe, Rick', name_identifier: '0000-0002-1825-0097', name_identifier_scheme: 'ORCID', position: 1 }),
+                ],
+                contributors: [],
+            },
+            { [errorKey]: [errorKey.startsWith('creators.1') ? 'Rick has a wrong ORCID.' : 'Jane has a wrong ORCID.'] },
+        );
+
+        await screen.findByTestId(`related-item-${errorKey.replace(/\.name_identifier$/, '').replace('.', '-')}-name-identifier-error`);
+        await user.click(screen.getByRole('button', { name: removeLabel }));
+
+        expect(screen.getByRole('button', { name: /^Creators \(1\)/ })).toBeInTheDocument();
+        if (expectedError === null) {
+            expect(screen.queryByTestId('related-item-creators-0-name-identifier-error')).not.toBeInTheDocument();
+            expect(screen.queryByRole('textbox', { name: 'ORCID of Roe, Rick' })).not.toBeInTheDocument();
+            expect(screen.queryByText('Check identifiers')).not.toBeInTheDocument();
+        } else {
+            expect(screen.getByTestId('related-item-creators-0-name-identifier-error')).toHaveTextContent(expectedError);
+            expect(screen.getByRole('textbox', { name: 'ORCID of Roe, Rick' })).toHaveValue('0000-0002-1825-0097');
+        }
+    });
+
+    it('drops the errors of creators that a DOI lookup replaces', async () => {
+        installChecksumServer();
+        server.use(
+            http.get('/api/v1/citation-lookup', () =>
+                HttpResponse.json({
+                    source: 'crossref',
+                    identifier: '10.1234/x',
+                    identifier_type: 'DOI',
+                    title: 'Autofilled Title',
+                    creators: [{ name: 'Moe, Max', name_type: 'Personal', name_identifier: '0000-0002-1825-0097', name_identifier_scheme: 'ORCID' }],
+                }),
+            ),
+        );
+        const user = userEvent.setup();
+        render(
+            <RelatedItemForm
+                initialValue={{ ...storedItem, identifier: '10.1234/x', identifier_type: 'DOI', contributors: [] }}
+                resourceTypes={resourceTypes}
+                relationTypes={relationTypes}
+                contributorTypes={contributorTypes}
+                onSubmit={vi.fn()}
+                serverErrors={{ 'creators.0.name_identifier': [MESSAGES.ORCID] }}
+            />,
+        );
+
+        expect(await screen.findByTestId('related-item-creators-0-name-identifier-error')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /Look up DOI metadata/i }));
+
+        expect(await screen.findByRole('button', { name: /^Creators \(1\)$/ }, { timeout: 3000 })).toBeInTheDocument();
+        expect(screen.queryByTestId('related-item-creators-0-name-identifier-error')).not.toBeInTheDocument();
+        expect(screen.queryByRole('textbox', { name: 'ORCID of Moe, Max' })).not.toBeInTheDocument();
     });
 
     it('opens the titles section for title errors', async () => {

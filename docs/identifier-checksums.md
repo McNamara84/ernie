@@ -36,7 +36,15 @@ Related items passed through from an XML upload on the first Validate are not ch
 because the editor cannot correct them before they exist. The audit command reports them.
 
 Funding references without a funder identifier type use `FunderIdentifierTypeDetector`
-to decide whether a ROR or ISNI check applies.
+to decide whether a ROR or ISNI check applies. The editor mirrors it in
+`funder-identifier-type.ts`, so its warnings and badges match Validate.
+
+Person identifiers in Authors and Contributors are checked as ORCID iDs, whatever scheme
+is stored, because the editor loads them into the ORCID field.
+
+In the citation form, creator and contributor identifiers come from the DOI lookup or the
+stored item. A flagged identifier gets an input and a Remove button, so curators can fix
+a rejected save without deleting the person.
 
 ## Live warnings in the editor
 
@@ -66,6 +74,7 @@ php artisan identifiers:audit-checksums --type=ROR --type=ORCID --format=csv > c
 
 The command only reads. It checks related identifiers, related items with their creators,
 contributors and affiliations, resource affiliations, funding references, persons and
-institutions. Each finding names the table, record, affected resource ids and DOIs.
+institutions. Persons without a stored scheme are checked as ORCID iDs, like in the
+editor. Each finding names the table, record, affected resource ids and DOIs.
 `--format` accepts `table` (default), `json` and `csv`. Run it after deploying a version
 that adds a type, and correct the findings in the editor.

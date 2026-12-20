@@ -16,6 +16,7 @@ import type { AffiliationTag } from '@/types/affiliations';
 import { IdentifierChecksumHint } from '../identifier-checksum-hint';
 import InputField from '../input-field';
 import { RorCatalogContext, RorInputFeedback } from '../ror-input-feedback';
+import { effectiveFunderIdentifierType } from './funder-identifier-type';
 import { searchRorFunders } from './ror-search';
 import type { FundingReferenceEntry, RorFunder } from './types';
 
@@ -67,7 +68,9 @@ export function FundingReferenceItem({
     const validation = useFundingReferenceValidation(funding);
 
     // Check digits of ROR and ISNI funder identifiers. ROR IDs from the local directory are known to be valid.
-    const funderChecksumType = canonicalChecksumType(funding.funderIdentifierType);
+    // Legacy references have no stored type; it is detected like Validate does.
+    const funderIdentifierType = effectiveFunderIdentifierType(funding.funderIdentifierType, funding.funderIdentifier);
+    const funderChecksumType = canonicalChecksumType(funderIdentifierType);
     const checksumApplies = funderChecksumType === 'ROR' || funderChecksumType === 'ISNI';
     const knownRor = funderChecksumType === 'ROR' && rorIndex.has(canonicalRorId(funding.funderIdentifier ?? '') ?? '');
     const funderChecksum = useIdentifierChecksum(funderChecksumType, funding.funderIdentifier, { enabled: checksumApplies && !knownRor });
@@ -319,7 +322,7 @@ export function FundingReferenceItem({
                 </div>
 
                 {/* Funder Identifier Badge (ROR, Crossref Funder ID, etc.) */}
-                {funding.funderIdentifier && funding.funderIdentifierType && (
+                {funding.funderIdentifier && funderIdentifierType && (
                     <div className="flex items-center gap-2">
                         <a
                             href={funding.funderIdentifier}
@@ -332,12 +335,12 @@ export function FundingReferenceItem({
                                 variant="outline"
                                 className="cursor-pointer text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
                             >
-                                {funding.funderIdentifierType === 'ROR' && '🏛️ '}
-                                {funding.funderIdentifierType === 'Crossref Funder ID' && '🔗 '}
-                                {funding.funderIdentifierType === 'ISNI' && '📇 '}
-                                {funding.funderIdentifierType === 'GRID' && '🌐 '}
-                                {funding.funderIdentifierType === 'Other' && '🏷️ '}
-                                {funding.funderIdentifierType}: {funding.funderIdentifier}
+                                {funderIdentifierType === 'ROR' && '🏛️ '}
+                                {funderIdentifierType === 'Crossref Funder ID' && '🔗 '}
+                                {funderIdentifierType === 'ISNI' && '📇 '}
+                                {funderIdentifierType === 'GRID' && '🌐 '}
+                                {funderIdentifierType === 'Other' && '🏷️ '}
+                                {funderIdentifierType}: {funding.funderIdentifier}
                             </Badge>
                         </a>
                     </div>

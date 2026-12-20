@@ -53,6 +53,10 @@ beforeEach(function (): void {
     $creatorLink = ResourceCreator::create(['resource_id' => $this->resource->id, 'creatorable_type' => Person::class, 'creatorable_id' => $wrongOrcid->id, 'position' => 0]);
     ResourceContributor::create(['resource_id' => $this->otherResource->id, 'contributorable_type' => Person::class, 'contributorable_id' => $wrongOrcid->id, 'position' => 0]);
     Person::factory()->create(['name_identifier' => 'https://orcid.org/0000-0002-1825-0097', 'name_identifier_scheme' => 'ORCID']);
+    // Legacy people without a scheme: the editor treats their identifier as an ORCID.
+    $untaggedOrcid = Person::factory()->create(['name_identifier' => '0000-0001-5109-3701', 'name_identifier_scheme' => null]);
+    ResourceCreator::create(['resource_id' => $this->otherResource->id, 'creatorable_type' => Person::class, 'creatorable_id' => $untaggedOrcid->id, 'position' => 0]);
+    Person::factory()->create(['name_identifier' => '0000-0001-5109-3700', 'name_identifier_scheme' => '']);
     Institution::factory()->create(['name_identifier' => 'https://ror.org/03wd9za21', 'name_identifier_scheme' => 'ROR']);
     Institution::factory()->create(['name_identifier' => 'lab-17', 'name_identifier_scheme' => 'labid']);
 
@@ -84,6 +88,7 @@ it('reports every stored identifier with a wrong check digit and its resources',
         'affiliations.identifier ROR https://ror.org/03j7hsg31',
         'funding_references.funder_identifier ISNI https://isni.org/isni/0000000121032684',
         'funding_references.funder_identifier ROR https://ror.org/03j7hsg31',
+        'persons.name_identifier ORCID 0000-0001-5109-3701',
         'persons.name_identifier ORCID https://orcid.org/0000-0002-1825-0098',
         'related_identifiers.identifier ISBN 978-0-306-40615-8',
         'related_item_contributor_affiliations.affiliation_identifier ROR 04z8jg39',
@@ -92,10 +97,15 @@ it('reports every stored identifier with a wrong check digit and its resources',
         'related_items.identifier ISSN 0378-5954',
     ]);
 
-    $person = collect($report['findings'])->firstWhere('source', 'persons.name_identifier');
+    $person = collect($report['findings'])->firstWhere('value', 'https://orcid.org/0000-0002-1825-0098');
     expect($person['resource_ids'])->toBe([$this->resource->id, $this->otherResource->id])
         ->and($person['dois'])->toBe(['10.5880/audit.1'])
         ->and($person['message'])->toBe('The ORCID iD check digit is wrong. Please verify the ORCID iD.');
+
+    $untagged = collect($report['findings'])->firstWhere('value', '0000-0001-5109-3701');
+    expect($untagged['type'])->toBe('ORCID')
+        ->and($untagged['resource_ids'])->toBe([$this->otherResource->id])
+        ->and($untagged['dois'])->toBe([]);
 
     $affiliation = collect($report['findings'])->firstWhere('source', 'affiliations.identifier');
     expect($affiliation['resource_ids'])->toBe([$this->resource->id]);
@@ -109,7 +119,7 @@ it('counts valid, invalid and unchecked values per type', function (): void {
         ->and($summary['ISSN'])->toBe(['valid' => 1, 'invalid' => 1, 'unchecked' => 0])
         ->and($summary['ROR'])->toBe(['valid' => 2, 'invalid' => 4, 'unchecked' => 0])
         ->and($summary['ISNI'])->toBe(['valid' => 1, 'invalid' => 1, 'unchecked' => 0])
-        ->and($summary['ORCID'])->toBe(['valid' => 1, 'invalid' => 2, 'unchecked' => 0])
+        ->and($summary['ORCID'])->toBe(['valid' => 2, 'invalid' => 3, 'unchecked' => 0])
         ->and($summary['EAN13'])->toBe(['valid' => 0, 'invalid' => 0, 'unchecked' => 0]);
 });
 
@@ -125,7 +135,7 @@ it('writes CSV rows with joined resource ids and DOIs', function (): void {
     $lines = array_values(array_filter(explode("\n", Artisan::output())));
 
     expect($lines[0])->toBe('source,record_id,resource_ids,dois,type,value,message')
-        ->and($lines)->toHaveCount(3)
+        ->and($lines)->toHaveCount(4)
         ->and(collect($lines)->contains(fn (string $line): bool => str_starts_with($line, 'persons.name_identifier,')
             && str_contains($line, ",{$this->resource->id}|{$this->otherResource->id},10.5880/audit.1,ORCID,")))->toBeTrue();
 });

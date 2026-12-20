@@ -2850,7 +2850,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <p>
                                     ERNIE checks the check digits of ISBN, ISSN, EAN-13 and UPC identifiers and of ORCID iD, ISNI and ROR name and
                                     affiliation identifiers. A wrong check digit is shown while you edit, and the item cannot be saved until it is
-                                    corrected.
+                                    corrected. A creator or contributor with a wrong identifier gets an input to correct it and a{' '}
+                                    <strong>Remove</strong> button that keeps the person and drops only the identifier.
                                 </p>
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={4} title="Save & Reorder">
@@ -2935,8 +2936,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </li>
                             <li>
                                 <strong>Funder Identifier:</strong> ROR, Crossref Funder ID, ISNI, GRID, or Other identifier shown as a badge after a
-                                funder match is selected. ROR and ISNI identifiers with a wrong check digit show a warning;{' '}
-                                <strong>Save Draft</strong> keeps them, <strong>Validate</strong> rejects them.
+                                funder match is selected. Older entries without a stored type show the type detected from the identifier. ROR and ISNI
+                                identifiers with a wrong check digit show a warning; <strong>Save Draft</strong> keeps them, <strong>Validate</strong>{' '}
+                                rejects them.
                             </li>
                             <li>
                                 <strong>Show award details:</strong> Expands the optional award fields for grant-level metadata.

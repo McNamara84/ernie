@@ -199,6 +199,12 @@ final class AuditIdentifierChecksums extends Command
                 ->select('id', 'name_identifier as value', 'name_identifier_scheme as type');
 
             foreach ($entities->lazyById(self::CHUNK_SIZE) as $row) {
+                // The editor loads every person identifier into the ORCID field and Validate checks it as an
+                // ORCID, so legacy rows without a scheme are audited as ORCIDs as well.
+                if ($class === Person::class && trim((string) $row->type) === '') {
+                    $row->type = 'ORCID';
+                }
+
                 yield $this->row("{$table}.name_identifier", $row, null, [$class, (int) $row->id]);
             }
         }
