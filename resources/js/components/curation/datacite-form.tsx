@@ -4189,11 +4189,6 @@ export default function DataCiteForm({
                     </AccordionTrigger>
                     <AccordionContent>
                         <div className="space-y-4">
-                            {resourceTypeLicenses.loading && (
-                                <p role="status" className="text-sm text-muted-foreground">
-                                    Loading license choices…
-                                </p>
-                            )}
                             {resourceTypeLicenses.error && (
                                 <p role="alert" className="text-sm text-destructive">
                                     License choices could not be loaded. Select the resource type again to retry.
@@ -4224,6 +4219,7 @@ export default function DataCiteForm({
                                         onAdd={addLicense}
                                         onRemove={() => removeLicense(index)}
                                         isFirst={index === 0}
+                                        loadingChoices={index === 0 && resourceTypeLicenses.loading}
                                         canAdd={canAddLicenseEntry(licenseEntries)}
                                         required={index === 0}
                                         customNameRequired={index === 0}
@@ -4370,31 +4366,28 @@ export default function DataCiteForm({
                         />
                     </AccordionTrigger>
                     <AccordionContent>
-                        {isLoadingVocabularies ? (
-                            <div className="py-8 text-center text-muted-foreground">Loading vocabularies...</div>
-                        ) : (
-                            <ControlledVocabulariesField
-                                scienceKeywords={gcmdVocabularies.science}
-                                platforms={gcmdVocabularies.platforms}
-                                instruments={gcmdVocabularies.instruments}
-                                mslVocabulary={gcmdVocabularies.msl}
-                                chronostratVocabulary={gcmdVocabularies.chronostratigraphy}
-                                gemetVocabulary={gcmdVocabularies.gemet}
-                                analyticalMethodsVocabulary={gcmdVocabularies.analytical_methods}
-                                euroscivocVocabulary={gcmdVocabularies.euroscivoc}
-                                simpleLithologyVocabulary={gcmdVocabularies.simple_lithology}
-                                selectedKeywords={gcmdKeywords}
-                                onChange={setGcmdKeywords}
-                                showMslTab={hasMslTrigger && thesauriAvailability.msl_keywords}
-                                showChronostratTab={thesauriAvailability.chronostratigraphy}
-                                showGemetTab={thesauriAvailability.gemet}
-                                showAnalyticalMethodsTab={thesauriAvailability.analytical_methods}
-                                showEuroSciVocTab={thesauriAvailability.euroscivoc}
-                                showSimpleLithologyTab={thesauriAvailability.simple_lithology}
-                                autoSwitchToMsl={shouldAutoSwitchToMsl}
-                                enabledThesauri={thesauriAvailability}
-                            />
-                        )}
+                        <ControlledVocabulariesField
+                            scienceKeywords={gcmdVocabularies.science}
+                            platforms={gcmdVocabularies.platforms}
+                            instruments={gcmdVocabularies.instruments}
+                            mslVocabulary={gcmdVocabularies.msl}
+                            chronostratVocabulary={gcmdVocabularies.chronostratigraphy}
+                            gemetVocabulary={gcmdVocabularies.gemet}
+                            analyticalMethodsVocabulary={gcmdVocabularies.analytical_methods}
+                            euroscivocVocabulary={gcmdVocabularies.euroscivoc}
+                            simpleLithologyVocabulary={gcmdVocabularies.simple_lithology}
+                            selectedKeywords={gcmdKeywords}
+                            onChange={setGcmdKeywords}
+                            showMslTab={hasMslTrigger && thesauriAvailability.msl_keywords}
+                            showChronostratTab={thesauriAvailability.chronostratigraphy}
+                            showGemetTab={thesauriAvailability.gemet}
+                            showAnalyticalMethodsTab={thesauriAvailability.analytical_methods}
+                            showEuroSciVocTab={thesauriAvailability.euroscivoc}
+                            showSimpleLithologyTab={thesauriAvailability.simple_lithology}
+                            autoSwitchToMsl={shouldAutoSwitchToMsl}
+                            enabledThesauri={thesauriAvailability}
+                            loading={isLoadingVocabularies}
+                        />
                     </AccordionContent>
                 </AccordionItem>
                 <AccordionItem value="free-keywords">

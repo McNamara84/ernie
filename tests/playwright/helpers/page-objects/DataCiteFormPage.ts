@@ -341,8 +341,8 @@ export class DataCiteFormPage {
     async fillAllRequiredFields() {
         await this.fillResourceInfo();
         await this.expandAccordion(this.licensesAccordion);
-        // The chosen resource type reloads the license choices. Their loading notice
-        // sits above the license field, so the field moves up when the choices arrive.
+        // The chosen resource type reloads the license choices. Until they arrive,
+        // the license select offers no licenses.
         await expect(this.page.getByRole('status').filter({ hasText: 'Loading license choices' })).toHaveCount(0);
         await this.selectOption(this.primaryLicenseSelect, this.page.getByRole('option', { name: /Creative Commons Attribution 4\.0/i }).first());
         await this.fillAbstract('This is a comprehensive test abstract for validating a complete metadata submission.');
