@@ -595,6 +595,12 @@ describe('DataCiteForm', () => {
     });
 
     describe('Accordion bulk controls', () => {
+        // Used Instruments shows while the PID4INST availability is checked.
+        const waitForUsedInstrumentsHidden = () =>
+            waitFor(() => {
+                expect(screen.queryByTestId('used-instruments-section')).not.toBeInTheDocument();
+            });
+
         it('renders collapse-all actions next to visible field group triggers and hides expand-all while all are open', async () => {
             await renderDataCiteForm();
 
@@ -662,6 +668,7 @@ describe('DataCiteForm', () => {
             });
 
             await renderDataCiteForm();
+            await waitForUsedInstrumentsHidden();
 
             fireEvent.click(screen.getAllByRole('button', { name: /Collapse all field groups/i })[0]);
 
@@ -723,6 +730,7 @@ describe('DataCiteForm', () => {
             });
 
             await renderDataCiteForm();
+            await waitForUsedInstrumentsHidden();
 
             fireEvent.click(screen.getAllByRole('button', { name: /Expand all field groups/i })[0]);
 
@@ -753,6 +761,7 @@ describe('DataCiteForm', () => {
             });
 
             await renderDataCiteForm();
+            await waitForUsedInstrumentsHidden();
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
             await user.click(screen.getAllByRole('button', { name: /Expand all field groups/i })[0]);
@@ -782,6 +791,7 @@ describe('DataCiteForm', () => {
             });
 
             await renderDataCiteForm();
+            await waitForUsedInstrumentsHidden();
             vi.useFakeTimers();
 
             try {

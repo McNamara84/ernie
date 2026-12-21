@@ -3,6 +3,7 @@ import { describe, vi } from 'vitest';
 
 import DataCiteForm from '@/components/curation/datacite-form';
 import { Sidebar, SidebarContent, SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import type { InstrumentSelection } from '@/types';
 
 import { expect, page, render, test } from '../helpers/test';
 
@@ -26,6 +27,10 @@ const LICENSES = [
 const SCIENCE_KEYWORDS = [
     { id: 'earth-science', text: 'EARTH SCIENCE', language: 'en', scheme: 'Science Keywords', schemeURI: '', description: '', children: [] },
 ];
+// Resolved already, so the editor does not ask the registry for their names.
+const INSTRUMENTS: InstrumentSelection[] = [
+    { pid: '21.T11998/0000-001A-3905-1', pidType: 'Handle', name: 'Fluxgate Magnetometer', resolution: { status: 'matched' } },
+];
 // The vocabularies enabled when the thesauri availability does not say otherwise.
 const VOCABULARY_PATHS = [
     'gcmd-science-keywords',
@@ -37,7 +42,10 @@ const VOCABULARY_PATHS = [
     'euroscivoc',
 ].map((slug) => `/vocabularies/${slug}`);
 
-/** Answer the editor's requests, but hold the vocabularies and license choices until they are released. */
+/**
+ * Answer the editor's requests, but hold the vocabularies, the license choices,
+ * the PID4INST availability and the instrument list until they are released.
+ */
 function holdLoadingSections({ keywords }: { keywords: boolean }) {
     const held: Array<() => void> = [];
     let holding = true;
@@ -49,8 +57,9 @@ function holdLoadingSections({ keywords }: { keywords: boolean }) {
         if (pathname === '/api/v1/licenses/ernie') return later(LICENSES);
         if (pathname === VOCABULARY_PATHS[0]) return later({ data: keywords ? SCIENCE_KEYWORDS : [] });
         if (VOCABULARY_PATHS.includes(pathname)) return later({ data: [] });
-        if (pathname === '/vocabularies/pid4inst-instruments') return Promise.resolve(Response.json({ data: [] }));
-        if (pathname === '/api/v1/vocabularies/pid-availability') return Promise.resolve(Response.json({ pid4inst: { available: true } }));
+        if (pathname === '/api/v1/vocabularies/pid-availability') return later({ pid4inst: { available: true } });
+        // Requested only once PID4INST is known to be available.
+        if (pathname === '/vocabularies/pid4inst-instruments') return later({ data: [] });
         if (pathname === '/api/v1/vocabularies/thesauri-availability') return Promise.resolve(Response.json({}));
         if (pathname === '/related-items/vocabularies')
             return Promise.resolve(Response.json({ resourceTypes: [], relationTypes: [], contributorTypes: [] }));
@@ -111,19 +120,27 @@ function controlPositions() {
 // the Windows path limit.
 describe('editor loading', () => {
     test.each([
-        { place: 'page top', keywords: false, scroll: () => window.scrollTo(0, 0) },
-        { place: 'page top', keywords: true, scroll: () => window.scrollTo(0, 0) },
+        { place: 'page top', keywords: false, instruments: false, scroll: () => window.scrollTo(0, 0) },
+        { place: 'page top', keywords: true, instruments: false, scroll: () => window.scrollTo(0, 0) },
         {
             place: 'vocabularies in view',
             keywords: true,
+            instruments: false,
             scroll: () => sectionTrigger('Controlled Vocabularies').scrollIntoView({ block: 'start' }),
         },
         {
             place: 'vocabularies above',
             keywords: false,
+            instruments: false,
             scroll: () => sectionTrigger('Dates').scrollIntoView({ block: 'start' }),
         },
-    ])('keeps sections in place: $place, keywords $keywords', async ({ keywords, scroll }) => {
+        {
+            place: 'instruments in view',
+            keywords: false,
+            instruments: true,
+            scroll: () => sectionTrigger('Related Items').scrollIntoView({ block: 'start' }),
+        },
+    ])('keeps sections in place: $place, keywords $keywords', async ({ keywords, instruments, scroll }) => {
         const requests = holdLoadingSections({ keywords });
         await render(
             <AppShell>
@@ -139,12 +156,17 @@ describe('editor loading', () => {
                     descriptionTypes={[{ id: 1, name: 'Abstract', slug: 'Abstract' }]}
                     googleMapsApiKey=""
                     initialResourceType="1"
+                    initialInstruments={instruments ? INSTRUMENTS : []}
                 />
             </AppShell>,
         );
+        const instrumentSearch = page.getByRole('combobox', { name: 'Add Instrument' });
         await expect.element(page.getByText('Loading vocabularies...')).toBeVisible();
         await expect.element(page.getByText('Loading license choices…')).toBeVisible();
-        await expect.poll(() => requests.pending).toBe(VOCABULARY_PATHS.length + 1);
+        await expect.element(instrumentSearch).toBeDisabled();
+        await expect.element(page.getByText(instruments ? INSTRUMENTS[0].name : 'Loading instruments…')).toBeVisible();
+        // The vocabularies, the license choices and the PID4INST availability.
+        await expect.poll(() => requests.pending).toBe(VOCABULARY_PATHS.length + 2);
         await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
 
         scroll();
@@ -156,9 +178,14 @@ describe('editor loading', () => {
         await expect.element(page.getByText('Loading vocabularies...')).not.toBeInTheDocument();
         await expect.element(page.getByText('Loading license choices…')).not.toBeInTheDocument();
         await expect.element(page.getByText(keywords ? 'EARTH SCIENCE' : 'No keywords available')).toBeVisible();
+        // Enabled once PID4INST is available and the instrument list has loaded.
+        await expect.element(instrumentSearch).toBeEnabled();
+        await expect.element(page.getByText('Loading instruments…')).not.toBeInTheDocument();
         await nextFrames(2);
 
-        expect(controlPositions()).toEqual(before);
+        const after = controlPositions();
+        expect(after['funding-references'], 'Funding References moved').toBe(before['funding-references']);
+        expect(after).toEqual(before);
         expect(window.scrollY).toBe(scrollY);
     });
 });
