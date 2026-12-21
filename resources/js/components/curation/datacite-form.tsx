@@ -107,7 +107,7 @@ import SpatialTemporalCoverageField from './fields/spatial-temporal-coverage';
 import { type SpatialTemporalCoverageEntry } from './fields/spatial-temporal-coverage/types';
 import { type TagInputItem } from './fields/tag-input-field';
 import TitleField from './fields/title-field';
-import UsedInstrumentsField from './fields/used-instruments-field';
+import UsedInstrumentsField, { type Pid4instAvailability } from './fields/used-instruments-field';
 import {
     type AccessLevel,
     type CustomLicenseEntry,
@@ -1090,7 +1090,7 @@ export default function DataCiteForm({
         msl_keywords: true,
         simple_lithology: false,
     });
-    const [pid4instAvailability, setPid4instAvailability] = useState<'checking' | 'available' | 'unavailable'>('checking');
+    const [pid4instAvailability, setPid4instAvailability] = useState<Pid4instAvailability>('checking');
 
     useEffect(() => {
         let isCancelled = false;
@@ -1130,7 +1130,10 @@ export default function DataCiteForm({
         };
     }, []);
 
-    const shouldShowUsedInstrumentsSection = pid4instAvailability === 'available' || instruments.length > 0;
+    // PID4INST is usually enabled, so the section shows while that is checked and
+    // the sections below it stay in place when the answer arrives. It is hidden
+    // only when PID4INST is disabled and no instruments are selected.
+    const shouldShowUsedInstrumentsSection = pid4instAvailability !== 'unavailable' || instruments.length > 0;
 
     // Load thesauri availability and GCMD vocabularies from web routes on mount
     useEffect(() => {
@@ -4602,7 +4605,7 @@ export default function DataCiteForm({
                             <UsedInstrumentsField
                                 selectedInstruments={instruments}
                                 onChange={setInstruments}
-                                selectionEnabled={pid4instAvailability === 'available'}
+                                availability={pid4instAvailability}
                                 {...instrumentResolution}
                             />
                         </AccordionContent>

@@ -158,8 +158,7 @@ test.describe('XML Upload', () => {
                 if (cycle === 1) {
                     for (const record of records) await expect(section.getByRole('heading', { name: record.name, exact: true })).toBeVisible();
                 }
-                // The availability notice disappears when loading finishes and moves
-                // the resolve button. Wait for the fixture before clicking it.
+                // Enabled once PID4INST is available and the routed instrument list has loaded.
                 await expect(section.getByRole('combobox', { name: 'Add Instrument' })).toBeEnabled();
                 const resolution = page.waitForResponse(
                     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/editor/instruments/resolve',

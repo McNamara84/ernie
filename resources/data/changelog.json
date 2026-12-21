@@ -62,6 +62,11 @@
                 "title": "Steady Data Editor While Its Sections Load",
                 "description": "The Controlled Vocabularies section keeps its size while the vocabularies load, and the license field stays in place when the license choices arrive. The sections below no longer move down after the Data Editor opens, so an early click, for example on a date calendar button, is no longer lost. On pages with the side navigation, content that grows above the visible part of the page no longer pushes the visible content down.",
                 "references": [{ "type": "pull_request", "number": 1715, "url": "https://github.com/McNamara84/ernie/pull/1715" }]
+            },
+            {
+                "title": "Steady Used Instruments Section While the Data Editor Opens",
+                "description": "The Used Instruments section now appears while the Data Editor checks whether PID4INST is enabled, not afterwards, so Funding References below it no longer moves down and an early click there is no longer lost. While the instrument list loads, its notice takes the size of the empty list. If PID4INST is disabled, the section stays hidden unless instruments are selected, and selected instruments no longer show an error that the instrument data could not be loaded.",
+                "references": [{ "type": "pull_request", "number": 1717, "url": "https://github.com/McNamara84/ernie/pull/1717" }]
             }
         ]
     },

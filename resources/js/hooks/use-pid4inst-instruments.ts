@@ -20,6 +20,11 @@ export interface Pid4instInstrument {
     measuredVariables: string[];
 }
 
+interface UsePid4instInstrumentsOptions {
+    /** Request the list only once PID4INST is known to be enabled: otherwise the endpoint answers 404. */
+    enabled?: boolean;
+}
+
 interface UsePid4instInstrumentsReturn {
     instruments: Pid4instInstrument[] | null;
     isLoading: boolean;
@@ -65,10 +70,11 @@ export async function fetchPid4instInstruments(signal?: AbortSignal): Promise<Pi
  * The data is fetched from the backend vocabulary endpoint which reads from a
  * local JSON file (downloaded via `php artisan get-pid4inst-instruments`).
  */
-export function usePid4instInstruments(): UsePid4instInstrumentsReturn {
+export function usePid4instInstruments({ enabled = true }: UsePid4instInstrumentsOptions = {}): UsePid4instInstrumentsReturn {
     const { data, isLoading, error, refetch } = useQuery({
         queryKey: queryKeys.pid4inst.instruments(),
         queryFn: ({ signal }) => fetchPid4instInstruments(signal),
+        enabled,
         staleTime: 30 * 60_000,
         // Keep the cache alive for the full freshness window even when all
         // consumers unmount; the shorter global `gcTime` default would
