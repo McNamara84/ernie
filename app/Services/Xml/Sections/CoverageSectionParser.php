@@ -39,10 +39,6 @@ final readonly class CoverageSectionParser
 
         $index = 1;
         foreach ($geoLocationElements as $geoLocation) {
-            if (! $geoLocation instanceof Element) {
-                continue;
-            }
-
             $coverage = [
                 'id' => 'coverage-'.$index,
                 'type' => 'point',
