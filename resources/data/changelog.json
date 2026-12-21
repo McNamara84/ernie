@@ -2537,7 +2537,7 @@
             },
             {
                 "title": "Clickable Keyword Badges on Landing Pages",
-                "description": "Keyword badges on landing pages are now clickable links. Clicking a keyword badge navigates to the portal with that keyword pre-selected as a filter, making it easy to discover related datasets sharing the same keywords."
+                "description": "Keyword badges on landing pages are now clickable links. Clicking a keyword badge navigates to the portal with that keyword preselected as a filter, making it easy to discover related datasets sharing the same keywords."
             },
             {
                 "title": "Keyword Search in Portal",

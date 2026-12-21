@@ -202,7 +202,7 @@ export function ContactModal({
                     </div>
                 ) : (
                     <form onSubmit={handleSubmit} className="space-y-4">
-                        {/* Recipient selection - only show if multiple persons and not pre-selected for all */}
+                        {/* Recipient selection - only show if multiple persons and not preselected for all */}
                         {!isDataRequest && repositoryContact === null && contactPersons.length > 1 && selectedPerson !== null && (
                             <div className="space-y-2">
                                 <Label>Send to</Label>

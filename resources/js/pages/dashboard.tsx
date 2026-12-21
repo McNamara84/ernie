@@ -458,7 +458,7 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
                 {dueEmbargoCount > 0 && (
                     <Card className="border-amber-400" data-testid="due-embargos">
                         <CardHeader>
-                            <CardTitle>Embargos ready for manual release ({dueEmbargoCount})</CardTitle>
+                            <CardTitle>Embargoes ready for manual release ({dueEmbargoCount})</CardTitle>
                             <CardDescription>The Available date has been reached. Review each resource before releasing its data.</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-2">
