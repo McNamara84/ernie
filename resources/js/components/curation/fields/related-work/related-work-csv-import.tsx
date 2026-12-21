@@ -1,10 +1,11 @@
-import { FileUp, Info, Upload, X } from 'lucide-react';
-import { useCallback, useRef, useState } from 'react';
+import { AlertTriangle, FileUp, Info, Upload, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { checkIdentifiers, supportsChecksum } from '@/lib/identifier-checksum';
 import { readRelatedWorkCsv } from '@/lib/related-work-csv';
 import { isSwhidCandidate, normalizeSwhid, validateSwhid } from '@/lib/swhid';
 import type { IdentifierType, RelatedIdentifierFormData, RelationType } from '@/types';
@@ -64,6 +65,15 @@ interface ValidationError {
     message: string;
 }
 
+/** A row that is imported although the server reported a wrong check digit. */
+interface ChecksumWarning {
+    row: number;
+    identifier: string;
+    message: string;
+}
+
+type ChecksumCheckStatus = 'idle' | 'checking' | 'done' | 'failed';
+
 /**
  * RelatedWorkCsvImport Component
  *
@@ -88,6 +98,11 @@ export default function RelatedWorkCsvImport({
     const [progress, setProgress] = useState(0);
     const [errors, setErrors] = useState<ValidationError[]>([]);
     const [parsedData, setParsedData] = useState<RelatedIdentifierFormData[]>([]);
+    const [checksumWarnings, setChecksumWarnings] = useState<ChecksumWarning[]>([]);
+    const [checksumStatus, setChecksumStatus] = useState<ChecksumCheckStatus>('idle');
+    const checksumController = useRef<AbortController | null>(null);
+
+    useEffect(() => () => checksumController.current?.abort(), []);
 
     const parseCSV = useCallback(
         async (csvFile?: File) => {
@@ -163,6 +178,10 @@ export default function RelatedWorkCsvImport({
             setErrors([]);
             setParsedData([]);
             setProgress(0);
+            checksumController.current?.abort();
+            checksumController.current = null;
+            setChecksumWarnings([]);
+            setChecksumStatus('idle');
 
             try {
                 if (csvFile.type !== 'text/csv' && !/\.csv$/i.test(csvFile.name)) {
@@ -223,6 +242,7 @@ export default function RelatedWorkCsvImport({
                 // Parse data rows
                 const validationErrors: ValidationError[] = [];
                 const data: RelatedIdentifierFormData[] = [];
+                const dataRows: number[] = [];
 
                 for (let i = 1; i < lines.length; i++) {
                     const values = lines[i].map((v) => v.trim());
@@ -326,6 +346,7 @@ export default function RelatedWorkCsvImport({
                             relationType: row.relation_type as RelationType,
                             ...(label ? { citationLabel: label } : {}),
                         });
+                        dataRows.push(i + 1);
                     }
 
                     setProgress(Math.round((i / lines.length) * 100));
@@ -334,6 +355,33 @@ export default function RelatedWorkCsvImport({
                 setErrors(validationErrors);
                 setParsedData(data);
                 setProgress(100);
+
+                // Check digits never block the import: invalid rows are imported and listed as warnings.
+                const checkable = data.flatMap((item, index) => (supportsChecksum(item.identifierType) ? [{ item, row: dataRows[index] }] : []));
+                if (checkable.length > 0) {
+                    const controller = new AbortController();
+                    checksumController.current = controller;
+                    setChecksumStatus('checking');
+                    checkIdentifiers(
+                        checkable.map(({ item }) => ({ type: item.identifierType, value: item.identifier })),
+                        { signal: controller.signal },
+                    )
+                        .then((results) => {
+                            if (controller.signal.aborted || version !== readVersion.current) return;
+                            setChecksumWarnings(
+                                results.flatMap((result, index) =>
+                                    result.status === 'invalid'
+                                        ? [{ row: checkable[index].row, identifier: checkable[index].item.identifier, message: result.message ?? '' }]
+                                        : [],
+                                ),
+                            );
+                            setChecksumStatus('done');
+                        })
+                        .catch(() => {
+                            if (controller.signal.aborted || version !== readVersion.current) return;
+                            setChecksumStatus('failed');
+                        });
+                }
             } catch (error) {
                 if (version !== readVersion.current) return;
                 setErrors([
@@ -475,6 +523,43 @@ export default function RelatedWorkCsvImport({
                                 {errors.length > 10 && <li className="text-muted-foreground italic">... and {errors.length - 10} more errors</li>}
                             </ul>
                         </div>
+                    </AlertDescription>
+                </Alert>
+            )}
+
+            {/* Check digit warnings (rows are still imported) */}
+            {checksumStatus === 'checking' && (
+                <p role="status" className="text-xs text-muted-foreground">
+                    Checking check digits…
+                </p>
+            )}
+            {(checksumWarnings.length > 0 || checksumStatus === 'failed') && (
+                <Alert
+                    role="status"
+                    className="border-amber-500 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-100"
+                    data-testid="related-work-csv-checksum-warnings"
+                >
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    <AlertDescription className="text-amber-900 dark:text-amber-100">
+                        {checksumStatus === 'failed' ? (
+                            <p>Could not verify the check digit of the imported identifiers. The rows can still be imported.</p>
+                        ) : (
+                            <div className="space-y-2">
+                                <p className="font-semibold">
+                                    Found {checksumWarnings.length} identifier{checksumWarnings.length > 1 ? 's' : ''} with a wrong check digit. The{' '}
+                                    {checksumWarnings.length > 1 ? 'rows are' : 'row is'} still imported. Save Draft keeps{' '}
+                                    {checksumWarnings.length > 1 ? 'them' : 'it'}, but Validate rejects {checksumWarnings.length > 1 ? 'them' : 'it'}.
+                                </p>
+                                <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
+                                    {checksumWarnings.slice(0, 10).map((warning) => (
+                                        <li key={warning.row} className="font-mono text-xs">
+                                            Row {warning.row}, identifier {warning.identifier}: {warning.message}
+                                        </li>
+                                    ))}
+                                    {checksumWarnings.length > 10 && <li className="italic">... and {checksumWarnings.length - 10} more warnings</li>}
+                                </ul>
+                            </div>
+                        )}
                     </AlertDescription>
                 </Alert>
             )}

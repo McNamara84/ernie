@@ -145,3 +145,80 @@ describe('isValid', function (): void {
         expect(OrcidNormalizer::isValid('not-an-orcid'))->toBeFalse();
     });
 });
+
+describe('isValidChecksum delegated to the identifier adapter', function (): void {
+    /**
+     * The MOD 11-2 implementation OrcidNormalizer used before the checksum
+     * moved to App\Support\Identifiers\IdentifierChecksum. Kept as the
+     * reference the delegated check must reproduce exactly.
+     */
+    $previousChecksum = static function (string $orcid): bool {
+        $digits = str_replace('-', '', OrcidNormalizer::extractBareId($orcid));
+
+        if (strlen($digits) !== 16) {
+            return false;
+        }
+
+        $total = 0;
+        for ($i = 0; $i < 15; $i++) {
+            if (! ctype_digit($digits[$i])) {
+                return false;
+            }
+            $total = ($total + (int) $digits[$i]) * 2;
+        }
+
+        $expected = (12 - $total % 11) % 11;
+
+        return strtoupper($digits[15]) === ($expected === 10 ? 'X' : (string) $expected);
+    };
+
+    it('reproduces the previous result for edge cases', function (string $orcid) use ($previousChecksum): void {
+        expect(OrcidNormalizer::isValidChecksum($orcid))->toBe($previousChecksum($orcid));
+    })->with([
+        'valid' => '0000-0002-1825-0097',
+        'valid with X' => '0000-0002-1694-233X',
+        'valid with lowercase x' => '0000-0002-1694-233x',
+        'valid URL' => 'https://orcid.org/0000-0002-1825-0097',
+        'valid www URL' => 'http://www.orcid.org/0000-0002-1825-0097',
+        'valid compact' => '0000000218250097',
+        'valid with irregular hyphens' => '0000-00021825-0097',
+        'wrong check digit' => '0000-0002-1825-0098',
+        'too short' => '0000-0002-1825-009',
+        'too long' => '0000-0002-1825-00970',
+        'X in the body' => '0000-000X-1825-0097',
+        'spaces' => '0000 0002 1825 0097',
+        'letters' => 'not-an-orcid',
+        'empty' => '',
+        'whitespace' => '   ',
+    ]);
+
+    it('reproduces the previous result for 10,000 generated ORCID iDs', function () use ($previousChecksum): void {
+        mt_srand(20261220);
+        $checkCharacters = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'X', 'x'];
+        $mismatches = [];
+        $valid = 0;
+
+        for ($n = 0; $n < 10_000; $n++) {
+            $body = '';
+            for ($i = 0; $i < 15; $i++) {
+                $body .= (string) mt_rand(0, 9);
+            }
+            $id = $body.$checkCharacters[mt_rand(0, 11)];
+            $orcid = match ($n % 3) {
+                0 => implode('-', str_split($id, 4)),
+                1 => 'https://orcid.org/'.implode('-', str_split($id, 4)),
+                default => $id,
+            };
+
+            $expected = $previousChecksum($orcid);
+            $valid += $expected ? 1 : 0;
+
+            if (OrcidNormalizer::isValidChecksum($orcid) !== $expected) {
+                $mismatches[] = $orcid;
+            }
+        }
+
+        expect($mismatches)->toBe([])
+            ->and($valid)->toBeGreaterThan(500);
+    });
+});

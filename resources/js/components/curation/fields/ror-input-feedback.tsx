@@ -1,8 +1,11 @@
 import { createContext } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useIdentifierChecksum } from '@/hooks/use-identifier-checksum';
 import { parseRorInput, resolveRorInput } from '@/lib/ror-input';
 import type { AffiliationSuggestion, AffiliationTag } from '@/types/affiliations';
+
+import { IdentifierChecksumHint } from './identifier-checksum-hint';
 
 export interface RorCatalogState {
     isLoading?: boolean;
@@ -25,8 +28,11 @@ interface Props extends RorCatalogState {
 
 export function RorInputFeedback({ id, text, index, open, isLoading, error, retry, onSelect, onDiscard }: Props) {
     const input = parseRorInput(text);
-    if (input.kind === 'name') return null;
     const match = resolveRorInput(input, index);
+    // A typed ROR ID that is not in the local directory may have a wrong check digit.
+    const manualRorId = input.kind === 'ror' && !match ? input.rorId : null;
+    const checksum = useIdentifierChecksum('ROR', manualRorId, { enabled: manualRorId !== null && !isLoading });
+    if (input.kind === 'name') return null;
     const message =
         input.kind === 'invalid'
             ? 'Enter a valid ROR ID or ROR URL.'
@@ -43,6 +49,7 @@ export function RorInputFeedback({ id, text, index, open, isLoading, error, retr
             <p role="status" className="text-muted-foreground">
                 {message}
             </p>
+            <IdentifierChecksumHint id={`${id}-ror-checksum`} state={checksum} data-testid={`${id}-ror-checksum-warning`} />
             {open && match && !isLoading && !error && (
                 <div id={`${id}-ror-options`} role="listbox" aria-label="ROR organization">
                     <Button

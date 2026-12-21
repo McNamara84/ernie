@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\RelatedItem;
 
+use App\Http\Requests\Concerns\ValidatesIdentifierChecksums;
 use App\Models\RelatedItem;
 use App\Models\ResourceType;
 use App\Rules\HasMainTitle;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreRelatedItemRequest extends FormRequest
 {
+    use ValidatesIdentifierChecksums;
+
     public function authorize(): bool
     {
         // Authorization handled by ResourcePolicy@update in the controller.
@@ -90,6 +94,19 @@ class StoreRelatedItemRequest extends FormRequest
             'contributors.*.affiliations.*.affiliation_identifier' => ['nullable', 'string', 'max:255'],
             'contributors.*.affiliations.*.scheme' => ['nullable', 'string', 'max:32'],
             'contributors.*.affiliations.*.scheme_uri' => ['nullable', 'string', 'max:512'],
+        ];
+    }
+
+    /**
+     * The citation manager saves each related item directly, so a wrong
+     * check digit is rejected here like on the final resource save.
+     *
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            $this->validateRelatedItemIdentifierChecksums(...),
         ];
     }
 }

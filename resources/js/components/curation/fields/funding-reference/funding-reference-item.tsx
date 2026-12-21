@@ -6,13 +6,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useFundingReferenceValidation } from '@/hooks/use-funding-reference-validation';
+import { checksumWarningText, useIdentifierChecksum } from '@/hooks/use-identifier-checksum';
 import { useRorInputDraft } from '@/hooks/use-ror-input-drafts';
-import { indexRorSuggestions, parseRorInput, resolveRorInput } from '@/lib/ror-input';
+import { canonicalChecksumType } from '@/lib/identifier-checksum';
+import { canonicalRorId, indexRorSuggestions, parseRorInput, resolveRorInput } from '@/lib/ror-input';
 import { cn } from '@/lib/utils';
 import type { AffiliationTag } from '@/types/affiliations';
 
+import { IdentifierChecksumHint } from '../identifier-checksum-hint';
 import InputField from '../input-field';
 import { RorCatalogContext, RorInputFeedback } from '../ror-input-feedback';
+import { effectiveFunderIdentifierType } from './funder-identifier-type';
 import { searchRorFunders } from './ror-search';
 import type { FundingReferenceEntry, RorFunder } from './types';
 
@@ -62,6 +66,16 @@ export function FundingReferenceItem({
 
     // Validation
     const validation = useFundingReferenceValidation(funding);
+
+    // Check digits of ROR and ISNI funder identifiers. ROR IDs from the local directory are known to be valid.
+    // Legacy references have no stored type; it is detected like Validate does.
+    const funderIdentifierType = effectiveFunderIdentifierType(funding.funderIdentifierType, funding.funderIdentifier);
+    const funderChecksumType = canonicalChecksumType(funderIdentifierType);
+    const checksumApplies = funderChecksumType === 'ROR' || funderChecksumType === 'ISNI';
+    const knownRor = funderChecksumType === 'ROR' && rorIndex.has(canonicalRorId(funding.funderIdentifier ?? '') ?? '');
+    const funderChecksum = useIdentifierChecksum(funderChecksumType, funding.funderIdentifier, { enabled: checksumApplies && !knownRor });
+    const funderChecksumId = `${funding.id}-funder-identifier-checksum`;
+    const hasFunderChecksumWarning = checksumWarningText(funderChecksum) !== null;
 
     // Debounced search
     useEffect(() => {
@@ -308,23 +322,35 @@ export function FundingReferenceItem({
                 </div>
 
                 {/* Funder Identifier Badge (ROR, Crossref Funder ID, etc.) */}
-                {funding.funderIdentifier && funding.funderIdentifierType && (
+                {funding.funderIdentifier && funderIdentifierType && (
                     <div className="flex items-center gap-2">
-                        <a href={funding.funderIdentifier} target="_blank" rel="noopener noreferrer" className="inline-flex">
+                        <a
+                            href={funding.funderIdentifier}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex"
+                            aria-describedby={hasFunderChecksumWarning ? funderChecksumId : undefined}
+                        >
                             <Badge
                                 variant="outline"
                                 className="cursor-pointer text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
                             >
-                                {funding.funderIdentifierType === 'ROR' && '🏛️ '}
-                                {funding.funderIdentifierType === 'Crossref Funder ID' && '🔗 '}
-                                {funding.funderIdentifierType === 'ISNI' && '📇 '}
-                                {funding.funderIdentifierType === 'GRID' && '🌐 '}
-                                {funding.funderIdentifierType === 'Other' && '🏷️ '}
-                                {funding.funderIdentifierType}: {funding.funderIdentifier}
+                                {funderIdentifierType === 'ROR' && '🏛️ '}
+                                {funderIdentifierType === 'Crossref Funder ID' && '🔗 '}
+                                {funderIdentifierType === 'ISNI' && '📇 '}
+                                {funderIdentifierType === 'GRID' && '🌐 '}
+                                {funderIdentifierType === 'Other' && '🏷️ '}
+                                {funderIdentifierType}: {funding.funderIdentifier}
                             </Badge>
                         </a>
                     </div>
                 )}
+                <IdentifierChecksumHint
+                    id={funderChecksumId}
+                    state={funderChecksum}
+                    draftHint
+                    data-testid={`funding-reference-checksum-warning-${index}`}
+                />
 
                 {/* Toggle Award Details */}
                 <Button type="button" variant="ghost" size="sm" onClick={onToggleExpanded} className="gap-2">

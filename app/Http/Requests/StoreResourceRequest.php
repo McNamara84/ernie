@@ -9,6 +9,7 @@ use App\Http\Requests\Concerns\AuthorizesResourceDoiChanges;
 use App\Http\Requests\Concerns\ResolvesCommunityAssignment;
 use App\Http\Requests\Concerns\ValidatesContentMetadata;
 use App\Http\Requests\Concerns\ValidatesEditorDates;
+use App\Http\Requests\Concerns\ValidatesIdentifierChecksums;
 use App\Http\Requests\Concerns\ValidatesRelatedItems;
 use App\Http\Requests\Concerns\ValidatesTemporalCoverages;
 use App\Http\Requests\Concerns\ValidatesUrlLabelUpdates;
@@ -38,6 +39,7 @@ class StoreResourceRequest extends FormRequest
     use ResolvesCommunityAssignment;
     use ValidatesContentMetadata;
     use ValidatesEditorDates;
+    use ValidatesIdentifierChecksums;
     use ValidatesRelatedItems;
     use ValidatesTemporalCoverages;
     use ValidatesUrlLabelUpdates;
@@ -1223,6 +1225,7 @@ class StoreResourceRequest extends FormRequest
                     }
                 }
             },
+            $this->validateResourceIdentifierChecksums(...),
             function (Validator $validator): void {
                 $this->validateEditorDates($validator);
             },

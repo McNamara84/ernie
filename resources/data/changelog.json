@@ -27,6 +27,10 @@
                 "title": "Sitemap for Search Engines",
                 "description": "Search engines such as Google Dataset Search now find every published Resource and IGSN landing page through the sitemap at /sitemap.xml, which robots.txt points to. New, changed and withdrawn landing pages appear there within an hour.",
                 "references": [{ "type": "issue", "number": 1419, "url": "https://github.com/McNamara84/ernie/issues/1419" }]
+            },
+            {
+                "title": "Check Digits of Book, Journal and Organization Identifiers",
+                "description": "The Data Editor now checks the check digits of ISBN, ISSN, EAN-13, UPC, ROR, ISNI and ORCID iD values in Related Work, Authors, Contributors, Funding References, MSL Laboratories and Citations. A wrong check digit shows a warning while you type and in imported data. Save Draft still saves it, but Validate and saving a citation reject the value until it is corrected."
             }
         ],
         "fixes": [

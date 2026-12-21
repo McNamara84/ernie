@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Support\Identifiers\IdentifierChecksum;
+
 /**
- * Shared, dependency-free ORCID normalization and offline validation.
+ * Shared ORCID normalization and offline validation.
  *
  * Centralizes ORCID URL stripping, format validation, and ISO 7064 MOD 11-2
- * checksum verification so every consumer uses the same logic.
+ * checksum verification (delegated to {@see IdentifierChecksum}) so every
+ * consumer uses the same logic.
  */
 final class OrcidNormalizer
 {
@@ -72,31 +75,14 @@ final class OrcidNormalizer
     /**
      * Validate the ISO 7064 MOD 11-2 checksum.
      *
-     * Accepts both bare IDs and full URLs.
+     * Accepts both bare IDs and full URLs. The checksum itself is computed by
+     * the shared identifier adapter, so ORCID and ISNI use the same algorithm.
      *
      * @see https://support.orcid.org/hc/en-us/articles/360006897674-Structure-of-the-ORCID-Identifier
      */
     public static function isValidChecksum(string $orcid): bool
     {
-        $digits = str_replace('-', '', self::extractBareId($orcid));
-
-        if (strlen($digits) !== 16) {
-            return false;
-        }
-
-        $total = 0;
-        for ($i = 0; $i < 15; $i++) {
-            if (! ctype_digit($digits[$i])) {
-                return false;
-            }
-            $total = ($total + (int) $digits[$i]) * 2;
-        }
-
-        $remainder = $total % 11;
-        $expectedCheck = (12 - $remainder) % 11;
-        $expectedChar = $expectedCheck === 10 ? 'X' : (string) $expectedCheck;
-
-        return strtoupper($digits[15]) === $expectedChar;
+        return IdentifierChecksum::check('ORCID', $orcid)->isValid();
     }
 
     /**

@@ -229,6 +229,11 @@ describe('Value Objects & Support', function () {
     arch('support classes have no dependencies on controllers')
         ->expect('App\Support')
         ->not->toUse('App\Http\Controllers');
+
+    // php-stdnum is a young 0.x library: keep it replaceable behind one adapter.
+    arch('php-stdnum stays behind the identifier checksum adapter')
+        ->expect('Stdnum')
+        ->toOnlyBeUsedIn('App\Support\Identifiers\IdentifierChecksum');
 });
 
 describe('Dependency Rules', function () {
