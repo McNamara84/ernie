@@ -644,13 +644,16 @@ on the CPU-rendered CI runners, and passed on rerun. Retries would hide them.
 Let the movement finish before the next action instead:
 
 - Wait for asynchronously loaded content before clicking next to it. The DOI
-  publication dialog recentres when its DataCite status arrives, and the license
-  choices remove a loading notice above the license field.
-- In the editor, wait with `expectEditorSectionsLoaded()` before working in the
-  sections below the controlled vocabularies. When the vocabularies arrive,
-  their tabs replace a smaller loading notice, and every section below moves
-  down by about 110 pixels. The page does not scroll to compensate. In WebKit
-  the vocabularies arrived during the first clicks in the Dates section.
+  publication dialog recentres when its DataCite status arrives.
+- Prefer a steady layout in the app to a wait in the test. A loading state
+  should take the size of the content that replaces it. In the editor, the
+  controlled vocabularies show their tabs and a keyword panel of the final
+  height while they load, and the license loading notice sits beside the
+  license entry type. The desktop sidebar wrapper sets `overflow-anchor: none`.
+  Without it, browsers chose the full-height wrapper as the scroll anchor and
+  did not scroll to compensate when content above the visible area grew.
+  `tests/vitest-browser/components/editor-loading-layout.test.tsx` checks both
+  in Chromium, Firefox and WebKit.
 - After closing a Radix dropdown menu, select or popover, wait with
   `expectFocusReturnedTo()` from `tests/playwright/helpers/test-helpers.ts`
   until focus is back on its trigger. Radix returns focus in a timer after the

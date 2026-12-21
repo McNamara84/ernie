@@ -90,25 +90,6 @@ export async function expectFocusReturnedTo(trigger: Locator) {
 }
 
 /**
- * Wait until the editor sections that load after the editor appears have
- * their final height.
- *
- * The license choices and the controlled vocabularies arrive after the first
- * render. The license loading notice disappears, and the vocabulary section
- * grows by about 110 pixels when its tabs replace the loading notice. Every
- * section below them moves, and the page does not scroll to compensate. A
- * click that starts before the move ends on another element, so its handler
- * does not run. WebKit loads the editor slowest, so its first clicks in the
- * lower sections met the move.
- *
- * @param page - Playwright page showing the editor
- */
-export async function expectEditorSectionsLoaded(page: Page) {
-  await expect(page.getByRole('status').filter({ hasText: 'Loading license choices' })).toHaveCount(0);
-  await expect(page.getByText('Loading vocabularies...', { exact: true })).toHaveCount(0);
-}
-
-/**
  * Resolve path to a dataset example file
  * 
  * @param fileName - Name of the dataset example file
