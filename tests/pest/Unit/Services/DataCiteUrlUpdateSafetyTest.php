@@ -257,9 +257,7 @@ test('target reachability uses its configured timeouts for HEAD and fallback GET
     $pendingRequest = Mockery::mock(PendingRequest::class);
     Http::shouldReceive('connectTimeout')->twice()->with(2)->andReturn($pendingRequest);
     $pendingRequest->shouldReceive('timeout')->twice()->with(6)->andReturnSelf();
-    $pendingRequest->shouldReceive('withOptions')->twice()
-        ->with(['allow_redirects' => ['max' => 3, 'strict' => true]])
-        ->andReturnSelf();
+    $pendingRequest->shouldReceive('withoutRedirecting')->twice()->andReturnSelf();
     $pendingRequest->shouldReceive('head')->once()->with($targetUrl)
         ->andReturn(new Response(new Psr7Response(405)));
     $pendingRequest->shouldReceive('withHeaders')->once()->with(['Range' => 'bytes=0-0'])->andReturnSelf();
@@ -267,6 +265,63 @@ test('target reachability uses its configured timeouts for HEAD and fallback GET
         ->andReturn(new Response(new Psr7Response(200)));
 
     expect(app(DataCiteUrlUpdateTargetService::class)->isReachable($targetUrl))->toBeTrue();
+});
+
+test('target reachability follows redirects within APP_URL', function (): void {
+    Http::fake(fn (Request $request) => $request->url() === 'https://dataservices.gfz.de/10.5880/example/landing'
+        ? Http::response('', 301, ['Location' => '/datasets/42'])
+        : Http::response('', 200));
+
+    expect(app(DataCiteUrlUpdateTargetService::class)->isReachable('https://dataservices.gfz.de/10.5880/example/landing'))->toBeTrue();
+    expect(Http::recorded()->map(fn (array $pair): string => $pair[0]->url())->all())->toBe([
+        'https://dataservices.gfz.de/10.5880/example/landing',
+        'https://dataservices.gfz.de/datasets/42',
+    ]);
+});
+
+test('target reachability never contacts a redirect destination outside APP_URL', function (string $location): void {
+    Http::fake(fn (Request $request) => $request->url() === 'https://dataservices.gfz.de/10.5880/example/landing'
+        ? Http::response('', 301, ['Location' => $location])
+        : Http::response('', 200));
+
+    expect(app(DataCiteUrlUpdateTargetService::class)->isReachable('https://dataservices.gfz.de/10.5880/example/landing'))->toBeFalse();
+    Http::assertSentCount(1);
+})->with([
+    'external landing page' => 'https://landing.example.org/dataset',
+    'cloud metadata address' => 'http://169.254.169.254/latest/meta-data/',
+]);
+
+test('the job never sends a landing-page update without credentials and pauses the run', function (): void {
+    config(['datacite.test.username' => '', 'datacite.test.password' => '']);
+    $resource = createJobUrlMigrationResource();
+    [$run, $item] = createPendingUrlMigrationJob($resource);
+    Http::fake(fn (Request $request) => match ($request->method()) {
+        'HEAD' => Http::response('', 200),
+        'GET' => Http::response(['data' => ['id' => $item->identifier, 'relationships' => ['client' => ['data' => ['id' => 'test.repo']]], 'attributes' => [
+            'url' => 'https://ernie.rz-vm499.gfz.de'.$item->resource->landingPage->getPublicPath(),
+            'state' => 'findable',
+        ]]]),
+        default => Http::response([], 500),
+    });
+
+    handleUrlMigrationJob(new ProcessDataCiteUrlUpdateRunJob($run->id));
+    expect($item->fresh()->status)->toBe(DataCiteUrlUpdateItemStatus::PENDING_UPDATE);
+
+    $job = new ProcessDataCiteUrlUpdateRunJob($run->id);
+    $failure = null;
+    try {
+        handleUrlMigrationJob($job);
+    } catch (RuntimeException $exception) {
+        $failure = $exception;
+    }
+
+    expect($failure?->getMessage())->toBe('DataCite test credentials are not configured. Please set DATACITE_TEST_USERNAME and DATACITE_TEST_PASSWORD.');
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
+
+    $job->failed($failure);
+    expect($run->fresh()->status)->toBe(DataCiteUrlUpdateRunStatus::PAUSED)
+        ->and($run->fresh()->last_error)->toContain('DataCite test credentials are not configured.')
+        ->and($item->fresh()->status)->toBe(DataCiteUrlUpdateItemStatus::PENDING_UPDATE);
 });
 
 test('the job performs a remote GET before a minimal PUT and completes the audit counters', function (): void {

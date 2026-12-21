@@ -48,6 +48,8 @@ function dataEmbargoFixture(string $day, bool $published = true): Resource
 
 beforeEach(function (): void {
     config(['datacite.test.client_id' => 'test.repo', 'datacite.landing_page_url_update.minimum_interval_ms' => 0, 'app.timezone' => 'Europe/Berlin', 'mail.landing_page_contact_cc' => 'curation@example.org', 'datacite.test_mode' => true]);
+    // Access synchronization writes to DataCite, which refuses writes without credentials.
+    config(['datacite.test.username' => 'test', 'datacite.test.password' => 'secret']);
     $this->travelTo(now('Europe/Berlin')->setDate(2026, 12, 30)->startOfDay());
 });
 
