@@ -95,6 +95,72 @@ describe('scheduleScrollToError', () => {
         flush();
     });
 
+    describe('while accordion sections animate', () => {
+        const ownGetAnimations = Object.getOwnPropertyDescriptor(document, 'getAnimations');
+
+        afterEach(() => {
+            if (ownGetAnimations) {
+                Object.defineProperty(document, 'getAnimations', ownGetAnimations);
+            } else {
+                Reflect.deleteProperty(document, 'getAnimations');
+            }
+        });
+
+        function stubAnimations(...animations: Array<{ playState: AnimationPlayState; target: Element; finished?: Promise<void> }>) {
+            const stubs = animations.map(({ playState, target, finished = Promise.resolve() }) => ({ playState, effect: { target }, finished }));
+            Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => stubs });
+            return stubs;
+        }
+
+        function addField() {
+            const field = document.createElement('input');
+            field.setAttribute('data-testid', 'my-field');
+            document.body.appendChild(field);
+            return vi.spyOn(field, 'scrollIntoView');
+        }
+
+        function addAccordionContent() {
+            const content = document.createElement('div');
+            content.setAttribute('data-slot', 'accordion-content');
+            document.body.appendChild(content);
+            return content;
+        }
+
+        it('waits until opening accordion sections have finished before scrolling', async () => {
+            const scrollSpy = addField();
+            let finish!: () => void;
+            const [opening] = stubAnimations({
+                playState: 'running',
+                target: addAccordionContent(),
+                finished: new Promise<void>((resolve) => {
+                    finish = resolve;
+                }),
+            });
+
+            scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            flush();
+            expect(scrollSpy).not.toHaveBeenCalled();
+
+            opening.playState = 'finished';
+            finish();
+
+            await vi.waitFor(() => expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' }));
+        });
+
+        it('does not wait for finished accordion animations or for other animations', () => {
+            const scrollSpy = addField();
+            stubAnimations(
+                { playState: 'finished', target: addAccordionContent() },
+                { playState: 'running', target: document.createElement('span'), finished: new Promise<void>(() => {}) },
+            );
+
+            scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            flush();
+
+            expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+        });
+    });
+
     it('uses custom delay when provided', () => {
         const field = document.createElement('input');
         field.setAttribute('data-testid', 'delayed');
