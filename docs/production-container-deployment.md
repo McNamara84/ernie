@@ -578,6 +578,31 @@ Confirm that the stack follows `refs/heads/deploy/prod` and uses
 return to automatic promotion, then manually pull/redeploy once to inspect the
 registry response.
 
+### Every request returns 403 Forbidden
+
+If Nginx answers every path with its own 403 page, including `/health`, while
+the `app` log looks normal, requests no longer arrive from
+`ERNIE_TRAEFIK_PEER`. Traefik receives a new address on the edge network when
+Docker assigns addresses again, for example after a Docker restart, a host
+reboot or a recreated proxy container.
+
+1. Open the `webserver` log. Each refused request writes
+   `nginx error edge_peer_rejected <address>`. The container start reports the
+   configured value as `Trusted Traefik peer: <address>`.
+2. Without host access, open a Portainer console in the `webserver` container
+   and run `netstat -tn`. The foreign address of each connection to local port
+   80 is the proxy's current address. If the list is empty, reload the page and
+   run the command again.
+3. Confirm that this address belongs to Traefik, for example in Portainer's
+   view of the edge network. Set it as `ERNIE_TRAEFIK_PEER` in the stack and
+   redeploy. Restarting the existing container keeps the old value.
+4. Reserve the address so that it cannot move again. Give Traefik a fixed
+   `ipv4_address` on the edge network and choose the network's `--ip-range` so
+   that Docker never assigns this address to another container. Docker accepts
+   fixed addresses only on networks created with their own subnet; recreating
+   an existing edge network requires a maintenance window for all stacks
+   attached to it.
+
 
 ## IGSN CSV worker
 
@@ -642,7 +667,7 @@ Set `ERNIE_TRAEFIK_PEER` in each Portainer stack to the single, reserved IP addr
 
 Traefik v3's router settings disable raw ERNIE access logs. Verify the deployed Traefik version and all additional proxies, APM and log shippers. Drop request targets, query strings, referring URLs, mail bodies and cookie headers before storage, including on errors. [Traefik HTTP routers](https://doc.traefik.io/traefik/reference/routing-configuration/http/routing/router/)
 
-Nginx access logs on stdout report the method (unlisted methods appear as `OTHER`), route category, status and duration. Both virtual hosts send HTTP errors at severity `error` and above to a Unix syslog socket inside the web container. The receiver writes only the severity and a fixed cause to stderr. For example, a 502 accompanied by `nginx error upstream_connect_failed` means Nginx could not connect to PHP-FPM. Other recognized causes include upstream timeouts and oversized upstream headers. Unclassified errors appear as `runtime_error`. The Nginx master also writes its startup and process diagnostics to stderr. [Nginx syslog configuration](https://nginx.org/en/docs/syslog.html)
+Nginx access logs on stdout report the method (unlisted methods appear as `OTHER`), route category, status and duration. Both virtual hosts send HTTP errors at severity `error` and above to a Unix syslog socket inside the web container. The receiver writes only the severity and a fixed cause to stderr. For example, a 502 accompanied by `nginx error upstream_connect_failed` means Nginx could not connect to PHP-FPM. Other recognized causes include upstream timeouts and oversized upstream headers. Unclassified errors appear as `runtime_error`. A 403 accompanied by `nginx error edge_peer_rejected <address>` means that Nginx refused a connection from an address other than `ERNIE_TRAEFIK_PEER`; the line names this internal address. At startup, the web container reports the configured value as `Trusted Traefik peer: <address>`. See [Every request returns 403 Forbidden](#every-request-returns-403-forbidden). The Nginx master also writes its startup and process diagnostics to stderr. [Nginx syslog configuration](https://nginx.org/en/docs/syslog.html)
 
 PHP-FPM access logs emit method and status. The PHP-FPM master log retains errors and alerts. Slow-request and timeout warnings contain raw targets, so use the Nginx status, duration and error cause to diagnose these requests. Use SMTP for account mail. For Stage acceptance, use synthetic markers in invitation, reset and review links and check newly written logs at each collector. Already issued links retain their original validity.
 

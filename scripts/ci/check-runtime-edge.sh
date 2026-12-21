@@ -63,6 +63,8 @@ grep -Eq '^GET account 200 ' <<< "$access"
 grep -Eq '^GET account 302 ' <<< "$access"
 grep -Eq '^GET account 502 ' <<< "$access"
 grep -Eq '^OTHER health 421 ' <<< "$access"
+grep -Eq '^GET health 403 ' <<< "$access"
+grep -Fxq "Trusted Traefik peer: $peer_ip" <<< "$access" || { echo 'Missing the trusted Traefik peer at startup.' >&2; exit 1; }
 # Syslog delivery is asynchronous. Check stderr independently of the access records.
 for _ in {1..10}; do
     errors=$(docker logs "$web" 2>&1 >/dev/null)
@@ -72,9 +74,15 @@ done
 grep -Fxq 'nginx error upstream_connect_failed' <<< "$errors" || { echo 'Missing sanitized Nginx upstream error on stderr.' >&2; exit 1; }
 grep -Fxq 'nginx error rate_limited' <<< "$errors" || { echo 'Missing portal rate-limit diagnostic.' >&2; exit 1; }
 grep -Fxq 'nginx crit runtime_error' <<< "$errors" || { echo 'Missing sanitized diagnostic for an unclassified critical error.' >&2; exit 1; }
+# Only the refused loopback request names its peer, never the trusted Traefik address.
+grep -Fxq 'nginx error edge_peer_rejected 127.0.0.1' <<< "$errors" || { echo 'Missing the refused edge peer.' >&2; exit 1; }
+if grep -Fxq "nginx error edge_peer_rejected $peer_ip" <<< "$errors"; then
+    echo 'The trusted Traefik peer was reported as refused.' >&2
+    exit 1
+fi
 fpm=$(docker logs "$app" 2>&1)
 if grep -Fq "$marker" <<< "$access$errors$fpm"; then
     echo 'A synthetic credential reached an access or error log.' >&2
     exit 1
 fi
-echo 'Canonical origin, client address, peer, host, referrer, portal limits and sanitized logs verified.'
+echo 'Canonical origin, client address, peer, refused peer, host, referrer, portal limits and sanitized logs verified.'

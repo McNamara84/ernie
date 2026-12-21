@@ -32,3 +32,5 @@ esac
     printf 'set_real_ip_from %s;\nreal_ip_header X-Real-IP;\n' "$peer"
     printf 'geo $realip_remote_addr $ernie_edge_peer {\n default 0;\n %s 1;\n}\n' "$peer"
 } > "$out/peers.inc"
+# Nginx logs each refused address as edge_peer_rejected; compare it with this one.
+printf 'Trusted Traefik peer: %s\n' "$peer"
