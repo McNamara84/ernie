@@ -204,7 +204,9 @@ async function postChunk(items: IdentifierChecksumItem[], signal: AbortSignal | 
  * Check identifiers on the server and return one result per input, in input order.
  *
  * Unsupported types, empty values and over-long values are answered locally as
- * `unchecked` and never sent. Duplicates are sent once. Inputs beyond
+ * `unchecked` and never sent. Values already in the shared result cache are
+ * answered from it, so re-checking (e.g. importing the same CSV again) sends
+ * only new values. Duplicates are sent once. Inputs beyond
  * {@link IDENTIFIER_CHECKSUM_BATCH_SIZE} unique items are sent in consecutive
  * requests. Network and HTTP failures throw {@link IdentifierChecksumError};
  * an abort rethrows the original `AbortError`.
@@ -221,6 +223,12 @@ export async function checkIdentifiers(
         if (item === null) return;
 
         const key = itemKey(item);
+        const cached = resultCache.get(key);
+        if (cached) {
+            results[index] = cached;
+            return;
+        }
+
         const entry = unique.get(key);
         if (entry) entry.indexes.push(index);
         else unique.set(key, { item, indexes: [index] });

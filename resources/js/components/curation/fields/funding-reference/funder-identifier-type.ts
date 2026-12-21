@@ -5,9 +5,12 @@ import { FUNDER_IDENTIFIER_TYPES, type FunderIdentifierType } from './types';
  * (`App\Support\FunderIdentifierTypeDetector`). Legacy funding references were
  * stored without a type; Validate infers it before checking the check digits.
  *
- * Unlike the backend, the host must start the identifier (after an optional
- * scheme and "www."), so "example.org/?ror.org/…" is not a ROR ID. Every ID that
- * these registries issue starts with their host, so both sides agree on them.
+ * Unlike the backend detector, the host must start the identifier (after an
+ * optional scheme and "www."), so "example.org/?u=isni.org/…" is not an ISNI.
+ * The backend may label such a value ROR or ISNI, but `IdentifierCore` only reads
+ * check digits after a leading registry host and reports it as unchecked, so
+ * Validate never rejects a value that gets no warning here. Every ID that these
+ * registries issue starts with their host, so both sides agree on real IDs.
  */
 export function detectFunderIdentifierType(identifier: string | null | undefined): FunderIdentifierType | null {
     const trimmed = identifier?.trim() ?? '';

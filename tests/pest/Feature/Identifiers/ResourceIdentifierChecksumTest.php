@@ -163,6 +163,23 @@ it('saves correct and unchecked identifiers on the final save', function (): voi
     expect(Resource::latest('id')->firstOrFail()->relatedIdentifiers()->count())->toBe(4);
 });
 
+it('only checks an untyped funder identifier when the registry host starts it, like the editor', function (): void {
+    // FunderIdentifierTypeDetector finds "isni.org" and "ror.org/" anywhere, but the check digits are only read
+    // from an identifier that starts with the registry host. The editor warns about exactly the same values.
+    $payload = array_replace($this->payload, [
+        'fundingReferences' => [
+            ['funderName' => 'Embedded ISNI', 'funderIdentifier' => 'https://example.org/?u=https://isni.org/isni/0000000121032684'],
+            ['funderName' => 'Look-alike ISNI host', 'funderIdentifier' => 'https://isni.org.example.com/isni/0000000121032684'],
+            ['funderName' => 'Embedded ROR', 'funderIdentifier' => 'https://example.org/ror.org/03j7hsg31'],
+            ['funderName' => 'ROR API URL', 'funderIdentifier' => 'https://api.ror.org/organizations/03j7hsg31'],
+        ],
+    ]);
+
+    $this->actingAs($this->user)->postJson('/editor/resources', $payload)->assertSuccessful();
+
+    expect(Resource::latest('id')->firstOrFail()->fundingReferences()->count())->toBe(4);
+});
+
 it('reports every wrong identifier at once and leaves the correct ones alone', function (): void {
     $payload = array_replace($this->payload, [
         'relatedIdentifiers' => [

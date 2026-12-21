@@ -214,6 +214,59 @@ describe('checkIdentifiers', () => {
         expect(results[1000]).toEqual({ type: 'UPC', status: 'valid', core: '1000', message: null });
     });
 
+    it('answers cached values without a request and sends only the uncached ones, keeping the order', async () => {
+        const requests = respondWith((item) =>
+            item.value === '0378-5954'
+                ? { type: item.type, status: 'invalid', core: '03785954', message: 'Wrong ISSN.' }
+                : { type: item.type, status: 'valid', core: item.value, message: null },
+        );
+
+        await checkIdentifiers([
+            { type: 'ISSN', value: '0378-5954' },
+            { type: 'ROR', value: '04z8jg394' },
+        ]);
+        expect(requests).toHaveLength(1);
+
+        // The same values again (as in a repeated CSV import) are answered from the cache.
+        const repeated = await checkIdentifiers([
+            { type: 'ror', value: ' 04z8jg394 ' },
+            { type: 'ISSN', value: '0378-5954' },
+        ]);
+        expect(requests).toHaveLength(1);
+        expect(repeated.map((result) => [result.type, result.status])).toEqual([
+            ['ROR', 'valid'],
+            ['ISSN', 'invalid'],
+        ]);
+
+        const mixed = await checkIdentifiers([
+            { type: 'ISBN', value: '978-0-306-40615-7' },
+            { type: 'ISSN', value: '0378-5954' },
+            { type: 'DOI', value: '10.1234/abc' },
+            { type: 'ISBN', value: '978-0-306-40615-7' },
+            { type: 'ROR', value: '04z8jg394' },
+        ]);
+        expect(requests).toHaveLength(2);
+        expect(requests[1].body.items).toEqual([{ type: 'ISBN', value: '978-0-306-40615-7' }]);
+        expect(mixed.map((result) => [result.type, result.status])).toEqual([
+            ['ISBN', 'valid'],
+            ['ISSN', 'invalid'],
+            ['DOI', 'unchecked'],
+            ['ISBN', 'valid'],
+            ['ROR', 'valid'],
+        ]);
+        expect(mixed[1].message).toBe('Wrong ISSN.');
+    });
+
+    it('does not cache failed requests', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 500 })));
+        await expect(checkIdentifiers([{ type: 'ISBN', value: '978-0-306-40615-7' }])).rejects.toBeInstanceOf(IdentifierChecksumError);
+        vi.unstubAllGlobals();
+
+        const requests = respondWith();
+        await checkIdentifiers([{ type: 'ISBN', value: '978-0-306-40615-7' }]);
+        expect(requests).toHaveLength(1);
+    });
+
     it('caches results by type and value and keeps the cache bounded', async () => {
         respondWith();
         const items = Array.from({ length: 1001 }, (_, index) => ({ type: 'EAN13', value: `v${index}` }));
