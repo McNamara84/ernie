@@ -31,6 +31,7 @@ find "$TEST_WORKSPACE" -mindepth 1 -maxdepth 1 ! -name vendor -exec rm -rf -- {}
 
 tar \
     --exclude='./.git' \
+    --exclude='./.claude' \
     --exclude='./.tmp' \
     --exclude='./.trivy-cache' \
     --exclude='./trivy-results' \
