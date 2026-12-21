@@ -53,7 +53,7 @@ final class AuditIdentifierChecksums extends Command
 
         /** @var array<string, array<string, int>> $summary */
         $summary = [];
-        /** @var list<array{source: string, record_id: int, resource_ids: list<int>, type: string, value: string, message: string}> $findings */
+        /** @var list<array{source: string, record_id: int, resource_ids: list<int>|null, owner: array{0: class-string, 1: int}|null, type: string, value: string, message: string}> $findings */
         $findings = [];
 
         foreach ($this->storedIdentifiers() as $row) {
@@ -70,7 +70,8 @@ final class AuditIdentifierChecksums extends Command
                 $findings[] = [
                     'source' => $row['source'],
                     'record_id' => $row['record_id'],
-                    'resource_ids' => $row['resource_ids'] ?? $this->resourceIdsOf($row['owner']),
+                    'resource_ids' => $row['resource_ids'],
+                    'owner' => $row['owner'],
                     'type' => $type,
                     'value' => $row['value'],
                     'message' => (string) $result->message,
@@ -78,7 +79,7 @@ final class AuditIdentifierChecksums extends Command
             }
         }
 
-        $findings = $this->withDois($findings);
+        $findings = $this->withDois($this->withResourceIds($findings));
         $summary = $this->completeSummary($summary, $types);
 
         match ($format) {
@@ -229,25 +230,61 @@ final class AuditIdentifierChecksums extends Command
     }
 
     /**
-     * Resources that list a shared person or institution as creator or contributor.
+     * Resources that list the shared people and institutions of the findings as creator or
+     * contributor. One query per table, owner type and 1000 owners, not two per finding.
      *
-     * @param  array{0: class-string, 1: int}|null  $owner
-     * @return list<int>
+     * @param  list<array{source: string, record_id: int, resource_ids: list<int>|null, owner: array{0: class-string, 1: int}|null, type: string, value: string, message: string}>  $findings
+     * @return list<array{source: string, record_id: int, resource_ids: list<int>, type: string, value: string, message: string}>
      */
-    private function resourceIdsOf(?array $owner): array
+    private function withResourceIds(array $findings): array
     {
-        if ($owner === null) {
-            return [];
+        /** @var array<class-string, list<int>> $ownerIds */
+        $ownerIds = [];
+
+        foreach ($findings as $finding) {
+            if ($finding['resource_ids'] === null && $finding['owner'] !== null) {
+                $ownerIds[$finding['owner'][0]][] = $finding['owner'][1];
+            }
         }
 
-        [$class, $id] = $owner;
+        /** @var array<string, array<int, true>> $resourcesByOwner */
+        $resourcesByOwner = [];
 
-        return array_values(DB::table('resource_creators')
-            ->where('creatorable_type', $class)->where('creatorable_id', $id)->pluck('resource_id')
-            ->merge(DB::table('resource_contributors')
-                ->where('contributorable_type', $class)->where('contributorable_id', $id)->pluck('resource_id'))
-            ->map(static fn (mixed $resourceId): int => (int) $resourceId)
-            ->unique()->sort()->all());
+        foreach ($ownerIds as $class => $ids) {
+            foreach (array_chunk(array_values(array_unique($ids)), 1000) as $chunk) {
+                foreach (['resource_creators' => 'creatorable', 'resource_contributors' => 'contributorable'] as $table => $morph) {
+                    $links = DB::table($table)
+                        ->where("{$morph}_type", $class)
+                        ->whereIn("{$morph}_id", $chunk)
+                        ->select("{$morph}_id as owner_id", 'resource_id')
+                        ->get();
+
+                    foreach ($links as $link) {
+                        /** @var object{owner_id: int|string, resource_id: int|string} $link */
+                        $resourcesByOwner[$class.'#'.(int) $link->owner_id][(int) $link->resource_id] = true;
+                    }
+                }
+            }
+        }
+
+        return array_map(static function (array $finding) use ($resourcesByOwner): array {
+            $resourceIds = $finding['resource_ids'];
+
+            if ($resourceIds === null) {
+                $owner = $finding['owner'];
+                $resourceIds = $owner === null ? [] : array_keys($resourcesByOwner[$owner[0].'#'.$owner[1]] ?? []);
+                sort($resourceIds);
+            }
+
+            return [
+                'source' => $finding['source'],
+                'record_id' => $finding['record_id'],
+                'resource_ids' => $resourceIds,
+                'type' => $finding['type'],
+                'value' => $finding['value'],
+                'message' => $finding['message'],
+            ];
+        }, $findings);
     }
 
     /**

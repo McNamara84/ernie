@@ -22,6 +22,7 @@ use App\Models\ResourceCreator;
 use Database\Seeders\FunderIdentifierTypeSeeder;
 use Database\Seeders\IdentifierTypeSeeder;
 use Database\Seeders\RelationTypeSeeder;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 
@@ -109,6 +110,30 @@ it('reports every stored identifier with a wrong check digit and its resources',
 
     $affiliation = collect($report['findings'])->firstWhere('source', 'affiliations.identifier');
     expect($affiliation['resource_ids'])->toBe([$this->resource->id]);
+});
+
+it('looks up the resources of all people and institutions in one query per table and owner type', function (): void {
+    foreach (['0000-0002-1825-0091', '0000-0002-1825-0092', '0000-0002-1825-0093'] as $position => $orcid) {
+        $person = Person::factory()->create(['name_identifier' => $orcid, 'name_identifier_scheme' => 'ORCID']);
+        ResourceCreator::create(['resource_id' => $this->otherResource->id, 'creatorable_type' => Person::class, 'creatorable_id' => $person->id, 'position' => $position + 1]);
+    }
+    $institution = Institution::factory()->create(['name_identifier' => 'https://ror.org/03j7hsg31', 'name_identifier_scheme' => 'ROR']);
+    ResourceContributor::create(['resource_id' => $this->resource->id, 'contributorable_type' => Institution::class, 'contributorable_id' => $institution->id, 'position' => 1]);
+
+    $lookups = 0;
+    DB::listen(function (QueryExecuted $query) use (&$lookups): void {
+        if (preg_match('/from [`"](resource_creators|resource_contributors)[`"]/i', $query->sql) === 1) {
+            $lookups++;
+        }
+    });
+
+    $findings = collect(auditChecksumsAsJson()['findings']);
+
+    expect($lookups)->toBe(4)
+        ->and($findings->where('source', 'persons.name_identifier'))->toHaveCount(5)
+        ->and($findings->firstWhere('value', '0000-0002-1825-0092')['resource_ids'])->toBe([$this->otherResource->id])
+        ->and($findings->firstWhere('source', 'institutions.name_identifier')['resource_ids'])->toBe([$this->resource->id])
+        ->and($findings->firstWhere('source', 'institutions.name_identifier')['dois'])->toBe(['10.5880/audit.1']);
 });
 
 it('counts valid, invalid and unchecked values per type', function (): void {
