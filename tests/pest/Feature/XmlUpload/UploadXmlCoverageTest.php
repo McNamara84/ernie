@@ -620,6 +620,68 @@ XML;
     expect($coverages[2]['polygonPoints'])->toHaveCount(3);
 });
 
+test('parses a DataCite XML with more than one thousand geoLocations without timing out', function () {
+    $this->actingAs(User::factory()->create());
+
+    // Reproduces GFZ feedback for DOI 10.5880/gfz.lkut.2025.002: a tiled
+    // dataset with 1200+ geoLocationBox entries used to take minutes because
+    // CoverageSectionParser re-parsed the whole XML for each XPath query
+    // inside the per-geoLocation loop and PHP-FPM killed the request.
+    $count = 1200;
+    $boxes = [];
+    for ($i = 0; $i < $count; $i++) {
+        $west = -180 + ($i % 360);
+        $east = $west + 1;
+        $south = -90 + ($i % 180);
+        $north = $south + 1;
+        $boxes[] = <<<XML
+            <geoLocation>
+              <geoLocationPlace>Quadkey: tile-$i</geoLocationPlace>
+              <geoLocationBox>
+                <westBoundLongitude>$west</westBoundLongitude>
+                <eastBoundLongitude>$east</eastBoundLongitude>
+                <southBoundLatitude>$south</southBoundLatitude>
+                <northBoundLatitude>$north</northBoundLatitude>
+              </geoLocationBox>
+            </geoLocation>
+            XML;
+    }
+
+    $geoLocationsXml = implode("\n", $boxes);
+
+    $xml = <<<XML
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/tiled.dataset</identifier>
+      <creators><creator><creatorName>Test Author</creatorName></creator></creators>
+      <titles><title>Tiled Dataset</title></titles>
+      <publisher>Test Publisher</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <geoLocations>
+    $geoLocationsXml
+      </geoLocations>
+    </resource>
+    XML;
+
+    $file = UploadedFile::fake()->createWithContent('tiled-dataset.xml', $xml);
+
+    $start = microtime(true);
+    $response = $this->postJson('/dashboard/upload-xml', ['file' => $file])
+        ->assertOk();
+    $elapsed = microtime(true) - $start;
+
+    // The runtime cap guards against regressing into the quadratic
+    // re-parse. A healthy parse completes in a handful of seconds even on
+    // slower CI; the previous implementation exceeded the 120 s request
+    // ceiling before returning.
+    expect($elapsed)->toBeLessThan(60.0);
+
+    $response->assertSessionDataCount($count, 'coverages');
+    $response->assertSessionDataPath('coverages.0.type', 'box');
+    $response->assertSessionDataPath('coverages.'.($count - 1).'.description', 'Quadkey: tile-'.($count - 1));
+});
+
 describe('Temporal and spatial coverage', function (): void {
     test('extracts time and timezone from coverage date range', function () {
         $this->actingAs(User::factory()->create());
