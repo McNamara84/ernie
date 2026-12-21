@@ -1,6 +1,35 @@
 [codespell]
 # Ref: https://github.com/codespell-project/codespell#using-a-config-file
-skip = .git,.gitignore,.gitattributes,*.svg,package-lock.json,*.lock,*.css,.codespellrc
+# resources/data/* and tests/pest/Fixtures/* entries below are vendored
+# upstream schemas, vocabularies and example records which we do not edit.
+skip = .git,.git-meta,.gitignore,.gitattributes,.*cache,*.pdf,*.svg,package-lock.json,*.lock,*.css,*.min.*,.npm,node_modules,vendor,.codespellrc,./resources/data/scheme,./resources/data/igsn,./resources/data/csl,./resources/data/counter,./resources/data/iana-media-types.json,./tests/pest/Fixtures/DataCiteProfile/demonstrations,./tests/pest/Fixtures/DcatAp/intermagnet.json,./tests/pest/Fixtures/oai-pmh
 check-hidden = true
-# ignore-regex = 
-# ignore-words-list =
+# Ignore camelCase and PascalCase identifiers (common in code)
+ignore-regex = \b[a-z]+[A-Z]\w*\b|\b[A-Z][a-z]+[A-Z]\w*\b
+ignore-words-list =
+  # Creative Commons "No Derivatives" license code (ND)
+  nd,
+  # notation code example in openapi.json vocabulary concept
+  aas,
+  # "bu" (Buchenbach) station code in DOI examples like 10.5880/igets.bu.l1.001
+  bu,
+  # geology term (e.g. "Ore Deposits" community)
+  ore,
+  # Python package (docker/fuji/requirements.txt)
+  connexion,
+  # PHP package vendor filp/whoops
+  filp,
+  # accepted spelling variant used in comments and test names
+  unparseable,
+  # intentionally supported misspelled IGSN CSV JSON key
+  decriptions,
+  # German words in UI matchers, docs and test fixtures
+  ist,
+  methoden,
+  produkt,
+  sie,
+  temperatur,
+  titel,
+  valide,
+  # company name in EAN-13 test comment
+  basf
