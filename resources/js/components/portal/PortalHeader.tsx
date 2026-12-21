@@ -134,7 +134,15 @@ export function PortalHeader({ portalKind = 'doi' }: { portalKind?: PortalKind |
                     >
                         {isContentPage ? 'GFZ Data Services' : 'GFZ Data Services Portal'}
                     </Wordmark>
-                    <img src="/images/gfz-logo_en.svg" alt="GFZ Helmholtz Centre for Geosciences" className="ml-auto h-10" />
+                    {/* The intrinsic size reserves the logo's width before it loads. On narrow
+                        screens the logo wraps below the wordmark, and a late wrap would move the menu. */}
+                    <img
+                        src="/images/gfz-logo_en.svg"
+                        alt="GFZ Helmholtz Centre for Geosciences"
+                        width={678}
+                        height={124}
+                        className="ml-auto h-10 w-auto"
+                    />
                 </div>
             </div>
 

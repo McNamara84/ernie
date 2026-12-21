@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+use App\Services\PublicHttpRequestService;
 use App\Services\SizeFormatFileProbeService;
+use GuzzleHttp\TransferStats;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\RangeIgnoringFileServer;
 
 use function Tests\Helpers\sizeFormatZipFixtureData;
+
+require_once __DIR__.'/../Support/GuzzleCurlOptionFixtures.php';
 
 covers(SizeFormatFileProbeService::class);
 
@@ -1039,6 +1044,49 @@ it('ignores ranged GET responses when the server returns the full body', functio
     );
 });
 
+it('pins every probe request to the validated address without a proxy and caps ranged GET bodies', function () {
+    app()->instance(PublicHttpRequestService::class, new PublicHttpRequestService(
+        fn (string $host): array => $host === 'downloads.example.test' ? ['93.184.216.34'] : [],
+    ));
+    $rangedGetLimits = [];
+
+    Http::fake(function (Request $request, array $options) use (&$rangedGetLimits) {
+        assertGuzzleAcceptsCurlOptions($options);
+        expect($options['proxy'])->toBe('')
+            ->and($options['verify'])->toBeTrue()
+            ->and($options['curl'][CURLOPT_RESOLVE])->toBe(['downloads.example.test:443:93.184.216.34'])
+            ->and($options['curl'][CURLOPT_FRESH_CONNECT])->toBeTrue()
+            ->and($options['curl'][CURLOPT_FORBID_REUSE])->toBeTrue()
+            ->and($options)->not->toHaveKey('stream');
+
+        if (! $request->hasHeader('Range')) {
+            return Http::response('', 200);
+        }
+
+        $rangedGetLimits[] = $options['progress'];
+
+        return Http::response('a,b', 206, [
+            'Content-Type' => 'text/csv',
+            'Content-Range' => 'bytes 0-1023/4096',
+        ]);
+    });
+
+    $result = app(SizeFormatFileProbeService::class)
+        ->inferMetadataFromFileUrl('https://downloads.example.test/download/data.csv');
+
+    expect($result['probe_method'])->toBe('RANGED_GET')
+        ->and($rangedGetLimits)->toHaveCount(1);
+
+    // Guzzle aborts the transfer when the progress callback returns true.
+    $limit = $rangedGetLimits[0];
+    expect($limit(0, 0, 0, 0))->toBeFalse()
+        ->and($limit(1024, 1024, 0, 0))->toBeFalse()
+        ->and($limit(0, 65536, 0, 0))->toBeFalse()
+        ->and($limit(0, 65537, 0, 0))->toBeTrue()
+        ->and($limit(4294967296, 0, 0, 0))->toBeTrue();
+    Http::assertSentCount(2);
+});
+
 it('falls back to compressed filename extensions when remote metadata is unavailable', function () {
     Http::fake([
         'https://datapub.gfz.de/download/export.csv.gz' => Http::response('', 404),
@@ -1110,3 +1158,40 @@ it('builds low confidence aggregate size when only some directory file sizes par
         ->and($formatSuggestions[1]['evidence']['extension'])->toBe('zip')
         ->and($sizeSuggestions)->toBeEmpty();
 });
+
+it('keeps ranged GETs bounded in a real cURL transfer when the file host ignores Range', function (string $route, string $probeMethod, int $curlError, int $maximumBytes): void {
+    app()->instance(PublicHttpRequestService::class, new PublicHttpRequestService(fn (): array => ['93.184.216.34']));
+    $transfers = [];
+    Http::globalOptions(['on_stats' => function (TransferStats $stats) use (&$transfers): void {
+        $transfers[] = $stats;
+    }]);
+    $server = new RangeIgnoringFileServer('files.example.test');
+
+    try {
+        $result = app(SizeFormatFileProbeService::class)
+            ->inferMetadataFromFileUrl("http://files.example.test/{$route}/measurements.csv");
+    } finally {
+        $server->stop();
+    }
+
+    $get = collect($transfers)->sole(fn (TransferStats $stats): bool => $stats->getRequest()->getMethod() === 'GET');
+    $body = (string) $get->getResponse()?->getBody();
+
+    // The body holds exactly the bytes that crossed the wire, so no encoded
+    // response can expand after the limit has counted it. cURL checks the
+    // limit between reads, so a few buffers may still follow the 64 KiB mark.
+    expect($result['probe_method'])->toBe($probeMethod)
+        ->and($get->getRequest()->getHeaderLine('Range'))->toBe('bytes=0-1023')
+        ->and($get->getHandlerErrorData())->toBe($curlError)
+        ->and(strlen($body))->toBe((int) $get->getHandlerStats()['size_download'])
+        ->and(strlen($body))->toBeLessThanOrEqual($maximumBytes);
+
+    if ($route === 'gzip') {
+        expect(bin2hex(substr($body, 0, 2)))->toBe('1f8b');
+    }
+})->with([
+    'Range honored' => ['honors-range', 'RANGED_GET', 0, 1024],
+    'Range ignored with Content-Length' => ['announced', 'FILENAME_EXTENSION_FALLBACK', CURLE_ABORTED_BY_CALLBACK, 2 * 1024 * 1024],
+    'Range ignored without Content-Length' => ['unannounced', 'FILENAME_EXTENSION_FALLBACK', CURLE_ABORTED_BY_CALLBACK, 2 * 1024 * 1024],
+    'Range ignored with a gzip-encoded body' => ['gzip', 'FILENAME_EXTENSION_FALLBACK', 0, 65536],
+]);
