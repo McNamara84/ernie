@@ -4,6 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
 import { navigateWithTlsRetry } from '../helpers/navigation';
 import { LandingPage } from '../helpers/page-objects/LandingPage';
+import { expectFocusReturnedTo } from '../helpers/test-helpers';
 
 // Seed PlaywrightTestSeeder before running this slice; it includes the tombstone fixture.
 // The fixture represents a completed sync; these tests never call DataCite.
@@ -59,9 +60,15 @@ test('Dead filtering opens saved tombstone settings and previews an unsaved expl
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('DataCite sync: completed.', { exact: false })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Update', exact: true })).toBeDisabled();
-    await dialog.getByRole('combobox', { name: 'Reason' }).click();
+    const reason = dialog.getByRole('combobox', { name: 'Reason' });
+    await reason.click();
     await page.getByRole('option', { name: 'Resource retracted' }).click();
-    await dialog.getByLabel('Public explanation').fill('Unsaved browser preview explanation.');
+    // The closing list returns focus to its trigger after its animation. Filling
+    // the explanation before that lets the focus move away before the text arrives.
+    await expectFocusReturnedTo(reason);
+    const explanation = dialog.getByLabel('Public explanation');
+    await explanation.fill('Unsaved browser preview explanation.');
+    await expect(explanation).toHaveValue('Unsaved browser preview explanation.');
     const previewPromise = page.waitForEvent('popup');
     await dialog.getByRole('button', { name: 'Preview tombstone page' }).click();
     const preview = await previewPromise;

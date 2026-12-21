@@ -73,6 +73,23 @@ export async function waitForAccordionState(
 }
 
 /**
+ * Wait until a closed menu, select or popover has returned focus to its trigger.
+ *
+ * Radix returns focus in a timer after the closing animation. A dropdown menu
+ * focuses its trigger without `preventScroll`, so the page can scroll back to
+ * the trigger between the mousedown and mouseup of the next click. A select
+ * can take focus from the next text field between Playwright's focus and text
+ * insertion steps. Playwright checks the hit target of the first pointer event
+ * only and reports both actions as successful although their effect is lost.
+ *
+ * @param trigger - The button that opened the menu, select or popover
+ */
+export async function expectFocusReturnedTo(trigger: Locator) {
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger).toBeFocused();
+}
+
+/**
  * Resolve path to a dataset example file
  * 
  * @param fileName - Name of the dataset example file

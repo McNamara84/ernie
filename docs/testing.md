@@ -633,6 +633,30 @@ browser server constrained to two CPUs, then verify the complete CI shards.
 Preserve the real backdrop styling, actionability checks and existing
 timeouts/retries when checking the replacement version.
 
+### Clicks on moving controls
+
+Playwright checks the hit target only for the first pointer event of a click.
+If the control moves before `mouseup`, the browser sends the click to an
+element that contains both pointer positions. The control's handler does not
+run, but Playwright reports the click as successful, so the test fails at a
+later assertion. These races failed only in WebKit shards, the slowest browser
+on the CPU-rendered CI runners, and passed on rerun. Retries would hide them.
+Let the movement finish before the next action instead:
+
+- Wait for asynchronously loaded content before clicking next to it. The DOI
+  publication dialog recentres when its DataCite status arrives, and the license
+  choices remove a loading notice above the license field.
+- After closing a Radix dropdown menu, select or popover, wait with
+  `expectFocusReturnedTo()` from `tests/playwright/helpers/test-helpers.ts`
+  until focus is back on its trigger. Radix returns focus in a timer after the
+  closing animation. The dropdown menu scrolls its trigger into view, which can
+  move the page during the next click. The select takes focus from the next
+  text field; `fill()` focuses the field and inserts the text in a separate
+  step, so the text is lost when focus moves in between.
+- Give images in shared page chrome their intrinsic `width` and `height`. On
+  phones, the GFZ logo in the portal header wraps below the wordmark. Without a
+  reserved size, its late load moved the mobile menu button down.
+
 ### Firefox DCAT accessibility scans
 
 The pinned Linux Firefox can crash during an Axe scan of the responsive DataCite
