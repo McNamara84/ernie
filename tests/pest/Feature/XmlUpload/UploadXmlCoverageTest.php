@@ -339,6 +339,82 @@ XML;
     expect($coverages[0]['polygonPoints'][3])->toBe(['lat' => 52.4, 'lon' => 13.5]);
 });
 
+test('collects points from every geoLocationPolygon sibling', function () {
+    $this->actingAs(User::factory()->create());
+
+    // DataCite's geoLocation accepts an unbounded sequence of
+    // geoLocationPolygon children (metadata.xsd: maxOccurs="unbounded").
+    // The parser must aggregate points from every sibling polygon, not only
+    // the first, so a geoLocation with two polygons keeps all six vertices.
+    $xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<resource xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns="http://datacite.org/schema/kernel-4"
+  xsi:schemaLocation="http://datacite.org/schema/kernel-4 http://schema.datacite.org/meta/kernel-4.7/metadata.xsd">
+  <identifier identifierType="DOI">10.5072/test</identifier>
+  <creators>
+    <creator>
+      <creatorName>Test Author</creatorName>
+    </creator>
+  </creators>
+  <titles>
+    <title>Test Dataset</title>
+  </titles>
+  <publisher>Test Publisher</publisher>
+  <publicationYear>2024</publicationYear>
+  <resourceType resourceTypeGeneral="Dataset"/>
+  <geoLocations>
+    <geoLocation>
+      <geoLocationPlace>Two Polygons</geoLocationPlace>
+      <geoLocationPolygon>
+        <polygonPoint>
+          <pointLatitude>10.0</pointLatitude>
+          <pointLongitude>20.0</pointLongitude>
+        </polygonPoint>
+        <polygonPoint>
+          <pointLatitude>11.0</pointLatitude>
+          <pointLongitude>21.0</pointLongitude>
+        </polygonPoint>
+        <polygonPoint>
+          <pointLatitude>12.0</pointLatitude>
+          <pointLongitude>22.0</pointLongitude>
+        </polygonPoint>
+      </geoLocationPolygon>
+      <geoLocationPolygon>
+        <polygonPoint>
+          <pointLatitude>30.0</pointLatitude>
+          <pointLongitude>40.0</pointLongitude>
+        </polygonPoint>
+        <polygonPoint>
+          <pointLatitude>31.0</pointLatitude>
+          <pointLongitude>41.0</pointLongitude>
+        </polygonPoint>
+        <polygonPoint>
+          <pointLatitude>32.0</pointLatitude>
+          <pointLongitude>42.0</pointLongitude>
+        </polygonPoint>
+      </geoLocationPolygon>
+    </geoLocation>
+  </geoLocations>
+</resource>
+XML;
+
+    $response = $this->postJson('/dashboard/upload-xml', [
+        'file' => UploadedFile::fake()->createWithContent('two-polygons.xml', $xml),
+    ])->assertOk();
+
+    $response->assertSessionDataCount(1, 'coverages');
+    $response->assertSessionDataPath('coverages.0.type', 'polygon');
+    $response->assertSessionDataPath('coverages.0.description', 'Two Polygons');
+
+    $coverages = $response->sessionData('coverages');
+    expect($coverages[0]['polygonPoints'])->toHaveCount(6);
+    expect($coverages[0]['polygonPoints'][0])->toBe(['lat' => 10.0, 'lon' => 20.0]);
+    expect($coverages[0]['polygonPoints'][2])->toBe(['lat' => 12.0, 'lon' => 22.0]);
+    expect($coverages[0]['polygonPoints'][3])->toBe(['lat' => 30.0, 'lon' => 40.0]);
+    expect($coverages[0]['polygonPoints'][5])->toBe(['lat' => 32.0, 'lon' => 42.0]);
+});
+
 test('geoLocationPolygon takes precedence over point and box', function () {
     $this->actingAs(User::factory()->create());
 

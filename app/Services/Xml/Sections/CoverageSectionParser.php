@@ -122,20 +122,19 @@ final readonly class CoverageSectionParser
     {
         $points = [];
 
-        $polygon = XmlElementHelpers::firstChildElement($geoLocation, 'geoLocationPolygon');
-        if ($polygon === null) {
-            return $points;
-        }
+        // DataCite's geoLocation allows unbounded geoLocationPolygon children
+        // (metadata.xsd: maxOccurs="unbounded"); collect points from every one.
+        foreach (XmlElementHelpers::childElements($geoLocation, 'geoLocationPolygon') as $polygon) {
+            foreach (XmlElementHelpers::childElements($polygon, 'polygonPoint') as $pointElement) {
+                $latText = XmlElementHelpers::scalarChild($pointElement, 'pointLatitude');
+                $lonText = XmlElementHelpers::scalarChild($pointElement, 'pointLongitude');
 
-        foreach (XmlElementHelpers::childElements($polygon, 'polygonPoint') as $pointElement) {
-            $latText = XmlElementHelpers::scalarChild($pointElement, 'pointLatitude');
-            $lonText = XmlElementHelpers::scalarChild($pointElement, 'pointLongitude');
-
-            if ($latText !== null && $lonText !== null) {
-                $points[] = [
-                    'lat' => (float) self::formatCoordinate($latText),
-                    'lon' => (float) self::formatCoordinate($lonText),
-                ];
+                if ($latText !== null && $lonText !== null) {
+                    $points[] = [
+                        'lat' => (float) self::formatCoordinate($latText),
+                        'lon' => (float) self::formatCoordinate($lonText),
+                    ];
+                }
             }
         }
 
