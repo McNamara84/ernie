@@ -443,15 +443,7 @@ class SizeFormatFileProbeService
     private function inferFromRangedGet(string $fileUrl): array
     {
         try {
-            $response = $this->sendWithSafeRedirects(Http::timeout(10)
-                ->connectTimeout(5)
-                ->withoutRedirecting()
-                ->withOptions([
-                    'progress' => $this->rangedGetBodyLimit(...),
-                ])
-                ->withHeaders([
-                    'Range' => 'bytes=0-1023',
-                ]), 'GET', $fileUrl);
+            $response = $this->sendWithSafeRedirects($this->rangedGetRequest('bytes=0-1023'), 'GET', $fileUrl);
 
             $status = $response->status();
             $successful = $response->successful();
@@ -931,11 +923,7 @@ class SizeFormatFileProbeService
                 return null;
             }
 
-            $rangeResponse = $this->sendWithSafeRedirects(Http::timeout(10)
-                ->connectTimeout(5)
-                ->withoutRedirecting()
-                ->withOptions(['progress' => $this->rangedGetBodyLimit(...)])
-                ->withHeaders(['Range' => 'bytes=0-0']), 'GET', $fileUrl, $consumeRequestBudget);
+            $rangeResponse = $this->sendWithSafeRedirects($this->rangedGetRequest('bytes=0-0'), 'GET', $fileUrl, $consumeRequestBudget);
 
             if (
                 $rangeResponse->status() === 206
@@ -1402,6 +1390,25 @@ class SizeFormatFileProbeService
     private function isAllowedDownloadUrl(string $url): bool
     {
         return $this->publicRequests->resolve($url) !== null;
+    }
+
+    /**
+     * A GET for the first bytes of a file, read for its headers only. A server
+     * that ignores Range must not make the probe hold the whole file: the
+     * progress limit aborts the transfer once MAX_RANGED_GET_BODY_BYTES have
+     * crossed the wire (cURL checks it between reads), and the body stays
+     * encoded, so a small compressed response cannot expand after it arrives.
+     */
+    private function rangedGetRequest(string $range): PendingRequest
+    {
+        return Http::timeout(10)
+            ->connectTimeout(5)
+            ->withoutRedirecting()
+            ->withOptions([
+                'progress' => $this->rangedGetBodyLimit(...),
+                'decode_content' => false,
+            ])
+            ->withHeaders(['Range' => $range]);
     }
 
     /** Guzzle progress callback: a truthy return aborts the transfer. */

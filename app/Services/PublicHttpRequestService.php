@@ -6,8 +6,11 @@ namespace App\Services;
 
 use Closure;
 use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
@@ -21,6 +24,9 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * would ignore the pin; never through a proxy, because a proxy resolves the
  * host itself; and on a fresh connection. TLS SNI and the Host header keep
  * the original hostname.
+ *
+ * headWithinOrigin() serves trusted origins instead, such as APP_URL: it
+ * never lets a redirect leave the origin that the caller chose.
  *
  * @phpstan-type Destination array{host: string, port: int, address: string, curl_resolve: string}
  */
@@ -48,11 +54,7 @@ final class PublicHttpRequestService
             return null;
         }
 
-        try {
-            $parts = parse_url($url);
-        } catch (\ValueError) {
-            return null;
-        }
+        $parts = parse_url($url);
 
         if (
             ! is_array($parts)
@@ -152,6 +154,63 @@ final class PublicHttpRequestService
     }
 
     /**
+     * Check reachability like headWithRangeFallback(), but follow at most
+     * $maxRedirects redirects one hop at a time and only within the origin of
+     * $url. A redirect to another scheme, host or port ends the check before
+     * that destination is contacted. This is for trusted origins such as
+     * APP_URL, which may resolve to a private address and cannot be pinned.
+     *
+     * @param  Closure(): PendingRequest  $request
+     * @return array{response: Response, url: string} The last response and the URL that returned it.
+     */
+    public static function headWithinOrigin(Closure $request, string $url, int $maxRedirects = 3): array
+    {
+        for ($redirects = 0; ; $redirects++) {
+            $response = self::headWithRangeFallback(static fn (): PendingRequest => $request()->withoutRedirecting(), $url);
+            $location = trim((string) $response->header('Location'));
+
+            if (! $response->redirect() || $location === '' || $redirects >= $maxRedirects) {
+                return ['response' => $response, 'url' => $url];
+            }
+
+            $next = self::resolveReference($url, $location);
+
+            if ($next === null || ! self::sameOrigin($url, $next)) {
+                return ['response' => $response, 'url' => $url];
+            }
+
+            $url = $next;
+        }
+    }
+
+    /**
+     * Extract the A and AAAA addresses from dns_get_record() output. Other
+     * records in the answer, such as a CNAME, carry no address. A failed
+     * query yields no address, so resolve() rejects the target.
+     *
+     * @param  array<int, array<string, mixed>>|false  $records
+     * @return list<string>
+     */
+    public static function addressesFromDnsRecords(array|false $records): array
+    {
+        if ($records === false) {
+            return [];
+        }
+
+        $addresses = [];
+
+        foreach ($records as $record) {
+            $address = $record['ip'] ?? $record['ipv6'] ?? null;
+
+            if (is_string($address) && $address !== '') {
+                $addresses[] = $address;
+            }
+        }
+
+        return array_values(array_unique($addresses));
+    }
+
+    /**
      * @param  Destination  $destination
      * @return array<string, mixed>
      */
@@ -173,6 +232,36 @@ final class PublicHttpRequestService
         ];
     }
 
+    private static function resolveReference(string $base, string $reference): ?string
+    {
+        try {
+            return (string) UriResolver::resolve(new Uri($base), new Uri($reference));
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    /** Scheme, host and effective port must match; user information never does. */
+    private static function sameOrigin(string $origin, string $url): bool
+    {
+        $left = parse_url($origin);
+        $right = parse_url($url);
+
+        if (! is_array($left) || ! is_array($right) || isset($right['user']) || isset($right['pass'])) {
+            return false;
+        }
+
+        $scheme = strtolower($left['scheme'] ?? '');
+        $host = strtolower($left['host'] ?? '');
+        $defaultPort = $scheme === 'https' ? 443 : 80;
+
+        return in_array($scheme, ['http', 'https'], true)
+            && $host !== ''
+            && strtolower($right['scheme'] ?? '') === $scheme
+            && strtolower($right['host'] ?? '') === $host
+            && ($right['port'] ?? $defaultPort) === ($left['port'] ?? $defaultPort);
+    }
+
     /** @return list<string> */
     private function lookupAddresses(string $host): array
     {
@@ -180,22 +269,6 @@ final class PublicHttpRequestService
             return array_values(array_unique(($this->dnsLookup)($host)));
         }
 
-        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
-
-        if (! is_array($records)) {
-            return [];
-        }
-
-        $addresses = [];
-
-        foreach ($records as $record) {
-            $address = $record['ip'] ?? $record['ipv6'] ?? null;
-
-            if (is_string($address) && $address !== '') {
-                $addresses[] = $address;
-            }
-        }
-
-        return array_values(array_unique($addresses));
+        return self::addressesFromDnsRecords(@dns_get_record($host, DNS_A | DNS_AAAA));
     }
 }

@@ -43,15 +43,13 @@ class DataCiteUrlUpdateTargetService
     public function isReachable(string $url): bool
     {
         try {
-            $response = PublicHttpRequestService::headWithRangeFallback($this->reachabilityRequest(...), $url);
+            // The target lies on APP_URL, a trusted origin that local stacks may
+            // resolve to a private address. Redirects stay on that origin: one
+            // elsewhere, such as to an external landing page, ends the check
+            // before that host or any address behind it is contacted.
+            ['response' => $response, 'url' => $finalUrl] = PublicHttpRequestService::headWithinOrigin($this->reachabilityRequest(...), $url);
 
-            if (! $response->successful()) {
-                return false;
-            }
-
-            $effectiveUrl = (string) ($response->effectiveUri() ?? $url);
-
-            return $this->hasTargetHost($effectiveUrl);
+            return $response->successful() && $this->hasTargetHost($finalUrl);
         } catch (ConnectionException) {
             return false;
         }
@@ -100,7 +98,6 @@ class DataCiteUrlUpdateTargetService
             ->timeout(max(1, (int) config(
                 'datacite.landing_page_url_update.reachability_timeout_seconds',
                 8,
-            )))
-            ->withOptions(['allow_redirects' => ['max' => 3, 'strict' => true]]);
+            )));
     }
 }

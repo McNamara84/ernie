@@ -100,6 +100,29 @@ it('refuses metadata and landing page URL updates without credentials before sen
     Http::assertNothingSent();
 })->with(['metadata', 'landing page URL']);
 
+it('refuses every direct client write without credentials before any verification read or write callback', function (bool $testMode, string $write, string $message): void {
+    $client = new DataCiteMemberApiClient(app(DataCiteRequestLimiter::class), $testMode);
+    $callbacks = 0;
+    $beforeWrite = function () use (&$callbacks): void {
+        $callbacks++;
+    };
+
+    $send = match ($write) {
+        'create' => fn () => $client->createDoi(['data' => ['type' => 'dois', 'attributes' => ['doi' => '10.83279/ernie-direct']]], beforeWrite: $beforeWrite),
+        'update' => fn () => $client->updateDoi('10.83279/ernie-direct', ['data' => ['type' => 'dois', 'id' => '10.83279/ernie-direct', 'attributes' => []]], beforeWrite: $beforeWrite),
+        'landing page URL' => fn () => $client->updateLandingPageUrl('10.60510/ernie-sample', 'https://ernie.example/igsns/1'),
+    };
+
+    expect($send)->toThrow(RuntimeException::class, $message);
+    expect($callbacks)->toBe(0);
+    Http::assertNothingSent();
+})->with([
+    'test DOI creation' => [true, 'create', 'DataCite test credentials are not configured.'],
+    'test DOI update' => [true, 'update', 'DataCite test credentials are not configured.'],
+    'production DOI update' => [false, 'update', 'DataCite production credentials are not configured.'],
+    'production IGSN landing page URL' => [false, 'landing page URL', 'DataCite production IGSN credentials are not configured.'],
+]);
+
 it('answers a production DOI registration without credentials with a clear error and leaves the landing page unpublished', function (): void {
     Queue::fake();
     config(['datacite.test_mode' => false]);

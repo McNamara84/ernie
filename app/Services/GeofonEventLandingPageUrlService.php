@@ -124,9 +124,10 @@ final class GeofonEventLandingPageUrlService
     public function probe(string $targetUrl): array
     {
         try {
-            $response = PublicHttpRequestService::headWithRangeFallback($this->reachabilityRequest(...), $targetUrl);
+            // Redirects stay on the origin of the canonical target. One to any
+            // other host ends the check before that host is contacted.
+            ['response' => $response, 'url' => $effectiveUrl] = PublicHttpRequestService::headWithinOrigin($this->reachabilityRequest(...), $targetUrl);
 
-            $effectiveUrl = (string) ($response->effectiveUri() ?? $targetUrl);
             if (! $response->successful()) {
                 return [
                     'reachable' => false,
@@ -243,7 +244,6 @@ final class GeofonEventLandingPageUrlService
             ->timeout(max(1, (int) config(
                 'datacite.landing_page_url_update.reachability_timeout_seconds',
                 8,
-            )))
-            ->withOptions(['allow_redirects' => ['max' => 3, 'strict' => true]]);
+            )));
     }
 }

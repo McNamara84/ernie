@@ -275,6 +275,13 @@ class DataCiteMemberApiClient
         ?Closure $beforeWrite = null,
         ?int $publicationId = null,
     ): Response {
+        if ($method !== 'GET') {
+            // Every write fails here when its credentials are missing, before
+            // any DOI lock, verification read or beforeWrite callback. Direct
+            // callers such as the URL update and embargo jobs rely on this.
+            $this->assertCredentialsConfigured($credentialIdentifier);
+        }
+
         $maxAttempts = max(1, $maxAttempts);
         $writeRevision = $method === 'PUT' && $credentialIdentifier !== null && $payload !== null
             ? DataCiteDoiWriteLockService::run($credentialIdentifier, $this->testMode, function () use ($credentialIdentifier, $tombstoneTransitionId, $expectedWriteRevision): string {

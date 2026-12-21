@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 use App\Services\PublicHttpRequestService;
 use App\Services\SizeFormatFileProbeService;
+use GuzzleHttp\TransferStats;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\RangeIgnoringFileServer;
 
 use function Tests\Helpers\sizeFormatZipFixtureData;
 
@@ -1156,3 +1158,40 @@ it('builds low confidence aggregate size when only some directory file sizes par
         ->and($formatSuggestions[1]['evidence']['extension'])->toBe('zip')
         ->and($sizeSuggestions)->toBeEmpty();
 });
+
+it('keeps ranged GETs bounded in a real cURL transfer when the file host ignores Range', function (string $route, string $probeMethod, int $curlError, int $maximumBytes): void {
+    app()->instance(PublicHttpRequestService::class, new PublicHttpRequestService(fn (): array => ['93.184.216.34']));
+    $transfers = [];
+    Http::globalOptions(['on_stats' => function (TransferStats $stats) use (&$transfers): void {
+        $transfers[] = $stats;
+    }]);
+    $server = new RangeIgnoringFileServer('files.example.test');
+
+    try {
+        $result = app(SizeFormatFileProbeService::class)
+            ->inferMetadataFromFileUrl("http://files.example.test/{$route}/measurements.csv");
+    } finally {
+        $server->stop();
+    }
+
+    $get = collect($transfers)->sole(fn (TransferStats $stats): bool => $stats->getRequest()->getMethod() === 'GET');
+    $body = (string) $get->getResponse()?->getBody();
+
+    // The body holds exactly the bytes that crossed the wire, so no encoded
+    // response can expand after the limit has counted it. cURL checks the
+    // limit between reads, so a few buffers may still follow the 64 KiB mark.
+    expect($result['probe_method'])->toBe($probeMethod)
+        ->and($get->getRequest()->getHeaderLine('Range'))->toBe('bytes=0-1023')
+        ->and($get->getHandlerErrorData())->toBe($curlError)
+        ->and(strlen($body))->toBe((int) $get->getHandlerStats()['size_download'])
+        ->and(strlen($body))->toBeLessThanOrEqual($maximumBytes);
+
+    if ($route === 'gzip') {
+        expect(bin2hex(substr($body, 0, 2)))->toBe('1f8b');
+    }
+})->with([
+    'Range honored' => ['honors-range', 'RANGED_GET', 0, 1024],
+    'Range ignored with Content-Length' => ['announced', 'FILENAME_EXTENSION_FALLBACK', CURLE_ABORTED_BY_CALLBACK, 2 * 1024 * 1024],
+    'Range ignored without Content-Length' => ['unannounced', 'FILENAME_EXTENSION_FALLBACK', CURLE_ABORTED_BY_CALLBACK, 2 * 1024 * 1024],
+    'Range ignored with a gzip-encoded body' => ['gzip', 'FILENAME_EXTENSION_FALLBACK', 0, 65536],
+]);

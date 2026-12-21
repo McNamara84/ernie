@@ -56,6 +56,48 @@ it('preserves a trailing DNS dot in the curl pin while normalizing the lookup ho
     ]);
 });
 
+it('rejects other schemes and local or empty hosts before any DNS lookup', function (string $url): void {
+    $lookups = [];
+    $resolver = new PublicHttpRequestService(function (string $host) use (&$lookups): array {
+        $lookups[] = $host;
+
+        return ['93.184.216.34'];
+    });
+
+    expect($resolver->resolve($url))->toBeNull()
+        ->and($lookups)->toBe([]);
+})->with([
+    'FTP' => 'ftp://downloads.example.test/data.csv',
+    'file' => 'file:///etc/passwd',
+    'scheme-relative' => '//downloads.example.test/data.csv',
+    'missing host' => 'https:///data.csv',
+    'localhost' => 'http://localhost/data.csv',
+    'localhost with trailing dot' => 'http://LOCALHOST./data.csv',
+    'localhost subdomain' => 'https://api.localhost/data.csv',
+    'only a dot' => 'https://./data.csv',
+    'empty IPv6 literal' => 'http://[]/data.csv',
+]);
+
+it('fails closed when the system resolver cannot resolve the host', function (): void {
+    // A label longer than 63 characters cannot be encoded as a DNS name, so
+    // the resolver fails locally without sending a query.
+    $url = 'https://'.str_repeat('a', 64).'.example.test/data.csv';
+
+    expect((new PublicHttpRequestService)->resolve($url))->toBeNull();
+});
+
+it('extracts the A and AAAA addresses from system resolver records', function (): void {
+    expect(PublicHttpRequestService::addressesFromDnsRecords([
+        ['host' => 'downloads.example.test', 'type' => 'CNAME', 'target' => 'cdn.example.test'],
+        ['host' => 'cdn.example.test', 'type' => 'A', 'ip' => '93.184.216.34'],
+        ['host' => 'cdn.example.test', 'type' => 'AAAA', 'ipv6' => '2001:4860:4860::8888'],
+        ['host' => 'cdn.example.test', 'type' => 'A', 'ip' => '93.184.216.34'],
+        ['host' => 'cdn.example.test', 'type' => 'A', 'ip' => ''],
+    ]))->toBe(['93.184.216.34', '2001:4860:4860::8888'])
+        ->and(PublicHttpRequestService::addressesFromDnsRecords([]))->toBe([])
+        ->and(PublicHttpRequestService::addressesFromDnsRecords(false))->toBe([]);
+});
+
 it('admits only globally routable unicast addresses', function (string $address, bool $public): void {
     expect(PublicHttpRequestService::isPublicAddress($address))->toBe($public);
 })->with([
@@ -194,3 +236,61 @@ it('keeps the HEAD response unless the server rejects HEAD', function (int $stat
     Http::assertSentCount(1);
     Http::assertSent(fn (Request $request): bool => $request->method() === 'HEAD');
 })->with(['success' => 200, 'forbidden' => 403, 'not found' => 404, 'server error' => 500]);
+
+it('follows redirects within the origin one hop at a time and reports where they end', function (): void {
+    Http::fake(fn (Request $request) => match ($request->url()) {
+        'https://ernie.example/datasets/42' => Http::response('', 301, ['Location' => '/landing/42']),
+        'https://ernie.example/landing/42' => Http::response('', 302, ['Location' => 'https://ERNIE.example:443/landing/42?lang=en']),
+        default => Http::response('', 200),
+    });
+
+    ['response' => $response, 'url' => $url] = PublicHttpRequestService::headWithinOrigin(
+        fn (): PendingRequest => Http::timeout(5),
+        'https://ernie.example/datasets/42',
+    );
+
+    expect($response->status())->toBe(200)
+        ->and($url)->toBe('https://ernie.example/landing/42?lang=en')
+        ->and(Http::recorded()->map(fn (array $pair): string => $pair[0]->method().' '.$pair[0]->url())->all())->toBe([
+            'HEAD https://ernie.example/datasets/42',
+            'HEAD https://ernie.example/landing/42',
+            'HEAD https://ernie.example/landing/42?lang=en',
+        ]);
+});
+
+it('never contacts a redirect destination outside the origin, even when the request would follow it', function (string $location): void {
+    Http::fake(fn (Request $request) => $request->url() === 'https://ernie.example/datasets/42'
+        ? Http::response('', 301, ['Location' => $location])
+        : Http::response('', 200));
+
+    ['response' => $response, 'url' => $url] = PublicHttpRequestService::headWithinOrigin(
+        fn (): PendingRequest => Http::withOptions(['allow_redirects' => ['max' => 5]]),
+        'https://ernie.example/datasets/42',
+    );
+
+    expect($response->status())->toBe(301)
+        ->and($url)->toBe('https://ernie.example/datasets/42');
+    Http::assertSentCount(1);
+})->with([
+    'another host' => 'https://landing.example.org/dataset',
+    'a private address' => 'http://10.0.0.8/datasets/42',
+    'a scheme-relative host' => '//metadata.example.internal/latest',
+    'plain HTTP' => 'http://ernie.example/datasets/42',
+    'another port' => 'https://ernie.example:8443/datasets/42',
+    'user information' => 'https://curator@ernie.example/datasets/42',
+    'an unparsable reference' => 'https://[::1',
+]);
+
+it('returns the last redirect once the redirect limit is reached', function (): void {
+    Http::fake(fn () => Http::response('', 302, ['Location' => '/next']));
+
+    ['response' => $response, 'url' => $url] = PublicHttpRequestService::headWithinOrigin(
+        fn (): PendingRequest => Http::timeout(5),
+        'https://ernie.example/start',
+        2,
+    );
+
+    expect($response->status())->toBe(302)
+        ->and($url)->toBe('https://ernie.example/next');
+    Http::assertSentCount(3);
+});
