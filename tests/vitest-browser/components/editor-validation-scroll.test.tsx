@@ -63,17 +63,20 @@ const accordionSectionsAnimating = () =>
                 animation.playState === 'running' && (animation.effect as KeyframeEffect | null)?.target?.matches('[data-slot="accordion-content"]'),
         );
 
+const scrollAnchoring = () => getComputedStyle(document.documentElement).overflowAnchor;
+
 describe('editor validation scroll', () => {
     afterEach(() => {
         vi.restoreAllMocks();
     });
 
     // Save opens the sections with errors and then scrolls to the first invalid field.
-    // While a section opens, scroll anchoring adjusts the scroll position in every
-    // frame, and WebKit stops a smooth scroll at the first adjustment. On slow CI
-    // runners, the sections were still opening when the scroll started, so the page
-    // stopped far below Resource Information.
-    test('scrolls to the first invalid field once the sections with errors have opened', async () => {
+    // Meanwhile, sections open and other content can change size above the visible
+    // part. Scroll anchoring answers each change with a scroll adjustment, and WebKit
+    // stops a smooth scroll at the first adjustment: on CI, the page stopped far below
+    // Resource Information. The editor therefore waits for the sections to open and
+    // keeps scroll anchoring off until the scroll has settled.
+    test('scrolls to the first invalid field although the layout changes meanwhile', async () => {
         // The desktop size of the Playwright WebKit project.
         await page.viewport(1280, 720);
         answerEditorRequests();
@@ -103,26 +106,27 @@ describe('editor validation scroll', () => {
         await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
         window.scrollTo(0, document.documentElement.scrollHeight);
 
-        const sectionsAnimatingAtErrorScroll: boolean[] = [];
+        const resourceInfo = page.getByTestId('resource-info-section').element() as HTMLElement;
+        const atErrorScroll: Array<{ sectionsAnimating: boolean; scrollAnchoring: string }> = [];
         const scrollIntoView = Element.prototype.scrollIntoView;
         vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element, options?: boolean | ScrollIntoViewOptions) {
-            if (typeof options === 'object' && options.block === 'center') sectionsAnimatingAtErrorScroll.push(accordionSectionsAnimating());
+            if (typeof options === 'object' && options.block === 'center') {
+                atErrorScroll.push({ sectionsAnimating: accordionSectionsAnimating(), scrollAnchoring: scrollAnchoring() });
+                // Content grows during the scroll, as a late web font or a status line would.
+                setTimeout(() => {
+                    resourceInfo.style.paddingBottom = '400px';
+                }, 100);
+            }
             scrollIntoView.call(this, options);
         });
 
         await page.getByTestId('save-resource-button').click();
         await expect.element(page.getByTestId('global-validation-alert')).toBeVisible();
 
-        await expect.poll(() => sectionsAnimatingAtErrorScroll, { timeout: 5000 }).toEqual([false]);
-        const resourceInfo = page.getByTestId('resource-info-section').element();
-        await expect
-            .poll(
-                () => {
-                    const { top, bottom } = resourceInfo.getBoundingClientRect();
-                    return bottom > 0 && top < window.innerHeight;
-                },
-                { timeout: 5000 },
-            )
-            .toBe(true);
+        await expect.poll(() => atErrorScroll, { timeout: 5000 }).toEqual([{ sectionsAnimating: false, scrollAnchoring: 'none' }]);
+        // Scroll anchoring is back once the scroll has settled.
+        await expect.poll(scrollAnchoring, { timeout: 5000 }).toBe('auto');
+        const { top, bottom } = resourceInfo.getBoundingClientRect();
+        expect(bottom > 0 && top < window.innerHeight).toBe(true);
     });
 });

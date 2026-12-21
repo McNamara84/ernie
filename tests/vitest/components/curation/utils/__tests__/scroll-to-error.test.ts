@@ -14,6 +14,8 @@ describe('scheduleScrollToError', () => {
     });
 
     afterEach(() => {
+        // Let every scroll settle, so that each test starts with scroll anchoring on.
+        vi.advanceTimersByTime(3000);
         vi.useRealTimers();
         vi.restoreAllMocks();
         document.body.innerHTML = '';
@@ -158,6 +160,82 @@ describe('scheduleScrollToError', () => {
             flush();
 
             expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+        });
+    });
+
+    describe('scroll anchoring', () => {
+        const scrollAnchoring = () => document.documentElement.style.getPropertyValue('overflow-anchor');
+
+        function addField(testId = 'my-field') {
+            const field = document.createElement('input');
+            field.setAttribute('data-testid', testId);
+            document.body.appendChild(field);
+        }
+
+        it('is off from the call until the scroll has settled', () => {
+            addField();
+
+            scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            expect(scrollAnchoring()).toBe('none');
+
+            flush();
+            vi.advanceTimersByTime(400);
+            expect(scrollAnchoring()).toBe('none');
+
+            vi.advanceTimersByTime(100);
+            expect(scrollAnchoring()).toBe('');
+        });
+
+        it('stays off while the page is still scrolling, for at most 3 s', () => {
+            addField();
+
+            scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            flush();
+            for (let check = 1; check < 30; check++) {
+                document.dispatchEvent(new Event('scroll'));
+                vi.advanceTimersByTime(100);
+            }
+            expect(scrollAnchoring()).toBe('none');
+
+            document.dispatchEvent(new Event('scroll'));
+            vi.advanceTimersByTime(100);
+            expect(scrollAnchoring()).toBe('');
+        });
+
+        it('comes back at once when there is no error target', () => {
+            scheduleScrollToError('[data-testid="ghost"]', 'ghost-section');
+            flush();
+
+            expect(scrollAnchoring()).toBe('');
+        });
+
+        it('comes back when the error target cannot be looked up', () => {
+            scheduleScrollToError('#1-not-a-selector', 'some-section');
+
+            expect(() => flush()).toThrow();
+            expect(scrollAnchoring()).toBe('');
+        });
+
+        it('stays off until overlapping scrolls have settled', () => {
+            const frameCallbacks: FrameRequestCallback[] = [];
+            vi.mocked(window.requestAnimationFrame).mockImplementation((callback) => {
+                frameCallbacks.push(callback);
+                return frameCallbacks.length;
+            });
+            addField();
+
+            scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            frameCallbacks[0](performance.now());
+            vi.advanceTimersByTime(500);
+
+            scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            frameCallbacks[1](performance.now());
+            // The first scroll settles at 700 ms, the second one at 1200 ms.
+            vi.advanceTimersByTime(250);
+            expect(scrollAnchoring()).toBe('none');
+
+            vi.advanceTimersByTime(450);
+            expect(scrollAnchoring()).toBe('');
         });
     });
 
