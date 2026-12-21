@@ -55,6 +55,44 @@ pages=$("${trusted[@]}" --retry 0 -w '%{http_code}\n' -o /dev/null 'http://web/d
 [[ "$(grep -cx 200 <<< "$pages")" = 16 ]]
 overflow=$("${trusted[@]}" --retry 0 -w '%{http_code}\n' -o /dev/null 'http://web/igsn-search?page=[1-12]')
 grep -qx 429 <<< "$overflow"
+# A restarted or recreated Traefik receives a new address. Follow its container name.
+proxy_name="ernie-edge-proxy-$(basename "$scratch")"
+proxy=$(docker run -d --name "$proxy_name" --network "$network" --entrypoint sleep "$nginx_image" 300)
+containers+=("$proxy")
+follow=$(docker run -d --network "$network" --network-alias follow -e APP_URL=https://ernie.example \
+    -e "ERNIE_TRAEFIK_HOST=$proxy_name" -e ERNIE_TRAEFIK_RESOLVE_INTERVAL=1 "$nginx_image")
+containers+=("$follow")
+status_via() {
+    docker exec "$1" curl -s --retry 5 --retry-connrefused -o /dev/null -w '%{http_code}' -H 'Host: ernie.example' http://follow/health
+}
+await_status() {
+    for _ in {1..20}; do
+        if [[ "$(status_via "$1")" = "$2" ]]; then return 0; fi
+        sleep 0.5
+    done
+    echo "Expected HTTP $2 through $1 after the Traefik address changed." >&2
+    exit 1
+}
+await_status "$proxy" 200
+old_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$proxy")
+# The renamed container keeps the old address, so the new owner of the name needs another one.
+docker rename "$proxy_name" "$proxy_name-old"
+moved=$(docker run -d --name "$proxy_name" --network "$network" --entrypoint sleep "$nginx_image" 300)
+containers+=("$moved")
+new_ip=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$moved")
+await_status "$moved" 200
+[[ "$(status_via "$proxy")" = 403 ]]
+# A second owner of the name, such as a network alias, makes it ambiguous.
+squatter=$(docker run -d --network "$network" --network-alias "$proxy_name" --entrypoint sleep "$nginx_image" 300)
+containers+=("$squatter")
+await_status "$moved" 403
+follow_out=$(docker logs "$follow" 2>/dev/null)
+follow_err=$(docker logs "$follow" 2>&1 >/dev/null)
+grep -Fxq "Following Traefik container: $proxy_name" <<< "$follow_out" || { echo 'Missing the followed Traefik container.' >&2; exit 1; }
+grep -Fxq "Trusted Traefik peer: $old_ip" <<< "$follow_out" || { echo 'Missing the initial Traefik address.' >&2; exit 1; }
+grep -Fxq "Trusted Traefik peer: $new_ip" <<< "$follow_out" || { echo 'Missing the changed Traefik address.' >&2; exit 1; }
+grep -Fxq "nginx error edge_peer_rejected $old_ip" <<< "$follow_err" || { echo 'Missing the refused former Traefik address.' >&2; exit 1; }
+grep -Fxq "nginx error edge_peer_ambiguous $proxy_name" <<< "$follow_err" || { echo 'Missing the ambiguous Traefik name.' >&2; exit 1; }
 docker exec "$web" logger -p local7.crit -t ernie "Unclassified diagnostic containing $marker"
 docker stop "$app" >/dev/null
 [[ "$("${trusted[@]}" --retry 0 -o /dev/null -w '%{http_code}' -e "https://ernie.example/$marker" "http://web/welcome/$marker?signature=$marker")" = 502 ]]
@@ -85,4 +123,4 @@ if grep -Fq "$marker" <<< "$access$errors$fpm"; then
     echo 'A synthetic credential reached an access or error log.' >&2
     exit 1
 fi
-echo 'Canonical origin, client address, peer, refused peer, host, referrer, portal limits and sanitized logs verified.'
+echo 'Canonical origin, client address, peer, followed and refused peers, host, referrer, portal limits and sanitized logs verified.'

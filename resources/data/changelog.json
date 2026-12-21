@@ -33,8 +33,8 @@
                 "description": "The Data Editor now checks the check digits of ISBN, ISSN, EAN-13, UPC, ROR, ISNI and ORCID iD values in Related Work, Authors, Contributors, Funding References, MSL Laboratories and Citations. A wrong check digit shows a warning while you type and in imported data. Save Draft still saves it, but Validate and saving a citation reject the value until it is corrected."
             },
             {
-                "title": "Traceable Proxy Address Changes",
-                "description": "If the Traefik proxy reaches ERNIE from an address other than the configured one, ERNIE still refuses these requests, but the web server log now names the refused address. At startup it also reports the configured address, so operators can correct the deployment setting without further searching."
+                "title": "Automatic Tracking of the Proxy Address",
+                "description": "ERNIE can follow the Traefik proxy by its container name. When the proxy receives a new address after a restart, ERNIE accepts the new address within seconds, without a redeployment. A name that several containers share is not trusted. The web server log names every refused address and each change of the trusted address."
             }
         ],
         "fixes": [
