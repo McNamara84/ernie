@@ -124,12 +124,7 @@ final class GeofonEventLandingPageUrlService
     public function probe(string $targetUrl): array
     {
         try {
-            $response = $this->reachabilityRequest()->head($targetUrl);
-            if ($response->status() === 405) {
-                $response = $this->reachabilityRequest()
-                    ->withHeaders(['Range' => 'bytes=0-0'])
-                    ->get($targetUrl);
-            }
+            $response = PublicHttpRequestService::headWithRangeFallback($this->reachabilityRequest(...), $targetUrl);
 
             $effectiveUrl = (string) ($response->effectiveUri() ?? $targetUrl);
             if (! $response->successful()) {

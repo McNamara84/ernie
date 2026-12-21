@@ -495,6 +495,25 @@ class DataCiteMemberApiClient
     }
 
     /**
+     * Fail before any local side effect when the credentials that a write for
+     * this identifier would use are missing. Never send an unauthenticated
+     * registration that DataCite can only reject after the landing page has
+     * already been published.
+     *
+     * @throws \RuntimeException
+     */
+    public function assertCredentialsConfigured(?string $identifier = null): void
+    {
+        [$username, $password] = $this->credentialsFor($identifier);
+
+        if (trim($username) === '' || $password === '') {
+            throw new \RuntimeException($this->testMode
+                ? 'DataCite test credentials are not configured. Please set DATACITE_TEST_USERNAME and DATACITE_TEST_PASSWORD.'
+                : 'DataCite production credentials are not configured. Please set DATACITE_USERNAME and DATACITE_PASSWORD.');
+        }
+    }
+
+    /**
      * @return array{string, string}
      */
     private function credentialsFor(?string $identifier): array

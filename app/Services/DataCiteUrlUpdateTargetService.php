@@ -43,13 +43,7 @@ class DataCiteUrlUpdateTargetService
     public function isReachable(string $url): bool
     {
         try {
-            $response = $this->reachabilityRequest()->head($url);
-
-            if (! $response->successful() && $response->status() === 405) {
-                $response = $this->reachabilityRequest()
-                    ->withHeaders(['Range' => 'bytes=0-0'])
-                    ->get($url);
-            }
+            $response = PublicHttpRequestService::headWithRangeFallback($this->reachabilityRequest(...), $url);
 
             if (! $response->successful()) {
                 return false;

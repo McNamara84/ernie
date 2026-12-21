@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Services\PublicHttpRequestService;
 use App\Services\SizeFormatFileProbeService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 use function Tests\Helpers\sizeFormatZipFixtureData;
+
+require_once __DIR__.'/../Support/GuzzleCurlOptionFixtures.php';
 
 covers(SizeFormatFileProbeService::class);
 
@@ -1037,6 +1040,49 @@ it('ignores ranged GET responses when the server returns the full body', functio
         fn (Request $request): bool => $request->method() === 'GET'
             && $request->hasHeader('Range', ['bytes=0-1023']),
     );
+});
+
+it('pins every probe request to the validated address without a proxy and caps ranged GET bodies', function () {
+    app()->instance(PublicHttpRequestService::class, new PublicHttpRequestService(
+        fn (string $host): array => $host === 'downloads.example.test' ? ['93.184.216.34'] : [],
+    ));
+    $rangedGetLimits = [];
+
+    Http::fake(function (Request $request, array $options) use (&$rangedGetLimits) {
+        assertGuzzleAcceptsCurlOptions($options);
+        expect($options['proxy'])->toBe('')
+            ->and($options['verify'])->toBeTrue()
+            ->and($options['curl'][CURLOPT_RESOLVE])->toBe(['downloads.example.test:443:93.184.216.34'])
+            ->and($options['curl'][CURLOPT_FRESH_CONNECT])->toBeTrue()
+            ->and($options['curl'][CURLOPT_FORBID_REUSE])->toBeTrue()
+            ->and($options)->not->toHaveKey('stream');
+
+        if (! $request->hasHeader('Range')) {
+            return Http::response('', 200);
+        }
+
+        $rangedGetLimits[] = $options['progress'];
+
+        return Http::response('a,b', 206, [
+            'Content-Type' => 'text/csv',
+            'Content-Range' => 'bytes 0-1023/4096',
+        ]);
+    });
+
+    $result = app(SizeFormatFileProbeService::class)
+        ->inferMetadataFromFileUrl('https://downloads.example.test/download/data.csv');
+
+    expect($result['probe_method'])->toBe('RANGED_GET')
+        ->and($rangedGetLimits)->toHaveCount(1);
+
+    // Guzzle aborts the transfer when the progress callback returns true.
+    $limit = $rangedGetLimits[0];
+    expect($limit(0, 0, 0, 0))->toBeFalse()
+        ->and($limit(1024, 1024, 0, 0))->toBeFalse()
+        ->and($limit(0, 65536, 0, 0))->toBeFalse()
+        ->and($limit(0, 65537, 0, 0))->toBeTrue()
+        ->and($limit(4294967296, 0, 0, 0))->toBeTrue();
+    Http::assertSentCount(2);
 });
 
 it('falls back to compressed filename extensions when remote metadata is unavailable', function () {

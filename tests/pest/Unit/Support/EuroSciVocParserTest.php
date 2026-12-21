@@ -483,6 +483,83 @@ XML;
             ->and($result['data'][0]['children'][0]['text'])->toBe('chemistry')
             ->and($result['data'][0]['children'][1]['text'])->toBe('physics');
     });
+
+    it('expands internal DTD entities in rdf:Description attributes and labels without entity substitution', function (): void {
+        $rdf = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rdf:RDF [
+    <!ENTITY skos "http://www.w3.org/2004/02/skos/core#">
+    <!ENTITY skosxl "http://www.w3.org/2008/05/skos-xl#">
+    <!ENTITY scheme "http://data.europa.eu/8mn/euroscivoc/test-scheme">
+    <!ENTITY example "http://example.org/">
+    <!ENTITY sciences "natural sciences">
+]>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description rdf:about="&example;label/root">
+        <rdf:type rdf:resource="&skosxl;Label"/>
+        <literalForm xmlns="http://www.w3.org/2008/05/skos-xl#" xml:lang="en">&sciences;</literalForm>
+    </rdf:Description>
+    <rdf:Description rdf:about="&example;concept/root">
+        <rdf:type rdf:resource="&skos;Concept"/>
+        <topConceptOf xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="&scheme;"/>
+        <prefLabel xmlns="http://www.w3.org/2008/05/skos-xl#" rdf:resource="&example;label/root"/>
+    </rdf:Description>
+    <rdf:Description rdf:about="&example;concept/child">
+        <rdf:type rdf:resource="&skos;Concept"/>
+        <inScheme xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="&scheme;"/>
+        <broader xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="&example;concept/root"/>
+        <prefLabel xmlns="http://www.w3.org/2004/02/skos/core#" xml:lang="en">earth &amp; related sciences &#8211; g&#233;ologie</prefLabel>
+    </rdf:Description>
+</rdf:RDF>
+XML;
+
+        $concepts = $this->parser->extractConcepts($rdf, $this->conceptSchemeUri);
+
+        expect($concepts)->toHaveCount(2)
+            ->and($concepts[0])->toMatchArray([
+                'id' => 'http://example.org/concept/root',
+                'text' => 'natural sciences',
+                'isTopConcept' => true,
+                'broaderId' => null,
+            ])
+            ->and($concepts[1])->toMatchArray([
+                'id' => 'http://example.org/concept/child',
+                'text' => "earth & related sciences \u{2013} g\u{E9}ologie",
+                'isTopConcept' => false,
+                'broaderId' => 'http://example.org/concept/root',
+            ]);
+    });
+
+    it('never expands external entities that point to local files', function (): void {
+        $canaryFile = tempnam(sys_get_temp_dir(), 'euroscivoc-xxe-');
+        file_put_contents($canaryFile, 'ERNIE-XXE-CANARY');
+        $rdf = <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rdf:RDF [
+    <!ENTITY canary SYSTEM "file://{$canaryFile}">
+]>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:skos="http://www.w3.org/2004/02/skos/core#">
+    <skos:Concept rdf:about="http://example.org/concept/leak">
+        <skos:inScheme rdf:resource="http://data.europa.eu/8mn/euroscivoc/test-scheme"/>
+        <skos:prefLabel xml:lang="en">&canary;</skos:prefLabel>
+    </skos:Concept>
+    <skos:Concept rdf:about="http://example.org/concept/safe">
+        <skos:inScheme rdf:resource="http://data.europa.eu/8mn/euroscivoc/test-scheme"/>
+        <skos:prefLabel xml:lang="en">natural sciences</skos:prefLabel>
+    </skos:Concept>
+</rdf:RDF>
+XML;
+
+        try {
+            $concepts = $this->parser->extractConcepts($rdf, $this->conceptSchemeUri);
+        } finally {
+            unlink($canaryFile);
+        }
+
+        expect(json_encode($concepts))->not->toContain('ERNIE-XXE-CANARY')
+            ->and(array_column($concepts, 'id'))->toBe(['http://example.org/concept/safe']);
+    });
 });
 
 // =========================================================================
