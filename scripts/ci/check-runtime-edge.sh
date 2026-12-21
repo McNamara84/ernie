@@ -126,6 +126,52 @@ await_status "$returned" 403
 docker exec "$follow" cp /tmp/host.inc /etc/nginx/ernie/host.inc
 docker network disconnect "$network" "$squatter"
 await_status "$returned" 200
+# A former worker still finishes a request whose headers had partly arrived
+# before a reload, and it answers with the former configuration. Requests stay
+# held until every former worker has exited.
+worker_pids() {
+    docker exec "$follow" ps -o pid,args | awk '$2 == "nginx:" && $3 == "worker" { print $1 }'
+}
+await_reload() {
+    local pid
+    for _ in {1..40}; do
+        for pid in $(worker_pids); do
+            grep -Fxq "$pid" <<< "$initial_workers" || return 0
+        done
+        sleep 0.5
+    done
+    echo 'Nginx did not reload after the Traefik name changed.' >&2
+    exit 1
+}
+# Ports below Docker's ephemeral range keep the partial requests apart from curl.
+await_connection() {
+    for _ in {1..40}; do
+        if docker exec "$follow" netstat -tn | grep -Eq "[[:space:]]${returned_ip//./[.]}:$1[[:space:]]+ESTABLISHED"; then return 0; fi
+        sleep 0.5
+    done
+    echo "The partial request from port $1 did not connect." >&2
+    exit 1
+}
+initial_workers=$(worker_pids)
+docker exec -d "$returned" sh -c '{ printf "GET /health HTTP/1.1\r\nHost: ernie.example\r\n"; until [ -e /tmp/go ]; do sleep 0.1; done; printf "Connection: close\r\n\r\n"; sleep 5; } | nc -p 20001 follow 80 > /tmp/partial'
+await_connection 20001
+docker network connect --alias "$proxy_name" "$network" "$squatter"
+await_reload
+# Without the hold, the former worker would accept the returned proxy by now.
+sleep 1
+docker exec "$returned" touch /tmp/go
+for _ in {1..40}; do
+    partial=$(docker exec "$returned" cat /tmp/partial)
+    if [[ -n "$partial" ]]; then break; fi
+    sleep 0.5
+done
+[[ "$partial" == 'HTTP/1.1 403 '* ]] || { echo "A former worker answered a held request with: ${partial%%$'\r'*}" >&2; exit 1; }
+# A request that never completes keeps its former worker for ten seconds at
+# most. Then the worker is stopped and the hold ends.
+docker exec -d "$returned" sh -c '{ printf "GET /health HTTP/1.1\r\nHost: ernie.example\r\n"; sleep 60; } | nc -p 20002 follow 80'
+await_connection 20002
+docker network disconnect "$network" "$squatter"
+await_status "$returned" 200
 follow_out=$(docker logs "$follow" 2>/dev/null)
 follow_err=$(docker logs "$follow" 2>&1 >/dev/null)
 [[ "$(grep '^Trusted Traefik peer: ' <<< "$follow_out" | tail -n 1)" = "Trusted Traefik peer: $returned_ip" ]] || { echo 'Missing the retried Traefik address.' >&2; exit 1; }

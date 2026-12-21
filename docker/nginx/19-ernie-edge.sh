@@ -115,39 +115,69 @@ trusted_peer() {
     case "$1" in none|ambiguous|mismatch) ;; *) printf '%s' "$1" ;; esac
 }
 
-# Prints the IDs of the running Nginx workers, each followed by a space.
+# Prints the IDs of the running Nginx workers, each followed by a space. A
+# worker that is shutting down is still listed.
 workers() {
     ps -o pid,args | awk '$2 == "nginx:" && $3 == "worker" { printf "%s ", $1 }'
 }
 
+# Succeeds once a worker runs that was not running before the reload.
+new_worker() {
+    for pid in $(workers); do
+        case " $before" in *" $pid "*) ;; *) return 0 ;; esac
+    done
+    return 1
+}
+
+# Prints the workers that were running before the reload and still run, each
+# followed by a space.
+former_workers() {
+    for pid in $(workers); do
+        case " $before" in *" $pid "*) printf '%s ' "$pid" ;; esac
+    done
+}
+
+# Succeeds once every worker that was running before the reload has exited.
+former_workers_gone() {
+    [ -z "$(former_workers)" ]
+}
+
+# Runs a check every 0.2 seconds until it succeeds, at most $1 times.
+await() {
+    tries=$1
+    shift
+    until "$@"; do
+        tries=$((tries - 1))
+        [ "$tries" -gt 0 ] || return 1
+        sleep 0.2
+    done
+}
+
 # Puts a lookup result into effect. Every request is held while the change is
-# pending, so the running workers cannot keep trusting a former peer if the
-# update fails. "nginx -s reload" succeeds once it has sent the signal, even if
-# Nginx then rejects the configuration and keeps the old one. Nginx starts new
-# workers only for a configuration it accepted, so a new worker confirms the
-# change. Returns 1 if the change did not take effect and 2 while Nginx has not
-# started yet.
+# pending, so no worker can keep trusting a former peer if the update fails.
+# "nginx -s reload" succeeds once it has sent the signal, even if Nginx then
+# rejects the configuration and keeps the old one. Nginx starts new workers
+# only for a configuration it accepted, so a new worker confirms the change.
+# A former worker still finishes requests that had partly arrived, and it
+# answers them with the former configuration. The hold therefore lasts until
+# every former worker has exited. Former workers get ten seconds to finish
+# their requests. Then they are stopped with TERM, Nginx's fast shutdown,
+# because worker_shutdown_timeout does not end a request whose headers are
+# still arriving. Returns 1 if the change did not take effect and 2 while Nginx
+# has not started yet.
 apply() {
     before=$(workers)
     [ -n "$before" ] || return 2
     : > "$hold" || return 1
     write_peers "$(trusted_peer "$1")" || return 1
     nginx -s reload 2>/dev/null || return 1
-    tries=50
-    while [ "$tries" -gt 0 ]; do
-        sleep 0.2
-        for pid in $(workers); do
-            case " $before" in
-                *" $pid "*) ;;
-                *)
-                    rm -f "$hold" && return 0
-                    return 1
-                    ;;
-            esac
-        done
-        tries=$((tries - 1))
-    done
-    return 1
+    await 50 new_worker || return 1
+    if ! await 50 former_workers_gone; then
+        # A worker may exit by itself in the meantime.
+        kill -TERM $(former_workers) 2>/dev/null || :
+        await 25 former_workers_gone || return 1
+    fi
+    rm -f "$hold"
 }
 
 current=$(resolve)
