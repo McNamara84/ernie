@@ -196,6 +196,7 @@ services:
     restart: unless-stopped
     environment:
       - APP_URL=https://ernie.rz-vm182.gfz.de
+      - ERNIE_TRAEFIK_HOST=${ERNIE_TRAEFIK_HOST:-}
       - ERNIE_TRAEFIK_PEER=${ERNIE_TRAEFIK_PEER:-}
     volumes:
       - storage-data:/var/www/html/storage:ro

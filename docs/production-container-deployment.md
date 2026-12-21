@@ -578,6 +578,48 @@ Confirm that the stack follows `refs/heads/deploy/prod` and uses
 return to automatic promotion, then manually pull/redeploy once to inspect the
 registry response.
 
+### Every request returns 403 Forbidden
+
+If Nginx answers every path with its own 403 page, including `/health`, while
+the `app` log looks normal, requests no longer arrive from the trusted Traefik
+address. With `ERNIE_TRAEFIK_PEER`, this happens whenever Traefik receives a
+new address on the edge network, for example after a Docker restart, a host
+reboot or a recreated proxy container. `ERNIE_TRAEFIK_HOST` follows such
+changes automatically.
+
+1. Open the `webserver` log. Each refused request writes
+   `nginx error edge_peer_rejected <address>`. The trusted address appears as
+   `Trusted Traefik peer: <address>` at startup and after each change. With
+   `ERNIE_TRAEFIK_HOST`, three lines report a problem with the name:
+   - `nginx error edge_peer_unresolved <name>`: the lookup failed.
+   - `nginx error edge_peer_ambiguous <name>`: more than one container
+     answers for the name.
+   - `nginx error edge_peer_mismatch <name>`: the only answer belongs to a
+     different container, for example through a network alias.
+
+   `nginx error edge_peer_update_failed <name>` means that Nginx has not yet
+   put a changed address into effect. Until it does, the webserver refuses
+   every request and retries the change with every lookup. It reports the new
+   address once Nginx uses it.
+2. Without host access, open a Portainer console in the `webserver` container
+   and run `netstat -tn`. The foreign address of each connection to local port
+   80 is the proxy's current address. If the list is empty, reload the page and
+   run the command again. Then run `nslookup <address>`; it prints
+   `name = <container>.<network>`.
+3. Confirm that this container is Traefik. Set exactly this
+   `<container>.<network>` name as `ERNIE_TRAEFIK_HOST` in the stack and
+   redeploy once; restarting the existing container keeps the old
+   configuration. If the name is ambiguous or mismatched, another container on
+   the edge network claims it, usually through a network alias. Remove that
+   claim.
+4. If you keep `ERNIE_TRAEFIK_PEER` instead, set it to the address and reserve
+   that address so that it cannot move again. Give Traefik a fixed
+   `ipv4_address` on the edge network and choose the network's `--ip-range` so
+   that Docker never assigns this address to another container. Docker accepts
+   fixed addresses only on networks created with their own subnet; recreating
+   an existing edge network requires a maintenance window for all stacks
+   attached to it.
+
 
 ## IGSN CSV worker
 
@@ -638,11 +680,11 @@ Legacy database exports under `/database` remain available for final backups. Pr
 
 Stage and Production route ERNIE traffic through the canonical HTTPS Traefik router. Before updating Portainer, move any health probes, monitoring and maintenance jobs using the host's port 8080 to the canonical `/health` endpoint. Check the configured origin, the redirect routers and previously issued signed links on Stage. The isolated release candidate still publishes to loopback.
 
-Set `ERNIE_TRAEFIK_PEER` in each Portainer stack to the single, reserved IP address of its Traefik container on the external edge network. Verify the assignment against the running proxy before rollout. Nginx requires this value at startup. Update it and recreate the webserver if the reserved address changes. Keep Traefik's entrypoint forwarded-header trust limited to the actual upstream load balancers. FastCGI supplies the original client IP and the canonical host and scheme to PHP. [Nginx real IP module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
+Set `ERNIE_TRAEFIK_HOST` in each Portainer stack to `<container>.<network>`: the name of its Traefik container, followed by the name of the external edge network, for example `traefik.traefik`. A reverse lookup of Traefik's address from the webserver, `nslookup <address>`, prints exactly this name. Nginx trusts the current address of that container. It checks the name every five seconds and follows a new address after Traefik restarts or is recreated, without a redeployment. Docker's DNS also answers for network aliases, so Nginx trusts an address only if it is the only answer and its reverse lookup returns `ERNIE_TRAEFIK_HOST`. A network alias never passes this check. Nginx refuses every request in three cases: a lookup fails, another container claims the name, or Nginx is still applying a change. A change is in effect only when every Nginx worker that used the former configuration has exited. Such a worker gets at most ten seconds to finish its requests. Nginx accepts requests again once a later lookup succeeds and the change is in effect, so a former address never stays trusted. Alternatively, set `ERNIE_TRAEFIK_PEER` to the single, reserved IP address of the Traefik container; update it and recreate the webserver whenever that address changes. `ERNIE_TRAEFIK_HOST` takes precedence when both are set. Keep Traefik's entrypoint forwarded-header trust limited to the actual upstream load balancers. FastCGI supplies the original client IP and the canonical host and scheme to PHP. [Nginx real IP module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 
 Traefik v3's router settings disable raw ERNIE access logs. Verify the deployed Traefik version and all additional proxies, APM and log shippers. Drop request targets, query strings, referring URLs, mail bodies and cookie headers before storage, including on errors. [Traefik HTTP routers](https://doc.traefik.io/traefik/reference/routing-configuration/http/routing/router/)
 
-Nginx access logs on stdout report the method (unlisted methods appear as `OTHER`), route category, status and duration. Both virtual hosts send HTTP errors at severity `error` and above to a Unix syslog socket inside the web container. The receiver writes only the severity and a fixed cause to stderr. For example, a 502 accompanied by `nginx error upstream_connect_failed` means Nginx could not connect to PHP-FPM. Other recognized causes include upstream timeouts and oversized upstream headers. Unclassified errors appear as `runtime_error`. The Nginx master also writes its startup and process diagnostics to stderr. [Nginx syslog configuration](https://nginx.org/en/docs/syslog.html)
+Nginx access logs on stdout report the method (unlisted methods appear as `OTHER`), route category, status and duration. Both virtual hosts send HTTP errors at severity `error` and above to a Unix syslog socket inside the web container. The receiver writes only the severity and a fixed cause to stderr. For example, a 502 accompanied by `nginx error upstream_connect_failed` means Nginx could not connect to PHP-FPM. Other recognized causes include upstream timeouts and oversized upstream headers. Unclassified errors appear as `runtime_error`. A 403 accompanied by `nginx error edge_peer_rejected <address>` means that Nginx refused a connection from an address other than the trusted Traefik address; the line names this internal address. The web container reports the trusted address as `Trusted Traefik peer: <address>` at startup and after each change. See [Every request returns 403 Forbidden](#every-request-returns-403-forbidden). The Nginx master also writes its startup and process diagnostics to stderr. [Nginx syslog configuration](https://nginx.org/en/docs/syslog.html)
 
 PHP-FPM access logs emit method and status. The PHP-FPM master log retains errors and alerts. Slow-request and timeout warnings contain raw targets, so use the Nginx status, duration and error cause to diagnose these requests. Use SMTP for account mail. For Stage acceptance, use synthetic markers in invitation, reset and review links and check newly written logs at each collector. Already issued links retain their original validity.
 
