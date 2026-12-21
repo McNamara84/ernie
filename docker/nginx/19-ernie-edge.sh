@@ -22,15 +22,16 @@ if [ "${ERNIE_EDGE_MODE:-traefik}" = loopback-candidate ]; then
 fi
 [ "$https" = on ] || { echo "The Traefik origin must use HTTPS" >&2; exit 1; }
 
-# Nginx trusts at most one peer. Without one, it refuses every request.
+# Nginx trusts at most one peer. Without one, it refuses every request. The
+# file is replaced only after it has been written completely.
 write_peers() {
-    {
-        [ -z "$1" ] || printf 'set_real_ip_from %s;\n' "$1"
-        printf 'real_ip_header X-Real-IP;\ngeo $realip_remote_addr $ernie_edge_peer {\n default 0;\n'
-        [ -z "$1" ] || printf ' %s 1;\n' "$1"
-        printf '}\n'
-    } > "$out/peers.inc.new"
-    mv -f "$out/peers.inc.new" "$out/peers.inc"
+    trust='' entry=''
+    if [ -n "$1" ]; then
+        trust="set_real_ip_from $1;"
+        entry=" $1 1;"
+    fi
+    printf '%s\nreal_ip_header X-Real-IP;\ngeo $realip_remote_addr $ernie_edge_peer {\n default 0;\n%s\n}\n' \
+        "$trust" "$entry" > "$out/peers.inc.new" && mv -f "$out/peers.inc.new" "$out/peers.inc"
 }
 
 # Nginx logs each refused address as edge_peer_rejected; compare it with the trusted one.
@@ -66,14 +67,18 @@ esac
 # Docker's DNS answers with every owner of a name on the shared edge network,
 # network aliases included; getent would silently pick one of them. Trust the
 # address only if exactly one container answers. Prints the address, "none" or
-# "ambiguous", and nothing if the lookup itself failed.
+# "ambiguous". Every failed lookup prints "none", including a timeout and the
+# SERVFAIL that an internal network returns for an unknown name, so a former
+# address never stays trusted.
 resolve() {
-    if ! answer=$(nslookup -type=a "$proxy" 127.0.0.11 2>&1); then
-        case "$answer" in *NXDOMAIN*) echo none ;; esac
+    if ! answer=$(nslookup -type=a "$proxy" 127.0.0.11 2>/dev/null); then
+        echo none
         return 0
     fi
-    addresses=$(printf '%s\n' "$answer" \
-        | awk '$1 == "Address:" && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $2 }' | sort -u)
+    addresses=$(printf '%s\n' "$answer" | awk -v name="$proxy" '
+        $1 == "Name:" { owner = tolower($2) }
+        $1 == "Address:" && owner == tolower(name) && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ { print $2 }
+    ' | sort -u)
     case $(printf '%s\n' "$addresses" | grep -c .) in
         0) echo none ;;
         1) echo "$addresses" ;;
@@ -85,22 +90,56 @@ trusted_peer() {
     case "$1" in none|ambiguous) ;; *) printf '%s' "$1" ;; esac
 }
 
+# Prints the IDs of the running Nginx workers, each followed by a space.
+workers() {
+    ps -o pid,args | awk '$2 == "nginx:" && $3 == "worker" { printf "%s ", $1 }'
+}
+
+# Puts a lookup result into effect. "nginx -s reload" succeeds once it has sent
+# the signal, even if Nginx then rejects the configuration and keeps the old one.
+# Nginx starts new workers only for a configuration it accepted, so a new worker
+# confirms the change. Returns 1 if the change did not take effect and 2 while
+# Nginx has not started yet.
+apply() {
+    before=$(workers)
+    [ -n "$before" ] || return 2
+    write_peers "$(trusted_peer "$1")" || return 1
+    nginx -s reload 2>/dev/null || return 1
+    tries=50
+    while [ "$tries" -gt 0 ]; do
+        sleep 0.2
+        for pid in $(workers); do
+            case " $before" in *" $pid "*) ;; *) return 0 ;; esac
+        done
+        tries=$((tries - 1))
+    done
+    return 1
+}
+
 current=$(resolve)
-current=${current:-none}
 echo "Following Traefik container: $proxy"
 write_peers "$(trusted_peer "$current")"
 report "$current"
 
 # Traefik receives a new address when it is restarted or recreated. Follow it
-# without a redeployment; a failed reload is retried with the next lookup.
+# without a redeployment. A change that did not take effect is reported once
+# and retried with every lookup until Nginx runs the latest answer.
 (
     set +e
+    failed=''
     while sleep "$interval"; do
         next=$(resolve)
-        [ -n "$next" ] && [ "$next" != "$current" ] || continue
-        write_peers "$(trusted_peer "$next")"
-        nginx -s reload 2>/dev/null || continue
-        current=$next
-        report "$current"
+        [ "$next" != "$current" ] || [ -n "$failed" ] || continue
+        apply "$next"
+        case $? in
+            0)
+                current=$next failed=''
+                report "$current"
+                ;;
+            1)
+                [ "$next" = "$failed" ] || echo "nginx error edge_peer_update_failed $proxy" >&2
+                failed=$next
+                ;;
+        esac
     done
 ) &

@@ -592,6 +592,9 @@ changes automatically.
    `Trusted Traefik peer: <address>` at startup and after each change. With
    `ERNIE_TRAEFIK_HOST`, `nginx error edge_peer_unresolved <name>` or
    `nginx error edge_peer_ambiguous <name>` reports a problem with the name.
+   `nginx error edge_peer_update_failed <name>` means that Nginx has not put a
+   changed address into effect. The webserver retries the change with every
+   lookup and reports the new address once Nginx uses it.
 2. Without host access, open a Portainer console in the `webserver` container
    and run `netstat -tn`. The foreign address of each connection to local port
    80 is the proxy's current address. If the list is empty, reload the page and
@@ -670,7 +673,7 @@ Legacy database exports under `/database` remain available for final backups. Pr
 
 Stage and Production route ERNIE traffic through the canonical HTTPS Traefik router. Before updating Portainer, move any health probes, monitoring and maintenance jobs using the host's port 8080 to the canonical `/health` endpoint. Check the configured origin, the redirect routers and previously issued signed links on Stage. The isolated release candidate still publishes to loopback.
 
-Set `ERNIE_TRAEFIK_HOST` in each Portainer stack to the name of its Traefik container on the external edge network. Nginx trusts the current address of that container, checks the name every five seconds and follows a new address after Traefik restarts or is recreated, without a redeployment. Docker's DNS also answers for network aliases, so Nginx trusts an address only if exactly one container owns the name; if the name is ambiguous or does not resolve, Nginx refuses every request. Alternatively, set `ERNIE_TRAEFIK_PEER` to the single, reserved IP address of the Traefik container; update it and recreate the webserver whenever that address changes. `ERNIE_TRAEFIK_HOST` takes precedence when both are set. Keep Traefik's entrypoint forwarded-header trust limited to the actual upstream load balancers. FastCGI supplies the original client IP and the canonical host and scheme to PHP. [Nginx real IP module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
+Set `ERNIE_TRAEFIK_HOST` in each Portainer stack to the name of its Traefik container on the external edge network. Nginx trusts the current address of that container, checks the name every five seconds and follows a new address after Traefik restarts or is recreated, without a redeployment. Docker's DNS also answers for network aliases, so Nginx trusts an address only if exactly one container owns the name. If the name is ambiguous or a lookup fails, Nginx refuses every request until a later lookup succeeds; a former address never stays trusted. Alternatively, set `ERNIE_TRAEFIK_PEER` to the single, reserved IP address of the Traefik container; update it and recreate the webserver whenever that address changes. `ERNIE_TRAEFIK_HOST` takes precedence when both are set. Keep Traefik's entrypoint forwarded-header trust limited to the actual upstream load balancers. FastCGI supplies the original client IP and the canonical host and scheme to PHP. [Nginx real IP module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 
 Traefik v3's router settings disable raw ERNIE access logs. Verify the deployed Traefik version and all additional proxies, APM and log shippers. Drop request targets, query strings, referring URLs, mail bodies and cookie headers before storage, including on errors. [Traefik HTTP routers](https://doc.traefik.io/traefik/reference/routing-configuration/http/routing/router/)
 
