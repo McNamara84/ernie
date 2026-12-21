@@ -6,15 +6,12 @@ namespace App\Services;
 
 use App\Exceptions\DataCiteVerificationException;
 use App\Models\Resource;
-use App\Services\SizeFormat\SizeFormatDownloadTargetResolverService;
-use GuzzleHttp\Handler\CurlHandler;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
-use Symfony\Component\HttpFoundation\IpUtils;
 
 class ResourceDoiPublicationTargetService
 {
-    public function __construct(private readonly SizeFormatDownloadTargetResolverService $resolver) {}
+    public function __construct(private readonly PublicHttpRequestService $publicRequests) {}
 
     public function target(Resource $resource): string
     {
@@ -48,10 +45,7 @@ class ResourceDoiPublicationTargetService
                 || preg_match('~/(?:preview|login|sign-?in)(?:/|$)|[?&](?:preview|token|preview_token)=~i', $url)) {
                 break;
             }
-            $response = $this->request($url, $external)->head($url);
-            if ($response->status() === 405) {
-                $response = $this->request($url, $external)->withHeaders(['Range' => 'bytes=0-0'])->get($url);
-            }
+            $response = PublicHttpRequestService::headWithRangeFallback(fn (): PendingRequest => $this->request($url, $external), $url);
             if ($response->successful()) {
                 return;
             }
@@ -94,28 +88,12 @@ class ResourceDoiPublicationTargetService
             || ! extension_loaded('curl')) {
             throw $this->unreachable();
         }
-        $destination = $this->resolver->resolve($url);
-        if ($destination === null
-            || filter_var($destination['address'], FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === false
-            || IpUtils::checkIp($destination['address'], ['224.0.0.0/4', 'ff00::/8'])) {
-            throw $this->unreachable();
-        }
+        $destination = $this->publicRequests->resolve($url) ?? throw $this->unreachable();
 
         // Resolve again for every HEAD, GET and redirect, then pin the checked
         // address without changing TLS SNI or the Host header. Proxies and
         // pooled connections must not bypass this destination check.
-        // Literal IP URLs already fix the destination and need no DNS entry.
-        return Http::connectTimeout(3)->timeout(8)->withoutRedirecting()->setHandler(new CurlHandler)->withOptions([
-            'proxy' => '',
-            'verify' => true,
-            'curl' => [
-                CURLOPT_RESOLVE => filter_var($destination['host'], FILTER_VALIDATE_IP) !== false
-                    ? [] : [$destination['curl_resolve']],
-                CURLOPT_PROXY => '',
-                CURLOPT_FRESH_CONNECT => true,
-                CURLOPT_FORBID_REUSE => true,
-            ],
-        ]);
+        return $this->publicRequests->pin(Http::connectTimeout(3)->timeout(8)->withoutRedirecting(), $destination);
     }
 
     private function sameOrigin(string $url, string $expected): bool

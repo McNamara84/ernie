@@ -155,7 +155,7 @@ test.describe('Landing Page Preview (Setup Modal)', () => {
     });
 
     test('reorders download URL suggestions using the keyboard and drag handle', async ({ page }) => {
-        await gotoWithLocalTlsRetry(page, '/settings');
+        await gotoWithLocalTlsRetry(page, '/data-editor-settings');
         await page.getByRole('button', { name: /Download URL suggestions/ }).click();
         const prefix = page.getByRole('textbox', { name: 'New download URL prefix' });
         for (const value of ['https://issue-1363.example/first', 'https://issue-1363.example/second']) {

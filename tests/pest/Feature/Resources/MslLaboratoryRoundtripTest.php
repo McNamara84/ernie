@@ -88,14 +88,14 @@ it('keeps MSL laboratories in their editor group after a real save and reload', 
                 'identifier' => 'lab-first',
                 'name' => 'First Laboratory',
                 'affiliation_name' => 'First University',
-                'affiliation_ror' => 'https://ror.org/01aaaaaaaa',
+                'affiliation_ror' => 'https://ror.org/04z8jg394',
                 'position' => 0,
             ],
             [
                 'identifier' => 'lab-second',
                 'name' => 'Second Laboratory',
                 'affiliation_name' => 'Second University',
-                'affiliation_ror' => 'https://ror.org/02bbbbbbbb',
+                'affiliation_ror' => 'https://ror.org/03v4gjf40',
                 'position' => 1,
             ],
         ],
@@ -120,11 +120,11 @@ it('keeps MSL laboratories in their editor group after a real save and reload', 
             ->where('mslLaboratories.0.identifier', 'lab-first')
             ->where('mslLaboratories.0.name', 'First Laboratory')
             ->where('mslLaboratories.0.affiliation_name', 'First University')
-            ->where('mslLaboratories.0.affiliation_ror', 'https://ror.org/01aaaaaaaa')
+            ->where('mslLaboratories.0.affiliation_ror', 'https://ror.org/04z8jg394')
             ->where('mslLaboratories.0.position', 0)
             ->where('mslLaboratories.1.identifier', 'lab-second')
             ->where('mslLaboratories.1.affiliation_name', 'Second University')
-            ->where('mslLaboratories.1.affiliation_ror', 'https://ror.org/02bbbbbbbb')
+            ->where('mslLaboratories.1.affiliation_ror', 'https://ror.org/03v4gjf40')
             ->where('mslLaboratories.1.position', 1));
 });
 

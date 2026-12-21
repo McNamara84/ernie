@@ -9,7 +9,7 @@ ERNIE is a metadata curation system for research datasets at GFZ Helmholtz Centr
 
 ## Key Capabilities
 
-- Lossless conversion between DataCite 4.7 XML and the JSON and JSON-LD formats of the XSD profile, with a downloadable offline validator. [Profile guide and migration](packages/datacite-profile/README.md)
+- Lossless conversion between DataCite 4.7 XML and the JSON and JSON-LD formats of the XSD profile. [Profile guide and migration](docs/datacite-profile.md)
 - DataCite metadata curation for DOI-ready dataset records
 - Selective ISO 19115-3:2023 exports
 - OAI-PMH harvesting

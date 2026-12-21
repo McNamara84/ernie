@@ -15,8 +15,8 @@ use App\Models\User;
 use App\Services\Igsn\IgsnDoiResolutionService;
 use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Services\IgsnRegistrationDependenciesService;
+use App\Services\PublicHttpRequestService;
 use App\Services\Resources\ResourceListingProjectorService;
-use App\Services\SizeFormat\SizeFormatDownloadTargetResolverService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__.'/../../Support/DataCitePublicationFixtures.php';
+require_once __DIR__.'/../../Support/GuzzleCurlOptionFixtures.php';
 
 uses(RefreshDatabase::class);
 
@@ -41,7 +42,7 @@ beforeEach(function (): void {
     ]);
     Queue::fake();
     Http::preventStrayRequests();
-    app()->instance(SizeFormatDownloadTargetResolverService::class, new SizeFormatDownloadTargetResolverService(fn () => ['93.184.216.34']));
+    app()->instance(PublicHttpRequestService::class, new PublicHttpRequestService(fn () => ['93.184.216.34']));
 });
 
 function auditSample(string $identifier = 'SAMPLE-42', bool $title = true): Resource
@@ -392,6 +393,38 @@ test('external landing pages accept reordered object parameters and tracking on 
     $resolver = app(IgsnDoiResolutionService::class);
     expect($resolver->resolve('10.1234/42', 'https://external.example/item?id=42&collection=A')['result'])->toBe('published')
         ->and($resolver->resolve('10.1234/42', 'https://external.example/item?id=42&collection=B')['result'])->toBe('wrong_target');
+});
+
+test('resolver requests use only curl options Guzzle accepts and abort bodies above 8 MiB', function (): void {
+    $limit = 8 * 1024 * 1024;
+    Http::fake(function (Request $request, array $options) use ($limit) {
+        assertGuzzleAcceptsCurlOptions($options);
+        expect($options['curl'])->not->toHaveKey(CURLOPT_MAXFILESIZE_LARGE)
+            ->and($options['progress'](0, $limit, 0, 0))->toBeFalse()
+            ->and($options['progress'](0, $limit + 1, 0, 0))->toBeTrue()
+            ->and($options['progress']($limit + 1, 0, 0, 0))->toBeTrue();
+
+        return Http::response('<h1>Sample</h1>', 200, ['Content-Type' => 'text/html']);
+    });
+
+    expect(app(IgsnDoiResolutionService::class)->resolve('10.60510/sample-42', 'https://doi.org/10.60510/sample-42')['result'])
+        ->toBe('published');
+    Http::assertSentCount(1);
+});
+
+test('an unexpected verification failure keeps its cause in the retry observation', function (): void {
+    $sample = auditSample();
+    LandingPage::factory()->published()->create(['resource_id' => $sample->id]);
+    Http::fake([
+        'https://api.datacite.org/*' => Http::response(dataCiteRecord('10.60510/sample-42', 'findable', 'igsn.repo')),
+        'https://doi.org/*' => fn () => throw new InvalidArgumentException('Passing CURLOPT_X is not supported.'),
+    ]);
+
+    $check = app(IgsnPublicationCheckService::class)->observe($sample->refresh());
+
+    expect($check['result'])->toBe('retry')
+        ->and($check['reason'])->toBe('verification_unavailable')
+        ->and($check['error'])->toBe('InvalidArgumentException: Passing CURLOPT_X is not supported.');
 });
 
 test('the resolver honors a host cooldown without requesting another sample', function (): void {

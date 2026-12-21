@@ -283,6 +283,18 @@ describe('Docs page', () => {
         expect(screen.queryByText('php artisan igsn:audit-legacy-handles')).not.toBeInTheDocument();
     });
 
+    it('documents the RAiD update for all registration agencies', () => {
+        render(<Docs userRole="admin" editorSettings={defaultEditorSettings} dataCite={defaultDataCite} />);
+
+        const heading = screen.getByRole('heading', { name: 'Update RAiD Projects (CLI)' });
+        const sectionText = heading.parentElement?.textContent ?? '';
+
+        expect(screen.getByText('php artisan get-raid-projects')).toBeInTheDocument();
+        expect(sectionText).toMatch(/RAiD project records of all registration agencies registered at DataCite and stores each RAiD\s+once/);
+        expect(sectionText).toMatch(/download link is only stored for RAiDs of the Australian Research Data Commons/);
+        expect(sectionText).toContain('RAID_DATACITE_QUERY');
+    });
+
     it('shows the complete DataCite landing-page URL migration workflow only to admins', async () => {
         const { user } = renderDocsPage('admin');
         await openDatasetsTab(user);
@@ -632,7 +644,7 @@ describe('Docs page', () => {
     it('hides privileged guidance throughout the beginner documentation', async () => {
         const { user } = renderDocsPage('beginner');
 
-        expect(screen.queryByText(/Admins and Group Leaders also have an Editor Settings entry/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Admins and Group Leaders also have a Data Editor Settings entry/)).not.toBeInTheDocument();
 
         await openDatasetsTab(user);
         expect(screen.queryByText(/Administrators can configure which resource types/)).not.toBeInTheDocument();

@@ -35,7 +35,7 @@
         "v2": {
             "datacite-json": {
                 "title": "DataCite 4.7 JSON (XSD profile)",
-                "description": "Convert between DataCite 4.7 XML and JSON. The offline validator checks the JSON structure and validates the reconstructed XML against the DataCite XSD."
+                "description": "Convert between DataCite 4.7 XML and JSON. The fixed schema checks the JSON structure, and ERNIE validates the reconstructed XML against the DataCite XSD on import."
             },
             "datacite-jsonld": {
                 "title": "DataCite 4.7 JSON-LD (XSD profile)",

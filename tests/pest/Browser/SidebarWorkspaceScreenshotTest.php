@@ -40,7 +40,7 @@ describe('Sidebar Workspace Screenshots', function (): void {
 
         $this->actingAs($admin);
 
-        visit('/settings')
+        visit('/data-editor-settings')
             ->waitForText('Statistics')
             ->assertNoSmoke()
             ->assertScreenshotMatches();

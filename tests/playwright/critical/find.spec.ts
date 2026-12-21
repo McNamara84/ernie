@@ -2,6 +2,7 @@ import { expect, type Locator, test } from '@playwright/test';
 
 import { openFind } from '../helpers/find';
 import { openHomepage } from '../helpers/homepage';
+import { expectFocusReturnedTo } from '../helpers/test-helpers';
 
 async function openInNewTab(link: Locator) {
     const newTab = link.page().context().waitForEvent('page');
@@ -105,7 +106,8 @@ test.describe('Find overview', () => {
             await page.setViewportSize({ width, height: 900 });
             await openHomepage(page);
             const mobile = width < 768;
-            const openMenu = () => page.getByRole('button', { name: mobile ? 'Open menu' : 'Find', exact: true }).click();
+            const menuButton = () => page.getByRole('button', { name: mobile ? 'Open menu' : 'Find', exact: true });
+            const openMenu = () => menuButton().click();
             const overview = () => page.getByRole(mobile ? 'link' : 'menuitem', { name: 'Overview', exact: true });
             await openMenu();
             await overview().click();
@@ -119,6 +121,9 @@ test.describe('Find overview', () => {
                 await openMenu();
                 await expect(overview()).toHaveAttribute('aria-current', 'page');
                 await page.keyboard.press('Escape');
+                // The Find menu scrolls its button back into view when it returns focus,
+                // which can move the page while the next link below is being clicked.
+                if (!mobile) await expectFocusReturnedTo(menuButton());
                 await page.getByRole('link', { name: `Explore the ${label}`, exact: true }).click();
                 await expect(page).toHaveURL(new RegExp(`${path}$`));
                 await expect(page.getByTestId('portal-wordmark')).toHaveText('GFZ Data Services Portal');

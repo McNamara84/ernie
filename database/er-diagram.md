@@ -1380,6 +1380,7 @@ erDiagram
         varchar coordinate_system
         varchar user_code "255"
         json description_json
+        json collector "nullable"
         json datacite_csv_metadata "nullable, DataCite subjects from CSV"
         varchar sample_image_source_url "2048"
         varchar sample_image_external_url "2048"

@@ -2,30 +2,6 @@
   "standard": "DataCite Metadata Schema",
   "version": "4.7",
   "revision": "v2",
-  "validator": "GFZ 4.7 v2",
-  "libraries": {
-    "opis/json-schema": {
-      "version": "2.6.3",
-      "commit": "fa37275e1604aee00d2868a22c432302e4455751",
-      "license": [
-        "Apache-2.0"
-      ]
-    },
-    "opis/string": {
-      "version": "2.2.0",
-      "commit": "56523d2610f4bf77b7400644b4cadf578b157a11",
-      "license": [
-        "Apache-2.0"
-      ]
-    },
-    "opis/uri": {
-      "version": "1.2.0",
-      "commit": "d3d5d7fd43acb178d5dc16d2e1b18b2ab8235c47",
-      "license": [
-        "Apache-2.0"
-      ]
-    }
-  },
   "xsdSource": "https://schema.datacite.org/meta/kernel-4.7/",
   "xsdPublication": "https://doi.org/10.14454/28a4-kd32",
   "xsdRights": {
@@ -34,25 +10,19 @@
     "checked": "2026-12-06"
   },
   "mappingReviewed": "2026-12-06",
-  "validatorLicense": "GPL-3.0-or-later",
   "contextAttribution": "TIB DataCite Linked Data, @selgebali and contributors, CC BY 4.0; GFZ v2 terms and containers.",
   "mappingSource": "https://support.datacite.org/docs/datacite-xml-to-json-mapping",
   "contextSource": "https://github.com/TIBHannover/datacite/tree/6dccaf6acf220a6249644b12f8aef4210a999e8d",
   "files": {
     "README.md": {
-      "sha256": "e3a8471ea65e42056232260d7de0c3b03962523ee6fb0534d197cd81d05bb98e",
-      "bytes": 9637,
+      "sha256": "ebe42e1a632a35061fd960b6be9821a4dfe454946048db0650b1ef950bb35fa0",
+      "bytes": 7712,
       "mediaType": "text/plain"
     },
     "context.jsonld": {
       "sha256": "4c15d34290c02cbfbb131a3ed1a0ed00caf19d6084339ec16e05a642900ca509",
       "bytes": 8927,
       "mediaType": "application/ld+json"
-    },
-    "datacite-4.7-v2.zip": {
-      "sha256": "6ed719e5edb02d2d91216c9c53f7aae9b5b5db8bd866138ddcb873e326adca64",
-      "bytes": 1484453,
-      "mediaType": "application/zip"
     },
     "examples/extended.expanded.jsonld": {
       "sha256": "d503439aca63480c9bef2f41c00a34da7f7c79060c28d441e5fd8a6a03d6af5e",

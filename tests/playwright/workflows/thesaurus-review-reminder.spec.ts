@@ -24,7 +24,7 @@ test.describe('Quarterly thesaurus review', () => {
     for (const width of [1280, 375]) {
         test(`opens and focuses the linked card at ${width}px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 812 });
-            await page.goto('/settings?section=thesauri');
+            await page.goto('/data-editor-settings?section=thesauri');
             const heading = trigger(page);
             await expect(heading).toHaveAttribute('aria-expanded', 'true');
             await expect(heading).toBeFocused();
@@ -39,7 +39,7 @@ test.describe('Quarterly thesaurus review', () => {
             await expect(heading).toHaveAttribute('aria-expanded', 'true');
             await expect(heading).toBeFocused();
             await expect(heading).toBeInViewport({ ratio: 1 });
-            await page.goto('/settings');
+            await page.goto('/data-editor-settings');
             await expect(heading).toHaveAttribute('aria-expanded', 'false');
         });
     }
@@ -58,7 +58,7 @@ test.describe('Quarterly thesaurus review', () => {
             await expect(reminder).toBeVisible();
             await reminder.focus();
             await page.keyboard.press('Enter');
-            await expect(page).toHaveURL(/\/settings\?section=thesauri$/);
+            await expect(page).toHaveURL(/\/data-editor-settings\?section=thesauri$/);
             await expect(trigger(page)).toBeFocused();
             await expect(trigger(page)).toHaveAttribute('aria-expanded', 'true');
             await page.goto('/dashboard');

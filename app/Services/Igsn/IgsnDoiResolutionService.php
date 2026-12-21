@@ -20,6 +20,8 @@ final class IgsnDoiResolutionService
 {
     public const USER_AGENT = 'ERNIE IGSN publication verifier/1.0';
 
+    private const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+
     public function __construct(
         private readonly ResourceDoiPublicationTargetService $targets,
         private readonly DataCiteUrlUpdateTargetService $urls,
@@ -46,7 +48,8 @@ final class IgsnDoiResolutionService
             }
             $response = $this->targets->publicRequest($url)->accept('text/html')
                 ->withUserAgent(self::USER_AGENT)
-                ->withOptions(['curl' => [CURLOPT_MAXFILESIZE_LARGE => 8 * 1024 * 1024]])
+                // Guzzle does not accept CURLOPT_MAXFILESIZE_LARGE; abort oversized bodies in its progress callback.
+                ->withOptions(['progress' => static fn (int $total, int $downloaded): bool => max($total, $downloaded) > self::MAX_RESPONSE_BYTES])
                 ->withHeaders(['Range' => 'bytes=0-262143'])->get($url);
             $result = ['reached' => self::reportUrl($url)];
             if ($response->redirect()) {

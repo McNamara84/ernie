@@ -46,7 +46,7 @@ final class SubjectHierarchyVocabularyService
         }
         $file = $this->lookup->localCacheFile($scheme);
         if ($file === null) {
-            throw new RuntimeException('The local hierarchy is missing. Update this vocabulary in Editor Settings.');
+            throw new RuntimeException('The local hierarchy is missing. Update this vocabulary in Data Editor Settings.');
         }
         $snapshot = $this->cache->readSnapshot($file);
         $source = $snapshot['source'];

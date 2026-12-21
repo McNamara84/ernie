@@ -122,6 +122,9 @@ enum CacheKey: string
     // Landing page setup modal download URL suggestions
     case LANDING_PAGE_DOWNLOAD_URL_SUGGESTIONS = 'landing-page.download-url-suggestions:v2';
 
+    // Rendered sitemap documents for search engines
+    case SITEMAP = 'sitemap:v1';
+
     // Import activity deduplication (independent of resource caches)
 
     /**
@@ -269,6 +272,9 @@ enum CacheKey: string
             self::LANDING_PAGE_SUBJECT_VOCABULARY_REVISION,
             self::LANDING_PAGE_DOWNLOAD_URL_SUGGESTIONS => 86400,
 
+            // Sitemaps reflect publications after at most this many seconds - 1 hour by default
+            self::SITEMAP => max(0, (int) config('sitemap.cache_ttl', 3600)),
+
         };
     }
 
@@ -374,6 +380,8 @@ enum CacheKey: string
 
             self::LANDING_PAGE_SUBJECT_VOCABULARY_REVISION,
             self::LANDING_PAGE_DOWNLOAD_URL_SUGGESTIONS => [],
+
+            self::SITEMAP => ['sitemaps'],
 
         };
     }

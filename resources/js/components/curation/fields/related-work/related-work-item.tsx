@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { checksumWarningText, type IdentifierChecksumState } from '@/hooks/use-identifier-checksum';
 import { detectIdentifierType } from '@/lib/identifier-type-detection';
 import { isRepositoryCurationRelatedIdentifier } from '@/lib/related-identifier-provenance';
 import { formatRelationTypeLabel, getAllRelationTypes, MOST_USED_RELATION_TYPES, RELATION_TYPE_DESCRIPTIONS } from '@/lib/related-identifiers';
@@ -16,6 +17,8 @@ import { cn } from '@/lib/utils';
 import { resolveIdentifierUrl } from '@/pages/LandingPages/lib/resolveIdentifierUrl';
 import { identifierTypes } from '@/schemas/related-work.schema';
 import type { RelatedIdentifier, RelationType } from '@/types';
+
+import { IdentifierChecksumHint } from '../identifier-checksum-hint';
 
 const linkableIdentifierTypes = new Set(['DOI', 'URL', 'Handle', 'SWHID']);
 
@@ -40,6 +43,8 @@ interface RelatedWorkItemProps {
     validationMessage?: string;
     citationResolutionStatus?: 'resolving' | 'resolved' | 'unavailable';
     citationResolutionMessage?: string;
+    /** Server check digit result for this identifier; a wrong digit is shown as a non-blocking warning. */
+    checksumState?: IdentifierChecksumState;
 }
 
 export default function RelatedWorkItem({
@@ -54,6 +59,7 @@ export default function RelatedWorkItem({
     validationMessage,
     citationResolutionStatus,
     citationResolutionMessage,
+    checksumState,
 }: RelatedWorkItemProps) {
     const filteredRelationTypes = activeRelationTypes
         ? getAllRelationTypes().filter((type) => activeRelationTypes.includes(type))
@@ -66,6 +72,8 @@ export default function RelatedWorkItem({
 
     const linkUrl = linkableIdentifierTypes.has(item.identifier_type) ? resolveIdentifierUrl(item.identifier, item.identifier_type) : null;
     const isRepositoryCuration = isRepositoryCurationRelatedIdentifier(item);
+    const checksumWarningId = `related-work-${index}-checksum-warning`;
+    const hasChecksumWarning = checksumState !== undefined && checksumWarningText(checksumState) !== null;
 
     const updateItem = (patch: Partial<RelatedIdentifier>) => {
         onChange({
@@ -203,7 +211,8 @@ export default function RelatedWorkItem({
                                 onChange={(event) => handleIdentifierChange(event.target.value)}
                                 onBlur={onIdentifierBlur}
                                 placeholder="e.g., 10.5194/nhess-15-1463-2015"
-                                className="flex-1 font-mono text-sm"
+                                aria-describedby={hasChecksumWarning ? checksumWarningId : undefined}
+                                className={cn('flex-1 font-mono text-sm', hasChecksumWarning && 'border-amber-500 focus-visible:ring-amber-500')}
                             />
                             {linkUrl && (
                                 <Button asChild variant="ghost" size="icon-sm">
@@ -219,6 +228,14 @@ export default function RelatedWorkItem({
                                 </Button>
                             )}
                         </div>
+                        {checksumState && (
+                            <IdentifierChecksumHint
+                                id={checksumWarningId}
+                                state={checksumState}
+                                draftHint
+                                data-testid={`related-work-checksum-warning-${index}`}
+                            />
+                        )}
                     </div>
 
                     <div className="min-w-0 space-y-1">

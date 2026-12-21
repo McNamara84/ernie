@@ -38,35 +38,32 @@ export default function SchemaCatalogPage({ catalog }: { catalog: SchemaCatalog 
                                     <BookOpen size={16} aria-hidden="true" />
                                     {c.documentation}
                                 </a>
-                                <dl className="schema-catalog-files">
-                                    <div>
-                                        <dt>{c.currentFile}</dt>
-                                        <dd>
-                                            <a href={entry.artifactUrl}>
-                                                <code>{entry.artifactPath}</code>
-                                            </a>
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt>{c.revision}</dt>
-                                        <dd>
-                                            <a href={entry.fixedArtifactUrl}>{c.fixedFile}</a> <code>{entry.revision}</code>
-                                        </dd>
-                                    </div>
-                                </dl>
-                                {entry.contextUrl && (
-                                    <a className="schema-catalog-manifest" href={entry.contextUrl}>
-                                        JSON-LD context
+                                <div className="schema-catalog-card-footer">
+                                    <dl className="schema-catalog-files">
+                                        <div>
+                                            <dt>{c.currentFile}</dt>
+                                            <dd>
+                                                <a href={entry.artifactUrl}>
+                                                    <code>{entry.artifactPath}</code>
+                                                </a>
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt>{c.revision}</dt>
+                                            <dd>
+                                                <a href={entry.fixedArtifactUrl}>{c.fixedFile}</a> <code>{entry.revision}</code>
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                    {entry.contextUrl && (
+                                        <a className="schema-catalog-manifest" href={entry.contextUrl}>
+                                            JSON-LD context
+                                        </a>
+                                    )}
+                                    <a className="schema-catalog-manifest" href={entry.manifestUrl}>
+                                        {c.checksums}
                                     </a>
-                                )}
-                                {entry.packageUrl && (
-                                    <a className="schema-catalog-manifest" href={entry.packageUrl}>
-                                        Offline validator (ZIP)
-                                    </a>
-                                )}
-                                <a className="schema-catalog-manifest" href={entry.manifestUrl}>
-                                    {c.checksums}
-                                </a>
+                                </div>
                             </article>
                         );
                     })}

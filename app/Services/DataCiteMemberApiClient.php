@@ -275,6 +275,13 @@ class DataCiteMemberApiClient
         ?Closure $beforeWrite = null,
         ?int $publicationId = null,
     ): Response {
+        if ($method !== 'GET') {
+            // Every write fails here when its credentials are missing, before
+            // any DOI lock, verification read or beforeWrite callback. Direct
+            // callers such as the URL update and embargo jobs rely on this.
+            $this->assertCredentialsConfigured($credentialIdentifier);
+        }
+
         $maxAttempts = max(1, $maxAttempts);
         $writeRevision = $method === 'PUT' && $credentialIdentifier !== null && $payload !== null
             ? DataCiteDoiWriteLockService::run($credentialIdentifier, $this->testMode, function () use ($credentialIdentifier, $tombstoneTransitionId, $expectedWriteRevision): string {
@@ -492,6 +499,25 @@ class DataCiteMemberApiClient
             ->timeout(min($interactive ? 20 : PHP_INT_MAX,
                 max(1, (int) ceil(app(InteractiveApiRequestContextService::class)->remainingMilliseconds() / 1000)),
                 max(1, (int) config('datacite.landing_page_url_update.timeout_seconds', 30))));
+    }
+
+    /**
+     * Fail before any local side effect when the credentials that a write for
+     * this identifier would use are missing. Never send an unauthenticated
+     * registration that DataCite can only reject after the landing page has
+     * already been published.
+     *
+     * @throws \RuntimeException
+     */
+    public function assertCredentialsConfigured(?string $identifier = null): void
+    {
+        [$username, $password] = $this->credentialsFor($identifier);
+
+        if (trim($username) === '' || $password === '') {
+            throw new \RuntimeException($this->testMode
+                ? 'DataCite test credentials are not configured. Please set DATACITE_TEST_USERNAME and DATACITE_TEST_PASSWORD.'
+                : 'DataCite production credentials are not configured. Please set DATACITE_USERNAME and DATACITE_PASSWORD.');
+        }
     }
 
     /**

@@ -26,7 +26,7 @@ beforeEach(function () {
 
 it('provides a due reminder to both responsible roles without performing a review', function (UserRole $role) {
     $this->actingAs(User::factory()->create(['role' => $role]));
-    foreach (['/dashboard', '/settings?section=thesauri'] as $url) {
+    foreach (['/dashboard', '/data-editor-settings?section=thesauri'] as $url) {
         $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('thesaurusReviewReminder', ['period' => '2026-Q4', 'isDue' => true, 'completedAt' => null]));
     }
@@ -62,7 +62,7 @@ it('completes the quarter for every responsible user and preserves the first com
     $this->postJson('/thesauri/review-completion', ['period' => '2026-Q4'])
         ->assertOk()->assertExactJson(['thesaurusReviewReminder' => $expected]);
     $this->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('thesaurusReviewReminder', $expected));
-    $this->get('/settings')->assertInertia(fn (Assert $page) => $page->where('thesaurusReviewReminder', $expected));
+    $this->get('/data-editor-settings')->assertInertia(fn (Assert $page) => $page->where('thesaurusReviewReminder', $expected));
     $completions = Setting::where('key', 'like', 'thesauri_review_completed:%')->get();
     expect($completions)->toHaveCount(1);
     expect(json_decode($completions->first()->value, true)['completed_by'])->toBe($user->id);
@@ -115,7 +115,7 @@ it('uses the configured application timezone for reading and completing the quar
 });
 
 it('only selects the supported editor settings focus target', function (string $query, ?string $target) {
-    $this->actingAs(User::factory()->admin()->create())->get('/settings'.$query)->assertOk()
+    $this->actingAs(User::factory()->admin()->create())->get('/data-editor-settings'.$query)->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('focusSection', $target));
 })->with([['', null], ['?section=thesauri', 'thesauri'], ['?section=unknown', null], ['?section[]=thesauri', null]]);
 

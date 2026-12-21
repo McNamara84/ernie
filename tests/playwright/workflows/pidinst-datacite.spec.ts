@@ -37,7 +37,7 @@ test.describe('Combined PIDINST refresh', () => {
                               },
                 }),
             );
-            await page.goto('/settings');
+            await page.goto('/data-editor-settings');
             const section = page.getByTestId('settings-accordion').locator('[data-accordion-value="persistent-identifiers"]');
             await section.locator('[data-slot="accordion-trigger"]').click();
             const row = page.getByTestId('pid-setting-row-pid4inst');

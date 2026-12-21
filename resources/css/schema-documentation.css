@@ -228,8 +228,13 @@
     font-size: 0.875rem;
 }
 .schema-catalog-card {
-    display: flex;
-    flex-direction: column;
+    /* Six rows (header, title, kind, description, button, files) share the row
+       tracks of the card grid, so every button starts at the same height. */
+    display: grid;
+    grid-row: span 6;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+    align-content: start;
     min-width: 0;
     padding: 26px;
     background: var(--igsn-paper);
@@ -254,12 +259,16 @@
     font-size: 0.875rem;
 }
 .schema-catalog-description {
-    flex-grow: 1;
     margin: 18px 0 24px;
 }
 .schema-catalog-card .igsn-doc-primary-button {
     font-size: 0.875rem;
-    align-self: flex-start;
+    justify-self: start;
+    align-self: start;
+}
+.schema-catalog-card-footer {
+    display: flex;
+    flex-direction: column;
 }
 .schema-catalog-files {
     padding-top: 22px;

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6c63e299323d3e0c8661739ae4e41fdd",
+    "content-hash": "4b102df2105912ff4894e8b5643f8889",
     "packages": [
         {
             "name": "brick/math",
@@ -740,16 +740,16 @@
         },
         {
             "name": "guzzlehttp/guzzle",
-            "version": "8.8.0",
+            "version": "8.8.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/guzzle.git",
-                "reference": "e36dbec8b6ba03509000a76fbc4752a6a06feb19"
+                "reference": "fbc5dc33a2e3acbac915b72caa9a61340c4103e4"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/e36dbec8b6ba03509000a76fbc4752a6a06feb19",
-                "reference": "e36dbec8b6ba03509000a76fbc4752a6a06feb19",
+                "url": "https://api.github.com/repos/guzzle/guzzle/zipball/fbc5dc33a2e3acbac915b72caa9a61340c4103e4",
+                "reference": "fbc5dc33a2e3acbac915b72caa9a61340c4103e4",
                 "shasum": ""
             },
             "require": {
@@ -847,7 +847,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/guzzle/issues",
-                "source": "https://github.com/guzzle/guzzle/tree/8.8.0"
+                "source": "https://github.com/guzzle/guzzle/tree/8.8.1"
             },
             "funding": [
                 {
@@ -863,8 +863,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-15T23:26:41+00:00",
-            "published-time": "2026-12-15T23:27:11+00:00"
+            "time": "2026-12-17T00:46:46+00:00",
+            "published-time": "2026-12-17T00:48:01+00:00"
         },
         {
             "name": "guzzlehttp/promises",
@@ -953,16 +953,16 @@
         },
         {
             "name": "guzzlehttp/psr7",
-            "version": "3.6.2",
+            "version": "3.7.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/guzzle/psr7.git",
-                "reference": "508025c8526a1b38b6a00e2323e574aeab168e48"
+                "reference": "97cc897a292daba6e5d89d864d9012edb8d2d2f4"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/guzzle/psr7/zipball/508025c8526a1b38b6a00e2323e574aeab168e48",
-                "reference": "508025c8526a1b38b6a00e2323e574aeab168e48",
+                "url": "https://api.github.com/repos/guzzle/psr7/zipball/97cc897a292daba6e5d89d864d9012edb8d2d2f4",
+                "reference": "97cc897a292daba6e5d89d864d9012edb8d2d2f4",
                 "shasum": ""
             },
             "require": {
@@ -1054,7 +1054,7 @@
             ],
             "support": {
                 "issues": "https://github.com/guzzle/psr7/issues",
-                "source": "https://github.com/guzzle/psr7/tree/3.6.2"
+                "source": "https://github.com/guzzle/psr7/tree/3.7.0"
             },
             "funding": [
                 {
@@ -1070,8 +1070,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-12-15T23:17:36+00:00",
-            "published-time": "2026-12-15T23:18:28+00:00"
+            "time": "2026-12-17T02:59:12+00:00",
+            "published-time": "2026-12-17T02:59:37+00:00"
         },
         {
             "name": "guzzlehttp/uri-template",
@@ -1726,16 +1726,16 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.10.13",
+            "version": "2.10.15",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "3c3d4c57b257654f0d582cc06585717b8bd1dd99"
+                "reference": "6834fd5fd833f721fdfe2786b91a06516a47acd9"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/3c3d4c57b257654f0d582cc06585717b8bd1dd99",
-                "reference": "3c3d4c57b257654f0d582cc06585717b8bd1dd99",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/6834fd5fd833f721fdfe2786b91a06516a47acd9",
+                "reference": "6834fd5fd833f721fdfe2786b91a06516a47acd9",
                 "shasum": ""
             },
             "require": {
@@ -1825,8 +1825,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-16T03:04:03+00:00",
-            "published-time": "2026-12-16T03:08:07+00:00"
+            "time": "2026-12-18T04:09:16+00:00",
+            "published-time": "2026-12-18T04:16:28+00:00"
         },
         {
             "name": "league/config",
@@ -2459,16 +2459,16 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.15.2",
+            "version": "3.16.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "43b160763c066ffa86450b215fde6253e5c866b1"
+                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/43b160763c066ffa86450b215fde6253e5c866b1",
-                "reference": "43b160763c066ffa86450b215fde6253e5c866b1",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
+                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
                 "shasum": ""
             },
             "require": {
@@ -2555,14 +2555,10 @@
                 {
                     "url": "https://opencollective.com/Carbon#sponsor",
                     "type": "opencollective"
-                },
-                {
-                    "url": "https://tidelift.com/subscription/pkg/packagist-nesbot-carbon?utm_source=packagist-nesbot-carbon&utm_medium=referral&utm_campaign=readme",
-                    "type": "tidelift"
                 }
             ],
-            "time": "2026-12-02T10:25:43+00:00",
-            "published-time": "2026-12-02T10:36:48+00:00"
+            "time": "2026-12-17T21:43:21+00:00",
+            "published-time": "2026-12-17T21:57:37+00:00"
         },
         {
             "name": "nette/schema",
@@ -3425,6 +3421,136 @@
             ],
             "time": "2026-10-28T08:36:50+00:00",
             "published-time": "2026-10-28T15:53:46+00:00"
+        },
+        {
+            "name": "php-stdnum/php-stdnum",
+            "version": "v0.4.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/php-stdnum/php-stdnum.git",
+                "reference": "535542e321cf20b44cb1bc1285f0912df2b9da33"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/php-stdnum/php-stdnum/zipball/535542e321cf20b44cb1bc1285f0912df2b9da33",
+                "reference": "535542e321cf20b44cb1bc1285f0912df2b9da33",
+                "shasum": ""
+            },
+            "require": {
+                "ext-ctype": "*",
+                "ext-json": "*",
+                "php": "^8.3",
+                "php-64bit": "*"
+            },
+            "conflict": {
+                "illuminate/contracts": "<10.0",
+                "symfony/validator": "<6.4"
+            },
+            "require-dev": {
+                "doctrine/dbal": "^3.10 || ^4.5",
+                "ext-bcmath": "*",
+                "illuminate/contracts": "^11.0 || ^12.0",
+                "illuminate/support": "^11.0 || ^12.0",
+                "illuminate/translation": "^11.0 || ^12.0",
+                "illuminate/validation": "^11.0 || ^12.0",
+                "laravel/pint": "^1.18",
+                "nyholm/psr7": "^1.8",
+                "pestphp/pest": "^3.5",
+                "phpstan/phpstan": "^2.0",
+                "psr/http-client": "^1.0",
+                "psr/http-factory": "^1.0",
+                "psr/http-message": "^2.0",
+                "psr/simple-cache": "^3.0",
+                "spaze/phpstan-disallowed-calls": "^4.15",
+                "symfony/config": "^6.4 || ^7.0 || ^8.0",
+                "symfony/dependency-injection": "^6.4 || ^7.0 || ^8.0",
+                "symfony/form": "^6.4 || ^7.0 || ^8.0",
+                "symfony/http-kernel": "^6.4 || ^7.0 || ^8.0",
+                "symfony/serializer": "^6.4 || ^7.0 || ^8.0",
+                "symfony/validator": "^6.4 || ^7.0 || ^8.0"
+            },
+            "suggest": {
+                "doctrine/dbal": "For generated identifier DBAL types (^3.10 or ^4.5)",
+                "doctrine/doctrine-bundle": "For explicit Symfony Doctrine type registration",
+                "doctrine/orm": "For optional ORM persistence using generated identifier types",
+                "fakerphp/faker": "1.24.0 or 1.24.1 for explicitly registering Stdnum\\FakerPHP\\IdentifierProvider on a Faker generator",
+                "illuminate/contracts": "For generic IdentifierRule and the dedicated CNP validation rule",
+                "illuminate/database": "For the generic Eloquent IdentifierCast",
+                "illuminate/http": "For IdentifierResource HTTP presentation with selectable masking",
+                "illuminate/support": "For Stdnum\\Laravel\\StdnumServiceProvider and the dedicated CNP provider",
+                "illuminate/translation": "For localized Laravel validation messages",
+                "illuminate/validation": "For generic stdnum declarative validation and IdentifierRule",
+                "psr/http-client": "PSR-18 HTTP client to run the VIES existence verifier (Stdnum\\Vies\\Vies)",
+                "psr/http-factory": "PSR-17 request factory for the VIES existence verifier",
+                "psr/simple-cache": "PSR-16 cache for the VIES existence verifier",
+                "symfony/config": "For optional Symfony Bundle configuration",
+                "symfony/dependency-injection": "For optional Symfony validation service registration",
+                "symfony/form": "For the generic IdentifierType and data transformer",
+                "symfony/http-kernel": "For Stdnum\\Symfony\\StdnumBundle or the dedicated CNP Bundle",
+                "symfony/serializer": "For opt-in identifier normalization and denormalization",
+                "symfony/validator": "For generic Identifier constraints and dedicated CNP validation"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Stdnum\\RO\\Cnp\\Laravel\\CnpServiceProvider",
+                        "Stdnum\\Laravel\\StdnumServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "files": [
+                    "src/Support/functions.php",
+                    "src/RO/Cnp/Functions.php"
+                ],
+                "psr-4": {
+                    "Stdnum\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Gabriel Marinescu",
+                    "email": "gabriel.marinescu@gmail.com"
+                }
+            ],
+            "description": "International identifier validation, normalization, formatting, detection and deterministic test-data generation for PHP, with optional Laravel, Symfony, Doctrine and FakerPHP integrations.",
+            "homepage": "https://php-stdnum.org/",
+            "keywords": [
+                "IBAN",
+                "ISBN",
+                "checksum",
+                "doctrine",
+                "faker",
+                "fakerphp",
+                "identifier",
+                "laravel",
+                "national-id",
+                "normalization",
+                "passport",
+                "postal-code",
+                "stdnum",
+                "symfony",
+                "tax-id",
+                "test-data",
+                "validation",
+                "value-object",
+                "vat",
+                "vies"
+            ],
+            "support": {
+                "docs": "https://php-stdnum.org/library/docs/",
+                "email": "contact@php-stdnum.org",
+                "issues": "https://github.com/php-stdnum/php-stdnum/issues",
+                "security": "https://github.com/php-stdnum/php-stdnum/security/policy",
+                "source": "https://github.com/php-stdnum/php-stdnum"
+            },
+            "time": "2026-12-19T07:00:42+00:00",
+            "published-time": "2026-12-19T07:18:50+00:00"
         },
         {
             "name": "phpoption/phpoption",
@@ -4472,16 +4598,16 @@
         },
         {
             "name": "spatie/array-to-xml",
-            "version": "3.4.9",
+            "version": "3.4.10",
             "source": {
                 "type": "git",
                 "url": "https://github.com/spatie/array-to-xml.git",
-                "reference": "d1620975c661cc493f9c7509df9bc8fe8c25d0e3"
+                "reference": "7c65e288dca42a37ee70a3a8e35fd6fa7da98a94"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/spatie/array-to-xml/zipball/d1620975c661cc493f9c7509df9bc8fe8c25d0e3",
-                "reference": "d1620975c661cc493f9c7509df9bc8fe8c25d0e3",
+                "url": "https://api.github.com/repos/spatie/array-to-xml/zipball/7c65e288dca42a37ee70a3a8e35fd6fa7da98a94",
+                "reference": "7c65e288dca42a37ee70a3a8e35fd6fa7da98a94",
                 "shasum": ""
             },
             "require": {
@@ -4524,7 +4650,7 @@
                 "xml"
             ],
             "support": {
-                "source": "https://github.com/spatie/array-to-xml/tree/3.4.9"
+                "source": "https://github.com/spatie/array-to-xml/tree/3.4.10"
             },
             "funding": [
                 {
@@ -4536,8 +4662,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-12-16T10:49:45+00:00",
-            "published-time": "2026-12-16T10:51:37+00:00"
+            "time": "2026-12-17T09:39:01+00:00",
+            "published-time": "2026-12-17T09:43:20+00:00"
         },
         {
             "name": "symfony/clock",
@@ -11569,16 +11695,16 @@
         },
         {
             "name": "phpunit/php-code-coverage",
-            "version": "14.6.3",
+            "version": "14.6.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/sebastianbergmann/php-code-coverage.git",
-                "reference": "f8799c29217d9f8c91fa0948e68dc8ec67b0e0bf"
+                "reference": "76fdb2b43a41ddef1ed7cb99383a987b3088ebe0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/sebastianbergmann/php-code-coverage/zipball/f8799c29217d9f8c91fa0948e68dc8ec67b0e0bf",
-                "reference": "f8799c29217d9f8c91fa0948e68dc8ec67b0e0bf",
+                "url": "https://api.github.com/repos/sebastianbergmann/php-code-coverage/zipball/76fdb2b43a41ddef1ed7cb99383a987b3088ebe0",
+                "reference": "76fdb2b43a41ddef1ed7cb99383a987b3088ebe0",
                 "shasum": ""
             },
             "require": {
@@ -11596,7 +11722,7 @@
                 "sebastian/version": "^7.1.0"
             },
             "require-dev": {
-                "phpunit/phpunit": "^13.5.2"
+                "phpunit/phpunit": "^13.5.4"
             },
             "suggest": {
                 "ext-pcov": "PHP extension that provides line coverage",
@@ -11634,7 +11760,7 @@
             "support": {
                 "issues": "https://github.com/sebastianbergmann/php-code-coverage/issues",
                 "security": "https://github.com/sebastianbergmann/php-code-coverage/security/policy",
-                "source": "https://github.com/sebastianbergmann/php-code-coverage/tree/14.6.3"
+                "source": "https://github.com/sebastianbergmann/php-code-coverage/tree/14.6.4"
             },
             "funding": [
                 {
@@ -11650,8 +11776,8 @@
                     "type": "thanks_dev"
                 }
             ],
-            "time": "2026-12-16T08:50:00+00:00",
-            "published-time": "2026-12-16T08:50:46+00:00"
+            "time": "2026-12-17T15:01:45+00:00",
+            "published-time": "2026-12-17T15:02:40+00:00"
         },
         {
             "name": "phpunit/php-file-iterator",
@@ -13426,13 +13552,13 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "ext-xsl": "*",
-        "php": "^8.5.13"
+        "php": "^8.5.14",
+        "ext-xsl": "*"
     },
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.5.13",
-        "ext-xsl": "8.5.13"
+        "php": "8.5.14",
+        "ext-xsl": "8.5.14"
     },
     "plugin-api-version": "2.11.0"
 }

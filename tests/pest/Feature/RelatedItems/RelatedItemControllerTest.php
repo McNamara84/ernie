@@ -50,7 +50,7 @@ function validStorePayload(int $relationTypeId): array
                 'name' => 'Doe, Jane',
                 'given_name' => 'Jane',
                 'family_name' => 'Doe',
-                'name_identifier' => '0000-0001-0002-0003',
+                'name_identifier' => '0000-0002-1825-0097',
                 'name_identifier_scheme' => 'ORCID',
                 'affiliations' => [
                     ['name' => 'GFZ Helmholtz Centre', 'affiliation_identifier' => 'https://ror.org/04z8jg394', 'scheme' => 'ROR'],

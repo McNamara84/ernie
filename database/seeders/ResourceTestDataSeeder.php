@@ -527,7 +527,7 @@ class ResourceTestDataSeeder extends Seeder
         $institution2 = Institution::firstOrCreate(
             ['name' => 'European Space Agency'],
             [
-                'name_identifier' => 'https://ror.org/03j7hsg31',
+                'name_identifier' => 'https://ror.org/03wd9za21',
                 'name_identifier_scheme' => 'ROR',
                 'scheme_uri' => 'https://ror.org/',
             ]

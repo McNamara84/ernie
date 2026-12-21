@@ -34,7 +34,6 @@ final class SchemaCatalogController extends Controller
             'artifactPath' => $profile['base'].'/'.($profile['id'] === 'igsn-core' ? '' : $profile['revision'].'/').$profile['file'],
             'artifactUrl' => url($profile['base'].'/'.($profile['id'] === 'igsn-core' ? '' : $profile['revision'].'/').$profile['file']),
             'contextUrl' => $profile['id'] === 'datacite-jsonld' ? url($profile['base'].'/'.$profile['revision'].'/context.jsonld') : null,
-            'packageUrl' => $profile['id'] !== 'igsn-core' && $dataciteRevision === 'v2' ? url($profile['base'].'/v2/datacite-4.7-v2.zip') : null,
             'fixedArtifactUrl' => url($profile['base'].'/'.$profile['revision'].'/'.$profile['file']),
             'manifestUrl' => url($profile['base'].'/'.$profile['revision'].'/manifest.json'),
         ], $profiles);

@@ -315,6 +315,10 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(6)->by((string) ($account->id ?? $request->ip()));
         });
 
+        // Debounced editor typing plus one batch per related-work list or CSV import.
+        RateLimiter::for('identifier-checksum', fn (Request $request): Limit => Limit::perMinute(120)
+            ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for('related-identifier-labels', fn (Request $request): Limit => Limit::perMinute(30)
             ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
@@ -367,6 +371,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('public-landing-jsonld', function (Request $request) {
             return $this->publicDiscoveryLimit($request, 'landing-jsonld', 'public_landing_jsonld_per_minute', 30);
         });
+
+        RateLimiter::for('public-sitemap', function (Request $request) {
+            return $this->publicDiscoveryLimit($request, 'sitemap', 'public_sitemap_per_minute', 30);
+        });
     }
 
     private function publicDiscoveryLimit(Request $request, string $surface, string $publicLimitKey, int $defaultAttempts, ?string $aiSurface = null): Limit|Unlimited
@@ -399,8 +407,8 @@ class AppServiceProvider extends ServiceProvider
      * They are used for global permissions that are not tied to a specific model.
      *
      * Role-based access control (Issue #379):
-     * - Admin: Full access to all areas (Logs, Statistics, Users, Editor Settings)
-     * - Group Leader: Statistics, Users, Editor Settings (no Logs)
+     * - Admin: Full access to all areas (Logs, Statistics, Users, Data Editor Settings)
+     * - Group Leader: Statistics, Users, Data Editor Settings (no Logs)
      * - Curator: No access to any administrative features
      * - Beginner: Same as Curator, additionally restricted to test DOI registration only
      */
@@ -431,7 +439,7 @@ class AppServiceProvider extends ServiceProvider
                 || $user->role === UserRole::GROUP_LEADER;
         });
 
-        // Access to Editor Settings page (Admin, Group Leader)
+        // Access to Data Editor Settings page (Admin, Group Leader)
         Gate::define('access-editor-settings', function (User $user): bool {
             return $user->role === UserRole::ADMIN
                 || $user->role === UserRole::GROUP_LEADER;

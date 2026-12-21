@@ -14,7 +14,7 @@ uses(RefreshDatabase::class);
 beforeEach(function () {
     config([
         'raid.datacite_endpoint' => 'https://api.datacite.example.test',
-        'raid.search_query' => 'identifiers.identifier:*raid.org.au*',
+        'raid.search_query' => 'client.client_type:raidRegistry OR identifiers.identifier:*raid.org.au*',
     ]);
     Storage::fake();
 });
@@ -102,7 +102,7 @@ describe('getRemoteCount', function () {
 
             return $request->method() === 'GET'
                 && str_starts_with($request->url(), 'https://api.datacite.example.test/dois?')
-                && ($query['query'] ?? null) === 'identifiers.identifier:*raid.org.au*'
+                && ($query['query'] ?? null) === 'client.client_type:raidRegistry OR identifiers.identifier:*raid.org.au*'
                 && (string) ($query['page']['size'] ?? '') === '1';
         });
     });
@@ -227,5 +227,62 @@ describe('compareWithRemote edge cases', function () {
             'updateAvailable' => false,
             'lastUpdated' => '2026-06-26T00:00:00Z',
         ]);
+    });
+});
+
+describe('consistency with get-raid-projects', function () {
+    test('uses the same DataCite query as get-raid-projects', function (?string $override) {
+        if ($override !== null) {
+            config(['raid.search_query' => $override]);
+        }
+
+        $expectedQuery = (string) config('raid.search_query');
+
+        Http::fake([
+            'api.datacite.example.test/dois*' => Http::response([
+                'meta' => ['total' => 1, 'totalPages' => 1],
+                'data' => [['id' => '10.71613/alpha', 'attributes' => ['doi' => '10.71613/alpha']]],
+            ], 200),
+        ]);
+
+        $this->artisan('get-raid-projects')->assertExitCode(0);
+        (new RaidStatusService)->getRemoteCount();
+
+        $queries = Http::recorded()
+            ->map(function (array $pair): ?string {
+                parse_str((string) parse_url($pair[0]->url(), PHP_URL_QUERY), $query);
+
+                return $query['query'] ?? null;
+            })
+            ->unique()
+            ->values()
+            ->all();
+
+        expect(Http::recorded())->toHaveCount(2)
+            ->and($queries)->toBe([$expectedQuery]);
+    })->with([
+        'default query' => [null],
+        'custom RAID_DATACITE_QUERY' => ['client.client_type:raidRegistry'],
+    ]);
+
+    test('reports no update after get-raid-projects stored the deduplicated list', function () {
+        Http::fake([
+            'api.datacite.example.test/dois*' => Http::response([
+                'meta' => ['total' => 2, 'totalPages' => 1],
+                'data' => [
+                    ['id' => '10.71613/alpha', 'attributes' => ['doi' => '10.71613/alpha']],
+                    ['id' => '10.82481/beta', 'attributes' => ['doi' => '10.82481/beta']],
+                    ['id' => '10.71613/alpha', 'attributes' => ['doi' => '10.71613/alpha']],
+                ],
+            ], 200),
+        ]);
+
+        $this->artisan('get-raid-projects')->assertExitCode(0);
+
+        $result = (new RaidStatusService)->compareWithRemote(createRaidPidSettingForStatus());
+
+        expect($result['localCount'])->toBe(2)
+            ->and($result['remoteCount'])->toBe(2)
+            ->and($result['updateAvailable'])->toBeFalse();
     });
 });

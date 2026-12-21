@@ -75,7 +75,7 @@ vi.mock('lucide-react', () => ({
 }));
 vi.mock('@/routes', () => ({
     dashboard: () => '/dashboard',
-    settings: () => ({ url: '/settings' }),
+    dataEditorSettings: () => ({ url: '/data-editor-settings' }),
     changelog: () => ({ url: '/changelog' }),
     docs: () => ({ url: '/docs' }),
 }));
@@ -96,7 +96,21 @@ describe('AppHeader', () => {
         links.forEach((link) => expect(link).toHaveAttribute('href', '/manage-news'));
     });
 
+    it.each([true, false])('shows Data Editor Settings in desktop and mobile navigation only with permission (%s)', async (allowed) => {
+        usePageMock.mockReturnValue({ props: { auth: { user: { name: 'John Doe', can_access_editor_settings: allowed } } }, url: '/dashboard' });
+        const { AppHeader } = await import('@/components/app-header');
+        render(<AppHeader />);
+        const links = screen.queryAllByRole('link', { name: 'Data Editor Settings' });
+        expect(links).toHaveLength(allowed ? 2 : 0);
+        links.forEach((link) => expect(link).toHaveAttribute('href', '/data-editor-settings'));
+        expect(screen.getAllByRole('link', { name: 'Changelog' })).toHaveLength(2);
+    });
+
     it('renders navigation links, breadcrumbs and user initials', async () => {
+        usePageMock.mockReturnValue({
+            props: { auth: { user: { name: 'John Doe', avatar: '/avatar.png', can_access_editor_settings: true } } },
+            url: '/dashboard',
+        });
         const { AppHeader } = await import('@/components/app-header');
 
         render(
@@ -118,8 +132,8 @@ describe('AppHeader', () => {
         apiDocLinks.forEach((link) => expect(link).toHaveAttribute('href', '/api/v1/doc'));
         const editorLinks = screen.getAllByRole('link', { name: /^editor$/i });
         editorLinks.forEach((link) => expect(link).toHaveAttribute('href', '/editor'));
-        const settingsLinks = screen.getAllByRole('link', { name: /editor settings/i });
-        settingsLinks.forEach((link) => expect(link).toHaveAttribute('href', '/settings'));
+        const settingsLinks = screen.getAllByRole('link', { name: /^data editor settings$/i });
+        settingsLinks.forEach((link) => expect(link).toHaveAttribute('href', '/data-editor-settings'));
         const navs = screen.getAllByRole('navigation');
         expect(within(navs[0]).queryByRole('link', { name: /editor settings/i })).not.toBeInTheDocument();
         const changelogTexts = screen.getAllByText(/changelog/i);

@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
         -X github.com/traefik/traefik/v3/pkg/version.Codename=salers" -o /out/traefik ./cmd/traefik \
     && go version -m /out/traefik | grep -F 'golang.org/x/net' | grep -F 'v0.65.0'
 
-FROM traefik:v3.8.2@sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968 AS traefik
+FROM traefik:v3.8.3@sha256:06107e29a84b949f5c194b49407c5d09370ebc7e43d4fb1ae2b4652231cf7fb7 AS traefik
 COPY --from=traefik-build /out/traefik /usr/local/bin/traefik
 RUN traefik version
 
@@ -34,7 +34,7 @@ FROM mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef9
 ARG SYSTEM_PACKAGES_REFRESH=manual
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && microdnf remove -y mysql-shell \
-    && microdnf upgrade -y gnupg2 sqlite-libs libzstd zstd openssl openssl-libs \
+    && microdnf upgrade -y gnupg2 sqlite-libs libzstd zstd openssl openssl-libs glibc glibc-common glibc-minimal-langpack libxml2 \
     && microdnf clean all
 COPY --from=gosu /out/gosu /usr/local/bin/gosu
 RUN gosu mysql true

@@ -14,7 +14,7 @@ import {
 } from '@/hooks/use-sidebar-workspace';
 
 const workspacePaths = {
-    administration: ['/users', '/logs', '/settings', '/landing-pages', '/assistance', '/assessment', '/statistics'],
+    administration: ['/users', '/logs', '/data-editor-settings', '/landing-pages', '/assistance', '/assessment', '/statistics'],
     curation: ['/dashboard', '/editor', '/resources', '/igsns', '/igsn-editor'],
 };
 
@@ -56,6 +56,13 @@ describe('useSidebarWorkspace helpers', () => {
         expect(resolveSidebarWorkspaceForPath('/logs', workspacePaths)).toBe('administration');
         expect(resolveSidebarWorkspaceForPath('/igsns/123', workspacePaths)).toBe('curation');
         expect(resolveSidebarWorkspaceForPath('/docs', workspacePaths)).toBeNull();
+    });
+
+    it('keeps personal settings apart from the Data Editor Settings', () => {
+        expect(pathMatchesSidebarItem('/settings/profile', '/data-editor-settings')).toBe(false);
+        expect(resolveSidebarWorkspaceForPath('/data-editor-settings', workspacePaths)).toBe('administration');
+        expect(resolveSidebarWorkspaceForPath('/data-editor-settings?section=thesauri', workspacePaths)).toBe('administration');
+        expect(resolveSidebarWorkspaceForPath('/settings/profile', workspacePaths)).toBeNull();
     });
 
     it('returns only valid stored workspaces', () => {

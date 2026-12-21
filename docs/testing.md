@@ -596,7 +596,7 @@ when the patch changes. Remove the patch when the plugin handles the input pipe 
 
 ### Linux WebKit rendering regression
 
-`playwright` and `@playwright/test` both accept **^1.66.0**. The previous
+`playwright` and `@playwright/test` both accept **^1.66.1**. The previous
 1.63.0 compatibility pin avoided Playwright 1.64.0 and 1.64.1. Their bundled
 WebKit r2370 can stop producing animation frames on
 two-CPU Linux runners when a page uses `backdrop-filter`. This makes ordinary
@@ -632,6 +632,35 @@ in `package-lock.json`. Before a future browser upgrade, repeat
 browser server constrained to two CPUs, then verify the complete CI shards.
 Preserve the real backdrop styling, actionability checks and existing
 timeouts/retries when checking the replacement version.
+
+### Clicks on moving controls
+
+Playwright checks the hit target only for the first pointer event of a click.
+If the control moves before `mouseup`, the browser sends the click to an
+element that contains both pointer positions. The control's handler does not
+run, but Playwright reports the click as successful, so the test fails at a
+later assertion. These races failed only in WebKit shards, the slowest browser
+on the CPU-rendered CI runners, and passed on rerun. Retries would hide them.
+Let the movement finish before the next action instead:
+
+- Wait for asynchronously loaded content before clicking next to it. The DOI
+  publication dialog recentres when its DataCite status arrives, and the license
+  choices remove a loading notice above the license field.
+- In the editor, wait with `expectEditorSectionsLoaded()` before working in the
+  sections below the controlled vocabularies. When the vocabularies arrive,
+  their tabs replace a smaller loading notice, and every section below moves
+  down by about 110 pixels. The page does not scroll to compensate. In WebKit
+  the vocabularies arrived during the first clicks in the Dates section.
+- After closing a Radix dropdown menu, select or popover, wait with
+  `expectFocusReturnedTo()` from `tests/playwright/helpers/test-helpers.ts`
+  until focus is back on its trigger. Radix returns focus in a timer after the
+  closing animation. The dropdown menu scrolls its trigger into view, which can
+  move the page during the next click. The select takes focus from the next
+  text field; `fill()` focuses the field and inserts the text in a separate
+  step, so the text is lost when focus moves in between.
+- Give images in shared page chrome their intrinsic `width` and `height`. On
+  phones, the GFZ logo in the portal header wraps below the wordmark. Without a
+  reserved size, its late load moved the mobile menu button down.
 
 ### Firefox DCAT accessibility scans
 
@@ -794,7 +823,7 @@ including `ernie.localhost`, to the host:
 ```powershell
 $playwrightModules = Join-Path $PWD 'node_modules'
 $playwrightVersion = node -p "require('./package-lock.json').packages['node_modules/playwright'].version"
-$playwrightDigest = 'sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b'
+$playwrightDigest = 'sha256:07fc423d482c7c7f6d901f2f0ed3b1c8d091210f10d413a4ea03d8d3a24ec8d7'
 $playwrightImage = "mcr.microsoft.com/playwright:v${playwrightVersion}-resolute@${playwrightDigest}"
 docker run --rm --init -i -d --name ernie-browser-tests --workdir /home/pwuser --user pwuser --env WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 --shm-size=1g -p 127.0.0.1:39333:3000 -v "${playwrightModules}:/work/node_modules:ro" $playwrightImage node /work/node_modules/playwright/cli.js run-server --port 3000 --host 0.0.0.0
 $env:PW_TEST_CONNECT_WS_ENDPOINT = 'ws://127.0.0.1:39333/'

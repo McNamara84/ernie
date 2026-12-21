@@ -14,7 +14,7 @@ export function EditorSettingsSaveBar({ isDirty, processing, recentlySuccessful 
     return (
         <div className="sticky top-16 z-30 flex flex-col gap-3 rounded-xl border bg-background/95 px-4 py-3 shadow-sm backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between md:top-0">
             <div className="min-w-0">
-                <h1 className="text-lg font-semibold">Editor Settings</h1>
+                <h1 className="text-lg font-semibold">Data Editor Settings</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                     <span
                         className="inline-flex items-center gap-1.5 font-medium text-foreground"

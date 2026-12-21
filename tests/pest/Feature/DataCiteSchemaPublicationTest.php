@@ -129,22 +129,10 @@ test('does not publish unknown revisions, standards or files', function (string 
     'datacite/4.7/metadata.xsd', 'iso-19115-3/2023/ernie-profile.xsd', 'dcat-ap/3.0.1/rdf-envelope.xsd',
 ]);
 
-test('bundles the published v2 schemas and their checksums in the offline package', function () {
-    $directory = resource_path('data/scheme/datacite/4.7/v2');
-    $archive = new ZipArchive;
-    expect($archive->open($directory.'/datacite-4.7-v2.zip', ZipArchive::RDONLY))->toBeTrue();
+test('does not publish an offline validator package for v2', function () {
+    $manifest = json_decode((string) file_get_contents(resource_path('data/scheme/datacite/4.7/v2/manifest.json')), true, flags: JSON_THROW_ON_ERROR);
 
-    try {
-        $manifest = json_decode((string) file_get_contents($directory.'/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
-        $packagedManifest = json_decode((string) $archive->getFromName('manifest.json'), true, flags: JSON_THROW_ON_ERROR);
-        $files = $manifest['files'];
-        unset($files['datacite-4.7-v2.zip']);
-        expect($packagedManifest['files'])->toBe($files);
-
-        foreach ($files as $name => $entry) {
-            expect(hash('sha256', (string) $archive->getFromName($name)))->toBe($entry['sha256']);
-        }
-    } finally {
-        $archive->close();
-    }
+    expect($manifest['files'])->not->toHaveKey('datacite-4.7-v2.zip')
+        ->and(array_filter(array_keys($manifest['files']), fn (string $name): bool => str_ends_with($name, '.zip')))->toBe([]);
+    $this->get('/schemas/datacite/4.7/v2/datacite-4.7-v2.zip')->assertNotFound();
 });

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-test('the v2 field switch keeps the XSD property and links its fixed schema, context and offline validator', async ({ page }) => {
+test('the v2 field switch keeps the XSD property and links its fixed schema and context', async ({ page }) => {
     const root = '/schemas/datacite/4.7/v2/';
     const anchor = '#datacite-resource-resourceType-attr-resourceTypeGeneral';
     await page.goto(root + 'docs/json' + anchor);
@@ -16,12 +16,12 @@ test('the v2 field switch keeps the XSD property and links its fixed schema, con
     for (const [label, file] of [
         ['JSON-LD context', 'context.jsonld'],
         ['Fixed revision file', 'schema-jsonld.json'],
-        ['Offline validator (ZIP)', 'datacite-4.7-v2.zip'],
     ]) {
         const href = await card.getByRole('link', { name: label, exact: true }).getAttribute('href');
         expect(href).toContain(root + file);
         expect((await page.request.get(href!)).ok()).toBe(true);
     }
+    await expect(card.getByRole('link', { name: 'Offline validator (ZIP)' })).toHaveCount(0);
 });
 
 for (const format of ['json', 'jsonld']) {

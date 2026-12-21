@@ -5,18 +5,19 @@ use App\Http\Controllers\LandingPageDomainController;
 use App\Http\Controllers\Settings\AppearanceController;
 use App\Http\Controllers\Settings\AssistanceAccordionController;
 use App\Http\Controllers\Settings\CurationAccordionController;
-use App\Http\Controllers\Settings\EditorSettingsController;
+use App\Http\Controllers\Settings\DataEditorSettingsController;
 use App\Http\Controllers\Settings\EmailChangeController;
 use App\Http\Controllers\Settings\FontSizeController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\SettingsRedirectController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('auth')->group(function () {
-    // Editor Settings (Admin, Group Leader only - Issue #379)
+    // Data Editor Settings (Admin, Group Leader only - Issues #379, #1445)
     Route::middleware(['can:access-editor-settings'])->group(function () {
-        Route::get('settings', [EditorSettingsController::class, 'index'])->name('settings');
-        Route::post('settings', [EditorSettingsController::class, 'update'])->name('settings.update');
+        Route::get('data-editor-settings', [DataEditorSettingsController::class, 'index'])->name('data-editor-settings');
+        Route::post('data-editor-settings', [DataEditorSettingsController::class, 'update'])->name('data-editor-settings.update');
 
         // Landing Page Domains API (Issue #540)
         // Note: GET listing is at /api/landing-page-domains/list in web.php (available to all authenticated users).
@@ -33,6 +34,9 @@ Route::middleware('auth')->group(function () {
         Route::patch('api/datacenters/{community}', [CommunityController::class, 'update'])->name('datacenters.update');
         Route::delete('api/datacenters/{community}', [CommunityController::class, 'destroy'])->name('datacenters.destroy');
     });
+
+    // Temporary redirect for old links until the Repository Settings use /settings (Issue #1445, #1446).
+    Route::get('settings', SettingsRedirectController::class)->name('settings.redirect');
 
     // Personal settings (all authenticated users)
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');

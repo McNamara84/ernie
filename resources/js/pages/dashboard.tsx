@@ -15,7 +15,7 @@ import { handleJsonFiles, handleXmlFiles } from '@/lib/datacite-upload';
 import { type GuidedTourAutostartPayload } from '@/lib/tours/definitions';
 import { cn } from '@/lib/utils';
 import { latestVersion } from '@/lib/version';
-import { changelog as changelogRoute, dashboard, editor as editorRoute, settings } from '@/routes';
+import { changelog as changelogRoute, dashboard, dataEditorSettings, editor as editorRoute } from '@/routes';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import type { ResourcePublicStatus } from '@/types/resources';
 import type { ThesaurusReviewReminder } from '@/types/thesaurus-review';
@@ -297,7 +297,7 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
             actions.push({
                 title: 'Adjust settings',
                 description: 'Manage editor defaults and shared curation configuration.',
-                href: '/settings',
+                href: dataEditorSettings().url,
                 icon: Settings,
                 variant: 'secondary',
             });
@@ -515,14 +515,14 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
 
                         {thesaurusReviewReminder?.isDue && (
                             <Link
-                                href={settings({ query: { section: 'thesauri' } }).url}
+                                href={dataEditorSettings({ query: { section: 'thesauri' } }).url}
                                 className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
                             >
                                 <Card className="transition-colors hover:bg-accent/50">
                                     <CardHeader>
                                         <CardTitle className="text-lg">Quarterly thesaurus review</CardTitle>
                                         <CardDescription>
-                                            Please check the thesauri for updates when convenient. Open Thesauri in Editor Settings.
+                                            Please check the thesauri for updates when convenient. Open Thesauri in Data Editor Settings.
                                         </CardDescription>
                                     </CardHeader>
                                 </Card>

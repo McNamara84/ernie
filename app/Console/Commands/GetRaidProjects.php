@@ -22,6 +22,12 @@ class GetRaidProjects extends Command
 {
     private const OUTPUT_RELATIVE_PATH = 'raid/raid-projects.json';
 
+    /** Host of the Australian Research Data Commons (ARDC) RAiD service. */
+    private const ARDC_STATIC_HOST = 'static.prod.raid.org.au';
+
+    /** Domain of the identifiers that ARDC RAiDs carry. */
+    private const ARDC_IDENTIFIER_DOMAIN = 'raid.org.au';
+
     public function handle(): int
     {
         $endpoint = rtrim((string) config('raid.datacite_endpoint'), '/');
@@ -33,6 +39,9 @@ class GetRaidProjects extends Command
 
         /** @var list<array<string, mixed>> $projects */
         $projects = [];
+        /** @var array<string, true> $seen */
+        $seen = [];
+        $duplicates = 0;
 
         $this->info('Fetching public RAiD projects from DataCite...');
 
@@ -63,12 +72,29 @@ class GetRaidProjects extends Command
             $totalPages = max(1, (int) Arr::get($payload, 'meta.totalPages', $total > 0 ? (int) ceil($total / $pageSize) : 1));
 
             foreach ($items as $item) {
-                $projects[] = $this->transformRecord($item);
+                $project = $this->transformRecord($item);
+                $key = $this->deduplicationKey($project);
+
+                if ($key !== null && isset($seen[$key])) {
+                    $duplicates++;
+
+                    continue;
+                }
+
+                if ($key !== null) {
+                    $seen[$key] = true;
+                }
+
+                $projects[] = $project;
             }
 
             $this->info('Page '.$page.': fetched '.count($items).' records (total so far: '.count($projects)."/{$total})");
             $page++;
         } while ($page <= $totalPages && count($items) > 0);
+
+        if ($duplicates > 0) {
+            $this->info("Skipped {$duplicates} duplicate RAiD records.");
+        }
 
         if ($total > 0 && count($projects) === 0) {
             $this->error('DataCite reported RAiD records, but no records could be transformed.');
@@ -131,7 +157,9 @@ class GetRaidProjects extends Command
             'description' => $description,
             'descriptions' => $this->mapSimpleList(Arr::get($attributes, 'descriptions', []), ['description', 'descriptionType', 'lang']),
             'url' => $url,
-            'downloadUrl' => $doi !== '' ? "https://static.prod.raid.org.au/raids/{$doi}.download/" : null,
+            'downloadUrl' => $doi !== '' && $this->isArdcRecord($attributes)
+                ? 'https://'.self::ARDC_STATIC_HOST."/raids/{$doi}.download/"
+                : null,
             'publicationYear' => Arr::get($attributes, 'publicationYear'),
             'publisher' => Arr::get($attributes, 'publisher'),
             'dates' => $this->mapSimpleList(Arr::get($attributes, 'dates', []), ['date', 'dateType']),
@@ -143,6 +171,73 @@ class GetRaidProjects extends Command
             'updated' => Arr::get($attributes, 'updated'),
             'searchTerms' => $this->buildSearchTerms($title, $description, $contributors, $organisations),
         ];
+    }
+
+    /**
+     * Key that identifies a project across pages: the DOI ignoring letter case,
+     * otherwise the DataCite record ID. Null when the record has neither.
+     *
+     * @param  array<string, mixed>  $project
+     */
+    private function deduplicationKey(array $project): ?string
+    {
+        $doi = $project['doi'] ?? '';
+
+        if (is_string($doi) && $doi !== '') {
+            return 'doi:'.strtolower($doi);
+        }
+
+        $id = $project['id'] ?? '';
+
+        return is_string($id) && $id !== '' ? 'id:'.$id : null;
+    }
+
+    /**
+     * Whether the record is a RAiD of the Australian Research Data Commons,
+     * which is the only registration agency that offers the download link.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function isArdcRecord(array $attributes): bool
+    {
+        if ($this->hostOf(Arr::get($attributes, 'url')) === self::ARDC_STATIC_HOST) {
+            return true;
+        }
+
+        /** @var mixed $identifiers */
+        $identifiers = Arr::get($attributes, 'identifiers', []);
+
+        if (! is_array($identifiers)) {
+            return false;
+        }
+
+        foreach ($identifiers as $identifier) {
+            if (! is_array($identifier)) {
+                continue;
+            }
+
+            $host = $this->hostOf(Arr::get($identifier, 'identifier'));
+
+            if ($host !== null
+                && ($host === self::ARDC_IDENTIFIER_DOMAIN || str_ends_with($host, '.'.self::ARDC_IDENTIFIER_DOMAIN))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function hostOf(mixed $value): ?string
+    {
+        $uri = $this->uriOrNull($value);
+
+        if ($uri === null) {
+            return null;
+        }
+
+        $host = parse_url($uri, PHP_URL_HOST);
+
+        return is_string($host) && $host !== '' ? strtolower($host) : null;
     }
 
     private function firstTextValue(mixed $items, string $key): string

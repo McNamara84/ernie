@@ -226,7 +226,7 @@ describe('checkStatus for RAiD', function () {
     test('returns comparison data for RAiD type', function () {
         config([
             'raid.datacite_endpoint' => 'https://api.datacite.example.test',
-            'raid.search_query' => 'identifiers.identifier:*raid.org.au*',
+            'raid.search_query' => 'client.client_type:raidRegistry OR identifiers.identifier:*raid.org.au*',
         ]);
 
         Storage::put('raid/raid-projects.json', json_encode([

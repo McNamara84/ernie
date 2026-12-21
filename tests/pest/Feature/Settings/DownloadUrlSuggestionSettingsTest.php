@@ -39,7 +39,7 @@ it('offers the GFZ installation default before observed domains without requirin
         $response->assertJsonCount(1, 'suggestions.domains')->assertJsonPath('suggestions.urls', []);
     }
 
-    $this->get('/settings')->assertOk()->assertInertia(fn (AssertableInertia $view) => $view
+    $this->get('/data-editor-settings')->assertOk()->assertInertia(fn (AssertableInertia $view) => $view
         ->where('downloadUrlSuggestionOrder', [$prefix])
         ->where('downloadUrlSuggestions.0.value', $prefix));
     expect(Setting::where('key', LandingPageDownloadUrlSuggestionService::SETTING_KEY)->exists())->toBeFalse();
@@ -60,7 +60,7 @@ it('allows other installations to replace or disable the initial prefix', functi
 ]);
 
 it('keeps saved ordering authoritative when the installation default changes', function (array $order) {
-    $this->post('/settings', [...$this->payload, 'downloadUrlSuggestionOrder' => $order])->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', [...$this->payload, 'downloadUrlSuggestionOrder' => $order])->assertSessionHasNoErrors();
     config(['landing_pages.default_download_url_prefix' => 'https://changed.example.org/download']);
 
     expect(app(LandingPageDownloadUrlSuggestionService::class)->order())->toBe($order);
@@ -73,7 +73,7 @@ it('keeps saved ordering authoritative when the installation default changes', f
 ]);
 
 it('retains the installation default when settings are saved without an order', function () {
-    $this->post('/settings', $this->payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $this->payload)->assertSessionHasNoErrors();
     expect(Setting::where('key', LandingPageDownloadUrlSuggestionService::SETTING_KEY)->exists())->toBeFalse()
         ->and(app(LandingPageDownloadUrlSuggestionService::class)->order())->toBe(['https://datapub.gfz.de/download']);
 });
@@ -91,7 +91,7 @@ it('saves arbitrary prefixes and returns their order ahead of observed domains',
     $this->actingAs(User::factory()->create(['role' => $role]));
     LandingPage::factory()->create(['ftp_url' => 'https://popular.example.org/file.zip']);
     $order = ['https://datapub.gfz.de/download', 'https://another.example.org/Archive'];
-    $this->post('/settings', [...$this->payload, 'downloadUrlSuggestionOrder' => $order])->assertSessionHasNoErrors()->assertRedirect();
+    $this->post('/data-editor-settings', [...$this->payload, 'downloadUrlSuggestionOrder' => $order])->assertSessionHasNoErrors()->assertRedirect();
     expect(app(LandingPageDownloadUrlSuggestionService::class)->order())->toBe($order);
     $this->getJson('/api/landing-page-download-url-suggestions')->assertOk()
         ->assertJsonPath('suggestions.domains.0.value', $order[0])
@@ -101,14 +101,14 @@ it('saves arbitrary prefixes and returns their order ahead of observed domains',
 
 it('preserves omitted ordering and resets it with an explicitly empty list', function () {
     Setting::create(['key' => LandingPageDownloadUrlSuggestionService::SETTING_KEY, 'value' => '["https://example.org/download"]']);
-    $this->post('/settings', $this->payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $this->payload)->assertSessionHasNoErrors();
     expect(app(LandingPageDownloadUrlSuggestionService::class)->order())->toBe(['https://example.org/download']);
-    $this->post('/settings', [...$this->payload, 'downloadUrlSuggestionOrder' => []])->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', [...$this->payload, 'downloadUrlSuggestionOrder' => []])->assertSessionHasNoErrors();
     expect(app(LandingPageDownloadUrlSuggestionService::class)->order())->toBe([]);
 });
 
 it('rejects invalid, duplicate or oversized configurations', function (mixed $order, string $field) {
-    $this->post('/settings', [...$this->payload, 'downloadUrlSuggestionOrder' => $order])->assertSessionHasErrors($field);
+    $this->post('/data-editor-settings', [...$this->payload, 'downloadUrlSuggestionOrder' => $order])->assertSessionHasErrors($field);
     expect(Setting::where('key', LandingPageDownloadUrlSuggestionService::SETTING_KEY)->exists())->toBeFalse();
 })->with([
     [['javascript:alert(1)'], 'downloadUrlSuggestionOrder.0'],
@@ -122,7 +122,7 @@ it('rejects invalid, duplicate or oversized configurations', function (mixed $or
 
 it('denies settings writes to curators while keeping suggestion reads available', function () {
     $this->actingAs(User::factory()->curator()->create());
-    $this->post('/settings', [...$this->payload, 'downloadUrlSuggestionOrder' => ['https://example.org/download']])->assertForbidden();
+    $this->post('/data-editor-settings', [...$this->payload, 'downloadUrlSuggestionOrder' => ['https://example.org/download']])->assertForbidden();
     $this->getJson('/api/landing-page-download-url-suggestions')->assertOk();
 });
 

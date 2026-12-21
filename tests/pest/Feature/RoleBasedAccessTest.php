@@ -19,7 +19,7 @@ use Inertia\Testing\AssertableInertia as Assert;
  * | Logs            | ✅    | ❌           | ❌      | ❌       |
  * | Statistics      | ✅    | ✅           | ❌      | ❌       |
  * | Users           | ✅    | ✅           | ❌      | ❌       |
- * | Editor Settings | ✅    | ✅           | ❌      | ❌       |
+ * | Data Editor Settings | ✅    | ✅           | ❌      | ❌       |
  * | Assistance      | ✅    | ✅           | ❌      | ❌       |
  */
 uses(RefreshDatabase::class);
@@ -49,7 +49,7 @@ describe('Admin Access', function () {
 
     it('can access editor settings page', function () {
         $this->actingAs($this->admin)
-            ->get('/settings')
+            ->get('/data-editor-settings')
             ->assertOk();
     });
 
@@ -115,7 +115,7 @@ describe('Group Leader Access', function () {
 
     it('can access editor settings page', function () {
         $this->actingAs($this->groupLeader)
-            ->get('/settings')
+            ->get('/data-editor-settings')
             ->assertOk();
     });
 
@@ -181,7 +181,7 @@ describe('Curator Access', function () {
 
     it('cannot access editor settings page', function () {
         $this->actingAs($this->curator)
-            ->get('/settings')
+            ->get('/data-editor-settings')
             ->assertForbidden();
     });
 
@@ -259,7 +259,7 @@ describe('Beginner Access', function () {
 
     it('cannot access editor settings page', function () {
         $this->actingAs($this->beginner)
-            ->get('/settings')
+            ->get('/data-editor-settings')
             ->assertForbidden();
     });
 
@@ -447,7 +447,7 @@ describe('Unauthenticated Access', function () {
     });
 
     it('redirects to login for editor settings page', function () {
-        $this->get('/settings')
+        $this->get('/data-editor-settings')
             ->assertRedirect('/login');
     });
 

@@ -1,5 +1,97 @@
 [
     {
+        "version": "1.3.2",
+        "date": "2026-12-18",
+        "improvements": [
+            {
+                "title": "See Which Samples Still Use a Template",
+                "description": "When a landing page template cannot be deleted, the dialog lists the IGSNs or DOIs that still use it, links each one to the IGSN or Resource list and copies all listed identifiers with one click. Assigned communities are named as well.",
+                "references": [{ "type": "issue", "number": 1693, "url": "https://github.com/McNamara84/ernie/issues/1693" }]
+            },
+            {
+                "title": "Data Editor Settings at Their Own Address",
+                "description": "The Editor Settings are now called Data Editor Settings and open at /data-editor-settings. Old links to /settings still lead Admins and Group Leaders there and everyone else to their profile settings.",
+                "references": [{ "type": "issue", "number": 1445, "url": "https://github.com/McNamara84/ernie/issues/1445" }]
+            },
+            {
+                "title": "RAiD Projects of All Registration Agencies",
+                "description": "The RAiD update in the Data Editor Settings now loads the RAiDs of all registration agencies registered at DataCite, not only those of the Australian Research Data Commons. Each RAiD is stored once, so the local and remote counts match after an update, and a download link is only offered where the registration agency provides one.",
+                "references": [{ "type": "issue", "number": 1407, "url": "https://github.com/McNamara84/ernie/issues/1407" }]
+            },
+            {
+                "title": "Research Projects in Search Engine and Catalogue Metadata",
+                "description": "Research projects linked by RAiD are now part of the schema.org metadata of landing pages and of the ISO 19115-3 export, so Google Dataset Search and metadata catalogues can connect a Resource with its projects. RAiD links also open correctly when the RAiD was stored with a raid.org or doi.org address.",
+                "references": [{ "type": "issue", "number": 1406, "url": "https://github.com/McNamara84/ernie/issues/1406" }]
+            },
+            {
+                "title": "Sitemap for Search Engines",
+                "description": "Search engines such as Google Dataset Search now find every published Resource and IGSN landing page through the sitemap at /sitemap.xml, which robots.txt points to. New, changed and withdrawn landing pages appear there within an hour.",
+                "references": [{ "type": "issue", "number": 1419, "url": "https://github.com/McNamara84/ernie/issues/1419" }]
+            },
+            {
+                "title": "Check Digits of Book, Journal and Organization Identifiers",
+                "description": "The Data Editor now checks the check digits of ISBN, ISSN, EAN-13, UPC, ROR, ISNI and ORCID iD values in Related Work, Authors, Contributors, Funding References, MSL Laboratories and Citations. A wrong check digit shows a warning while you type and in imported data. Save Draft still saves it, but Validate and saving a citation reject the value until it is corrected."
+            },
+            {
+                "title": "Automatic Tracking of the Proxy Address",
+                "description": "ERNIE can follow the Traefik proxy by its container name on the shared network. When the proxy receives a new address after a restart, ERNIE accepts the new address within seconds, without a redeployment. ERNIE only ever trusts the proxy container itself, never another container that claims its name. The web server log names every refused address and each change of the trusted address."
+            }
+        ],
+        "fixes": [
+            {
+                "title": "Steady Calendar in the Data Editor",
+                "description": "The date calendar in the Data Editor keeps the same height in every month, so its arrows and days no longer jump under the pointer when you change the month. A month you just chose also stays selected when you leave the year field.",
+                "references": [{ "type": "pull_request", "number": 1705, "url": "https://github.com/McNamara84/ernie/pull/1705" }]
+            },
+            {
+                "title": "Upload JSON-LD Files Saved in ELMO",
+                "description": "JSON-LD files saved in ELMO can be uploaded again. Empty fields of a new ELMO dataset, such as the missing DOI, are ignored as in the XML upload, and a rejected JSON-LD file now names the reason.",
+                "references": [{ "type": "issue", "number": 1552, "url": "https://github.com/McNamara84/ernie/issues/1552" }]
+            },
+            {
+                "title": "Safer Address Checks and DataCite Writes",
+                "description": "The Size and Format Suggestions assistant contacts only public internet addresses, now also excluding special ranges such as shared, documentation and multicast addresses, and never goes through a proxy. Reachability checks of bulk landing page URL updates and of the GEOFON landing page repair follow redirects only within the site they check. Without DataCite credentials, ERNIE sends no registration or update to DataCite and names the missing settings; only local development and test environments still simulate DataCite. The EuroSciVoc vocabulary update no longer expands XML entities and imports the same vocabulary as before.",
+                "references": [{ "type": "pull_request", "number": 1713, "url": "https://github.com/McNamara84/ernie/pull/1713" }]
+            },
+            {
+                "title": "Steady Portal Header on Phones",
+                "description": "On phones, the header of the public portal pages reserves room for the GFZ logo before it loads, so the menu button no longer moves down when the logo appears.",
+                "references": [{ "type": "pull_request", "number": 1713, "url": "https://github.com/McNamara84/ernie/pull/1713" }]
+            }
+        ]
+    },
+    {
+        "version": "1.3.1",
+        "date": "2026-12-18",
+        "fixes": [
+            {
+                "title": "Mark Registered IGSNs as Published Again",
+                "description": "The publication check confirms IGSNs that DataCite reports as findable again and moves them from Curation to Published.",
+                "references": [{ "type": "pull_request", "number": 1701, "url": "https://github.com/McNamara84/ernie/pull/1701" }]
+            },
+            {
+                "title": "Keep the Assistance Page Open",
+                "description": "Expanding or collapsing an Assistant card on the Assistance page no longer returns you to the Dashboard.",
+                "references": [{ "type": "pull_request", "number": 1699, "url": "https://github.com/McNamara84/ernie/pull/1699" }]
+            },
+            {
+                "title": "Reliable Updates with Many Database Changes",
+                "description": "ERNIE now allows enough time to prepare the database during an update, so updates with many database changes complete reliably.",
+                "references": [{ "type": "pull_request", "number": 1698, "url": "https://github.com/McNamara84/ernie/pull/1698" }]
+            },
+            {
+                "title": "Aligned Schema Catalogue Buttons",
+                "description": "Buttons in the schema catalogue line up across all cards. The catalogue now explains that ERNIE validates DataCite 4.7 metadata during import instead of offering a separate offline validator.",
+                "references": [{ "type": "pull_request", "number": 1700, "url": "https://github.com/McNamara84/ernie/pull/1700" }]
+            },
+            {
+                "title": "PHP and Dependency Security Updates",
+                "description": "Updated PHP to 8.5.14 and refreshed application dependencies and container images.",
+                "references": [{ "type": "pull_request", "number": 1702, "url": "https://github.com/McNamara84/ernie/pull/1702" }]
+            }
+        ]
+    },
+    {
         "version": "1.3.0",
         "date": "2026-12-17",
         "features": [

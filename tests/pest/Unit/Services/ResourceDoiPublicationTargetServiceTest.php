@@ -6,11 +6,13 @@ use App\Exceptions\DataCiteVerificationException;
 use App\Models\LandingPage;
 use App\Models\LandingPageDomain;
 use App\Models\Resource;
+use App\Services\PublicHttpRequestService;
 use App\Services\ResourceDoiPublicationTargetService;
-use App\Services\SizeFormat\SizeFormatDownloadTargetResolverService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
+
+require_once __DIR__.'/../../Support/GuzzleCurlOptionFixtures.php';
 
 covers(ResourceDoiPublicationTargetService::class);
 
@@ -29,7 +31,7 @@ beforeEach(function (): void {
 });
 
 it('rejects non-public DNS destinations before sending any HTTP request', function (array $addresses): void {
-    $service = new ResourceDoiPublicationTargetService(new SizeFormatDownloadTargetResolverService(fn (): array => $addresses));
+    $service = new ResourceDoiPublicationTargetService(new PublicHttpRequestService(fn (): array => $addresses));
     Http::fake();
 
     expect(fn () => $service->assertReachable($this->resource, $service->target($this->resource)))
@@ -55,7 +57,7 @@ it('rejects non-public DNS destinations before sending any HTTP request', functi
 
 it('rejects private literal hosts and non-HTTPS or nonstandard external ports', function (string $domain): void {
     $this->page->externalDomain->domain = $domain;
-    $service = new ResourceDoiPublicationTargetService(new SizeFormatDownloadTargetResolverService(fn (): array => ['93.184.216.34']));
+    $service = new ResourceDoiPublicationTargetService(new PublicHttpRequestService(fn (): array => ['93.184.216.34']));
     Http::fake();
 
     expect(fn () => $service->assertReachable($this->resource, $service->target($this->resource)))
@@ -69,19 +71,20 @@ it('rejects private literal hosts and non-HTTPS or nonstandard external ports', 
 
 it('pins public DNS answers for HEAD, fallback GET and redirects while preserving the HTTPS hostname', function (string $address, string $pin): void {
     $lookups = 0;
-    $service = new ResourceDoiPublicationTargetService(new SizeFormatDownloadTargetResolverService(function (string $host) use (&$lookups, $address): array {
+    $service = new ResourceDoiPublicationTargetService(new PublicHttpRequestService(function (string $host) use (&$lookups, $address): array {
         expect($host)->toBe('external.example');
         $lookups++;
 
         return [$address];
     }));
     Http::fake(function (Request $request, array $options) use ($pin) {
+        assertGuzzleAcceptsCurlOptions($options);
         expect($request->hasHeader('Authorization'))->toBeFalse()
             ->and($options['allow_redirects'])->toBeFalse()
             ->and($options['proxy'])->toBe('')
             ->and($options['verify'])->toBeTrue()
             ->and($options['curl'][CURLOPT_RESOLVE])->toBe([$pin])
-            ->and($options['curl'][CURLOPT_PROXY])->toBe('')
+            ->and($options['curl'])->not->toHaveKey(CURLOPT_PROXY)
             ->and($options['curl'][CURLOPT_FRESH_CONNECT])->toBeTrue()
             ->and($options['curl'][CURLOPT_FORBID_REUSE])->toBeTrue();
         if ($request->method() === 'GET') {
@@ -105,7 +108,7 @@ it('pins public DNS answers for HEAD, fallback GET and redirects while preservin
 
 it('blocks DNS rebinding before a redirect or fallback GET connects to the new private address', function (int $status): void {
     $lookups = 0;
-    $service = new ResourceDoiPublicationTargetService(new SizeFormatDownloadTargetResolverService(
+    $service = new ResourceDoiPublicationTargetService(new PublicHttpRequestService(
         function () use (&$lookups): array {
             return ++$lookups === 1 ? ['93.184.216.34'] : ['127.0.0.1'];
         },
@@ -119,7 +122,7 @@ it('blocks DNS rebinding before a redirect or fallback GET connects to the new p
 })->with(['redirect' => 302, 'GET fallback' => 405]);
 
 it('rejects external redirects to a different origin or unsafe URL before following them', function (string $location): void {
-    $service = new ResourceDoiPublicationTargetService(new SizeFormatDownloadTargetResolverService(fn (): array => ['93.184.216.34']));
+    $service = new ResourceDoiPublicationTargetService(new PublicHttpRequestService(fn (): array => ['93.184.216.34']));
     Http::fake(fn () => Http::response('', 302, ['Location' => $location]));
 
     expect(fn () => $service->assertReachable($this->resource, $service->target($this->resource)))
@@ -132,7 +135,7 @@ it('rejects external redirects to a different origin or unsafe URL before follow
 ]);
 
 it('limits external redirect chains to three hops', function (): void {
-    $service = new ResourceDoiPublicationTargetService(new SizeFormatDownloadTargetResolverService(fn (): array => ['93.184.216.34']));
+    $service = new ResourceDoiPublicationTargetService(new PublicHttpRequestService(fn (): array => ['93.184.216.34']));
     Http::fake(fn () => Http::response('', 302, ['Location' => '/loop']));
 
     expect(fn () => $service->assertReachable($this->resource, $service->target($this->resource)))
@@ -145,7 +148,7 @@ it('allows the trusted private application origin and its canonical redirect wit
     URL::forceRootUrl('https://127.0.0.1:3333');
     $this->page->template = 'default_gfz';
     $canonical = $this->page->public_url;
-    $service = new ResourceDoiPublicationTargetService(new SizeFormatDownloadTargetResolverService(function (): array {
+    $service = new ResourceDoiPublicationTargetService(new PublicHttpRequestService(function (): array {
         throw new RuntimeException('The trusted application must not use the external resolver.');
     }));
     Http::fake(fn (Request $request) => $request->url() === $canonical
@@ -169,7 +172,7 @@ it('does not give external pages the private application origin exemption', func
 
 it('accepts public literal IP destinations without attempting DNS resolution', function (string $domain): void {
     $this->page->externalDomain->domain = $domain;
-    $service = new ResourceDoiPublicationTargetService(new SizeFormatDownloadTargetResolverService(function (): array {
+    $service = new ResourceDoiPublicationTargetService(new PublicHttpRequestService(function (): array {
         throw new RuntimeException('Literal addresses do not need DNS.');
     }));
     Http::fake(function (Request $request, array $options) {

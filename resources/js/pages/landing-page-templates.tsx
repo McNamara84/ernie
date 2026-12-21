@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import { HeaderLogoPreview } from '@/components/landing-pages/header-logo-preview';
 import { CommunityAssignmentField, TemplateEditorDialog } from '@/components/landing-pages/template-editor-dialog';
+import { TemplateUsageList } from '@/components/landing-pages/template-usage-list';
 import {
     AlertDialog,
     AlertDialogAction,
@@ -37,6 +38,7 @@ import type {
     IgsnSection,
     LandingPageTemplateCommunity,
     LandingPageTemplateConfig,
+    LandingPageTemplateUsage,
     LandingPageTypeOption,
     ResourceSection,
 } from '@/types/landing-page';
@@ -69,6 +71,15 @@ interface PageProps extends SharedData {
     [key: string]: unknown;
 }
 
+function withUsageCounts(template: LandingPageTemplateConfig, usage: LandingPageTemplateUsage): LandingPageTemplateConfig {
+    return {
+        ...template,
+        landing_pages_count: usage.total,
+        communities: usage.communities,
+        communities_count: usage.communities.length,
+    };
+}
+
 function summaryTitle(template: LandingPageTemplateConfig, key: IgsnSection | ResourceSection) {
     const label = template.template_type === 'igsn' ? IGSN_SECTION_LABELS[key as IgsnSection] : SECTION_LABELS[key];
     return key === 'version_notice' || template.is_default ? label : (template.card_titles?.[key] ?? label);
@@ -91,6 +102,10 @@ export default function LandingPageTemplatesPage() {
     // Delete dialog
     const [deleteOpen, setDeleteOpen] = useState(false);
     const [deleteTemplate, setDeleteTemplate] = useState<LandingPageTemplateConfig | null>(null);
+    const [deleteUsage, setDeleteUsage] = useState<LandingPageTemplateUsage | null>(null);
+    // Counts every opening and closing of the delete dialog, so a usage response
+    // that arrives after the dialog was closed or reopened can be discarded.
+    const deleteDialogSessionRef = useRef(0);
     const [deleting, setDeleting] = useState(false);
 
     // Logo upload
@@ -134,22 +149,61 @@ export default function LandingPageTemplatesPage() {
     // --- Delete ---
     const handleDelete = async () => {
         if (!deleteTemplate) return;
+        const template = deleteTemplate;
+        // Captured before the request: the dialog may be closed or reopened, even for the
+        // same template, while it runs. Only the dialog that sent it may be changed.
+        const dialogSession = deleteDialogSessionRef.current;
+        const isSameDialog = () => deleteDialogSessionRef.current === dialogSession;
+
         setDeleting(true);
         try {
-            await axios.delete(`/landing-pages/${deleteTemplate.id}`);
+            await axios.delete(`/landing-pages/${template.id}`);
             toast.success('Template deleted successfully');
-            setDeleteOpen(false);
-            setDeleteTemplate(null);
             router.reload({ only: ['templates'] });
+            if (isSameDialog()) {
+                setDeleteOpen(false);
+                setDeleteTemplate(null);
+            }
         } catch (error) {
             if (isAxiosError(error) && error.response?.data?.message) {
                 toast.error(error.response.data.message);
             } else {
                 toast.error('Failed to delete template');
             }
+
+            const usageUrl: unknown = isAxiosError(error) && error.response?.status === 422 ? error.response.data?.usage_url : undefined;
+            if (typeof usageUrl === 'string') {
+                // The counts shown when the dialog opened were stale: keep the dialog open
+                // and show what blocks the deletion, as reported by the server.
+                await showBlockingUsage(template, usageUrl, isSameDialog);
+            } else if (isSameDialog()) {
+                setDeleteOpen(false);
+            }
         } finally {
             setDeleting(false);
         }
+    };
+
+    const showBlockingUsage = async (template: LandingPageTemplateConfig, usageUrl: string, isSameDialog: () => boolean) => {
+        router.reload({ only: ['templates'] });
+        if (!isSameDialog()) return;
+
+        let usage: LandingPageTemplateUsage | null;
+        try {
+            usage = (await axios.get<LandingPageTemplateUsage>(usageUrl)).data;
+        } catch {
+            usage = null;
+        }
+
+        if (!isSameDialog()) return;
+
+        if (usage === null) {
+            setDeleteOpen(false);
+            return;
+        }
+
+        setDeleteUsage(usage);
+        setDeleteTemplate(withUsageCounts(template, usage));
     };
 
     // --- Logo Upload ---
@@ -387,7 +441,9 @@ export default function LandingPageTemplatesPage() {
                                             size="sm"
                                             className="ml-auto text-destructive hover:text-destructive"
                                             onClick={() => {
+                                                deleteDialogSessionRef.current += 1;
                                                 setDeleteTemplate(tmpl);
+                                                setDeleteUsage(null);
                                                 setDeleteOpen(true);
                                             }}
                                         >
@@ -485,7 +541,13 @@ export default function LandingPageTemplatesPage() {
             )}
 
             {/* Delete Confirmation */}
-            <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+            <AlertDialog
+                open={deleteOpen}
+                onOpenChange={(open) => {
+                    deleteDialogSessionRef.current += 1;
+                    setDeleteOpen(open);
+                }}
+            >
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>Delete Template</AlertDialogTitle>
@@ -499,11 +561,25 @@ export default function LandingPageTemplatesPage() {
                             )}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
+                    {deleteTemplate && (
+                        <TemplateUsageList
+                            key={`${deleteTemplate.id}-${deleteUsage ? 'server' : 'props'}`}
+                            template={deleteTemplate}
+                            initialUsage={deleteUsage}
+                            // Counts on the cards can be stale in both directions: the loaded usage decides
+                            // whether the template is still in use and whether Delete is enabled.
+                            onUsageLoaded={(usage) => setDeleteTemplate(withUsageCounts(deleteTemplate, usage))}
+                        />
+                    )}
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <AlertDialogAction
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                            onClick={handleDelete}
+                            onClick={(event) => {
+                                // Keep the dialog open until the request settles so a rejection can show its usage list.
+                                event.preventDefault();
+                                void handleDelete();
+                            }}
                             disabled={deleting || (deleteTemplate?.landing_pages_count ?? 0) > 0 || (deleteTemplate?.communities_count ?? 0) > 0}
                         >
                             {deleting ? 'Deleting...' : 'Delete'}

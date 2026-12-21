@@ -81,6 +81,67 @@ it('builds correct hierarchical structure', function (): void {
         ->and($json['data'][0]['children'][0]['text'])->toBe('physics');
 });
 
+it('imports entity-declaring RDF without publishing external entity content', function (): void {
+    Storage::fake('local');
+    $canaryFile = tempnam(sys_get_temp_dir(), 'euroscivoc-xxe-');
+    file_put_contents($canaryFile, 'ERNIE-XXE-CANARY');
+    $schemeUri = config('euroscivoc.concept_scheme_uri');
+    $rdf = <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rdf:RDF [
+    <!ENTITY skos "http://www.w3.org/2004/02/skos/core#">
+    <!ENTITY skosxl "http://www.w3.org/2008/05/skos-xl#">
+    <!ENTITY scheme "{$schemeUri}">
+    <!ENTITY canary SYSTEM "file://{$canaryFile}">
+]>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description rdf:about="http://example.org/label/1">
+        <rdf:type rdf:resource="&skosxl;Label"/>
+        <literalForm xmlns="http://www.w3.org/2008/05/skos-xl#" xml:lang="en">natural sciences</literalForm>
+    </rdf:Description>
+    <rdf:Description rdf:about="http://example.org/concept/1">
+        <rdf:type rdf:resource="&skos;Concept"/>
+        <topConceptOf xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="&scheme;"/>
+        <inScheme xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="&scheme;"/>
+        <prefLabel xmlns="http://www.w3.org/2008/05/skos-xl#" rdf:resource="http://example.org/label/1"/>
+    </rdf:Description>
+    <rdf:Description rdf:about="http://example.org/concept/2">
+        <rdf:type rdf:resource="&skos;Concept"/>
+        <inScheme xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="&scheme;"/>
+        <broader xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="http://example.org/concept/1"/>
+        <prefLabel xmlns="http://www.w3.org/2004/02/skos/core#" xml:lang="en">physics</prefLabel>
+    </rdf:Description>
+    <rdf:Description rdf:about="http://example.org/concept/leak">
+        <rdf:type rdf:resource="&skos;Concept"/>
+        <inScheme xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="&scheme;"/>
+        <broader xmlns="http://www.w3.org/2004/02/skos/core#" rdf:resource="http://example.org/concept/1"/>
+        <prefLabel xmlns="http://www.w3.org/2004/02/skos/core#" xml:lang="en">&canary;</prefLabel>
+    </rdf:Description>
+</rdf:RDF>
+XML;
+
+    Http::fake([
+        config('euroscivoc.download_url') => Http::response($rdf, 200),
+    ]);
+
+    try {
+        $exitCode = Artisan::call('get-euroscivoc');
+    } finally {
+        unlink($canaryFile);
+    }
+
+    $saved = Storage::get('euroscivoc.json');
+    $json = json_decode($saved, true);
+
+    expect($exitCode)->toBe(0)
+        ->and(Artisan::output())->toContain('Extracted 2 concepts')
+        ->and($saved)->not->toContain('ERNIE-XXE-CANARY')
+        ->and($json['data'])->toHaveCount(1)
+        ->and($json['data'][0]['text'])->toBe('natural sciences')
+        ->and($json['data'][0]['children'])->toHaveCount(1)
+        ->and($json['data'][0]['children'][0]['text'])->toBe('physics');
+});
+
 it('fails gracefully on HTTP error', function (): void {
     Storage::fake('local');
 

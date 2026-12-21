@@ -290,7 +290,7 @@ it('applies current parent visibility to retained IGSN landing-page and batch do
     $zip->close();
 })->with(['XML' => ['xml', 'datacite-xml'], 'JSON' => ['json', 'datacite-json'], 'JSON-LD' => ['jsonld', 'jsonld']]);
 
-it('publishes the v2 field reference, offline files and examples with immutable cache headers', function () {
+it('publishes the v2 field reference, files and examples with immutable cache headers', function () {
     $base = '/schemas/datacite/4.7/v2/';
     $formats = [
         'json' => ['DataCite 4.7 JSON (XSD profile)', 'schema.json'],
@@ -309,9 +309,10 @@ it('publishes the v2 field reference, offline files and examples with immutable 
         expect($doc->inertiaProps('documentation.schemaUrl'))->toEndWith($base.$schema);
     }
     $manifest = $this->get($base.'manifest.json')->assertOk();
-    // Stage published this manifest from 9956c4de with immutable caching.
+    // Stage published this manifest from 9956c4de with immutable caching. It was
+    // republished once without the withdrawn offline validator ZIP.
     expect(hash('sha256', $manifest->getContent()))->toBe(
-        '40e3e5d6add178ca263c64ebaa3103d11d9af1e6a884eac684578af5a7880542',
+        '4232bbe777d6b071ffddda890ba345b8ef26332809a62a235420b115772ff6d4',
         'Use a new revision to change the published v2 manifest.',
     );
     foreach ($manifest->json('files') as $name => $entry) {

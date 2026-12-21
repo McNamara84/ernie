@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { UserMenuContent } from '@/components/user-menu-content';
 import { useInitials } from '@/hooks/use-initials';
 import { cn } from '@/lib/utils';
-import { dashboard, settings } from '@/routes';
+import { dashboard, dataEditorSettings } from '@/routes';
 import { type BreadcrumbItem, type NavItem, type SharedData } from '@/types';
 
 import AppLogo from './app-logo';
@@ -31,12 +31,13 @@ const mainNavItems: NavItem[] = [
     },
 ];
 
-const rightNavItems: NavItem[] = [
-    {
-        title: 'Editor Settings',
-        href: settings(),
-        icon: Settings,
-    },
+const dataEditorSettingsNavItem: NavItem = {
+    title: 'Data Editor Settings',
+    href: dataEditorSettings(),
+    icon: Settings,
+};
+
+const publicRightNavItems: NavItem[] = [
     {
         title: 'Changelog',
         href: '/changelog',
@@ -68,6 +69,7 @@ export function AppHeader({ breadcrumbs = [] }: AppHeaderProps) {
         ...mainNavItems,
         ...(auth.user?.can_manage_news ? [{ title: 'Manage News', href: '/manage-news', icon: FileText }] : []),
     ];
+    const rightNavItems: NavItem[] = [...(auth.user?.can_access_editor_settings ? [dataEditorSettingsNavItem] : []), ...publicRightNavItems];
     return (
         <>
             <div className="fixed top-0 z-50 w-full border-b border-sidebar-border/80 bg-[var(--header)] text-[var(--header-foreground)]">

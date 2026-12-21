@@ -28,7 +28,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { UserFeedbackDialog } from '@/components/user-feedback-dialog';
 import { useEditorPrefetch } from '@/hooks/use-editor-prefetch';
 import { pathMatchesSidebarItem, useSidebarWorkspace } from '@/hooks/use-sidebar-workspace';
-import { dashboard, settings } from '@/routes';
+import { dashboard, dataEditorSettings } from '@/routes';
 import { type NavItem, type SharedData, type SidebarWorkspace, type User as AuthUser } from '@/types';
 
 import AppLogo from './app-logo';
@@ -230,8 +230,8 @@ export function AppSidebar() {
 
     if (auth.user?.can_access_editor_settings) {
         const editorSettingsItem: NavItem = {
-            title: 'Editor Settings',
-            href: settings(),
+            title: 'Data Editor Settings',
+            href: dataEditorSettings(),
             icon: Settings,
         };
 

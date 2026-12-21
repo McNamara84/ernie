@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
+import { expectEditorSectionsLoaded } from '../helpers/test-helpers';
 
 type EditorDate = { dateType: string; dateMode: 'single' | 'range'; startDate: string; endDate: string };
 
@@ -15,6 +16,7 @@ const reportedDates: EditorDate[] = [
 async function openDates(page: Page) {
     const trigger = page.locator('[data-slot="accordion-trigger"]').filter({ hasText: 'Important dates for your dataset.' });
     await expect(trigger).toBeVisible({ timeout: 45000 });
+    await expectEditorSectionsLoaded(page);
     if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click();
     return trigger.locator('xpath=ancestor::*[@data-slot="accordion-item"][1]');
 }
@@ -185,6 +187,8 @@ async function chooseMonthAndYear(page: Page, month: string, year: string) {
     await monthSelect.selectOption(month);
     await expect(monthSelect).toHaveValue(month);
     await expect(yearInput).toHaveValue(year);
+    // selectOption writes the select value itself; wait until the calendar renders that month.
+    await expect(await dayButton(page, Number(year), Number(month), 15)).toBeVisible();
     await expect(picker).toBeVisible();
 }
 

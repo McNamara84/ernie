@@ -19,6 +19,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Spinner } from '@/components/ui/spinner';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useRelatedItems } from '@/hooks/use-related-items';
+import { ApiError } from '@/lib/api-client';
 import type { RelatedItem } from '@/types/related-item';
 
 interface CitationManagerModalProps {
@@ -32,6 +33,23 @@ interface CitationManagerModalProps {
 
 type Mode = { type: 'list' } | { type: 'create'; preset?: 'forthcoming' } | { type: 'edit'; item: RelatedItem };
 
+/** Field errors of a Laravel 422 response, e.g. a wrong check digit in `identifier` or `creators.0.name_identifier`. */
+function validationErrorsOf(error: unknown): Record<string, string[]> | null {
+    if (!(error instanceof ApiError) || error.status !== 422) return null;
+
+    const errors = (error.body as { errors?: unknown } | null)?.errors;
+    if (typeof errors !== 'object' || errors === null || Array.isArray(errors)) return null;
+
+    const fieldErrors = Object.fromEntries(
+        Object.entries(errors).flatMap(([key, messages]) => {
+            const texts = (Array.isArray(messages) ? messages : [messages]).filter((message): message is string => typeof message === 'string');
+            return texts.length > 0 ? [[key, texts]] : [];
+        }),
+    );
+
+    return Object.keys(fieldErrors).length > 0 ? fieldErrors : null;
+}
+
 /**
  * Modal wrapper that manages the list of related items for a resource.
  *
@@ -40,7 +58,8 @@ type Mode = { type: 'list' } | { type: 'create'; preset?: 'forthcoming' } | { ty
  */
 export function CitationManagerModal({ open, onOpenChange, resourceId, resourceTypes, relationTypes, contributorTypes }: CitationManagerModalProps) {
     const { items, isLoading, error, create, update, remove } = useRelatedItems(resourceId);
-    const [mode, setMode] = useState<Mode>({ type: 'list' });
+    const [mode, setModeState] = useState<Mode>({ type: 'list' });
+    const [serverErrors, setServerErrors] = useState<Record<string, string[]> | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [pendingDelete, setPendingDelete] = useState<RelatedItem | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -50,13 +69,20 @@ export function CitationManagerModal({ open, onOpenChange, resourceId, resourceT
 
     const relationLabelOf = (item: RelatedItem): string | undefined => relationTypes.find((r) => r.id === item.relation_type_id)?.label;
 
+    const setMode = (next: Mode) => {
+        setServerErrors(null);
+        setModeState(next);
+    };
+
     const handleCreate = async (values: Parameters<typeof create>[0]) => {
         setSubmitting(true);
+        setServerErrors(null);
         try {
             await create(values);
             toast.success('Related item created');
             setMode({ type: 'list' });
         } catch (err) {
+            setServerErrors(validationErrorsOf(err));
             toast.error(err instanceof Error ? err.message : 'Failed to create related item');
         } finally {
             setSubmitting(false);
@@ -65,11 +91,13 @@ export function CitationManagerModal({ open, onOpenChange, resourceId, resourceT
 
     const handleUpdate = async (id: number, values: Parameters<typeof update>[1]) => {
         setSubmitting(true);
+        setServerErrors(null);
         try {
             await update(id, values);
             toast.success('Related item updated');
             setMode({ type: 'list' });
         } catch (err) {
+            setServerErrors(validationErrorsOf(err));
             toast.error(err instanceof Error ? err.message : 'Failed to update related item');
         } finally {
             setSubmitting(false);
@@ -177,6 +205,7 @@ export function CitationManagerModal({ open, onOpenChange, resourceId, resourceT
                                 relationTypes={relationTypes}
                                 contributorTypes={contributorTypes}
                                 submitting={submitting}
+                                serverErrors={serverErrors}
                                 onCancel={() => setMode({ type: 'list' })}
                                 onSubmit={handleCreate}
                             />
@@ -188,6 +217,7 @@ export function CitationManagerModal({ open, onOpenChange, resourceId, resourceT
                             relationTypes={relationTypes}
                             contributorTypes={contributorTypes}
                             submitting={submitting}
+                            serverErrors={serverErrors}
                             onCancel={() => setMode({ type: 'list' })}
                             onSubmit={(values) => {
                                 if (mode.item.id) return handleUpdate(mode.item.id, values);
