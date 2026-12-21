@@ -120,6 +120,40 @@ it('falls back to a bounded GET when GEOFON rejects HEAD', function (): void {
         ->toBe(['HEAD', 'GET']);
 });
 
+it('follows redirects on the canonical origin and reports where they end', function (): void {
+    Http::fake(fn (Request $request) => $request->url() === 'https://geofon.gfz.de/eqinfo/event.php?id=gfz2011axdw'
+        ? Http::response('', 301, ['Location' => '/eqinfo/event.php?id=gfz2011axdw&fmt=html'])
+        : Http::response('', 200));
+
+    $result = app(GeofonEventLandingPageUrlService::class)
+        ->probe('https://geofon.gfz.de/eqinfo/event.php?id=gfz2011axdw');
+
+    expect($result)->toMatchArray([
+        'reachable' => false,
+        'http_status' => 200,
+        'effective_url' => 'https://geofon.gfz.de/eqinfo/event.php?id=gfz2011axdw&fmt=html',
+        'message' => 'The target landing page resolved to an unexpected URL.',
+    ]);
+    Http::assertSentCount(2);
+});
+
+it('never contacts a redirect destination outside the canonical origin', function (): void {
+    Http::fake(fn (Request $request) => $request->url() === 'https://geofon.gfz.de/eqinfo/event.php?id=gfz2011axdw'
+        ? Http::response('', 302, ['Location' => 'http://10.0.0.8/eqinfo/event.php?id=gfz2011axdw'])
+        : Http::response('', 200));
+
+    $result = app(GeofonEventLandingPageUrlService::class)
+        ->probe('https://geofon.gfz.de/eqinfo/event.php?id=gfz2011axdw');
+
+    expect($result)->toMatchArray([
+        'reachable' => false,
+        'http_status' => 302,
+        'effective_url' => 'https://geofon.gfz.de/eqinfo/event.php?id=gfz2011axdw',
+        'message' => 'The target landing page returned HTTP 302.',
+    ]);
+    Http::assertSentCount(1);
+});
+
 it('reports target HTTP and connection failures without throwing', function (): void {
     Http::fake(['geofon.gfz.de/*' => Http::response('', 503)]);
     $service = app(GeofonEventLandingPageUrlService::class);

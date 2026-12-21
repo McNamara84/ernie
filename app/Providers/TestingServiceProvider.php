@@ -12,13 +12,24 @@ use Illuminate\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * Service provider for testing environment
+ * Binds the fake DataCite service for browser tests without HTTP mocking.
  *
- * Binds fake services in testing environment to avoid external API calls
- * Used by Playwright E2E tests where HTTP mocking is not available
+ * The provider is registered in every environment, but the fake is only
+ * allowed where Playwright runs: APP_ENV=testing (CI and the artisan-served
+ * stack) and APP_ENV=local (the development stack and its Playwright
+ * overlay), each with empty DataCite credentials. Production and staging
+ * always get the real service, which refuses to register without
+ * credentials instead of minting fake DOIs and publishing landing pages.
  */
 class TestingServiceProvider extends ServiceProvider
 {
+    /**
+     * Environments in which missing DataCite credentials select the fake.
+     *
+     * @var list<string>
+     */
+    public const FAKE_DATACITE_ENVIRONMENTS = ['local', 'testing'];
+
     /**
      * Register services.
      */
@@ -51,6 +62,11 @@ class TestingServiceProvider extends ServiceProvider
      */
     private function shouldUseFakeDataCiteService($app): bool
     {
+        // A misconfigured production must fail loudly, never fake a registration.
+        if (! $app->environment(self::FAKE_DATACITE_ENVIRONMENTS)) {
+            return false;
+        }
+
         // Use fake service if credentials are missing (E2E test scenario)
         $testMode = (bool) $app['config']->get('datacite.test_mode', true);
 

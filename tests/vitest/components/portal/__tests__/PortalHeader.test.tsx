@@ -157,6 +157,16 @@ describe('PortalHeader', () => {
             expect(logo).toBeInTheDocument();
             expect(logo).toHaveAttribute('src', '/images/gfz-logo_en.svg');
         });
+
+        it('reserves the logo proportions before the image loads', () => {
+            render(<PortalHeader portalKind="schemas" />);
+            const logo = screen.getByAltText('GFZ Helmholtz Centre for Geosciences');
+            // The attributes give the browser the SVG's aspect ratio; the classes keep
+            // the displayed height and derive the width from that ratio.
+            expect(logo).toHaveAttribute('width', '678');
+            expect(logo).toHaveAttribute('height', '124');
+            expect(logo).toHaveClass('h-10', 'w-auto');
+        });
     });
 
     describe('desktop navigation', () => {

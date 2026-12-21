@@ -15,8 +15,8 @@ use App\Models\User;
 use App\Services\Igsn\IgsnDoiResolutionService;
 use App\Services\Igsn\IgsnPublicationCheckService;
 use App\Services\IgsnRegistrationDependenciesService;
+use App\Services\PublicHttpRequestService;
 use App\Services\Resources\ResourceListingProjectorService;
-use App\Services\SizeFormat\SizeFormatDownloadTargetResolverService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -42,7 +42,7 @@ beforeEach(function (): void {
     ]);
     Queue::fake();
     Http::preventStrayRequests();
-    app()->instance(SizeFormatDownloadTargetResolverService::class, new SizeFormatDownloadTargetResolverService(fn () => ['93.184.216.34']));
+    app()->instance(PublicHttpRequestService::class, new PublicHttpRequestService(fn () => ['93.184.216.34']));
 });
 
 function auditSample(string $identifier = 'SAMPLE-42', bool $title = true): Resource

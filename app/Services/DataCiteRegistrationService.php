@@ -97,6 +97,10 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
     #[\NoDiscard('DOI registration response must be checked for success')]
     public function registerDoi(Resource $resource, string $prefix): array
     {
+        // Publication publishes the landing page before the DataCite request.
+        $doi = trim((string) $resource->doi);
+        $this->client->assertCredentialsConfigured($doi !== '' ? $doi : $prefix);
+
         return $this->publicationService()->publish($resource, $prefix);
     }
 
@@ -106,6 +110,8 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
         if (! $resource->doi) {
             throw new \RuntimeException('An IGSN must be assigned before publication.');
         }
+        // Production IGSNs use the IGSN account; test mode uses the test account.
+        $this->client->assertCredentialsConfigured($this->client->igsnPrefix());
 
         return $this->publicationService()->publish($resource, igsn: true, actorId: $actorId, run: $run);
     }
@@ -142,6 +148,7 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
         $resource = Resource::query()->with(Resource::DATACITE_EXPORT_RELATIONS)->findOrFail($resource->id);
 
         $igsnPrefix = $resource->igsnMetadata !== null && ! $this->testMode ? $this->client->igsnPrefix() : null;
+        $this->client->assertCredentialsConfigured($igsnPrefix ?? (string) $resource->doi);
         if ($igsnPrefix !== null) {
             $doi = IgsnIdentifier::forRegistration((string) $resource->doi, $igsnPrefix);
             if ($resource->needsVerifiedIgsnPublicationYear($doi)) {
@@ -270,6 +277,7 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
      */
     public function updateLandingPageUrl(string $identifier, string $targetUrl): array
     {
+        $this->client->assertCredentialsConfigured($identifier);
         $response = $this->client->updateLandingPageUrl($identifier, $targetUrl);
         $response->throw();
 

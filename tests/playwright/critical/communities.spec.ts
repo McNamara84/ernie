@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { communities, openCommunities, useCommunityCatalogue } from '../helpers/communities';
 import { openFind } from '../helpers/find';
+import { expectFocusReturnedTo } from '../helpers/test-helpers';
 
 test.describe('Communities', () => {
     for (const width of [320, 768, 1024, 1440]) {
@@ -154,9 +155,13 @@ test.describe('Communities', () => {
             await page.getByRole('main').getByRole('link', { name: 'Communities', exact: true }).click();
             await expect(page).toHaveURL(/\/communities$/);
             await expect(page.getByRole('heading', { level: 1 })).toHaveText('Communities');
-            await page.getByRole('button', { name: mobile ? 'Open menu' : 'Find', exact: true }).click();
+            const menuButton = page.getByRole('button', { name: mobile ? 'Open menu' : 'Find', exact: true });
+            await menuButton.click();
             await expect(menuLink).toHaveAttribute('aria-current', 'page');
             await page.keyboard.press('Escape');
+            // The Find menu scrolls its button back into view when it returns focus,
+            // which can move the page while a catalogue link is being clicked.
+            if (!mobile) await expectFocusReturnedTo(menuButton);
             const links = page.getByRole('main').getByRole('link', { name: /^View publications:/ });
             if ((await links.count()) === 0) {
                 await expect(page.getByText('No communities with published DOI resources are currently available.')).toBeVisible();
