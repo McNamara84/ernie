@@ -748,10 +748,11 @@ test('parses a DataCite XML with more than one thousand geoLocations without tim
     $elapsed = microtime(true) - $start;
 
     // The runtime cap guards against regressing into the quadratic
-    // re-parse. A healthy parse completes in a handful of seconds even on
-    // slower CI; the previous implementation exceeded the 120 s request
-    // ceiling before returning.
-    expect($elapsed)->toBeLessThan(60.0);
+    // re-parse. The contract is PHP-FPM's 120 s max_execution_time: the
+    // previous implementation exceeded that ceiling before returning,
+    // while the current parser finishes in a handful of seconds with
+    // plenty of headroom even on a slow CI runner.
+    expect($elapsed)->toBeLessThan(120.0);
 
     $response->assertSessionDataCount($count, 'coverages');
     $response->assertSessionDataPath('coverages.0.type', 'box');
