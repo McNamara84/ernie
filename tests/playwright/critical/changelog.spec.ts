@@ -5,6 +5,9 @@ import { loginAsTestUser } from '../helpers/test-helpers';
 test.describe('Changelog Page', () => {
     test.beforeEach(async ({ page }) => {
         await loginAsTestUser(page);
+        // An opened release scrolls to the centre of the page. Skip the animation so that the
+        // releases stand still before a test clicks them.
+        await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.addInitScript(() => {
             window.__enableChangelogTestHelpers = true;
         });
@@ -265,6 +268,20 @@ test.describe('Changelog Page', () => {
         await expect(page.locator(`#${panelId as string}`)).toBeVisible();
         // The initial panel has no enter animation; its release must still be scrolled into view.
         await expect(targetButton.locator('xpath=ancestor::li[1]')).toBeInViewport();
+    });
+
+    test('centres the opened release after the previous one closes', async ({ page }) => {
+        await page.keyboard.press('j');
+        const secondButton = page.locator('#release-trigger-1');
+        await expect(secondButton).toHaveAttribute('aria-expanded', 'true');
+        await expect
+            .poll(() =>
+                secondButton.evaluate((element) => {
+                    const { top, bottom } = element.closest('li')!.getBoundingClientRect();
+                    return Math.abs((top + bottom - window.innerHeight) / 2);
+                }),
+            )
+            .toBeLessThan(30);
     });
 
     test('displays gradient backgrounds for different version types', async ({ page }) => {

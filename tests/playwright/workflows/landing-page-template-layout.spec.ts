@@ -168,7 +168,11 @@ test('saves and reloads a cloned IGSN title and an exact cross-card drop', async
         await page.mouse.down();
         await page.mouse.move(target.x + 10, target.y + 1, { steps: 20 });
         await expect(dialog.getByRole('button', { name: 'Drag Purpose' })).toHaveAttribute('aria-pressed', 'true');
+        // The drop uses the last rendered position. Release only when the insertion mark has reached the target.
+        const marked = dialog.getByRole('listitem').filter({ has: page.locator('[data-slot="insertion-mark"]') });
+        await expect(marked).toContainText('Rock Type');
         await page.mouse.up();
+        await expect(marked).toHaveCount(0);
         const third = dialog.getByRole('list', { name: 'Fields in Acquisition' }).getByRole('listitem').nth(2);
         await expect(third).toContainText('Purpose');
         await expect(third.getByRole('button', { name: 'Move Purpose from Acquisition' })).toBeFocused();

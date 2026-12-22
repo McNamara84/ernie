@@ -20,8 +20,6 @@ for (const template of ['default_gfz', 'default_gfz_igsn']) {
             test(`${template}: centers the ${state.name} embargo notice in ${colorScheme} mode at mobile and desktop widths`, async ({ page }) => {
                 await prepareHtmlInterception(page);
                 await page.emulateMedia({ colorScheme });
-                // Use the application's font fallback without depending on the font CDN.
-                await page.route('https://fonts.bunny.net/**', (route) => route.fulfill({ contentType: 'text/css', body: '' }));
                 if (appHtml === undefined) {
                     const response = await page.request.get('/login', { timeout: 60_000 });
                     expect(response.ok()).toBe(true);
