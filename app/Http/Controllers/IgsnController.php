@@ -101,7 +101,7 @@ class IgsnController extends Controller
 
     /**
      * Minimum number of characters for a search query.
-     * Must match the frontend constant in igsn-search-input.tsx.
+     * Must match the frontend constant in igsn-filters.tsx.
      */
     private const MIN_SEARCH_LENGTH = 3;
 

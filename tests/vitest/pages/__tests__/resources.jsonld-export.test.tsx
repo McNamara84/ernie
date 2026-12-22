@@ -8,7 +8,6 @@ import ResourcesPage from '@/pages/resources';
 
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn(), reload: vi.fn(), visit: vi.fn() }));
 const axiosGetMock = vi.hoisted(() => vi.fn());
-const buildCurationQueryFromResourceMock = vi.hoisted(() => vi.fn());
 const editorRouteMock = vi.hoisted(() =>
     vi.fn(({ query }: { query?: Record<string, string | number> } = {}) => ({
         url: query ? `/editor?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString()}` : '/editor',
@@ -50,9 +49,7 @@ vi.mock('@/lib/blob-utils', () => ({
     extractErrorMessageFromBlob: vi.fn().mockResolvedValue('Failed to export JSON-LD'),
     parseValidationErrorFromBlob: vi.fn().mockResolvedValue(null),
 }));
-vi.mock('@/lib/curation-query', () => ({ buildCurationQueryFromResource: buildCurationQueryFromResourceMock }));
 vi.mock('@/routes', () => ({ editor: editorRouteMock }));
-vi.mock('@/utils/filter-parser', () => ({ parseResourceFiltersFromUrl: vi.fn().mockReturnValue({}) }));
 vi.mock('@/layouts/app-layout', () => ({
     default: ({ children }: { children?: React.ReactNode }) => <div data-testid="app-layout">{children}</div>,
 }));
@@ -114,7 +111,6 @@ describe('Resources JSON-LD Export Action', () => {
     let originalRevokeObjectURL: typeof URL.revokeObjectURL | undefined;
 
     beforeEach(() => {
-        buildCurationQueryFromResourceMock.mockResolvedValue({});
         axiosGetMock.mockReset();
         axiosGetMock.mockResolvedValue({
             data: new Blob(['{}'], { type: 'application/ld+json' }),
