@@ -57,6 +57,18 @@ describe('IgsnFieldEditor insertion mark', () => {
         expect(third).toContainElement(marks()[0] as HTMLElement);
     });
 
+    it('marks the end of the list below the last field', () => {
+        const position = DEFAULT_FIELD_LAYOUT.acquisition.length - 1;
+        const belowLast = {
+            active: { ...event.active, rect: { current: { translated: { top: 100, height: 40 } } } },
+            over: { ...event.over, data: { current: { card: 'acquisition', position } } },
+        } as unknown as DragMoveEvent;
+        act(() => dnd.handlers.onDragMove(belowLast));
+
+        expect(marks()).toHaveLength(1);
+        expect(screen.getByRole('list', { name: 'Fields in Acquisition' }).lastElementChild).toBe(marks()[0]);
+    });
+
     it.each(['drop', 'cancel'])('stays hidden when dnd-kit reports a last position after the %s', (end) => {
         act(() => (end === 'drop' ? dnd.handlers.onDragEnd(event) : dnd.handlers.onDragCancel()));
         act(() => dnd.handlers.onDragMove(event));

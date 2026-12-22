@@ -156,6 +156,18 @@ describe('Community descriptions', () => {
         expect(trigger).not.toHaveFocus();
     });
 
+    it('does not take the focus back when the visitor acts before it is restored', async () => {
+        window.history.replaceState(null, '', '#fid-geo');
+        render(<CommunityDescription communities={pair} />);
+        const trigger = screen.getByRole('button', { name: fid.displayName });
+        await waitFor(() => expect(trigger).toHaveFocus());
+
+        act(() => trigger.blur());
+        fireEvent.pointerDown(document.body);
+        await act(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(document.body).toHaveFocus();
+    });
+
     it.each(['hashchange', 'popstate', 'pageshow', 'inertia'])(
         'reveals new fragments following %s navigation without closing other panels',
         async (event) => {
