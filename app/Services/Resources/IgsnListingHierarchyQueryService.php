@@ -120,6 +120,39 @@ final class IgsnListingHierarchyQueryService
     }
 
     /**
+     * Read the generations of all families that contain one of the samples.
+     * Only ancestors are read, so the cost does not depend on the family size.
+     *
+     * @param  list<int>  $resourceIds
+     * @return list<string>
+     */
+    public function familyGenerations(array $resourceIds): array
+    {
+        if ($resourceIds === [] || ! app(IgsnListingHierarchyIndexService::class)->tableIsAvailable()) {
+            return [];
+        }
+
+        $roots = [];
+        foreach (array_chunk($resourceIds, 500) as $batch) {
+            foreach ($this->ancestorPaths($batch) as $id => $path) {
+                if ($path['parent_id'] === null) {
+                    $roots[$id] = true;
+                }
+            }
+        }
+
+        $generations = [];
+        foreach (array_chunk(array_keys($roots), 500) as $batch) {
+            foreach ($this->entries()->whereIntegerInRaw('resource_id', $batch)->whereNull('parent_id')
+                ->whereNotNull('family_generation')->pluck('family_generation') as $generation) {
+                $generations[(string) $generation] = true;
+            }
+        }
+
+        return array_map(strval(...), array_keys($generations));
+    }
+
+    /**
      * Load whole families independently of list filters and pagination. The
      * roots come first so a single seed has a stable tree for serialization.
      *

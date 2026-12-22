@@ -323,7 +323,7 @@ it('resolves mixed incoming and outgoing declarations once from any family membe
         ->and($family->forResource($root))->toBe($result)
         ->and($family->forResource($section))->toBe($result)
         ->and($family->forResource($second))->toBe($result)
-        ->and($family->resourceIdsForResourceId($core->id))->toEqualCanonicalizing([$root->id, $core->id, $section->id, $second->id, $split->id]);
+        ->and($family->forResource($core))->toBe($result);
     $this->actingAs($this->user)->getJson("/igsns/{$core->id}/children?sort=id&direction=asc")->assertOk()
         ->assertJsonCount(2, 'igsns')->assertJsonPath('igsns.0.id', $section->id)->assertJsonPath('igsns.1.id', $second->id);
 
@@ -447,6 +447,56 @@ it('invalidates both complete families only after a committed parent change', fu
     expect($family->forResource($leaf)['root']['resource_id'])->toBe($new->id)
         ->and($family->forResource($newSibling)['member_count'])->toBe(4)
         ->and($family->forResource($oldSibling)['member_count'])->toBe(2);
+});
+
+it('reads each family generation once from any members without touching other families', function (): void {
+    $root = hierarchySample($this->type, '10.60510/ROOT');
+    $child = hierarchySample($this->type, '10.60510/CHILD', $root);
+    $leaf = hierarchySample($this->type, '10.60510/LEAF', $child);
+    $other = hierarchySample($this->type, '10.60510/OTHER');
+    hierarchySample($this->type, '10.60510/UNRELATED');
+    $dataset = Resource::factory()->create();
+    $query = app(IgsnListingHierarchyQueryService::class);
+
+    expect($query->familyGenerations([]))->toBe([])
+        ->and($query->familyGenerations([$dataset->id]))->toBe([])
+        ->and($query->familyGenerations([$leaf->id]))->toBe([$query->familyGeneration($root->id)])
+        ->and($query->familyGenerations([$leaf->id, $root->id, $child->id, $dataset->id, $other->id]))
+        ->toEqualCanonicalizing([$query->familyGeneration($root->id), $query->familyGeneration($other->id)]);
+});
+
+it('refreshes a page that shows a parent outside its own family', function (): void {
+    config(['cache.default' => 'array', 'bot_protection.enabled' => true, 'bot_protection.landing_cache_ttl' => 600]);
+    $declared = hierarchySample($this->type, '10.60510/DECLARED');
+    $claiming = hierarchySample($this->type, '10.60510/CLAIMING');
+    $child = hierarchySample($this->type, '10.60510/CHILD');
+    $unrelated = hierarchySample($this->type, '10.60510/UNRELATED');
+    // Conflicting declarations leave the child without a parent in the tree, while General shows the declared one.
+    declareHierarchyRelation($child, 'DECLARED');
+    declareHierarchyRelation($claiming, 'CHILD', 'HasPart');
+    // A sample that left the inventory keeps its declaration but has no family.
+    $dataset = hierarchySample($this->type, '10.60510/DATASET');
+    declareHierarchyRelation($dataset, 'DECLARED');
+    $dataset->update(['resource_type_id' => ResourceType::firstOrCreate(['slug' => 'dataset'], ['name' => 'Dataset'])->id]);
+
+    $query = app(IgsnListingHierarchyQueryService::class);
+    expect($query->familyGeneration($child->id))->toBeString()->not->toBe($query->familyGeneration($declared->id))
+        ->and($query->familyGeneration($dataset->id))->toBeNull();
+    $pages = [];
+    foreach ([$declared, $child, $dataset, $unrelated] as $sample) {
+        $pages[$sample->id] = LandingPage::factory()->published()->for($sample->fresh())->create();
+    }
+    $cache = app(LandingPageRenderDataCacheService::class);
+    $render = static fn (string $value): array => ['template' => 'default_gfz_igsn', 'props' => ['value' => $value]];
+    foreach ($pages as $page) {
+        $cache->remember($page, fn () => $render('warm'));
+    }
+
+    DB::transaction(fn () => $cache->forgetForIgsnParentAfterCommit($declared));
+
+    foreach ($pages as $id => $page) {
+        expect($cache->remember($page, fn () => $render('fresh')))->toBe($render($id === $unrelated->id ? 'warm' : 'fresh'));
+    }
 });
 
 it('recovers interrupted hierarchy writes before serving a warm public page', function (): void {
