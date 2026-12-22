@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
-import { expectEditorSectionsLoaded } from '../helpers/test-helpers';
 
 type EditorDate = { dateType: string; dateMode: 'single' | 'range'; startDate: string; endDate: string };
 
@@ -16,7 +15,6 @@ const reportedDates: EditorDate[] = [
 async function openDates(page: Page) {
     const trigger = page.locator('[data-slot="accordion-trigger"]').filter({ hasText: 'Important dates for your dataset.' });
     await expect(trigger).toBeVisible({ timeout: 45000 });
-    await expectEditorSectionsLoaded(page);
     if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click();
     return trigger.locator('xpath=ancestor::*[@data-slot="accordion-item"][1]');
 }

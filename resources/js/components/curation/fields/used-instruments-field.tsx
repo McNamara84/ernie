@@ -7,9 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
-import { Skeleton } from '@/components/ui/skeleton';
 import { usePid4instInstruments } from '@/hooks/use-pid4inst-instruments';
+import { cn } from '@/lib/utils';
 import type { InstrumentSelection } from '@/types';
+
+/** Whether instruments can be selected, as the PID settings say. */
+export type Pid4instAvailability = 'checking' | 'available' | 'unavailable';
 
 /**
  * Compare bare identifiers and known resolver URLs, ignoring case only for DOIs.
@@ -32,7 +35,8 @@ function instrumentKey(pid: string, type: string): string {
 interface UsedInstrumentsFieldProps {
     selectedInstruments: InstrumentSelection[];
     onChange: (instruments: InstrumentSelection[]) => void;
-    selectionEnabled?: boolean;
+    /** While `checking`, the field looks as it does while the instrument list loads. */
+    availability?: Pid4instAvailability;
     isResolving?: boolean;
     resolutionError?: string | null;
     resolveAgain?: () => void;
@@ -56,12 +60,17 @@ interface UsedInstrumentsFieldProps {
 export default function UsedInstrumentsField({
     selectedInstruments,
     onChange,
-    selectionEnabled = true,
+    availability = 'available',
     isResolving = false,
     resolutionError,
     resolveAgain,
 }: UsedInstrumentsFieldProps) {
-    const { instruments, isLoading, error, refetch } = usePid4instInstruments();
+    const selectionEnabled = availability === 'available';
+    const { instruments, isLoading, error: listError, refetch } = usePid4instInstruments({ enabled: selectionEnabled });
+    // While PID4INST is checked or disabled, the list is not requested, and an
+    // error that an earlier editor left in the query cache is not shown.
+    const error = selectionEnabled ? listError : null;
+    const isListPending = availability === 'checking' || (selectionEnabled && isLoading);
 
     // Convert instruments to ComboboxOption format, excluding already selected
     const comboboxOptions: ComboboxOption[] = useMemo(() => {
@@ -175,7 +184,7 @@ export default function UsedInstrumentsField({
                     placeholder="Search for an instrument (e.g., magnetometer, spectrometer...)"
                     searchPlaceholder="Type to search..."
                     emptyMessage="No instruments found"
-                    disabled={!selectionEnabled || isLoading || !!error}
+                    disabled={!selectionEnabled || isListPending || !!error}
                     clearable={false}
                     renderOption={(option) => (
                         <div className="flex flex-col gap-0.5">
@@ -190,14 +199,7 @@ export default function UsedInstrumentsField({
                 />
             </div>
 
-            {/* Loading Skeleton */}
-            {isLoading && selectedInstruments.length === 0 && (
-                <div className="space-y-3">
-                    <Skeleton className="h-32 w-full" />
-                </div>
-            )}
-
-            {!selectionEnabled && (
+            {availability === 'unavailable' && (
                 <p className="text-sm text-muted-foreground">Instrument selection is disabled. Existing instruments are retained.</p>
             )}
             {resolutionError && (
@@ -288,12 +290,18 @@ export default function UsedInstrumentsField({
                 </div>
             )}
 
-            {/* Empty State */}
-            {!isLoading && !error && selectedInstruments.length === 0 && (
-                <div className="rounded-lg border border-dashed p-8 text-center">
-                    <p className="text-sm text-muted-foreground">
+            {/* Empty State. While the list loads, both messages share one grid cell,
+                so the box keeps its final height and the sections below do not move. */}
+            {availability !== 'unavailable' && !error && selectedInstruments.length === 0 && (
+                <div className="grid rounded-lg border border-dashed p-8 text-center">
+                    <p className={cn('col-start-1 row-start-1 text-sm text-muted-foreground', isListPending && 'invisible')}>
                         No instruments selected yet. Use the search above to add instruments used for data collection.
                     </p>
+                    {isListPending && (
+                        <p role="status" className="col-start-1 row-start-1 self-center text-sm text-muted-foreground">
+                            Loading instruments…
+                        </p>
+                    )}
                 </div>
             )}
         </div>

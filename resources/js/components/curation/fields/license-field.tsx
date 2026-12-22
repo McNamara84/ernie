@@ -23,6 +23,7 @@ interface LicenseFieldProps {
     onAdd: () => void;
     onRemove: () => void;
     isFirst: boolean;
+    loadingChoices?: boolean;
     canAdd?: boolean;
     className?: string;
     required?: boolean;
@@ -46,6 +47,7 @@ export function LicenseField({
     onAdd,
     onRemove,
     isFirst,
+    loadingChoices = false,
     canAdd = true,
     className,
     required = false,
@@ -73,27 +75,35 @@ export function LicenseField({
     return (
         <div className={cn('grid gap-4 md:grid-cols-[1fr_40px]', className)}>
             <div className="space-y-3">
-                <div className="inline-flex rounded-md border bg-background p-1" role="group" aria-label="License entry type">
-                    <Button
-                        type="button"
-                        variant={entry.mode === 'catalog' ? 'default' : 'ghost'}
-                        size="sm"
-                        className="h-8 px-3"
-                        aria-pressed={entry.mode === 'catalog'}
-                        onClick={() => onModeChange('catalog')}
-                    >
-                        Catalog
-                    </Button>
-                    <Button
-                        type="button"
-                        variant={entry.mode === 'custom' ? 'default' : 'ghost'}
-                        size="sm"
-                        className="h-8 px-3"
-                        aria-pressed={entry.mode === 'custom'}
-                        onClick={() => onModeChange('custom')}
-                    >
-                        Custom
-                    </Button>
+                <div className="flex min-w-0 items-center gap-3">
+                    <div className="inline-flex shrink-0 rounded-md border bg-background p-1" role="group" aria-label="License entry type">
+                        <Button
+                            type="button"
+                            variant={entry.mode === 'catalog' ? 'default' : 'ghost'}
+                            size="sm"
+                            className="h-8 px-3"
+                            aria-pressed={entry.mode === 'catalog'}
+                            onClick={() => onModeChange('catalog')}
+                        >
+                            Catalog
+                        </Button>
+                        <Button
+                            type="button"
+                            variant={entry.mode === 'custom' ? 'default' : 'ghost'}
+                            size="sm"
+                            className="h-8 px-3"
+                            aria-pressed={entry.mode === 'custom'}
+                            onClick={() => onModeChange('custom')}
+                        >
+                            Custom
+                        </Button>
+                    </div>
+                    {/* Beside the entry type, the notice fits in the row and the license field does not move when it disappears. */}
+                    {loadingChoices && (
+                        <p role="status" className="line-clamp-2 min-w-0 text-sm text-muted-foreground">
+                            Loading license choices…
+                        </p>
+                    )}
                 </div>
 
                 {entry.mode === 'catalog' ? (
