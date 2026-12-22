@@ -58,13 +58,13 @@ export function useLandingPageTemplates(enabled: boolean) {
 }
 
 /** Which template a resource gets automatically, and which custom templates it may use instead. */
-export function useLandingPageTemplateOptions(resourceId: number | null | undefined, enabled: boolean) {
+export function useLandingPageTemplateOptions(resourceId: number, enabled: boolean) {
     return useQuery({
         ...CHECK_ON_OPEN,
-        queryKey: queryKeys.landingPages.templateOptions(resourceId ?? null),
+        queryKey: queryKeys.landingPages.templateOptions(resourceId),
         queryFn: () =>
             loadLookup<LandingPageTemplateOptions>(`/resources/${resourceId}/landing-page/template-options`, 'landing page template options'),
-        enabled: enabled && Boolean(resourceId),
+        enabled,
     });
 }
 

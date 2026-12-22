@@ -69,12 +69,16 @@ it.each([400, 401, 403, 404])('stops polling on HTTP %i', async (status) => {
     expect(complete).not.toHaveBeenCalled();
 });
 
-it('shows a rejected update request without starting a poll', async () => {
-    const fetch = vi.fn().mockResolvedValue(response({ error: 'Update unavailable' }, 503));
+it.each([
+    ['the reason from the server', () => Promise.resolve(response({ error: 'Update unavailable' }, 503)), 'Update unavailable'],
+    ['the HTTP status', () => Promise.resolve(response({}, 503)), 'HTTP 503'],
+    ['a general message', () => Promise.reject(new Error('')), 'Unknown error'],
+])('shows %s for a rejected update request without starting a poll', async (_case, request, error) => {
+    const fetch = vi.fn(request);
     vi.stubGlobal('fetch', fetch);
     const { result } = renderHook(() => useVocabularyUpdate('/thesauri', 'platforms', vi.fn()));
     await trigger(result);
-    expect(result.current.jobStatus).toMatchObject({ status: 'failed', error: 'Update unavailable' });
+    expect(result.current.jobStatus).toMatchObject({ status: 'failed', error });
     expect(fetch).toHaveBeenCalledTimes(1);
 });
 

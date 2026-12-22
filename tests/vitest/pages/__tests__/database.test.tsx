@@ -163,14 +163,18 @@ describe('DatabasePage', () => {
         });
         axiosPostMock.mockResolvedValueOnce({ data: { export: queuedExport } });
 
-        renderDatabasePage([makeTarget()]);
+        renderDatabasePage([
+            makeTarget(),
+            makeTarget({ key: 'igsn', label: 'IGSN legacy', latestExport: makeExport({ id: 'dump-3', targetKey: 'igsn', filename: 'igsn.sql.gz' }) }),
+        ]);
 
-        await user.click(screen.getByRole('button', { name: /create dump/i }));
+        await user.click(screen.getAllByRole('button', { name: /create dump/i })[0]);
 
         expect(axiosPostMock).toHaveBeenCalledWith('/database/ernie/dumps');
         expect(toastMock.success).toHaveBeenCalledWith('Database dump queued');
         expect(await screen.findByText('ernie-queued.sql.gz')).toBeInTheDocument();
         expect(screen.getByText('pending')).toBeInTheDocument();
+        expect(screen.getByText('igsn.sql.gz')).toBeInTheDocument();
     });
 
     it('polls active exports past a failed request until the dump completes', async () => {

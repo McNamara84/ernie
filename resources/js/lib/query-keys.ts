@@ -61,7 +61,7 @@ export const queryKeys = {
     landingPages: {
         domains: () => ['landing-pages', 'domains'] as const,
         templates: () => ['landing-pages', 'templates'] as const,
-        templateOptions: (resourceId: number | null) => ['landing-pages', 'template-options', resourceId] as const,
+        templateOptions: (resourceId: number) => ['landing-pages', 'template-options', resourceId] as const,
         downloadUrlSuggestions: () => ['landing-pages', 'download-url-suggestions'] as const,
     },
     igsnLandingPageSetup: {

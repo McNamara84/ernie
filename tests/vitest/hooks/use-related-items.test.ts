@@ -68,9 +68,9 @@ describe('useRelatedItems', () => {
         await waitFor(() => expect(field.result.current.items).toEqual([]));
     });
 
-    it('replaces an item after update', async () => {
+    it('replaces only the updated item', async () => {
         server.use(
-            http.get(base, () => HttpResponse.json({ data: [makeItem({ id: 1 })] })),
+            http.get(base, () => HttpResponse.json({ data: [makeItem({ id: 1 }), makeItem({ id: 2, position: 1 })] })),
             http.put(`${base}/1`, () => HttpResponse.json({ data: makeItem({ id: 1, related_item_type: 'Book' }) })),
         );
 
@@ -81,7 +81,7 @@ describe('useRelatedItems', () => {
             await result.current.update(1, { related_item_type: 'Book' });
         });
 
-        await waitFor(() => expect(result.current.items[0].related_item_type).toBe('Book'));
+        await waitFor(() => expect(result.current.items.map((it) => it.related_item_type)).toEqual(['Book', 'JournalArticle']));
     });
 
     it('removes an item after delete', async () => {
@@ -121,6 +121,32 @@ describe('useRelatedItems', () => {
         });
 
         await waitFor(() => expect(result.current.items.map((it) => it.id)).toEqual([2, 1]));
+    });
+
+    it('keeps the position of items that a partial reorder leaves out', async () => {
+        server.use(
+            http.get(base, () =>
+                HttpResponse.json({
+                    data: [makeItem({ id: 1, position: 0 }), makeItem({ id: 2, position: 1 }), makeItem({ id: 3, position: 2 })],
+                }),
+            ),
+            http.post(`${base}/reorder`, () => new HttpResponse(null, { status: 204 })),
+        );
+
+        const { result } = renderHook(() => useRelatedItems(resourceId));
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+        await act(async () => {
+            await result.current.reorder([{ id: 1, position: 5 }]);
+        });
+
+        await waitFor(() =>
+            expect(result.current.items.map((it) => [it.id, it.position])).toEqual([
+                [2, 1],
+                [3, 2],
+                [1, 5],
+            ]),
+        );
     });
 
     it('skips fetching and exposes empty state when resourceId is null', async () => {

@@ -47,6 +47,11 @@ async function checkAll(jobs: Record<string, string>) {
     await advance(10);
 }
 
+function renderSections(shown: AssistantManifest[]) {
+    const empty = { data: [], current_page: 1, last_page: 1, per_page: 25, total: 0, from: null, to: null, links: [] };
+    render(<AssistancePage sections={Object.fromEntries(shown.map(({ id }) => [id, empty]))} manifests={shown} />);
+}
+
 describe('Assistance discovery jobs', () => {
     beforeEach(() => {
         vi.useFakeTimers();
@@ -98,6 +103,64 @@ describe('Assistance discovery jobs', () => {
         await advance(9000);
         expect(axios.get).toHaveBeenCalledTimes(2);
         expect(router.reload).not.toHaveBeenCalled();
+    });
+
+    it('announces new suggestions and shows progress without a message', async () => {
+        vi.mocked(axios.get).mockImplementation(async (url) => ({
+            data: String(url).includes('/rors/') ? { status: 'running' } : { status: 'completed', newSuggestionsFound: 3 },
+        }));
+
+        await checkAll({ relationsJobId: 'job-1', rorsJobId: 'job-2' });
+        await advance(3100);
+
+        expect(toast.success).toHaveBeenCalledExactlyOnceWith('Relations completed: 3 new suggestion(s) found.');
+        expect(screen.queryByText('RORs starting...')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Checking\.\.\.$/ })).toBeDisabled();
+
+        vi.mocked(axios.get).mockResolvedValue({ data: { status: 'failed' } });
+        await advance(3100);
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith('RORs failed: Unknown error');
+    });
+
+    it('allows another attempt when the jobs cannot be started', async () => {
+        vi.mocked(axios.post).mockRejectedValueOnce(new Error('Network down'));
+        render(<AssistancePage sections={{}} manifests={[{ ...manifests[0], statusLabels: {} }]} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Check all' }));
+        expect(screen.getByText('Starting...')).toBeInTheDocument();
+        await advance(9000);
+
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith('Failed to start discovery.');
+        expect(screen.getByRole('button', { name: 'Check all' })).toBeEnabled();
+        expect(axios.get).not.toHaveBeenCalled();
+    });
+
+    it('follows the job of a single assistant', async () => {
+        vi.mocked(axios.post).mockResolvedValueOnce({ data: { jobId: 'job-3' } });
+        vi.mocked(axios.get).mockResolvedValue({ data: { status: 'completed', newSuggestionsFound: 0 } });
+        renderSections(manifests);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Check RORs' }));
+        await advance(10);
+        expect(axios.post).toHaveBeenCalledExactlyOnceWith('/assistance/check/rors');
+        expect(screen.getByRole('button', { name: /Checking RORs\.\.\.$/ })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Check Relations' })).toBeEnabled();
+
+        await advance(3100);
+        expect(axios.get).toHaveBeenCalledExactlyOnceWith('/assistance/check/rors/job-3/status');
+        expect(screen.getByRole('button', { name: 'Check RORs' })).toBeEnabled();
+    });
+
+    it('allows another attempt when a single assistant cannot be started', async () => {
+        vi.mocked(axios.post).mockRejectedValueOnce(new Error('Network down'));
+        renderSections([{ ...manifests[0], statusLabels: {} }]);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Check Relations' }));
+        expect(screen.getByText('Starting...')).toBeInTheDocument();
+        await advance(9000);
+
+        expect(toast.error).toHaveBeenCalledExactlyOnceWith('Failed to start Relations.');
+        expect(screen.getByRole('button', { name: 'Check Relations' })).toBeEnabled();
+        expect(axios.get).not.toHaveBeenCalled();
     });
 
     it('does not follow an assistant that is already running elsewhere', async () => {

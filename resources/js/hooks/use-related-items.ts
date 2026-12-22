@@ -66,11 +66,9 @@ export function useRelatedItems(resourceId: number | null): UseRelatedItemsRetur
             reorder: async (order: { id: number; position: number }[]) => {
                 await request('/reorder', 'POST', { order });
                 // A partial reorder is allowed: items missing from the payload keep their position.
-                const positions = new Map(order.map(({ id, position }) => [id, position]));
+                const positions = new Map<number | undefined, number>(order.map(({ id, position }) => [id, position]));
                 updateItems((items) =>
-                    items
-                        .map((item) => ({ ...item, position: (item.id !== undefined ? positions.get(item.id) : undefined) ?? item.position }))
-                        .sort((a, b) => a.position - b.position),
+                    items.map((item) => ({ ...item, position: positions.get(item.id) ?? item.position })).sort((a, b) => a.position - b.position),
                 );
             },
         };

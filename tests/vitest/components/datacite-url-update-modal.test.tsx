@@ -301,6 +301,54 @@ describe('DataCiteUrlUpdateModal', () => {
         expect(mockGet).toHaveBeenCalledTimes(1);
     });
 
+    it('shows why an update could not be started and allows another attempt', async () => {
+        mockGet.mockResolvedValueOnce({ data: preview });
+        mockPost.mockRejectedValueOnce(
+            Object.assign(new Error('Conflict'), { isAxiosError: true, response: { data: { message: 'Another update is already running.' } } }),
+        );
+        const user = userEvent.setup();
+
+        render(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} />);
+        await user.click(await screen.findByTestId('datacite-url-update-confirm'));
+
+        expect(await screen.findByText('Another update is already running.')).toBeInTheDocument();
+        expect(screen.getByTestId('datacite-url-update-confirm')).toBeEnabled();
+        expect(mockToastSuccess).not.toHaveBeenCalled();
+    });
+
+    it('reports failed issues and forgets a failed action once the dialog closes', async () => {
+        const pausedRun: DataCiteUrlUpdateRun = { ...baseRun, status: 'paused', can_resume: true };
+        mockGet.mockImplementation((url: string) =>
+            url.endsWith('/items') ? Promise.reject(new Error('offline')) : Promise.resolve({ data: { run: pausedRun } }),
+        );
+        mockPost.mockRejectedValueOnce(new Error('offline'));
+        const user = userEvent.setup();
+        const props = { scope: 'resources' as const, onOpenChange: vi.fn(), initialRun: pausedRun };
+
+        const { rerender } = render(<DataCiteUrlUpdateModal {...props} open />);
+        expect(await screen.findByText('The issues of the DataCite URL update could not be loaded.')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /Resume/ }));
+        expect(await screen.findByText('The requested action could not be completed.')).toBeInTheDocument();
+
+        rerender(<DataCiteUrlUpdateModal {...props} open={false} />);
+        rerender(<DataCiteUrlUpdateModal {...props} open />);
+        expect(await screen.findByText('Paused')).toBeInTheDocument();
+        expect(screen.queryByText('The requested action could not be completed.')).not.toBeInTheDocument();
+    });
+
+    it('opens the run that the page learned about while the dialog was closed', async () => {
+        mockGet.mockResolvedValue({ data: { run: baseRun } });
+        const props = { scope: 'resources' as const, onOpenChange: vi.fn() };
+
+        const { rerender } = render(<DataCiteUrlUpdateModal {...props} open={false} />);
+        expect(mockGet).not.toHaveBeenCalled();
+        rerender(<DataCiteUrlUpdateModal {...props} open={false} initialRun={baseRun} />);
+        rerender(<DataCiteUrlUpdateModal {...props} open initialRun={baseRun} />);
+
+        expect(await screen.findByText('Updating DataCite')).toBeInTheDocument();
+        expect(mockGet).toHaveBeenCalledExactlyOnceWith(`/datacite/landing-page-url-updates/${baseRun.id}`);
+    });
+
     it('never offers outdated comparisons while another run is prepared', async () => {
         const completedRun: DataCiteUrlUpdateRun = { ...baseRun, status: 'completed', processed: 12, can_cancel: false };
         const nextPreview = Promise.withResolvers<{ data: typeof preview }>();

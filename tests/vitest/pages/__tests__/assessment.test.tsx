@@ -932,6 +932,35 @@ describe('Assessment page', () => {
         expect(mockAxiosGet).toHaveBeenCalledTimes(2);
     });
 
+    it.each([
+        ['warning', 'completed', { failedResources: 1 }, 'Resources assessment completed with 1 failed resources and 0 service errors.'],
+        ['warning', 'completed', { serviceErrorResources: 2 }, 'Resources assessment completed with 0 failed resources and 2 service errors.'],
+        ['warning', 'paused', {}, 'Resources assessment paused.'],
+        ['warning', 'cancelled', {}, 'Resources assessment cancelled.'],
+        ['error', 'failed', {}, 'Resources assessment failed.'],
+    ] as const)('shows a %s when a run ends as %s with %j', async (type, status, counts, message) => {
+        mockAxiosGet.mockResolvedValue({ data: { status, ...counts } });
+
+        render(
+            <AssessmentPage
+                {...makeProps({
+                    resourceAssessmentRun: {
+                        jobId: '11111111-1111-4111-8111-111111111111',
+                        scope: 'resource',
+                        status: 'running',
+                        progress: 'Assessing resources...',
+                    },
+                })}
+            />,
+        );
+        await pollOnce();
+
+        expect(mockToast[type]).toHaveBeenCalledExactlyOnceWith(message);
+        expect(mockRouterReload).toHaveBeenCalledOnce();
+        await advance(9000);
+        expect(mockAxiosGet).toHaveBeenCalledOnce();
+    });
+
     it('keeps following a run when cancelling it fails', async () => {
         mockAxiosDelete.mockRejectedValueOnce(new Error('Network down'));
         mockAxiosGet.mockResolvedValue({ data: { status: 'running', progress: 'Assessing resources 2 of 3...' } });

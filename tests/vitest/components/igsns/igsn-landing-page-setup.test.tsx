@@ -132,6 +132,19 @@ describe('IGSN setup progress', () => {
         expect(onTerminal).toHaveBeenCalledOnce();
     });
 
+    it('does not report the finished run again after a failed page of errors was loaded', async () => {
+        const user = userEvent.setup();
+        const onTerminal = vi.fn();
+        get.mockResolvedValueOnce({ data: { ...result, last_page: 2 } })
+            .mockRejectedValueOnce(new Error('Connection lost'))
+            .mockResolvedValueOnce({ data: { ...result, current_page: 2, last_page: 2 } });
+        render(<IgsnLandingPageSetupProgress runId="my-run" open onClose={vi.fn()} onTerminal={onTerminal} />);
+        await user.click(await screen.findByRole('button', { name: 'Next errors' }));
+        await user.click(await screen.findByRole('button', { name: 'Retry' }));
+        expect(await screen.findByText('2 / 2')).toBeVisible();
+        expect(onTerminal).toHaveBeenCalledOnce();
+    });
+
     it('recovers after a failed poll and tracks a running job after the dialog closes', async () => {
         const user = userEvent.setup();
         const onTerminal = vi.fn();

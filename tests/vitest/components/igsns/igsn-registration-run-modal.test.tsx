@@ -295,6 +295,49 @@ describe('IgsnRegistrationRunModal', () => {
         await act(async () => secondPage.resolve(page(2)));
         expect(await screen.findByText('ISSUE-2')).toBeInTheDocument();
         expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
+
+        mockGet.mockResolvedValueOnce(page(1));
+        await user.click(screen.getByRole('button', { name: 'Previous' }));
+        expect(await screen.findByText('ISSUE-1')).toBeInTheDocument();
+        expect(mockGet).toHaveBeenLastCalledWith(`/igsns/batch-register/${pausedRun.id}/items`, { params: { issues: 1, page: 1 } });
+    });
+
+    it('asks for nothing without a run', async () => {
+        render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={null} />);
+
+        expect(screen.getByText('No registration run')).toBeInTheDocument();
+        await act(async () => {});
+        expect(mockGet).not.toHaveBeenCalled();
+    });
+
+    it('reports failed issues and a failed action of a paused run', async () => {
+        const pausedRun: IgsnRegistrationRun = { ...baseRun, status: 'paused', can_resume: true };
+        mockGet.mockResolvedValueOnce({ data: { run: pausedRun } }).mockRejectedValueOnce(new Error('offline'));
+        mockPost.mockRejectedValueOnce(new Error('offline'));
+        const user = userEvent.setup();
+
+        render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={pausedRun} />);
+        expect(await screen.findByText('The registration issues could not be loaded.')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: /Resume/ }));
+        expect(await screen.findByText('The requested registration action failed.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Resume/ })).toBeEnabled();
+        expect(mockToastSuccess).not.toHaveBeenCalled();
+    });
+
+    it('keeps a preview open when samples changed before it was confirmed', async () => {
+        const run = { ...baseRun, status: 'completed' as const, is_simulation: true, processed: 2, total: 2, failed: 0, cancelled: 0 };
+        mockGet.mockImplementation(async (url: string) => (url.endsWith('/items') ? { data: emptyIssues } : { data: { run } }));
+        mockPost.mockResolvedValueOnce({ data: { run: { ...run, failed: 1, preview_confirmed_at: 'now' } } });
+        const close = vi.fn();
+        const refresh = vi.fn();
+
+        render(<IgsnRegistrationRunModal open onOpenChange={close} onTerminal={refresh} initialRun={run} />);
+        await userEvent.click(screen.getByRole('button', { name: 'Close preview' }));
+
+        expect(await screen.findByText(/Some samples changed after the preview/)).toBeVisible();
+        expect(refresh).toHaveBeenCalledOnce();
+        expect(close).not.toHaveBeenCalled();
     });
 
     it('preserves loaded issues when the parent refreshes the same run', async () => {
@@ -441,6 +484,18 @@ describe('IgsnRegistrationRunModal', () => {
         expect(await screen.findByText('Registration status is temporarily unavailable.')).toBeInTheDocument();
         await user.click(screen.getAllByRole('button', { name: 'Close' })[0]);
         expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('keeps the last known progress when a later refresh fails', async () => {
+        vi.useFakeTimers();
+        mockGet.mockResolvedValueOnce({ data: { run: baseRun } }).mockRejectedValueOnce(new Error('offline'));
+
+        render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={baseRun} />);
+        await act(() => vi.advanceTimersByTimeAsync(100));
+        await act(() => vi.advanceTimersByTimeAsync(3000));
+
+        expect(screen.getByText('The registration status could not be refreshed.')).toBeInTheDocument();
+        expect(screen.getByText('275 / 1000')).toBeInTheDocument();
     });
 
     it('clears a transient polling error after the next successful refresh', async () => {

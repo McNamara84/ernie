@@ -416,6 +416,33 @@ describe('Curation panel', () => {
         });
     });
 
+    it('hands a resource over to another lead with a note', async () => {
+        render(<CurationContent resourceId={1} />);
+        await userEvent.click(await screen.findByRole('button', { name: 'Hand over' }));
+        expect(screen.queryByRole('group', { name: 'Further curators' })).not.toBeInTheDocument();
+        await screen.findByRole('combobox', { name: 'New lead curator' });
+        await waitFor(() => expect(axios.get).toHaveBeenCalledWith('/curation/users', expect.anything()));
+        await userEvent.click(screen.getByRole('combobox', { name: 'New lead curator' }));
+        await userEvent.click(await screen.findByRole('option', { name: /Next Curator/ }));
+        await userEvent.type(screen.getByRole('textbox', { name: 'Handover note (optional)' }), 'Please finish the review');
+        await userEvent.click(screen.getByRole('button', { name: 'Save responsibility' }));
+        expect(axios.request).toHaveBeenCalledWith({
+            url: '/resources/1/curation/handover',
+            method: 'post',
+            data: { lead: 2, members: [1], note: 'Please finish the review', revision: 3 },
+        });
+    });
+
+    it('sends a save only once when the button is clicked twice at once', async () => {
+        render(<CurationContent resourceId={1} />);
+        const button = await screen.findByRole('button', { name: 'Check all' });
+        await act(async () => {
+            button.click();
+            button.click();
+        });
+        expect(axios.request).toHaveBeenCalledTimes(1);
+    });
+
     it('saves the selected location type and filters history with the shared controls', async () => {
         render(<CurationContent resourceId={1} />);
         await userEvent.click(await screen.findByRole('button', { name: 'Add data location' }));
