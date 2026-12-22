@@ -12,6 +12,7 @@ export default function CommunityDescription({ communities }: CommunitiesPagePro
 
     useEffect(() => {
         let frame: number | undefined;
+        let revealed: HTMLButtonElement | null | undefined;
         const revealFragment = () => {
             if (frame !== undefined) cancelAnimationFrame(frame);
             let slug: string;
@@ -28,8 +29,22 @@ export default function CommunityDescription({ communities }: CommunitiesPagePro
             frame = requestAnimationFrame(() => {
                 const item = document.getElementById(slug);
                 item?.scrollIntoView({ block: 'start', behavior: 'instant' });
-                item?.querySelector<HTMLButtonElement>('[data-slot="accordion-trigger"]')?.focus({ preventScroll: true });
+                revealed = item?.querySelector<HTMLButtonElement>('[data-slot="accordion-trigger"]');
+                revealed?.focus({ preventScroll: true });
             });
+        };
+        // WebKit repeats its own fragment navigation when a stylesheet arrives late. The panel
+        // with the fragment id cannot take focus, so that navigation clears it. Return the focus
+        // to the heading until the visitor takes over.
+        const restoreFocus = (event: FocusEvent) => {
+            const heading = revealed;
+            if (!heading || event.target !== heading || event.relatedTarget) return;
+            requestAnimationFrame(() => {
+                if (revealed === heading && document.activeElement === document.body) heading.focus({ preventScroll: true });
+            });
+        };
+        const releaseFocus = () => {
+            revealed = null;
         };
 
         revealFragment();
@@ -38,12 +53,19 @@ export default function CommunityDescription({ communities }: CommunitiesPagePro
         // Firefox restores native focus after a reload; reveal once more after
         // page presentation, including restoration from the back/forward cache.
         window.addEventListener('pageshow', revealFragment);
+        document.addEventListener('focusout', restoreFocus);
+        document.addEventListener('pointerdown', releaseFocus, true);
+        document.addEventListener('keydown', releaseFocus, true);
         const removeNavigate = router.on('navigate', revealFragment);
         return () => {
             if (frame !== undefined) cancelAnimationFrame(frame);
             window.removeEventListener('hashchange', revealFragment);
             window.removeEventListener('popstate', revealFragment);
             window.removeEventListener('pageshow', revealFragment);
+            document.removeEventListener('focusout', restoreFocus);
+            document.removeEventListener('pointerdown', releaseFocus, true);
+            document.removeEventListener('keydown', releaseFocus, true);
+            releaseFocus();
             removeNavigate();
         };
     }, [communities]);

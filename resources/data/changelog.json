@@ -67,6 +67,30 @@
                 "title": "Steady Used Instruments Section While the Data Editor Opens",
                 "description": "The Used Instruments section now appears while the Data Editor checks whether PID4INST is enabled, not afterwards, so Funding References below it no longer moves down and an early click there is no longer lost. While the instrument list loads, its notice takes the size of the empty list. If PID4INST is disabled, the section stays hidden unless instruments are selected, and selected instruments no longer show an error that the instrument data could not be loaded.",
                 "references": [{ "type": "pull_request", "number": 1717, "url": "https://github.com/McNamara84/ernie/pull/1717" }]
+            },
+            {
+                "title": "Steady Pages While the Font Loads",
+                "description": "ERNIE now delivers its interface font itself instead of loading it from an external font service. Pages no longer wait for that service, and browsers no longer contact it. Text no longer rewraps after a page has appeared, so buttons and links stay in place and an early click is no longer lost."
+            },
+            {
+                "title": "Lists Keep Their Place While the Total Is Counted",
+                "description": "The IGSN list and, on narrow screens, the results of the DOI and IGSN Portal no longer move up when the total number of entries arrives."
+            },
+            {
+                "title": "Changelog Shows the Selected Version With Reduced Motion",
+                "description": "On devices set to reduce motion, a link to a version and the version timeline now show the selected version. Before, the page could jump back to the top or scroll past the version."
+            },
+            {
+                "title": "Map Descriptions Take the Keyboard Focus With Reduced Motion",
+                "description": "On devices set to reduce motion, a coverage description that is opened with the keyboard on a landing page map now receives the focus, so screen readers announce it and the Tab key continues inside it."
+            },
+            {
+                "title": "Insertion Mark Disappears After Moving a Metadata Field",
+                "description": "In the landing page template editor, the line that marks the insertion position no longer stays visible after a metadata field has been dropped."
+            },
+            {
+                "title": "Community Links Keep the Keyboard Focus in Safari",
+                "description": "When a link opens a community on the Community Descriptions page, Safari now keeps the keyboard focus on that community even if the page styles load slowly."
             }
         ]
     },

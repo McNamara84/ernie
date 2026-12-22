@@ -305,7 +305,8 @@ export class DataCiteFormPage {
         return text?.trim() || '';
     }
 
-    private async selectOption(trigger: Locator, option: Locator, method: 'keyboard' | 'pointer' = 'pointer') {
+    /** Radix Select lists need `keyboard`: scrolling a long list to an option adds and removes its scroll buttons, which moves the option. */
+    async selectOption(trigger: Locator, option: Locator, method: 'keyboard' | 'pointer' = 'pointer') {
         await trigger.click();
         await expect(trigger).toHaveAttribute('aria-expanded', 'true');
         await expect(option).toBeVisible();

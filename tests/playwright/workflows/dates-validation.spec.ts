@@ -129,8 +129,12 @@ test.describe('Date validation in the German locale', () => {
         const alert = section.getByRole('alert').filter({ hasText: 'Date validation issues' });
         await expect(alert.getByRole('listitem')).toHaveCount(2);
         await expect(section.getByRole('textbox', { name: 'Start Date', exact: true })).toHaveValue('2100');
-        await type.click();
-        await page.getByRole('option', { name: 'Valid', exact: true }).click();
+        // ERNIE focuses the section with the errors and scrolls there smoothly. Keys reach
+        // the select while the page is still moving; a click could miss it.
+        await expect(section.locator('[data-slot="accordion-trigger"]')).toBeFocused();
+        await type.press('Enter');
+        await page.getByRole('option', { name: 'Valid', exact: true }).press('Enter');
+        await expect(type).toHaveText('Valid');
         await expect(alert).toHaveCount(0);
         const { payload } = await saveDraft(page);
         expect(payload.accessLevel).toBe('open');

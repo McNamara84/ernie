@@ -661,9 +661,36 @@ Let the movement finish before the next action instead:
   move the page during the next click. The select takes focus from the next
   text field; `fill()` focuses the field and inserts the text in a separate
   step, so the text is lost when focus moves in between.
+- Do not load page resources from other hosts. The interface font came from a
+  CDN: every `load` event waited for it, and a late font rewrapped text and
+  moved the controls below it by up to 600 pixels. `vite.config.ts` now builds
+  the font with the app, `@fonts` preloads it, and `font-display: optional`
+  never swaps a font on a page that is already on screen.
+- Wait for animations that move a control, not only for its visibility. On
+  Leaflet maps, `expectMapSettled()` in `landing-page-geolocation.spec.ts` waits
+  until zooming and popup panning have finished. Where a page honours reduced
+  motion, `page.emulateMedia({ reducedMotion: 'reduce' })` removes the animation.
+  The `LandingPage` page object does this because landing page cards slide into
+  place when a click scrolls them into view.
+- After a rejected save, the editor scrolls smoothly to the first error and
+  focuses it. Wait for that focus and use the keyboard for the next step.
+- Choose an option of a long Radix select with
+  `DataCiteFormPage.selectOption(trigger, option, 'keyboard')`. Scrolling the
+  list to the option adds and removes its scroll buttons, which moves the option.
+- Before releasing a dragged item, wait for the insertion mark at the target.
+  dnd-kit drops at the last position that it has rendered.
 - Give images in shared page chrome their intrinsic `width` and `height`. On
   phones, the GFZ logo in the portal header wraps below the wordmark. Without a
   reserved size, its late load moved the mobile menu button down.
+
+To look for such races, repeat a spec under load and hold each click longer, for
+example with `click({ delay: 250 })`. A control that moves meanwhile fails
+reliably instead of once in many runs.
+
+WebKit has a related effect on pages opened with a `#fragment`. It repeats the
+fragment navigation when a stylesheet arrives after the first render. That
+scrolls the page again and clears the focus if the fragment's element cannot
+take it. Open such pages with `waitUntil: 'load'` before keyboard navigation.
 
 ### Firefox DCAT accessibility scans
 

@@ -736,6 +736,14 @@ describe('Changelog', () => {
         });
     });
 
+    it('gives each release the anchor that its fragment points to', async () => {
+        await render(<Changelog />);
+
+        const button = await screen.findByRole('button', { name: /version 0.1.1/i });
+
+        expect(document.getElementById('v0.1.1')).toContainElement(button);
+    });
+
     it('uses auto scrolling when opening a release by click in reduced-motion mode', async () => {
         setReducedMotion(true);
 

@@ -139,6 +139,23 @@ describe('Community descriptions', () => {
         expect(trigger).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it('keeps the revealed community focused until the visitor takes over', async () => {
+        window.history.replaceState(null, '', '#fid-geo');
+        const user = userEvent.setup();
+        render(<CommunityDescription communities={pair} />);
+        const trigger = screen.getByRole('button', { name: fid.displayName });
+        await waitFor(() => expect(trigger).toHaveFocus());
+
+        // WebKit clears the focus this way when a stylesheet arrives after the reveal.
+        act(() => trigger.blur());
+        expect(document.body).toHaveFocus();
+        await waitFor(() => expect(trigger).toHaveFocus());
+
+        await user.click(screen.getByRole('heading', { level: 1 }));
+        await act(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        expect(trigger).not.toHaveFocus();
+    });
+
     it.each(['hashchange', 'popstate', 'pageshow', 'inertia'])(
         'reveals new fragments following %s navigation without closing other panels',
         async (event) => {

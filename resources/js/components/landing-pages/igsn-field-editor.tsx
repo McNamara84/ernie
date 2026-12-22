@@ -189,7 +189,7 @@ function FieldRow({
             >
                 <ArrowRightLeft />
             </Button>
-            {mark === position && <div className="pointer-events-none absolute inset-x-1 top-0 h-0.5 bg-primary" />}
+            {mark === position && <div data-slot="insertion-mark" className="pointer-events-none absolute inset-x-1 top-0 h-0.5 bg-primary" />}
         </li>
     );
 }
@@ -274,6 +274,8 @@ export function IgsnFieldEditor({ draft, hidden, left, titles, onChange, onCards
         setDrop(null);
         setDrag(null);
     };
+    // dnd-kit can still report the last pointer position after the drop. Only an active drag has an insertion mark.
+    const mark = drag ? drop : null;
     const handleDragEnd = (event: DragEndEvent) => {
         const target = dropPosition(event);
         const item = event.active.data.current as Selection;
@@ -322,7 +324,10 @@ export function IgsnFieldEditor({ draft, hidden, left, titles, onChange, onCards
                     const row = hits.find((hit) => String(hit.id).startsWith('row-'));
                     return [row ?? list];
                 }}
-                onDragStart={(event) => setDrag(event.active.data.current as Selection)}
+                onDragStart={(event) => {
+                    setDrop(null);
+                    setDrag(event.active.data.current as Selection);
+                }}
                 onDragMove={(event) => setDrop(dropPosition(event))}
                 onDragOver={(event) => setDrop(dropPosition(event))}
                 onDragCancel={clearDrag}
@@ -337,7 +342,7 @@ export function IgsnFieldEditor({ draft, hidden, left, titles, onChange, onCards
                             fields={layout[card]}
                             left={left.includes(card)}
                             hidden={hidden}
-                            mark={drop?.card === card ? drop.position : undefined}
+                            mark={mark?.card === card ? mark.position : undefined}
                             label={label}
                             selectLabel={i === 0 ? 'First card' : 'Second card'}
                             onSelect={(next) => choose(next, i === 0 ? 0 : 1)}
@@ -349,7 +354,7 @@ export function IgsnFieldEditor({ draft, hidden, left, titles, onChange, onCards
                                     card={card}
                                     position={index}
                                     hidden={hidden.includes(card)}
-                                    mark={drop?.card === card ? drop.position : undefined}
+                                    mark={mark?.card === card ? mark.position : undefined}
                                     moved={last?.field === field}
                                     open={() => setSelection({ source: card, field })}
                                     register={(node) => {
@@ -458,7 +463,7 @@ function FieldList({
                         <span className="text-xs text-muted-foreground">Empty cards stay off the landing page.</span>
                     </li>
                 )}
-                {mark === fields.length && <li aria-hidden className="mx-1 h-0.5 bg-primary" />}
+                {mark === fields.length && <li aria-hidden data-slot="insertion-mark" className="mx-1 h-0.5 bg-primary" />}
             </ol>
         </section>
     );
