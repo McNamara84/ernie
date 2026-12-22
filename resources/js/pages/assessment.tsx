@@ -1,10 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
 import axios from 'axios';
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { toast } from 'sonner';
 
 import { FairImprovementIndicator } from '@/components/assessment/fair-improvement-indicator';
+import { JobStatusPoller } from '@/components/job-status-poller';
 import { ResourceImpactFilters } from '@/components/resource-impact-filters';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -390,11 +391,6 @@ export default function Assessment({
         igsn: initialScopeState(igsnAssessmentRun),
     });
     const fujiConfiguredForActions = fujiConfigured;
-    const pollingRefs = useRef<Record<AssessmentScope, ReturnType<typeof setTimeout> | null>>({
-        resource: null,
-        igsn: null,
-    });
-    const startPollingRef = useRef<(scope: AssessmentScope, jobId: string) => void>(() => undefined);
 
     const hasAutomaticReassessment = [...resourcesNeedingAttention, ...igsnsNeedingAttention].some(
         (entry) => entry.assessmentState === 'pending' || entry.assessmentState === 'processing',
@@ -410,29 +406,15 @@ export default function Assessment({
         return () => clearTimeout(timer);
     }, [hasAutomaticReassessment, resourcesNeedingAttention, igsnsNeedingAttention]);
 
-    useEffect(() => {
-        const timers = pollingRefs.current;
-        const initialRuns: Record<AssessmentScope, AssessmentJobStatus | null> = {
-            resource: resourceAssessmentRun,
-            igsn: igsnAssessmentRun,
-        };
-
-        for (const scope of Object.keys(initialRuns) as AssessmentScope[]) {
-            const run = initialRuns[scope];
-
-            if (run?.jobId && isActiveAssessmentStatus(run.status)) {
-                startPollingRef.current(scope, run.jobId);
-            }
+    // A reload can reveal a run that this page did not start itself.
+    const adoptActiveRun = useEffectEvent((scope: AssessmentScope, run: AssessmentJobStatus | null) => {
+        if (run?.jobId && isActiveAssessmentStatus(run.status)) {
+            patchState(scope, stateFromStatus(run, run.jobId, scope));
         }
+    });
 
-        return () => {
-            for (const scope of Object.keys(timers) as AssessmentScope[]) {
-                if (timers[scope] !== null) {
-                    clearTimeout(timers[scope]);
-                }
-            }
-        };
-    }, [igsnAssessmentRun, resourceAssessmentRun]);
+    useEffect(() => adoptActiveRun('resource', resourceAssessmentRun), [resourceAssessmentRun]);
+    useEffect(() => adoptActiveRun('igsn', igsnAssessmentRun), [igsnAssessmentRun]);
 
     function patchState(scope: AssessmentScope, patch: Partial<ScopeState>) {
         setStates((current) => ({
@@ -444,82 +426,55 @@ export default function Assessment({
         }));
     }
 
-    function stopPolling(scope: AssessmentScope) {
-        if (pollingRefs.current[scope] !== null) {
-            clearTimeout(pollingRefs.current[scope]);
-            pollingRefs.current[scope] = null;
+    function handleStatus(scope: AssessmentScope, jobId: string, data: Partial<AssessmentJobStatus>) {
+        patchState(scope, stateFromStatus(data, jobId, scope));
+
+        switch (data.status) {
+            case 'completed':
+                if ((data.failedResources ?? 0) > 0 || (data.serviceErrorResources ?? 0) > 0) {
+                    toast.warning(
+                        `${scopeLabel(scope)} assessment completed with ${data.failedResources ?? 0} failed resources and ${data.serviceErrorResources ?? 0} service errors.`,
+                    );
+                } else {
+                    toast.success(`${scopeLabel(scope)} assessment completed.`);
+                }
+                break;
+            case 'paused':
+                toast.warning(userFacingAssessmentMessage(data.error ?? `${scopeLabel(scope)} assessment paused.`));
+                break;
+            case 'failed':
+                toast.error(userFacingAssessmentMessage(data.error ?? `${scopeLabel(scope)} assessment failed.`));
+                break;
+            case 'cancelled':
+                toast.warning(`${scopeLabel(scope)} assessment cancelled.`);
+                break;
+            default:
+                return;
         }
+
+        router.reload({ only: [...RELOAD_KEYS] });
     }
 
-    function startPolling(scope: AssessmentScope, jobId: string) {
-        stopPolling(scope);
+    function handleStatusError(scope: AssessmentScope, error: unknown) {
+        // Without a status the run is no longer followed.
+        patchState(scope, { isChecking: false, status: undefined, progress: '' });
 
-        const pollStatus = async () => {
-            try {
-                const { data } = await axios.get<Partial<AssessmentJobStatus>>(`/assessment/check/${scope}/${jobId}/status`);
+        if (axios.isAxiosError(error) && error.response?.status === 404) {
+            toast.warning(getAssessmentErrorMessage(error, 'Job not found.'));
 
-                if (data.status === 'completed') {
-                    stopPolling(scope);
-                    patchState(scope, stateFromStatus(data, jobId, scope));
-                    if ((data.failedResources ?? 0) > 0 || (data.serviceErrorResources ?? 0) > 0) {
-                        toast.warning(
-                            `${scopeLabel(scope)} assessment completed with ${data.failedResources ?? 0} failed resources and ${data.serviceErrorResources ?? 0} service errors.`,
-                        );
-                    } else {
-                        toast.success(`${scopeLabel(scope)} assessment completed.`);
-                    }
-                    router.reload({ only: [...RELOAD_KEYS] });
+            return;
+        }
 
-                    return;
-                }
-
-                if (data.status === 'failed' || data.status === 'paused' || data.status === 'cancelled') {
-                    stopPolling(scope);
-                    patchState(scope, stateFromStatus(data, jobId, scope));
-                    router.reload({ only: [...RELOAD_KEYS] });
-
-                    if (data.status === 'paused') {
-                        toast.warning(userFacingAssessmentMessage(data.error ?? `${scopeLabel(scope)} assessment paused.`));
-                    } else if (data.status === 'failed') {
-                        toast.error(userFacingAssessmentMessage(data.error ?? `${scopeLabel(scope)} assessment failed.`));
-                    } else {
-                        toast.warning(`${scopeLabel(scope)} assessment cancelled.`);
-                    }
-
-                    return;
-                }
-
-                patchState(scope, stateFromStatus(data, jobId, scope));
-
-                pollingRefs.current[scope] = setTimeout(pollStatus, 3000);
-            } catch (error) {
-                stopPolling(scope);
-                patchState(scope, { isChecking: false, progress: '' });
-
-                if (axios.isAxiosError(error) && error.response?.status === 404) {
-                    toast.warning(getAssessmentErrorMessage(error, 'Job not found.'));
-
-                    return;
-                }
-
-                toast.error(getAssessmentErrorMessage(error, `Failed to check ${scopeLabel(scope)} assessment status.`));
-            }
-        };
-
-        pollingRefs.current[scope] = setTimeout(pollStatus, 3000);
+        toast.error(getAssessmentErrorMessage(error, `Failed to check ${scopeLabel(scope)} assessment status.`));
     }
-
-    startPollingRef.current = startPolling;
 
     async function handleCheckResources(endpoint: string) {
         patchState('resource', { isChecking: true, progress: assessmentProgressFallback('resource', 'queued') });
-        stopPolling('resource');
 
         try {
             const { data } = await axios.post<(AssessmentJobStatus & { jobId: string }) | { resourceJobId: string }>(endpoint);
             const run = 'resourceJobId' in data ? { jobId: data.resourceJobId } : data;
             patchState('resource', stateFromStatus(run, run.jobId, 'resource'));
-            startPolling('resource', run.jobId);
         } catch (error) {
             patchState('resource', { isChecking: false, progress: '' });
 
@@ -546,7 +501,6 @@ export default function Assessment({
         }
 
         patchState(scope, { isCancelling: true });
-        stopPolling(scope);
 
         try {
             const { data } = await axios.delete<AssessmentJobStatus>(`/assessment/check/${scope}/${jobId}`);
@@ -570,7 +524,6 @@ export default function Assessment({
         try {
             const { data } = await axios.post<AssessmentJobStatus>(`/assessment/check/${scope}/${jobId}/retry-service-failures`);
             patchState(scope, stateFromStatus(data, jobId, scope));
-            startPolling(scope, jobId);
             router.reload({ only: [...RELOAD_KEYS] });
             toast.success(`${scopeLabel(scope)} service errors queued for retry.`);
         } catch (error) {
@@ -638,6 +591,24 @@ export default function Assessment({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Assessment" />
+
+            {(['resource', 'igsn'] as const).map((scope) => {
+                const { jobId, status, isCancelling } = states[scope];
+
+                return (
+                    jobId !== undefined &&
+                    status !== undefined &&
+                    isActiveAssessmentStatus(status) &&
+                    !isCancelling && (
+                        <JobStatusPoller<Partial<AssessmentJobStatus>>
+                            key={scope}
+                            url={`/assessment/check/${scope}/${jobId}/status`}
+                            onStatus={(data) => handleStatus(scope, jobId, data)}
+                            onError={(error) => handleStatusError(scope, error)}
+                        />
+                    )
+                );
+            })}
 
             <div className="w-full space-y-6 p-6">
                 <div className="flex items-center justify-between gap-4">

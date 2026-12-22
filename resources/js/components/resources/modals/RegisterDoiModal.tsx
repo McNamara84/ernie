@@ -12,9 +12,8 @@ import { Label } from '@/components/ui/label';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
+import { useDataCiteAction } from '@/hooks/use-datacite-action';
 import {
-    type DataCiteActionStatus,
-    type DataCitePrefixConfig,
     describeOrcidReason,
     type DoiRegistrationResponse,
     isOrcidPreflightPayload,
@@ -33,16 +32,13 @@ interface RegisterDoiModalProps {
 
 export default function RegisterDoiModal({ resource, isOpen, onClose, onSuccess }: RegisterDoiModalProps) {
     const { auth } = usePage<{ auth: { user: AuthUser } }>().props;
-    const [selectedPrefix, setSelectedPrefix] = useState<string>('');
+    const [chosenPrefix, setChosenPrefix] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     // Tracks which action is currently in flight so only the clicked button
     // renders its loading indicator. The Cancel button and form inputs remain
     // gated by the broader `isSubmitting` flag.
     const [submittingAction, setSubmittingAction] = useState<'submit' | 'retry' | 'override' | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [availablePrefixes, setAvailablePrefixes] = useState<string[]>([]);
-    const [isTestMode, setIsTestMode] = useState<boolean>(true);
-    const [isLoadingConfig, setIsLoadingConfig] = useState(true);
     // ORCID preflight state (see issue #610). `orcidBlockers` are hard blockers
     // surfaced by the backend; `orcidWarnings` are transient failures the
     // curator may override via the "Register anyway" button.
@@ -50,7 +46,20 @@ export default function RegisterDoiModal({ resource, isOpen, onClose, onSuccess 
     const [orcidWarnings, setOrcidWarnings] = useState<OrcidPreflightIssue[]>([]);
 
     const hasExistingDoi = Boolean(resource.doi);
-    const [actionStatus, setActionStatus] = useState<DataCiteActionStatus | null>(null);
+    const {
+        isLoading: isLoadingConfig,
+        hasFailed: hasConfigFailed,
+        isTestMode,
+        prefixes: availablePrefixes,
+        status: actionStatus,
+    } = useDataCiteAction(resource.id, isOpen);
+    const selectedPrefix = hasExistingDoi ? '' : chosenPrefix || (availablePrefixes[0] ?? '');
+    const configError = hasConfigFailed
+        ? 'Failed to load DOI prefix configuration. Please check DataCite settings.'
+        : actionStatus && !actionStatus.can_publish
+          ? 'Publication is currently unavailable. Review the resource and DataCite status.'
+          : null;
+    const visibleError = error ?? configError;
     const hasLandingPage = Boolean(resource.landingPage);
     const isBeginner = auth.user?.role === 'beginner';
     const primaryActionLabel = 'Publish DOI and landing page';
@@ -58,59 +67,16 @@ export default function RegisterDoiModal({ resource, isOpen, onClose, onSuccess 
         ? 'Publish the landing page and the preassigned DOI ' + resource.doi + '. The DOI is preserved.'
         : 'Publish the landing page, then create and publish its DOI at DataCite.';
 
-    // Load available prefixes from backend config
     useEffect(() => {
-        if (isOpen) {
-            loadPrefixConfiguration();
-        } else {
-            // Reset state when modal closes
-            setSelectedPrefix('');
-            setError(null);
-            setIsSubmitting(false);
-            setSubmittingAction(null);
-            setOrcidBlockers([]);
-            setOrcidWarnings([]);
-        }
-        // oxlint-disable-next-line react/exhaustive-deps
+        if (isOpen) return;
+
+        setChosenPrefix('');
+        setError(null);
+        setIsSubmitting(false);
+        setSubmittingAction(null);
+        setOrcidBlockers([]);
+        setOrcidWarnings([]);
     }, [isOpen]);
-
-    const loadPrefixConfiguration = async () => {
-        setIsLoadingConfig(true);
-        setActionStatus(null);
-        try {
-            // Get prefix configuration from backend
-            const [response, statusResponse] = await Promise.all([
-                axios.get<DataCitePrefixConfig>('/api/datacite/prefixes'),
-                axios.get<DataCiteActionStatus>('/resources/' + resource.id + '/datacite-status'),
-            ]);
-            setActionStatus(statusResponse.data);
-            if (!statusResponse.data.can_publish) {
-                setError('Publication is currently unavailable. Review the resource and DataCite status.');
-            }
-
-            // Use test mode from backend configuration
-            const testMode = response.data.test_mode;
-            setIsTestMode(testMode);
-
-            // Set available prefixes based on mode
-            const prefixes = testMode ? response.data.test : response.data.production;
-            setAvailablePrefixes(prefixes);
-
-            // Select first prefix by default if registering new DOI
-            if (!hasExistingDoi && prefixes.length > 0) {
-                setSelectedPrefix(prefixes[0]);
-            }
-        } catch (err) {
-            console.error('Failed to load prefix configuration:', err);
-            // Don't use hardcoded fallback prefixes to avoid drift from backend config
-            // Instead, show error state - user should fix backend configuration
-            setAvailablePrefixes([]);
-            setIsTestMode(true);
-            setError('Failed to load DOI prefix configuration. Please check DataCite settings.');
-        } finally {
-            setIsLoadingConfig(false);
-        }
-    };
 
     const handleSubmit = async (force = false, action: 'submit' | 'retry' | 'override' = 'submit') => {
         setError(null);
@@ -304,7 +270,7 @@ export default function RegisterDoiModal({ resource, isOpen, onClose, onSuccess 
                             <Label htmlFor="prefix-selection">
                                 Select DOI Prefix <span className="text-xs text-muted-foreground">({isTestMode ? 'Test' : 'Production'} Mode)</span>
                             </Label>
-                            <Select value={selectedPrefix} onValueChange={setSelectedPrefix} disabled={isSubmitting}>
+                            <Select value={selectedPrefix} onValueChange={setChosenPrefix} disabled={isSubmitting}>
                                 <SelectTrigger id="prefix-selection">
                                     <SelectValue placeholder="Select a prefix" />
                                 </SelectTrigger>
@@ -382,11 +348,11 @@ export default function RegisterDoiModal({ resource, isOpen, onClose, onSuccess 
                     )}
 
                     {/* Error Display */}
-                    {error && (
+                    {visibleError && (
                         <Alert variant="destructive">
                             <AlertCircle className="size-4" />
                             <AlertTitle>Error</AlertTitle>
-                            <AlertDescription>{error}</AlertDescription>
+                            <AlertDescription>{visibleError}</AlertDescription>
                         </Alert>
                     )}
                 </div>

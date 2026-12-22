@@ -1,6 +1,6 @@
-import { render as rawRender, screen } from '@testing-library/react';
 import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
+import { render as rawRender, screen } from '@tests/vitest/utils/render';
 import { describe, expect, it, vi } from 'vitest';
 
 import ResourcesPage from '@/pages/resources';

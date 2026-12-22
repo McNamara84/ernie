@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 
-import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { render, screen, waitFor } from '@tests/vitest/utils/render';
 import axios from 'axios';
 import { toast } from 'sonner';
 import type { Mock } from 'vitest';
@@ -96,12 +96,19 @@ describe('SetupIgsnLandingPageModal', () => {
             }
             if (url === '/api/landing-page-domains/list') return Promise.resolve({ data: { domains: [] } });
             if (url.endsWith('/landing-page/template-options')) {
-                return inheritanceError ? Promise.reject(inheritanceError) : Promise.resolve({ data: {
-                    templates: [], community: null, community_template: null,
-                    system_default: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
-                    automatic_template: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
-                    automatic_source: 'system_default', supports_community_inheritance: true,
-                } });
+                return inheritanceError
+                    ? Promise.reject(inheritanceError)
+                    : Promise.resolve({
+                          data: {
+                              templates: [],
+                              community: null,
+                              community_template: null,
+                              system_default: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
+                              automatic_template: { id: 2, name: 'Templates IGSN', slug: 'default_gfz_igsn' },
+                              automatic_source: 'system_default',
+                              supports_community_inheritance: true,
+                          },
+                      });
             }
             return Promise.reject({ isAxiosError: true, response: { status: 404 } });
         });
@@ -112,7 +119,7 @@ describe('SetupIgsnLandingPageModal', () => {
         const failure = new Error('Inheritance offline');
         mockNewLandingPageRequests({ inheritanceError: failure });
         render(<SetupIgsnLandingPageModal resource={mockResource} isOpen onClose={mockOnClose} />);
-        await waitFor(() => expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to load IGSN template inheritance context:', failure));
+        await waitFor(() => expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to load landing page template options:', failure));
         expect(screen.getByText('Templates IGSN', { exact: true })).toBeInTheDocument();
     });
 
@@ -281,8 +288,8 @@ describe('SetupIgsnLandingPageModal', () => {
     describe('External Landing Pages', () => {
         it('renders external configuration fields when the external template is selected', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-            if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-domains')) {
                     return Promise.resolve({ data: { domains: mockDomains } });
                 }
@@ -309,8 +316,8 @@ describe('SetupIgsnLandingPageModal', () => {
 
         it('saves an external landing page with domain and path', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-            if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-domains')) {
                     return Promise.resolve({ data: { domains: mockDomains } });
                 }
@@ -363,8 +370,8 @@ describe('SetupIgsnLandingPageModal', () => {
 
         it('opens the computed external URL directly for preview', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-            if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-domains')) {
                     return Promise.resolve({ data: { domains: mockDomains } });
                 }
@@ -400,8 +407,8 @@ describe('SetupIgsnLandingPageModal', () => {
 
         it('shows the resulting external URL using the normalized previewable path', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-            if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-domains')) {
                     return Promise.resolve({ data: { domains: mockDomains } });
                 }
@@ -435,8 +442,8 @@ describe('SetupIgsnLandingPageModal', () => {
 
         it('does not preview the bare external domain when the path is empty', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-            if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-domains')) {
                     return Promise.resolve({ data: { domains: mockDomains } });
                 }
@@ -471,8 +478,8 @@ describe('SetupIgsnLandingPageModal', () => {
 
         it('does not fall back to the saved external URL when unsaved edits make the current external preview invalid', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-            if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-domains')) {
                     return Promise.resolve({ data: { domains: [] } });
                 }
@@ -643,7 +650,7 @@ describe('SetupIgsnLandingPageModal', () => {
             };
 
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-templates')) {
                     return Promise.resolve({
                         data: {
@@ -820,7 +827,7 @@ describe('SetupIgsnLandingPageModal', () => {
 
         it('shows only igsn custom templates in the dropdown', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-templates')) {
                     return Promise.resolve({
                         data: {
@@ -852,7 +859,7 @@ describe('SetupIgsnLandingPageModal', () => {
 
         it('keeps an igsn custom template id in the save payload', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-templates')) {
                     return Promise.resolve({
                         data: {
@@ -912,7 +919,7 @@ describe('SetupIgsnLandingPageModal', () => {
             };
 
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-templates')) {
                     return Promise.resolve({
                         data: {
@@ -953,7 +960,7 @@ describe('SetupIgsnLandingPageModal', () => {
             };
 
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-templates')) {
                     return Promise.resolve({
                         data: {
@@ -1003,7 +1010,7 @@ describe('SetupIgsnLandingPageModal', () => {
 
         it('keeps an igsn custom template id in the preview payload', async () => {
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
                 if (url.includes('/api/landing-page-templates')) {
                     return Promise.resolve({
                         data: {
@@ -1190,8 +1197,8 @@ describe('SetupIgsnLandingPageModal', () => {
             // The IGSN modal currently issues no other GETs, but this pattern
             // future-proofs the test and avoids any stray console.error noise.
             mockedAxiosGet.mockImplementation((url: string) => {
-            if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-            if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
                 if (url.includes(`/resources/${longTitleResource.id}/landing-page`)) {
                     return Promise.reject({ isAxiosError: true, response: { status: 404 } });
                 }
