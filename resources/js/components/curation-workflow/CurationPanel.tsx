@@ -1,5 +1,6 @@
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -8,10 +9,11 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import type { ChecklistItem, CurationEvent, CurationPanelData, CurationUser, DataLocation } from '@/types/curation';
+import { queryKeys } from '@/lib/query-keys';
+import type { ChecklistItem, CurationEvent, CurationPanelData, DataLocation } from '@/types/curation';
 
 import { CurationText, dateLabel, locationHref } from './curation-text';
-import { CurationUserSearch } from './curation-user-search';
+import { CurationUserSearch, useCurationUserSearch } from './curation-user-search';
 
 type Save = (path: string, data: Record<string, unknown>, method?: 'post' | 'patch' | 'put' | 'delete') => Promise<boolean>;
 
@@ -83,20 +85,13 @@ function ChecklistRow({ item, writable, save, busy }: { item: ChecklistItem; wri
 
 function Responsibility({ data, save, busy }: { data: CurationPanelData; save: Save; busy: boolean }) {
     const [editing, setEditing] = useState<'assign' | 'handover' | null>(null);
-    const [users, setUsers] = useState<CurationUser[]>([]);
+    const { users, ...userSearch } = useCurationUserSearch({ enabled: editing !== null });
     const [lead, setLead] = useState('');
     const [members, setMembers] = useState<number[]>([]);
     const [note, setNote] = useState('');
-    const [error, setError] = useState('');
     const [revision, setRevision] = useState(0);
-    const begin = async (mode: 'assign' | 'handover') => {
-        setError('');
-        try {
-            setUsers((await axios.get<CurationUser[]>('/curation/users')).data);
-        } catch {
-            setError('Could not load eligible curators. Try again.');
-            return;
-        }
+    const begin = (mode: 'assign' | 'handover') => {
+        userSearch.setSearch('');
         setLead(String(data.state?.lead_curator_id ?? ''));
         setMembers(data.curators.map((user) => user.id));
         setRevision(data.state?.revision ?? 0);
@@ -115,10 +110,10 @@ function Responsibility({ data, save, busy }: { data: CurationPanelData; save: S
             ))}
             {data.can_write && data.started && (
                 <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" onClick={() => void begin('assign')}>
+                    <Button type="button" variant="outline" onClick={() => begin('assign')}>
                         Assign curators
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => void begin('handover')}>
+                    <Button type="button" variant="outline" onClick={() => begin('handover')}>
                         Hand over
                     </Button>
                     <Button
@@ -137,10 +132,9 @@ function Responsibility({ data, save, busy }: { data: CurationPanelData; save: S
                     </Button>
                 </div>
             )}
-            {error && <p role="alert">{error}</p>}
             {editing && data.can_write && (
                 <div className="space-y-3 rounded-lg border p-3">
-                    <CurationUserSearch onUsers={setUsers} />
+                    <CurationUserSearch {...userSearch} />
                     <Label htmlFor="curation-lead">New lead curator</Label>
                     <Select value={lead || 'none'} onValueChange={(value) => setLead(value === 'none' ? '' : value)}>
                         <SelectTrigger id="curation-lead">
@@ -447,49 +441,27 @@ function Locations({ data, save, busy }: { data: CurationPanelData; save: Save; 
     );
 }
 
-function History({ base, writable, save, busy, version }: { base: string; writable: boolean; save: Save; busy: boolean; version: number }) {
-    const [events, setEvents] = useState<CurationEvent[]>([]);
-    const [cursor, setCursor] = useState<number | null>(null);
+function History({ resourceId, writable, save, busy }: { resourceId: number; writable: boolean; save: Save; busy: boolean }) {
     const [notesOnly, setNotesOnly] = useState(false);
     const [body, setBody] = useState('');
     const [editing, setEditing] = useState<CurationEvent | null>(null);
-    const [users, setUsers] = useState<CurationUser[]>([]);
     const [mentions, setMentions] = useState<number[]>([]);
     const [showMentions, setShowMentions] = useState(false);
-    const [error, setError] = useState('');
-    const [loading, setLoading] = useState(false);
-    const generation = useRef(0);
-    const load = useCallback(
-        async (older: number | null = null) => {
-            const current = ++generation.current;
-            setLoading(true);
-            setError('');
-            try {
-                const response = await axios.get<{ data: CurationEvent[]; next_cursor: number | null }>(`${base}/events`, {
-                    params: { notes_only: notesOnly ? 1 : 0, ...(older ? { cursor: older } : {}) },
-                });
-                if (current !== generation.current) return;
-                setEvents((previous) =>
-                    older
-                        ? [...previous, ...response.data.data.filter((event) => !previous.some((saved) => saved.id === event.id))]
-                        : response.data.data,
-                );
-                setCursor(response.data.next_cursor);
-            } catch {
-                if (current === generation.current) setError('Could not load history.');
-            } finally {
-                if (current === generation.current) setLoading(false);
-            }
-        },
-        [base, notesOnly],
-    );
-    useEffect(() => {
-        void load();
-        const sequence = generation;
-        return () => {
-            sequence.current++;
-        };
-    }, [load, version]);
+    const { users, ...userSearch } = useCurationUserSearch({ enabled: showMentions, mentions: true });
+    const history = useInfiniteQuery({
+        queryKey: queryKeys.curation.events(resourceId, notesOnly),
+        queryFn: async ({ pageParam }) =>
+            (
+                await axios.get<{ data: CurationEvent[]; next_cursor: number | null }>(`/resources/${resourceId}/curation/events`, {
+                    params: { notes_only: notesOnly ? 1 : 0, ...(pageParam ? { cursor: pageParam } : {}) },
+                })
+            ).data,
+        initialPageParam: null as number | null,
+        getNextPageParam: (page) => page.next_cursor,
+        placeholderData: keepPreviousData,
+        staleTime: 0,
+    });
+    const events = history.data?.pages.flatMap((page) => page.data) ?? [];
     return (
         <section className="space-y-3" aria-label="Notes and activity">
             <h3 className="font-semibold">Notes and activity</h3>
@@ -497,23 +469,12 @@ function History({ base, writable, save, busy, version }: { base: string; writab
                 <div className="space-y-2">
                     <Label htmlFor="curation-note">{editing ? 'Edit note' : 'New note'}</Label>
                     <Textarea id="curation-note" value={body} maxLength={10000} onChange={(e) => setBody(e.target.value)} />
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={async () => {
-                            try {
-                                setUsers((await axios.get<CurationUser[]>('/curation/users?mentions=1')).data);
-                                setShowMentions(true);
-                            } catch {
-                                setError('Could not load colleagues.');
-                            }
-                        }}
-                    >
+                    <Button type="button" variant="ghost" onClick={() => setShowMentions(true)}>
                         @ Mention a colleague
                     </Button>
                     {showMentions && (
                         <fieldset>
-                            <CurationUserSearch mentions onUsers={setUsers} />
+                            <CurationUserSearch {...userSearch} />
                             <legend>Notify mentioned colleagues</legend>
                             {users.map((user) => (
                                 <div className="flex items-center gap-2 text-sm" key={user.id}>
@@ -548,7 +509,7 @@ function History({ base, writable, save, busy, version }: { base: string; writab
                                 setBody('');
                                 setEditing(null);
                                 setMentions([]);
-                                setUsers([]);
+                                userSearch.setSearch('');
                                 setShowMentions(false);
                             }
                         }}
@@ -573,10 +534,10 @@ function History({ base, writable, save, busy, version }: { base: string; writab
                 <Checkbox id="curation-notes-only" checked={notesOnly} onCheckedChange={(checked) => setNotesOnly(checked === true)} />
                 <Label htmlFor="curation-notes-only">Notes only</Label>
             </div>
-            {error && (
+            {history.isError && !history.isFetching && (
                 <div role="alert">
-                    {error}
-                    <Button type="button" variant="ghost" onClick={() => void load()}>
+                    Could not load history.
+                    <Button type="button" variant="ghost" onClick={() => void history.refetch()}>
                         Retry history
                     </Button>
                 </div>
@@ -633,9 +594,9 @@ function History({ base, writable, save, busy, version }: { base: string; writab
                     </li>
                 ))}
             </ol>
-            {loading && <p role="status">Loading history…</p>}
-            {cursor && (
-                <Button type="button" variant="outline" disabled={loading} onClick={() => void load(cursor)}>
+            {history.isFetching && <p role="status">Loading history…</p>}
+            {history.hasNextPage && (
+                <Button type="button" variant="outline" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>
                     Load older entries
                 </Button>
             )}
@@ -644,63 +605,63 @@ function History({ base, writable, save, busy, version }: { base: string; writab
 }
 
 export function CurationContent({ resourceId, refreshKey = false }: { resourceId: number; refreshKey?: boolean }) {
-    const [data, setData] = useState<CurationPanelData | null>(null);
-    const [error, setError] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [version, setVersion] = useState(0);
-    const generation = useRef(0);
-    const resourceGeneration = useRef(0);
-    const refreshPending = useRef(false);
-    const saving = useRef(false);
+    const client = useQueryClient();
     const base = `/resources/${resourceId}/curation`;
-    const load = useCallback(async () => {
-        if (saving.current) {
+    const panelKey = queryKeys.curation.panel(resourceId);
+    const {
+        data,
+        isError,
+        refetch: refetchPanel,
+    } = useQuery({
+        queryKey: panelKey,
+        queryFn: async () => (await axios.get<CurationPanelData>(base)).data,
+        staleTime: 0,
+    });
+    const { mutateAsync, isPending: busy } = useMutation({
+        mutationKey: panelKey,
+        mutationFn: async ({ path, payload, method }: { path: string; payload: Record<string, unknown>; method: string }) =>
+            (await axios.request<CurationPanelData>({ url: base + path, method, data: payload })).data,
+        // The answer of an earlier refresh must not replace the saved state.
+        onMutate: () => client.cancelQueries({ queryKey: panelKey }),
+        onSuccess: (saved) => {
+            client.setQueryData(panelKey, saved);
+            void client.invalidateQueries({ queryKey: queryKeys.curation.history(resourceId) });
+        },
+    });
+    const [saveError, setSaveError] = useState('');
+    const error = saveError || (isError ? 'Could not load curation. Please retry.' : '');
+    const refreshPending = useRef(false);
+    const isSaving = () => client.isMutating({ mutationKey: panelKey }) > 0;
+
+    const refresh = async () => {
+        if (isSaving()) {
             refreshPending.current = true;
             return;
         }
-        const current = ++generation.current;
-        try {
-            const response = await axios.get<CurationPanelData>(base);
-            if (current === generation.current) {
-                setData(response.data);
-                setError('');
-            }
-        } catch {
-            if (current === generation.current) setError('Could not load curation. Please retry.');
-        }
-    }, [base]);
+        if ((await refetchPanel()).isSuccess) setSaveError('');
+    };
+    const refreshInBackground = useEffectEvent(() => void refresh());
     useEffect(() => {
-        const sequence = resourceGeneration;
-        return () => {
-            sequence.current++;
-        };
-    }, [base]);
+        const onFocus = () => refreshInBackground();
+        window.addEventListener('focus', onFocus);
+        return () => window.removeEventListener('focus', onFocus);
+    }, []);
+
+    const shownRefreshKey = useRef(refreshKey);
     useEffect(() => {
-        void load();
-        window.addEventListener('focus', load);
-        const sequence = generation;
-        return () => {
-            sequence.current++;
-            window.removeEventListener('focus', load);
-        };
-    }, [load, refreshKey]);
+        if (shownRefreshKey.current === refreshKey) return;
+        shownRefreshKey.current = refreshKey;
+        refreshInBackground();
+    }, [refreshKey]);
+
     const save: Save = async (path, payload, method = 'patch') => {
-        if (saving.current) return false;
-        saving.current = true;
-        setBusy(true);
-        setError('');
-        ++generation.current;
-        const current = resourceGeneration.current;
-        let saved = false;
+        if (isSaving()) return false;
+        setSaveError('');
         try {
-            const response = await axios.request<CurationPanelData>({ url: base + path, method, data: payload });
-            if (current !== resourceGeneration.current) return false;
-            setData(response.data);
-            setVersion((v) => v + 1);
-            saved = true;
+            await mutateAsync({ path, payload, method });
+            if (refreshPending.current) void refetchPanel();
             return true;
         } catch (failure) {
-            if (current !== resourceGeneration.current) return false;
             const message = axios.isAxiosError<{ message?: string; errors?: Record<string, string[]> }>(failure)
                 ? failure.response?.status === 409
                     ? 'This entry changed in another session. Reload curation and reopen any form you were editing before trying again.'
@@ -708,16 +669,10 @@ export function CurationContent({ resourceId, refreshKey = false }: { resourceId
                           .flat()
                           .join(' ') || failure.response?.data.message
                 : null;
-            setError(message || 'Could not save curation. Your input is still available.');
+            setSaveError(message || 'Could not save curation. Your input is still available.');
             return false;
         } finally {
-            saving.current = false;
-            setBusy(false);
-            const shouldRefresh = refreshPending.current && saved && current === resourceGeneration.current;
             refreshPending.current = false;
-            if (shouldRefresh) {
-                void load();
-            }
         }
     };
     return (
@@ -725,7 +680,7 @@ export function CurationContent({ resourceId, refreshKey = false }: { resourceId
             {error && (
                 <div role="alert" className="rounded border border-destructive p-3">
                     {error}
-                    <Button type="button" variant="ghost" disabled={busy} onClick={() => void load()}>
+                    <Button type="button" variant="ghost" disabled={busy} onClick={() => void refresh()}>
                         Reload curation
                     </Button>
                 </div>
@@ -763,7 +718,7 @@ export function CurationContent({ resourceId, refreshKey = false }: { resourceId
                     ))}
                     <WorkingState data={data} save={save} busy={busy} />
                     <Locations data={data} save={save} busy={busy} />
-                    {data.started && <History base={base} writable={data.can_write} save={save} busy={busy} version={version} />}
+                    {data.started && <History resourceId={resourceId} writable={data.can_write} save={save} busy={busy} />}
                 </>
             )}
         </div>

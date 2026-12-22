@@ -1,5 +1,5 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act, render, screen, waitFor } from '@tests/vitest/utils/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import RegisterDoiModal from '@/components/resources/modals/RegisterDoiModal';
@@ -184,7 +184,7 @@ describe('RegisterDoiModal', () => {
         });
 
         // Click on select to open dropdown
-        const selectTrigger = screen.getByRole('combobox');
+        const selectTrigger = await screen.findByRole('combobox');
         await userEvent.click(selectTrigger);
 
         // Check if prefixes are displayed
@@ -384,7 +384,6 @@ describe('RegisterDoiModal', () => {
     });
 
     it('displays error when API call fails and shows no prefixes', async () => {
-        using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
         mockGet.mockRejectedValue(new Error('Network error'));
 
         render(<RegisterDoiModal {...defaultProps} />);
@@ -402,9 +401,26 @@ describe('RegisterDoiModal', () => {
         // Submit button should be disabled when no prefix is available
         const submitButton = screen.getByRole('button', { name: /publish doi and landing page/i });
         expect(submitButton).toBeDisabled();
+    });
 
-        expect(diagnostic).toHaveBeenCalledTimes(1);
-        expect(diagnostic).toHaveBeenCalledWith('Failed to load prefix configuration:', expect.objectContaining({ message: 'Network error' }));
+    it('checks the DataCite state again on reopening and never shows the earlier answer', async () => {
+        const { rerender } = render(<RegisterDoiModal {...defaultProps} />);
+        await screen.findByText(/DataCite state: findable/);
+
+        rerender(<RegisterDoiModal {...defaultProps} isOpen={false} />);
+        const status = Promise.withResolvers<{ data: unknown }>();
+        mockGet.mockImplementation((url: string) =>
+            url.endsWith('/datacite-status') ? status.promise : Promise.resolve({ data: mockPrefixConfig }),
+        );
+        rerender(<RegisterDoiModal {...defaultProps} isOpen />);
+
+        expect(screen.getByText('Loading configuration...')).toBeInTheDocument();
+        expect(screen.queryByText(/DataCite state/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Publish DOI and landing page' })).toBeDisabled();
+
+        await act(async () => status.resolve({ data: { state: 'draft', mode: 'test', can_publish: false, can_update: false, publication: null } }));
+        expect(await screen.findByText(/DataCite state: draft/)).toBeInTheDocument();
+        expect(screen.getByText(/Publication is currently unavailable/)).toBeInTheDocument();
     });
 
     it('resets state when modal closes', async () => {
@@ -932,7 +948,6 @@ describe('RegisterDoiModal', () => {
     });
 
     it('blocks publication when the authenticated status is unavailable', async () => {
-        using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
         mockGet.mockImplementation((url: string) =>
             url.endsWith('/datacite-status') ? Promise.reject(new Error('Unavailable')) : Promise.resolve({ data: mockPrefixConfig }),
         );
@@ -940,8 +955,5 @@ describe('RegisterDoiModal', () => {
         expect(await screen.findByText(/Failed to load DOI prefix configuration/)).toBeVisible();
         expect(screen.getByRole('button', { name: 'Publish DOI and landing page' })).toBeDisabled();
         expect(mockPost).not.toHaveBeenCalled();
-
-        expect(diagnostic).toHaveBeenCalledTimes(1);
-        expect(diagnostic).toHaveBeenCalledWith('Failed to load prefix configuration:', expect.objectContaining({ message: 'Unavailable' }));
     });
 });

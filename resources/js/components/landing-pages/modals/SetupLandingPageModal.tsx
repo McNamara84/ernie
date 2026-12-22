@@ -29,6 +29,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSepa
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
+import { useDownloadUrlSuggestions, useLandingPageDomains, useLandingPageTemplateOptions } from '@/hooks/use-landing-page-lookups';
 import { cn } from '@/lib/utils';
 import type { User as AuthUser } from '@/types';
 import {
@@ -41,7 +42,6 @@ import {
     type LandingPageFile,
     type LandingPageLink,
     type LandingPageReviewStatus,
-    type LandingPageTemplateSummary,
 } from '@/types/landing-page';
 
 interface Resource {
@@ -63,6 +63,8 @@ interface SetupLandingPageModalProps {
     openPreviewOnSuccess?: boolean;
     onDirtyChange?: (dirty: boolean) => void;
 }
+
+const NO_DOMAINS: LandingPageDomain[] = [];
 
 const EMPTY_DOWNLOAD_URL_SUGGESTIONS: LandingPageDownloadUrlSuggestions = {
     domains: [],
@@ -94,16 +96,6 @@ type PersistedLandingPageDraftState = {
     landingPageTemplateId: number | null;
     links: LandingPageLink[];
     files: LandingPageFile[];
-};
-
-type ResourceTemplateOptions = {
-    templates: LandingPageTemplateSummary[];
-    community: { id: number; name: string } | null;
-    community_template: { id: number; name: string; slug: string } | null;
-    system_default: { id: number; name: string; slug: string };
-    automatic_template: { id: number; name: string; slug: string };
-    automatic_source: 'community' | 'default';
-    supports_community_inheritance: boolean;
 };
 
 function isLandingPageLinkKind(value: unknown): value is NonNullable<LandingPageLink['kind']> {
@@ -478,17 +470,16 @@ export default function SetupLandingPageModal({
     // External landing page state
     const [externalDomainId, setExternalDomainId] = useState<string>(String(existingConfig?.external_domain_id ?? ''));
     const [externalPath, setExternalPath] = useState<string>(existingConfig?.external_path ?? '');
-    const [availableDomains, setAvailableDomains] = useState<LandingPageDomain[]>([]);
+    const { data: availableDomains = NO_DOMAINS } = useLandingPageDomains(isOpen);
 
     // Custom templates state
-    const [customTemplates, setCustomTemplates] = useState<LandingPageTemplateSummary[]>([]);
-    const [templateOptions, setTemplateOptions] = useState<ResourceTemplateOptions | null>(null);
+    const { data: templateOptions } = useLandingPageTemplateOptions(resource.id, isOpen);
+    const customTemplates = templateOptions?.templates;
 
     // Download URL suggestion state
-    const [downloadUrlSuggestions, setDownloadUrlSuggestions] = useState<LandingPageDownloadUrlSuggestions>(EMPTY_DOWNLOAD_URL_SUGGESTIONS);
-    const [downloadUrlSuggestionsLoaded, setDownloadUrlSuggestionsLoaded] = useState(false);
-    const [downloadUrlSuggestionsLoading, setDownloadUrlSuggestionsLoading] = useState(false);
     const [downloadUrlSuggestionsOpen, setDownloadUrlSuggestionsOpen] = useState(false);
+    const suggestionsQuery = useDownloadUrlSuggestions(isOpen && downloadUrlSuggestionsOpen);
+    const downloadUrlSuggestions = suggestionsQuery.data ?? EMPTY_DOWNLOAD_URL_SUGGESTIONS;
     const [downloadUrlSuggestionQuery, setDownloadUrlSuggestionQuery] = useState('');
     const [activeDownloadUrlSuggestionIndex, setActiveDownloadUrlSuggestionIndex] = useState<number | null>(null);
     const [hasHydratedDraftState, setHasHydratedDraftState] = useState(false);
@@ -522,7 +513,10 @@ export default function SetupLandingPageModal({
     const isPhysicalObject = isIgsnLandingPageResourceType(resource.resourcetypegeneral);
     const eligibleTemplateType: 'resource' | 'igsn' = isPhysicalObject ? 'igsn' : 'resource';
     const eligibleCustomTemplates = useMemo(
-        () => customTemplates.filter((ct) => (ct.template_type ?? 'resource') === eligibleTemplateType && (!isPhysicalObject || !ct.is_default)),
+        () =>
+            (customTemplates ?? []).filter(
+                (ct) => (ct.template_type ?? 'resource') === eligibleTemplateType && (!isPhysicalObject || !ct.is_default),
+            ),
         [customTemplates, eligibleTemplateType, isPhysicalObject],
     );
     const builtInTemplateOptions = useMemo(
@@ -604,46 +598,6 @@ export default function SetupLandingPageModal({
         persistDraftState(currentDraftState);
     }, [baselineDraftState, clearPersistedDraftState, currentDraftState, hasHydratedDraftState, isOpen, persistDraftState, storageKey]);
 
-    const loadAvailableDomains = async () => {
-        try {
-            const response = await axios.get<{ domains: LandingPageDomain[] }>('/api/landing-page-domains/list');
-            setAvailableDomains(response.data.domains);
-        } catch (error) {
-            console.error('Failed to load landing page domains:', error);
-            // Non-critical: domains will be empty, select will show placeholder
-        }
-    };
-
-    const loadCustomTemplates = useCallback(async () => {
-        try {
-            const response = await axios.get<ResourceTemplateOptions>(`/resources/${resource.id}/landing-page/template-options`);
-            setCustomTemplates(response.data.templates ?? []);
-            setTemplateOptions(response.data);
-        } catch (error) {
-            console.error('Failed to load custom templates:', error);
-        }
-    }, [resource.id]);
-
-    const loadDownloadUrlSuggestions = async () => {
-        if (downloadUrlSuggestionsLoaded || downloadUrlSuggestionsLoading) {
-            return;
-        }
-
-        setDownloadUrlSuggestionsLoading(true);
-
-        try {
-            const response = await axios.get<{ suggestions: LandingPageDownloadUrlSuggestions }>('/api/landing-page-download-url-suggestions');
-            setDownloadUrlSuggestions(response.data.suggestions ?? EMPTY_DOWNLOAD_URL_SUGGESTIONS);
-            setDownloadUrlSuggestionsLoaded(true);
-        } catch (error) {
-            console.error('Failed to load landing page download URL suggestions:', error);
-            setDownloadUrlSuggestions(EMPTY_DOWNLOAD_URL_SUGGESTIONS);
-            setDownloadUrlSuggestionsLoaded(true);
-        } finally {
-            setDownloadUrlSuggestionsLoading(false);
-        }
-    };
-
     const loadLandingPageConfig = useCallback(async () => {
         setIsLoading(true);
         try {
@@ -671,30 +625,16 @@ export default function SetupLandingPageModal({
             } else {
                 void loadLandingPageConfig();
             }
-            void loadAvailableDomains();
-            void loadCustomTemplates();
         } else if (!isOpen) {
             setHasHydratedDraftState(false);
             setCurrentConfig(null);
             setPreviewUrl('');
             applyDraftState(buildDraftStateFromConfig(null));
-            setDownloadUrlSuggestions(EMPTY_DOWNLOAD_URL_SUGGESTIONS);
-            setDownloadUrlSuggestionsLoaded(false);
-            setDownloadUrlSuggestionsLoading(false);
             setDownloadUrlSuggestionsOpen(false);
             setDownloadUrlSuggestionQuery('');
             setActiveDownloadUrlSuggestionIndex(null);
         }
-    }, [
-        applyConfigState,
-        applyDraftState,
-        buildDraftStateFromConfig,
-        existingConfig,
-        isOpen,
-        loadCustomTemplates,
-        loadLandingPageConfig,
-        resource.id,
-    ]);
+    }, [applyConfigState, applyDraftState, buildDraftStateFromConfig, existingConfig, isOpen, loadLandingPageConfig, resource.id]);
 
     useEffect(() => {
         if (!supportsFtpUrl || hasUsableImportedFiles) {
@@ -923,8 +863,6 @@ export default function SetupLandingPageModal({
 
         setDownloadUrlSuggestionsOpen(true);
         setActiveDownloadUrlSuggestionIndex(null);
-
-        void loadDownloadUrlSuggestions();
     };
 
     const applyDownloadUrlSuggestion = (value: string) => {
@@ -1145,7 +1083,7 @@ export default function SetupLandingPageModal({
                                             // igsn → default_gfz_igsn) so the correct landing
                                             // page renderer is used regardless of which custom
                                             // template the curator picks.
-                                            const selected = customTemplates.find((ct) => ct.id === id);
+                                            const selected = customTemplates?.find((ct) => ct.id === id);
                                             const rendererKey =
                                                 (selected?.template_type ?? 'resource') === 'igsn' ? 'default_gfz_igsn' : 'default_gfz';
                                             setTemplate(rendererKey);
@@ -1298,14 +1236,11 @@ export default function SetupLandingPageModal({
                                                 if (!downloadUrlSuggestionsOpen) {
                                                     setDownloadUrlSuggestionsOpen(true);
                                                 }
-
-                                                void loadDownloadUrlSuggestions();
                                             }}
                                             onKeyDown={(event) => {
                                                 if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !downloadUrlSuggestionsOpen) {
                                                     setDownloadUrlSuggestionsOpen(true);
                                                     setActiveDownloadUrlSuggestionIndex(null);
-                                                    void loadDownloadUrlSuggestions();
                                                 }
 
                                                 if (event.key === 'ArrowDown') {
@@ -1347,7 +1282,7 @@ export default function SetupLandingPageModal({
                                         {shouldShowDownloadUrlSuggestions && (
                                             <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md">
                                                 <div id="ftp-url-suggestions" role="listbox" className="max-h-64 overflow-y-auto py-1">
-                                                    {downloadUrlSuggestionsLoading ? (
+                                                    {suggestionsQuery.isLoading ? (
                                                         <div className="px-3 py-2 text-sm text-muted-foreground" role="status">
                                                             Loading suggestions...
                                                         </div>

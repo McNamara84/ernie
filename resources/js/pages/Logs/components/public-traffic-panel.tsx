@@ -1,6 +1,7 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { Clock3, RefreshCw, TrendingDown, TrendingUp, Users } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 export type PublicTrafficPeriod = '4w' | '12w' | '52w';
@@ -251,44 +253,18 @@ function TrafficSkeleton() {
 
 export default function PublicTrafficPanel({ refreshKey = 0 }: PublicTrafficPanelProps) {
     const [period, setPeriod] = useState<PublicTrafficPeriod>('12w');
-    const [traffic, setTraffic] = useState<PublicTrafficResponse | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [retryKey, setRetryKey] = useState(0);
-
-    const loadTraffic = useCallback(
-        async (signal: AbortSignal): Promise<void> => {
-            setIsLoading(true);
-            setError(null);
-
-            try {
-                const response = await axios.get<PublicTrafficResponse>('/logs/public-traffic', {
-                    params: { period },
-                    signal,
-                });
-
-                if (!signal.aborted) {
-                    setTraffic(response.data);
-                }
-            } catch {
-                if (!signal.aborted) {
-                    setError('Public traffic could not be loaded.');
-                }
-            } finally {
-                if (!signal.aborted) {
-                    setIsLoading(false);
-                }
-            }
-        },
-        [period],
-    );
-
-    useEffect(() => {
-        const controller = new AbortController();
-        void loadTraffic(controller.signal);
-
-        return () => controller.abort();
-    }, [loadTraffic, refreshKey, retryKey]);
+    const {
+        data: traffic = null,
+        isFetching: isLoading,
+        isError,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.logs.publicTraffic(period, refreshKey),
+        queryFn: async ({ signal }) => (await axios.get<PublicTrafficResponse>('/logs/public-traffic', { params: { period }, signal })).data,
+        placeholderData: keepPreviousData,
+        staleTime: 0,
+    });
+    const error = isError && !isLoading ? 'Public traffic could not be loaded.' : null;
 
     return (
         <section className="min-w-0 space-y-4" aria-labelledby="public-traffic-title">
@@ -337,7 +313,7 @@ export default function PublicTrafficPanel({ refreshKey = 0 }: PublicTrafficPane
                         <p className="text-sm text-destructive" role="alert">
                             {error}
                         </p>
-                        <Button type="button" variant="outline" size="sm" onClick={() => setRetryKey((value) => value + 1)}>
+                        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
                             <RefreshCw aria-hidden="true" className="mr-2 size-4" /> Try again
                         </Button>
                     </CardContent>

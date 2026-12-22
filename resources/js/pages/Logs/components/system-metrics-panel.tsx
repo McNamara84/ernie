@@ -1,6 +1,7 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { Activity, Cpu, MemoryStick, RefreshCw, Server } from 'lucide-react';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { type ChartConfig, ChartContainer, ChartTooltip } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 type MetricsPeriod = 'day' | 'week';
@@ -246,44 +248,18 @@ function MetricsSkeleton() {
 
 export default function SystemMetricsPanel({ refreshKey = 0 }: SystemMetricsPanelProps) {
     const [period, setPeriod] = useState<MetricsPeriod>('day');
-    const [metrics, setMetrics] = useState<SystemMetricsResponse | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [retryKey, setRetryKey] = useState(0);
-
-    const loadMetrics = useCallback(
-        async (signal: AbortSignal): Promise<void> => {
-            setIsLoading(true);
-            setError(null);
-
-            try {
-                const response = await axios.get<SystemMetricsResponse>('/logs/system-metrics', {
-                    params: { period },
-                    signal,
-                });
-
-                if (!signal.aborted) {
-                    setMetrics(response.data);
-                }
-            } catch {
-                if (!signal.aborted) {
-                    setError('Server utilization could not be loaded.');
-                }
-            } finally {
-                if (!signal.aborted) {
-                    setIsLoading(false);
-                }
-            }
-        },
-        [period],
-    );
-
-    useEffect(() => {
-        const controller = new AbortController();
-        void loadMetrics(controller.signal);
-
-        return () => controller.abort();
-    }, [loadMetrics, refreshKey, retryKey]);
+    const {
+        data: metrics = null,
+        isFetching: isLoading,
+        isError,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.logs.systemMetrics(period, refreshKey),
+        queryFn: async ({ signal }) => (await axios.get<SystemMetricsResponse>('/logs/system-metrics', { params: { period }, signal })).data,
+        placeholderData: keepPreviousData,
+        staleTime: 0,
+    });
+    const error = isError && !isLoading ? 'Server utilization could not be loaded.' : null;
 
     const status = metrics?.status ?? 'collecting';
     const statusCopy = statusContent[status];
@@ -339,7 +315,7 @@ export default function SystemMetricsPanel({ refreshKey = 0 }: SystemMetricsPane
                         <p className="text-sm text-destructive" role="alert">
                             {error}
                         </p>
-                        <Button type="button" variant="outline" size="sm" onClick={() => setRetryKey((value) => value + 1)}>
+                        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
                             <RefreshCw aria-hidden="true" className="mr-2 size-4" />
                             Try again
                         </Button>
