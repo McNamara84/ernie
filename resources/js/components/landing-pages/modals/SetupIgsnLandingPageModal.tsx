@@ -23,14 +23,9 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSepa
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
+import { useLandingPageDomains, useLandingPageTemplateOptions, useLandingPageTemplates } from '@/hooks/use-landing-page-lookups';
 import type { User as AuthUser } from '@/types';
-import {
-    getDefaultIgsnTemplate,
-    getIgsnTemplateOptions,
-    type LandingPageConfig,
-    type LandingPageDomain,
-    type LandingPageTemplateSummary,
-} from '@/types/landing-page';
+import { getDefaultIgsnTemplate, getIgsnTemplateOptions, type LandingPageConfig, type LandingPageDomain } from '@/types/landing-page';
 
 interface IgsnResource {
     id: number;
@@ -39,14 +34,7 @@ interface IgsnResource {
     [key: string]: unknown;
 }
 
-interface IgsnTemplateOptions {
-    community: { id: number; name: string } | null;
-    community_template: { id: number; name: string; slug: string } | null;
-    system_default: { id: number; name: string; slug: string };
-    automatic_template: { id: number; name: string; slug: string };
-    automatic_source: 'community' | 'default';
-    supports_community_inheritance: boolean;
-}
+const NO_DOMAINS: LandingPageDomain[] = [];
 
 interface SetupIgsnLandingPageModalProps {
     resource: IgsnResource;
@@ -78,9 +66,9 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
     const [currentConfig, setCurrentConfig] = useState<LandingPageConfig | null>(existingConfig ?? null);
     const [externalDomainId, setExternalDomainId] = useState<string>(String(existingConfig?.external_domain_id ?? ''));
     const [externalPath, setExternalPath] = useState<string>(existingConfig?.external_path ?? '');
-    const [availableDomains, setAvailableDomains] = useState<LandingPageDomain[]>([]);
-    const [customTemplates, setCustomTemplates] = useState<LandingPageTemplateSummary[]>([]);
-    const [templateInheritance, setTemplateInheritance] = useState<IgsnTemplateOptions | null>(null);
+    const { data: availableDomains = NO_DOMAINS } = useLandingPageDomains(isOpen);
+    const { data: customTemplates } = useLandingPageTemplates(isOpen);
+    const { data: templateInheritance } = useLandingPageTemplateOptions(resource.id, isOpen);
     const [landingPageTemplateId, setLandingPageTemplateId] = useState<number | null>(
         getHydratedLandingPageTemplateId(initialTemplate, existingConfig),
     );
@@ -95,7 +83,7 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
     const isExternal = template === 'external';
 
     const eligibleCustomTemplates = useMemo(
-        () => customTemplates.filter((customTemplate) => !customTemplate.is_default && customTemplate.template_type === 'igsn'),
+        () => (customTemplates ?? []).filter((customTemplate) => !customTemplate.is_default && customTemplate.template_type === 'igsn'),
         [customTemplates],
     );
 
@@ -121,9 +109,6 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                 // Load from server
                 loadLandingPageConfig();
             }
-            loadAvailableDomains();
-            loadCustomTemplates();
-            loadTemplateInheritance();
         } else if (!isOpen) {
             // Reset state when modal closes
             setCurrentConfig(null);
@@ -133,48 +118,9 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
             setExternalDomainId('');
             setExternalPath('');
             setLandingPageTemplateId(null);
-            setTemplateInheritance(null);
         }
         // oxlint-disable-next-line react/exhaustive-deps
     }, [applyConfigState, existingConfig, isOpen, resource.id]);
-
-    const loadAvailableDomains = async () => {
-        try {
-            const response = await axios.get<{ domains: LandingPageDomain[] }>('/api/landing-page-domains/list');
-            setAvailableDomains(response.data.domains ?? []);
-        } catch (error) {
-            if (isLandingPageNotFoundError(error)) {
-                setAvailableDomains([]);
-                return;
-            }
-
-            console.error('Failed to load landing page domains:', error);
-        }
-    };
-
-    const loadCustomTemplates = async () => {
-        try {
-            const response = await axios.get<{ templates: LandingPageTemplateSummary[] }>('/api/landing-page-templates');
-            setCustomTemplates(response.data.templates ?? []);
-        } catch (error) {
-            if (isLandingPageNotFoundError(error)) {
-                setCustomTemplates([]);
-                return;
-            }
-
-            console.error('Failed to load custom templates:', error);
-        }
-    };
-
-    const loadTemplateInheritance = async () => {
-        try {
-            const response = await axios.get<IgsnTemplateOptions>(`/resources/${resource.id}/landing-page/template-options`);
-            setTemplateInheritance(response.data);
-        } catch (error) {
-            setTemplateInheritance(null);
-            console.error('Failed to load IGSN template inheritance context:', error);
-        }
-    };
 
     const loadLandingPageConfig = async () => {
         setIsLoading(true);

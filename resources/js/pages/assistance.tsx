@@ -2,7 +2,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { AlertTriangle, Building2, Check, Plus, RefreshCw, User, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { DeclineReasonDialog } from '@/components/assistance/decline-reason-dialog';
@@ -11,6 +11,7 @@ import { RelationTypeCorrectionCard } from '@/components/assistance/relation-typ
 import { RelationTypeSelect } from '@/components/assistance/relation-type-select';
 import { ResourceReview } from '@/components/assistance/resource-review';
 import { SubjectHierarchyCorrectionCard } from '@/components/assistance/subject-hierarchy-correction-card';
+import { JobStatusPoller } from '@/components/job-status-poller';
 import { ResourceImpactFilters } from '@/components/resource-impact-filters';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -1539,11 +1540,15 @@ function DescriptionSegmentationSuggestionCard({
 interface SectionState {
     isChecking: boolean;
     progress: string;
+    /** The discovery job that is followed until it ends. */
+    jobId: string | null;
     processingIds: Set<number>;
 }
 
+const IDLE_CHECK = { isChecking: false, progress: '', jobId: null } as const;
+
 function useSectionState(manifests: AssistantManifest[]) {
-    const defaultState = (): SectionState => ({ isChecking: false, progress: '', processingIds: new Set() });
+    const defaultState = (): SectionState => ({ ...IDLE_CHECK, processingIds: new Set() });
 
     const [states, setStates] = useState<Record<string, SectionState>>(() => {
         const initial: Record<string, SectionState> = {};
@@ -1570,8 +1575,6 @@ function useSectionState(manifests: AssistantManifest[]) {
         });
     }, [manifests]);
 
-    const pollingRefs = useRef<Record<string, ReturnType<typeof setTimeout> | null>>({});
-
     const patch = useCallback((id: string, update: Partial<SectionState>) => {
         setStates((prev) => {
             const current = prev[id] ?? defaultState();
@@ -1597,17 +1600,7 @@ function useSectionState(manifests: AssistantManifest[]) {
         });
     }, []);
 
-    // Cleanup all polling on unmount
-    useEffect(() => {
-        const refs = pollingRefs.current;
-        return () => {
-            for (const timer of Object.values(refs)) {
-                if (timer !== null) clearTimeout(timer);
-            }
-        };
-    }, []);
-
-    return { states, patch, addProcessingId, removeProcessingId, pollingRefs };
+    return { states, patch, addProcessingId, removeProcessingId };
 }
 
 // ── Main page component ──────────────────────────────────────────────
@@ -1628,7 +1621,7 @@ export default function AssistancePage({
     const summaryQuery = useAssistanceSummary(filters, !hasInitialReviewData);
     const summaryError = summaryQuery.error instanceof AssistanceRequestError ? summaryQuery.error : null;
     const communityOptions = initialCommunityOptions ?? summaryQuery.data?.communityOptions ?? [];
-    const { states, patch, addProcessingId, removeProcessingId, pollingRefs } = useSectionState(manifests);
+    const { states, patch, addProcessingId, removeProcessingId } = useSectionState(manifests);
     const [acceptanceInputs, setAcceptanceInputs] = useState<Record<string, SuggestionAcceptanceInput>>({});
     const [pendingHierarchyDecline, setPendingHierarchyDecline] = useState<{ manifest: AssistantManifest; id: number } | null>(null);
 
@@ -1739,72 +1732,45 @@ export default function AssistancePage({
         [scrollToAssistantResults],
     );
 
-    // ── Polling logic ────────────────────────────────────────────────
+    // ── Job status ───────────────────────────────────────────────────
 
-    const stopPolling = useCallback(
-        (id: string) => {
-            const timer = pollingRefs.current[id];
-            if (timer !== null) {
-                clearTimeout(timer);
-                pollingRefs.current[id] = null;
+    const handleStatus = (manifest: AssistantManifest, status: CheckStatusResponse) => {
+        if (status.status === 'completed') {
+            patch(manifest.id, IDLE_CHECK);
+
+            const feedback = completionFeedback(manifest, status);
+
+            if (feedback.hasResults) {
+                toast.success(feedback.message);
+            } else {
+                toast.info(feedback.message);
             }
-        },
-        [pollingRefs],
-    );
+            reloadAssistanceSections();
+        } else if (status.status === 'failed') {
+            patch(manifest.id, IDLE_CHECK);
+            toast.error(`${manifest.name} failed: ${status.error ?? 'Unknown error'}`);
+        } else {
+            patch(manifest.id, { progress: status.progress ?? '' });
+        }
+    };
 
-    const startPolling = useCallback(
-        (manifest: AssistantManifest, jobId: string) => {
-            const id = manifest.id;
-
-            const pollStatus = async () => {
-                try {
-                    const { data: status } = await axios.get<CheckStatusResponse>(`/assistance/check/${id}/${jobId}/status`);
-                    patch(id, { progress: status.progress ?? '' });
-
-                    if (status.status === 'completed') {
-                        pollingRefs.current[id] = null;
-                        patch(id, { isChecking: false, progress: '' });
-
-                        const feedback = completionFeedback(manifest, status);
-
-                        if (feedback.hasResults) {
-                            toast.success(feedback.message);
-                        } else {
-                            toast.info(feedback.message);
-                        }
-                        reloadAssistanceSections();
-                    } else if (status.status === 'failed') {
-                        pollingRefs.current[id] = null;
-                        patch(id, { isChecking: false, progress: '' });
-                        toast.error(`${manifest.name} failed: ${status.error ?? 'Unknown error'}`);
-                    } else {
-                        pollingRefs.current[id] = setTimeout(pollStatus, 3000);
-                    }
-                } catch {
-                    pollingRefs.current[id] = null;
-                    patch(id, { isChecking: false, progress: '' });
-                    toast.error(`Failed to check ${manifest.name} status.`);
-                }
-            };
-
-            pollingRefs.current[id] = setTimeout(pollStatus, 3000);
-        },
-        [patch, pollingRefs, reloadAssistanceSections],
-    );
+    const handleStatusError = (manifest: AssistantManifest) => {
+        patch(manifest.id, IDLE_CHECK);
+        toast.error(`Failed to check ${manifest.name} status.`);
+    };
 
     // ── Check one assistant ──────────────────────────────────────────
 
     const handleCheck = useCallback(
         async (manifest: AssistantManifest) => {
             const id = manifest.id;
-            patch(id, { isChecking: true, progress: manifest.statusLabels.checking ?? 'Starting...' });
-            stopPolling(id);
+            patch(id, { isChecking: true, progress: manifest.statusLabels.checking ?? 'Starting...', jobId: null });
 
             try {
                 const { data } = await axios.post<{ jobId: string }>(`/assistance/check/${id}`);
-                startPolling(manifest, data.jobId);
+                patch(id, { jobId: data.jobId });
             } catch (error) {
-                patch(id, { isChecking: false, progress: '' });
+                patch(id, IDLE_CHECK);
                 if (axios.isAxiosError(error) && error.response?.status === 409) {
                     toast.warning(error.response.data?.error ?? manifest.statusLabels.already_running ?? 'Already running.');
                 } else {
@@ -1812,15 +1778,14 @@ export default function AssistancePage({
                 }
             }
         },
-        [patch, stopPolling, startPolling],
+        [patch],
     );
 
     // ── Check all ────────────────────────────────────────────────────
 
     const handleCheckAll = useCallback(async () => {
         for (const m of manifests) {
-            patch(m.id, { isChecking: true, progress: m.statusLabels.checking ?? 'Starting...' });
-            stopPolling(m.id);
+            patch(m.id, { isChecking: true, progress: m.statusLabels.checking ?? 'Starting...', jobId: null });
         }
 
         try {
@@ -1831,9 +1796,9 @@ export default function AssistancePage({
                 const errorKey = `${m.id}Error`;
 
                 if (data[jobIdKey]) {
-                    startPolling(m, data[jobIdKey]);
+                    patch(m.id, { jobId: data[jobIdKey] });
                 } else {
-                    patch(m.id, { isChecking: false, progress: '' });
+                    patch(m.id, IDLE_CHECK);
                     if (data[errorKey]) {
                         toast.warning(data[errorKey]);
                     }
@@ -1841,7 +1806,7 @@ export default function AssistancePage({
             }
         } catch (error) {
             for (const m of manifests) {
-                patch(m.id, { isChecking: false, progress: '' });
+                patch(m.id, IDLE_CHECK);
             }
             if (axios.isAxiosError(error) && error.response?.status === 409) {
                 const responseData = error.response.data as Record<string, string> | undefined;
@@ -1863,7 +1828,7 @@ export default function AssistancePage({
                 toast.error('Failed to start discovery.');
             }
         }
-    }, [manifests, patch, stopPolling, startPolling]);
+    }, [manifests, patch]);
 
     // ── Accept / Decline ─────────────────────────────────────────────
 
@@ -2220,6 +2185,21 @@ export default function AssistancePage({
                 )}
 
                 <ResourceImpactFilters filters={filters} communityOptions={communityOptions} onChange={handleFiltersChange} />
+
+                {manifests.map((manifest) => {
+                    const jobId = states[manifest.id]?.jobId;
+
+                    return (
+                        jobId && (
+                            <JobStatusPoller<CheckStatusResponse>
+                                key={manifest.id}
+                                url={`/assistance/check/${manifest.id}/${jobId}/status`}
+                                onStatus={(status) => handleStatus(manifest, status)}
+                                onError={() => handleStatusError(manifest)}
+                            />
+                        )
+                    );
+                })}
 
                 {/* Progress indicators */}
                 {manifests.map((manifest) => {

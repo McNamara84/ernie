@@ -1,9 +1,17 @@
-import { act, renderHook } from '@testing-library/react';
+import { act } from '@testing-library/react';
+import { renderHookWithQueryClient as renderHook } from '@tests/vitest/helpers/render-with-query-client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { useVocabularyUpdate } from '@/hooks/use-vocabulary-update';
 
 const response = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
+
+/** Starts the update and lets the request, the state updates and the first poll run. */
+const trigger = (result: { current: { triggerUpdate: () => void } }) =>
+    act(async () => {
+        result.current.triggerUpdate();
+        await vi.advanceTimersByTimeAsync(100);
+    });
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -28,7 +36,7 @@ it('retries transient failures, reports progress and applies the completed resul
     vi.stubGlobal('fetch', fetch);
     const complete = vi.fn();
     const { result } = renderHook(() => useVocabularyUpdate('/pid-settings', 'raid', complete));
-    await act(() => result.current.triggerUpdate());
+    await trigger(result);
     expect(result.current.isUpdating).toBe(true);
     expect(fetch).toHaveBeenCalledWith(
         '/pid-settings/raid/update',
@@ -54,7 +62,7 @@ it.each([400, 401, 403, 404])('stops polling on HTTP %i', async (status) => {
     vi.stubGlobal('fetch', fetch);
     const complete = vi.fn();
     const { result } = renderHook(() => useVocabularyUpdate('/thesauri', 'platforms', complete));
-    await act(() => result.current.triggerUpdate());
+    await trigger(result);
     expect(result.current.jobStatus).toMatchObject({ status: 'failed', error: `HTTP ${status}` });
     await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(fetch).toHaveBeenCalledTimes(2);
@@ -65,7 +73,7 @@ it('shows a rejected update request without starting a poll', async () => {
     const fetch = vi.fn().mockResolvedValue(response({ error: 'Update unavailable' }, 503));
     vi.stubGlobal('fetch', fetch);
     const { result } = renderHook(() => useVocabularyUpdate('/thesauri', 'platforms', vi.fn()));
-    await act(() => result.current.triggerUpdate());
+    await trigger(result);
     expect(result.current.jobStatus).toMatchObject({ status: 'failed', error: 'Update unavailable' });
     expect(fetch).toHaveBeenCalledTimes(1);
 });
@@ -79,7 +87,7 @@ it('keeps only one poll in flight and ignores a late completion after unmount', 
     vi.stubGlobal('fetch', fetch);
     const complete = vi.fn();
     const { result, unmount } = renderHook(() => useVocabularyUpdate('/pid-settings', 'pid4inst', complete));
-    await act(() => result.current.triggerUpdate());
+    await trigger(result);
     await act(() => vi.advanceTimersByTimeAsync(6000));
     expect(fetch).toHaveBeenCalledTimes(2);
     const signal: AbortSignal = fetch.mock.calls[1][1].signal;

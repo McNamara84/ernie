@@ -204,7 +204,7 @@ describe('IgsnRegistrationRunModal', () => {
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={baseRun} />);
 
         await act(async () => {
-            await Promise.resolve();
+            await vi.advanceTimersByTimeAsync(100);
         });
         expect(mockGet).toHaveBeenCalledTimes(1);
 
@@ -267,6 +267,34 @@ describe('IgsnRegistrationRunModal', () => {
             );
         });
         expect(mockToastSuccess).toHaveBeenCalledWith('IGSN registration queued.');
+    });
+
+    it('keeps the current issues visible while the next page loads', async () => {
+        const pausedRun: IgsnRegistrationRun = { ...baseRun, status: 'paused', can_resume: true };
+        const page = (current: number) => ({
+            data: {
+                items: [{ id: current, identifier: `ISSUE-${current}`, status: 'failed', error_message: null }],
+                pagination: { current_page: current, last_page: 2, total: 2 },
+            },
+        });
+        const secondPage = Promise.withResolvers<ReturnType<typeof page>>();
+        mockGet
+            .mockResolvedValueOnce({ data: { run: pausedRun } })
+            .mockResolvedValueOnce(page(1))
+            .mockReturnValueOnce(secondPage.promise);
+        const user = userEvent.setup();
+
+        render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={pausedRun} />);
+        await screen.findByText('ISSUE-1');
+        await user.click(screen.getByRole('button', { name: 'Next' }));
+
+        expect(mockGet).toHaveBeenLastCalledWith(`/igsns/batch-register/${pausedRun.id}/items`, { params: { issues: 1, page: 2 } });
+        expect(screen.getByText('ISSUE-1')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+
+        await act(async () => secondPage.resolve(page(2)));
+        expect(await screen.findByText('ISSUE-2')).toBeInTheDocument();
+        expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
     });
 
     it('preserves loaded issues when the parent refreshes the same run', async () => {
@@ -426,7 +454,7 @@ describe('IgsnRegistrationRunModal', () => {
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={baseRun} />);
 
         await act(async () => {
-            await Promise.resolve();
+            await vi.advanceTimersByTimeAsync(100);
         });
         expect(screen.getByText('Registration status is temporarily unavailable.')).toBeInTheDocument();
 

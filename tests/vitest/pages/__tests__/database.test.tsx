@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 
-import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act, render, screen, within } from '@tests/vitest/utils/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const axiosGetMock = vi.hoisted(() => vi.fn());
@@ -173,7 +173,7 @@ describe('DatabasePage', () => {
         expect(screen.getByText('pending')).toBeInTheDocument();
     });
 
-    it('polls active exports and updates the row when a dump completes', async () => {
+    it('polls active exports past a failed request until the dump completes', async () => {
         vi.useFakeTimers();
         const completedExport = makeExport({
             id: 'dump-active',
@@ -181,7 +181,10 @@ describe('DatabasePage', () => {
             filename: 'ernie-complete.sql.gz',
             downloadUrl: '/database/dumps/dump-active/download',
         });
-        axiosGetMock.mockResolvedValueOnce({ data: { export: completedExport } });
+        axiosGetMock
+            .mockReset()
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce({ data: { export: completedExport } });
 
         renderDatabasePage([
             makeTarget({
@@ -195,14 +198,25 @@ describe('DatabasePage', () => {
         ]);
 
         expect(screen.getByText('Updating')).toBeInTheDocument();
+        expect(axiosGetMock).not.toHaveBeenCalled();
 
         await act(async () => {
-            await vi.advanceTimersByTimeAsync(3000);
+            await vi.advanceTimersByTimeAsync(3100);
+        });
+        expect(screen.getByText('ernie-running.sql.gz')).toBeInTheDocument();
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(3100);
         });
 
         expect(axiosGetMock).toHaveBeenCalledWith('/database/dumps/dump-active/status');
         expect(screen.getByText('ernie-complete.sql.gz')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /download ernie database dump/i })).toHaveAttribute('href', '/database/dumps/dump-active/download');
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(9000);
+        });
+        expect(axiosGetMock).toHaveBeenCalledTimes(2);
     });
 
     it('shows backend error messages when starting a dump fails', async () => {

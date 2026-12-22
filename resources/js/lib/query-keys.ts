@@ -30,6 +30,55 @@ export const queryKeys = {
         keywordSuggestions: (basePath: string, query: string) => ['portal', 'keyword-suggestions', basePath, query] as const,
         resourcePreview: (basePath: string, resourceId: number) => ['portal', 'resource-preview', basePath, resourceId] as const,
     },
+    licenses: {
+        forResourceType: (resourceTypeId: string) => ['licenses', 'ernie', resourceTypeId] as const,
+    },
+    relatedItems: {
+        list: (resourceId: number | null) => ['related-items', 'list', resourceId] as const,
+        vocabularies: () => ['related-items', 'vocabularies'] as const,
+    },
+    logs: {
+        systemMetrics: (period: string, refreshKey: number) => ['logs', 'system-metrics', period, refreshKey] as const,
+        publicTraffic: (period: string, refreshKey: number) => ['logs', 'public-traffic', period, refreshKey] as const,
+    },
+    jobs: {
+        status: (url: string) => ['jobs', 'status', url] as const,
+    },
+    vocabularyUpdate: {
+        status: (base: string, jobId: string | undefined) => ['vocabulary-update', base, jobId] as const,
+    },
+    databaseDumps: {
+        status: (targetKey: string, exportId: string | undefined) => ['database-dumps', targetKey, exportId] as const,
+    },
+    dataciteUrlUpdate: {
+        preview: (scope: string) => ['datacite-url-update', 'preview', scope] as const,
+        run: (runId: string | null) => ['datacite-url-update', 'run', runId] as const,
+        issues: (runId: string | null) => ['datacite-url-update', 'issues', runId] as const,
+    },
+    datacite: {
+        action: (resourceId: number | null) => ['datacite', 'action', resourceId] as const,
+    },
+    landingPages: {
+        domains: () => ['landing-pages', 'domains'] as const,
+        templates: () => ['landing-pages', 'templates'] as const,
+        templateOptions: (resourceId: number | null) => ['landing-pages', 'template-options', resourceId] as const,
+        downloadUrlSuggestions: () => ['landing-pages', 'download-url-suggestions'] as const,
+    },
+    igsnLandingPageSetup: {
+        preview: (ids: readonly number[], publish: boolean, template: string) =>
+            ['igsn-landing-page-setup', 'preview', ids, publish, template] as const,
+        run: (runId: string, page: number) => ['igsn-landing-page-setup', 'run', runId, page] as const,
+    },
+    curation: {
+        panel: (resourceId: number) => ['curation', 'panel', resourceId] as const,
+        history: (resourceId: number) => ['curation', 'history', resourceId] as const,
+        events: (resourceId: number, notesOnly: boolean) => [...queryKeys.curation.history(resourceId), notesOnly] as const,
+        users: (mentions: boolean, search: string) => ['curation', 'users', mentions, search] as const,
+    },
+    igsnRegistration: {
+        run: (runId: string | null) => ['igsn-registration', 'run', runId] as const,
+        issues: (runId: string | null, page: number) => ['igsn-registration', 'issues', runId, page] as const,
+    },
     assistance: {
         root: () => ['assistance', 'review'] as const,
         summary: (doi: string | null, communityId: number | null) => [...queryKeys.assistance.root(), 'summary', doi, communityId] as const,

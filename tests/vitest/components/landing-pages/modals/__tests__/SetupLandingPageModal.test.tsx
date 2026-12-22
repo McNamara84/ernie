@@ -1,8 +1,8 @@
 import '@testing-library/jest-dom/vitest';
 
-import { act, render as rawRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
+import { act, render as rawRender, screen, waitFor } from '@tests/vitest/utils/render';
 import axios from 'axios';
 import { toast } from 'sonner';
 import type { Mock } from 'vitest';
@@ -196,7 +196,7 @@ describe('SetupLandingPageModal', () => {
         const failure = new Error('Template catalogue offline');
         mockModalGetRequests({ templatesError: failure });
         await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
-        expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to load custom templates:', failure);
+        expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to load landing page template options:', failure);
         expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
@@ -379,7 +379,9 @@ describe('SetupLandingPageModal', () => {
             mockModalGetRequests({ downloadSuggestions: { domains: [{ value: 'https://datapub.gfz.de/download', usage_count: 0 }], urls: [] } });
             rerender(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
             await openDownloadInput();
-            expect(await screen.findByRole('option', { name: /https:\/\/datapub.gfz.de\/download/ })).toBeInTheDocument();
+            await waitFor(() =>
+                expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['https://datapub.gfz.de/download0x']),
+            );
         });
     });
 
@@ -1513,8 +1515,14 @@ describe('SetupLandingPageModal', () => {
             const pending = Promise.withResolvers<{ data: { review_status: LandingPageReviewStatus } }>();
             mockedAxiosPut.mockReturnValueOnce(pending.promise);
             await render(
-                <SetupLandingPageModal context="editor-registration" resource={mockResource} isOpen onClose={mockOnClose}
-                    onSuccess={onSuccess} onReviewStatusChanged={onReviewStatusChanged} />,
+                <SetupLandingPageModal
+                    context="editor-registration"
+                    resource={mockResource}
+                    isOpen
+                    onClose={mockOnClose}
+                    onSuccess={onSuccess}
+                    onReviewStatusChanged={onReviewStatusChanged}
+                />,
             );
             const download = await screen.findByLabelText('Download URL');
             await user.clear(download);
@@ -1526,7 +1534,10 @@ describe('SetupLandingPageModal', () => {
             toggle.focus();
             await user.keyboard(' ');
             expect(toggle).toBeDisabled();
-            expect(mockedAxiosPut).toHaveBeenCalledExactlyOnceWith('/resources/123/landing-page/review-status', { landing_page_id: 1, enabled: true });
+            expect(mockedAxiosPut).toHaveBeenCalledExactlyOnceWith('/resources/123/landing-page/review-status', {
+                landing_page_id: 1,
+                enabled: true,
+            });
             await act(async () => pending.resolve({ data: { review_status: inReview } }));
             expect(toggle).toBeChecked();
             expect(download).toHaveValue('https://example.org/unsaved');
