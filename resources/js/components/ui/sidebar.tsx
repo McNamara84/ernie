@@ -204,8 +204,12 @@ function Sidebar({
   }
 
   return (
+    // This wrapper is as tall as the page, but its gap has no height and the
+    // visible sidebar is fixed. Browsers would choose the wrapper itself as the
+    // scroll anchor and stop compensating when content above the viewport
+    // changes height, so the page content below would jump.
     <div
-      className="group peer hidden text-sidebar-foreground md:block"
+      className="group peer hidden text-sidebar-foreground [overflow-anchor:none] md:block"
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-variant={variant}

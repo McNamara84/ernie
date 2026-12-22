@@ -140,10 +140,6 @@ If the repository stays under `D:\` or another NTFS path:
     - Main URL: `https://ernie.localhost:3333`
     - Localhost fallback after switching `ERNIE_DEV_HOST` and `ERNIE_DEV_SESSION_DOMAIN`: `https://localhost:3333`
 
-    The first build compiles Traefik 3.8.2 from its verified release archive
-    with `golang.org/x/net` 0.65.0. Allow a few extra minutes for Go to download
-    the modules and compile the proxy. The Docker build cache speeds up later builds.
-
     The Traefik dashboard uses port 8080 by default. If another local application
     such as ELMO uses that port, set `TRAEFIK_DASHBOARD_PORT=8084` in `.env.docker`
     before starting the stack.
@@ -1602,6 +1598,25 @@ extension update must be included in the repository before the locked project
 can pass this stage; the probe does not substitute unreviewed development code.
 
 ### Dependency update evidence
+
+#### 22 December 2026
+
+The Traefik service now runs the official 3.8.3 image. Until this update the
+Dockerfile still copied a self-compiled 3.8.2 binary over the 3.8.3 image, so the
+[3.8.3 security fixes](https://github.com/traefik/traefik/releases/tag/v3.8.3)
+were not active. The official binary includes `golang.org/x/net` 0.65.0, which
+makes the self-compiled build unnecessary.
+
+The PHP 8.5.14, Composer 2.11.4, Go 1.27.5 and Wolfi images keep their versions
+with refreshed digests. The update also includes Pest 5.5.0, CommonMark 2.11.1,
+Vite 8.4.5, MapLibre GL 6.23.1, six F-UJI Python packages and
+`actions/create-github-app-token` 3.5.0. Run `npm ci`, rebuild the development
+services with `npm run docker:dev:up:d` and refresh the
+[separate Docker dependency volumes](testing.md).
+
+Pest 5.5.0 still excludes PHPUnit versions above 13.4.7, so ParaTest stays on
+7.29.0. RapidFuzz 4 is excluded by F-UJI 4.0.1, and phpredis has no stable
+release that supports PHP 8.6.
 
 #### 18 December 2026
 

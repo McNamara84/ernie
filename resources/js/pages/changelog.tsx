@@ -79,6 +79,11 @@ export const browserNavigation = {
     reload: () => window.location.reload(),
 };
 
+/** Without animation, a closed panel leaves in the same render. Scrolling to the opened release then uses the final layout. */
+function PanelPresence({ animated, children }: { animated: boolean; children: React.ReactNode }) {
+    return animated ? <AnimatePresence initial={false}>{children}</AnimatePresence> : children;
+}
+
 export default function Changelog() {
     const [releases, setReleases] = useState<Release[]>([]);
     const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -508,7 +513,9 @@ export default function Changelog() {
                                     return (
                                         <motion.li
                                             key={release.version}
-                                            className="relative"
+                                            // Inertia scrolls to the top when a fragment has no matching element.
+                                            id={`v${release.version}`}
+                                            className="relative scroll-mt-20 md:scroll-mt-6"
                                             ref={(el) => {
                                                 releaseRefs.current[index] = el;
                                             }}
@@ -571,7 +578,7 @@ export default function Changelog() {
                                                     </span>
                                                     <span className="ml-4 text-sm text-gray-700 dark:text-gray-300">{release.date}</span>
                                                 </Button>
-                                                <AnimatePresence initial={false}>
+                                                <PanelPresence animated={!prefersReducedMotion}>
                                                     {isOpen && (
                                                         <motion.div
                                                             id={panelId}
@@ -657,7 +664,7 @@ export default function Changelog() {
                                                             })}
                                                         </motion.div>
                                                     )}
-                                                </AnimatePresence>
+                                                </PanelPresence>
                                             </div>
                                         </motion.li>
                                     );

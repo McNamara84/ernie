@@ -32,7 +32,9 @@ export async function useCommunityCatalogue(page: Page, entries: Community[] = c
 }
 
 export async function openCommunities(page: Page, path = '/communities') {
-    const navigate = () => page.goto(path, { waitUntil: 'domcontentloaded' });
+    // WebKit repeats the fragment navigation when a stylesheet arrives after the first render. That
+    // scrolls the page and moves the keyboard starting point, so tests need the completed page load.
+    const navigate = () => page.goto(path, { waitUntil: 'load' });
     const response = await navigate().catch((error: unknown) => {
         if (!(error instanceof Error) || !error.message.includes('SSL connect error')) throw error;
         return navigate();

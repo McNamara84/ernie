@@ -782,3 +782,97 @@ describe('ControlledVocabulariesField - responsive tab metadata', () => {
         expect(screen.getByRole('tab', { name: 'Platforms' })).not.toHaveAttribute('aria-describedby');
     });
 });
+
+describe('ControlledVocabulariesField - while the vocabularies load', () => {
+    const enabledThesauri = {
+        science_keywords: true,
+        platforms: true,
+        instruments: true,
+        chronostratigraphy: true,
+        gemet: true,
+        analytical_methods: true,
+        euroscivoc: true,
+        simple_lithology: true,
+    };
+    const scienceKeywords: VocabularyKeyword[] = [
+        {
+            id: 'sci-1',
+            text: 'Earth Science',
+            language: 'en',
+            scheme: 'GCMD Science Keywords',
+            schemeURI: 'https://gcmd.nasa.gov/kms/concepts/concept_scheme/sciencekeywords',
+            description: 'Science keyword',
+            children: [],
+        },
+    ];
+    const platforms: VocabularyKeyword[] = [
+        {
+            id: 'plat-1',
+            text: 'Research aircraft',
+            language: 'en',
+            scheme: 'GCMD Platforms',
+            schemeURI: 'https://gcmd.nasa.gov/kms/concepts/concept_scheme/platforms',
+            description: 'Platform keyword',
+            children: [],
+        },
+    ];
+    const emptyProps = {
+        scienceKeywords: [] as VocabularyKeyword[],
+        platforms: [] as VocabularyKeyword[],
+        instruments: [] as VocabularyKeyword[],
+        selectedKeywords: [] as SelectedKeyword[],
+        onChange: vi.fn(),
+        enabledThesauri,
+    };
+    const searchInput = () => screen.getByPlaceholderText(/^Search all vocabularies/);
+
+    it('shows the tabs, a loading panel and a disabled search until the vocabularies arrive', () => {
+        const { rerender } = render(<ControlledVocabulariesField {...emptyProps} loading />);
+
+        expect(screen.getByRole('tablist', { name: 'Controlled vocabularies' })).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Loading vocabularies...');
+        expect(searchInput()).toBeDisabled();
+
+        rerender(<ControlledVocabulariesField {...emptyProps} scienceKeywords={scienceKeywords} loading={false} />);
+
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(screen.getByText('Earth Science')).toBeInTheDocument();
+        expect(searchInput()).toBeEnabled();
+    });
+
+    it('opens a tab with selected keywords that becomes available while loading', () => {
+        const props = {
+            ...emptyProps,
+            selectedKeywords: [
+                {
+                    id: 'http://resource.geosciml.org/classifier/cgi/lithology/rock',
+                    text: 'Rock',
+                    path: 'Rock',
+                    language: 'en',
+                    scheme: 'CGI Simple Lithology',
+                    schemeURI: 'http://resource.geosciml.org/classifierscheme/cgi/2016.01/simplelithology',
+                },
+            ],
+        };
+        const { rerender } = render(<ControlledVocabulariesField {...props} showSimpleLithologyTab={false} loading />);
+
+        expect(screen.getByRole('tab', { name: 'Science Keywords' })).toHaveAttribute('aria-selected', 'true');
+
+        rerender(<ControlledVocabulariesField {...props} showSimpleLithologyTab loading />);
+        expect(screen.getByRole('tab', { name: 'Simple Lithology' })).toHaveAttribute('aria-selected', 'true');
+
+        rerender(<ControlledVocabulariesField {...props} showSimpleLithologyTab loading={false} />);
+        expect(screen.getByRole('tab', { name: 'Simple Lithology' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('keeps a tab chosen while loading', async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(<ControlledVocabulariesField {...emptyProps} loading />);
+
+        await user.click(screen.getByRole('tab', { name: 'Platforms' }));
+        rerender(<ControlledVocabulariesField {...emptyProps} scienceKeywords={scienceKeywords} platforms={platforms} loading={false} />);
+
+        expect(screen.getByRole('tab', { name: 'Platforms' })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('Research aircraft')).toBeInTheDocument();
+    });
+});

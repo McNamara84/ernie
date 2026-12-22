@@ -19,8 +19,7 @@ test('edits resource formats and sizes before landing-page setup and preserves t
     await section.getByRole('button', { name: 'Add size' }).click();
     await page.getByTestId('size-value-0').fill('1,5');
     await expect(page.getByTestId('size-value-0')).toHaveValue('1,5');
-    await page.getByTestId('size-unit-0').click();
-    await page.getByRole('option', { name: 'GiB', exact: true }).click();
+    await form.selectOption(page.getByTestId('size-unit-0'), page.getByRole('option', { name: 'GiB', exact: true }), 'keyboard');
     await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect(page.getByTestId('size-unit-0')).toContainText('GiB');
     await expect(page.getByTestId('size-value-0')).toHaveValue('1,5');
@@ -62,7 +61,8 @@ test('keeps format and size controls usable at desktop, tablet, and mobile width
     if (await collapse.isVisible()) await collapse.click();
     const section = page.getByTestId('format-size-section');
     const trigger = section.getByRole('button', { name: /Format & Size/ });
-    await new DataCiteFormPage(page).expandAccordion(trigger);
+    const form = new DataCiteFormPage(page);
+    await form.expandAccordion(trigger);
     const formatSearch = page.getByPlaceholder('Search formats or MIME types...');
 
     for (const [index, mimeType] of ['text/csv', 'application/json'].entries()) {
@@ -78,8 +78,7 @@ test('keeps format and size controls usable at desktop, tablet, and mobile width
     ].entries()) {
         await section.getByRole('button', { name: 'Add size', exact: true }).click();
         await page.getByTestId(`size-value-${index}`).fill(size.value);
-        await page.getByTestId(`size-unit-${index}`).click();
-        await page.getByRole('option', { name: size.unit, exact: true }).click();
+        await form.selectOption(page.getByTestId(`size-unit-${index}`), page.getByRole('option', { name: size.unit, exact: true }), 'keyboard');
     }
 
     for (const viewport of [

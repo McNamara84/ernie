@@ -554,9 +554,7 @@ class PlaywrightTestSeeder extends Seeder
             ]);
         }
 
-        if ($curationResource instanceof Resource) {
-            $this->ensureCompleteFixture($curationResource);
-        }
+        $this->ensureCompleteFixture($curationResource);
 
         $this->command?->info('Playwright E2E resources ensured successfully!');
     }

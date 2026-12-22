@@ -5,7 +5,7 @@
 # Usage: docker-compose -f docker-compose.dev.yml up --build
 # =============================================================================
 
-ARG PHP_IMAGE=php:8.5.14-fpm-trixie@sha256:35085904729fc0bf800edc2269e1db176ce268eb4eb22e5c7b49795fbcc6bd0c
+ARG PHP_IMAGE=php:8.5.14-fpm-trixie@sha256:e4a0ce80fc551507e3cd4181d23bb29f6fcc7dd1e03421126abe57a5603320a2
 FROM mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac AS legacy-mysql-dump-client
 
 # -----------------------------------------------------------------------------
@@ -17,7 +17,7 @@ WORKDIR /var/www/html
 
 ARG PHP_REDIS_VERSION=6.3.0
 ARG PHP_REDIS_SHA256=cb8f81df1a275599e4f8ddcfec7e1f65ed1953e6f5673649149fd680ebff4cad
-ARG SYSTEM_PACKAGES_REFRESH=2026-12-16
+ARG SYSTEM_PACKAGES_REFRESH=2026-12-22
 ARG XDEBUG_VERSION=3.5.3
 ARG INSTALL_XDEBUG=1
 ARG XDEBUG_SHA256=f073de91bea046106abf4d6071c963ea71e58571df6ce58948ceca89d121cb2d
@@ -209,7 +209,7 @@ RUN echo "xdebug.mode=off" >> /usr/local/etc/php/conf.d/docker-php-ext-xdebug.in
     && echo "xdebug.client_port=9003" >> /usr/local/etc/php/conf.d/docker-php-ext-xdebug.ini
 
 # Install Composer
-COPY --from=composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e /usr/bin/composer /usr/bin/composer
 
 # Create symlink for php in /bin so it's available in all shells
 RUN ln -s /usr/local/bin/php /bin/php
@@ -242,7 +242,7 @@ CMD ["php-fpm"]
 # -----------------------------------------------------------------------------
 FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS nginx
 
-ARG SYSTEM_PACKAGES_REFRESH=2026-12-16
+ARG SYSTEM_PACKAGES_REFRESH=2026-12-22
 
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && apk upgrade --no-cache

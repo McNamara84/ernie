@@ -74,6 +74,20 @@ describe('LicenseField Validation Integration', () => {
             expect(screen.getByRole('textbox', { name: /^License name/ })).toBeInTheDocument();
             expect(screen.getByRole('textbox', { name: /^License text URL/ })).toBeInTheDocument();
         });
+
+        it('announces loading license choices beside the entry type', () => {
+            renderLicenseField({ loadingChoices: true });
+
+            const status = screen.getByRole('status');
+            expect(status).toHaveTextContent('Loading license choices…');
+            expect(status.parentElement).toBe(screen.getByRole('group', { name: 'License entry type' }).parentElement);
+        });
+
+        it('shows no loading notice when the license choices are loaded', () => {
+            renderLicenseField();
+
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        });
     });
 
     describe('Validation Messages Display', () => {

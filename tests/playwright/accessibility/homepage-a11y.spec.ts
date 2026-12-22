@@ -117,11 +117,11 @@ test.describe('Homepage accessibility', () => {
 
     test('waits for delayed stylesheets before returning the homepage', async ({ page }) => {
         await page.emulateMedia({ colorScheme: 'light' });
-        await page.route('https://fonts.bunny.net/css*', async (route) => {
-            // Reproduce a slow font provider while the application bundle can
-            // already render the heading. No external font request is needed.
+        await page.route(/\.css(?:\?|$)/, async (route) => {
+            // Reproduce a slow stylesheet while the application bundle can
+            // already render the heading.
             await new Promise((resolve) => setTimeout(resolve, 7000));
-            await route.fulfill({ contentType: 'text/css', body: '' });
+            await route.continue();
         });
 
         await openHomepage(page);

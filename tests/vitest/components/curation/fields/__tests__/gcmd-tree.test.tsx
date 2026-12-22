@@ -32,6 +32,13 @@ describe('gcmd-tree', () => {
             expect(screen.getByText('No keywords available')).toBeInTheDocument();
         });
 
+        it('announces loading in place of the keywords', () => {
+            render(<GCMDTree keywords={[createMockKeyword({ text: 'Earth Science' })]} selectedIds={new Set()} onToggle={vi.fn()} loading />);
+
+            expect(screen.getByRole('status')).toHaveTextContent('Loading vocabularies...');
+            expect(screen.queryByText('Earth Science')).not.toBeInTheDocument();
+        });
+
         it('renders keyword nodes for each keyword', () => {
             const keywords: VocabularyKeyword[] = [
                 createMockKeyword({ id: '1', text: 'Earth Science' }),

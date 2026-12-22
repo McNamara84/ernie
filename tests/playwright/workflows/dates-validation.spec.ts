@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
-import { expectEditorSectionsLoaded } from '../helpers/test-helpers';
 
 type EditorDate = { dateType: string; dateMode: 'single' | 'range'; startDate: string; endDate: string };
 
@@ -16,7 +15,6 @@ const reportedDates: EditorDate[] = [
 async function openDates(page: Page) {
     const trigger = page.locator('[data-slot="accordion-trigger"]').filter({ hasText: 'Important dates for your dataset.' });
     await expect(trigger).toBeVisible({ timeout: 45000 });
-    await expectEditorSectionsLoaded(page);
     if ((await trigger.getAttribute('aria-expanded')) === 'false') await trigger.click();
     return trigger.locator('xpath=ancestor::*[@data-slot="accordion-item"][1]');
 }
@@ -131,8 +129,12 @@ test.describe('Date validation in the German locale', () => {
         const alert = section.getByRole('alert').filter({ hasText: 'Date validation issues' });
         await expect(alert.getByRole('listitem')).toHaveCount(2);
         await expect(section.getByRole('textbox', { name: 'Start Date', exact: true })).toHaveValue('2100');
-        await type.click();
-        await page.getByRole('option', { name: 'Valid', exact: true }).click();
+        // ERNIE focuses the section with the errors and scrolls there smoothly. Keys reach
+        // the select while the page is still moving; a click could miss it.
+        await expect(section.locator('[data-slot="accordion-trigger"]')).toBeFocused();
+        await type.press('Enter');
+        await page.getByRole('option', { name: 'Valid', exact: true }).press('Enter');
+        await expect(type).toHaveText('Valid');
         await expect(alert).toHaveCount(0);
         const { payload } = await saveDraft(page);
         expect(payload.accessLevel).toBe('open');

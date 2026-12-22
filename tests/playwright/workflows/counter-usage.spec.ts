@@ -20,6 +20,8 @@ test.describe('Usage statistics', () => {
     ]) {
         guestTest(`returns guests to the originating ${fixture.igsn ? 'IGSN' : 'DOI'} landing page`, async ({ page, context }) => {
             await page.setViewportSize({ width: 390, height: 844 });
+            // The cards slide into place when they scroll into view.
+            await page.emulateMedia({ reducedMotion: 'reduce' });
             await page.goto(fixture.path);
             const usage = page.locator('[aria-label="Usage"]');
             await expect(usage.getByRole('heading', { name: 'Usage', exact: true })).toBeVisible();

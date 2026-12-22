@@ -52,7 +52,8 @@ test.describe('Curation tracking', () => {
             await expect(panel.getByText('Approval by the authors received: done', { exact: true })).toBeVisible();
             await panel.getByRole('button', { name: 'Hand over', exact: true }).click();
             await panel.getByRole('combobox', { name: 'New lead curator' }).click();
-            await page.getByRole('option', { name: `Browser Handover (next-${data.tag}@example.test)`, exact: true }).click();
+            // The long names wrap differently while the list opens, which moves the options.
+            await page.getByRole('option', { name: `Browser Handover (next-${data.tag}@example.test)`, exact: true }).press('Enter');
             await panel.getByLabel('Handover note (optional)').fill('Check the time zone before review.');
             await panel.getByRole('button', { name: 'Save responsibility' }).click();
             await expect(panel.getByText('Lead: Browser Handover', { exact: true })).toBeVisible();

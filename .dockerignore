@@ -60,6 +60,7 @@
 
 # Build artifacts
 /public/hot
+/public/fonts-manifest.dev.json
 /public/build
 /public/storage
 

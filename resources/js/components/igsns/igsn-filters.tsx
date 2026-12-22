@@ -430,8 +430,9 @@ export function IgsnFilters({
                 )}
             </div>
 
-            {/* Active Filters & Result Count Row */}
-            {(hasActiveFilters || isFiltered || countStatus !== 'ready') && (
+            {/* Active Filters & Result Count Row. The page header already says that the total is being
+                counted. A row only for that would push the table down and pull it back up afterwards. */}
+            {(hasActiveFilters || isFiltered || countStatus === 'failed') && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     {/* Active Filter Badges */}
                     {hasActiveFilters && (
