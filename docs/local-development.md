@@ -452,6 +452,7 @@ included in `PlaywrightTestSeeder` through `ContactPersonsPlaywrightSeeder`.
 | Vitest performance diagnosis                     | Host shell                     | `npm run test:doctor`                               |
 | Oxlint check                                     | Host shell                     | `npm run lint:check`                                |
 | Oxlint auto-fix                                  | Host shell                     | `npm run lint`                                      |
+| Unused frontend files and packages               | Host shell                     | `npm run knip:check`                                |
 | Oxfmt check                                      | Host shell                     | `npm run format:check`                              |
 | Oxfmt write                                      | Host shell                     | `npm run format`                                    |
 | TypeScript                                       | Host shell                     | `npm run types`                                     |

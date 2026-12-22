@@ -72,9 +72,6 @@ vi.mock('@/hooks/use-citation-vocabularies', () => ({
 vi.mock('@/routes', () => ({
     editor: vi.fn(() => ({ method: 'get', url: '/editor' })),
 }));
-vi.mock('@/utils/filter-parser', () => ({
-    parseResourceFiltersFromUrl: vi.fn().mockReturnValue({}),
-}));
 
 import { settleRender } from '@tests/vitest/helpers/settled-render';
 

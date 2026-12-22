@@ -70,13 +70,14 @@ See
 | Vitest performance doctor  | Host shell                 | `npm run test:doctor`                       | Runs the suite repeatedly; use for measured tuning only        |
 | Oxlint check               | Host shell                 | `npm run lint:check`                        | Non-mutating validation                                        |
 | Oxlint auto-fix            | Host shell                 | `npm run lint`                              | Applies safe Oxlint fixes                                      |
+| Unused frontend code       | Host shell                 | `npm run knip:check`                        | Reports files and packages that only tests, or nothing, import |
 | Oxfmt check                | Host shell                 | `npm run format:check`                      | Checks frontend formatting without mutations                   |
 | Oxfmt write                | Host shell                 | `npm run format`                            | Formats frontend sources                                       |
 | TypeScript                 | Host shell                 | `npm run types`                             | Runs app and test TS checks                                    |
 | Playwright dev stack       | Host shell                 | `npm run test:e2e:devstack`                 | Requires the Docker dev stack                                  |
 | Playwright stage           | Host shell                 | `npm run test:e2e:stage`                    | Use only for stage-specific bug reproduction                   |
 | Backend umbrella check     | Host shell                 | `npm run check:backend`                     | Pint, Pest, and PHPStan                                        |
-| Frontend umbrella check    | Host shell                 | `npm run check:frontend`                    | Oxlint, Oxfmt, OpenAPI, TypeScript, tooling tests, and Vitest  |
+| Frontend umbrella check    | Host shell                 | `npm run check:frontend`                    | Oxlint, Knip, Oxfmt, OpenAPI, TypeScript, tooling tests, Vitest |
 | Parity umbrella check      | Host shell                 | `npm run check:parity`                      | Parity profile plus MySQL slice plus Playwright                |
 
 ## PHP Test Database Strategy
