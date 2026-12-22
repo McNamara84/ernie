@@ -108,7 +108,7 @@
   <descriptions>
     <description descriptionType="Abstract" xml:lang="en">Test Abstract that describes the data with a few words. This should be a longer text with at least 50 characters length or even more text.</description>
     <description descriptionType="Methods" xml:lang="en">Testmethods with at least 50 characters in the text.</description>
-    <description descriptionType="Other" xml:lang="en">Test Other Informations with at least 50 characters.</description>
+    <description descriptionType="Other" xml:lang="en">Test Other Information with at least 50 characters.</description>
   </descriptions>
   <geoLocations>
     <geoLocation>

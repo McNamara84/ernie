@@ -5,7 +5,7 @@ import { toastClassNames } from '@/components/ui/sonner';
 /**
  * Landing-page-specific Toaster wrapper.
  *
- * Re-uses the shared `toastClassNames` from the main shadcn/ui wrapper
+ * Reuses the shared `toastClassNames` from the main shadcn/ui wrapper
  * (`@/components/ui/sonner`) for consistent toast styling, but does NOT
  * call `useAppearance()`.  This avoids mutating `document.documentElement`
  * via localStorage/cookies, which would conflict with the system-only

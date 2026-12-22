@@ -76,7 +76,7 @@
   </descriptions>
   <geoLocations>
     <geoLocation>
-      <geoLocationPlace>spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description </geoLocationPlace>
+      <geoLocationPlace>spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description </geoLocationPlace>
       <geoLocationPoint>
         <pointLongitude>15.1835</pointLongitude>
         <pointLatitude>55.3233</pointLatitude>
@@ -305,7 +305,7 @@
       <extent>
         <EX_Extent>
           <description>
-            <gco:CharacterString>spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description spacial description </gco:CharacterString>
+            <gco:CharacterString>spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description spatial description </gco:CharacterString>
           </description>
           <geographicElement>
             <EX_GeographicBoundingBox>

@@ -1480,7 +1480,7 @@ the panel, overview filters, CSV export and dashboard counts, including DST chan
 Deadlines become overdue the following day for unpublished records. Application
 timezone boundaries apply. Completion requires publication, all applicable manual
 items, no waiting and no help request. Missing historical review evidence does
-not prevent completion. Embargos remain open and tombstones retain read-only history.
+not prevent completion. Embargoes remain open and tombstones retain read-only history.
 
 Focused checks use the pinned Node version and MySQL 9.7:
 
