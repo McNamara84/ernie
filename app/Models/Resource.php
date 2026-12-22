@@ -647,7 +647,7 @@ class Resource extends Model
             if (in_array($proof['state'] ?? '', ['registered', 'findable'], true)) {
                 return $candidate;
             }
-            if (($proof['owned'] ?? false) && in_array($proof['state'] ?? '', ['draft', 'missing'], true) && ! $this->igsnMetadata?->isRegistered()) {
+            if (($proof['owned'] ?? false) && in_array($proof['state'] ?? '', ['draft', 'missing'], true) && ! $this->igsnMetadata->isRegistered()) {
                 return null;
             }
         }
