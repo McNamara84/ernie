@@ -107,7 +107,7 @@ import SpatialTemporalCoverageField from './fields/spatial-temporal-coverage';
 import { type SpatialTemporalCoverageEntry } from './fields/spatial-temporal-coverage/types';
 import { type TagInputItem } from './fields/tag-input-field';
 import TitleField from './fields/title-field';
-import UsedInstrumentsField from './fields/used-instruments-field';
+import UsedInstrumentsField, { type Pid4instAvailability } from './fields/used-instruments-field';
 import {
     type AccessLevel,
     type CustomLicenseEntry,
@@ -1090,7 +1090,7 @@ export default function DataCiteForm({
         msl_keywords: true,
         simple_lithology: false,
     });
-    const [pid4instAvailability, setPid4instAvailability] = useState<'checking' | 'available' | 'unavailable'>('checking');
+    const [pid4instAvailability, setPid4instAvailability] = useState<Pid4instAvailability>('checking');
 
     useEffect(() => {
         let isCancelled = false;
@@ -1130,7 +1130,10 @@ export default function DataCiteForm({
         };
     }, []);
 
-    const shouldShowUsedInstrumentsSection = pid4instAvailability === 'available' || instruments.length > 0;
+    // PID4INST is usually enabled, so the section shows while that is checked and
+    // the sections below it stay in place when the answer arrives. It is hidden
+    // only when PID4INST is disabled and no instruments are selected.
+    const shouldShowUsedInstrumentsSection = pid4instAvailability !== 'unavailable' || instruments.length > 0;
 
     // Load thesauri availability and GCMD vocabularies from web routes on mount
     useEffect(() => {
@@ -4189,11 +4192,6 @@ export default function DataCiteForm({
                     </AccordionTrigger>
                     <AccordionContent>
                         <div className="space-y-4">
-                            {resourceTypeLicenses.loading && (
-                                <p role="status" className="text-sm text-muted-foreground">
-                                    Loading license choices…
-                                </p>
-                            )}
                             {resourceTypeLicenses.error && (
                                 <p role="alert" className="text-sm text-destructive">
                                     License choices could not be loaded. Select the resource type again to retry.
@@ -4224,6 +4222,7 @@ export default function DataCiteForm({
                                         onAdd={addLicense}
                                         onRemove={() => removeLicense(index)}
                                         isFirst={index === 0}
+                                        loadingChoices={index === 0 && resourceTypeLicenses.loading}
                                         canAdd={canAddLicenseEntry(licenseEntries)}
                                         required={index === 0}
                                         customNameRequired={index === 0}
@@ -4370,31 +4369,28 @@ export default function DataCiteForm({
                         />
                     </AccordionTrigger>
                     <AccordionContent>
-                        {isLoadingVocabularies ? (
-                            <div className="py-8 text-center text-muted-foreground">Loading vocabularies...</div>
-                        ) : (
-                            <ControlledVocabulariesField
-                                scienceKeywords={gcmdVocabularies.science}
-                                platforms={gcmdVocabularies.platforms}
-                                instruments={gcmdVocabularies.instruments}
-                                mslVocabulary={gcmdVocabularies.msl}
-                                chronostratVocabulary={gcmdVocabularies.chronostratigraphy}
-                                gemetVocabulary={gcmdVocabularies.gemet}
-                                analyticalMethodsVocabulary={gcmdVocabularies.analytical_methods}
-                                euroscivocVocabulary={gcmdVocabularies.euroscivoc}
-                                simpleLithologyVocabulary={gcmdVocabularies.simple_lithology}
-                                selectedKeywords={gcmdKeywords}
-                                onChange={setGcmdKeywords}
-                                showMslTab={hasMslTrigger && thesauriAvailability.msl_keywords}
-                                showChronostratTab={thesauriAvailability.chronostratigraphy}
-                                showGemetTab={thesauriAvailability.gemet}
-                                showAnalyticalMethodsTab={thesauriAvailability.analytical_methods}
-                                showEuroSciVocTab={thesauriAvailability.euroscivoc}
-                                showSimpleLithologyTab={thesauriAvailability.simple_lithology}
-                                autoSwitchToMsl={shouldAutoSwitchToMsl}
-                                enabledThesauri={thesauriAvailability}
-                            />
-                        )}
+                        <ControlledVocabulariesField
+                            scienceKeywords={gcmdVocabularies.science}
+                            platforms={gcmdVocabularies.platforms}
+                            instruments={gcmdVocabularies.instruments}
+                            mslVocabulary={gcmdVocabularies.msl}
+                            chronostratVocabulary={gcmdVocabularies.chronostratigraphy}
+                            gemetVocabulary={gcmdVocabularies.gemet}
+                            analyticalMethodsVocabulary={gcmdVocabularies.analytical_methods}
+                            euroscivocVocabulary={gcmdVocabularies.euroscivoc}
+                            simpleLithologyVocabulary={gcmdVocabularies.simple_lithology}
+                            selectedKeywords={gcmdKeywords}
+                            onChange={setGcmdKeywords}
+                            showMslTab={hasMslTrigger && thesauriAvailability.msl_keywords}
+                            showChronostratTab={thesauriAvailability.chronostratigraphy}
+                            showGemetTab={thesauriAvailability.gemet}
+                            showAnalyticalMethodsTab={thesauriAvailability.analytical_methods}
+                            showEuroSciVocTab={thesauriAvailability.euroscivoc}
+                            showSimpleLithologyTab={thesauriAvailability.simple_lithology}
+                            autoSwitchToMsl={shouldAutoSwitchToMsl}
+                            enabledThesauri={thesauriAvailability}
+                            loading={isLoadingVocabularies}
+                        />
                     </AccordionContent>
                 </AccordionItem>
                 <AccordionItem value="free-keywords">
@@ -4609,7 +4605,7 @@ export default function DataCiteForm({
                             <UsedInstrumentsField
                                 selectedInstruments={instruments}
                                 onChange={setInstruments}
-                                selectionEnabled={pid4instAvailability === 'available'}
+                                availability={pid4instAvailability}
                                 {...instrumentResolution}
                             />
                         </AccordionContent>

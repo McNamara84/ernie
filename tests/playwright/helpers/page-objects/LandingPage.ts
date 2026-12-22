@@ -64,6 +64,9 @@ export class LandingPage {
   readonly mapContainer: Locator;
 
   private async navigate(url: string, timeout = 90_000): Promise<void> {
+    // The cards slide into place when they scroll into view, also when a click scrolls
+    // them there. Without the animation, their controls stand still.
+    await this.page.emulateMedia({ reducedMotion: 'reduce' });
     await navigateWithTlsRetry(this.page, url, { timeout });
   }
 

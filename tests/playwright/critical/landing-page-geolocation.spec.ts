@@ -56,6 +56,8 @@ async function openLocationPage(
     await expect(page.locator('h1')).toBeVisible();
     await expect(page.locator('.leaflet-container')).toBeVisible();
     await page.locator('.leaflet-container').scrollIntoViewIfNeeded();
+    // The card slides into place when it scrolls into view.
+    await expect(page.locator('.fade-in-on-scroll').filter({ has: page.locator('.leaflet-container') })).toHaveCSS('opacity', '1');
 }
 
 // Click actual painted geometry, avoiding line waypoints and concave path bounding-box centers.
@@ -100,6 +102,24 @@ async function expectWaypointCoordinates(map: Locator, waypoint: Locator, coordi
             return map.locator('.leaflet-tooltip').allTextContents();
         })
         .toEqual([coordinates]);
+}
+
+/** Leaflet animates zooming and popup auto-panning. Markers and popups move until that has finished. */
+async function expectMapSettled(map: Locator) {
+    await expect
+        .poll(() =>
+            map.evaluate(async (element) => {
+                const position = () => {
+                    const { x, y } = element.querySelector('.leaflet-map-pane')!.getBoundingClientRect();
+                    return `${x},${y}`;
+                };
+                const before = position();
+                // Leaflet starts its animations in the next frame.
+                for (let frame = 0; frame < 3; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+                return !element.querySelector('.leaflet-zoom-anim, .leaflet-pan-anim') && position() === before;
+            }),
+        )
+        .toBe(true);
 }
 
 async function expectKeyboardPopupAccess(page: Page, map: Locator, trigger: Locator, text: string) {
@@ -197,6 +217,17 @@ for (const igsn of [false, true]) {
     });
 }
 
+test('moves the keyboard focus into and out of a map description with reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openLocationPage(page, [describedLocations[0]], false);
+    const map = page.locator('.leaflet-container');
+    const marker = map.locator('.leaflet-marker-icon');
+    await marker.press('Enter');
+    await expectKeyboardPopupAccess(page, map, marker, 'Point coverage');
+    await page.keyboard.press('Escape');
+    await expect(marker).toBeFocused();
+});
+
 test('a failed style request keeps preview markers interactive without disclosing the preview URL or loading raster tiles', async ({
     page,
     browserName,
@@ -262,10 +293,12 @@ for (const preview of [false, true]) {
             // Leave room for popup auto-panning, especially in the narrower IGSN map column.
             const zoomOut = map.getByRole('button', { name: 'Zoom out', exact: true });
             if (await zoomOut.isEnabled()) await zoomOut.click();
+            await expectMapSettled(map);
             const popup = map.locator('.leaflet-popup-content');
             const marker = map.locator('.leaflet-marker-icon');
             await marker.click();
             await expect(popup).toHaveText('Point coverage');
+            await expectMapSettled(map);
             await map.getByRole('button', { name: 'Close popup' }).click();
             await expect(popup).toHaveCount(0);
             await marker.focus();
@@ -287,6 +320,8 @@ for (const preview of [false, true]) {
                 ['line', 'Line coverage'],
             ]) {
                 const path = map.getByRole('button', { name: `Show coverage description for ${label}`, exact: true });
+                // Opening and closing the previous popup may still be panning the map.
+                await expectMapSettled(map);
                 if (label === 'line') await clickPath(page, path);
                 else await path.click();
                 await expect(popup).toHaveText(text);
@@ -314,6 +349,7 @@ for (const preview of [false, true]) {
                 await waypoint.click();
                 await expect(popup).toHaveText('Line coverage');
                 await expect(map.locator('.leaflet-tooltip')).toHaveCount(0);
+                await expectMapSettled(map);
                 await map.getByRole('button', { name: 'Close popup' }).click();
                 await expect(popup).toHaveCount(0);
                 await waypoint.focus();
@@ -325,7 +361,9 @@ for (const preview of [false, true]) {
                 await expect(waypoint).toHaveAttribute('aria-expanded', 'false');
             }
             // Switching objects replaces the previous popup; background clicks close it.
+            await expectMapSettled(map);
             await marker.click();
+            await expectMapSettled(map);
             await map.getByRole('button', { name: 'Show coverage description for bounding box', exact: true }).click();
             await expect(map.locator('.leaflet-popup')).toHaveCount(1);
             await expect(popup).toHaveText('Box coverage');
@@ -387,8 +425,10 @@ test('preview map keeps coverage visible after its container changes size withou
                 }),
             )
             .toBe(true);
+        await expectMapSettled(map);
         await marker.click();
         await expect(map.locator('.leaflet-popup-content')).toHaveText('Point coverage');
+        await expectMapSettled(map);
         await map.getByRole('button', { name: 'Close popup' }).click();
         await expectWaypointCoordinates(map, waypoint, 'Lat: -30.000000, Lon: 100.000000');
     }
@@ -459,6 +499,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect
             .poll(async () => (await map.locator('.leaflet-popup').boundingBox())!.height)
             .toBeLessThanOrEqual((await map.boundingBox())!.height);
+        await expectMapSettled(map);
         await map.getByRole('button', { name: 'Close popup' }).click();
         await expect(popup).toHaveCount(0);
         if (browserName === 'chromium') {
@@ -469,6 +510,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await map.getByRole('button', { name: 'Exit Fullscreen', exact: true }).click();
             await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
             await expect(popup).toHaveText(text);
+            await expectMapSettled(map);
             await map.getByRole('button', { name: 'Close popup' }).click();
         }
     });

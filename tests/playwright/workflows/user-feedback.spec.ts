@@ -25,6 +25,8 @@ test('reports the saved resource from the editor and attaches screenshots from i
     await setup.click();
     const landingPage = page.getByTestId('setup-lp-modal-content');
     const feedbackButton = landingPage.getByRole('button', { name: 'Give feedback' });
+    // The dialog grows and recentres when its configuration arrives, which moves its buttons.
+    await expect(landingPage.getByTestId('setup-lp-modal-editable-fields')).toBeVisible();
     await feedbackButton.click();
 
     const feedback = page.getByRole('dialog', { name: 'Give feedback' });
