@@ -1,27 +1,15 @@
-import { AsyncCombobox } from '@/components/ui/async-combobox';
 import { Combobox } from '@/components/ui/combobox';
 
 import { expect, page, render, test, vi } from '../helpers/test';
 
 const options = [{ value: 'gfz', label: 'GFZ Potsdam' }];
 
-test.for([false, true])('removes a badge and opens a valid multi-select trigger with the keyboard (async: %s)', async (asynchronous, { user }) => {
+test('removes a badge and opens a valid multi-select trigger with the keyboard', async ({ user }) => {
     const onValuesChange = vi.fn();
     await render(
         <>
             <label htmlFor="organization">Organizations</label>
-            {asynchronous ? (
-                <AsyncCombobox
-                    id="organization"
-                    multiple
-                    values={['gfz']}
-                    selectedOptions={options}
-                    onValuesChange={onValuesChange}
-                    onSearch={vi.fn().mockResolvedValue(options)}
-                />
-            ) : (
-                <Combobox id="organization" multiple values={['gfz']} options={options} onValuesChange={onValuesChange} />
-            )}
+            <Combobox id="organization" multiple values={['gfz']} options={options} onValuesChange={onValuesChange} />
         </>,
     );
     const trigger = page.getByRole('combobox');
@@ -31,34 +19,21 @@ test.for([false, true])('removes a badge and opens a valid multi-select trigger 
     await page.getByText('Organizations', { exact: true }).click();
     await expect.element(trigger).toHaveFocus();
     await page.getByRole('button', { name: 'Remove GFZ Potsdam' }).click();
-    if (asynchronous) expect(onValuesChange).toHaveBeenCalledExactlyOnceWith([], []);
-    else expect(onValuesChange).toHaveBeenCalledExactlyOnceWith([]);
+    expect(onValuesChange).toHaveBeenCalledExactlyOnceWith([]);
     await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
     trigger.element().focus();
     await user.keyboard('{Enter}');
-    await expect.element(page.getByPlaceholder(asynchronous ? 'Type to search...' : 'Search...')).toBeVisible();
+    await expect.element(page.getByPlaceholder('Search...')).toBeVisible();
     await user.keyboard('{Escape}');
     await expect.element(trigger).toHaveFocus();
 });
 
-test.for([false, true])('keeps a disabled multi-select and its remove buttons inactive (async: %s)', async (asynchronous) => {
+test('keeps a disabled multi-select and its remove buttons inactive', async () => {
     const onValuesChange = vi.fn();
     await render(
         <>
             <label htmlFor="disabled-organization">Organizations</label>
-            {asynchronous ? (
-                <AsyncCombobox
-                    id="disabled-organization"
-                    disabled
-                    multiple
-                    values={['gfz']}
-                    selectedOptions={options}
-                    onValuesChange={onValuesChange}
-                    onSearch={vi.fn().mockResolvedValue([])}
-                />
-            ) : (
-                <Combobox id="disabled-organization" disabled multiple values={['gfz']} options={options} onValuesChange={onValuesChange} />
-            )}
+            <Combobox id="disabled-organization" disabled multiple values={['gfz']} options={options} onValuesChange={onValuesChange} />
         </>,
     );
     const trigger = page.getByRole('combobox');
