@@ -12,7 +12,6 @@ const render = settleRender(rawRender);
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn(), reload: vi.fn(), visit: vi.fn() }));
 const axiosGetMock = vi.hoisted(() => vi.fn());
 const handleXmlFilesMock = vi.hoisted(() => vi.fn());
-const buildCurationQueryFromResourceMock = vi.hoisted(() => vi.fn());
 const editorRouteMock = vi.hoisted(() =>
     vi.fn(({ query }: { query?: Record<string, string | number> } = {}) => ({
         url: query ? `/editor?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString()}` : '/editor',
@@ -55,9 +54,6 @@ vi.mock('axios', () => ({
     isAxiosError: (err: unknown) => Boolean(err && typeof err === 'object' && 'isAxiosError' in err),
 }));
 
-vi.mock('@/lib/curation-query', () => ({
-    buildCurationQueryFromResource: buildCurationQueryFromResourceMock,
-}));
 vi.mock('@/lib/datacite-upload', () => ({ handleXmlFiles: handleXmlFilesMock }));
 
 vi.mock('@/routes', () => ({
@@ -69,10 +65,6 @@ vi.mock('sonner', () => ({
         success: toastSuccessMock,
         error: toastErrorMock,
     },
-}));
-
-vi.mock('@/utils/filter-parser', () => ({
-    parseResourceFiltersFromUrl: vi.fn().mockReturnValue({}),
 }));
 
 vi.mock('@/layouts/app-layout', () => ({
@@ -169,8 +161,6 @@ describe('ResourcesPage', () => {
         axiosGetMock.mockResolvedValue({ data: {} });
         localStorage.clear();
         window.history.replaceState({}, '', '/resources');
-        buildCurationQueryFromResourceMock.mockReset();
-        buildCurationQueryFromResourceMock.mockResolvedValue({});
         editorRouteMock.mockClear();
         openDetachedTabMock.mockReset();
         openDetachedTabMock.mockReturnValue({} as Window);
@@ -1428,7 +1418,6 @@ describe('ResourcesPage', () => {
         });
         expect(openDetachedTabMock).toHaveBeenCalledWith('/editor?resourceId=1');
         expect(screen.queryByTestId('blocked-editor-tabs-dialog')).not.toBeInTheDocument();
-        expect(buildCurationQueryFromResourceMock).not.toHaveBeenCalled();
         expect(routerMock.get).not.toHaveBeenCalled();
 
         await clickResourceAction('resources-action-setup-landing-page');

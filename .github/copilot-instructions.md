@@ -151,14 +151,13 @@ npm run check:parity
 
 #### Components (`resources/js/components/`)
 - **Curation:** `curation/datacite-form.tsx`, `curation/fields/` (author, contributor, date, description, keywords, license, etc.), `curation/form-fields/` (reusable form input wrappers), `curation/modals/`, `curation/types/`, `curation/utils/`
-- **IGSN:** `igsns/bulk-actions-toolbar.tsx`, `igsns/igsn-filters.tsx`, `igsns/igsn-search-input.tsx`, `igsns/status-badge.tsx`
+- **IGSN:** `igsns/bulk-actions-toolbar.tsx`, `igsns/igsn-filters.tsx`, `igsns/status-badge.tsx`
 - **Docs:** `docs/docs-section.tsx`, `docs/docs-sidebar.tsx`, `docs/docs-tabs.tsx`, `docs/docs-code-block.tsx`, `docs/workflow-steps.tsx`
 - **Portal:** `portal/PortalFilters.tsx`, `portal/PortalMap.tsx`, `portal/PortalResultCard.tsx`, `portal/PortalResultList.tsx`
-- **Statistics:** `statistics/` – 25+ chart/analysis components (recharts-based)
 - **Landing Pages:** `landing-pages/modals/`
 - **Settings:** `settings/` – PID settings, thesaurus cards, license/resource-type popovers
 - **UI Library:** `ui/` – 50+ shadcn/ui components (see UI Component Guidelines)
-- **Layout:** `app-sidebar.tsx`, `app-header.tsx`, `app-footer.tsx`, `app-shell.tsx`, `breadcrumbs.tsx`, `nav-*.tsx`
+- **Layout:** `app-sidebar.tsx`, `app-footer.tsx`, `app-shell.tsx`, `breadcrumbs.tsx`, `nav-*.tsx`
 
 #### Hooks (`resources/js/hooks/`)
 - `use-doi-validation.ts` – DOI validation with debounce
@@ -176,7 +175,6 @@ npm run check:parity
 - `auth-layout.tsx` – Authentication pages layout
 - `portal-layout.tsx` – Public portal layout
 - `public-layout.tsx` – Public pages (welcome, about, legal-notice)
-- `LandingPageLayout.tsx` – Landing page template layout
 
 #### Type-safe Routing
 - Laravel Wayfinder generates routes → `resources/js/routes/` (organized by feature: `api/`, `editor/`, `igsns/`, `resources/`, `users/`, `settings/`, etc.)
@@ -355,7 +353,7 @@ All UI elements should use shadcn/ui components from `resources/js/components/ui
 | Loading spinner | `<Spinner>` | `@/components/ui/spinner` |
 | Loading button | `<LoadingButton>` | `@/components/ui/loading-button` |
 | Loading placeholder | `<Skeleton>` | `@/components/ui/skeleton` |
-| Data tables | `<DataTable>` | `@/components/ui/data-table` |
+| Data tables | `<Table>`, `<SortableTableHeader>` | `@/components/ui/table`, `@/components/ui/sortable-table-header` |
 | Forms with validation | `<Form>`, `<FormField>` | `@/components/ui/form` |
 
 ### Button Variants
@@ -547,13 +545,6 @@ import { LoadingButton } from '@/components/ui/loading-button';
 // Content placeholder loading
 <Skeleton className="h-4 w-[200px]" />
 
-// Reusable skeleton components
-import { TableSkeleton } from '@/components/ui/skeletons/table-skeleton';
-import { CardSkeleton } from '@/components/ui/skeletons/card-skeleton';
-import { FormSkeleton } from '@/components/ui/skeletons/form-skeleton';
-import { StatSkeleton } from '@/components/ui/skeletons/stat-skeleton';
-import { FilterSkeleton } from '@/components/ui/skeletons/filter-skeleton';
-
 // Full-page loading
 <div className="flex items-center justify-center p-8">
     <Spinner size="lg" />
@@ -628,7 +619,7 @@ IGSN (International Generic Sample Number) is used for identifying physical samp
 - **Parser Service:** `IgsnCsvParserService.php` – Parse pipe-delimited CSV files
 - **Storage Service:** `IgsnStorageService.php` – Store IGSNs with all relations
 - **Model:** `IgsnMetadata.php` – IGSN-specific fields (sample_type, material, depth, etc.)
-- **Frontend:** `resources/js/pages/igsns/index.tsx` – IGSN list with DataTable
+- **Frontend:** `resources/js/pages/igsns/index.tsx` – IGSN list
 
 ### CSV Format
 - Pipe-delimited (`|`) with headers in first row

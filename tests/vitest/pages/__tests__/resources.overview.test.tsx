@@ -52,14 +52,8 @@ vi.mock('@/lib/blob-utils', () => ({
     extractErrorMessageFromBlob: vi.fn().mockResolvedValue('Error'),
     parseValidationErrorFromBlob: vi.fn().mockResolvedValue(null),
 }));
-vi.mock('@/lib/curation-query', () => ({
-    buildCurationQueryFromResource: vi.fn().mockResolvedValue({}),
-}));
 vi.mock('@/routes', () => ({ editor: editorRouteMock }));
 vi.mock('@/lib/detached-tab', () => ({ openDetachedTab: openDetachedTabMock }));
-vi.mock('@/utils/filter-parser', () => ({
-    parseResourceFiltersFromUrl: vi.fn().mockReturnValue({}),
-}));
 vi.mock('@/layouts/app-layout', () => ({
     default: ({ children }: { children?: React.ReactNode }) => <div data-testid="app-layout">{children}</div>,
 }));
