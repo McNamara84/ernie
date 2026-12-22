@@ -840,10 +840,12 @@ CSV);
     });
 
     test('an owned unpublished DOI is assigned only once its sample is registered', function (string $state, string $uploadStatus, bool $assigned) {
-        $sample = createIgsnWithMetadata([], ['csv_filename' => 'legacy.csv', 'upload_status' => $uploadStatus]);
+        $sample = createIgsnWithMetadata([], ['csv_filename' => 'legacy.csv']);
         $sample->igsnMetadata->recordPublicationCheck([
             'doi' => $sample->doi, 'state' => $state, 'owned' => true, 'environment' => 'production', 'result' => 'not_findable',
         ]);
+        // Recording a draft resets the status, so a registered sample was registered after the check.
+        $sample->igsnMetadata->upload_status = $uploadStatus;
         // An earlier publication must not outweigh the current draft or missing state.
         $sample->setRelation('successfulDoiPublications', collect([(new ResourceDoiPublication)->forceFill(['doi' => $sample->doi])]));
 
