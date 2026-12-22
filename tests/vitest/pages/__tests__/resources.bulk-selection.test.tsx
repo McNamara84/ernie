@@ -60,17 +60,9 @@ vi.mock('@inertiajs/react', () => ({
 vi.mock('@/routes', () => ({ editor: editorRouteMock }));
 vi.mock('@/lib/detached-tab', () => ({ openDetachedTab: openDetachedTabMock }));
 
-vi.mock('@/lib/curation-query', () => ({
-    buildCurationQueryFromResource: vi.fn().mockResolvedValue({}),
-}));
-
 vi.mock('@/lib/blob-utils', () => ({
     extractErrorMessageFromBlob: extractErrorMessageFromBlobMock,
     parseValidationErrorFromBlob: parseValidationErrorFromBlobMock,
-}));
-
-vi.mock('@/utils/filter-parser', () => ({
-    parseResourceFiltersFromUrl: vi.fn().mockReturnValue({}),
 }));
 
 vi.mock('@/layouts/app-layout', () => ({

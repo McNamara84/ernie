@@ -35,6 +35,9 @@ jobs:
       - name: Lint Frontend
         run: npm run lint:check
 
+      - name: Check for unused frontend files and dependencies
+        run: npm run knip:check
+
       - name: Check Frontend formatting
         run: npm run format:check
 

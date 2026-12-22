@@ -271,7 +271,7 @@ Host-side frontend commands in this repository require local `node_modules` in y
 | `npm run artisan -- <command>`  | Run a Laravel Artisan command inside the app container                                     |
 | `npm run composer:app -- <cmd>` | Run Composer inside the app container                                                      |
 | `npm run check:backend`         | Run optimized 2 GB Pest (parallel) and PHPStan against the Docker backend                  |
-| `npm run check:frontend`        | Run Oxlint, OpenAPI linting, TypeScript checks, and one-shot Vitest on the host            |
+| `npm run check:frontend`        | Run Oxlint, Knip, OpenAPI linting, TypeScript checks, and one-shot Vitest on the host      |
 | `npm run check:parity`          | Run the parity validation flow, including the MySQL-sensitive backend slice and Playwright |
 
 For example, create a controller with:

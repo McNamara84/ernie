@@ -1,0 +1,23 @@
+{
+    "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+    // `npm run knip:check` runs in production mode: code that only a test imports counts as unused.
+    "entry": ["resources/js/{app,ssr,swagger}.tsx!", "resources/js/pages/**/*.tsx!"],
+    "project": ["resources/js/**/*.{ts,tsx}!"],
+    "ignore": [
+        // React Hook Form and Zod building blocks, kept until the Data Editor form moves to them or drops them.
+        "resources/js/schemas/**",
+        "resources/js/components/curation/form-fields/**"
+    ],
+    "ignoreDependencies": [
+        // Used by vite.config.ts.
+        "@fontsource/instrument-sans",
+        "@tailwindcss/vite",
+        // Used by the Composer dev scripts.
+        "concurrently",
+        // Provides the d3-* modules of the relation browser.
+        "d3",
+        // Patched packages that replace vulnerable or deprecated transitive dependencies.
+        "deepmerge",
+        "node-abort-controller"
+    ]
+}
