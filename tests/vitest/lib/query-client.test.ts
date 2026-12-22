@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationObserver, onlineManager, QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 
 import { createQueryClient, defaultQueryClientOptions } from '@/lib/query-client';
@@ -24,6 +24,16 @@ describe('createQueryClient', () => {
         const defaults = client.getDefaultOptions();
 
         expect(defaults.mutations?.retry).toBe(0);
+    });
+
+    it('fails a save while offline instead of sending it later', async () => {
+        onlineManager.setOnline(false);
+        try {
+            const save = new MutationObserver(createQueryClient(), { mutationFn: () => Promise.reject(new Error('offline')) });
+            await expect(save.mutate()).rejects.toThrow('offline');
+        } finally {
+            onlineManager.setOnline(true);
+        }
     });
 
     it('returns a fresh instance on every call', () => {

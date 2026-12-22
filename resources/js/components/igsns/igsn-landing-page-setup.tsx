@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import axios from 'axios';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
@@ -8,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import type { LandingPageTemplateSummary } from '@/types/landing-page';
+import { useLandingPageTemplates } from '@/hooks/use-landing-page-lookups';
+import { queryKeys } from '@/lib/query-keys';
 
 const endpoint = '/igsns/landing-page-setup';
 
@@ -36,51 +38,38 @@ interface ProgressResponse {
 }
 
 export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: number[]; onClose: () => void; onStarted: (id: string) => void }) {
-    const [templates, setTemplates] = useState<LandingPageTemplateSummary[]>([]);
-    const [templateError, setTemplateError] = useState(false);
+    const templatesQuery = useLandingPageTemplates(true);
+    const templates = templatesQuery.data?.filter((t) => t.template_type === 'igsn' && !t.is_default) ?? [];
     const [template, setTemplate] = useState('automatic');
     const [publish, setPublish] = useState(false);
     const [confirming, setConfirming] = useState(false);
-    const [preview, setPreview] = useState<Preview | null>(null);
-    const [revision, setRevision] = useState(0);
-    const [error, setError] = useState('');
+    const [startError, setStartError] = useState('');
     const [starting, setStarting] = useState(false);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        axios
-            .get<{ templates: LandingPageTemplateSummary[] }>('/api/landing-page-templates', { signal: controller.signal })
-            .then(({ data }) => {
-                if (!controller.signal.aborted) setTemplates(data.templates.filter((t) => t.template_type === 'igsn' && !t.is_default));
-            })
-            .catch(() => {
-                if (!controller.signal.aborted) setTemplateError(true);
-            });
-        return () => controller.abort();
-    }, []);
-
-    useEffect(() => {
-        const controller = new AbortController();
-        setPreview(null);
-        setError('');
-        axios
-            .post<Preview>(
-                endpoint + '/preview',
-                {
-                    ids,
-                    status: publish ? 'published' : 'draft',
-                    landing_page_template_id: template === 'automatic' ? null : Number(template),
-                },
-                { signal: controller.signal },
-            )
-            .then(({ data }) => {
-                if (!controller.signal.aborted) setPreview(data);
-            })
-            .catch((cause) => {
-                if (!controller.signal.aborted) setError(getLandingPageRequestErrorMessage(cause, 'Could not check the selected IGSNs.'));
-            });
-        return () => controller.abort();
-    }, [ids, template, publish, revision]);
+    // Each preview reserves the exact selection to create, so an earlier one is never reused.
+    const previewQuery = useQuery({
+        queryKey: queryKeys.igsnLandingPageSetup.preview(ids, publish, template),
+        queryFn: async ({ signal }) =>
+            (
+                await axios.post<Preview>(
+                    endpoint + '/preview',
+                    {
+                        ids,
+                        status: publish ? 'published' : 'draft',
+                        landing_page_template_id: template === 'automatic' ? null : Number(template),
+                    },
+                    { signal },
+                )
+            ).data,
+        staleTime: Infinity,
+        gcTime: 0,
+        retry: false,
+    });
+    const preview = previewQuery.isFetching ? null : previewQuery.data;
+    const previewError =
+        previewQuery.isError && !previewQuery.isFetching
+            ? getLandingPageRequestErrorMessage(previewQuery.error, 'Could not check the selected IGSNs.')
+            : '';
+    const error = startError || previewError;
 
     async function start() {
         if (!preview?.preview_id || starting) return;
@@ -89,7 +78,7 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
             return;
         }
         setStarting(true);
-        setError('');
+        setStartError('');
         try {
             const { data } = await axios.post<{ run: SetupRun }>(endpoint + '/runs', {
                 preview_id: preview.preview_id,
@@ -97,7 +86,7 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
             });
             onStarted(data.run.id);
         } catch (cause) {
-            setError(getLandingPageRequestErrorMessage(cause, 'Could not start landing page setup.'));
+            setStartError(getLandingPageRequestErrorMessage(cause, 'Could not start landing page setup.'));
             setStarting(false);
         }
     }
@@ -135,7 +124,7 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
                                 value={template}
                                 disabled={starting}
                                 onValueChange={(value) => {
-                                    setPreview(null);
+                                    setStartError('');
                                     setTemplate(value);
                                 }}
                             >
@@ -154,7 +143,7 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
                             <p className="text-sm text-muted-foreground">
                                 Automatic uses each sample’s community template or the IGSN system default.
                             </p>
-                            {templateError && <p role="alert">Custom templates could not be loaded. Reopen setup to try again.</p>}
+                            {templatesQuery.isError && <p role="alert">Custom templates could not be loaded. Reopen setup to try again.</p>}
                         </div>
                         <div className="flex items-center justify-between gap-4">
                             <Label htmlFor="igsn-setup-publish">Publish in ERNIE</Label>
@@ -163,7 +152,7 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
                                 checked={publish}
                                 disabled={starting}
                                 onCheckedChange={(checked) => {
-                                    setPreview(null);
+                                    setStartError('');
                                     setPublish(checked);
                                 }}
                             />
@@ -177,7 +166,8 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
                             variant="outline"
                             onClick={() => {
                                 setConfirming(false);
-                                setRevision((n) => n + 1);
+                                setStartError('');
+                                void previewQuery.refetch();
                             }}
                         >
                             Refresh preview
@@ -216,40 +206,39 @@ export function IgsnLandingPageSetupProgress({
     onClose: () => void;
     onTerminal: () => void;
 }) {
-    const [result, setResult] = useState<ProgressResponse | null>(null);
     const [page, setPage] = useState(1);
-    const [attempt, setAttempt] = useState(0);
-    const [error, setError] = useState('');
+    // Polling goes on while the dialog is closed, so that a finished run is still reported.
+    const {
+        data: result,
+        error,
+        isError,
+        isFetching,
+        refetch,
+    } = useQuery({
+        queryKey: queryKeys.igsnLandingPageSetup.run(runId, page),
+        queryFn: async ({ signal }) => (await axios.get<ProgressResponse>(endpoint + '/runs/' + runId, { params: { page }, signal })).data,
+        placeholderData: keepPreviousData,
+        staleTime: 0,
+        refetchInterval: ({ state }) => (state.status === 'error' || state.data?.run.pending === 0 ? false : 1500),
+    });
+    const isFinished = result?.run.pending === 0;
     const notified = useRef(false);
-    const finished = useEffectEvent(onTerminal);
+    const reportFinished = useEffectEvent(() => {
+        if (notified.current) return;
+        notified.current = true;
+        onTerminal();
+    });
+    const retryFailedRequest = useEffectEvent(() => {
+        if (isError) void refetch();
+    });
 
-    // Reopening retries a failed request. Pending runs still report completion while the dialog is closed.
     useEffect(() => {
-        if (!open && notified.current) return;
+        if (isFinished) reportFinished();
+    }, [isFinished]);
 
-        const controller = new AbortController();
-        let timer: ReturnType<typeof setTimeout>;
-        async function poll() {
-            try {
-                const { data } = await axios.get<ProgressResponse>(endpoint + '/runs/' + runId, { params: { page }, signal: controller.signal });
-                if (controller.signal.aborted) return;
-                setResult(data);
-                setError('');
-                if (data.run.pending > 0) timer = setTimeout(() => void poll(), 1500);
-                else if (!notified.current) {
-                    notified.current = true;
-                    finished();
-                }
-            } catch (cause) {
-                if (!controller.signal.aborted) setError(getLandingPageRequestErrorMessage(cause, 'Could not load setup progress.'));
-            }
-        }
-        void poll();
-        return () => {
-            controller.abort();
-            clearTimeout(timer);
-        };
-    }, [runId, page, attempt, open]);
+    useEffect(() => {
+        if (open) retryFailedRequest();
+    }, [open]);
 
     return (
         <Dialog
@@ -261,9 +250,7 @@ export function IgsnLandingPageSetupProgress({
             <DialogContent showCloseButton={false}>
                 <DialogHeader>
                     <DialogTitle>Landing page setup progress</DialogTitle>
-                    <DialogDescription>
-                        {result?.run.pending === 0 ? 'Setup finished.' : 'You can close this dialog while setup continues.'}
-                    </DialogDescription>
+                    <DialogDescription>{isFinished ? 'Setup finished.' : 'You can close this dialog while setup continues.'}</DialogDescription>
                 </DialogHeader>
                 {result && (
                     <>
@@ -298,10 +285,10 @@ export function IgsnLandingPageSetupProgress({
                         )}
                     </>
                 )}
-                {error && (
+                {isError && !isFetching && (
                     <div role="alert">
-                        <p>{error}</p>
-                        <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+                        <p>{getLandingPageRequestErrorMessage(error, 'Could not load setup progress.')}</p>
+                        <Button variant="outline" onClick={() => void refetch()}>
                             Retry
                         </Button>
                     </div>

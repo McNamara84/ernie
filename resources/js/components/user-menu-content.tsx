@@ -1,4 +1,5 @@
 import { Link, router } from '@inertiajs/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { LogOut, Settings } from 'lucide-react';
 
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
@@ -14,10 +15,13 @@ interface UserMenuContentProps {
 
 export function UserMenuContent({ user }: UserMenuContentProps) {
     const cleanup = useMobileNavigation();
+    const queryClient = useQueryClient();
 
     const handleLogout = () => {
         cleanup();
+        // Pages and lookups loaded for this user must not reach the next one.
         router.flushAll();
+        queryClient.clear();
     };
 
     return (

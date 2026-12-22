@@ -1,6 +1,7 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import axios, { isAxiosError } from 'axios';
 import { AlertTriangle, CheckCircle2, CircleSlash2, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -12,6 +13,7 @@ import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { buildCsrfHeaders } from '@/lib/csrf-token';
+import { queryKeys } from '@/lib/query-keys';
 
 export type DataCiteUrlUpdateScope = 'resources' | 'igsns';
 
@@ -93,6 +95,11 @@ interface DataCiteUrlUpdateModalProps {
 
 const terminalStatuses = new Set<DataCiteUrlUpdateRun['status']>(['cancelled', 'completed', 'failed']);
 
+const STATUS_POLL_INTERVAL_MS = 3000;
+
+/** The run makes no progress by itself: it has ended or waits for a curator to resume it. */
+const hasStopped = (run: DataCiteUrlUpdateRun): boolean => terminalStatuses.has(run.status) || run.status === 'paused';
+
 const statusLabel: Record<DataCiteUrlUpdateRun['status'], string> = {
     preparing: 'Preparing candidates',
     queued: 'Queued',
@@ -126,116 +133,105 @@ function outcomeBadge(item: PreviewItem) {
     return <Badge variant="destructive">Blocked</Badge>;
 }
 
+async function fetchIssues(runId: string): Promise<RunItem[]> {
+    const issues: RunItem[] = [];
+    let lastPage = 1;
+
+    for (let page = 1; page <= lastPage; page += 1) {
+        const { data } = await axios.get<RunItemsResponse>(`/datacite/landing-page-url-updates/${runId}/items`, { params: { issues: 1, page } });
+        issues.push(...data.items);
+        lastPage = data.pagination.last_page;
+    }
+
+    return issues;
+}
+
 export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }: DataCiteUrlUpdateModalProps) {
-    const [preview, setPreview] = useState<PreviewResponse | null>(null);
-    const [run, setRun] = useState<DataCiteUrlUpdateRun | null>(initialRun ?? null);
-    const [issues, setIssues] = useState<RunItem[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
-    const [isLoadingRun, setIsLoadingRun] = useState(false);
+    const queryClient = useQueryClient();
+    // Without a run, the dialog previews the first comparisons and offers to start one.
+    const [selectedRun, setSelectedRun] = useState<DataCiteUrlUpdateRun | null>(initialRun ?? null);
+    const runId = selectedRun?.id ?? null;
     const [isActing, setIsActing] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [loadRetryTarget, setLoadRetryTarget] = useState<'preview' | 'run' | null>(null);
-    const currentRunId = useRef<string | null>(initialRun?.id ?? null);
-
-    const loadIssues = useCallback(async (runId: string) => {
-        const allIssues: RunItem[] = [];
-        let page = 1;
-
-        while (true) {
-            const response = await axios.get<RunItemsResponse>(`/datacite/landing-page-url-updates/${runId}/items`, {
-                params: { issues: 1, page },
-            });
-            allIssues.push(...response.data.items);
-            const lastPage = Math.max(1, response.data.pagination.last_page);
-            if (page >= lastPage) break;
-
-            page += 1;
-        }
-
-        setIssues(allIssues);
-    }, []);
-
-    const loadPreview = useCallback(async () => {
-        setRun(null);
-        currentRunId.current = null;
-        setPreview(null);
-        setIssues([]);
-        setError(null);
-        setLoadRetryTarget(null);
-        setIsLoading(true);
-
-        try {
-            const response = await axios.get<PreviewResponse>('/datacite/landing-page-url-updates/preview', { params: { scope } });
-            setPreview(response.data);
-        } catch (requestError) {
-            setError(responseError(requestError, 'The DataCite URL preview could not be loaded.'));
-            setLoadRetryTarget('preview');
-        } finally {
-            setIsLoading(false);
-        }
-    }, [scope]);
-
-    const loadRun = useCallback(
-        async (runId: string) => {
-            const response = await axios.get<{ run: DataCiteUrlUpdateRun }>(`/datacite/landing-page-url-updates/${runId}`);
-            currentRunId.current = response.data.run.id;
-            setRun(response.data.run);
-
-            if (terminalStatuses.has(response.data.run.status) || response.data.run.status === 'paused') {
-                await loadIssues(runId);
-            }
-        },
-        [loadIssues],
-    );
-
-    const loadExistingRun = useCallback(
-        async (runId: string) => {
-            setError(null);
-            setLoadRetryTarget(null);
-            setIsLoadingRun(true);
-
-            try {
-                await loadRun(runId);
-            } catch (requestError) {
-                setError(responseError(requestError, 'The previous DataCite URL update could not be loaded.'));
-                setLoadRetryTarget('run');
-            } finally {
-                setIsLoadingRun(false);
-            }
-        },
-        [loadRun],
-    );
+    const [actionError, setActionError] = useState<string | null>(null);
 
     useEffect(() => {
-        if (!open) return;
+        if (open) return;
 
-        const runId = currentRunId.current ?? initialRun?.id;
+        setActionError(null);
+        setSelectedRun((current) => current ?? initialRun ?? null);
+    }, [initialRun, open]);
 
-        if (runId) {
-            setPreview(null);
-            if (initialRun?.id === runId) setRun(initialRun);
-            void loadExistingRun(runId);
-        } else {
-            void loadPreview();
-        }
-    }, [initialRun, loadExistingRun, loadPreview, open]);
+    const runQuery = useQuery({
+        queryKey: queryKeys.dataciteUrlUpdate.run(runId),
+        queryFn: async () => (await axios.get<{ run: DataCiteUrlUpdateRun }>(`/datacite/landing-page-url-updates/${runId}`)).data.run,
+        enabled: open && runId !== null,
+        // The page may have loaded a while ago, so its state is shown but counts as outdated.
+        initialData: selectedRun ?? undefined,
+        initialDataUpdatedAt: 0,
+        refetchInterval: ({ state }) => (state.data && hasStopped(state.data) ? false : STATUS_POLL_INTERVAL_MS),
+        // Do not ask again right after an action returned the new state.
+        staleTime: 1000,
+        gcTime: 0,
+        retry: false,
+    });
+    const run = runQuery.data ?? null;
+    const isRunLoaded = runQuery.dataUpdatedAt > 0;
+    const runLoadFailed = runQuery.isError && !isRunLoaded;
 
-    useEffect(() => {
-        if (!open || !run || terminalStatuses.has(run.status) || run.status === 'paused') return;
+    const showsIssues = run !== null && hasStopped(run);
+    const issuesQuery = useQuery({
+        queryKey: queryKeys.dataciteUrlUpdate.issues(runId),
+        queryFn: () => fetchIssues(runId as string),
+        enabled: open && showsIssues && isRunLoaded,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
+    });
+    const issues = showsIssues ? (issuesQuery.data ?? []) : [];
 
-        const interval = window.setInterval(() => {
-            void loadRun(run.id).catch((requestError) => {
-                setError(responseError(requestError, 'The DataCite URL update status could not be refreshed.'));
-            });
-        }, 3000);
+    // The comparisons are the basis for the confirmation, so an earlier preview is never shown while a new one loads.
+    const previewQuery = useQuery({
+        queryKey: queryKeys.dataciteUrlUpdate.preview(scope),
+        queryFn: async () => (await axios.get<PreviewResponse>('/datacite/landing-page-url-updates/preview', { params: { scope } })).data,
+        enabled: open && runId === null,
+        refetchOnReconnect: false,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
+    });
+    const isLoading = previewQuery.isFetching;
+    const isLoadingRun = runQuery.isFetching && !isRunLoaded && !runLoadFailed;
+    const previewFailed = runId === null && previewQuery.isError && !isLoading;
+    const preview = runId === null && previewQuery.isSuccess && !isLoading ? previewQuery.data : null;
 
-        return () => window.clearInterval(interval);
-    }, [loadRun, open, run]);
+    let error = actionError;
+    if (!error && previewFailed) {
+        error = responseError(previewQuery.error, 'The DataCite URL preview could not be loaded.');
+    } else if (!error && runLoadFailed) {
+        error = responseError(runQuery.error, 'The previous DataCite URL update could not be loaded.');
+    } else if (!error && runQuery.isError) {
+        error = responseError(runQuery.error, 'The DataCite URL update status could not be refreshed.');
+    } else if (!error && showsIssues && issuesQuery.isError) {
+        error = responseError(issuesQuery.error, 'The issues of the DataCite URL update could not be loaded.');
+    }
+
+    /** Show the state the server returned for an action without asking for it again. */
+    const showRun = (nextRun: DataCiteUrlUpdateRun) => {
+        const queryKey = queryKeys.dataciteUrlUpdate.run(nextRun.id);
+        void queryClient.cancelQueries({ queryKey });
+        queryClient.setQueryData(queryKey, nextRun);
+        setSelectedRun(nextRun);
+    };
+
+    const prepareAnotherRun = () => {
+        setActionError(null);
+        setSelectedRun(null);
+    };
 
     const start = async () => {
         if (!preview?.can_start) return;
         setIsActing(true);
-        setError(null);
+        setActionError(null);
 
         try {
             const response = await axios.post<{ run: DataCiteUrlUpdateRun }>(
@@ -243,12 +239,10 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                 { scope },
                 { headers: buildCsrfHeaders() },
             );
-            setPreview(null);
-            currentRunId.current = response.data.run.id;
-            setRun(response.data.run);
+            showRun(response.data.run);
             toast.success('DataCite landing-page URL update started.');
         } catch (requestError) {
-            setError(responseError(requestError, 'The DataCite URL update could not be started.'));
+            setActionError(responseError(requestError, 'The DataCite URL update could not be started.'));
         } finally {
             setIsActing(false);
         }
@@ -257,7 +251,7 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
     const control = async (action: 'cancel' | 'resume' | 'retry-failed') => {
         if (!run) return;
         setIsActing(true);
-        setError(null);
+        setActionError(null);
 
         try {
             const response = await axios.post<{ run: DataCiteUrlUpdateRun }>(
@@ -265,12 +259,10 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                 {},
                 { headers: buildCsrfHeaders() },
             );
-            currentRunId.current = response.data.run.id;
-            setRun(response.data.run);
-            setIssues([]);
+            showRun(response.data.run);
             toast.success(action === 'cancel' ? 'Cancellation requested.' : 'DataCite URL update queued.');
         } catch (requestError) {
-            setError(responseError(requestError, 'The requested action could not be completed.'));
+            setActionError(responseError(requestError, 'The requested action could not be completed.'));
         } finally {
             setIsActing(false);
         }
@@ -278,18 +270,6 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
 
     const progress = useMemo(() => (run && run.total > 0 ? Math.round((run.processed / run.total) * 100) : 0), [run]);
     const displayedScope = preview?.scope_label ?? run?.scope_label ?? (scope === 'resources' ? 'Resources' : 'IGSNs');
-    const retryRunId = currentRunId.current ?? initialRun?.id ?? null;
-
-    const retryLoad = () => {
-        if (loadRetryTarget === 'run') {
-            if (!retryRunId) return;
-
-            void loadExistingRun(retryRunId);
-            return;
-        }
-
-        void loadPreview();
-    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -331,7 +311,7 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                         </div>
                     )}
 
-                    {preview && !isLoading && (
+                    {preview && (
                         <>
                             <div className="grid gap-3 rounded-md border p-4 text-sm sm:grid-cols-2">
                                 <div>
@@ -511,12 +491,7 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                                 </Button>
                             )}
                             {terminalStatuses.has(run.status) && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => void loadPreview()}
-                                    disabled={isActing || isLoading || isLoadingRun}
-                                >
+                                <Button type="button" variant="outline" onClick={prepareAnotherRun} disabled={isActing || isLoading || isLoadingRun}>
                                     Prepare another run
                                 </Button>
                             )}
@@ -525,9 +500,9 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                             </Button>
                         </>
                     )}
-                    {loadRetryTarget && !isLoading && !isLoadingRun && (
-                        <Button type="button" variant="outline" onClick={retryLoad}>
-                            {loadRetryTarget === 'run' ? 'Retry run status' : 'Retry preview'}
+                    {(previewFailed || runLoadFailed) && (
+                        <Button type="button" variant="outline" onClick={() => void (previewFailed ? previewQuery : runQuery).refetch()}>
+                            {previewFailed ? 'Retry preview' : 'Retry run status'}
                         </Button>
                     )}
                 </DialogFooter>

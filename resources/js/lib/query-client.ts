@@ -12,6 +12,8 @@ import { QueryClient } from '@tanstack/react-query';
  *   transient network blips.
  * - `refetchOnWindowFocus: false` prevents surprising re-fetches while the
  *   curator is working in the editor for extended periods.
+ * - `networkMode: 'always'` for mutations lets a save fail at once while offline.
+ *   By default it would wait and be sent unnoticed after reconnecting.
  */
 export const defaultQueryClientOptions = {
     defaultOptions: {
@@ -23,6 +25,7 @@ export const defaultQueryClientOptions = {
         },
         mutations: {
             retry: 0,
+            networkMode: 'always',
         },
     },
 } as const;
