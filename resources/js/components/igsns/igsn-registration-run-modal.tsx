@@ -1,6 +1,7 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import axios, { isAxiosError } from 'axios';
 import { AlertTriangle, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { IgsnRegistrationPreview } from '@/components/igsns/igsn-registration-preview';
@@ -11,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { buildCsrfHeaders } from '@/lib/csrf-token';
+import { queryKeys } from '@/lib/query-keys';
 
 export interface IgsnRegistrationRun {
     id: string;
@@ -69,6 +71,11 @@ interface IgsnRegistrationRunModalProps {
 
 const terminalStatuses = new Set<IgsnRegistrationRun['status']>(['cancelled', 'completed', 'failed']);
 
+const STATUS_POLL_INTERVAL_MS = 3000;
+
+/** The run makes no progress by itself: it has ended or waits for a curator to resume it. */
+const hasStopped = (run: IgsnRegistrationRun): boolean => terminalStatuses.has(run.status) || run.status === 'paused';
+
 const statusLabels: Record<IgsnRegistrationRun['status'], string> = {
     preparing: 'Preparing registration',
     queued: 'Queued',
@@ -96,14 +103,11 @@ function responseError(error: unknown, fallback: string): string {
 }
 
 export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRunChange, onTerminal }: IgsnRegistrationRunModalProps) {
+    // The page owns the run and may refresh it as well, so the polled state is merged into this copy.
     const [run, setRun] = useState<IgsnRegistrationRun | null>(initialRun);
-    const [issues, setIssues] = useState<IgsnRegistrationItem[]>([]);
     const [issuePage, setIssuePage] = useState(1);
-    const [issueLastPage, setIssueLastPage] = useState(1);
-    const [issueTotal, setIssueTotal] = useState(0);
-    const [isLoading, setIsLoading] = useState(false);
     const [isActing, setIsActing] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
     const terminalNotificationRef = useRef<string | null>(null);
     const initialRunId = initialRun?.id ?? null;
 
@@ -112,90 +116,74 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
     }, [initialRun]);
 
     useEffect(() => {
-        setIssues([]);
         setIssuePage(1);
-        setIssueLastPage(1);
-        setIssueTotal(0);
-        setError(null);
+        setActionError(null);
     }, [initialRunId]);
 
-    const loadIssues = useCallback(async (runId: string, page = 1) => {
-        const response = await axios.get<ItemsResponse>(`/igsns/batch-register/${runId}/items`, {
-            params: { issues: 1, page },
-        });
-        setIssues(response.data.items);
-        setIssuePage(response.data.pagination.current_page);
-        setIssueLastPage(Math.max(1, response.data.pagination.last_page));
-        setIssueTotal(response.data.pagination.total);
-    }, []);
+    const acceptRun = (nextRun: IgsnRegistrationRun) => {
+        setRun(nextRun);
+        onRunChange?.(nextRun);
 
-    const acceptRun = useCallback(
-        (nextRun: IgsnRegistrationRun) => {
-            setRun(nextRun);
-            onRunChange?.(nextRun);
+        if (!terminalStatuses.has(nextRun.status)) {
+            terminalNotificationRef.current = null;
+        } else if (!nextRun.is_simulation && terminalNotificationRef.current !== nextRun.id) {
+            terminalNotificationRef.current = nextRun.id;
+            onTerminal?.();
+        }
+    };
 
-            if (!terminalStatuses.has(nextRun.status)) {
-                terminalNotificationRef.current = null;
-            } else if (!nextRun.is_simulation && terminalNotificationRef.current !== nextRun.id) {
-                terminalNotificationRef.current = nextRun.id;
-                onTerminal?.();
-            }
-        },
-        [onRunChange, onTerminal],
-    );
+    const runQuery = useQuery({
+        queryKey: queryKeys.igsnRegistration.run(initialRunId),
+        queryFn: async () => (await axios.get<{ run: IgsnRegistrationRun }>(`/igsns/batch-register/${initialRunId}`)).data.run,
+        enabled: open && initialRunId !== null,
+        // The page may have loaded a while ago, so its state is shown but counts as outdated.
+        initialData: initialRun ?? undefined,
+        initialDataUpdatedAt: 0,
+        refetchInterval: run && !hasStopped(run) ? STATUS_POLL_INTERVAL_MS : false,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
+    });
+    const { data: loadedRun, dataUpdatedAt } = runQuery;
+    const isRunLoaded = dataUpdatedAt > 0;
 
-    const loadRun = useCallback(
-        async (runId: string, current: () => boolean) => {
-            const response = await axios.get<{ run: IgsnRegistrationRun }>(`/igsns/batch-register/${runId}`);
-            if (!current()) return;
-            acceptRun(response.data.run);
-
-            if (!response.data.run.is_simulation && (terminalStatuses.has(response.data.run.status) || response.data.run.status === 'paused')) {
-                await loadIssues(runId, 1);
-            }
-
-            setError(null);
-        },
-        [acceptRun, loadIssues],
-    );
+    const acceptLoadedRun = useEffectEvent((nextRun: IgsnRegistrationRun) => {
+        acceptRun(nextRun);
+        setActionError(null);
+    });
     useEffect(() => {
-        if (!open || !initialRunId) return;
+        if (loadedRun && dataUpdatedAt > 0) acceptLoadedRun(loadedRun);
+    }, [loadedRun, dataUpdatedAt]);
 
-        let active = true;
-        setIsLoading(true);
-        void loadRun(initialRunId, () => active)
-            .catch((requestError) => {
-                if (active) setError(responseError(requestError, 'The registration status could not be loaded.'));
-            })
-            .finally(() => {
-                if (active) setIsLoading(false);
-            });
-        return () => {
-            active = false;
-        };
-    }, [loadRun, open, initialRunId]);
+    const showsIssues = run !== null && !run.is_simulation && hasStopped(run);
+    const issuesQuery = useQuery({
+        queryKey: queryKeys.igsnRegistration.issues(initialRunId, issuePage),
+        queryFn: async () =>
+            (await axios.get<ItemsResponse>(`/igsns/batch-register/${initialRunId}/items`, { params: { issues: 1, page: issuePage } })).data,
+        enabled: open && showsIssues && isRunLoaded,
+        placeholderData: keepPreviousData,
+        staleTime: 0,
+        gcTime: 0,
+        retry: false,
+    });
+    const issues = showsIssues ? issuesQuery.data : undefined;
+    const isLoading = (runQuery.isFetching && !isRunLoaded && !runQuery.isError) || issuesQuery.isFetching;
 
-    useEffect(() => {
-        if (!open || !run || run.id !== initialRunId || terminalStatuses.has(run.status) || run.status === 'paused') return;
-
-        let active = true;
-        const interval = window.setInterval(() => {
-            void loadRun(run.id, () => active).catch((requestError) => {
-                if (active) setError(responseError(requestError, 'The registration status could not be refreshed.'));
-            });
-        }, 3000);
-
-        return () => {
-            active = false;
-            window.clearInterval(interval);
-        };
-    }, [loadRun, open, run, initialRunId]);
+    let error = actionError;
+    if (!error && runQuery.isError) {
+        error = responseError(
+            runQuery.error,
+            isRunLoaded ? 'The registration status could not be refreshed.' : 'The registration status could not be loaded.',
+        );
+    } else if (!error && showsIssues && issuesQuery.isError) {
+        error = responseError(issuesQuery.error, 'The registration issues could not be loaded.');
+    }
 
     const control = async (action: 'cancel' | 'resume' | 'retry-failed') => {
         if (!run) return;
 
         setIsActing(true);
-        setError(null);
+        setActionError(null);
         try {
             const response = await axios.post<{ run: IgsnRegistrationRun }>(
                 `/igsns/batch-register/${run.id}/${action}`,
@@ -203,27 +191,12 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                 { headers: buildCsrfHeaders() },
             );
             acceptRun(response.data.run);
-            setIssues([]);
-            setIssueTotal(0);
+            setIssuePage(1);
             toast.success(action === 'cancel' ? 'Cancellation requested.' : 'IGSN registration queued.');
         } catch (requestError) {
-            setError(responseError(requestError, 'The requested registration action failed.'));
+            setActionError(responseError(requestError, 'The requested registration action failed.'));
         } finally {
             setIsActing(false);
-        }
-    };
-
-    const changeIssuePage = async (page: number) => {
-        if (!run || page < 1 || page > issueLastPage || page === issuePage) return;
-
-        setIsLoading(true);
-        setError(null);
-        try {
-            await loadIssues(run.id, page);
-        } catch (requestError) {
-            setError(responseError(requestError, 'The registration issues could not be loaded.'));
-        } finally {
-            setIsLoading(false);
         }
     };
 
@@ -236,7 +209,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
             run.processed > run.failed + run.cancelled + (run.already_registered ?? 0)
         ) {
             setIsActing(true);
-            setError(null);
+            setActionError(null);
             try {
                 const { data } = await axios.post<{ run: IgsnRegistrationRun }>(
                     `/igsns/batch-register/${run.id}/confirm-preview`,
@@ -246,7 +219,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                 acceptRun(data.run);
                 onTerminal?.();
                 if (data.run.failed > run.failed) {
-                    setError('Some samples changed after the preview. Review the results and start a new preview for those samples.');
+                    setActionError('Some samples changed after the preview. Review the results and start a new preview for those samples.');
                     return;
                 }
             } catch (requestError) {
@@ -256,7 +229,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                     onTerminal?.();
                     onOpenChange(false);
                 } else {
-                    setError(message);
+                    setActionError(message);
                 }
                 return;
             } finally {
@@ -371,16 +344,16 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                                 </Alert>
                             )}
 
-                            {issueTotal > 0 && (
+                            {issues && issues.pagination.total > 0 && (
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <h3 className="font-medium">Issues ({issueTotal})</h3>
+                                        <h3 className="font-medium">Issues ({issues.pagination.total})</h3>
                                         <span className="text-xs text-muted-foreground">
-                                            Page {issuePage} of {issueLastPage}
+                                            Page {issues.pagination.current_page} of {issues.pagination.last_page}
                                         </span>
                                     </div>
                                     <div className="max-h-64 space-y-2 overflow-y-auto rounded-md border p-2">
-                                        {issues.map((item) => (
+                                        {issues.items.map((item) => (
                                             <div key={item.id} className="rounded border p-2 text-xs">
                                                 <div className="flex flex-wrap justify-between gap-2">
                                                     <span className="font-mono">{item.identifier}</span>
@@ -390,21 +363,21 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                                             </div>
                                         ))}
                                     </div>
-                                    {issueLastPage > 1 && (
+                                    {issues.pagination.last_page > 1 && (
                                         <div className="flex justify-end gap-2">
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                disabled={isLoading || issuePage <= 1}
-                                                onClick={() => void changeIssuePage(issuePage - 1)}
+                                                disabled={isLoading || issues.pagination.current_page <= 1}
+                                                onClick={() => setIssuePage(issues.pagination.current_page - 1)}
                                             >
                                                 Previous
                                             </Button>
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                disabled={isLoading || issuePage >= issueLastPage}
-                                                onClick={() => void changeIssuePage(issuePage + 1)}
+                                                disabled={isLoading || issues.pagination.current_page >= issues.pagination.last_page}
+                                                onClick={() => setIssuePage(issues.pagination.current_page + 1)}
                                             >
                                                 Next
                                             </Button>

@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
 import { http, HttpResponse, server } from '@tests/vitest/helpers/msw-server';
+import { render, screen, waitFor, within } from '@tests/vitest/utils/render';
 import { act } from 'react';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

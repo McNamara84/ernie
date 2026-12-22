@@ -125,6 +125,14 @@ function makeProps(overrides: Partial<AssessmentPageProps> = {}): AssessmentPage
     };
 }
 
+// Query updates are delivered one timer tick after the response.
+const advance = (milliseconds: number) =>
+    act(async () => {
+        await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+const waitForStart = () => advance(10);
+const pollOnce = () => advance(3100);
+
 describe('Assessment page', () => {
     beforeEach(() => {
         vi.useFakeTimers();
@@ -536,9 +544,8 @@ describe('Assessment page', () => {
 
         expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check-resources');
 
-        await act(async () => {
-            await vi.runAllTimersAsync();
-        });
+        await waitForStart();
+        await pollOnce();
 
         expect(mockAxiosGet).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
 
@@ -602,15 +609,12 @@ describe('Assessment page', () => {
         expect(loadingButtons.length).toBeGreaterThanOrEqual(2);
         expect(loadingButtons.every((button) => button.getAttribute('aria-busy') === 'true')).toBe(true);
 
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(3000);
-        });
+        await waitForStart();
+        await pollOnce();
 
         expect(screen.getByText('Assessing resources 1 of 2...')).toBeInTheDocument();
 
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(3000);
-        });
+        await pollOnce();
 
         expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
     });
@@ -630,16 +634,12 @@ describe('Assessment page', () => {
         expect(screen.getByRole('button', { name: 'Check all' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Check IGSNs' })).toBeDisabled();
 
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(3000);
-        });
+        await pollOnce();
 
         expect(screen.getByText('Assessing IGSNs...')).toBeInTheDocument();
         expect(screen.queryByText(/Assessment assessment/)).not.toBeInTheDocument();
 
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(3000);
-        });
+        await pollOnce();
 
         expect(screen.getByText('IGSNs assessment completed.')).toBeInTheDocument();
         expect(mockToast.success).toHaveBeenCalledWith('IGSNs assessment completed.');
@@ -667,9 +667,7 @@ describe('Assessment page', () => {
             />,
         );
 
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(3000);
-        });
+        await pollOnce();
 
         expect(screen.getByText('Resources assessment paused.')).toBeInTheDocument();
         expect(screen.queryByText(/Assessment assessment/)).not.toBeInTheDocument();
@@ -712,9 +710,7 @@ describe('Assessment page', () => {
         expect(screen.getByText('7/10 processed; 6 assessed, 1 failed, 0 service errors, 0 skipped, 3 pending.')).toBeInTheDocument();
         expect(screen.getAllByRole('button', { name: 'Checking...' }).every((button) => button.getAttribute('aria-busy') === 'true')).toBe(true);
 
-        await act(async () => {
-            await vi.advanceTimersByTimeAsync(3000);
-        });
+        await pollOnce();
 
         expect(mockAxiosGet).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
         expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
@@ -847,8 +843,9 @@ describe('Assessment page', () => {
 
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
-            await vi.runAllTimersAsync();
         });
+        await waitForStart();
+        await pollOnce();
 
         expect(mockToast.warning).toHaveBeenCalledWith('Resources assessment completed with 2 failed resources and 0 service errors.');
         expect(mockToast.success).not.toHaveBeenCalled();
@@ -894,22 +891,92 @@ describe('Assessment page', () => {
         expect(mockToast.success).toHaveBeenCalledWith('Resources service errors queued for retry.');
     });
 
-    it('clears active polling timers when the page unmounts', async () => {
-        const clearTimeoutSpy = vi.spyOn(global, 'clearTimeout');
-
+    it('stops polling when the page unmounts', async () => {
         mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '11111111-1111-4111-8111-111111111111' } });
+        mockAxiosGet.mockResolvedValue({ data: { status: 'running' } });
 
         const view = render(<AssessmentPage {...makeProps()} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
+        await waitForStart();
+        await pollOnce();
+        expect(mockAxiosGet).toHaveBeenCalledTimes(1);
 
-        act(() => {
-            fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
-        });
+        view.unmount();
+        await advance(9000);
 
-        act(() => {
-            view.unmount();
-        });
+        expect(mockAxiosGet).toHaveBeenCalledTimes(1);
+    });
 
-        expect(clearTimeoutSpy).toHaveBeenCalled();
+    it('stops polling after a terminal status and after a failed request', async () => {
+        const run: AssessmentJobStatus = {
+            jobId: '11111111-1111-4111-8111-111111111111',
+            scope: 'resource',
+            status: 'running',
+            progress: 'Assessing resources...',
+        };
+        mockAxiosGet.mockImplementation((url: string) =>
+            url.includes('/igsn/') ? Promise.reject(new Error('Network down')) : Promise.resolve({ data: { ...run, status: 'completed' } }),
+        );
+
+        render(
+            <AssessmentPage
+                {...makeProps({ resourceAssessmentRun: run, igsnAssessmentRun: { ...run, scope: 'igsn', progress: 'Assessing IGSNs...' } })}
+            />,
+        );
+        await pollOnce();
+        expect(mockToast.success).toHaveBeenCalledExactlyOnceWith('Resources assessment completed.');
+        expect(mockToast.error).toHaveBeenCalledExactlyOnceWith('Failed to check IGSNs assessment status.');
+        expect(screen.queryByText('Assessing IGSNs...')).not.toBeInTheDocument();
+
+        await advance(9000);
+        expect(mockAxiosGet).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps following a run when cancelling it fails', async () => {
+        mockAxiosDelete.mockRejectedValueOnce(new Error('Network down'));
+        mockAxiosGet.mockResolvedValue({ data: { status: 'running', progress: 'Assessing resources 2 of 3...' } });
+
+        render(
+            <AssessmentPage
+                {...makeProps({
+                    resourceAssessmentRun: {
+                        jobId: '11111111-1111-4111-8111-111111111111',
+                        scope: 'resource',
+                        status: 'running',
+                        progress: 'Assessing resources 1 of 3...',
+                    },
+                })}
+            />,
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel Resources' }));
+        await waitForStart();
+        expect(mockToast.error).toHaveBeenCalledWith('Failed to cancel Resources assessment.');
+
+        await pollOnce();
+        expect(screen.getByText('Assessing resources 2 of 3...')).toBeInTheDocument();
+    });
+
+    it('follows a run that a reload reveals', async () => {
+        mockAxiosGet.mockResolvedValue({ data: { status: 'completed' } });
+        const { rerender } = render(<AssessmentPage {...makeProps()} />);
+
+        rerender(
+            <AssessmentPage
+                {...makeProps({
+                    resourceAssessmentRun: {
+                        jobId: '33333333-3333-4333-8333-333333333333',
+                        scope: 'resource',
+                        status: 'running',
+                        progress: 'Assessing resources 1 of 3...',
+                    },
+                })}
+            />,
+        );
+        expect(screen.getByText('Assessing resources 1 of 3...')).toBeInTheDocument();
+
+        await pollOnce();
+        expect(mockAxiosGet).toHaveBeenCalledExactlyOnceWith('/assessment/check/resource/33333333-3333-4333-8333-333333333333/status');
+        expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
     });
 
     it('shows the backend failure message when polling returns a failed status', async () => {
@@ -928,9 +995,8 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
         });
 
-        await act(async () => {
-            await vi.runAllTimersAsync();
-        });
+        await waitForStart();
+        await pollOnce();
 
         expect(mockToast.error).toHaveBeenCalledWith('FAIR assessment service is not configured.');
         expect(mockRouterReload).toHaveBeenCalledWith({
@@ -961,9 +1027,8 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
         });
 
-        await act(async () => {
-            await vi.runAllTimersAsync();
-        });
+        await waitForStart();
+        await pollOnce();
 
         expect(mockAxiosGet).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
         expect(mockToast.warning).toHaveBeenCalledWith('Job not found.');
@@ -985,9 +1050,8 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
         });
 
-        await act(async () => {
-            await vi.runAllTimersAsync();
-        });
+        await waitForStart();
+        await pollOnce();
 
         expect(mockToast.error).toHaveBeenCalledWith('Status service unavailable.');
     });
@@ -1002,9 +1066,8 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
         });
 
-        await act(async () => {
-            await vi.runAllTimersAsync();
-        });
+        await waitForStart();
+        await pollOnce();
 
         expect(mockToast.error).toHaveBeenCalledWith('Failed to check Resources assessment status.');
     });
@@ -1085,9 +1148,8 @@ describe('Assessment page', () => {
         expect(screen.getByText('Previous IGSN run completed.')).toBeVisible();
         expect(screen.queryByRole('button', { name: 'Retry service errors' })).not.toBeInTheDocument();
 
-        await act(async () => {
-            await vi.runAllTimersAsync();
-        });
+        await waitForStart();
+        await pollOnce();
 
         expect(mockAxiosGet).toHaveBeenCalledExactlyOnceWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
         expect(mockToast.warning).not.toHaveBeenCalled();

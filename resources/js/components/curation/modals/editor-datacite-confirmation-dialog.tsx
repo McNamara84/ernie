@@ -1,6 +1,5 @@
-import axios from 'axios';
 import { AlertCircle, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -10,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
-import { type DataCiteActionStatus, type DataCitePrefixConfig, describeOrcidReason, type OrcidPreflightIssue } from '@/lib/datacite-registration';
+import { useDataCiteAction } from '@/hooks/use-datacite-action';
+import { describeOrcidReason, type OrcidPreflightIssue } from '@/lib/datacite-registration';
 
 export type EditorDataCiteAction = 'register' | 'update';
 export type EditorDataCiteSubmittingAction = 'submit' | 'retry' | 'override' | null;
@@ -55,60 +55,21 @@ export function EditorDataCiteConfirmationDialog({
     onConfirm,
 }: EditorDataCiteConfirmationDialogProps) {
     const cancelButtonRef = useRef<HTMLButtonElement>(null);
-    const [selectedPrefix, setSelectedPrefix] = useState(initialPrefix);
-    const [availablePrefixes, setAvailablePrefixes] = useState<string[]>([]);
-    const [isTestMode, setIsTestMode] = useState(true);
-    const [isLoadingConfig, setIsLoadingConfig] = useState(false);
-    const [actionStatus, setActionStatus] = useState<DataCiteActionStatus | null>(null);
-    const [configurationError, setConfigurationError] = useState<string | null>(null);
+    const [chosenPrefix, setChosenPrefix] = useState('');
+    const {
+        isLoading: isLoadingConfig,
+        hasFailed: hasConfigFailed,
+        isTestMode,
+        prefixes: availablePrefixes,
+        status: actionStatus,
+    } = useDataCiteAction(resourceId, open);
+    const selectedPrefix = chosenPrefix || initialPrefix || (availablePrefixes[0] ?? '');
+    const configurationError = hasConfigFailed ? 'Failed to load DOI prefix configuration. Please check the DataCite settings.' : null;
     const hasExistingDoi = Boolean(doi?.trim());
     const canPublishUnregisteredDoi =
         hasExistingDoi && actionStatus?.can_publish && (actionStatus.state === 'missing' || actionStatus.state === 'draft');
     const isUpdate = action === 'update' && !canPublishUnregisteredDoi;
     const primaryLabel = isUpdate ? 'Update DataCite metadata' : 'Publish DOI and landing page';
-
-    useEffect(() => {
-        if (!open) {
-            setActionStatus(null);
-            return;
-        }
-
-        let isCurrent = true;
-        setConfigurationError(null);
-        setActionStatus(null);
-        setIsLoadingConfig(true);
-
-        void Promise.all([
-            axios.get<DataCitePrefixConfig>('/api/datacite/prefixes'),
-            resourceId ? axios.get<DataCiteActionStatus>('/resources/' + resourceId + '/datacite-status') : Promise.resolve(null),
-        ])
-            .then(([response, status]) => {
-                if (!isCurrent) return;
-                if (status) setActionStatus(status.data);
-
-                if (!isCurrent) return;
-
-                const prefixes = response.data.test_mode ? response.data.test : response.data.production;
-                setIsTestMode(response.data.test_mode);
-                setAvailablePrefixes(prefixes);
-                if (!hasExistingDoi) {
-                    setSelectedPrefix((current) => initialPrefix || current || prefixes[0] || '');
-                }
-            })
-            .catch(() => {
-                if (!isCurrent) return;
-
-                setAvailablePrefixes([]);
-                setConfigurationError('Failed to load DOI prefix configuration. Please check the DataCite settings.');
-            })
-            .finally(() => {
-                if (isCurrent) setIsLoadingConfig(false);
-            });
-
-        return () => {
-            isCurrent = false;
-        };
-    }, [hasExistingDoi, initialPrefix, open, resourceId]);
 
     const canSubmit =
         !isSubmitting &&
@@ -193,7 +154,7 @@ export function EditorDataCiteConfirmationDialog({
                             <Label htmlFor="editor-prefix-selection">
                                 DOI prefix <span className="text-xs text-muted-foreground">({isTestMode ? 'Test' : 'Production'})</span>
                             </Label>
-                            <Select value={selectedPrefix} onValueChange={setSelectedPrefix} disabled={isSubmitting}>
+                            <Select value={selectedPrefix} onValueChange={setChosenPrefix} disabled={isSubmitting}>
                                 <SelectTrigger id="editor-prefix-selection">
                                     <SelectValue placeholder="Select a prefix" />
                                 </SelectTrigger>

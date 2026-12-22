@@ -1,7 +1,8 @@
 import { Head } from '@inertiajs/react';
+import { useQueries } from '@tanstack/react-query';
 import axios, { isAxiosError } from 'axios';
 import { AlertTriangle, Database, Download, Play } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -11,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { queryKeys } from '@/lib/query-keys';
 import { type BreadcrumbItem } from '@/types';
 
 type DumpStatus = 'pending' | 'running' | 'completed' | 'failed' | 'expired';
@@ -60,7 +62,11 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-const activeStatuses: DumpStatus[] = ['pending', 'running'];
+const STATUS_POLL_INTERVAL_MS = 3000;
+
+function isInProgress(exportItem: DatabaseDumpExport | null | undefined): boolean {
+    return exportItem?.status === 'pending' || exportItem?.status === 'running';
+}
 
 function statusBadgeVariant(status: DumpStatus): 'default' | 'secondary' | 'destructive' | 'outline' {
     if (status === 'completed') return 'default';
@@ -102,64 +108,42 @@ function axiosMessage(error: unknown): string {
 }
 
 export default function DatabasePage({ targets: initialTargets }: DatabasePageProps) {
-    const [targets, setTargets] = useState(initialTargets);
+    // The newest export known per target: from the page load, or from starting a dump here.
+    const [knownTargets, setKnownTargets] = useState(initialTargets);
     const [busyTarget, setBusyTarget] = useState<string | null>(null);
-    const activeExports = useMemo(
-        () =>
-            targets
-                .map((target) => target.latestExport)
-                .filter((exportItem): exportItem is DatabaseDumpExport => exportItem !== null && activeStatuses.includes(exportItem.status)),
-        [targets],
-    );
 
-    const updateExport = useCallback((exportItem: DatabaseDumpExport) => {
-        setTargets((currentTargets) =>
-            currentTargets.map((target) =>
-                target.key === exportItem.targetKey
-                    ? {
-                          ...target,
-                          latestExport: exportItem,
-                      }
-                    : target,
-            ),
-        );
-    }, []);
+    // Follow every export that is still being written. A failed poll keeps the last known state visible.
+    const exportQueries = useQueries({
+        queries: knownTargets.map(({ key, latestExport }) => ({
+            queryKey: queryKeys.databaseDumps.status(key, latestExport?.id),
+            queryFn: async () => (await axios.get<{ export: DatabaseDumpExport }>(`/database/dumps/${latestExport?.id}/status`)).data.export,
+            initialData: latestExport ?? undefined,
+            enabled: isInProgress(latestExport),
+            refetchInterval: ({ state }: { state: { data?: DatabaseDumpExport } }) => (isInProgress(state.data) ? STATUS_POLL_INTERVAL_MS : false),
+            refetchOnReconnect: false,
+            staleTime: Infinity,
+            gcTime: 0,
+            retry: false,
+        })),
+    });
+    const targets = knownTargets.map((target, index) => ({ ...target, latestExport: exportQueries[index].data ?? null }));
+    const activeExports = targets.filter((target) => isInProgress(target.latestExport));
 
-    const startDump = useCallback(
-        async (targetKey: string) => {
-            setBusyTarget(targetKey);
+    const startDump = async (targetKey: string) => {
+        setBusyTarget(targetKey);
 
-            try {
-                const response = await axios.post<{ export: DatabaseDumpExport }>(`/database/${targetKey}/dumps`);
-                updateExport(response.data.export);
-                toast.success('Database dump queued');
-            } catch (error) {
-                toast.error(axiosMessage(error));
-            } finally {
-                setBusyTarget(null);
-            }
-        },
-        [updateExport],
-    );
-
-    useEffect(() => {
-        if (activeExports.length === 0) {
-            return;
+        try {
+            const { data } = await axios.post<{ export: DatabaseDumpExport }>(`/database/${targetKey}/dumps`);
+            setKnownTargets((current) =>
+                current.map((target) => (target.key === data.export.targetKey ? { ...target, latestExport: data.export } : target)),
+            );
+            toast.success('Database dump queued');
+        } catch (error) {
+            toast.error(axiosMessage(error));
+        } finally {
+            setBusyTarget(null);
         }
-
-        const interval = window.setInterval(() => {
-            activeExports.forEach((exportItem) => {
-                void axios
-                    .get<{ export: DatabaseDumpExport }>(`/database/dumps/${exportItem.id}/status`)
-                    .then((response) => updateExport(response.data.export))
-                    .catch(() => {
-                        // Keep the last known state visible; the next polling tick can recover.
-                    });
-            });
-        }, 3000);
-
-        return () => window.clearInterval(interval);
-    }, [activeExports, updateExport]);
+    };
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -208,7 +192,7 @@ export default function DatabasePage({ targets: initialTargets }: DatabasePagePr
                             <TableBody>
                                 {targets.map((target) => {
                                     const latestExport = target.latestExport;
-                                    const isActive = latestExport !== null && activeStatuses.includes(latestExport.status);
+                                    const isActive = isInProgress(latestExport);
                                     const isBusy = busyTarget === target.key;
                                     const canDownload = latestExport?.downloadUrl !== null && latestExport?.downloadUrl !== undefined;
 

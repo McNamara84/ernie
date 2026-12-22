@@ -1,5 +1,6 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
+import { createTestQueryClient, renderHookWithQueryClient as renderHook } from '@tests/vitest/helpers/render-with-query-client';
 import { describe, expect, it } from 'vitest';
 
 import { useCitationVocabularies } from '@/hooks/use-citation-vocabularies';
@@ -28,16 +29,33 @@ describe('useCitationVocabularies', () => {
     });
 
     it('serves the cached result on subsequent mounts', async () => {
-        // The previous test has already populated the module-level cache.
-        // Mount another hook with a 500 handler – if the cache works it must never be hit.
-        server.use(http.get('/related-items/vocabularies', () => HttpResponse.json({ message: 'should not be called' }, { status: 500 })));
+        const vocabularies = { resourceTypes: [{ value: 'Book', label: 'Book' }], relationTypes: [], contributorTypes: [] };
+        let requests = 0;
+        server.use(
+            http.get('/related-items/vocabularies', () => {
+                requests += 1;
+                return HttpResponse.json(vocabularies);
+            }),
+        );
+        const client = createTestQueryClient();
+        const first = renderHook(() => useCitationVocabularies(), { client });
+        await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+        first.unmount();
 
-        const { result } = renderHook(() => useCitationVocabularies());
+        const { result } = renderHook(() => useCitationVocabularies(), { client });
         await act(async () => Promise.resolve());
 
-        expect(result.current.isLoading).toBe(false);
-        expect(result.current.vocabularies.resourceTypes).not.toHaveLength(0);
-        expect(result.current.error).toBeNull();
+        expect(result.current).toEqual({ vocabularies, isLoading: false, error: null });
+        expect(requests).toBe(1);
+    });
+
+    it('reports a failed request and exposes empty vocabularies', async () => {
+        server.use(http.get('/related-items/vocabularies', () => HttpResponse.json({ message: 'Vocabularies unavailable' }, { status: 503 })));
+
+        const { result } = renderHook(() => useCitationVocabularies());
+
+        await waitFor(() => expect(result.current.error).toBe('Vocabularies unavailable'));
+        expect(result.current.vocabularies.resourceTypes).toEqual([]);
     });
 });
 
