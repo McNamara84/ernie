@@ -13,6 +13,7 @@ use App\Models\OaiPmhDeletedRecord;
 use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceCreator;
+use App\Models\ResourceDoiPublication;
 use App\Models\ResourceTombstoneTransition;
 use App\Models\ResourceType;
 use App\Models\User;
@@ -837,6 +838,24 @@ CSV);
         expect($sample->fresh()->publication_year)->toBe(1984);
         Http::assertNothingSent();
     });
+
+    test('an owned unpublished DOI is assigned only once its sample is registered', function (string $state, string $uploadStatus, bool $assigned) {
+        $sample = createIgsnWithMetadata([], ['csv_filename' => 'legacy.csv']);
+        $sample->igsnMetadata->recordPublicationCheck([
+            'doi' => $sample->doi, 'state' => $state, 'owned' => true, 'environment' => 'production', 'result' => 'not_findable',
+        ]);
+        // Recording a draft resets the status, so a registered sample was registered after the check.
+        $sample->igsnMetadata->upload_status = $uploadStatus;
+        // An earlier publication must not outweigh the current draft or missing state.
+        $sample->setRelation('successfulDoiPublications', collect([(new ResourceDoiPublication)->forceFill(['doi' => $sample->doi])]));
+
+        expect($sample->assignedIgsnDoi())->toBe($assigned ? $sample->doi : null);
+    })->with([
+        'unregistered draft' => ['draft', IgsnMetadata::STATUS_UPLOADED, false],
+        'unregistered missing' => ['missing', IgsnMetadata::STATUS_UPLOADED, false],
+        'registered draft' => ['draft', IgsnMetadata::STATUS_REGISTERED, true],
+        'registered missing' => ['missing', IgsnMetadata::STATUS_REGISTERED, true],
+    ]);
 
     test('discovering an assigned CSV handle exposes its verified DOI and public metadata on reload', function (string $storedPageIdentifier) {
         $doi = '10.60510/sample123';

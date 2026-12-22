@@ -233,6 +233,8 @@ worker count and complete discovery.
 
 Playwright runs three shards per browser with two workers each. The editor and import workflows occupy more time per case than the early accessibility and smoke tests. CI sets `PWTEST_SHARD_WEIGHTS` to `52:29:19` for Playwright's built-in `--shard` selection. When this workload changes, compare the durations in the three HTML reports and use `--list --shard=N/3` for each browser to verify the proposed split against its full `--list` output.
 
+CI caches the Ubuntu packages that each browser needs. `scripts/ci/install-playwright-deps.sh` downloads missing packages first, with a time limit per attempt, and switches to the next Ubuntu mirror after a failed or slow attempt. A slow mirror therefore costs a few minutes instead of most of the job limit.
+
 The reference commit and exact covered/instrumented line counts for the project, PHP and frontend are in `tests/coverage-baseline.json`. The final Vitest job waits for the successful Pest workflow and checks each ratio in the complete Codecov report for the same revision. Pest sends its three verified Clover files in one upload, and Vitest sends the merged LCOV from its three shards in another. Additional runs on the same commit can increase the recorded session count. The PHP and frontend files must account for the entire project. Run the same check on a saved report with
 
 ```bash
@@ -644,13 +646,16 @@ on the CPU-rendered CI runners, and passed on rerun. Retries would hide them.
 Let the movement finish before the next action instead:
 
 - Wait for asynchronously loaded content before clicking next to it. The DOI
-  publication dialog recentres when its DataCite status arrives, and the license
-  choices remove a loading notice above the license field.
-- In the editor, wait with `expectEditorSectionsLoaded()` before working in the
-  sections below the controlled vocabularies. When the vocabularies arrive,
-  their tabs replace a smaller loading notice, and every section below moves
-  down by about 110 pixels. The page does not scroll to compensate. In WebKit
-  the vocabularies arrived during the first clicks in the Dates section.
+  publication dialog recentres when its DataCite status arrives.
+- Prefer a steady layout in the app to a wait in the test. A loading state
+  should take the size of the content that replaces it. In the editor, the
+  controlled vocabularies show their tabs and a keyword panel of the final
+  height while they load, and the license loading notice sits beside the
+  license entry type. The desktop sidebar wrapper sets `overflow-anchor: none`.
+  Without it, browsers chose the full-height wrapper as the scroll anchor and
+  did not scroll to compensate when content above the visible area grew.
+  `tests/vitest-browser/components/editor-loading-layout.test.tsx` checks both
+  in Chromium, Firefox and WebKit.
 - After closing a Radix dropdown menu, select or popover, wait with
   `expectFocusReturnedTo()` from `tests/playwright/helpers/test-helpers.ts`
   until focus is back on its trigger. Radix returns focus in a timer after the
@@ -658,9 +663,36 @@ Let the movement finish before the next action instead:
   move the page during the next click. The select takes focus from the next
   text field; `fill()` focuses the field and inserts the text in a separate
   step, so the text is lost when focus moves in between.
+- Do not load page resources from other hosts. The interface font came from a
+  CDN: every `load` event waited for it, and a late font rewrapped text and
+  moved the controls below it by up to 600 pixels. `vite.config.ts` now builds
+  the font with the app, `@fonts` preloads it, and `font-display: optional`
+  never swaps a font on a page that is already on screen.
+- Wait for animations that move a control, not only for its visibility. On
+  Leaflet maps, `expectMapSettled()` in `landing-page-geolocation.spec.ts` waits
+  until zooming and popup panning have finished. Where a page honours reduced
+  motion, `page.emulateMedia({ reducedMotion: 'reduce' })` removes the animation.
+  The `LandingPage` page object does this because landing page cards slide into
+  place when a click scrolls them into view.
+- After a rejected save, the editor scrolls smoothly to the first error and
+  focuses it. Wait for that focus and use the keyboard for the next step.
+- Choose an option of a long Radix select with
+  `DataCiteFormPage.selectOption(trigger, option, 'keyboard')`. Scrolling the
+  list to the option adds and removes its scroll buttons, which moves the option.
+- Before releasing a dragged item, wait for the insertion mark at the target.
+  dnd-kit drops at the last position that it has rendered.
 - Give images in shared page chrome their intrinsic `width` and `height`. On
   phones, the GFZ logo in the portal header wraps below the wordmark. Without a
   reserved size, its late load moved the mobile menu button down.
+
+To look for such races, repeat a spec under load and hold each click longer, for
+example with `click({ delay: 250 })`. A control that moves meanwhile fails
+reliably instead of once in many runs.
+
+WebKit has a related effect on pages opened with a `#fragment`. It repeats the
+fragment navigation when a stylesheet arrives after the first render. That
+scrolls the page again and clears the focus if the fragment's element cannot
+take it. Open such pages with `waitUntil: 'load'` before keyboard navigation.
 
 ### Firefox DCAT accessibility scans
 

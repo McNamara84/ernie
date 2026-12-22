@@ -148,18 +148,33 @@ interface GCMDTreeProps {
     onToggle: (keyword: VocabularyKeyword, path: string[]) => void;
     emptyMessage?: string;
     searchQuery?: string; // For highlighting search terms
+    loading?: boolean;
 }
+
+// The panel keeps one height while the keywords load, when a vocabulary or a
+// search has no keywords, and when it lists them, so the editor sections below
+// do not move.
+const PANEL_CLASS_NAME = 'h-96 rounded-md border bg-muted/10';
+const MESSAGE_CLASS_NAME = 'flex items-center justify-center p-4 text-center text-sm text-muted-foreground';
 
 /**
  * Tree view for GCMD controlled vocabularies
  */
-export function GCMDTree({ keywords, selectedIds, onToggle, emptyMessage, searchQuery }: GCMDTreeProps) {
+export function GCMDTree({ keywords, selectedIds, onToggle, emptyMessage, searchQuery, loading = false }: GCMDTreeProps) {
+    if (loading) {
+        return (
+            <div role="status" className={cn(PANEL_CLASS_NAME, MESSAGE_CLASS_NAME)}>
+                Loading vocabularies...
+            </div>
+        );
+    }
+
     if (!keywords || keywords.length === 0) {
-        return <div className="py-8 text-center text-sm text-muted-foreground">{emptyMessage || 'No keywords available'}</div>;
+        return <div className={cn(PANEL_CLASS_NAME, MESSAGE_CLASS_NAME)}>{emptyMessage || 'No keywords available'}</div>;
     }
 
     return (
-        <ScrollArea className="h-96 rounded-md border bg-muted/10">
+        <ScrollArea className={PANEL_CLASS_NAME}>
             <div className="space-y-1 p-2">
                 {keywords.map((keyword) => (
                     <GCMDTreeNode key={keyword.id} node={keyword} selectedIds={selectedIds} onToggle={onToggle} searchQuery={searchQuery} />

@@ -95,6 +95,7 @@ interface ControlledVocabulariesFieldProps {
     showSimpleLithologyTab?: boolean; // Control CGI Simple Lithology tab visibility
     autoSwitchToMsl?: boolean; // Auto-switch to MSL tab when it becomes available
     enabledThesauri?: ThesauriAvailability; // Which thesauri are enabled in settings
+    loading?: boolean; // The vocabularies and their availability are still loading
 }
 
 /**
@@ -159,6 +160,7 @@ export default function ControlledVocabulariesField({
         euroscivoc: true,
         simple_lithology: false,
     },
+    loading = false,
 }: ControlledVocabulariesFieldProps) {
     const keywordStatusIdPrefix = useId();
 
@@ -223,7 +225,13 @@ export default function ControlledVocabulariesField({
     const preferredInitialTab =
         visibleVocabularyTypes.find((type) => keywordsByVocabulary[type].length > 0) ?? visibleVocabularyTypes[0] ?? 'science';
 
-    const [activeTab, setActiveTab] = useState<VocabularyType>(preferredInitialTab);
+    // The tabs appear before the thesauri availability is known. Until the
+    // vocabularies have loaded, follow the preferred tab unless one was chosen.
+    const [chosenTab, setChosenTab] = useState<VocabularyType | null>(loading ? null : preferredInitialTab);
+    if (!loading && chosenTab === null) {
+        setChosenTab(preferredInitialTab);
+    }
+    const activeTab = chosenTab ?? preferredInitialTab;
     const [searchQuery, setSearchQuery] = useState('');
 
     // Track if auto-switch has already occurred to prevent interference with manual tab changes
@@ -233,7 +241,7 @@ export default function ControlledVocabulariesField({
     useEffect(() => {
         if (autoSwitchToMsl && showMslTab && !hasAutoSwitched.current) {
             hasAutoSwitched.current = true;
-            setActiveTab('msl');
+            setChosenTab('msl');
         }
 
         // Reset flag when MSL tab is hidden
@@ -245,7 +253,7 @@ export default function ControlledVocabulariesField({
     // Switch to an available tab if the current tab becomes unavailable
     useEffect(() => {
         if (!visibleVocabularyTypes.includes(activeTab)) {
-            setActiveTab(preferredInitialTab);
+            setChosenTab(preferredInitialTab);
         }
     }, [activeTab, preferredInitialTab, visibleVocabularyTypes]);
 
@@ -447,6 +455,7 @@ export default function ControlledVocabulariesField({
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                             className="pl-9"
+                            disabled={loading}
                         />
                         {searchQuery && (
                             <Button
@@ -463,7 +472,7 @@ export default function ControlledVocabulariesField({
                     </div>
 
                     {/* Tabs for vocabulary types */}
-                    <Tabs value={activeTab} onValueChange={(val) => setActiveTab(val as VocabularyType)} className="controlled-vocabulary-tabs">
+                    <Tabs value={activeTab} onValueChange={(val) => setChosenTab(val as VocabularyType)} className="controlled-vocabulary-tabs">
                         <TabsList
                             className="controlled-vocabulary-tabs-list w-full"
                             aria-label="Controlled vocabularies"
@@ -541,6 +550,7 @@ export default function ControlledVocabulariesField({
                                     selectedIds={selectedIdsForCurrentVocabulary}
                                     onToggle={handleToggle}
                                     emptyMessage="No keywords available"
+                                    loading={loading}
                                 />
                             )}
                         </TabsContent>

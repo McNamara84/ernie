@@ -655,6 +655,9 @@ for (const portal of [
 
         await page.locator('.leaflet-control-zoom-in').click();
         await expect(page).toHaveURL((url) => url.searchParams.has('north'));
+        // The new map area replaces the coordinates once the search response arrives. Values
+        // entered before that would be overwritten.
+        await expect(north).not.toHaveValue('90.0000');
         await north.fill('53');
         await page.getByRole('spinbutton', { name: 'South latitude' }).fill('52');
         await page.getByRole('spinbutton', { name: 'West longitude' }).fill('13');
@@ -889,6 +892,10 @@ for (const portal of [
         expect(currentZoom).toBe(18);
         expect(navigationZooms.slice(0, 4)).toEqual([4, 8, 12, 16]);
 
+        // The last zoom level replaces its marker once more, too.
+        await expect.poll(() => synchronizedZooms.has(currentZoom)).toBe(true);
+        await expect(map.locator('..')).toHaveAttribute('aria-busy', 'false');
+        await expect(cluster()).toHaveClass(/leaflet-interactive/);
         await cluster().click();
         const members = page.getByRole('region', { name: 'Records at this map location' });
         await expect(members).toBeVisible();

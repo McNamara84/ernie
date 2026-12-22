@@ -209,13 +209,15 @@ test.describe('ROR identifiers in the editor', () => {
             await expect(field.locator('.tagify__tag-text')).toHaveText([catalog[0].prefLabel, 'My Institute (Unit A), Potsdam']);
 
             await input.fill('Unknown Institute (012345678)');
-            await expect(field.getByRole('status')).toHaveText('ROR ID not found in the local directory.');
+            // The check digit warning is a second status message, which follows later.
+            const lookupStatus = field.getByRole('status').filter({ hasText: 'ROR ID not found in the local directory.' });
+            await expect(lookupStatus).toBeVisible();
             const trigger = page.locator('[data-slot="accordion-trigger"]').filter({ hasText: name }).first();
             await trigger.click();
             await expect(field).toBeHidden();
             await trigger.click();
             await expect(input).toHaveText('Unknown Institute (012345678)');
-            await expect(field.getByRole('status')).toHaveText('ROR ID not found in the local directory.');
+            await expect(lookupStatus).toBeVisible();
             await field.getByRole('button', { name: 'Use name without ROR ID' }).press('Enter');
             await expect(field.locator('.tagify__tag-text')).toHaveText([catalog[0].prefLabel, 'My Institute (Unit A), Potsdam', 'Unknown Institute']);
         });
@@ -297,7 +299,8 @@ test.describe('ROR identifiers in the editor', () => {
         await expect(page.getByText('Please finish the institution or funder input before saving.')).toBeVisible();
         await expect(input).toBeFocused();
         expect(requests).toHaveLength(0);
-        await page.getByRole('button', { name: 'Discard ROR input' }).click();
+        // The check digit warning follows later and moves the button.
+        await page.getByRole('button', { name: 'Discard ROR input' }).press('Enter');
         await expect(input).toHaveValue('');
     });
 });

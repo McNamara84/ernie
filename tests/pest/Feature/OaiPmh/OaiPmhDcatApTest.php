@@ -602,7 +602,8 @@ it('updates incremental timestamps for download metadata and shared publisher ch
     }
     $before = $record->getAttributes();
     $this->travel(1)->hours();
-    $resource->landingPage->update(['view_count' => 42]);
+    // The factory picks a random count, so a fixed number could equal it and change nothing.
+    $resource->landingPage->update(['view_count' => $resource->landingPage->view_count + 1]);
     expect($record->refresh()->getAttributes())->toBe($before);
 });
 

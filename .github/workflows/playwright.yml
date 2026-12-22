@@ -135,25 +135,21 @@ jobs:
         EOF
         # GCMD vocabulary tests are skipped in CI (run locally with real data)
         # See: docs/PLAYWRIGHT_GCMD_FIXTURES.md
-    - name: Install Playwright system dependencies
-      env:
-        PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
-      run: |
-        for attempt in 1 2 3; do
-          if npx playwright install-deps "$PLAYWRIGHT_BROWSER"; then
-            exit 0
-          fi
-          if [[ "$attempt" != 3 ]]; then
-            echo "::warning::Playwright system dependency installation failed (attempt $attempt/3). Retrying in 10 seconds."
-            sleep 10
-          fi
-        done
-        exit 1
     - name: Identify the browser platform
       id: browser-platform
       run: |
         source /etc/os-release
         echo "name=$ID-$VERSION_ID" >> "$GITHUB_OUTPUT"
+        echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+    # A new runner image or Playwright version starts with the previous packages. apt downloads only the difference.
+    - name: Cache Playwright system packages
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/playwright-apt/*.deb
+        key: ${{ steps.browser-platform.outputs.name }}-${{ runner.arch }}-playwright-apt-${{ matrix.browser }}-${{ hashFiles('node_modules/playwright-core/package.json') }}-${{ steps.browser-platform.outputs.image }}
+        restore-keys: ${{ steps.browser-platform.outputs.name }}-${{ runner.arch }}-playwright-apt-${{ matrix.browser }}-
+    - name: Install Playwright system dependencies
+      run: bash scripts/ci/install-playwright-deps.sh ${{ matrix.browser }} ~/.cache/playwright-apt
     - name: Cache Playwright browser binaries
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

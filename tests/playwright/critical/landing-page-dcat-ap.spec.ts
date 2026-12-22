@@ -13,7 +13,6 @@ const exportUrl = '/10.5880/dcat-browser/metadata/dcat-ap.rdf';
 // Actual RDF responses, eligibility and graph parity are tested by Pest and SHACL.
 async function openPage(page: Page, preview = false, eligible = true, igsn = false) {
     await prepareHtmlInterception(page);
-    await page.route('https://fonts.bunny.net/**', (route) => route.fulfill({ contentType: 'text/css', body: '' }));
     if (appHtml === undefined) {
         const response = await page.request.get('/login', { timeout: 60_000 });
         expect(response.ok()).toBe(true);
