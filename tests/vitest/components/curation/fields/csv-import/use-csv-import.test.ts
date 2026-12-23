@@ -45,9 +45,9 @@ describe('useCsvImport', () => {
     });
 
     it.each([
-        [new Error('Broken file'), 'Broken file'],
-        ['unknown', 'Failed to parse CSV file'],
-    ])('turns a rejected file into one general error', async (reason, message) => {
+        ['the message of an error', new Error('Broken file'), 'Broken file'],
+        ['a general message for any other reason', 'unknown', 'Failed to parse CSV file'],
+    ])('reports a rejected file with %s', async (_case, reason, message) => {
         const { runs, parse } = controlledParser();
         const { result } = renderHook(() => useCsvImport(parse));
 
