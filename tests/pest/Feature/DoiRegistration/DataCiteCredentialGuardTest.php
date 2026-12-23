@@ -6,6 +6,7 @@ use App\Models\LandingPage;
 use App\Models\Resource;
 use App\Models\User;
 use App\Providers\TestingServiceProvider;
+use App\Services\Assistance\AssistantRegistrar;
 use App\Services\DataCiteMemberApiClient;
 use App\Services\DataCiteRegistrationService;
 use App\Services\DataCiteRequestLimiter;
@@ -14,6 +15,7 @@ use App\Services\FakeDataCiteRegistrationService;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 
 covers(TestingServiceProvider::class, DataCiteRegistrationService::class, DataCiteMemberApiClient::class);
@@ -51,6 +53,21 @@ it('binds the fake DataCite service for missing credentials only in local and te
     'production in production mode' => ['production', false, DataCiteRegistrationService::class],
     'staging' => ['staging', true, DataCiteRegistrationService::class],
 ]);
+
+it('boots every assistant without credentials and without reporting an error', function (bool $testMode): void {
+    // Each Artisan process of the scheduler does this, although it never calls DataCite.
+    config(['datacite.test_mode' => $testMode]);
+    app()['env'] = 'production';
+    Log::spy();
+
+    $registrar = new AssistantRegistrar;
+    $registrar->discoverModules(base_path('modules/assistants'));
+
+    expect(app(DataCiteServiceInterface::class))->toBeInstanceOf(DataCiteRegistrationService::class)
+        ->and($registrar->getAll())->toHaveCount(count(glob(base_path('modules/assistants/*/manifest.json')) ?: []));
+    Log::shouldNotHaveReceived('warning');
+    Log::shouldNotHaveReceived('error');
+})->with(['test mode' => true, 'production mode' => false]);
 
 it('refuses DOI registration without credentials before publishing the landing page or sending a request', function (bool $testMode, string $prefix, string $message): void {
     $resource = Resource::factory()->create(['doi' => null]);
