@@ -1,6 +1,6 @@
 services:
   app:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:387a471a58bd989e0f5924f14229b37db0dbb7e53fd9d7f06fec47bd027dde8a}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e5095b72f79f9f24b14184b979d05d9641de74575bc1e0849e6d5ccfdcd9ff55}"
     pull_policy: always
     container_name: dockerized-laravel-app
     restart: unless-stopped
@@ -190,7 +190,7 @@ services:
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
 
   webserver:
-    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:34cc01b5a3d7204cfa65897b83d85ef9d6d5794e4953933209f19688e6bff195}"
+    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:4517545e5f1bdc182031581466caceb6f849038b96b4b4575821bef3d0fbe4a0}"
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
@@ -253,7 +253,7 @@ services:
       start_period: 5s
 
   fuji:
-    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:70e43c20295f7d5f3fe6e60e879876ebaa43916e1235fa04ca3ea0c57840a6e9}"
+    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:443e48919d847ec0f20abe56c15f78e5d8070e58ac582724c707687df1344294}"
     container_name: ernie-fuji-stage
     restart: unless-stopped
     logging:
@@ -276,7 +276,7 @@ services:
       start_period: 60s
 
   queue: &ernie-queue
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:387a471a58bd989e0f5924f14229b37db0dbb7e53fd9d7f06fec47bd027dde8a}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e5095b72f79f9f24b14184b979d05d9641de74575bc1e0849e6d5ccfdcd9ff55}"
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
@@ -434,7 +434,7 @@ services:
     command: php artisan queue:work elmo --queue=elmo-cache-refresh --sleep=1 --tries=3 --timeout=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
 
   assessment-queue:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:387a471a58bd989e0f5924f14229b37db0dbb7e53fd9d7f06fec47bd027dde8a}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e5095b72f79f9f24b14184b979d05d9641de74575bc1e0849e6d5ccfdcd9ff55}"
     pull_policy: always
     restart: unless-stopped
     deploy:
@@ -501,6 +501,8 @@ services:
       - ELMO_CACHE_REFRESH_TIMEOUT=${ELMO_CACHE_REFRESH_TIMEOUT:-310}
       - ELMO_CACHE_REFRESH_JOB_TIMEOUT=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
       - ELMO_CACHE_REFRESH_RETRY_AFTER=${ELMO_CACHE_REFRESH_RETRY_AFTER:-390}
+      # Mode only: DataCite writes run in app and queue, which hold the credentials.
+      - DATACITE_TEST_MODE=${DATACITE_TEST_MODE:-true}
       - DATACITE_LINKED_DATA_CONTEXT_URL=${DATACITE_LINKED_DATA_CONTEXT_URL:-}
       - DCATAP_ENABLED=${DCATAP_ENABLED:-false}
       - EPOS_DCAT_AP_ENABLED=${EPOS_DCAT_AP_ENABLED:-false}
@@ -533,7 +535,7 @@ services:
       - FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=${FUJI_ASSESSMENT_QUEUE_RETRY_AFTER:-390}
 
   scheduler:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:387a471a58bd989e0f5924f14229b37db0dbb7e53fd9d7f06fec47bd027dde8a}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e5095b72f79f9f24b14184b979d05d9641de74575bc1e0849e6d5ccfdcd9ff55}"
     pull_policy: always
     container_name: dockerized-laravel-scheduler
     restart: unless-stopped
@@ -587,6 +589,8 @@ services:
       - PUBLIC_TRAFFIC_RETENTION_DAYS=${PUBLIC_TRAFFIC_RETENTION_DAYS:-400}
       - PUBLIC_TRAFFIC_DEDUPLICATION_GRACE_SECONDS=${PUBLIC_TRAFFIC_DEDUPLICATION_GRACE_SECONDS:-300}
       - INERTIA_SSR_ENABLED=false
+      # Mode only: DataCite writes run in app and queue, which hold the credentials.
+      - DATACITE_TEST_MODE=${DATACITE_TEST_MODE:-true}
       - DATACITE_QUEUE=${DATACITE_QUEUE:-datacite}
       - IGSN_IMPORT_QUEUE=${IGSN_IMPORT_QUEUE:-igsn-imports}
       - DATACITE_INTERACTIVE_RESERVED_REQUESTS=${DATACITE_INTERACTIVE_RESERVED_REQUESTS:-30}
