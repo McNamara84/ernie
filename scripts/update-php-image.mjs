@@ -3,12 +3,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const stableVersion = /^8\.5\.(0|[1-9]\d*)$/u;
-const phpFrom = /^(FROM |ARG PHP_IMAGE=)(php:(8\.5\.\d+)-fpm-trixie@sha256:[a-f0-9]{64})(?= AS |\r?$)/gmu;
+const stableVersion = /^8\.6\.(0|[1-9]\d*)$/u;
+const phpFrom = /^(FROM |ARG PHP_IMAGE=)(php:(8\.6\.\d+)-fpm-trixie@sha256:[a-f0-9]{64})(?= AS |\r?$)/gmu;
 
 export function preparePhpImageUpdate({ version, release, manifest, files }) {
     if (!stableVersion.test(version)) {
-        throw new Error('Choose an exact stable PHP 8.5 patch version, for example 8.5.11.');
+        throw new Error('Choose an exact stable PHP 8.6 patch version, for example 8.6.1.');
     }
     if (release.version !== version || !release.date || !release.source?.some(
         (source) => source.filename === `php-${version}.tar.xz` && /^[a-f0-9]{64}$/u.test(source.sha256),
@@ -30,7 +30,7 @@ export function preparePhpImageUpdate({ version, release, manifest, files }) {
     for (const [filename, content] of files) {
         const matches = [...content.matchAll(phpFrom)];
         if (matches.length !== 1) {
-            throw new Error(`Expected exactly one pinned PHP 8.5 FROM in ${filename}. No files changed.`);
+            throw new Error(`Expected exactly one pinned PHP 8.6 FROM in ${filename}. No files changed.`);
         }
         const [, prefix, currentImage, currentVersion] = matches[0];
         currentImages.add(currentImage);
@@ -50,7 +50,7 @@ async function main() {
     const version = args[0];
     const dryRun = args[1] === '--dry-run';
     if (!stableVersion.test(version ?? '') || args.length > 2 || (args.length === 2 && !dryRun)) {
-        throw new Error('Usage: npm run update:php-image -- 8.5.PATCH [--dry-run]');
+        throw new Error('Usage: npm run update:php-image -- 8.6.PATCH [--dry-run]');
     }
     const root = fileURLToPath(new URL('../', import.meta.url));
     const files = new Map(['Dockerfile', 'Dockerfile.dev'].map((name) => {

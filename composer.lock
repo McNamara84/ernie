@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3d3e0e13eda7dd50ec805ae7ba6a8eee",
+    "content-hash": "0aba53d0efd6fcab635c52c4220fb958",
     "packages": [
         {
             "name": "brick/math",
@@ -1235,16 +1235,16 @@
         },
         {
             "name": "laravel/framework",
-            "version": "v13.48.0",
+            "version": "v13.49.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/laravel/framework.git",
-                "reference": "f0d2a18ff7f856fc4b7a3a902af1829aa1b5c29f"
+                "reference": "c784622ee7ca60c909fe97bd02acbd26bc1df6ac"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/laravel/framework/zipball/f0d2a18ff7f856fc4b7a3a902af1829aa1b5c29f",
-                "reference": "f0d2a18ff7f856fc4b7a3a902af1829aa1b5c29f",
+                "url": "https://api.github.com/repos/laravel/framework/zipball/c784622ee7ca60c909fe97bd02acbd26bc1df6ac",
+                "reference": "c784622ee7ca60c909fe97bd02acbd26bc1df6ac",
                 "shasum": ""
             },
             "require": {
@@ -1464,8 +1464,8 @@
                 "issues": "https://github.com/laravel/framework/issues",
                 "source": "https://github.com/laravel/framework"
             },
-            "time": "2026-12-16T15:02:24+00:00",
-            "published-time": "2026-12-16T15:02:34+00:00"
+            "time": "2026-12-22T15:23:42+00:00",
+            "published-time": "2026-12-22T15:23:52+00:00"
         },
         {
             "name": "laravel/prompts",
@@ -3424,16 +3424,16 @@
         },
         {
             "name": "php-stdnum/php-stdnum",
-            "version": "v0.4.0",
+            "version": "v0.5.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/php-stdnum/php-stdnum.git",
-                "reference": "535542e321cf20b44cb1bc1285f0912df2b9da33"
+                "reference": "8ca749b5601e41034243881bcb4d9f0b113a51fa"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/php-stdnum/php-stdnum/zipball/535542e321cf20b44cb1bc1285f0912df2b9da33",
-                "reference": "535542e321cf20b44cb1bc1285f0912df2b9da33",
+                "url": "https://api.github.com/repos/php-stdnum/php-stdnum/zipball/8ca749b5601e41034243881bcb4d9f0b113a51fa",
+                "reference": "8ca749b5601e41034243881bcb4d9f0b113a51fa",
                 "shasum": ""
             },
             "require": {
@@ -3549,8 +3549,8 @@
                 "security": "https://github.com/php-stdnum/php-stdnum/security/policy",
                 "source": "https://github.com/php-stdnum/php-stdnum"
             },
-            "time": "2026-12-19T07:00:42+00:00",
-            "published-time": "2026-12-19T07:18:50+00:00"
+            "time": "2026-12-22T04:06:51+00:00",
+            "published-time": "2026-12-22T04:26:16+00:00"
         },
         {
             "name": "phpoption/phpoption",
@@ -11695,16 +11695,16 @@
         },
         {
             "name": "phpunit/php-code-coverage",
-            "version": "14.6.4",
+            "version": "14.7.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/sebastianbergmann/php-code-coverage.git",
-                "reference": "76fdb2b43a41ddef1ed7cb99383a987b3088ebe0"
+                "reference": "230cfdb723b368f9447e52d923ca5b87d5b8540e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/sebastianbergmann/php-code-coverage/zipball/76fdb2b43a41ddef1ed7cb99383a987b3088ebe0",
-                "reference": "76fdb2b43a41ddef1ed7cb99383a987b3088ebe0",
+                "url": "https://api.github.com/repos/sebastianbergmann/php-code-coverage/zipball/230cfdb723b368f9447e52d923ca5b87d5b8540e",
+                "reference": "230cfdb723b368f9447e52d923ca5b87d5b8540e",
                 "shasum": ""
             },
             "require": {
@@ -11731,7 +11731,7 @@
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "14.6.x-dev"
+                    "dev-main": "14.7.x-dev"
                 }
             },
             "autoload": {
@@ -11760,7 +11760,7 @@
             "support": {
                 "issues": "https://github.com/sebastianbergmann/php-code-coverage/issues",
                 "security": "https://github.com/sebastianbergmann/php-code-coverage/security/policy",
-                "source": "https://github.com/sebastianbergmann/php-code-coverage/tree/14.6.4"
+                "source": "https://github.com/sebastianbergmann/php-code-coverage/tree/14.7.0"
             },
             "funding": [
                 {
@@ -11776,8 +11776,8 @@
                     "type": "thanks_dev"
                 }
             ],
-            "time": "2026-12-17T15:01:45+00:00",
-            "published-time": "2026-12-17T15:02:40+00:00"
+            "time": "2026-12-22T12:25:22+00:00",
+            "published-time": "2026-12-22T12:28:51+00:00"
         },
         {
             "name": "phpunit/php-file-iterator",
@@ -13547,13 +13547,13 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.5.14",
+        "php": "^8.6.1",
         "ext-xsl": "*"
     },
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.5.14",
-        "ext-xsl": "8.5.14"
+        "php": "8.6.1",
+        "ext-xsl": "8.6.1"
     },
     "plugin-api-version": "2.11.0"
 }
