@@ -12,6 +12,7 @@ use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\IgsnSampleFamilyService;
 use App\Services\Resources\IgsnHierarchyReferenceService;
 use App\Services\Resources\IgsnListingHierarchyIndexService;
+use App\Services\Resources\IgsnListingHierarchyQueryService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -38,7 +39,7 @@ it('supports the original hierarchy migration before the new table exists and re
             $sample = Resource::factory()->create();
             IgsnMetadata::create(['resource_id' => $sample->id]);
             $page = LandingPage::factory()->published()->for($sample)->create();
-            $cache = Mockery::mock(LandingPageRenderDataCacheService::class.'[forgetById]', [new IgsnSampleFamilyService]);
+            $cache = Mockery::mock(LandingPageRenderDataCacheService::class.'[forgetById]', [new IgsnListingHierarchyQueryService]);
             $cache->shouldReceive('forgetById')->once()->with($page->id)->andReturnTrue();
             $cache->forgetForIgsnFamilies([$sample->id]);
             expect(app(IgsnSampleFamilyService::class)->forResource($sample))->toBeNull();
@@ -47,7 +48,8 @@ it('supports the original hierarchy migration before the new table exists and re
         }
         $original->up();
         expect(Schema::hasTable(IgsnHierarchyReferenceService::TABLE))->toBeFalse();
-        expect(app(IgsnSampleFamilyService::class)->resourceIdsForResourceId(1))->toBe([]);
+        expect(app(IgsnListingHierarchyQueryService::class)->familyParents([1]))->toBe([])
+            ->and(app(IgsnListingHierarchyQueryService::class)->familyGenerations([1]))->toBe([]);
         $migration->up();
         expect(app(IgsnListingHierarchyIndexService::class)->tableIsAvailable())->toBeFalse();
         if ($mysql) {

@@ -70,21 +70,6 @@ final class IgsnSampleFamilyService
         ];
     }
 
-    /** @return list<int> */
-    public function resourceIdsForResourceId(int $resourceId): array
-    {
-        return $this->resourceIdsForResources([$resourceId]);
-    }
-
-    /**
-     * @param  list<int>  $resourceIds
-     * @return list<int>
-     */
-    public function resourceIdsForResources(array $resourceIds): array
-    {
-        return array_keys($this->hierarchy->familyParents($resourceIds));
-    }
-
     /**
      * @param  array<int, IgsnMetadata>  $family
      * @param  array<int, ?int>  $parents

@@ -102,6 +102,11 @@
                 "title": "Community Links Keep the Keyboard Focus in Safari",
                 "description": "When a link opens a community on the Community Descriptions page, Safari now keeps the keyboard focus on that community even if the page styles load slowly.",
                 "references": [{ "type": "pull_request", "number": 1723, "url": "https://github.com/McNamara84/ernie/pull/1723" }]
+            },
+            {
+                "title": "Faster Registration of Large Sample Families",
+                "description": "Registering IGSNs no longer takes longer the more samples belong to the same family. Large batches put much less load on the server, and the landing pages of all related samples still show the new status right away.",
+                "references": [{ "type": "pull_request", "number": 1729, "url": "https://github.com/McNamara84/ernie/pull/1729" }]
             }
         ]
     },

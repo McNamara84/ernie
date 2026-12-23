@@ -86,14 +86,6 @@ it('returns the same complete sorted hierarchy from a root, intermediate node, o
         ->and($fromRoot['root']['children'][1]['children'][0]['name'])->toBe('Sample 1')
         ->and($fromRoot['root']['children'][1]['children'][0]['igsn'])->toBe('GFSAMPLE01')
         ->and($fromRoot['root']['children'][1]['children'][0]['sample_type'])->toBe('Individual Sample');
-
-    expect($service->resourceIdsForResourceId($coreA['resource']->id))
-        ->toEqualCanonicalizing([
-            $root['resource']->id,
-            $coreA['resource']->id,
-            $coreB['resource']->id,
-            $sample['resource']->id,
-        ]);
 });
 
 it('uses the first positioned local accession number and exposes only published landing page URLs', function () {
@@ -182,9 +174,7 @@ it('returns null for standalone and non-IGSN resources', function () {
     $service = new IgsnSampleFamilyService;
 
     expect($service->forResource($standalone['resource']))->toBeNull()
-        ->and($service->forResource($regularResource))->toBeNull()
-        ->and($service->resourceIdsForResourceId($standalone['resource']->id))->toBe([$standalone['resource']->id])
-        ->and($service->resourceIdsForResourceId($regularResource->id))->toBe([]);
+        ->and($service->forResource($regularResource))->toBeNull();
 });
 
 it('terminates cyclic metadata safely and emits every family member once', function () {
