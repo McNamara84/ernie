@@ -1399,7 +1399,7 @@ function IgsnListing({
             {communityTargets && (
                 <IgsnCommunityDialog
                     igsns={communityTargets}
-                    igsnCommunities={filterOptions.communities ?? []}
+                    igsnCommunities={filterOptions.communities}
                     onClose={() => setCommunityTargets(null)}
                     onAssigned={() => {
                         setCommunityTargets(null);

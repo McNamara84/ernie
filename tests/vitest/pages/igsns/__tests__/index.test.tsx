@@ -1387,6 +1387,16 @@ describe('IgsnsPage', () => {
             expect(screen.getByRole('checkbox', { name: 'Select IGSN001' })).toBeChecked();
         });
 
+        it('changes nothing if the dialog is cancelled', async () => {
+            const user = userEvent.setup();
+            render(<IgsnsPage {...props} />);
+            await user.click(within(screen.getByRole('row', { name: /IGSN002/ })).getByRole('button', { name: 'Assign Community' }));
+            await user.click(within(screen.getByRole('dialog', { name: 'Assign community' })).getByRole('button', { name: 'Cancel' }));
+
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+            expect(mockAxiosPatch).not.toHaveBeenCalled();
+        });
+
         it('assigns every selected IGSN and keeps the selection for the next action', async () => {
             const user = userEvent.setup();
             const { rerender } = render(<IgsnsPage {...props} />);

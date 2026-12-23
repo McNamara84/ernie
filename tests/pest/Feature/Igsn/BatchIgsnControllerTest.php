@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\BatchIgsnController;
+use App\Http\Requests\Batch\AssignIgsnCommunityRequest;
 use App\Models\Community;
 use App\Models\IgsnMetadata;
 use App\Models\Resource;
@@ -11,7 +12,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Inertia\Testing\AssertableInertia;
 
-covers(BatchIgsnController::class);
+covers(BatchIgsnController::class, AssignIgsnCommunityRequest::class);
 
 beforeEach(function (): void {
     // Create PhysicalObject resource type needed for IGSNs

@@ -1,5 +1,6 @@
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor, within } from '@tests/vitest/utils/render';
+import { fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
+import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IgsnCommunityDialog } from '@/components/igsns/igsn-community-dialog';
@@ -13,7 +14,12 @@ const communities = [
     { id: 2, name: 'ICDP' },
     { id: 3, name: 'Medusa' },
 ];
-const sample = (id: number, community_id: number | null = null) => ({ id, igsn: `SAMPLE-${id}`, title: `Rock ${id}`, community_id });
+const sample = (id: number, community_id: number | null = null): ComponentProps<typeof IgsnCommunityDialog>['igsns'][number] => ({
+    id,
+    igsn: `SAMPLE-${id}`,
+    title: `Rock ${id}`,
+    community_id,
+});
 
 function renderDialog(igsns: ReturnType<typeof sample>[]) {
     const onClose = vi.fn();
@@ -117,6 +123,28 @@ describe('IgsnCommunityDialog', () => {
         request.resolve({ data: { message: 'Assigned.' } });
         await waitFor(() => expect(onAssigned).toHaveBeenCalledOnce());
         expect(patch).toHaveBeenCalledOnce();
+    });
+
+    it('identifies an IGSN and its community without their names', async () => {
+        get.mockResolvedValueOnce({ data: communities.slice(0, 2) });
+        const { user } = renderDialog([{ ...sample(8, 3), igsn: null }]);
+        expect(screen.getByRole('dialog')).toHaveTextContent('Choose the community for Rock 8.');
+
+        await choose(user, 'ICDP');
+        expect(screen.getByRole('status').textContent).toBe('This replaces the current community.');
+    });
+
+    it('ignores a submission without a chosen community', async () => {
+        renderDialog([sample(8)]);
+        await waitFor(() => expect(screen.getByRole('combobox', { name: 'Community' })).toBeEnabled());
+        fireEvent.submit(screen.getByRole('button', { name: 'Assign' }).closest('form')!);
+        expect(patch).not.toHaveBeenCalled();
+    });
+
+    it('closes with Escape', async () => {
+        const { user, onClose } = renderDialog([sample(8)]);
+        await user.keyboard('{Escape}');
+        expect(onClose).toHaveBeenCalledOnce();
     });
 
     it('offers a retry if the communities cannot be loaded', async () => {
