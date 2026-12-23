@@ -5,8 +5,8 @@
 # Usage: docker-compose -f docker-compose.dev.yml up --build
 # =============================================================================
 
-ARG PHP_IMAGE=php:8.5.14-fpm-trixie@sha256:e4a0ce80fc551507e3cd4181d23bb29f6fcc7dd1e03421126abe57a5603320a2
-FROM mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac AS legacy-mysql-dump-client
+ARG PHP_IMAGE=php:8.6.1-fpm-trixie@sha256:cc26e15a96c62e9851b836c8f4ebf275092f6c0ae7205b0b768dbb281396b7e7
+FROM mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea AS legacy-mysql-dump-client
 
 # -----------------------------------------------------------------------------
 # Stage: PHP-FPM Application (Development)
@@ -15,12 +15,12 @@ FROM ${PHP_IMAGE} AS app
 
 WORKDIR /var/www/html
 
-ARG PHP_REDIS_VERSION=6.3.0
-ARG PHP_REDIS_SHA256=cb8f81df1a275599e4f8ddcfec7e1f65ed1953e6f5673649149fd680ebff4cad
-ARG SYSTEM_PACKAGES_REFRESH=2026-12-22
-ARG XDEBUG_VERSION=3.5.3
+ARG PHP_REDIS_VERSION=6.4.0
+ARG PHP_REDIS_SHA256=0b4d88ac48a6a895d4875a872bd0634371949797b789aa4dadc76efaf8ed5ea8
+ARG SYSTEM_PACKAGES_REFRESH=2026-12-23
+ARG XDEBUG_VERSION=3.6.0alpha1
 ARG INSTALL_XDEBUG=1
-ARG XDEBUG_SHA256=f073de91bea046106abf4d6071c963ea71e58571df6ce58948ceca89d121cb2d
+ARG XDEBUG_SHA256=5f464dfbba2f2aec384f9a10cb42cbfb2b3c07274b70491c46080b707271fcde
 ARG NPM_VERSION=12.2.3
 ARG NODE_CHECKSUM_ARM64=47740c479c839dec174bfffccda8207540211c4d33031759fa168472f2fa6420
 ARG NODE_CHECKSUM_X64=382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae
@@ -242,7 +242,7 @@ CMD ["php-fpm"]
 # -----------------------------------------------------------------------------
 FROM nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS nginx
 
-ARG SYSTEM_PACKAGES_REFRESH=2026-12-22
+ARG SYSTEM_PACKAGES_REFRESH=2026-12-23
 
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && apk upgrade --no-cache

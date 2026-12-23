@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 import { composeArguments } from './docker-compose.mjs';
@@ -54,30 +53,11 @@ function docker(args, { capture = false } = {}) {
 }
 
 function runMysqlSlice({ name, paths, pestArgs, complete, execute, timings }) {
-    const reportDirectory = process.env.ERNIE_MYSQL_REPORT_DIR?.trim();
-    const reportPath = `/tmp/ernie-mysql-${name}.xml`;
-    let failure;
-    try {
-        timings.measure(`Tests: ${name}`, () => execute([
-            'exec', '-T', ...(complete ? ['-w', nativeWorkspace, '-e', 'ERNIE_MYSQL_SCHEMA_PREPARED=1'] : []),
-            ...databaseEnvironment.flatMap((value) => ['-e', value]),
-            'app', 'php', '-d', 'memory_limit=2G', './vendor/bin/pest', '--no-coverage', ...paths, ...pestArgs,
-            ...(reportDirectory ? [`--log-junit=${reportPath}`] : []),
-        ]));
-    } catch (error) {
-        failure = error;
-    } finally {
-        if (reportDirectory) {
-            try {
-                mkdirSync(reportDirectory, { recursive: true });
-                execute(['cp', `app:${reportPath}`, resolve(reportDirectory, `${name}.xml`)]);
-            } catch (error) {
-                console.error(`[mysql] Could not collect ${name} JUnit evidence: ${error.message}`);
-                failure ??= error;
-            }
-        }
-    }
-    if (failure) throw failure;
+    timings.measure(`Tests: ${name}`, () => execute([
+        'exec', '-T', ...(complete ? ['-w', nativeWorkspace, '-e', 'ERNIE_MYSQL_SCHEMA_PREPARED=1'] : []),
+        ...databaseEnvironment.flatMap((value) => ['-e', value]),
+        'app', 'php', '-d', 'memory_limit=2G', './vendor/bin/pest', '--no-coverage', ...paths, ...pestArgs,
+    ]));
 }
 
 // Injectable transport verifies reset ordering and failure handling without

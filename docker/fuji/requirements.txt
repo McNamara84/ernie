@@ -14,7 +14,7 @@ httpx==0.29.0
 idna==3.22
 idutils==1.7.2
 inflection==0.6.1
-isbnlib2==3.11.26
+isbnlib2==3.11.27
 lxml_html_clean==0.4.8
 MarkupSafe==3.0.4
 numpy==2.5.5

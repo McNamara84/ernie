@@ -20,7 +20,7 @@ function execute(command, args, environment) {
 }
 
 export async function runJsonLd({
-    ci = process.env.GITHUB_ACTIONS === 'true' && !process.env.ERNIE_PHP86_COMPOSE,
+    ci = process.env.GITHUB_ACTIONS === 'true',
     token = randomBytes(16).toString('hex'),
     run = execute,
     checkSnapshots = verifyContextChecksums,
@@ -47,12 +47,7 @@ export async function runJsonLd({
             run('docker', [...compose, 'cp', `app:${containerWorkspace}/storage/framework/testing/${fileName}`, reportPath], environment);
         }
         const exportedReport = readReport(reportPath);
-        try {
-            result = await validateReport(exportedReport);
-        } catch (error) {
-            error.jsonldSemanticFailure = true;
-            throw error;
-        }
+        result = await validateReport(exportedReport);
         log(
             `[jsonld] ${result.dataCiteDocuments} DataCite and ${result.schemaOrgDocuments} Schema.org documents passed offline semantic validation.`,
         );
@@ -80,7 +75,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     try {
         await runJsonLd();
     } catch (error) {
-        if (error.jsonldSemanticFailure) console.error(JSON.stringify({ type: 'jsonld-semantic-failure', message: error.message }));
         console.error(`[jsonld] ${error.message}`);
         process.exitCode = error.exitCode ?? 1;
     }

@@ -1,7 +1,7 @@
 # ERNIE
 
 ![Laravel](https://img.shields.io/badge/Laravel-13-FF2D20?logo=laravel&logoColor=white)
-![PHP](https://img.shields.io/badge/PHP-8.5-777BB4?logo=php&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-8.6-777BB4?logo=php&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 [![codecov](https://codecov.io/gh/McNamara84/ernie/graph/badge.svg)](https://codecov.io/gh/McNamara84/ernie)
 
@@ -42,7 +42,7 @@ npm run composer:app -- install
 npm run artisan -- make:controller TestController
 ```
 
-If you prefer to run `composer install` directly on the host, install PHP 8.5 with the required extensions, including `bcmath`, and verify that the PHP CLI used by Composer sees it.
+If you prefer to run `composer install` directly on the host, install PHP 8.6 with the required extensions, including `bcmath`, and verify that the PHP CLI used by Composer sees it.
 
 Linux:
 

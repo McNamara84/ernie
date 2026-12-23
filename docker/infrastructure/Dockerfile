@@ -14,7 +14,7 @@ RUN go mod init ernie/gosu-build \
     && go build -trimpath -o /out/gosu github.com/tianon/gosu
 
 # Keep the server package, entrypoint and data directory of the pinned 9.7.4 image.
-FROM mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0 AS db
+FROM mysql:9.7.4@sha256:5f4a2cb7e07ec00c119d129fea05b4f6013017ff1967eec9754c33dbb076be96 AS db
 ARG SYSTEM_PACKAGES_REFRESH=manual
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && microdnf remove -y mysql-shell \
