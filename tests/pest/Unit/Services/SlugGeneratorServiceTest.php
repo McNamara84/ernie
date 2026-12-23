@@ -79,6 +79,28 @@ describe('SlugGeneratorService', function () {
                 ->toBe('aero-oresund-aland');
         });
 
+        it('keeps accented capital letters', function (string $title, string $slug) {
+            expect($this->service->generateFromTitle($title))->toBe($slug);
+        })->with([
+            'French' => ['Étude Çelik', 'etude-celik'],
+            'Czech' => ['Čačak Šumava Žatec', 'cacak-sumava-zatec'],
+            'Turkish' => ['İstanbul Şişli', 'istanbul-sisli'],
+            'Icelandic' => ['Þingvellir', 'thingvellir'],
+            'Vietnamese' => ['Đà Nẵng', 'da-nang'],
+        ]);
+
+        it('transliterates other scripts and subscript digits', function (string $title, string $slug) {
+            expect($this->service->generateFromTitle($title))->toBe($slug);
+        })->with([
+            'Cyrillic' => ['Москва', 'moskva'],
+            'Greek' => ['δ18O', 'd18o'],
+            'subscript' => ['CO₂ flux', 'co2-flux'],
+        ]);
+
+        it('drops the at sign', function () {
+            expect($this->service->generateFromTitle('Data@GFZ'))->toBe('datagfz');
+        });
+
         it('transliterates mixed special characters', function () {
             expect($this->service->generateFromTitle('Müller & Associés: Données géologiques'))
                 ->toBe('mueller-associes-donnees-geologiques');
@@ -170,18 +192,8 @@ describe('SlugGeneratorService', function () {
         });
 
         it('handles title with coordinates', function () {
-            // Note: Degree symbol (°) transliteration is system/locale-dependent via iconv.
-            // Some systems strip the degree symbol entirely, others convert it to '0'.
-            // We test the key behavior: coordinates are converted to URL-safe format.
-            $title = 'Borehole Data 52.5°N 13.4°E Berlin';
-            $slug = $this->service->generateFromTitle($title);
-
-            // Core assertion: slug contains coordinate structure with only valid chars between.
-            // Pattern allows only digits between coordinate components (no arbitrary chars).
-            // The degree symbol may become '0', '5', or be stripped depending on locale.
-            expect($slug)->toMatch('/^borehole-data-52[0-9]*-?5?-?n-13[0-9]*-?4?-?e-berlin$/');
-            // Verify no invalid characters
-            expect($slug)->toMatch('/^[a-z0-9-]+$/');
+            expect($this->service->generateFromTitle('Borehole Data 52.5°N 13.4°E Berlin'))
+                ->toBe('borehole-data-525n-134e-berlin');
         });
     });
 
@@ -206,10 +218,7 @@ describe('SlugGeneratorService', function () {
         });
 
         it('handles Czech characters', function () {
-            $slug = $this->service->generateFromTitle('Příliš žluťoučký');
-
-            // ICU transliteration may vary across versions, so assert the core pattern
-            expect($slug)->toStartWith('prilis-zlutouck');
+            expect($this->service->generateFromTitle('Příliš žluťoučký'))->toBe('prilis-zlutoucky');
         });
 
         it('handles ellipsis and smart quotes', function () {
