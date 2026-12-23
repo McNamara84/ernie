@@ -226,10 +226,10 @@ class DataCiteXmlExporter
             $affiliationElement = $this->dom->createElement('affiliation', htmlspecialchars($affiliationData['name'] ?? ''));
 
             if (isset($affiliationData['affiliationIdentifier'])) {
-                $affiliationElement->setAttribute('affiliationIdentifier', htmlspecialchars($affiliationData['affiliationIdentifier']));
+                $affiliationElement->setAttribute('affiliationIdentifier', $affiliationData['affiliationIdentifier']);
                 $affiliationElement->setAttribute('affiliationIdentifierScheme', $affiliationData['affiliationIdentifierScheme'] ?? 'ROR');
                 if (isset($affiliationData['schemeUri'])) {
-                    $affiliationElement->setAttribute('schemeURI', htmlspecialchars($affiliationData['schemeUri']));
+                    $affiliationElement->setAttribute('schemeURI', $affiliationData['schemeUri']);
                 }
             }
 
@@ -274,10 +274,10 @@ class DataCiteXmlExporter
             $affiliationElement = $this->dom->createElement('affiliation', htmlspecialchars($affiliationData['name'] ?? ''));
 
             if (isset($affiliationData['affiliationIdentifier'])) {
-                $affiliationElement->setAttribute('affiliationIdentifier', htmlspecialchars($affiliationData['affiliationIdentifier']));
+                $affiliationElement->setAttribute('affiliationIdentifier', $affiliationData['affiliationIdentifier']);
                 $affiliationElement->setAttribute('affiliationIdentifierScheme', $affiliationData['affiliationIdentifierScheme'] ?? 'ROR');
                 if (isset($affiliationData['schemeUri'])) {
-                    $affiliationElement->setAttribute('schemeURI', htmlspecialchars($affiliationData['schemeUri']));
+                    $affiliationElement->setAttribute('schemeURI', $affiliationData['schemeUri']);
                 }
             }
 
@@ -345,12 +345,12 @@ class DataCiteXmlExporter
         $publisher = $this->dom->createElement('publisher', htmlspecialchars($publisherModel->name));
 
         if ($publisherModel->identifier) {
-            $publisher->setAttribute('publisherIdentifier', htmlspecialchars($publisherModel->identifier));
+            $publisher->setAttribute('publisherIdentifier', $publisherModel->identifier);
             if ($publisherModel->identifier_scheme) {
-                $publisher->setAttribute('publisherIdentifierScheme', htmlspecialchars($publisherModel->identifier_scheme));
+                $publisher->setAttribute('publisherIdentifierScheme', $publisherModel->identifier_scheme);
             }
             if ($publisherModel->scheme_uri) {
-                $publisher->setAttribute('schemeURI', htmlspecialchars($publisherModel->scheme_uri));
+                $publisher->setAttribute('schemeURI', $publisherModel->scheme_uri);
             }
         }
 
@@ -459,7 +459,7 @@ class DataCiteXmlExporter
 
             foreach ($attributes as $field => $attribute) {
                 if (isset($entry[$field])) {
-                    $subject->setAttribute($attribute, htmlspecialchars($entry[$field]));
+                    $subject->setAttribute($attribute, $entry[$field]);
                 }
             }
 
@@ -575,10 +575,10 @@ class DataCiteXmlExporter
             $affiliationElement = $this->dom->createElement('affiliation', htmlspecialchars($affiliation->name));
 
             if ($affiliation->identifier) {
-                $affiliationElement->setAttribute('affiliationIdentifier', htmlspecialchars($affiliation->identifier));
+                $affiliationElement->setAttribute('affiliationIdentifier', $affiliation->identifier);
                 $affiliationElement->setAttribute('affiliationIdentifierScheme', $affiliation->identifier_scheme ?? 'ROR');
                 if ($affiliation->scheme_uri) {
-                    $affiliationElement->setAttribute('schemeURI', htmlspecialchars($affiliation->scheme_uri));
+                    $affiliationElement->setAttribute('schemeURI', $affiliation->scheme_uri);
                 }
             }
 
@@ -633,10 +633,10 @@ class DataCiteXmlExporter
             $affiliationElement = $this->dom->createElement('affiliation', htmlspecialchars($affiliationData['name'] ?? ''));
 
             if (isset($affiliationData['affiliationIdentifier'])) {
-                $affiliationElement->setAttribute('affiliationIdentifier', htmlspecialchars($affiliationData['affiliationIdentifier']));
+                $affiliationElement->setAttribute('affiliationIdentifier', $affiliationData['affiliationIdentifier']);
                 $affiliationElement->setAttribute('affiliationIdentifierScheme', $affiliationData['affiliationIdentifierScheme'] ?? 'ROR');
                 if (isset($affiliationData['schemeUri'])) {
-                    $affiliationElement->setAttribute('schemeURI', htmlspecialchars($affiliationData['schemeUri']));
+                    $affiliationElement->setAttribute('schemeURI', $affiliationData['schemeUri']);
                 }
             }
 
@@ -682,10 +682,10 @@ class DataCiteXmlExporter
             $affiliationElement = $this->dom->createElement('affiliation', htmlspecialchars($affiliationData['name'] ?? ''));
 
             if (isset($affiliationData['affiliationIdentifier'])) {
-                $affiliationElement->setAttribute('affiliationIdentifier', htmlspecialchars($affiliationData['affiliationIdentifier']));
+                $affiliationElement->setAttribute('affiliationIdentifier', $affiliationData['affiliationIdentifier']);
                 $affiliationElement->setAttribute('affiliationIdentifierScheme', $affiliationData['affiliationIdentifierScheme'] ?? 'ROR');
                 if (isset($affiliationData['schemeUri'])) {
-                    $affiliationElement->setAttribute('schemeURI', htmlspecialchars($affiliationData['schemeUri']));
+                    $affiliationElement->setAttribute('schemeURI', $affiliationData['schemeUri']);
                 }
             }
 
@@ -740,7 +740,7 @@ class DataCiteXmlExporter
 
             $information = $this->dateInformation($resource, $date);
             if ($information !== null && $information !== '') {
-                $dateElement->setAttribute('dateInformation', htmlspecialchars($information));
+                $dateElement->setAttribute('dateInformation', $information);
             }
 
             $dates->appendChild($dateElement);
@@ -883,7 +883,7 @@ class DataCiteXmlExporter
             if ($relatedIdentifier->resource_type_general) {
                 $relatedElement->setAttribute(
                     'resourceTypeGeneral',
-                    htmlspecialchars($relatedIdentifier->resource_type_general)
+                    $relatedIdentifier->resource_type_general
                 );
             }
 
@@ -942,13 +942,13 @@ class DataCiteXmlExporter
                 // attributes to <relatedItemIdentifier>. Emit them when the
                 // RelatedItem stores values so XML exports round-trip.
                 if (is_string($item->related_metadata_scheme) && $item->related_metadata_scheme !== '') {
-                    $idEl->setAttribute('relatedMetadataScheme', htmlspecialchars($item->related_metadata_scheme));
+                    $idEl->setAttribute('relatedMetadataScheme', $item->related_metadata_scheme);
                 }
                 if (is_string($item->scheme_uri) && $item->scheme_uri !== '') {
-                    $idEl->setAttribute('schemeURI', htmlspecialchars($item->scheme_uri));
+                    $idEl->setAttribute('schemeURI', $item->scheme_uri);
                 }
                 if (is_string($item->scheme_type) && $item->scheme_type !== '') {
-                    $idEl->setAttribute('schemeType', htmlspecialchars($item->scheme_type));
+                    $idEl->setAttribute('schemeType', $item->scheme_type);
                 }
                 $itemEl->appendChild($idEl);
             }
@@ -1218,18 +1218,18 @@ class DataCiteXmlExporter
             $rightsElement = $this->dom->createElement('rights', htmlspecialchars($exportedRightsText));
 
             if ($rightsUri !== null && trim($rightsUri) !== '') {
-                $rightsElement->setAttribute('rightsURI', htmlspecialchars($rightsUri));
+                $rightsElement->setAttribute('rightsURI', $rightsUri);
             }
 
             if ($rightsIdentifier !== null && trim($rightsIdentifier) !== '') {
-                $rightsElement->setAttribute('rightsIdentifier', htmlspecialchars($rightsIdentifier));
+                $rightsElement->setAttribute('rightsIdentifier', $rightsIdentifier);
 
                 if ($identifierScheme !== null && trim($identifierScheme) !== '') {
-                    $rightsElement->setAttribute('rightsIdentifierScheme', htmlspecialchars($identifierScheme));
+                    $rightsElement->setAttribute('rightsIdentifierScheme', $identifierScheme);
                 }
 
                 if ($schemeUri !== null && trim($schemeUri) !== '') {
-                    $rightsElement->setAttribute('schemeURI', htmlspecialchars($schemeUri));
+                    $rightsElement->setAttribute('schemeURI', $schemeUri);
                 }
             }
 
@@ -1534,7 +1534,7 @@ class DataCiteXmlExporter
                 if (isset($fundingData['schemeUri'])) {
                     $funderIdentifier->setAttribute(
                         'schemeURI',
-                        htmlspecialchars((string) $fundingData['schemeUri'])
+                        (string) $fundingData['schemeUri']
                     );
                 }
                 $fundingReference->appendChild($funderIdentifier);
@@ -1543,7 +1543,7 @@ class DataCiteXmlExporter
             if (isset($fundingData['awardNumber'])) {
                 $awardNumber = $this->dom->createElement('awardNumber', htmlspecialchars((string) $fundingData['awardNumber']));
                 if (isset($fundingData['awardUri'])) {
-                    $awardNumber->setAttribute('awardURI', htmlspecialchars((string) $fundingData['awardUri']));
+                    $awardNumber->setAttribute('awardURI', (string) $fundingData['awardUri']);
                 }
                 $fundingReference->appendChild($awardNumber);
             }
