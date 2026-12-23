@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Iso19115;
 
+use App\Support\CircularLongitudeCoverage;
 use App\Support\Iso19115\Iso19115ValidationResult;
 use DOMDocument;
 use DOMElement;
@@ -153,7 +154,7 @@ class Iso19115XmlValidator
             }
 
             $this->validateSchemaElementOrder($xpath, $errors);
-            $this->validateBoundingBoxes($xpath, $errors);
+            $this->validateBoundingBoxes($xpath, $errors, $warnings);
 
             if ((float) $xpath->evaluate('count(//mri:pointOfContact)') === 0.0) {
                 $warnings[] = 'No resource-level point of contact is available.';
@@ -445,8 +446,9 @@ class Iso19115XmlValidator
 
     /**
      * @param  list<string>  $errors
+     * @param  list<string>  $warnings
      */
-    private function validateBoundingBoxes(DOMXPath $xpath, array &$errors): void
+    private function validateBoundingBoxes(DOMXPath $xpath, array &$errors, array &$warnings): void
     {
         foreach ($xpath->query('//gex:EX_GeographicBoundingBox') ?: [] as $box) {
             if (! $box instanceof DOMElement) {
@@ -475,8 +477,19 @@ class Iso19115XmlValidator
                 || $values['north'] < -90 || $values['north'] > 90) {
                 $errors[] = 'Geographic bounding-box coordinates are outside valid longitude/latitude ranges.';
             }
-            if ($values['west'] > $values['east'] || $values['south'] > $values['north']) {
-                $errors[] = 'Geographic bounding-box minimum coordinates must not exceed maximum coordinates.';
+            if ($values['south'] > $values['north']) {
+                $errors[] = 'Geographic bounding-box south latitude must not exceed north latitude.';
+            }
+
+            // ISO 19115 describes a box across the antimeridian with west greater than east.
+            // More than half the globe is valid too, but usually means swapped source values.
+            if ($values['west'] > $values['east']
+                && CircularLongitudeCoverage::span($values['west'], $values['east']) > 180.0) {
+                $warnings[] = sprintf(
+                    'A geographic bounding box crosses the antimeridian and spans more than 180 degrees (west %s, east %s); its west and east longitudes may be swapped.',
+                    $values['west'],
+                    $values['east'],
+                );
             }
         }
     }
@@ -489,6 +502,11 @@ class Iso19115XmlValidator
         array $errors,
         string $context = 'XML parsing',
     ): array {
+        // Warnings, such as skipped duplicate schema imports, never make a document invalid.
+        $errors = array_filter(
+            $errors,
+            static fn (LibXMLError $error): bool => $error->level !== LIBXML_ERR_WARNING,
+        );
         $messages = array_map(
             static fn (LibXMLError $error): string => sprintf(
                 '%s error at line %d, column %d: %s',
@@ -500,6 +518,6 @@ class Iso19115XmlValidator
             $errors,
         );
 
-        return $messages !== [] ? array_values(array_unique($messages)) : ['The XML document is not well formed.'];
+        return $messages !== [] ? array_values(array_unique($messages)) : ["{$context} failed without an error message."];
     }
 }

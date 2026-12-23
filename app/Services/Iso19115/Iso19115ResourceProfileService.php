@@ -7,6 +7,7 @@ namespace App\Services\Iso19115;
 use App\Models\GeoLocation;
 use App\Models\OaiPmhDeletedRecord;
 use App\Models\Resource;
+use App\Models\Title;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -106,6 +107,22 @@ class Iso19115ResourceProfileService
         }
 
         return $this->resourceScopes()[$slug] ?? null;
+    }
+
+    /**
+     * Select the title for the mandatory ISO citation title.
+     *
+     * Some records have no main title because DataCite holds only typed titles,
+     * for example a single title of type "Other". The first of them names the
+     * resource then.
+     */
+    public function citationTitle(Resource $resource): ?Title
+    {
+        $titles = $resource->titles->filter(
+            static fn (Title $title): bool => trim((string) $title->value) !== '',
+        );
+
+        return $titles->first(static fn (Title $title): bool => $title->isMainTitle()) ?? $titles->first();
     }
 
     /**
