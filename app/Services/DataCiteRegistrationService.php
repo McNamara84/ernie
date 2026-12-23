@@ -72,15 +72,8 @@ class DataCiteRegistrationService implements DataCiteServiceInterface
             'prefixes' => $this->prefixes,
         ]);
 
-        // Validate credentials
-        if (empty($username) || empty($password)) {
-            Log::error('DataCite credentials missing', [
-                'test_mode' => $this->testMode,
-                'username_empty' => empty($username),
-                'password_empty' => empty($password),
-            ]);
-        }
-
+        // Do not check the credentials here: every boot constructs this service for the
+        // assistants, also in containers that never call DataCite. Each write checks them.
     }
 
     /**
