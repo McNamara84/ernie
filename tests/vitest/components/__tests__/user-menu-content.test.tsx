@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 
 import { createMockUser } from '@test-helpers';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderWithQueryClient as render } from '@tests/vitest/helpers/render-with-query-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UserMenuContent } from '@/components/user-menu-content';
@@ -75,16 +76,19 @@ describe('UserMenuContent', () => {
         expect(screen.getByRole('link', { name: /log out/i })).toHaveAttribute('href', '/logout');
     });
 
-    it('calls cleanup and flushAll on link interactions', async () => {
+    it('closes the menu on every link and drops cached data on logout', async () => {
         const user = userEvent.setup();
-        render(<UserMenuContent user={mockUser} />);
+        const { client } = render(<UserMenuContent user={mockUser} />);
+        client.setQueryDefaults(['curation'], { gcTime: Infinity });
+        client.setQueryData(['curation'], 'private');
 
         await user.click(screen.getByRole('link', { name: /settings/i }));
         expect(mockCleanup).toHaveBeenCalledTimes(1);
+        expect(client.getQueryData(['curation'])).toBe('private');
 
         await user.click(screen.getByRole('link', { name: /log out/i }));
         expect(mockCleanup).toHaveBeenCalledTimes(2);
         expect(flushAll).toHaveBeenCalledTimes(1);
+        expect(client.getQueryData(['curation'])).toBeUndefined();
     });
 });
-

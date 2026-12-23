@@ -125,6 +125,7 @@ export default function RelatedWorkAdvancedAdd({
                             onChange={(e) => onIdentifierChange(e.target.value)}
                             onKeyPress={handleKeyPress}
                             placeholder="e.g., 10.5194/nhess-15-1463-2015"
+                            aria-describedby={validation.checksum ? 'advanced-identifier-checksum' : undefined}
                             className={`font-mono text-sm ${
                                 validation.status === 'invalid'
                                     ? 'border-red-500 focus-visible:ring-red-500'
@@ -144,14 +145,25 @@ export default function RelatedWorkAdvancedAdd({
                     {validation.status === 'invalid' && (
                         <p className="mt-1 text-xs text-red-600">{validation.message || `Invalid ${identifierType} format`}</p>
                     )}
-                    {validation.status === 'warning' && (
-                        <p className="mt-1 text-xs text-yellow-600">
-                            <Info className="mr-1 inline h-3 w-3" />
-                            Could not verify via API, but format is valid
-                        </p>
-                    )}
+                    {validation.status === 'warning' &&
+                        (validation.checksum ? (
+                            <p id="advanced-identifier-checksum" role="status" className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                                <Info className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                                {validation.message}
+                            </p>
+                        ) : (
+                            <p className="mt-1 text-xs text-yellow-600">
+                                <Info className="mr-1 inline h-3 w-3" />
+                                Could not verify via API, but format is valid
+                            </p>
+                        ))}
                     {validation.status === 'valid' && validation.metadata?.title && (
                         <p className="mt-1 text-xs text-green-600">✓ {validation.metadata.title}</p>
+                    )}
+                    {validation.status === 'valid' && validation.checksum === 'valid' && (
+                        <p id="advanced-identifier-checksum" role="status" className="mt-1 text-xs text-green-600">
+                            ✓ {validation.message}
+                        </p>
                     )}
                 </div>
 

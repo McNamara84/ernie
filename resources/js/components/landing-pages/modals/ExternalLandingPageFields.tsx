@@ -47,7 +47,7 @@ export function ExternalLandingPageFields({
                 </Select>
                 {availableDomains.length === 0 && (
                     <p className="text-xs text-amber-600 dark:text-amber-400">
-                        No domains configured. An administrator can add domains in Editor Settings.
+                        No domains configured. An administrator can add domains in Data Editor Settings.
                     </p>
                 )}
             </div>

@@ -1,3 +1,6 @@
+import { useMemo } from 'react';
+
+import { useIdentifierChecksumBatch } from '@/hooks/use-identifier-checksum';
 import type { RelatedIdentifier } from '@/types';
 
 import RelatedWorkItem from './related-work-item';
@@ -32,6 +35,10 @@ export default function RelatedWorkList({
     validationStatuses,
     citationResolutionStates,
 }: RelatedWorkListProps) {
+    // One batch request covers values from uploads, older drafts and edits; unchanged pairs are not requested again.
+    const checksumItems = useMemo(() => entries.map(({ data }) => ({ type: data.identifier_type, value: data.identifier })), [entries]);
+    const checksumOf = useIdentifierChecksumBatch(checksumItems);
+
     if (entries.length === 0) return null;
 
     return (
@@ -56,6 +63,7 @@ export default function RelatedWorkList({
                             validationMessage={validation?.message}
                             citationResolutionStatus={citationResolution?.status}
                             citationResolutionMessage={citationResolution?.message}
+                            checksumState={checksumOf(data.identifier_type, data.identifier)}
                         />
                     );
                 })}

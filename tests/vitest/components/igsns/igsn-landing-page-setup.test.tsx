@@ -95,16 +95,19 @@ describe('IGSN landing page setup', () => {
         await user.click(screen.getByRole('button', { name: 'Create and publish 2 landing pages' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Preview expired.');
         await user.click(screen.getByRole('button', { name: 'Refresh preview' }));
-        expect(screen.getByRole('button', { name: 'Review publication' })).toBeEnabled();
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Review publication' })).toBeEnabled());
     });
 
     it('reports preview and template errors while allowing a fresh automatic preview', async () => {
         const user = userEvent.setup();
-        get.mockRejectedValueOnce(new Error());
+        using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const failure = new Error('Templates offline');
+        get.mockRejectedValueOnce(failure);
         post.mockRejectedValueOnce(new Error());
         render(<IgsnLandingPageSetupDialog ids={ids} onClose={vi.fn()} onStarted={vi.fn()} />);
         expect(await screen.findByText(/Custom templates could not be loaded/)).toBeVisible();
         expect(await screen.findByText('Could not check the selected IGSNs.')).toBeVisible();
+        expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to load custom templates:', failure);
         await user.click(screen.getByRole('button', { name: 'Refresh preview' }));
         expect(await screen.findByRole('button', { name: 'Create 2 drafts' })).toBeEnabled();
     });

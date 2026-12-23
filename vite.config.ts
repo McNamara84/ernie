@@ -5,6 +5,7 @@ import { wayfinder } from '@laravel/vite-plugin-wayfinder';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
+import { local } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 
 const releases = JSON.parse(readFileSync(resolve(process.cwd(), 'resources/data/changelog.json'), 'utf8')) as unknown;
@@ -14,6 +15,21 @@ if (!Array.isArray(releases) || typeof releases[0]?.version !== 'string' || rele
 }
 
 const latestVersion: string = releases[0].version;
+
+// The interface font is served with the application and preloaded by @fonts. `optional`
+// never swaps a font into a page that is already on screen, so a slow font cannot rewrap
+// text and move the controls below it. The plugin's fontsource() helper is not used because
+// it also emits the WOFF files, which override the preloaded WOFF2 files.
+function instrumentSans(family: string, subset: 'latin' | 'latin-ext') {
+    return local(family, {
+        variants: [400, 500, 600].map((weight) => ({
+            src: `node_modules/@fontsource/instrument-sans/files/instrument-sans-${subset}-${weight}-normal.woff2`,
+            weight,
+        })),
+        display: 'optional',
+        optimizedFallbacks: false,
+    });
+}
 
 export default defineConfig(({ command }) => {
     const viteServerPort = parseInt(process.env.VITE_SERVER_PORT ?? '5173');
@@ -27,6 +43,7 @@ export default defineConfig(({ command }) => {
                 input: ['resources/css/app.css', 'resources/js/app.tsx', 'resources/js/swagger.tsx', 'resources/js/pages/dashboard.tsx'],
                 ssr: 'resources/js/ssr.tsx',
                 refresh: true,
+                fonts: [instrumentSans('Instrument Sans', 'latin'), instrumentSans('Instrument Sans Extended', 'latin-ext')],
             }),
             react(),
             tailwindcss(),

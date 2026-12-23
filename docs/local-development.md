@@ -140,10 +140,6 @@ If the repository stays under `D:\` or another NTFS path:
     - Main URL: `https://ernie.localhost:3333`
     - Localhost fallback after switching `ERNIE_DEV_HOST` and `ERNIE_DEV_SESSION_DOMAIN`: `https://localhost:3333`
 
-    The first build compiles Traefik 3.8.2 from its verified release archive
-    with `golang.org/x/net` 0.65.0. Allow a few extra minutes for Go to download
-    the modules and compile the proxy. The Docker build cache speeds up later builds.
-
     The Traefik dashboard uses port 8080 by default. If another local application
     such as ELMO uses that port, set `TRAEFIK_DASHBOARD_PORT=8084` in `.env.docker`
     before starting the stack.
@@ -456,6 +452,7 @@ included in `PlaywrightTestSeeder` through `ContactPersonsPlaywrightSeeder`.
 | Vitest performance diagnosis                     | Host shell                     | `npm run test:doctor`                               |
 | Oxlint check                                     | Host shell                     | `npm run lint:check`                                |
 | Oxlint auto-fix                                  | Host shell                     | `npm run lint`                                      |
+| Unused frontend files and packages               | Host shell                     | `npm run knip:check`                                |
 | Oxfmt check                                      | Host shell                     | `npm run format:check`                              |
 | Oxfmt write                                      | Host shell                     | `npm run format`                                    |
 | TypeScript                                       | Host shell                     | `npm run types`                                     |
@@ -1038,7 +1035,7 @@ The IGSN list and Sample Family card share `igsn_listing_hierarchy`. Apply migra
 
 ERNIE stores the CSV field `is_private` for future use. Both values have the same effect on registration, metadata exports and landing pages. Sample Family links only to published pages. General and public metadata exports still require a published local parent with an established identifier. A registration preview can include the planned DOI of an approved draft parent. Generate a new preview to see changes to the registration JSON in a previously simulated workflow.
 
-Each index refresh updates the cache generation on affected family roots in the same transaction as the relationships. This lets a CSV batch invalidate earlier renders without scanning all siblings. IGSN landing pages check pending changes before reading the render cache and include the captured generation in its key. If recovery fails, ERNIE reports the error, renders from the last committed index without caching that response and retries on a later request. The card stays hidden for a single local sample and follows the selected template's placement and title.
+Each index refresh updates the cache generation on affected family roots in the same transaction as the relationships. This lets a CSV batch invalidate earlier renders without scanning all siblings. IGSN landing pages check pending changes before reading the render cache and include the captured generation in its key. The key also contains one random version per family. Changing a sample's registration status, landing page or metadata renews this version, so all pages of the family are rendered again at a cost that does not grow with the number of samples. If recovery fails, ERNIE reports the error, renders from the last committed index without caching that response and retries on a later request. The card stays hidden for a single local sample and follows the selected template's placement and title.
 
 All communities now use the same initial field list in `resources/data/igsn-landing-page-fields.json`. Check ICDP templates before rollout. Previously hidden drilling values become visible when Acquisition is visible. An empty Drilling card stays off the page even if it is in a visible column. To keep drilling data separate, show Drilling on a clone and move the relevant fields there. Add new field IDs to the shared catalog and the typed value builder together. Existing custom layouts append new fields to their default cards.
 
@@ -1602,6 +1599,25 @@ extension update must be included in the repository before the locked project
 can pass this stage; the probe does not substitute unreviewed development code.
 
 ### Dependency update evidence
+
+#### 22 December 2026
+
+The Traefik service now runs the official 3.8.3 image. Until this update the
+Dockerfile still copied a self-compiled 3.8.2 binary over the 3.8.3 image, so the
+[3.8.3 security fixes](https://github.com/traefik/traefik/releases/tag/v3.8.3)
+were not active. The official binary includes `golang.org/x/net` 0.65.0, which
+makes the self-compiled build unnecessary.
+
+The PHP 8.5.14, Composer 2.11.4, Go 1.27.5 and Wolfi images keep their versions
+with refreshed digests. The update also includes Pest 5.5.0, CommonMark 2.11.1,
+Vite 8.4.5, MapLibre GL 6.23.1, six F-UJI Python packages and
+`actions/create-github-app-token` 3.5.0. Run `npm ci`, rebuild the development
+services with `npm run docker:dev:up:d` and refresh the
+[separate Docker dependency volumes](testing.md).
+
+Pest 5.5.0 still excludes PHPUnit versions above 13.4.7, so ParaTest stays on
+7.29.0. RapidFuzz 4 is excluded by F-UJI 4.0.1, and phpredis has no stable
+release that supports PHP 8.6.
 
 #### 18 December 2026
 

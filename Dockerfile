@@ -1,6 +1,6 @@
 FROM mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac AS legacy-mysql-dump-client
 
-FROM php:8.5.14-fpm-trixie@sha256:35085904729fc0bf800edc2269e1db176ce268eb4eb22e5c7b49795fbcc6bd0c AS app-base
+FROM php:8.5.14-fpm-trixie@sha256:e4a0ce80fc551507e3cd4181d23bb29f6fcc7dd1e03421126abe57a5603320a2 AS app-base
 
 WORKDIR /var/www/html
 
@@ -55,7 +55,7 @@ RUN set -eux; \
     docker-php-ext-install redis; \
     rm -rf /tmp/phpredis.tar.gz /usr/src/php/ext/redis
 
-COPY --from=composer:2.11.4@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e /usr/bin/composer /usr/bin/composer
 
 COPY docker-entrypoint.sh docker/laravel-runtime.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh \
@@ -151,7 +151,7 @@ RUN APP_ENV=production \
     && rm -rf node_modules packages/deepmerge packages/native-abort-controller /root/.npm /root/.cache \
     && rm -f package.json package-lock.json .npmrc
 
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:349d1adbd25aa286f696c7b98fecf82e61949dffb6bc10f408958125ef678464 AS app
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:2784fca8e78c1f0625487a63bc01b0c86c5fe66c1f3f67ed6bbed48aa6f16200 AS app
 
 ARG SYSTEM_PACKAGES_REFRESH=manual
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \

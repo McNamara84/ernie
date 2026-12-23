@@ -31,6 +31,8 @@ import {
     titleTypes,
 } from './datacite-form.fixtures';
 
+const instrumentListRequested = () => vi.mocked(fetch).mock.calls.some(([input]) => input.toString().includes('/vocabularies/pid4inst-instruments'));
+
 describe('DataCiteForm', () => {
     it('shows the used instruments section when PID4INST is enabled', async () => {
         await render(
@@ -56,7 +58,7 @@ describe('DataCiteForm', () => {
         expect(screen.getByTestId('used-instruments-section')).toBeInTheDocument();
     });
 
-    it('does not render the used instruments section while PID4INST availability is still loading', async () => {
+    it('keeps the used instruments section in place while PID4INST availability is still loading', async () => {
         const pidAvailabilityRequest = createDeferred<Response>();
 
         vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
@@ -88,8 +90,11 @@ describe('DataCiteForm', () => {
             expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability');
         });
 
-        expect(screen.queryByTestId('used-instruments-section')).not.toBeInTheDocument();
-        expect(screen.queryByText('Add Instrument')).not.toBeInTheDocument();
+        // PID4INST is usually available, so the section shows while that is checked.
+        const section = screen.getByTestId('used-instruments-section');
+        expect(within(section).getByRole('combobox', { name: 'Add Instrument' })).toBeDisabled();
+        expect(within(section).getByText('Loading instruments…')).toBeInTheDocument();
+        expect(instrumentListRequested()).toBe(false);
 
         pidAvailabilityRequest.resolve(
             createJsonResponse({
@@ -98,8 +103,11 @@ describe('DataCiteForm', () => {
             }),
         );
 
-        expect(await screen.findByText('Add Instrument')).toBeInTheDocument();
-        expect(screen.getByTestId('used-instruments-section')).toBeInTheDocument();
+        await waitFor(() => {
+            expect(within(section).getByRole('combobox', { name: 'Add Instrument' })).toBeEnabled();
+        });
+        expect(within(section).queryByText('Loading instruments…')).not.toBeInTheDocument();
+        expect(instrumentListRequested()).toBe(true);
     });
 
     it('hides the used instruments section when PID4INST is disabled', async () => {
@@ -142,6 +150,37 @@ describe('DataCiteForm', () => {
         });
 
         expect(screen.queryByText('Unable to load instrument data')).not.toBeInTheDocument();
+        expect(instrumentListRequested()).toBe(false);
+    });
+
+    it('keeps selected instruments without requesting the instrument list when PID4INST is disabled', async () => {
+        vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+            const url = input.toString();
+
+            if (url.includes('/api/v1/vocabularies/pid-availability')) {
+                return Promise.resolve(createJsonResponse({ pid4inst: { available: false } }));
+            }
+
+            if (url.includes('/vocabularies/pid4inst-instruments')) {
+                // The server's answer while PID4INST is disabled.
+                return Promise.resolve(createJsonResponse({ error: 'PID4INST is disabled' }, { status: 404 }));
+            }
+
+            return createDefaultFetchResponse(url);
+        });
+
+        await renderDataCiteForm({
+            initialInstruments: [
+                { pid: '21.T11998/0000-001A-3905-1', pidType: 'Handle', name: 'Fluxgate Magnetometer', resolution: { status: 'matched' } },
+            ],
+        });
+
+        expect(await screen.findByText('Instrument selection is disabled. Existing instruments are retained.')).toBeInTheDocument();
+        const section = screen.getByTestId('used-instruments-section');
+        expect(within(section).getByRole('heading', { name: 'Fluxgate Magnetometer' })).toBeInTheDocument();
+        expect(within(section).getByRole('combobox', { name: 'Add Instrument' })).toBeDisabled();
+        expect(screen.queryByText('Unable to load instrument data')).not.toBeInTheDocument();
+        expect(instrumentListRequested()).toBe(false);
     });
 
     it('keeps the used instruments section visible when the PID availability check returns non-OK', async () => {

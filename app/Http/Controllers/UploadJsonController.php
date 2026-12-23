@@ -188,7 +188,7 @@ class UploadJsonController extends Controller
             $error = UploadError::withMessage($errorCode, $e->getMessage());
             $this->uploadLogService->logFailure('json', $filename, $error);
 
-            return $this->errorResponse($errorCode, $filename);
+            return $this->errorResponse($errorCode, $filename, $this->jsonLdRejectionMessage($e));
         }
 
         // Validate against DataCite 4.7 schema (non-strict: DOI optional)
@@ -411,9 +411,11 @@ class UploadJsonController extends Controller
             Log::info('Detected DataCite JSON-LD format, converting to JSON');
 
             try {
-                app(DataCiteJsonLdContextService::class)->assertSupportedDocument($decoded);
+                $context = app(DataCiteJsonLdContextService::class);
+                $decoded = $context->withoutEmptyLegacyElements($decoded);
+                $context->assertSupportedDocument($decoded);
 
-                return $this->jsonLdConverter->convert($decoded);
+                return $this->jsonLdConverter->convert($decoded, $context);
             } catch (\Throwable $e) {
                 Log::warning('JSON-LD conversion failed', ['error' => $e->getMessage()]);
 
@@ -1252,6 +1254,20 @@ class UploadJsonController extends Controller
         }
 
         return 'point';
+    }
+
+    /**
+     * Name the reason of a rejected JSON-LD file. Only profile violations are shown;
+     * unexpected internal errors keep the generic message.
+     */
+    private function jsonLdRejectionMessage(\Throwable $e): ?string
+    {
+        $reason = $e instanceof JsonLdConversionException ? $e->getPrevious() : null;
+        if (! $reason instanceof JsonLdConversionException) {
+            return null;
+        }
+
+        return rtrim(UploadErrorCode::JSON_LD_CONVERSION_ERROR->message(), '.').': '.$reason->getMessage();
     }
 
     private function errorResponse(

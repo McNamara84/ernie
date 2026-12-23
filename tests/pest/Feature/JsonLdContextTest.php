@@ -240,21 +240,69 @@ test('rejects incomplete value objects and null metadata before creating a draft
         ->assertStatus(422)->assertJsonPath('error.code', 'json_ld_conversion_error');
     expect(Resource::count())->toBe($before);
 })->with([
-    'identifier without value' => [['identifier' => ['attrs' => ['identifierType' => 'DOI']]]],
     'identifier with null value' => [['identifier' => ['attrs' => ['identifierType' => 'DOI'], 'value' => null]]],
     'null version' => [['version' => null]],
     'version with null value' => [['version' => ['value' => null]]],
-    'version without value' => [['version' => ['attrs' => []]]],
     'null language' => [['language' => null]],
-    'title without value' => [['titles' => ['title' => ['attrs' => ['lang' => 'en']]]]],
     'null given name' => [['creators' => ['creator' => ['creatorName' => ['value' => 'Example Observatory'], 'givenName' => null]]]],
     'null funding award number' => [['fundingReferences' => ['fundingReference' => ['funderName' => ['value' => 'Example'], 'awardNumber' => null]]]],
-    'nested related item identifier without value' => [['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other'], 'value' => ['relatedItemIdentifier' => ['attrs' => ['relatedItemIdentifierType' => 'DOI']]]]]]],
     'null nested related item volume' => [['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other'], 'value' => ['volume' => null]]]]],
     'null publisher attribute' => [['publisher' => ['value' => 'Example Publisher', 'attrs' => ['publisherIdentifier' => null]]]],
     'null structural attribute' => [['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other', 'relationTypeInformation' => null]]]]],
     'null resource type keyword' => [['@type' => null]],
 ])->with(['local', 'mirror', 'staging legacy', 'kernel legacy']);
+
+dataset('empty xml elements', [
+    'identifier without value' => [['identifier' => ['attrs' => ['identifierType' => 'DOI']]], 200],
+    'version without value' => [['version' => ['attrs' => []]], 200],
+    'title without value' => [['titles' => ['title' => ['attrs' => ['lang' => 'en']]]], 422],
+    'nested related item identifier without value' => [['relatedItems' => ['relatedItem' => ['attrs' => ['relatedItemType' => 'Other', 'relationType' => 'Other'], 'value' => ['relatedItemIdentifier' => ['attrs' => ['relatedItemIdentifierType' => 'DOI']]]]]], 422],
+]);
+
+/** @return array<string, mixed> */
+function literalValidationDocument(array $changes): array
+{
+    $document = (new DataCiteLinkedDataExporter)->exportAttributes([
+        'titles' => [['title' => 'Literal validation observations']],
+        'creators' => [['name' => 'Example Observatory', 'nameType' => 'Organizational']],
+        'publisher' => ['name' => 'Example Publisher'], 'publicationYear' => '2026',
+        'types' => ['resourceTypeGeneral' => 'Dataset'],
+    ]);
+
+    return array_replace($document, $changes);
+}
+
+test('rejects empty value objects in the ERNIE profile before creating a draft', function (array $changes, int $legacyStatus, string $contextName) {
+    $this->seed(ResourceTypeSeeder::class);
+    $this->actingAs(User::factory()->create());
+    config(['app.url' => 'https://public.example.org', 'datacite.linked_data.context_url' => 'https://contexts.example.org/datacite.jsonld']);
+    $context = app(DataCiteJsonLdContextService::class);
+    $document = literalValidationDocument($changes);
+    $document['@context'] = $contextName === 'local' ? $context->localUrl() : $context->url();
+    $before = Resource::count();
+
+    $this->postJson('/dashboard/upload-json', ['file' => UploadedFile::fake()->createWithContent('empty-literals.jsonld', json_encode($document))])
+        ->assertStatus(422)->assertJsonPath('error.code', 'json_ld_conversion_error');
+    expect(Resource::count())->toBe($before);
+})->with('empty xml elements')->with(['local', 'mirror']);
+
+test('ignores empty XML elements in legacy JSON-LD like the XML import', function (array $changes, int $legacyStatus, string $legacy) {
+    $this->seed([ResourceTypeSeeder::class, RelationTypeSeeder::class]);
+    $this->actingAs(User::factory()->create());
+    $document = literalValidationDocument($changes);
+    $document['@context'] = $legacy;
+    unset($document['@type']);
+
+    $response = $this->postJson('/dashboard/upload-json', ['file' => UploadedFile::fake()->createWithContent('empty-elements.jsonld', json_encode($document))]);
+
+    $response->assertStatus($legacyStatus);
+    expect($response->json('error.code'))->not->toBe('json_ld_conversion_error');
+    if ($legacyStatus === 200) {
+        expect(Resource::findOrFail($response->json('resourceId'))->doi)->toBeNull();
+    } else {
+        $response->assertJsonPath('error.code', 'json_schema_validation_error');
+    }
+})->with('empty xml elements')->with(DataCiteJsonLdContextService::LEGACY_CONTEXTS);
 
 test('uploads zero scalar metadata without losing values', function (mixed $value, bool $wrapped) {
     $this->seed(ResourceTypeSeeder::class);

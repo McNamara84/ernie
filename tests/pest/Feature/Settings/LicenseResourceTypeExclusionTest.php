@@ -27,10 +27,10 @@ beforeEach(function () {
     $this->descType = DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract', 'is_active' => true, 'is_elmo_active' => true]);
 });
 
-describe('EditorSettingsController loads exclusions', function () {
+describe('DataEditorSettingsController loads exclusions', function () {
     it('loads empty excluded_resource_type_ids when no exclusions', function () {
         $this->actingAs($this->admin)
-            ->get('/settings')
+            ->get('/data-editor-settings')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->has('licenses', 1)
@@ -42,7 +42,7 @@ describe('EditorSettingsController loads exclusions', function () {
         $this->license->excludedResourceTypes()->attach($this->softwareType->id);
 
         $this->actingAs($this->admin)
-            ->get('/settings')
+            ->get('/data-editor-settings')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->has('licenses', 1)
@@ -57,7 +57,7 @@ describe('EditorSettingsController loads exclusions', function () {
         ]);
 
         $this->actingAs($this->admin)
-            ->get('/settings')
+            ->get('/data-editor-settings')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->has('licenses', 1)
@@ -72,10 +72,10 @@ describe('EditorSettingsController loads exclusions', function () {
     });
 });
 
-describe('EditorSettingsController saves exclusions', function () {
+describe('DataEditorSettingsController saves exclusions', function () {
     it('saves excluded resource type ids for licenses', function () {
         $response = $this->actingAs($this->admin)
-            ->post('/settings', [
+            ->post('/data-editor-settings', [
                 'resourceTypes' => [
                     ['id' => $this->softwareType->id, 'name' => 'Software', 'active' => true, 'elmo_active' => true],
                     ['id' => $this->datasetType->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
@@ -115,7 +115,7 @@ describe('EditorSettingsController saves exclusions', function () {
 
         // Then update with empty array
         $this->actingAs($this->admin)
-            ->post('/settings', [
+            ->post('/data-editor-settings', [
                 'resourceTypes' => [
                     ['id' => $this->softwareType->id, 'name' => 'Software', 'active' => true, 'elmo_active' => true],
                     ['id' => $this->datasetType->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
@@ -151,7 +151,7 @@ describe('EditorSettingsController saves exclusions', function () {
 
         // Then change to dataset exclusion
         $this->actingAs($this->admin)
-            ->post('/settings', [
+            ->post('/data-editor-settings', [
                 'resourceTypes' => [
                     ['id' => $this->softwareType->id, 'name' => 'Software', 'active' => true, 'elmo_active' => true],
                     ['id' => $this->datasetType->id, 'name' => 'Dataset', 'active' => true, 'elmo_active' => true],
@@ -185,7 +185,7 @@ describe('EditorSettingsController saves exclusions', function () {
 
     it('validates excluded_resource_type_ids must exist', function () {
         $this->actingAs($this->admin)
-            ->post('/settings', [
+            ->post('/data-editor-settings', [
                 'resourceTypes' => [
                     ['id' => $this->softwareType->id, 'name' => 'Software', 'active' => true, 'elmo_active' => true],
                 ],

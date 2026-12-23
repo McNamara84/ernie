@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
-#[RedirectToRoute('settings')]
+#[RedirectToRoute('data-editor-settings')]
 class UpdateSettingsRequest extends FormRequest
 {
     protected function prepareForValidation(): void

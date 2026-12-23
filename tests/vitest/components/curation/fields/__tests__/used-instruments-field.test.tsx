@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import UsedInstrumentsField from '@/components/curation/fields/used-instruments-field';
 import type { InstrumentSelection } from '@/types';
@@ -364,14 +364,106 @@ describe('UsedInstrumentsField', () => {
         render(
             <UsedInstrumentsField
                 selectedInstruments={[{ pid: '21.test/a', pidType: 'Handle', name: 'Retained' }]}
-                selectionEnabled={false}
+                availability="unavailable"
                 onChange={mockOnChange}
                 resolveAgain={resolveAgain}
             />,
         );
         expect(screen.getByRole('combobox')).toBeDisabled();
         expect(screen.getByRole('heading', { name: 'Retained' })).toBeInTheDocument();
+        expect(screen.getByText('Instrument selection is disabled. Existing instruments are retained.')).toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Resolve names again' }));
         expect(resolveAgain).toHaveBeenCalledOnce();
+    });
+
+    describe('PID4INST availability', () => {
+        // Earlier tests leave their return values on the mock: start from a loaded, empty list.
+        beforeEach(async () => {
+            const { usePid4instInstruments } = await import('@/hooks/use-pid4inst-instruments');
+            vi.mocked(usePid4instInstruments).mockReturnValue({ instruments: [], isLoading: false, error: null, refetch: mockRefetch });
+        });
+
+        it('requests the instrument list only when PID4INST is available', async () => {
+            const { usePid4instInstruments } = await import('@/hooks/use-pid4inst-instruments');
+            const { rerender } = render(<UsedInstrumentsField {...defaultProps} availability="checking" />);
+            expect(usePid4instInstruments).toHaveBeenLastCalledWith({ enabled: false });
+
+            rerender(<UsedInstrumentsField {...defaultProps} availability="unavailable" />);
+            expect(usePid4instInstruments).toHaveBeenLastCalledWith({ enabled: false });
+
+            rerender(<UsedInstrumentsField {...defaultProps} availability="available" />);
+            expect(usePid4instInstruments).toHaveBeenLastCalledWith({ enabled: true });
+        });
+
+        it('looks as it does while the list loads while the availability is checked', () => {
+            render(<UsedInstrumentsField {...defaultProps} availability="checking" />);
+
+            expect(screen.getByRole('combobox')).toBeDisabled();
+            // The status takes the place of the empty-state message, in the same box.
+            const status = screen.getByRole('status');
+            expect(status).toHaveTextContent('Loading instruments…');
+            const emptyMessage = screen.getByText(/No instruments selected yet/);
+            expect(emptyMessage).toHaveClass('invisible');
+            expect(status.parentElement).toBe(emptyMessage.parentElement);
+            expect(screen.queryByText(/Instrument selection is disabled/)).not.toBeInTheDocument();
+        });
+
+        it('shows neither a cached list error nor the disabled notice while the availability is checked', async () => {
+            const { usePid4instInstruments } = await import('@/hooks/use-pid4inst-instruments');
+            vi.mocked(usePid4instInstruments).mockReturnValue({
+                instruments: null,
+                isLoading: false,
+                error: 'PID4INST is disabled',
+                refetch: mockRefetch,
+            });
+
+            render(<UsedInstrumentsField {...defaultProps} availability="checking" />);
+
+            expect(screen.queryByText('Unable to load instrument data')).not.toBeInTheDocument();
+            expect(screen.queryByText(/Instrument selection is disabled/)).not.toBeInTheDocument();
+            expect(screen.getByRole('status')).toHaveTextContent('Loading instruments…');
+        });
+
+        it('keeps selected instruments in place of the loading status while the availability is checked', () => {
+            render(
+                <UsedInstrumentsField
+                    selectedInstruments={[{ pid: '21.test/a', pidType: 'Handle', name: 'Retained' }]}
+                    availability="checking"
+                    onChange={mockOnChange}
+                />,
+            );
+
+            expect(screen.getByRole('heading', { name: 'Retained' })).toBeInTheDocument();
+            expect(screen.getByRole('combobox')).toBeDisabled();
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+            expect(screen.queryByText(/Instrument selection is disabled/)).not.toBeInTheDocument();
+        });
+
+        it('shows the loading status in the empty-state box while the list loads', async () => {
+            const { usePid4instInstruments } = await import('@/hooks/use-pid4inst-instruments');
+            vi.mocked(usePid4instInstruments).mockReturnValue({ instruments: null, isLoading: true, error: null, refetch: mockRefetch });
+
+            render(<UsedInstrumentsField {...defaultProps} />);
+
+            expect(screen.getByRole('status')).toHaveTextContent('Loading instruments…');
+            expect(screen.getByText(/No instruments selected yet/)).toHaveClass('invisible');
+        });
+
+        it('shows the empty-state message without a status once the list has loaded', () => {
+            render(<UsedInstrumentsField {...defaultProps} />);
+
+            expect(screen.getByText(/No instruments selected yet/)).not.toHaveClass('invisible');
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+            expect(screen.getByRole('combobox')).toBeEnabled();
+        });
+
+        it('shows only the disabled notice without selected instruments when PID4INST is unavailable', () => {
+            render(<UsedInstrumentsField {...defaultProps} availability="unavailable" />);
+
+            expect(screen.getByText('Instrument selection is disabled. Existing instruments are retained.')).toBeInTheDocument();
+            expect(screen.getByRole('combobox')).toBeDisabled();
+            expect(screen.queryByText(/No instruments selected yet/)).not.toBeInTheDocument();
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        });
     });
 });

@@ -37,6 +37,17 @@ async function openResourceActionsMenu(page: Page): Promise<void> {
     await page.getByTestId('resources-actions-menu-trigger').click();
 }
 
+/**
+ * The publication dialog opens before its DataCite status and prefixes arrive.
+ * That response adds content and recentres the dialog, which moves its footer
+ * buttons. Click them only after the loaded state is displayed.
+ */
+async function expectDoiDialogLoaded(dialog: Locator): Promise<void> {
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    await expect(dialog.getByText(/^DataCite state: /)).toBeVisible();
+    await expect(dialog.getByText('Loading configuration...', { exact: true })).toHaveCount(0);
+}
+
 test.describe('DOI Registration Workflow', () => {
     test.beforeEach(async ({ page }) => {
         // Login before each test
@@ -114,7 +125,7 @@ test.describe('DOI Registration Workflow', () => {
         await registerDoiButton.click();
 
         const dialog = page.getByRole('dialog');
-        await expect(dialog).toBeVisible({ timeout: 15000 });
+        await expectDoiDialogLoaded(dialog);
 
         await dialog.getByRole('button', { name: /cancel/i }).click();
 

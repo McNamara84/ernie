@@ -5,7 +5,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Services\SizeFormat\SizeFormatDownloadTargetResolverService;
 use App\Services\SizeFormat\SizeFormatFormatNormalizerService;
 use App\Support\SizeFormatFileRoleClassifier;
 use GuzzleHttp\Psr7\Uri;
@@ -64,9 +63,16 @@ class SizeFormatFileProbeService
 
     private const MAX_REDIRECTS = 5;
 
+    /**
+     * Compliant servers answer the ranged GETs with at most 1 KiB. Pinned
+     * requests always use cURL, which buffers the whole body, so abort when a
+     * server ignores the Range header and starts sending the complete file.
+     */
+    private const MAX_RANGED_GET_BODY_BYTES = 65536;
+
     public function __construct(
         private readonly SizeFormatFileRoleClassifier $roleClassifier = new SizeFormatFileRoleClassifier,
-        private readonly SizeFormatDownloadTargetResolverService $targetResolver = new SizeFormatDownloadTargetResolverService,
+        private readonly PublicHttpRequestService $publicRequests = new PublicHttpRequestService,
     ) {}
 
     /**
@@ -437,15 +443,7 @@ class SizeFormatFileProbeService
     private function inferFromRangedGet(string $fileUrl): array
     {
         try {
-            $response = $this->sendWithSafeRedirects(Http::timeout(10)
-                ->connectTimeout(5)
-                ->withoutRedirecting()
-                ->withOptions([
-                    'stream' => true,
-                ])
-                ->withHeaders([
-                    'Range' => 'bytes=0-1023',
-                ]), 'GET', $fileUrl);
+            $response = $this->sendWithSafeRedirects($this->rangedGetRequest('bytes=0-1023'), 'GET', $fileUrl);
 
             $status = $response->status();
             $successful = $response->successful();
@@ -925,11 +923,7 @@ class SizeFormatFileProbeService
                 return null;
             }
 
-            $rangeResponse = $this->sendWithSafeRedirects(Http::timeout(10)
-                ->connectTimeout(5)
-                ->withoutRedirecting()
-                ->withOptions(['stream' => true])
-                ->withHeaders(['Range' => 'bytes=0-0']), 'GET', $fileUrl, $consumeRequestBudget);
+            $rangeResponse = $this->sendWithSafeRedirects($this->rangedGetRequest('bytes=0-0'), 'GET', $fileUrl, $consumeRequestBudget);
 
             if (
                 $rangeResponse->status() === 206
@@ -1395,7 +1389,32 @@ class SizeFormatFileProbeService
 
     private function isAllowedDownloadUrl(string $url): bool
     {
-        return $this->targetResolver->resolve($url) !== null;
+        return $this->publicRequests->resolve($url) !== null;
+    }
+
+    /**
+     * A GET for the first bytes of a file, read for its headers only. A server
+     * that ignores Range must not make the probe hold the whole file: the
+     * progress limit aborts the transfer once MAX_RANGED_GET_BODY_BYTES have
+     * crossed the wire (cURL checks it between reads), and the body stays
+     * encoded, so a small compressed response cannot expand after it arrives.
+     */
+    private function rangedGetRequest(string $range): PendingRequest
+    {
+        return Http::timeout(10)
+            ->connectTimeout(5)
+            ->withoutRedirecting()
+            ->withOptions([
+                'progress' => $this->rangedGetBodyLimit(...),
+                'decode_content' => false,
+            ])
+            ->withHeaders(['Range' => $range]);
+    }
+
+    /** Guzzle progress callback: a truthy return aborts the transfer. */
+    private function rangedGetBodyLimit(int $downloadTotal, int $downloadedBytes): bool
+    {
+        return max($downloadTotal, $downloadedBytes) > self::MAX_RANGED_GET_BODY_BYTES;
     }
 
     private function sendWithSafeRedirects(
@@ -1407,7 +1426,7 @@ class SizeFormatFileProbeService
         $currentUrl = $url;
 
         for ($redirectCount = 0; $redirectCount <= self::MAX_REDIRECTS; $redirectCount++) {
-            $target = $this->targetResolver->resolve($currentUrl);
+            $target = $this->publicRequests->resolve($currentUrl);
 
             if ($target === null) {
                 throw new \RuntimeException('unsafe_download_url');
@@ -1418,12 +1437,9 @@ class SizeFormatFileProbeService
             }
 
             // Keep the hostname in the URL so cURL preserves the Host header
-            // and TLS SNI, while pinning the connection to the validated IP.
-            $response = $request->send($method, $currentUrl, [
-                'curl' => [
-                    CURLOPT_RESOLVE => [$target['curl_resolve']],
-                ],
-            ]);
+            // and TLS SNI, while pinning the connection to the validated IP
+            // without any proxy.
+            $response = $this->publicRequests->send($request, $method, $currentUrl, $target);
 
             if (! in_array($response->status(), [301, 302, 303, 307, 308], true)) {
                 return $response;

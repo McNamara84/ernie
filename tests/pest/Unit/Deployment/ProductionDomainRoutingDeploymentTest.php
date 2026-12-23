@@ -286,6 +286,7 @@ it('exposes stage and production HTTP only through their canonical Traefik route
     expect($web)->not->toHaveKey('ports')
         ->and($web['networks'])->toContain('traefik')
         ->and($web['environment'])->toContain('APP_URL='.$origin)
+        ->and($web['environment'])->toContain('ERNIE_TRAEFIK_HOST=${ERNIE_TRAEFIK_HOST:-}')
         ->and($web['environment'])->toContain('ERNIE_TRAEFIK_PEER=${ERNIE_TRAEFIK_PEER:-}');
     foreach ($web['labels'] as $label) {
         if (preg_match('/^(traefik\.http\.routers\.[^.]+)\.rule=/', $label, $router)) {

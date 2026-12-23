@@ -29,6 +29,7 @@ use App\Http\Controllers\EditorController;
 use App\Http\Controllers\EditorLoadProgressController;
 use App\Http\Controllers\GuidedTourAssignmentController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\IdentifierChecksumController;
 use App\Http\Controllers\IgsnCollectorController;
 use App\Http\Controllers\IgsnController;
 use App\Http\Controllers\IgsnCoreDocumentationController;
@@ -65,10 +66,12 @@ use App\Http\Controllers\ResourceInventoryController;
 use App\Http\Controllers\ResourceReviewLinkController;
 use App\Http\Controllers\ResourceReviewStatusController;
 use App\Http\Controllers\ResourceTombstoneController;
+use App\Http\Controllers\RobotsTxtController;
 use App\Http\Controllers\SchemaCatalogController;
 use App\Http\Controllers\Settings\PidSettingsController;
 use App\Http\Controllers\Settings\ThesaurusReviewCompletionController;
 use App\Http\Controllers\Settings\ThesaurusSettingsController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\StaticPageController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\SystemMetricsController;
@@ -135,6 +138,22 @@ Route::get('/sanctum/csrf-cookie', CsrfCookieController::class)
 if (app()->environment('local', 'testing')) {
     Route::get('/debug', DebugController::class)->name('debug');
 }
+
+// Crawler entry points (#1419). No session or CSRF cookie, so crawlers get cacheable responses.
+Route::get('/robots.txt', RobotsTxtController::class)
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])
+    ->name('robots');
+
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])
+    ->middleware('throttle:public-sitemap')
+    ->name('sitemap.index');
+
+Route::get('/sitemaps/{category}-{page}.xml', [SitemapController::class, 'show'])
+    ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class])
+    ->middleware('throttle:public-sitemap')
+    ->where(['category' => 'static|doi|igsn', 'page' => '[1-9][0-9]{0,5}'])
+    ->name('sitemap.show');
 
 Route::get('/', [StaticPageController::class, 'home'])->middleware('cache.headers:no_store;private')->name('home');
 
@@ -619,6 +638,11 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     Route::post('api/validate-doi', [DoiValidationController::class, 'validateDoi'])
         ->name('api.validate-doi');
 
+    // Offline check-digit feedback for ISBN, ISSN, EAN-13, UPC, ROR, ISNI and ORCID in the editor
+    Route::post('api/identifiers/check', IdentifierChecksumController::class)
+        ->middleware('throttle:identifier-checksum')
+        ->name('api.identifiers.check');
+
     // DOI duplicate check endpoint - used by the editor form to validate DOI uniqueness
     // Rate limited to 60 requests per minute per user to prevent abuse
     Route::post('api/v1/doi/validate', [App\Http\Controllers\Api\DoiValidationController::class, 'validate'])
@@ -658,6 +682,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
             ->name('landing-page-templates.update');
         Route::delete('landing-pages/{landingPageTemplate}', [LandingPageTemplateController::class, 'destroy'])
             ->name('landing-page-templates.destroy');
+        Route::get('landing-pages/{landingPageTemplate}/usage', [LandingPageTemplateController::class, 'usage'])
+            ->name('landing-page-templates.usage');
         Route::post('landing-pages/{landingPageTemplate}/logo', [LandingPageTemplateController::class, 'uploadLogo'])
             ->name('landing-page-templates.upload-logo');
         Route::delete('landing-pages/{landingPageTemplate}/logo', [LandingPageTemplateController::class, 'deleteLogo'])

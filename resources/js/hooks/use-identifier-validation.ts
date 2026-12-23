@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useIdentifierChecksum } from '@/hooks/use-identifier-checksum';
 import { type DataCiteMetadata, resolveDOIMetadata, supportsMetadataResolution, validateIdentifierFormat } from '@/lib/doi-validation';
+import { buildChecksumWarning, CHECKSUM_REQUEST_FAILED_MESSAGE, supportsChecksum } from '@/lib/identifier-checksum';
 
 export interface ValidationState {
     status: 'idle' | 'validating' | 'valid' | 'invalid' | 'warning';
     message?: string;
     metadata?: DataCiteMetadata;
+    /** Set when the state comes from the server's check digit verification. */
+    checksum?: 'valid' | 'invalid' | 'error';
 }
 
 interface UseIdentifierValidationProps {
@@ -21,8 +25,10 @@ interface UseIdentifierValidationProps {
  * Features:
  * - Format validation (immediate)
  * - API metadata resolution for DOIs (debounced, non-blocking)
+ * - Server check digit verification for ISBN, ISSN, EAN-13, UPC and the
+ *   other types in `identifier-checksum-types.json` (debounced, non-blocking)
  * - Timeout handling
- * - Warning instead of error for API failures
+ * - Warning instead of error for API failures and wrong check digits
  */
 export function useIdentifierValidation({ identifier, identifierType, enabled = true, debounceMs = 1000 }: UseIdentifierValidationProps) {
     const [validationState, setValidationState] = useState<ValidationState>({
@@ -130,5 +136,29 @@ export function useIdentifierValidation({ identifier, identifierType, enabled = 
         return () => clearTimeout(timer);
     }, [enabled, identifier, identifierType, performValidation, debounceMs]);
 
-    return validationState;
+    // Check digit verification runs only after the local format check passed,
+    // so the immediate "Format validated" state stays visible (and "Add" stays
+    // enabled) until the server answers.
+    const checksumEnabled = enabled && supportsChecksum(identifierType) && validationState.status === 'valid';
+    const checksum = useIdentifierChecksum(identifierType, identifier, { debounceMs, enabled: checksumEnabled });
+
+    if (!checksumEnabled) {
+        return validationState;
+    }
+
+    switch (checksum.status) {
+        case 'valid':
+            return { status: 'valid', message: 'Check digit verified', checksum: 'valid' } satisfies ValidationState;
+        case 'invalid':
+            return {
+                status: 'warning',
+                message: buildChecksumWarning(checksum.message ?? 'The check digit is wrong.'),
+                checksum: 'invalid',
+            } satisfies ValidationState;
+        case 'error':
+            return { status: 'warning', message: CHECKSUM_REQUEST_FAILED_MESSAGE, checksum: 'error' } satisfies ValidationState;
+        default:
+            // idle, checking and unchecked keep today's result ("Format validated").
+            return validationState;
+    }
 }

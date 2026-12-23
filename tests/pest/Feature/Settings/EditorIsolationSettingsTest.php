@@ -28,7 +28,7 @@ it('round trips all three editor selections and license exclusion lists through 
         RelationTypeSeeder::class,
         IdentifierTypeSeeder::class,
     ]);
-    $props = $this->get('/settings')->assertOk()->viewData('page')['props'];
+    $props = $this->get('/data-editor-settings')->assertOk()->viewData('page')['props'];
     $groups = ['resourceTypes', 'titleTypes', 'licenses', 'languages', 'dateTypes', 'descriptionTypes', 'contributorPersonRoles', 'contributorInstitutionRoles', 'contributorBothRoles', 'relationTypes', 'identifierTypes'];
     $payload = [];
     foreach ($groups as $group) {
@@ -49,8 +49,8 @@ it('round trips all three editor selections and license exclusion lists through 
         $license['elmo_msl_excluded_resource_type_ids'] = [$type->id];
     }
     unset($license);
-    $this->post('/settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
-    $fresh = $this->get('/settings')->assertOk()->viewData('page')['props'];
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors()->assertRedirect();
+    $fresh = $this->get('/data-editor-settings')->assertOk()->viewData('page')['props'];
     foreach ($groups as $group) {
         foreach ($fresh[$group] as $row) {
             $abstract = $group === 'descriptionTypes' && $row['slug'] === 'Abstract';
@@ -67,7 +67,7 @@ it('round trips all three editor selections and license exclusion lists through 
         ->and($right->excludedResourceTypes(EditorContext::ELMO_MSL)->count())->toBe(1);
 
     $payload['licenses'][0]['elmo_msl_excluded_resource_type_ids'] = [];
-    $this->post('/settings', $payload)->assertSessionHasNoErrors();
+    $this->post('/data-editor-settings', $payload)->assertSessionHasNoErrors();
     expect($right->excludedResourceTypes(EditorContext::ERNIE)->count())->toBe(1)
         ->and($right->excludedResourceTypes(EditorContext::ELMO_MSL)->count())->toBe(0);
 });
@@ -81,7 +81,7 @@ it('validates new flags and exclusions without partially saving other settings',
         'titleTypes' => [], 'languages' => [], 'dateTypes' => [], 'descriptionTypes' => [],
         'licenses' => [['id' => $right->id, 'active' => true, 'elmo_active' => true, 'excluded_resource_type_ids' => [], 'elmo_msl_excluded_resource_type_ids' => [999999]]],
     ];
-    $this->post('/settings', $payload)->assertSessionHasErrors(['resourceTypes.0.elmo_msl_active', 'licenses.0.elmo_msl_excluded_resource_type_ids.0']);
+    $this->post('/data-editor-settings', $payload)->assertSessionHasErrors(['resourceTypes.0.elmo_msl_active', 'licenses.0.elmo_msl_excluded_resource_type_ids.0']);
     expect($type->fresh()->is_active)->toBeTrue();
 });
 
@@ -95,10 +95,10 @@ it('retains new editor values and exclusion lists when an older settings payload
     DateType::factory()->create();
     Language::factory()->create();
     DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract']);
-    $props = $this->get('/settings')->assertOk()->viewData('page')['props'];
+    $props = $this->get('/data-editor-settings')->assertOk()->viewData('page')['props'];
     $catalogs = array_intersect_key($props, array_flip(['resourceTypes', 'titleTypes', 'languages', 'dateTypes', 'descriptionTypes']));
 
-    $this->post('/settings', [
+    $this->post('/data-editor-settings', [
         ...$catalogs,
         'resourceTypes' => [['id' => $type->id, 'name' => $type->name, 'active' => false, 'elmo_active' => false]],
         'licenses' => [['id' => $right->id, 'active' => false, 'elmo_active' => false, 'excluded_resource_type_ids' => []]],
@@ -117,7 +117,7 @@ it('allows the same resource type to be excluded from multiple licenses independ
     DateType::factory()->create();
     Language::factory()->create();
     DescriptionType::create(['name' => 'Abstract', 'slug' => 'Abstract']);
-    $props = $this->get('/settings')->assertOk()->viewData('page')['props'];
+    $props = $this->get('/data-editor-settings')->assertOk()->viewData('page')['props'];
     $catalogs = array_intersect_key($props, array_flip(['resourceTypes', 'titleTypes', 'languages', 'dateTypes', 'descriptionTypes']));
     $licenses = $rights->map(fn (Right $right): array => [
         'id' => $right->id, 'active' => true, 'elmo_active' => true, 'elmo_msl_active' => true,
@@ -125,7 +125,7 @@ it('allows the same resource type to be excluded from multiple licenses independ
         'elmo_excluded_resource_type_ids' => [$type->id],
         'elmo_msl_excluded_resource_type_ids' => [$type->id],
     ])->all();
-    $this->post('/settings', [
+    $this->post('/data-editor-settings', [
         ...$catalogs, 'licenses' => $licenses,
     ])->assertSessionHasNoErrors();
     foreach ($rights as $right) {

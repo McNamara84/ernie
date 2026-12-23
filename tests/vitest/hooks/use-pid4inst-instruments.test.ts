@@ -38,6 +38,28 @@ describe('usePid4instInstruments', () => {
         expect(result.current.error).toBeNull();
     });
 
+    it('requests nothing until it is enabled', async () => {
+        let requests = 0;
+        server.use(
+            http.get(apiEndpoints.pid4instInstruments, () => {
+                requests += 1;
+                return HttpResponse.json({ data: mockInstruments });
+            }),
+        );
+
+        const { result, rerender, client } = renderHookWithQueryClient(({ enabled }: { enabled: boolean }) => usePid4instInstruments({ enabled }), {
+            initialProps: { enabled: false },
+        });
+
+        expect(client.isFetching()).toBe(0);
+        expect(result.current).toMatchObject({ instruments: null, isLoading: false, error: null });
+
+        rerender({ enabled: true });
+
+        await waitFor(() => expect(result.current.instruments).toEqual(mockInstruments));
+        expect(requests).toBe(1);
+    });
+
     it('handles 404 with backend error message', async () => {
         server.use(http.get(apiEndpoints.pid4instInstruments, () => HttpResponse.json({ error: 'Registry not downloaded' }, { status: 404 })));
 

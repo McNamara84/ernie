@@ -237,12 +237,24 @@ describe('IgsnFilters Component', () => {
         expect(screen.queryByText(/samples total/i)).not.toBeInTheDocument();
     });
 
+    it('adds no row for a pending count, so the table keeps its place', () => {
+        const props = { ...defaultProps, resultCount: null, totalCount: null };
+        const { rerender } = render(<IgsnFilters {...props} countStatus="pending" />);
+
+        expect(screen.queryByText('Counting samples...')).not.toBeInTheDocument();
+
+        rerender(<IgsnFilters {...props} countStatus="failed" />);
+
+        expect(screen.getByText('Count unavailable')).toBeInTheDocument();
+    });
+
     it('distinguishes a failed sample count from a pending count', () => {
-        const { rerender } = render(<IgsnFilters {...defaultProps} resultCount={null} totalCount={null} countStatus="pending" />);
+        const props = { ...defaultProps, filters: { search: 'core' }, resultCount: null, totalCount: null };
+        const { rerender } = render(<IgsnFilters {...props} countStatus="pending" />);
 
         expect(screen.getByText('Counting samples...')).toBeInTheDocument();
 
-        rerender(<IgsnFilters {...defaultProps} resultCount={null} totalCount={null} countStatus="failed" />);
+        rerender(<IgsnFilters {...props} countStatus="failed" />);
 
         expect(screen.getByText('Count unavailable')).toBeInTheDocument();
         expect(screen.queryByText('Counting samples...')).not.toBeInTheDocument();

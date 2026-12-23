@@ -35,10 +35,10 @@ async function saveSettings(page: Page) {
         });
     });
     const response = page.waitForResponse((result) => {
-        return result.request().method() === 'POST' && new URL(result.url()).pathname === '/settings';
+        return result.request().method() === 'POST' && new URL(result.url()).pathname === '/data-editor-settings';
     });
     const refreshed = page.waitForResponse((result) => {
-        return result.request().method() === 'GET' && new URL(result.url()).pathname === '/settings';
+        return result.request().method() === 'GET' && new URL(result.url()).pathname === '/data-editor-settings';
     });
     await page.getByRole('button', { name: 'Save changes' }).click();
     const savedResponse = await response;
@@ -56,8 +56,8 @@ async function saveSettings(page: Page) {
 
 test.describe('Editor Settings accordion', () => {
     test.beforeEach(async ({ page }) => {
-        await page.goto('/settings');
-        await expect(page.getByRole('heading', { name: 'Editor Settings', exact: true })).toBeVisible();
+        await page.goto('/data-editor-settings');
+        await expect(page.getByRole('heading', { name: 'Data Editor Settings', exact: true })).toBeVisible();
     });
 
     for (const vocabulary of [
@@ -76,7 +76,7 @@ test.describe('Editor Settings accordion', () => {
             const requests: string[] = [];
             page.on('request', (request) => {
                 const path = new URL(request.url()).pathname;
-                if (path === '/settings' || path.startsWith(`/${base}/`) || request.isNavigationRequest()) {
+                if (path === '/data-editor-settings' || path.startsWith(`/${base}/`) || request.isNavigationRequest()) {
                     requests.push(`${request.method()} ${path}`);
                 }
             });
@@ -89,7 +89,7 @@ test.describe('Editor Settings accordion', () => {
             );
             // Observe an explicit form submission without changing the shared dev database.
             await page.route(
-                (url) => url.pathname === '/settings',
+                (url) => url.pathname === '/data-editor-settings',
                 (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 204 }) : route.continue()),
             );
             await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -115,7 +115,7 @@ test.describe('Editor Settings accordion', () => {
             await expect(trigger(page, section)).toHaveAttribute('aria-expanded', 'true');
             await expect(toggle).toBeChecked({ checked: !original });
             await expect(save).toBeEnabled();
-            const submitted = page.waitForRequest((request) => new URL(request.url()).pathname === '/settings' && request.method() === 'POST');
+            const submitted = page.waitForRequest((request) => new URL(request.url()).pathname === '/data-editor-settings' && request.method() === 'POST');
             await save.click();
             await submitted;
         });
@@ -195,7 +195,7 @@ test.describe('Editor Settings accordion', () => {
             await transientCard.click();
             await expect(transientCard).toHaveAttribute('aria-expanded', 'true');
             await page.goto('/dashboard');
-            await page.goto('/settings');
+            await page.goto('/data-editor-settings');
             await expectAllCards(page, false);
         });
     }
@@ -210,16 +210,16 @@ test.describe('Editor Settings accordion', () => {
         const name = card(page, 'resource-types').getByRole('textbox', { name: 'Name', exact: true }).first();
         await name.fill('');
 
-        const result = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/settings');
+        const result = page.waitForResponse((response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/data-editor-settings');
         const save = page.getByRole('button', { name: 'Save changes' });
         await save.click();
         const returned = await result;
         expect(returned.headers()['x-inertia']).toBe('true');
         expect(await returned.json()).toMatchObject({
-            component: 'settings/index',
+            component: 'data-editor-settings',
             props: { errors: { 'resourceTypes.0.name': expect.any(String) } },
         });
-        await expect(page).toHaveURL('/settings');
+        await expect(page).toHaveURL('/data-editor-settings');
         await expect(name).toHaveValue('');
         await expect(save).toBeEnabled();
     });
@@ -265,14 +265,14 @@ test.describe('Editor Settings accordion', () => {
                 expect(await vocabulary.finished()).toBeNull();
                 await applyProductionReferrerPolicy(page);
                 await page.getByRole('tab', { name: 'Administration workspace' }).click();
-                await page.getByRole('link', { name: 'Editor Settings', exact: true }).click();
+                await page.getByRole('link', { name: 'Data Editor Settings', exact: true }).click();
                 await resourceTypes.click();
                 await expect(active).not.toBeChecked();
                 await active.press('Space');
                 await expect(active).toBeChecked();
                 const saved = await saveSettings(page);
                 expect(await saved.request().headerValue('referer')).toBeNull();
-                await expect(page).toHaveURL('/settings');
+                await expect(page).toHaveURL('/data-editor-settings');
                 await expect(page.getByTestId('settings-save-status')).toHaveText('Changes saved');
 
                 await page.reload();
@@ -284,7 +284,7 @@ test.describe('Editor Settings accordion', () => {
                 await expect(editor.getByRole('option', { name: 'Text', exact: true })).toBeVisible();
                 await editor.close();
             } finally {
-                await page.goto('/settings');
+                await page.goto('/data-editor-settings');
                 await resourceTypes.click();
                 if ((await active.isChecked()) !== originallyActive) {
                     await active.press('Space');

@@ -91,6 +91,6 @@ it('preserves customized MSL keyword settings across seeding and runtime fallbac
     $setting = ThesaurusSetting::where('type', 'msl_keywords')->firstOrFail();
     $setting->update(['is_active' => false, 'is_elmo_active' => false, 'is_elmo_msl_active' => false]);
     $this->seed(ThesaurusSettingSeeder::class);
-    $this->actingAs(User::factory()->admin()->create())->get('/settings')->assertOk();
+    $this->actingAs(User::factory()->admin()->create())->get('/data-editor-settings')->assertOk();
     expect($setting->fresh()->is_elmo_msl_active)->toBeFalse();
 });

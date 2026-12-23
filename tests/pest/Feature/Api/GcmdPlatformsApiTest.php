@@ -72,12 +72,12 @@ it('serves the editor vocabulary in the background without replacing its session
     createTestPlatformsVocabularyFile();
 
     $this->actingAs(User::factory()->groupLeader()->create())
-        ->withSession(['_previous.url' => route('settings')])
+        ->withSession(['_previous.url' => route('data-editor-settings')])
         ->get(route('vocabularies.gcmd-platforms'), ['X-Requested-With' => 'XMLHttpRequest'])
         ->assertOk()
         ->assertJsonPath('data.0.text', 'Test Platform')
         ->assertHeaderMissing('X-Inertia')
-        ->assertSessionHas('_previous.url', route('settings'));
+        ->assertSessionHas('_previous.url', route('data-editor-settings'));
 });
 
 it('returns 404 when platforms file does not exist', function () {

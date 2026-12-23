@@ -1,18 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderWithQueryClient as render } from '@tests/vitest/helpers/render-with-query-client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ThesaurusData } from '@/components/settings/thesaurus-card';
 import { ThesaurusCard } from '@/components/settings/thesaurus-card';
 import { queryKeys } from '@/lib/query-keys';
 
-const { mockInvalidateQueries, mockRouterReload } = vi.hoisted(() => ({
-    mockInvalidateQueries: vi.fn(),
+const { mockRouterReload } = vi.hoisted(() => ({
     mockRouterReload: vi.fn(),
-}));
-
-vi.mock('@tanstack/react-query', () => ({
-    useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 
 // Mock Inertia's usePage hook
@@ -362,19 +358,20 @@ describe('ThesaurusCard', () => {
                     }),
                 );
 
-            render(
+            const { client } = render(
                 <ThesaurusCard
                     thesauri={[mslLaboratoriesThesaurus]}
                     onActiveChange={mockOnActiveChange}
                     onElmoActiveChange={mockOnElmoActiveChange}
                 />,
             );
+            const invalidateQueries = vi.spyOn(client, 'invalidateQueries');
 
             await user.click(screen.getByRole('button', { name: /check for updates/i }));
             await user.click(await screen.findByRole('button', { name: /update now/i }));
 
             await waitFor(() => {
-                expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.msl.laboratories() });
+                expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.msl.laboratories() });
             });
             expect(screen.getByText('117 laboratories')).toBeInTheDocument();
             expect(screen.getByText('v1.2')).toBeInTheDocument();

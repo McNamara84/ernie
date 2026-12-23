@@ -733,7 +733,12 @@ test.describe('Editor Form', () => {
             await expect(page.getByTestId('main-title-input')).toHaveValue('CSV label source');
             const section = page.getByTestId('related-work-section');
             if ((await section.getAttribute('data-state')) !== 'open') await section.getByTestId('related-work-accordion-trigger').click();
-            await section.getByRole('button', { name: 'Import CSV' }).click();
+            await expect(section).toHaveAttribute('data-state', 'open');
+            const importCsv = section.getByTestId('related-work-empty-state').getByRole('button', { name: 'Import CSV', exact: true });
+            await expect(importCsv).toBeVisible();
+            // The empty state moves as the accordion opens beside the sticky editor toolbar, so a pointer
+            // click can be released over another element; the keyboard activates the button wherever it is.
+            await importCsv.press('Enter');
             await expect(section.getByText(/save the worksheet as CSV UTF-8/i)).toBeVisible();
             await section.locator('input[type=file]').setInputFiles({
                 name: 'related.csv',

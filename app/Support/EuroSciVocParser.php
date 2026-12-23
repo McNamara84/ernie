@@ -38,7 +38,12 @@ class EuroSciVocParser
         $previousUseErrors = libxml_use_internal_errors(true);
 
         try {
-            $xml = new \SimpleXMLElement($rdfContent, LIBXML_NONET | LIBXML_NOENT);
+            // The RDF comes from a remote source. Never substitute entities:
+            // LIBXML_NOENT would also expand external entities such as
+            // SYSTEM "file:///etc/passwd" (XXE). SimpleXML still expands
+            // internal entities, predefined entities and character
+            // references when it reads attribute values and text.
+            $xml = new \SimpleXMLElement($rdfContent, LIBXML_NONET);
         } catch (\Exception $e) {
             libxml_clear_errors();
             libxml_use_internal_errors($previousUseErrors);
@@ -249,12 +254,19 @@ class EuroSciVocParser
             }
         }
 
-        // Strategy 2: Full RDF/XML – <rdf:Description> with <rdf:type rdf:resource="...">
-        $descriptions = $xml->xpath(
-            "//rdf:Description[rdf:type[@rdf:resource='{$typeUri}']]"
-        );
-        if ($descriptions !== false && $descriptions !== null) {
-            $elements = array_merge($elements, $descriptions);
+        // Strategy 2: Full RDF/XML – <rdf:Description> with <rdf:type rdf:resource="...">.
+        // Compare the type in PHP: without entity substitution, XPath sees an
+        // internal entity reference such as rdf:resource="&skos;Concept"
+        // unexpanded, while SimpleXML expands it when reading the attribute.
+        $descriptions = $xml->xpath('//rdf:Description[rdf:type]');
+        foreach (is_array($descriptions) ? $descriptions : [] as $description) {
+            foreach ($description->children(self::RDF_NS)->type as $type) {
+                if ((string) ($type->attributes(self::RDF_NS)['resource'] ?? '') === $typeUri) {
+                    $elements[] = $description;
+
+                    break;
+                }
+            }
         }
 
         return array_values($elements);

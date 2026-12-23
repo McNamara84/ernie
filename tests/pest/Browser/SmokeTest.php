@@ -47,7 +47,7 @@ describe('Authenticated Pages Smoke Test', function (): void {
             '/changelog',
             '/editor',
             '/resources',
-            '/settings',
+            '/data-editor-settings',
             '/settings/appearance',
         ]);
 
@@ -66,7 +66,7 @@ describe('Admin Pages Smoke Test', function (): void {
         $pages = visit([
             '/users',
             '/logs',
-            '/settings',
+            '/data-editor-settings',
             '/settings/appearance',
         ]);
 

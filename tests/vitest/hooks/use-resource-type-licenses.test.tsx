@@ -1,4 +1,6 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
+import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
+import { renderHookWithQueryClient as renderHook } from '@tests/vitest/helpers/render-with-query-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useResourceTypeLicenses } from '@/hooks/use-resource-type-licenses';
@@ -9,11 +11,13 @@ const licenses: License[] = [
     { id: 2, identifier: 'CC-BY-4.0', name: 'CC BY', uri: null, scheme_uri: null },
 ];
 
+installCsrfFixture();
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('resource type license choices', () => {
     it('uses the catalog before selection and filters choices after selecting a type', async () => {
-        const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => [licenses[1]] });
+        const fetch = vi.fn().mockResolvedValue(Response.json([licenses[1]]));
         vi.stubGlobal('fetch', fetch);
         const { result, rerender } = renderHook(({ id }) => useResourceTypeLicenses(licenses, id), { initialProps: { id: '' } });
         expect(result.current.choices).toEqual(licenses);
@@ -38,12 +42,12 @@ describe('resource type license choices', () => {
                         resolveFirst = resolve;
                     }),
             )
-            .mockResolvedValueOnce({ ok: true, json: async () => [licenses[1]] });
+            .mockResolvedValueOnce(Response.json([licenses[1]]));
         vi.stubGlobal('fetch', fetch);
         const { result, rerender } = renderHook(({ id }) => useResourceTypeLicenses(licenses, id), { initialProps: { id: '1' } });
         rerender({ id: '2' });
         await waitFor(() => expect(result.current.choices).toEqual([licenses[1]]));
-        await act(async () => resolveFirst({ ok: true, json: async () => [licenses[0]] }));
+        await act(async () => resolveFirst(Response.json([licenses[0]])));
         expect(result.current.choices).toEqual([licenses[1]]);
         expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
         rerender({ id: '' });
@@ -51,8 +55,8 @@ describe('resource type license choices', () => {
     });
 
     it.each([
-        { scenario: 'an unsuccessful status', response: { ok: false, json: async () => [] } },
-        { scenario: 'an invalid response body', response: { ok: true, json: async () => ({ invalid: true }) } },
+        { scenario: 'an unsuccessful status', response: Response.json([], { status: 500 }) },
+        { scenario: 'an invalid response body', response: Response.json({ invalid: true }) },
     ])('reports $scenario without exposing excluded choices', async ({ response }) => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
         const { result } = renderHook(() => useResourceTypeLicenses(licenses, '1'));

@@ -1,5 +1,6 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { waitFor } from '@testing-library/react';
 import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
+import { createTestQueryClient, renderHookWithQueryClient as renderHook } from '@tests/vitest/helpers/render-with-query-client';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 
@@ -46,7 +47,25 @@ describe('useRelatedItems', () => {
             await result.current.create({ related_item_type: 'JournalArticle' });
         });
 
-        expect(result.current.items.map((it) => it.id)).toEqual([7]);
+        await waitFor(() => expect(result.current.items.map((it) => it.id)).toEqual([7]));
+    });
+
+    it('shows a change in every component that lists the same resource', async () => {
+        server.use(
+            http.get(base, () => HttpResponse.json({ data: [makeItem({ id: 1 })] })),
+            http.delete(`${base}/1`, () => new HttpResponse(null, { status: 204 })),
+        );
+        const client = createTestQueryClient();
+        const field = renderHook(() => useRelatedItems(resourceId), { client });
+        const dialog = renderHook(() => useRelatedItems(resourceId), { client });
+        await waitFor(() => expect(field.result.current.items).toHaveLength(1));
+
+        await act(async () => {
+            await dialog.result.current.remove(1);
+        });
+
+        await waitFor(() => expect(dialog.result.current.items).toEqual([]));
+        await waitFor(() => expect(field.result.current.items).toEqual([]));
     });
 
     it('replaces an item after update', async () => {
@@ -62,7 +81,7 @@ describe('useRelatedItems', () => {
             await result.current.update(1, { related_item_type: 'Book' });
         });
 
-        expect(result.current.items[0].related_item_type).toBe('Book');
+        await waitFor(() => expect(result.current.items[0].related_item_type).toBe('Book'));
     });
 
     it('removes an item after delete', async () => {
@@ -78,7 +97,7 @@ describe('useRelatedItems', () => {
             await result.current.remove(1);
         });
 
-        expect(result.current.items.map((it) => it.id)).toEqual([2]);
+        await waitFor(() => expect(result.current.items.map((it) => it.id)).toEqual([2]));
     });
 
     it('reorders items locally after the reorder call succeeds', async () => {
@@ -101,7 +120,7 @@ describe('useRelatedItems', () => {
             ]);
         });
 
-        expect(result.current.items.map((it) => it.id)).toEqual([2, 1]);
+        await waitFor(() => expect(result.current.items.map((it) => it.id)).toEqual([2, 1]));
     });
 
     it('skips fetching and exposes empty state when resourceId is null', async () => {

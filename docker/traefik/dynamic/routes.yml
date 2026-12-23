@@ -26,9 +26,9 @@ http:
       service: ernie-vite-service
       tls: {}
     
-    # Vite internal routes - HMR, filesystem access, React refresh
+    # Vite internal routes - HMR, filesystem access, React refresh, fonts of the Laravel plugin
     ernie-vite-internal:
-      rule: "PathPrefix(`/@vite`) || PathPrefix(`/@fs`) || PathPrefix(`/@react-refresh`)"
+      rule: "PathPrefix(`/@vite`) || PathPrefix(`/@fs`) || PathPrefix(`/@react-refresh`) || PathPrefix(`/__laravel_vite_plugin__`)"
       entryPoints:
         - https
       priority: 200

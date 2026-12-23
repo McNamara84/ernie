@@ -14,11 +14,13 @@ use App\Models\ResourceCreator;
 use App\Services\Creators\ResourceCreatorNameResolverService;
 use App\Services\LandingPageDownloadAvailabilityService;
 use App\Services\TemporalCoverageValueService;
+use App\Support\IdentifierUrl;
 use App\Support\SubjectBreadcrumbPath;
 use App\Support\UriHelper;
 use DOMDocument;
 use DOMElement;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
@@ -122,6 +124,9 @@ class Iso19115XmlExporter
         'IsRequiredBy' => 'dependency',
         'IsDerivedFrom' => 'source',
     ];
+
+    /** DS_InitiativeTypeCode of an associated research project (RAiD). */
+    private const RAID_INITIATIVE_TYPE = 'project';
 
     private DOMDocument $dom;
 
@@ -324,9 +329,7 @@ class Iso19115XmlExporter
         $property = $this->append($identification, self::MRI_NAMESPACE, 'mri:citation');
         $citation = $this->append($property, self::CIT_NAMESPACE, 'cit:CI_Citation');
 
-        $mainTitle = $resource->titles->first(
-            fn ($title): bool => $title->isMainTitle() && trim((string) $title->value) !== '',
-        );
+        $mainTitle = $this->profile->citationTitle($resource);
         $this->characterString(
             $citation,
             self::CIT_NAMESPACE,
@@ -834,6 +837,10 @@ class Iso19115XmlExporter
         foreach ($resource->relatedIdentifiers as $relatedIdentifier) {
             $associationType = self::ASSOCIATION_TYPE_MAP[$relatedIdentifier->relationType->slug] ?? null;
             $identifier = trim($relatedIdentifier->identifier);
+            $isProject = $relatedIdentifier->isRaidProject();
+            if ($isProject) {
+                $identifier = IdentifierUrl::raid($identifier) ?? '';
+            }
             if ($associationType === null || $identifier === '') {
                 continue;
             }
@@ -841,9 +848,10 @@ class Iso19115XmlExporter
             $this->associatedResource(
                 $identification,
                 $identifier,
-                $relatedIdentifier->identifierType->name,
+                $isProject ? 'RAiD' : $relatedIdentifier->identifierType->name,
                 $associationType,
                 $relatedIdentifier->citation_label,
+                $isProject ? self::RAID_INITIATIVE_TYPE : null,
             );
         }
 
@@ -869,6 +877,7 @@ class Iso19115XmlExporter
         string $identifierType,
         string $associationType,
         ?string $label,
+        ?string $initiativeType = null,
     ): void {
         $property = $this->append($identification, self::MRI_NAMESPACE, 'mri:associatedResource');
         $associated = $this->append($property, self::MRI_NAMESPACE, 'mri:MD_AssociatedResource');
@@ -897,6 +906,17 @@ class Iso19115XmlExporter
             'DS_AssociationTypeCode',
             $associationType,
         );
+        if ($initiativeType !== null) {
+            $this->code(
+                $associated,
+                self::MRI_NAMESPACE,
+                'mri:initiativeType',
+                self::MRI_NAMESPACE,
+                'mri:DS_InitiativeTypeCode',
+                'DS_InitiativeTypeCode',
+                $initiativeType,
+            );
+        }
     }
 
     private function buildKeywords(DOMElement $identification, Resource $resource): void
@@ -1404,12 +1424,24 @@ class Iso19115XmlExporter
     private function bounds(GeoLocation $geoLocation): ?array
     {
         if ($geoLocation->hasBox()) {
-            return [
+            $box = [
                 'west' => (float) $geoLocation->west_bound_longitude,
                 'east' => (float) $geoLocation->east_bound_longitude,
                 'south' => (float) $geoLocation->south_bound_latitude,
                 'north' => (float) $geoLocation->north_bound_latitude,
             ];
+
+            // West may exceed east across the antimeridian. South above north has no valid
+            // reading, so the box is left out and reported instead of being reordered.
+            if ($box['south'] <= $box['north']) {
+                return $box;
+            }
+
+            Log::warning('ISO 19115-3 export omitted a bounding box whose south latitude exceeds its north latitude', [
+                'resource_id' => $geoLocation->resource_id,
+                'geo_location_id' => $geoLocation->id,
+                ...$box,
+            ]);
         }
 
         if ($geoLocation->hasPoint()) {

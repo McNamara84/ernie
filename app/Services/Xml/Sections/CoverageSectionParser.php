@@ -6,6 +6,7 @@ namespace App\Services\Xml\Sections;
 
 use App\Services\TemporalCoverageValueService;
 use App\Support\Xml\XmlElementHelpers;
+use Saloon\XmlWrangler\Data\Element;
 use Saloon\XmlWrangler\XmlReader;
 
 /**
@@ -37,7 +38,7 @@ final readonly class CoverageSectionParser
             ->get();
 
         $index = 1;
-        foreach ($geoLocationElements as $geoLocationIndex => $geoLocation) {
+        foreach ($geoLocationElements as $geoLocation) {
             $coverage = [
                 'id' => 'coverage-'.$index,
                 'type' => 'point',
@@ -50,48 +51,37 @@ final readonly class CoverageSectionParser
                 'description' => '',
             ];
 
-            $geoLocationPath = '//*[local-name()="resource"]/*[local-name()="geoLocations"]/*[local-name()="geoLocation"]['.((int) $geoLocationIndex + 1).']';
-
-            $place = XmlElementHelpers::firstStringFromQuery(
-                $reader->xpathValue($geoLocationPath.'/*[local-name()="geoLocationPlace"]')
-            );
+            $place = XmlElementHelpers::scalarChild($geoLocation, 'geoLocationPlace');
             if ($place !== null) {
                 $coverage['description'] = trim($place);
             }
 
-            $latText = XmlElementHelpers::firstStringFromQuery(
-                $reader->xpathValue($geoLocationPath.'/*[local-name()="geoLocationPoint"]/*[local-name()="pointLatitude"]')
-            );
-            $lonText = XmlElementHelpers::firstStringFromQuery(
-                $reader->xpathValue($geoLocationPath.'/*[local-name()="geoLocationPoint"]/*[local-name()="pointLongitude"]')
-            );
-
-            if ($latText !== null && $lonText !== null) {
-                $coverage['latMin'] = self::formatCoordinate($latText);
-                $coverage['lonMin'] = self::formatCoordinate($lonText);
+            $point = XmlElementHelpers::firstChildElement($geoLocation, 'geoLocationPoint');
+            if ($point !== null) {
+                $latText = XmlElementHelpers::scalarChild($point, 'pointLatitude');
+                $lonText = XmlElementHelpers::scalarChild($point, 'pointLongitude');
+                if ($latText !== null && $lonText !== null) {
+                    $coverage['latMin'] = self::formatCoordinate($latText);
+                    $coverage['lonMin'] = self::formatCoordinate($lonText);
+                }
             }
 
-            $west = XmlElementHelpers::firstStringFromQuery(
-                $reader->xpathValue($geoLocationPath.'/*[local-name()="geoLocationBox"]/*[local-name()="westBoundLongitude"]')
-            );
-            $east = XmlElementHelpers::firstStringFromQuery(
-                $reader->xpathValue($geoLocationPath.'/*[local-name()="geoLocationBox"]/*[local-name()="eastBoundLongitude"]')
-            );
-            $south = XmlElementHelpers::firstStringFromQuery(
-                $reader->xpathValue($geoLocationPath.'/*[local-name()="geoLocationBox"]/*[local-name()="southBoundLatitude"]')
-            );
-            $north = XmlElementHelpers::firstStringFromQuery(
-                $reader->xpathValue($geoLocationPath.'/*[local-name()="geoLocationBox"]/*[local-name()="northBoundLatitude"]')
-            );
+            $box = XmlElementHelpers::firstChildElement($geoLocation, 'geoLocationBox');
+            if ($box !== null) {
+                $west = XmlElementHelpers::scalarChild($box, 'westBoundLongitude');
+                $east = XmlElementHelpers::scalarChild($box, 'eastBoundLongitude');
+                $south = XmlElementHelpers::scalarChild($box, 'southBoundLatitude');
+                $north = XmlElementHelpers::scalarChild($box, 'northBoundLatitude');
 
-            if ($west !== null && $east !== null && $south !== null && $north !== null) {
-                $coverage['lonMin'] = self::formatCoordinate($west);
-                $coverage['lonMax'] = self::formatCoordinate($east);
-                $coverage['latMin'] = self::formatCoordinate($south);
-                $coverage['latMax'] = self::formatCoordinate($north);
+                if ($west !== null && $east !== null && $south !== null && $north !== null) {
+                    $coverage['lonMin'] = self::formatCoordinate($west);
+                    $coverage['lonMax'] = self::formatCoordinate($east);
+                    $coverage['latMin'] = self::formatCoordinate($south);
+                    $coverage['latMax'] = self::formatCoordinate($north);
+                }
             }
 
-            $polygonPoints = $this->extractPolygonPoints($reader, $geoLocationPath);
+            $polygonPoints = $this->extractPolygonPoints($geoLocation);
             if (count($polygonPoints) > 0) {
                 $coverage['polygonPoints'] = $polygonPoints;
             }
@@ -128,32 +118,23 @@ final readonly class CoverageSectionParser
     /**
      * @return array<int, array{lat: float, lon: float}>
      */
-    private function extractPolygonPoints(XmlReader $reader, string $geoLocationPath): array
+    private function extractPolygonPoints(Element $geoLocation): array
     {
         $points = [];
 
-        $polygonPointElements = $reader
-            ->xpathElement($geoLocationPath.'/*[local-name()="geoLocationPolygon"]/*[local-name()="polygonPoint"]')
-            ->get();
+        // DataCite's geoLocation allows unbounded geoLocationPolygon children
+        // (metadata.xsd: maxOccurs="unbounded"); collect points from every one.
+        foreach (XmlElementHelpers::childElements($geoLocation, 'geoLocationPolygon') as $polygon) {
+            foreach (XmlElementHelpers::childElements($polygon, 'polygonPoint') as $pointElement) {
+                $latText = XmlElementHelpers::scalarChild($pointElement, 'pointLatitude');
+                $lonText = XmlElementHelpers::scalarChild($pointElement, 'pointLongitude');
 
-        foreach ($polygonPointElements as $pointElement) {
-            $content = $pointElement->getContent();
-
-            if (! is_array($content)) {
-                continue;
-            }
-
-            $latElement = XmlElementHelpers::firstElementByKey($content, 'pointLatitude');
-            $lonElement = XmlElementHelpers::firstElementByKey($content, 'pointLongitude');
-
-            $latText = XmlElementHelpers::stringValue($latElement);
-            $lonText = XmlElementHelpers::stringValue($lonElement);
-
-            if ($latText !== null && $lonText !== null) {
-                $points[] = [
-                    'lat' => (float) self::formatCoordinate($latText),
-                    'lon' => (float) self::formatCoordinate($lonText),
-                ];
+                if ($latText !== null && $lonText !== null) {
+                    $points[] = [
+                        'lat' => (float) self::formatCoordinate($latText),
+                        'lon' => (float) self::formatCoordinate($lonText),
+                    ];
+                }
             }
         }
 

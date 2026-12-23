@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
+import { render, screen, waitFor } from '@tests/vitest/utils/render';
 import { describe, expect, it, vi } from 'vitest';
 
 import { CitationsField } from '@/components/curation/fields/citations-field';

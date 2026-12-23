@@ -7,11 +7,13 @@ use App\Http\Controllers\LandingPageTemplateController;
 use App\Http\Requests\LandingPageTemplate\UploadLandingPageTemplateLogoRequest;
 use App\Http\Requests\StoreLandingPageTemplateRequest;
 use App\Http\Requests\UpdateLandingPageTemplateRequest;
+use App\Models\Community;
 use App\Models\DateType;
 use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
 use App\Models\RelationType;
 use App\Models\Resource;
+use App\Models\Title;
 use App\Models\User;
 use App\Policies\LandingPageTemplatePolicy;
 use App\Services\PortalCacheInvalidationService;
@@ -1102,7 +1104,286 @@ describe('Delete', function (): void {
 
         $this->actingAs($this->admin)
             ->deleteJson("/landing-pages/{$template->id}")
-            ->assertStatus(422);
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'template_in_use')
+            ->assertJsonPath('message', 'This template is currently used by 1 landing page(s) and cannot be deleted.')
+            ->assertJsonPath('usage_url', "/landing-pages/{$template->id}/usage");
+
+        expect(LandingPageTemplate::find($template->id))->not->toBeNull();
+    });
+
+    it('rejects deletion when template is assigned to communities and points to the usage list', function (): void {
+        $template = LandingPageTemplate::factory()->igsn()->create(['created_by' => $this->admin->id]);
+        Community::factory()->create(['igsn_landing_page_template_id' => $template->id]);
+
+        $this->actingAs($this->admin)
+            ->deleteJson("/landing-pages/{$template->id}")
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'template_assigned_to_communities')
+            ->assertJsonPath('usage_url', "/landing-pages/{$template->id}/usage");
+
+        expect(LandingPageTemplate::find($template->id))->not->toBeNull();
+    });
+});
+
+// ─── Usage ───────────────────────────────────────────────────────────────────
+
+/**
+ * Create a landing page for a fresh resource with an optional DOI/IGSN and main title.
+ */
+function templateUsageLandingPage(LandingPageTemplate $template, ?string $doi, ?string $title, bool $published = false): LandingPage
+{
+    $resource = Resource::factory()->create(['doi' => $doi]);
+
+    if ($title !== null) {
+        Title::factory()->create(['resource_id' => $resource->id, 'value' => $title]);
+    }
+
+    return LandingPage::factory()->create([
+        'resource_id' => $resource->id,
+        'landing_page_template_id' => $template->id,
+        'is_published' => $published,
+        'published_at' => $published ? now() : null,
+    ]);
+}
+
+describe('Usage', function (): void {
+    it('allows admins and group leaders to read the usage', function (string $role): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+
+        $this->actingAs($this->{$role})
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk();
+    })->with(['admin', 'groupLeader']);
+
+    it('denies curators and beginners access to the usage', function (string $role): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+
+        $this->actingAs($this->{$role})
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertForbidden();
+    })->with(['curator', 'beginner']);
+
+    it('requires authentication for the usage', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+
+        $this->getJson("/landing-pages/{$template->id}/usage")
+            ->assertUnauthorized();
+    });
+
+    it('returns 404 for an unknown template', function (): void {
+        $this->actingAs($this->admin)
+            ->getJson('/landing-pages/999999/usage')
+            ->assertNotFound();
+    });
+
+    it('returns an empty usage for an unused template', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertExactJson([
+                'template_type' => LandingPageTemplate::TEMPLATE_TYPE_RESOURCE,
+                'total' => 0,
+                'limit' => LandingPageTemplateController::USAGE_PREVIEW_LIMIT,
+                'landing_pages' => [],
+                'communities' => [],
+            ]);
+    });
+
+    it('lists the IGSNs of an IGSN template with links into the IGSN list', function (): void {
+        $template = LandingPageTemplate::factory()->igsn()->create(['created_by' => $this->admin->id]);
+        $published = templateUsageLandingPage($template, '10.60510/ICDP5054EHW1001', 'Core section 1', true);
+        $draft = templateUsageLandingPage($template, '10.60510/ICDP5054EHW1002', 'Core section 2');
+
+        $response = $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('template_type', LandingPageTemplate::TEMPLATE_TYPE_IGSN)
+            ->assertJsonPath('total', 2)
+            ->assertJsonCount(2, 'landing_pages');
+
+        expect($response->json('landing_pages'))->toBe([
+            [
+                'landing_page_id' => $published->id,
+                'resource_id' => $published->resource_id,
+                'identifier' => '10.60510/ICDP5054EHW1001',
+                'title' => 'Core section 1',
+                'is_published' => true,
+                'list_url' => '/igsns?view=list&search=10.60510%2FICDP5054EHW1001',
+            ],
+            [
+                'landing_page_id' => $draft->id,
+                'resource_id' => $draft->resource_id,
+                'identifier' => '10.60510/ICDP5054EHW1002',
+                'title' => 'Core section 2',
+                'is_published' => false,
+                'list_url' => '/igsns?view=list&search=10.60510%2FICDP5054EHW1002',
+            ],
+        ]);
+    });
+
+    it('lists the DOIs of a Resource template with links into the Resource list', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, '10.5880/GFZ.1.2.2026.001', 'Seismic data', true);
+
+        $this->actingAs($this->groupLeader)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('template_type', LandingPageTemplate::TEMPLATE_TYPE_RESOURCE)
+            ->assertJsonPath('landing_pages.0.identifier', '10.5880/GFZ.1.2.2026.001')
+            ->assertJsonPath('landing_pages.0.title', 'Seismic data')
+            ->assertJsonPath('landing_pages.0.list_url', '/resources?search=10.5880%2FGFZ.1.2.2026.001');
+    });
+
+    it('links drafts without identifier by their main title', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, null, '  Unregistered dataset  ');
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('landing_pages.0.identifier', null)
+            ->assertJsonPath('landing_pages.0.title', 'Unregistered dataset')
+            ->assertJsonPath('landing_pages.0.list_url', '/resources?search=Unregistered%20dataset');
+    });
+
+    it('treats a blank DOI as missing', function (): void {
+        $template = LandingPageTemplate::factory()->igsn()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, '   ', 'Sample without IGSN');
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('landing_pages.0.identifier', null)
+            ->assertJsonPath('landing_pages.0.list_url', '/igsns?view=list&search=Sample%20without%20IGSN');
+    });
+
+    it('returns no link when neither identifier nor a searchable title exists', function (?string $title): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, null, $title);
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('landing_pages.0.identifier', null)
+            ->assertJsonPath('landing_pages.0.list_url', null);
+    })->with([
+        'no title' => [null],
+        'blank title' => ['   '],
+    ]);
+
+    it('links short draft titles in the Resource list, which has no minimum search length', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, null, 'ab');
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('landing_pages.0.title', 'ab')
+            ->assertJsonPath('landing_pages.0.list_url', '/resources?search=ab');
+    });
+
+    it('returns no IGSN list link for titles shorter than the IGSN search minimum', function (string $title, ?string $listUrl): void {
+        $template = LandingPageTemplate::factory()->igsn()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, null, $title);
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('landing_pages.0.title', $title)
+            ->assertJsonPath('landing_pages.0.list_url', $listUrl);
+    })->with([
+        'two characters' => ['ab', null],
+        'three characters' => ['abc', '/igsns?view=list&search=abc'],
+    ]);
+
+    it('ignores non-main titles', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        $landingPage = templateUsageLandingPage($template, null, null);
+        Title::factory()->alternativeTitle()->create(['resource_id' => $landingPage->resource_id, 'value' => 'Alternative only']);
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('landing_pages.0.title', null)
+            ->assertJsonPath('landing_pages.0.list_url', null);
+    });
+
+    it('truncates long search terms to the maximum the lists accept', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, null, str_repeat('a', 300));
+
+        $response = $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk();
+
+        expect($response->json('landing_pages.0.list_url'))->toBe('/resources?search='.str_repeat('a', 255));
+    });
+
+    it('limits the list but reports the full total', function (): void {
+        $template = LandingPageTemplate::factory()->igsn()->create(['created_by' => $this->admin->id]);
+        $limit = LandingPageTemplateController::USAGE_PREVIEW_LIMIT;
+
+        foreach (range(1, $limit + 2) as $index) {
+            templateUsageLandingPage($template, sprintf('10.60510/TEST%04d', $index), null);
+        }
+
+        $response = $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('total', $limit + 2)
+            ->assertJsonPath('limit', $limit)
+            ->assertJsonCount($limit, 'landing_pages');
+
+        expect($response->json('landing_pages.0.identifier'))->toBe('10.60510/TEST0001');
+    });
+
+    it('only lists landing pages of the requested template', function (): void {
+        $template = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        $otherTemplate = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        templateUsageLandingPage($template, '10.5880/GFZ.OWN', 'Own');
+        templateUsageLandingPage($otherTemplate, '10.5880/GFZ.OTHER', 'Other');
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$template->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('landing_pages.0.identifier', '10.5880/GFZ.OWN');
+    });
+
+    it('lists the communities assigned through the slot of the template type', function (): void {
+        $resourceTemplate = LandingPageTemplate::factory()->create(['created_by' => $this->admin->id]);
+        $igsnTemplate = LandingPageTemplate::factory()->igsn()->create(['created_by' => $this->admin->id]);
+        $zeta = Community::factory()->create(['name' => 'Zeta', 'landing_page_template_id' => $resourceTemplate->id]);
+        $alpha = Community::factory()->create(['name' => 'Alpha', 'landing_page_template_id' => $resourceTemplate->id]);
+        $icdp = Community::factory()->create(['name' => 'ICDP', 'igsn_landing_page_template_id' => $igsnTemplate->id]);
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$resourceTemplate->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('communities', [
+                ['id' => $alpha->id, 'name' => 'Alpha'],
+                ['id' => $zeta->id, 'name' => 'Zeta'],
+            ]);
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$igsnTemplate->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('communities', [
+                ['id' => $icdp->id, 'name' => 'ICDP'],
+            ]);
+    });
+
+    it('returns the usage of the default template too', function (): void {
+        templateUsageLandingPage($this->igsnDefaultTemplate, '10.60510/DEFAULT01', 'Default sample');
+
+        $this->actingAs($this->admin)
+            ->getJson("/landing-pages/{$this->igsnDefaultTemplate->id}/usage")
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('landing_pages.0.identifier', '10.60510/DEFAULT01');
     });
 });
 
