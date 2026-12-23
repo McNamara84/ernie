@@ -1,11 +1,11 @@
-FROM mysql:8.4.13@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac AS legacy-mysql-dump-client
+FROM mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea AS legacy-mysql-dump-client
 
-FROM php:8.5.14-fpm-trixie@sha256:e4a0ce80fc551507e3cd4181d23bb29f6fcc7dd1e03421126abe57a5603320a2 AS app-base
+FROM php:8.6.1-fpm-trixie@sha256:cc26e15a96c62e9851b836c8f4ebf275092f6c0ae7205b0b768dbb281396b7e7 AS app-base
 
 WORKDIR /var/www/html
 
-ARG PHP_REDIS_VERSION=6.3.0
-ARG PHP_REDIS_SHA256=cb8f81df1a275599e4f8ddcfec7e1f65ed1953e6f5673649149fd680ebff4cad
+ARG PHP_REDIS_VERSION=6.4.0
+ARG PHP_REDIS_SHA256=0b4d88ac48a6a895d4875a872bd0634371949797b789aa4dadc76efaf8ed5ea8
 ARG SYSTEM_PACKAGES_REFRESH=manual
 
 # Install system dependencies needed for the PHP runtime and extension builds.
@@ -151,7 +151,7 @@ RUN APP_ENV=production \
     && rm -rf node_modules packages/deepmerge packages/native-abort-controller /root/.npm /root/.cache \
     && rm -f package.json package-lock.json .npmrc
 
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:2784fca8e78c1f0625487a63bc01b0c86c5fe66c1f3f67ed6bbed48aa6f16200 AS app
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:0832f44406b8c9adac5783a829e2cae1daa7a7f32f56e61135f13151995385fc AS app
 
 ARG SYSTEM_PACKAGES_REFRESH=manual
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
@@ -160,11 +160,11 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
         bash ca-certificates coreutils mariadb-12.3-client mariadb-12.3-dump mariadb-connector-c \
         netcat-openbsd openssl setpriv tzdata unzip zip \
         'openssl-4.0-libcrypto>=4.0.4-r0' 'openssl-4.0-libssl>=4.0.4-r0' \
-        php-8.5-fpm php-8.5-bcmath php-8.5-ctype php-8.5-curl php-8.5-dom php-8.5-exif php-8.5-fileinfo \
-        php-8.5-gd php-8.5-iconv php-8.5-intl php-8.5-mbstring php-8.5-mysqlnd php-8.5-openssl \
-        php-8.5-pcntl php-8.5-pdo php-8.5-pdo_mysql php-8.5-pdo_sqlite php-8.5-phar php-8.5-posix \
-        php-8.5-redis php-8.5-simplexml php-8.5-sockets php-8.5-sodium php-8.5-xml php-8.5-xmlreader \
-        php-8.5-xmlwriter php-8.5-xsl php-8.5-zip
+        php-8.6-fpm php-8.6-bcmath php-8.6-ctype php-8.6-curl php-8.6-dom php-8.6-exif php-8.6-fileinfo \
+        php-8.6-gd php-8.6-iconv php-8.6-intl php-8.6-mbstring php-8.6-mysqlnd php-8.6-openssl \
+        php-8.6-pcntl php-8.6-pdo php-8.6-pdo_mysql php-8.6-pdo_sqlite php-8.6-phar php-8.6-posix \
+        php-8.6-redis php-8.6-simplexml php-8.6-sockets php-8.6-sodium php-8.6-xml php-8.6-xmlreader \
+        php-8.6-xmlwriter php-8.6-xsl php-8.6-zip
 RUN addgroup -S -g 33 www-data && adduser -S -D -H -u 33 -G www-data www-data \
     && mkdir -p /usr/local/bin \
     && if ! command -v mysql >/dev/null; then ln -s /usr/bin/mariadb /usr/local/bin/mysql; fi \
