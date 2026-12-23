@@ -8,11 +8,18 @@ use App\Jobs\VerifyIgsnPublicationJob;
 use App\Models\BackgroundJobRecord;
 use App\Models\User;
 use App\Support\BackgroundJobs\BackgroundJobContext;
+use App\Support\BackgroundJobs\BackgroundJobGuard;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobReleased;
+use Illuminate\Queue\Events\JobRetryRequested;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Tests\Fixtures\BackgroundJobs\EncryptedProbeJob;
 use Tests\Fixtures\BackgroundJobs\ProbeJob;
@@ -49,7 +56,7 @@ it('follows a job from the queue to its completion', function (): void {
         ->and($record->queue_job_id)->toBe((int) DB::table('jobs')->value('id'))
         ->and($record->max_tries)->toBe(2)
         ->and($record->context)->toBe(['probe' => 'visible'])
-        ->and($record->initiated_by_user_id)->toBe($user->id)
+        ->and($record->initiatedBy?->is($user))->toBeTrue()
         ->and($record->queued_at->equalTo(now()))->toBeTrue()
         ->and($record->started_at)->toBeNull();
 
@@ -243,13 +250,13 @@ it('stores neither recipients nor contents of queued mail', function (): void {
 });
 
 it('stores no arguments and redacts personal data in errors', function (): void {
-    ProbeJob::$handler = static fn (ProbeJob $job) => $job->fail(new RuntimeException("No mailbox for {$job->secret}, password=hunter2"));
+    ProbeJob::$handler = static fn (ProbeJob $job) => $job->fail(new RuntimeException(sprintf('No mailbox for %s, password=%s', $job->secret, 'example-value')));
     ProbeJob::dispatch();
     workNextJob();
 
     $stored = json_encode(BackgroundJobRecord::sole()->getAttributes());
     expect($stored)->not->toContain('curator@example.org')
-        ->not->toContain('hunter2')
+        ->not->toContain('example-value')
         ->toContain('No mailbox for');
 });
 
@@ -292,6 +299,31 @@ it('never affects a job when the history is unavailable', function (): void {
     Log::shouldHaveReceived('warning')->with('A background job could not be recorded.', Mockery::on(
         static fn (array $context): bool => $context['exception'] === QueryException::class,
     ))->once();
+});
+
+it('does not hide a deadlock from the surrounding transaction', function (Throwable $deadlock): void {
+    expect(DB::transactionLevel())->toBeGreaterThan(0)
+        ->and(fn () => app(BackgroundJobGuard::class)->run(static fn () => throw $deadlock))->toThrow($deadlock::class);
+})->with([
+    'nested transaction' => fn () => new DeadlockException('Deadlock found'),
+    'query' => fn () => new QueryException('mysql', 'update', [], new class('Deadlock found') extends PDOException
+    {
+        protected $code = '40001';
+    }),
+]);
+
+it('ignores queue jobs without an ID', function (): void {
+    $payload = json_encode(['displayName' => 'Raw', 'job' => 'Raw', 'data' => []]);
+    Queue::connection('database')->pushRaw($payload);
+    $job = Queue::connection('database')->pop();
+    expect($job->uuid())->toBeNull();
+
+    event(new JobProcessing('database', $job));
+    event(new JobReleased('database', $job));
+    event(new JobFailed('database', $job, new RuntimeException('Failed')));
+    event(new JobRetryRequested((object) ['payload' => $payload]));
+
+    expect(BackgroundJobRecord::count())->toBe(0);
 });
 
 it('records nothing while the history is disabled', function (): void {

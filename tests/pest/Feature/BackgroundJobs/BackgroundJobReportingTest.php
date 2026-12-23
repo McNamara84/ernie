@@ -50,9 +50,11 @@ it('reports a failed update command although the job itself succeeds', function 
 
 it('reports a missing assistant module', function (): void {
     activeBackgroundJob();
-    (new DiscoverAssistantSuggestionsJob('missing-assistant', (string) Str::uuid()))->handle(app(AssistantRegistrar::class));
+    $job = new DiscoverAssistantSuggestionsJob('missing-assistant', (string) Str::uuid());
+    $job->handle(app(AssistantRegistrar::class));
 
-    expect(app(BackgroundJobContext::class)->failure())->toContain('not found');
+    expect(app(BackgroundJobContext::class)->failure())->toContain('not found')
+        ->and($job->backgroundJobContext())->toBe(['assistant_id' => 'missing-assistant']);
 });
 
 it('mirrors the progress of a discovery', function (string $job, string $service, string $message, int|array $result): void {

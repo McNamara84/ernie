@@ -47,7 +47,7 @@ it('keeps one entry per run through all of its states', function (string $model,
     $run->update(['status' => $paused, 'pause_reason' => 'Paused by an administrator', 'last_controlled_by_user_id' => $controller->id]);
     expect($record->refresh()->status)->toBe(BackgroundJobStatus::PAUSED)
         ->and($record->progress_message)->toBe('Paused by an administrator')
-        ->and($record->controlled_by_user_id)->toBe($controller->id)
+        ->and($record->controlledBy?->is($controller))->toBeTrue()
         ->and($record->finished_at)->toBeNull();
 
     $run->update(['status' => $completed, 'pause_reason' => null, 'processed' => 5, 'total' => 5, 'failed' => 2, 'completed_at' => now()]);
@@ -139,6 +139,25 @@ it('follows a landing page setup across several queue jobs', function (): void {
         ->processed->toBe(21)
         ->failed_items->toBe(0)
         ->finished_at->not->toBeNull();
+});
+
+it('corrects a landing page setup that was queued before the history existed', function (): void {
+    config(['queue.default' => 'database', 'queue.connections.database.after_commit' => false]);
+    $run = IgsnLandingPageSetupRun::create(['id' => (string) Str::uuid7(), 'user_id' => null, 'publish' => false]);
+    DB::table('igsn_landing_page_setup_items')->insert([
+        'run_id' => $run->id, 'resource_id' => 1, 'identifier' => 'TEST1', 'status' => 'pending',
+    ]);
+    ProcessIgsnLandingPageSetupJob::dispatch($run->id)->onQueue('default');
+    $payload = json_decode(DB::table('jobs')->value('payload'), true);
+    unset($payload['backgroundJob']);
+    DB::table('jobs')->update(['payload' => json_encode($payload)]);
+
+    // Such a job does not name its run, so only the comparison finds the result.
+    Artisan::call('queue:work', ['connection' => 'database', '--once' => true, '--sleep' => 0]);
+    expect(BackgroundJobRecord::sole()->status)->toBe(BackgroundJobStatus::QUEUED);
+
+    Artisan::call('background-jobs:reconcile');
+    expect(BackgroundJobRecord::sole()->status)->toBe(BackgroundJobStatus::FAILED);
 });
 
 it('reports a landing page setup without any success as failed', function (): void {

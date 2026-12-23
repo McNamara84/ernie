@@ -65,10 +65,6 @@ final readonly class BackgroundJobRecorderService
 
     public function queued(JobQueued $event): void
     {
-        if ($this->isSynchronous($event->connectionName)) {
-            return;
-        }
-
         $this->guard->run(function () use ($event): void {
             $payload = $event->payload();
             $type = $this->registry->forPayload($payload);
@@ -160,7 +156,7 @@ final readonly class BackgroundJobRecorderService
     public function released(JobReleased|JobReleasedAfterException $event): void
     {
         $uuid = $event->job->uuid();
-        if ($this->isSynchronous($event->connectionName) || $uuid === null) {
+        if ($uuid === null) {
             return;
         }
 
