@@ -10,10 +10,16 @@ use App\Models\LandingPageTemplate;
 use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
-use App\Services\IgsnSampleFamilyService;
+use App\Services\Resources\IgsnListingHierarchyQueryService;
+use Illuminate\Cache\Events\ForgettingKey;
+use Illuminate\Cache\Events\RetrievingKey;
+use Illuminate\Cache\Events\RetrievingManyKeys;
+use Illuminate\Cache\Events\WritingKey;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Storage;
 
 covers(LandingPageRenderDataCacheService::class);
 
@@ -182,48 +188,95 @@ it('forgets versioned render data by id without deleting a legacy entry', functi
         ->and($cache->has($legacyCacheKey))->toBeTrue();
 });
 
-it('forgets render data for every landing page in the same IGSN sample family', function (): void {
+/** @return array{root: LandingPage, members: list<LandingPage>} */
+function botProtectionRenderCacheFamily(string $name, int $children): array
+{
     $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
-    $rootResource = Resource::factory()->create([
-        'resource_type_id' => $type->id,
-        'doi' => '10.60510/cache-root',
-        'identifier_type' => 'IGSN',
-    ]);
-    $childResource = Resource::factory()->create([
-        'resource_type_id' => $type->id,
-        'doi' => '10.60510/cache-child',
-        'identifier_type' => 'IGSN',
-    ]);
-    $unrelatedResource = Resource::factory()->create();
-
-    IgsnMetadata::query()->create([
-        'resource_id' => $rootResource->id,
-        'upload_status' => IgsnMetadata::STATUS_REGISTERED,
-    ]);
-    IgsnMetadata::query()->create([
-        'resource_id' => $childResource->id,
-        'parent_resource_id' => $rootResource->id,
-        'upload_status' => IgsnMetadata::STATUS_REGISTERED,
-    ]);
-
-    $rootLandingPage = LandingPage::factory()->published()->create(['resource_id' => $rootResource->id]);
-    $childLandingPage = LandingPage::factory()->published()->create(['resource_id' => $childResource->id]);
-    $unrelatedLandingPage = LandingPage::factory()->published()->create(['resource_id' => $unrelatedResource->id]);
-    $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-
-    foreach ([$rootLandingPage, $childLandingPage, $unrelatedLandingPage] as $landingPage) {
-        $cache->put(
-            CacheKey::LANDING_PAGE_RENDER_DATA->key($landingPage->id),
-            ['template' => 'default_gfz', 'props' => []],
-            600,
-        );
+    $root = Resource::factory()->for($type)->create(['doi' => "10.60510/{$name}-root", 'identifier_type' => 'IGSN']);
+    IgsnMetadata::create(['resource_id' => $root->id, 'upload_status' => IgsnMetadata::STATUS_REGISTERED]);
+    $members = [];
+    foreach (range(1, $children) as $number) {
+        $child = Resource::factory()->for($type)->create(['doi' => "10.60510/{$name}-{$number}", 'identifier_type' => 'IGSN']);
+        IgsnMetadata::create([
+            'resource_id' => $child->id,
+            'parent_resource_id' => $root->id,
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
+        ]);
+        $members[] = LandingPage::factory()->published()->for($child)->create();
     }
 
-    (new LandingPageRenderDataCacheService)->forgetForIgsnFamilies([$childResource->id]);
+    return ['root' => LandingPage::factory()->published()->for($root)->create(), 'members' => $members];
+}
 
-    expect($cache->has(CacheKey::LANDING_PAGE_RENDER_DATA->key($rootLandingPage->id)))->toBeFalse()
-        ->and($cache->has(CacheKey::LANDING_PAGE_RENDER_DATA->key($childLandingPage->id)))->toBeFalse()
-        ->and($cache->has(CacheKey::LANDING_PAGE_RENDER_DATA->key($unrelatedLandingPage->id)))->toBeTrue();
+it('renders every landing page of the same IGSN sample family again', function (string $store): void {
+    $family = botProtectionRenderCacheFamily('family', 3);
+    $other = botProtectionRenderCacheFamily('other', 1);
+    $dataset = botProtectionRenderCacheLandingPage();
+    if ($store === 'file') {
+        Storage::fake('render-cache-test');
+        config(['cache.default' => 'render_test', 'cache.stores.render_test' => [
+            'driver' => 'file', 'path' => Storage::disk('render-cache-test')->path('cache'),
+        ]]);
+    }
+    $service = app(LandingPageRenderDataCacheService::class);
+    $render = static fn (string $value): array => ['template' => 'default_gfz', 'props' => ['value' => $value]];
+    $affected = [$family['root'], ...$family['members']];
+    $unaffected = [$other['root'], ...$other['members'], $dataset];
+    foreach ([...$affected, ...$unaffected] as $page) {
+        expect($service->remember($page, fn () => $render('old')))->toBe($render('old'));
+    }
+
+    $service->forgetForIgsnFamilies([$family['members'][1]->resource_id]);
+
+    foreach ($affected as $page) {
+        expect($service->remember($page, fn () => $render('new')))->toBe($render('new'))
+            ->and($service->remember($page, fn () => $render('newer')))->toBe($render('new'));
+    }
+    foreach ($unaffected as $page) {
+        expect($service->remember($page, fn () => $render('new')))->toBe($render('old'));
+    }
+})->with(['tagged store' => 'array', 'store without tags' => 'file']);
+
+it('does not serve a render that was in flight while its family changed', function (): void {
+    $family = botProtectionRenderCacheFamily('in-flight', 2);
+    $service = app(LandingPageRenderDataCacheService::class);
+    $render = static fn (string $value): array => ['template' => 'default_gfz', 'props' => ['value' => $value]];
+
+    $result = $service->remember($family['root'], function () use ($service, $family, $render): array {
+        $service->forgetForIgsnFamilies([$family['members'][0]->resource_id]);
+
+        return $render('outdated');
+    });
+
+    expect($result)->toBe($render('outdated'))
+        ->and($service->remember($family['root'], fn () => $render('current')))->toBe($render('current'));
+});
+
+it('invalidates a family at a cost that does not depend on its size', function (): void {
+    $operations = 0;
+    foreach ([RetrievingKey::class, RetrievingManyKeys::class, WritingKey::class, ForgettingKey::class] as $event) {
+        Event::listen($event, function () use (&$operations): void {
+            $operations++;
+        });
+    }
+    $cost = function (LandingPage $page) use (&$operations): array {
+        $service = app(LandingPageRenderDataCacheService::class);
+        $service->forgetForIgsnFamilies([$page->resource_id]);
+        $operations = 0;
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $service->forgetForIgsnFamilies([$page->resource_id]);
+        DB::disableQueryLog();
+
+        return ['queries' => count(DB::getQueryLog()), 'cache' => $operations];
+    };
+
+    $small = $cost(botProtectionRenderCacheFamily('small', 1)['members'][0]);
+    $large = $cost(botProtectionRenderCacheFamily('large', 15)['members'][0]);
+
+    expect($small['queries'])->toBeGreaterThan(0)
+        ->and($small['cache'])->toBeGreaterThan(0)
+        ->and($large)->toBe($small);
 });
 
 it('invalidates a shared IGSN family once on commit and discards rolled back invalidations', function (bool $legacy): void {
@@ -239,7 +292,7 @@ it('invalidates a shared IGSN family once on commit and discards rolled back inv
     $parentPage = LandingPage::factory()->published()->for($parent)->create();
     $childPage = LandingPage::factory()->published()->for($child)->create();
 
-    $cache = Mockery::mock(LandingPageRenderDataCacheService::class.'[forgetById]', [new IgsnSampleFamilyService]);
+    $cache = Mockery::mock(LandingPageRenderDataCacheService::class.'[forgetById]', [new IgsnListingHierarchyQueryService]);
     $cache->shouldReceive('forgetById')->once()->with($parentPage->id)->andReturnTrue();
     $cache->shouldReceive('forgetById')->once()->with($childPage->id)->andReturnTrue();
     DB::beginTransaction();
@@ -255,7 +308,7 @@ it('invalidates a shared IGSN family once on commit and discards rolled back inv
 it('reports a failed post-commit page eviction and continues running callbacks', function (): void {
     $parent = Resource::factory()->create();
     $page = LandingPage::factory()->published()->for($parent)->create();
-    $cache = Mockery::mock(LandingPageRenderDataCacheService::class.'[forgetById]', [new IgsnSampleFamilyService]);
+    $cache = Mockery::mock(LandingPageRenderDataCacheService::class.'[forgetById]', [new IgsnListingHierarchyQueryService]);
     $cache->shouldReceive('forgetById')->once()->with($page->id)->andThrow(new RuntimeException('Cache offline'));
     Exceptions::fake();
     $called = false;

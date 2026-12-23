@@ -94,9 +94,19 @@
                 "references": [{ "type": "pull_request", "number": 1723, "url": "https://github.com/McNamara84/ernie/pull/1723" }]
             },
             {
+                "title": "ISO 19115-3 Metadata for More Resources",
+                "description": "The ISO 19115-3 download no longer fails for Resources whose bounding box crosses the 180th meridian, whose temporal coverage has a time without seconds, or whose only title has a type such as Other. A bounding box whose southern latitude is greater than its northern latitude is left out of the file until it is corrected in the Data Editor.",
+                "references": [{ "type": "pull_request", "number": 1730, "url": "https://github.com/McNamara84/ernie/pull/1730" }]
+            },
+            {
                 "title": "Community Links Keep the Keyboard Focus in Safari",
                 "description": "When a link opens a community on the Community Descriptions page, Safari now keeps the keyboard focus on that community even if the page styles load slowly.",
                 "references": [{ "type": "pull_request", "number": 1723, "url": "https://github.com/McNamara84/ernie/pull/1723" }]
+            },
+            {
+                "title": "Faster Registration of Large Sample Families",
+                "description": "Registering IGSNs no longer takes longer the more samples belong to the same family. Large batches put much less load on the server, and the landing pages of all related samples still show the new status right away.",
+                "references": [{ "type": "pull_request", "number": 1729, "url": "https://github.com/McNamara84/ernie/pull/1729" }]
             }
         ]
     },

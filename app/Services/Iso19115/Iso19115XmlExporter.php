@@ -20,6 +20,7 @@ use App\Support\UriHelper;
 use DOMDocument;
 use DOMElement;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
@@ -328,9 +329,7 @@ class Iso19115XmlExporter
         $property = $this->append($identification, self::MRI_NAMESPACE, 'mri:citation');
         $citation = $this->append($property, self::CIT_NAMESPACE, 'cit:CI_Citation');
 
-        $mainTitle = $resource->titles->first(
-            fn ($title): bool => $title->isMainTitle() && trim((string) $title->value) !== '',
-        );
+        $mainTitle = $this->profile->citationTitle($resource);
         $this->characterString(
             $citation,
             self::CIT_NAMESPACE,
@@ -1425,12 +1424,24 @@ class Iso19115XmlExporter
     private function bounds(GeoLocation $geoLocation): ?array
     {
         if ($geoLocation->hasBox()) {
-            return [
+            $box = [
                 'west' => (float) $geoLocation->west_bound_longitude,
                 'east' => (float) $geoLocation->east_bound_longitude,
                 'south' => (float) $geoLocation->south_bound_latitude,
                 'north' => (float) $geoLocation->north_bound_latitude,
             ];
+
+            // West may exceed east across the antimeridian. South above north has no valid
+            // reading, so the box is left out and reported instead of being reordered.
+            if ($box['south'] <= $box['north']) {
+                return $box;
+            }
+
+            Log::warning('ISO 19115-3 export omitted a bounding box whose south latitude exceeds its north latitude', [
+                'resource_id' => $geoLocation->resource_id,
+                'geo_location_id' => $geoLocation->id,
+                ...$box,
+            ]);
         }
 
         if ($geoLocation->hasPoint()) {
