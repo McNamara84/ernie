@@ -1,4 +1,4 @@
-import { CloudUpload, Globe, Trash2 } from 'lucide-react';
+import { CloudUpload, Globe, Trash2, Users } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -8,6 +8,7 @@ interface BulkActionsToolbarProps {
     onDelete: () => void;
     onRegister?: () => void;
     onSetupLandingPages?: () => void;
+    onAssignCommunity: () => void;
     onReviewCitations?: () => void;
     canDelete: boolean;
     onSendReviewLinks?: () => void;
@@ -19,13 +20,14 @@ interface BulkActionsToolbarProps {
 /**
  * Toolbar component for bulk actions on IGSN list.
  *
- * Provides bulk delete and bulk registration actions.
+ * Provides the actions that apply to every selected IGSN.
  */
 export function BulkActionsToolbar({
     selectedCount,
     onDelete,
     onRegister,
     onSetupLandingPages,
+    onAssignCommunity,
     onReviewCitations,
     onSendReviewLinks,
     reviewLinkUnavailable,
@@ -60,6 +62,10 @@ export function BulkActionsToolbar({
                         Review citation labels
                     </Button>
                 )}
+                <Button variant="outline" size="sm" onClick={onAssignCommunity} disabled={isDeleting || isRegistering}>
+                    <Users className="mr-2 size-4" />
+                    Assign community
+                </Button>
                 {onSetupLandingPages && (
                     <Button variant="outline" size="sm" onClick={onSetupLandingPages} disabled={isDeleting || isRegistering}>
                         <Globe className="mr-2 size-4" />
