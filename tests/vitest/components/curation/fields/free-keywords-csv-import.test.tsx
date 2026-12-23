@@ -240,6 +240,17 @@ precipitation`;
             });
         });
 
+        it('uses the singular for one duplicate and one existing keyword', async () => {
+            const user = userEvent.setup({ delay: null });
+            render(<FreeKeywordsCsvImport {...defaultProps} existingKeywords={['Hydrology']} />);
+            const input = document.querySelector('#csv-upload-free-keywords') as HTMLInputElement;
+            await user.upload(input, createMockFile('Keyword\nseismology\nSeismology\nhydrology', 'keywords.csv'));
+
+            expect(
+                await screen.findByText('✓ Successfully parsed 1 keyword (1 duplicate removed), 1 already exists. Ready to import!'),
+            ).toBeInTheDocument();
+        });
+
         it('handles mixed case existing keywords', async () => {
             const user = userEvent.setup({ delay: null });
             render(<FreeKeywordsCsvImport {...defaultProps} existingKeywords={['Climate Change', 'TEMPERATURE']} />);
@@ -276,6 +287,16 @@ precipitation`;
             await waitFor(() => {
                 expect(screen.getByText(/CSV file is empty or has no data rows/)).toBeInTheDocument();
             });
+        });
+
+        it('reports a row without a keyword', async () => {
+            const user = userEvent.setup({ delay: null });
+            render(<FreeKeywordsCsvImport {...defaultProps} />);
+            const input = document.querySelector('#csv-upload-free-keywords') as HTMLInputElement;
+            await user.upload(input, createMockFile('Keyword,Note\nseismology,a\n,b', 'keywords.csv'));
+
+            expect(await screen.findByText('Row 3, keyword: Keyword cannot be empty')).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Import 1 Keyword' })).toBeDisabled();
         });
 
         it('shows error for keywords that are too long', async () => {

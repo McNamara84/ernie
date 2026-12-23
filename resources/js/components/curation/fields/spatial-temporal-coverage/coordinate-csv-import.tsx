@@ -125,7 +125,7 @@ function parseCoordinates(file: File, { signal, onProgress }: CsvParseContext): 
                     else points.push({ lat: Number(parseFloat(lat).toFixed(6)), lon: Number(parseFloat(lon).toFixed(6)) });
                 }
 
-                if (file.size > 0) onProgress(Math.min(Math.round((results.meta.cursor / file.size) * 100), 99));
+                onProgress(Math.min(Math.round((results.meta.cursor / file.size) * 100), 99));
             },
             complete: () => {
                 if (rowCount === 0) {

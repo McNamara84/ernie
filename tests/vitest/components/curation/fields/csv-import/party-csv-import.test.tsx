@@ -192,6 +192,17 @@ describe('author and contributor CSV import', () => {
         expect(await screen.findByText('CSV file is empty or has no data rows')).toBeInTheDocument();
     });
 
+    it('keeps the current file when the file dialog is canceled', async () => {
+        const input = renderImporter('Author');
+        await userEvent.upload(input, csvFile(['First Name,Last Name', 'Max,Mustermann']));
+        await screen.findByRole('button', { name: 'Import 1 Author' });
+
+        fireEvent.change(input, { target: { files: [] } });
+
+        expect(screen.getByText('people.csv')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Import 1 Author' })).toBeEnabled();
+    });
+
     it('starts over after clearing the file and accepts the same file again', async () => {
         const user = userEvent.setup();
         const input = renderImporter('Author');
