@@ -3,12 +3,16 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\BatchIgsnController;
+use App\Http\Requests\Batch\AssignIgsnCommunityRequest;
+use App\Models\Community;
 use App\Models\IgsnMetadata;
 use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
+use Inertia\Testing\AssertableInertia;
 
-covers(BatchIgsnController::class);
+covers(BatchIgsnController::class, AssignIgsnCommunityRequest::class);
 
 beforeEach(function (): void {
     // Create PhysicalObject resource type needed for IGSNs
@@ -72,5 +76,133 @@ describe('DELETE /igsns/batch', function (): void {
         $this->actingAs($admin)
             ->delete('/igsns/batch', ['ids' => [$resource->id]])
             ->assertSessionHasErrors('ids');
+    });
+});
+
+describe('PATCH /igsns/batch/community', function (): void {
+    beforeEach(function (): void {
+        $this->community = Community::factory()->withName('ICDP')->create();
+        $this->sample = function (?Community $community = null): Resource {
+            $sample = Resource::factory()->create([
+                'resource_type_id' => $this->resourceType->id,
+                'community_id' => $community?->id,
+            ]);
+            IgsnMetadata::create(['resource_id' => $sample->id, 'upload_status' => 'uploaded']);
+
+            return $sample;
+        };
+    });
+
+    test('every role can assign a single IGSN', function (string $role): void {
+        $user = User::factory()->{$role}()->create();
+        $sample = ($this->sample)();
+        $other = ($this->sample)();
+
+        $this->actingAs($user)
+            ->patchJson('/igsns/batch/community', ['ids' => [$sample->id], 'community_id' => $this->community->id])
+            ->assertOk()
+            ->assertExactJson(['message' => '1 IGSN assigned to ICDP.']);
+
+        expect($sample->fresh())
+            ->community_id->toBe($this->community->id)
+            ->updated_by_user_id->toBe($user->id)
+            ->and($other->fresh()->community_id)->toBeNull();
+    })->with(['admin', 'groupLeader', 'curator', 'beginner']);
+
+    test('replaces previous communities and leaves already assigned IGSNs untouched', function (): void {
+        Log::spy();
+        $user = User::factory()->curator()->create();
+        $previous = Community::factory()->create();
+        $moved = ($this->sample)($previous);
+        $unassigned = ($this->sample)();
+        $kept = ($this->sample)($this->community);
+        $keptBefore = $kept->fresh()->getAttributes();
+        $this->travel(5)->minutes();
+
+        $this->actingAs($user)
+            ->patchJson('/igsns/batch/community', [
+                'ids' => [$kept->id, $unassigned->id, $moved->id],
+                'community_id' => $this->community->id,
+            ])
+            ->assertOk()
+            ->assertExactJson(['message' => '3 IGSNs assigned to ICDP.']);
+
+        expect($this->community->resources()->pluck('id')->sort()->values()->all())->toBe([$moved->id, $unassigned->id, $kept->id])
+            ->and($previous->resources()->exists())->toBeFalse()
+            ->and($kept->fresh()->getAttributes())->toBe($keptBefore);
+
+        $logged = [];
+        Log::shouldHaveReceived('info')->withArgs(function (string $message, array $context = []) use (&$logged): bool {
+            if (isset($context['activity'])) {
+                $logged[] = [$context['activity']['action'], $context['activity']['subject']['id'] ?? null];
+            }
+
+            return true;
+        });
+        expect($logged)->toBe([
+            ['igsns.batch.community', $moved->id],
+            ['igsns.batch.community', $unassigned->id],
+            ['batch.completed', null],
+        ]);
+    });
+
+    test('updates the community filter and count of the IGSN list', function (): void {
+        $sample = ($this->sample)();
+        $this->actingAs(User::factory()->curator()->create());
+        $this->getJson('/igsns/count?without_community=1')->assertJsonPath('filtered_total', 1);
+
+        $this->patchJson('/igsns/batch/community', ['ids' => [$sample->id], 'community_id' => $this->community->id])->assertOk();
+
+        $this->getJson('/igsns/count?without_community=1')->assertJsonPath('filtered_total', 0);
+        $this->get('/igsns?community_id='.$this->community->id)
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->has('igsns', 1)
+                ->where('igsns.0.id', $sample->id)
+                ->where('igsns.0.community_id', $this->community->id)
+                ->where('filterOptions.communities', [['id' => $this->community->id, 'name' => 'ICDP']]));
+    });
+
+    test('changes nothing if the selection contains another record', function (Closure $invalidId): void {
+        $sample = ($this->sample)();
+
+        $this->actingAs(User::factory()->curator()->create())
+            ->patchJson('/igsns/batch/community', [
+                'ids' => [$sample->id, $invalidId()],
+                'community_id' => $this->community->id,
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['ids', 'ids.1']);
+
+        expect($sample->fresh()->community_id)->toBeNull();
+    })->with([
+        'regular resource' => [fn (): int => Resource::factory()->create()->id],
+        'missing record' => [fn (): int => 999999],
+    ]);
+
+    test('requires a valid selection and exactly one existing community', function (array $changes, string $field): void {
+        $sample = ($this->sample)();
+
+        $this->actingAs(User::factory()->curator()->create())
+            ->patchJson('/igsns/batch/community', ['ids' => [$sample->id], 'community_id' => $this->community->id, ...$changes])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors($field);
+
+        expect($sample->fresh()->community_id)->toBeNull();
+    })->with([
+        'no IGSNs' => [['ids' => []], 'ids'],
+        'duplicate IGSNs' => [['ids' => [1, 1]], 'ids.0'],
+        'too many IGSNs' => [['ids' => range(1, 1001)], 'ids'],
+        'no community' => [['community_id' => null], 'community_id'],
+        'several communities' => [['community_id' => [1, 2]], 'community_id'],
+        'unknown community' => [['community_id' => 999999], 'community_id'],
+    ]);
+
+    test('requires a signed-in user', function (): void {
+        $sample = ($this->sample)();
+
+        $this->patchJson('/igsns/batch/community', ['ids' => [$sample->id], 'community_id' => $this->community->id])
+            ->assertUnauthorized();
+
+        expect($sample->fresh()->community_id)->toBeNull();
     });
 });

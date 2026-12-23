@@ -50,9 +50,14 @@ export class ResourcesPage {
     await expect(this.page.getByRole('combobox', { name: 'Filter by resource type' })).toBeEnabled();
     await this.searchInput.click();
     await expect(this.searchInput).toBeFocused();
+    const previousInput = await this.searchInput.elementHandle();
     await this.searchInput.fill(searchTerm);
     await expect(this.searchInput).toHaveValue(searchTerm);
     await expect(this.page).toHaveURL((url) => url.searchParams.get('search') === searchTerm.trim());
+    // Inertia changes the URL before it replaces the page. The new filter panel then moves the focus
+    // back to the search field, so a key press on a result would get lost until both are done.
+    await previousInput?.waitForElementState('hidden');
+    await expect(this.searchInput).toBeFocused();
   }
 
   /**

@@ -10,6 +10,7 @@ describe('BulkActionsToolbar', () => {
     const defaultProps = {
         selectedCount: 3,
         onDelete: vi.fn(),
+        onAssignCommunity: vi.fn(),
         canDelete: true,
         isDeleting: false,
         onRegister: vi.fn(),
@@ -52,6 +53,20 @@ describe('BulkActionsToolbar', () => {
         it.each(['isDeleting', 'isRegistering'] as const)('disables setup while %s', (busy) => {
             render(<BulkActionsToolbar {...defaultProps} {...{ [busy]: true }} onSetupLandingPages={vi.fn()} />);
             expect(screen.getByRole('button', { name: 'Set up landing pages' })).toBeDisabled();
+        });
+    });
+
+    describe('community assignment', () => {
+        it.each([1, 3])('hands a selection of %i to the dialog', async (selectedCount) => {
+            const onAssignCommunity = vi.fn();
+            render(<BulkActionsToolbar {...defaultProps} selectedCount={selectedCount} onAssignCommunity={onAssignCommunity} />);
+            await userEvent.click(screen.getByRole('button', { name: 'Assign community' }));
+            expect(onAssignCommunity).toHaveBeenCalledOnce();
+        });
+
+        it.each(['isDeleting', 'isRegistering'] as const)('disables the assignment while %s', (busy) => {
+            render(<BulkActionsToolbar {...defaultProps} {...{ [busy]: true }} />);
+            expect(screen.getByRole('button', { name: 'Assign community' })).toBeDisabled();
         });
     });
 

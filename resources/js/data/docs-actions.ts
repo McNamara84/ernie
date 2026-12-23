@@ -16,6 +16,21 @@ export interface DocsAction {
 
 export const DOCS_ACTIONS: DocsAction[] = [
     {
+        id: 'igsns-assign-community',
+        label: 'Assign community',
+        area: 'igsns',
+        requirements: 'Use the button in the row of one sample, or select up to 1,000 samples and use the toolbar.',
+        onClick:
+            'Opens a dialog with one Community dropdown. Communities that already contain IGSNs are listed first. The dialog also shows how many IGSNs already belong to another community.',
+        afterConfirmation: 'Assigns every selected IGSN to the chosen community and refreshes the list. The selection stays active.',
+        localEffect:
+            'Replaces the previous community of every selected IGSN, because each IGSN belongs to one community only. Children that are not selected keep their community.',
+        externalEffect: 'None. Communities are not sent to DataCite.',
+        publicEffect:
+            'Published samples appear under the new community in the IGSN Portal. Landing pages in automatic mode use the IGSN template of the new community.',
+        failure: 'The selection stays unchanged if one of the records no longer exists or is not an IGSN. Reload the list and try again.',
+    },
+    {
         id: 'igsns-setup-landing-pages',
         label: 'Set up landing pages',
         area: 'igsns',

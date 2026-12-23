@@ -4607,6 +4607,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </li>
                             <li>Export individual IGSNs as DataCite JSON</li>
                             <li>Setup landing pages for IGSNs</li>
+                            <li>Assign one or more IGSNs to a community</li>
                             <li>Register or update IGSNs at DataCite. Test mode and Beginner accounts open a local JSON preview.</li>
                         </ul>
 
@@ -4639,7 +4640,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             Use the <strong>Community</strong> dropdown to show IGSNs assigned to one Community. The dropdown lists only Communities
                             assigned to at least one IGSN; Communities used only by regular Resources and unused Communities are omitted. Choose{' '}
-                            <strong>Without Community</strong> to find imported samples that still require an assignment. The Community filter can be
+                            <strong>Without Community</strong> to find imported samples that still require an assignment, then use{' '}
+                            <strong>Assign community</strong> in a row or in the toolbar above the selected samples. The Community filter can be
                             combined with search, IGSN prefix, workflow status, sorting, and pagination.
                         </p>
                         <p>
