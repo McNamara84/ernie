@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Contracts\DescribesBackgroundJob;
 use App\Contracts\ReportsDiscoveryDetails;
 use App\Enums\CacheKey;
 use App\Services\Assistance\AssistantRegistrar;
 use App\Services\Assistance\GenericTableAssistant;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,7 +28,7 @@ use Illuminate\Support\Str;
  * Existing assistants (ORCID, ROR, Relations) use their own dedicated job classes.
  * Only new assistant modules that extend GenericTableAssistant use this job.
  */
-class DiscoverAssistantSuggestionsJob implements ShouldQueue
+class DiscoverAssistantSuggestionsJob implements DescribesBackgroundJob, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -81,6 +83,12 @@ class DiscoverAssistantSuggestionsJob implements ShouldQueue
         return "{$this->assistantId}:{$this->jobId}";
     }
 
+    /** @return array<string, string> */
+    public function backgroundJobContext(): array
+    {
+        return ['assistant_id' => $this->assistantId];
+    }
+
     /**
      * Execute the job.
      */
@@ -105,6 +113,7 @@ class DiscoverAssistantSuggestionsJob implements ShouldQueue
                 'startedAt' => $startedAt,
                 'completedAt' => now()->toIso8601String(),
             ], now()->addHours(2));
+            app(BackgroundJobContext::class)->reportFailure('Assistant module not found or not a generic assistant.');
 
             $this->releaseLock();
 
@@ -118,6 +127,7 @@ class DiscoverAssistantSuggestionsJob implements ShouldQueue
                     'progress' => $progressMessage,
                     'startedAt' => $startedAt,
                 ], now()->addHours(2));
+                app(BackgroundJobContext::class)->reportProgress(null, null, $progressMessage);
             });
 
             Cache::put($cacheKey, [

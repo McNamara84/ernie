@@ -1,6 +1,6 @@
 services:
   app:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e5095b72f79f9f24b14184b979d05d9641de74575bc1e0849e6d5ccfdcd9ff55}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:069f37c66d7ec18ebbe11caf793fbf2c5853446b864f64567bb0511176fa0dea}"
     pull_policy: always
     container_name: dockerized-laravel-app
     restart: unless-stopped
@@ -40,6 +40,7 @@ services:
       - SYSTEM_METRICS_PROC_STAT_PATH=/host/proc/stat
       - SYSTEM_METRICS_PROC_MEMINFO_PATH=/host/proc/meminfo
       - SYSTEM_METRICS_RETENTION_DAYS=${SYSTEM_METRICS_RETENTION_DAYS:-30}
+      - BACKGROUND_JOBS_RETENTION_DAYS=${BACKGROUND_JOBS_RETENTION_DAYS:-30}
       - PUBLIC_TRAFFIC_ENABLED=${PUBLIC_TRAFFIC_ENABLED:-true}
       - PUBLIC_TRAFFIC_HEALTH_URL=${PUBLIC_TRAFFIC_HEALTH_URL:-https://ernie.rz-vm182.gfz.de/health}
       - PUBLIC_TRAFFIC_HEALTH_CONNECT_TIMEOUT_SECONDS=${PUBLIC_TRAFFIC_HEALTH_CONNECT_TIMEOUT_SECONDS:-2}
@@ -80,6 +81,7 @@ services:
       - BROADCAST_DRIVER=log
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=database
+      - BACKGROUND_JOBS_ENABLED=${BACKGROUND_JOBS_ENABLED:-true}
       - DB_QUEUE_RETRY_AFTER=${DB_QUEUE_RETRY_AFTER:-7260}
       - FUNDING_AWARD_URI_ENABLED=${FUNDING_AWARD_URI_ENABLED:-false}
       - CROSSREF_MAILTO=${CROSSREF_MAILTO:-}
@@ -190,7 +192,7 @@ services:
       - LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX=${LANDING_PAGE_DEFAULT_DOWNLOAD_URL_PREFIX-https://datapub.gfz.de/download}
 
   webserver:
-    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:4517545e5f1bdc182031581466caceb6f849038b96b4b4575821bef3d0fbe4a0}"
+    image: "${ERNIE_STAGE_NGINX_IMAGE:-ghcr.io/mcnamara84/ernie-nginx@sha256:58bf916ceaa637c6fcf03fa60c25e92257da6192955b8de0509f4b708b180887}"
     pull_policy: always
     container_name: dockerized-laravel-webserver
     restart: unless-stopped
@@ -253,7 +255,7 @@ services:
       start_period: 5s
 
   fuji:
-    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:443e48919d847ec0f20abe56c15f78e5d8070e58ac582724c707687df1344294}"
+    image: "${ERNIE_STAGE_FUJI_IMAGE:-ghcr.io/mcnamara84/ernie-fuji@sha256:2b13d9c345ac7d050c4d57c07b9531b90fd6e1096381ea3c68dfdf235a013dc3}"
     container_name: ernie-fuji-stage
     restart: unless-stopped
     logging:
@@ -276,7 +278,7 @@ services:
       start_period: 60s
 
   queue: &ernie-queue
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e5095b72f79f9f24b14184b979d05d9641de74575bc1e0849e6d5ccfdcd9ff55}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:069f37c66d7ec18ebbe11caf793fbf2c5853446b864f64567bb0511176fa0dea}"
     pull_policy: always
     container_name: dockerized-laravel-queue
     restart: unless-stopped
@@ -323,6 +325,7 @@ services:
       - REDIS_HOST=redis
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=database
+      - BACKGROUND_JOBS_ENABLED=${BACKGROUND_JOBS_ENABLED:-true}
       - DB_QUEUE_RETRY_AFTER=${DB_QUEUE_RETRY_AFTER:-7260}
       - FUNDING_AWARD_URI_ENABLED=${FUNDING_AWARD_URI_ENABLED:-false}
       - CROSSREF_MAILTO=${CROSSREF_MAILTO:-}
@@ -434,7 +437,7 @@ services:
     command: php artisan queue:work elmo --queue=elmo-cache-refresh --sleep=1 --tries=3 --timeout=${ELMO_CACHE_REFRESH_JOB_TIMEOUT:-330}
 
   assessment-queue:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e5095b72f79f9f24b14184b979d05d9641de74575bc1e0849e6d5ccfdcd9ff55}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:069f37c66d7ec18ebbe11caf793fbf2c5853446b864f64567bb0511176fa0dea}"
     pull_policy: always
     restart: unless-stopped
     deploy:
@@ -470,6 +473,7 @@ services:
       - REDIS_HOST=redis
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=database
+      - BACKGROUND_JOBS_ENABLED=${BACKGROUND_JOBS_ENABLED:-true}
       - DB_QUEUE_RETRY_AFTER=${DB_QUEUE_RETRY_AFTER:-7260}
       - FUNDING_AWARD_URI_ENABLED=${FUNDING_AWARD_URI_ENABLED:-false}
       - CROSSREF_MAILTO=${CROSSREF_MAILTO:-}
@@ -535,7 +539,7 @@ services:
       - FUJI_ASSESSMENT_QUEUE_RETRY_AFTER=${FUJI_ASSESSMENT_QUEUE_RETRY_AFTER:-390}
 
   scheduler:
-    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:e5095b72f79f9f24b14184b979d05d9641de74575bc1e0849e6d5ccfdcd9ff55}"
+    image: "${ERNIE_STAGE_APP_IMAGE:-ghcr.io/mcnamara84/ernie-app@sha256:069f37c66d7ec18ebbe11caf793fbf2c5853446b864f64567bb0511176fa0dea}"
     pull_policy: always
     container_name: dockerized-laravel-scheduler
     restart: unless-stopped
@@ -582,6 +586,7 @@ services:
       - SYSTEM_METRICS_PROC_STAT_PATH=/host/proc/stat
       - SYSTEM_METRICS_PROC_MEMINFO_PATH=/host/proc/meminfo
       - SYSTEM_METRICS_RETENTION_DAYS=${SYSTEM_METRICS_RETENTION_DAYS:-30}
+      - BACKGROUND_JOBS_RETENTION_DAYS=${BACKGROUND_JOBS_RETENTION_DAYS:-30}
       - PUBLIC_TRAFFIC_ENABLED=${PUBLIC_TRAFFIC_ENABLED:-true}
       - PUBLIC_TRAFFIC_HEALTH_URL=${PUBLIC_TRAFFIC_HEALTH_URL:-https://ernie.rz-vm182.gfz.de/health}
       - PUBLIC_TRAFFIC_HEALTH_CONNECT_TIMEOUT_SECONDS=${PUBLIC_TRAFFIC_HEALTH_CONNECT_TIMEOUT_SECONDS:-2}
@@ -605,6 +610,7 @@ services:
       - REDIS_HOST=redis
       - CACHE_STORE=redis
       - QUEUE_CONNECTION=database
+      - BACKGROUND_JOBS_ENABLED=${BACKGROUND_JOBS_ENABLED:-true}
       - DB_QUEUE_RETRY_AFTER=${DB_QUEUE_RETRY_AFTER:-7260}
       - FUNDING_AWARD_URI_ENABLED=${FUNDING_AWARD_URI_ENABLED:-false}
       - CROSSREF_MAILTO=${CROSSREF_MAILTO:-}
