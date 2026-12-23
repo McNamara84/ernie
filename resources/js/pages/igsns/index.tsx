@@ -1,6 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import axios, { isAxiosError } from 'axios';
-import { Braces, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CloudUpload, FileJson, Globe, RefreshCw } from 'lucide-react';
+import { Braces, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CloudUpload, FileJson, Globe, RefreshCw, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -9,6 +9,7 @@ import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import { BulkActionsToolbar } from '@/components/igsns/bulk-actions-toolbar';
 import { CollectorReviewDialog } from '@/components/igsns/collector-review-dialog';
+import { IgsnCommunityDialog } from '@/components/igsns/igsn-community-dialog';
 import { type IgsnFilterOptions, IgsnFilters, type IgsnFilterState } from '@/components/igsns/igsn-filters';
 import { IgsnBranchIndent, IgsnHierarchyCell } from '@/components/igsns/igsn-hierarchy-cell';
 import { IgsnLandingPageSetupDialog, IgsnLandingPageSetupProgress } from '@/components/igsns/igsn-landing-page-setup';
@@ -290,6 +291,7 @@ function IgsnListing({
 
     // Selection state for bulk actions
     const [citationReviewIds, setCitationReviewIds] = useState<number[] | null>(null);
+    const [communityTargets, setCommunityTargets] = useState<Igsn[] | null>(null);
     const [selection, setSelectedIds] = useState<Set<number>>(new Set());
     const [reviewLinkDialogOpen, setReviewLinkDialogOpen] = useState(false);
     const [sendingReviewLinks, setSendingReviewLinks] = useState(false);
@@ -983,6 +985,7 @@ function IgsnListing({
                                 onReviewCitations={() => setCitationReviewIds([...selectedIds])}
                                 onRegister={canRegister ? handleBulkRegister : undefined}
                                 onSetupLandingPages={canSetup ? () => setSetupIds([...selectedIds]) : undefined}
+                                onAssignCommunity={() => setCommunityTargets([...selectable.values()].filter((igsn) => selectedIds.has(igsn.id)))}
                                 onSendReviewLinks={canSendReviewLinks ? () => setReviewLinkDialogOpen(true) : undefined}
                                 reviewLinkUnavailable={reviewLinkUnavailable}
                                 canDelete={canDelete}
@@ -1163,6 +1166,20 @@ function IgsnListing({
                                                                         </Button>
                                                                     </TooltipTrigger>
                                                                     <TooltipContent>Setup Landing Page</TooltipContent>
+                                                                </Tooltip>
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
+                                                                        <Button
+                                                                            variant="ghost"
+                                                                            size="icon"
+                                                                            className="size-8"
+                                                                            onClick={() => setCommunityTargets([igsn])}
+                                                                            aria-label="Assign Community"
+                                                                        >
+                                                                            <Users className="size-4" />
+                                                                        </Button>
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent>Assign Community</TooltipContent>
                                                                 </Tooltip>
                                                                 {canRegister && (
                                                                     <Tooltip>
@@ -1379,6 +1396,17 @@ function IgsnListing({
                 />
             )}
 
+            {communityTargets && (
+                <IgsnCommunityDialog
+                    igsns={communityTargets}
+                    igsnCommunities={filterOptions.communities}
+                    onClose={() => setCommunityTargets(null)}
+                    onAssigned={() => {
+                        setCommunityTargets(null);
+                        refreshIgsnRows(['igsns', 'pagination', 'filterOptions'], true);
+                    }}
+                />
+            )}
             {canSetup && setupIds && (
                 <IgsnLandingPageSetupDialog
                     ids={setupIds}

@@ -22,6 +22,7 @@ export interface IgsnListRow {
     can_export_datacite: boolean;
     upload_error_message: string | null;
     parent_resource_id: number | null;
+    community_id: number | null;
     collector: string | null;
     collector_review?: { name: string; orcid: string | null } | null;
     has_landing_page: boolean;

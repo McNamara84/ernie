@@ -771,6 +771,8 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
     Route::get('igsns/landing-page-setup/runs/{run}', [IgsnLandingPageSetupController::class, 'show'])->whereUuid('run')->name('igsns.landing-page-setup.show');
     Route::delete('igsns/batch', [BatchIgsnController::class, 'destroy'])
         ->middleware(NormalizeCommunityFilters::class)->name('igsns.batch.destroy');
+    Route::patch('igsns/batch/community', [BatchIgsnController::class, 'assignCommunity'])
+        ->name('igsns.batch.community');
     Route::post('igsns/registration-plan', [BatchIgsnRegistrationController::class, 'plan'])
         ->name('igsns.registration-plan');
     Route::post('igsns/batch-register', [BatchIgsnRegistrationController::class, 'register'])
