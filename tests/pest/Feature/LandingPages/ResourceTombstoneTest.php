@@ -31,6 +31,7 @@ use App\Services\LandingPageMachineMetadataService;
 use App\Services\PortalCacheInvalidationService;
 use App\Services\PortalSearchService;
 use App\Services\ResourceTombstoneSyncService;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\Repository;
@@ -43,6 +44,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 
@@ -553,8 +555,10 @@ test('sync failure keeps a public dead resource and can be retried', function ()
     $this->actingAs($this->user)->postJson($this->endpoint, $this->payload)->assertOk();
     Http::swap(new Factory);
     Http::fake(['*datacite.org/*' => Http::response([], 403)]);
+    app(BackgroundJobContext::class)->begin((string) Str::uuid());
     app(ResourceTombstoneSyncService::class)->sync(ResourceTombstoneTransition::first()->id);
     expect(ResourceTombstoneTransition::first()->status)->toBe('failed')
+        ->and(app(BackgroundJobContext::class)->failure())->toBe('DataCite request failed (HTTP 403).')
         ->and($this->resource->fresh()->publicStatus())->toBe('dead');
     $this->postJson($this->endpoint.'/retry-sync', ['revision' => 1])->assertOk()->assertJsonPath('tombstone.sync.status', 'pending');
 });

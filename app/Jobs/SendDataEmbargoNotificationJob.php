@@ -8,6 +8,7 @@ use App\Mail\DataEmbargoExpired;
 use App\Models\Resource;
 use App\Services\DataPublicationTeamRecipientService;
 use App\Services\EmbargoService;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,7 @@ final class SendDataEmbargoNotificationJob implements ShouldQueue
             // SMTP may have accepted the message before the connection failed. Never retry blindly.
             DB::table('data_embargo_notifications')->where('id', $this->notificationId)
                 ->update(['status' => 'uncertain', 'last_error' => $exception->getMessage(), 'updated_at' => now()]);
+            app(BackgroundJobContext::class)->reportFailure('The delivery of the e-mail is uncertain.');
             Log::error('Data embargo email delivery is uncertain; inspect before retrying.', ['notification_id' => $this->notificationId, 'error' => $exception->getMessage()]);
         }
     }

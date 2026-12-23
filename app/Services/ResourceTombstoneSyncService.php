@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Jobs\SyncResourceTombstoneWithDataCiteJob;
 use App\Models\ResourceTombstoneTransition;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Client\RequestException;
@@ -161,6 +162,9 @@ final class ResourceTombstoneSyncService
                     'last_error' => $status !== null ? "DataCite request failed (HTTP {$status})." : 'DataCite synchronization could not be confirmed. Please retry.',
                 ]);
             });
+            app(BackgroundJobContext::class)->reportFailure($status !== null
+                ? "DataCite request failed (HTTP {$status})."
+                : 'DataCite synchronization could not be confirmed.');
             Log::warning('Tombstone sync incomplete', ['transition_id' => $id, 'http_status' => $status]);
         }
     }

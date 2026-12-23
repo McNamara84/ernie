@@ -120,6 +120,16 @@ Schedule::command('public-traffic:prune')
     ->name('prune-public-traffic')
     ->withoutOverlapping(10);
 
+Schedule::command('background-jobs:reconcile')
+    ->everyFiveMinutes()
+    ->name('reconcile-background-jobs')
+    ->withoutOverlapping(10);
+
+Schedule::command('background-jobs:prune')
+    ->dailyAt('03:50')
+    ->name('prune-background-jobs')
+    ->withoutOverlapping(10);
+
 Schedule::call(function (): void {
     AssessmentRun::query()
         ->whereNotNull('active_scope')
