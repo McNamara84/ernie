@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Contracts\DescribesBackgroundJob;
 use App\Models\PidSetting;
 use App\Services\ElmoCacheRefreshDispatcherService;
 use App\Services\Pid4instUpdateDiagnosticsService;
 use App\Services\Pidinst\PidinstSnapshotStore;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -24,7 +26,7 @@ use Illuminate\Support\Str;
  * Wraps the PID-specific artisan command and provides
  * progress tracking via cache for the frontend to poll.
  */
-class UpdatePidJob implements ShouldQueue
+class UpdatePidJob implements DescribesBackgroundJob, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -74,6 +76,12 @@ class UpdatePidJob implements ShouldQueue
         return "pid_update:{$jobId}";
     }
 
+    /** @return array<string, string> */
+    public function backgroundJobContext(): array
+    {
+        return ['pid_type' => $this->pidType];
+    }
+
     /**
      * Execute the job.
      */
@@ -99,6 +107,7 @@ class UpdatePidJob implements ShouldQueue
             'progress' => $progressMessage,
             'startedAt' => now()->toIso8601String(),
         ], now()->addHours(1));
+        app(BackgroundJobContext::class)->reportProgress(null, null, $progressMessage);
 
         try {
             $setting = PidSetting::where('type', $this->pidType)->firstOrFail();
@@ -156,6 +165,7 @@ class UpdatePidJob implements ShouldQueue
                     'error' => "Command exited with code {$exitCode}".($this->pidType === PidSetting::TYPE_PID4INST ? ': '.trim($output) : ''),
                     'failedAt' => now()->toIso8601String(),
                 ], now()->addHours(1));
+                app(BackgroundJobContext::class)->reportFailure("Command exited with code {$exitCode}");
             }
         } catch (\Exception $e) {
             Log::error('PID update job failed with exception', [

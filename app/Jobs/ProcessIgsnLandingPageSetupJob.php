@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Contracts\DescribesBackgroundJob;
 use App\Exceptions\ResourceAlreadyExistsException;
 use App\Models\IgsnLandingPageSetupItem;
 use App\Models\IgsnLandingPageSetupRun;
@@ -19,13 +20,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
-final class ProcessIgsnLandingPageSetupJob implements ShouldQueue
+final class ProcessIgsnLandingPageSetupJob implements DescribesBackgroundJob, ShouldQueue
 {
     use Queueable;
 
     public int $tries = 3;
 
     public function __construct(public readonly string $runId) {}
+
+    /** @return array<string, string> */
+    public function backgroundJobContext(): array
+    {
+        return ['run_id' => $this->runId];
+    }
 
     public function handle(LandingPageCreationService $creation): void
     {

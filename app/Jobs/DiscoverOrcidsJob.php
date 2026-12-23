@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Services\OrcidDiscoveryService;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -96,6 +97,7 @@ class DiscoverOrcidsJob implements ShouldQueue
                     'newOrcidsFound' => 0,
                     'startedAt' => $startedAt,
                 ], now()->addHours(2));
+                app(BackgroundJobContext::class)->reportProgress($processed, $total, "Checking person {$processed} of {$total}");
             });
 
             Cache::put($cacheKey, [
