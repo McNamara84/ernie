@@ -24,11 +24,13 @@ use App\Services\Editor\EditorResourceSaveService;
 use App\Services\EmbargoService;
 use App\Services\LandingPageContentLinkService;
 use App\Services\ResourceStorageService;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 function dataEmbargoFixture(string $day, bool $published = true): Resource
@@ -457,6 +459,20 @@ test('postponed, released, tombstoned and misconfigured notices do not send obso
     $resource->dates()->first()->update(['date_value' => '2027-01-01']);
     $job->handle(app(DataPublicationTeamRecipientService::class), app(EmbargoService::class));
     Mail::assertNothingSent();
+});
+
+test('an uncertain delivery appears as a failed background job', function (): void {
+    dataEmbargoFixture('2026-12-29');
+    Queue::fake();
+    app(DataEmbargoNotificationService::class)->dispatchDue();
+    Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('Connection lost'));
+    app(BackgroundJobContext::class)->begin((string) Str::uuid());
+
+    (new SendDataEmbargoNotificationJob((int) DB::table('data_embargo_notifications')->value('id')))
+        ->handle(app(DataPublicationTeamRecipientService::class), app(EmbargoService::class));
+
+    expect(DB::table('data_embargo_notifications')->value('status'))->toBe('uncertain')
+        ->and(app(BackgroundJobContext::class)->failure())->toBe('The delivery of the e-mail is uncertain.');
 });
 
 test('public embargo resources retain publication-level deletion and DOI protection', function (): void {

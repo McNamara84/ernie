@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Services\RelationDiscoveryService;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -96,6 +97,7 @@ class DiscoverRelationsJob implements ShouldQueue
                     'updatedRelations' => $updated,
                     'startedAt' => $startedAt,
                 ], now()->addHours(2));
+                app(BackgroundJobContext::class)->reportProgress($processed, $total, "Checking DOI {$processed} of {$total}");
             });
 
             Cache::put($cacheKey, [

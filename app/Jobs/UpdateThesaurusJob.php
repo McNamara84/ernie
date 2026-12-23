@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Contracts\DescribesBackgroundJob;
 use App\Models\ThesaurusSetting;
 use App\Services\ElmoCacheRefreshDispatcherService;
+use App\Support\BackgroundJobs\BackgroundJobContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -23,7 +25,7 @@ use Illuminate\Support\Str;
  * get-gcmd-platforms, get-gcmd-instruments, get-chronostrat-timescale) and
  * provides progress tracking via cache for the frontend to poll.
  */
-class UpdateThesaurusJob implements ShouldQueue
+class UpdateThesaurusJob implements DescribesBackgroundJob, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -79,6 +81,12 @@ class UpdateThesaurusJob implements ShouldQueue
         return "thesaurus_update:{$jobId}";
     }
 
+    /** @return array<string, string> */
+    public function backgroundJobContext(): array
+    {
+        return ['thesaurus_type' => $this->thesaurusType];
+    }
+
     /**
      * Execute the job.
      */
@@ -98,6 +106,7 @@ class UpdateThesaurusJob implements ShouldQueue
             'progress' => $this->getProgressMessage(),
             'startedAt' => now()->toIso8601String(),
         ], now()->addHours(1));
+        app(BackgroundJobContext::class)->reportProgress(null, null, $this->getProgressMessage());
 
         try {
             $command = $this->getArtisanCommand();
@@ -143,6 +152,7 @@ class UpdateThesaurusJob implements ShouldQueue
                     'error' => "Command exited with code {$exitCode}",
                     'failedAt' => now()->toIso8601String(),
                 ], now()->addHours(1));
+                app(BackgroundJobContext::class)->reportFailure("Command exited with code {$exitCode}");
             }
         } catch (\Exception $e) {
             Log::error('Thesaurus update job failed with exception', [
