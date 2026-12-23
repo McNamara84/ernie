@@ -5,7 +5,7 @@ ERNIE is a **metadata curation system** for research datasets at GFZ Helmholtz C
 
 **Version:** 1.0.0
 
-**Stack:** Laravel 13 (PHP 8.5) + Inertia.js + React 19 + shadcn/ui v4 + TailwindCSS 4 + Pest 5 + Playwright + Vitest
+**Stack:** Laravel 13 (PHP 8.6) + Inertia.js + React 19 + shadcn/ui v4 + TailwindCSS 4 + Pest 5 + Playwright + Vitest
 
 ## Language Policy
 
@@ -263,7 +263,7 @@ it('validates DOI on blur', function () {
 ## Key Conventions
 
 ### PHP/Laravel
-- **Prefer modern PHP 8.5 features** wherever possible:
+- **Prefer modern PHP 8.6 features** wherever possible:
   - Property hooks (`get` / `set` in class properties)
   - Asymmetric visibility (`public private(set)`)
   - `readonly` classes and properties

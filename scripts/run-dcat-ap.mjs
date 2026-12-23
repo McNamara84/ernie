@@ -10,7 +10,7 @@ const token = randomBytes(16).toString('hex');
 const temporary = mkdtempSync(join(tmpdir(), 'ernie-dcat-'));
 const workspace = `/tmp/ernie-dcat-${token}`;
 const filename = `dcat-ap-${token}.json`;
-const ci = process.env.GITHUB_ACTIONS === 'true' && !process.env.ERNIE_PHP86_COMPOSE;
+const ci = process.env.GITHUB_ACTIONS === 'true';
 const spawnOptions = { stdio: 'inherit', env: { ...process.env, ERNIE_DCAT_REPORT_TOKEN: token } };
 const compose = composeArguments();
 const output = resolve('storage/logs/dcat-ap');

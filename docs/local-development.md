@@ -1523,82 +1523,73 @@ usable, and Playwright control time separately. The rendered row IDs must match
 the response order. Sorting and filtering preserve the mounted overview and
 expanded details without replaying the page transition.
 
-## Advisory PHP 8.6 compatibility check
+## Isolated backend check
 
-Run the same sequential compatibility probe locally with the pinned Node/npm
-toolchain and Docker:
-
-```bash
-npm run test:php:8.6
-```
-
-The wrapper selects the newest official PHP 8.6 release, preferring stable
-releases over release candidates, and resolves its immutable Docker digest for
-that run. It never follows PHP 8.7. It copies tracked and non-ignored source
-files from the worktree into a temporary directory, installs the unchanged
-`composer.lock` including development packages, and uses a dedicated Compose
-project without published ports. Existing development containers, environments,
-dependencies and data volumes are preserved. MySQL uses the exact 9.7 image
-from `docker-compose.dev.yml`; PHP processes use 2 GB of memory.
-
-The stages run in this order:
-
-1. PHP runtime and required extensions.
-2. Actual Composer platform requirements, locked installation and Laravel boot.
-3. Complete Pest suite and offline JSON-LD validation.
-4. All MySQL-sensitive slices, serially.
-5. PHPStan with an explicit PHP 8.6 analysis target.
-
-The first failure stops subsequent stages. Parallel Unit/Feature workers within
-the backend stage retain the normal repository defaults. Xdebug and additional
-coverage collection are omitted from this probe.
-
-Results are written to `.tmp/php86-report/summary.md` and `report.json`, with
-per-stage logs and available JUnit reports. `ERNIE_PHP86_REPORT_DIR` can select
-another report directory. Local exit codes are 0 (compatible), 1 (incompatible)
-and 2 (not verifiable). The full local command cleans up its private containers
-and workspace when it finishes. After an interrupted run, cleanup can be retried:
+`npm run check:backend:isolated` runs `npm run check:backend` in a private
+Compose project. Use it to check a worktree, or any checkout whose code or
+dependencies differ from the running development stack:
 
 ```bash
-npm run test:php:8.6 -- --cleanup
+npm run check:backend:isolated
 ```
 
-CI invokes `--stage environment`, `composer`, `backend`, `mysql` and `phpstan`
-separately, followed by `--report` and `--cleanup`. The same report directory
-must be used for all stages. A stage is allowed to run only after its predecessors
-passed. Composer's `config.platform` does not replace the actual runtime check;
-the probe never uses `composer update` or ignores platform requirements.
+The wrapper copies tracked and non-ignored source files into a temporary
+directory, builds the application image from `Dockerfile.dev` and installs the
+locked Composer packages. MySQL and Redis use the images pinned in
+`docker-compose.dev.yml`. The project publishes no ports and does not touch
+existing containers, environment files, dependencies or data volumes. JSON-LD
+validation needs the host `node_modules` (`npm ci`).
 
-`PHP 8.6 Compatibility` runs on PRs targeting `main`/`dev`, pushes to those
-branches, manual dispatch and daily at 04:23 UTC. Scheduled execution checks
-both branch heads explicitly and records each tested SHA. PR execution records
-the merge commit as well as the PR head. The workflow must exist on the default
-branch for scheduled execution to become active.
+Name another npm script to run only that one:
 
-PR, push and manual runs check out the triggering `github.sha`; choose the
-branch or tag through GitHub's dispatch ref for a manual run. The reusable
-workflow accepts no arbitrary checkout ref. Only a scheduled run can switch
-between the fixed `refs/heads/main` and `refs/heads/dev` integration branches,
-using a boolean selector. This prevents a caller from selecting untrusted code
-inside the default branch's cache scope. Automatic npm caching is disabled for
-this probe.
+```bash
+npm run check:backend:isolated -- test:php -- tests/pest/Unit/Support/UrlNormalizerTest.php
+npm run check:backend:isolated -- test:php:mysql-sensitive
+```
 
-The result job is green for an ordinary completed probe and names its outcome:
-**compatible**, **incompatible**, or **unavailable**. Only **compatible** means
-all five stages passed. Download failures, incomplete reports and unavailable
-infrastructure do not count as incompatibility; confirmed PHP extension compiler
-errors, platform constraints and test/analysis failures are reported separately.
-GitHub cancellation or runner loss can still abort the workflow. Diagnostic
-artifacts are retained for 14 days. This advisory workflow is excluded from the
-existing release and branch synchronization requirements.
+Containers, volumes, the image and the temporary directory are removed at the
+end, also after a failure. After an interrupted run, remove them with:
 
-As of 16 December 2026, stable phpredis 6.3.0 fails to compile against PHP
-8.6.0 because it references the removed `ZEND_WRONG_PARAM_COUNT` API. The probe reports this
-required-extension blocker and skips Composer and all later stages. An upstream
-extension update must be included in the repository before the locked project
-can pass this stage; the probe does not substitute unreviewed development code.
+```bash
+npm run check:backend:isolated -- --cleanup
+```
 
 ### Dependency update evidence
+
+#### 23 December 2026
+
+ERNIE now runs on PHP [8.6.1](https://www.php.net/releases/8_6_1.php).
+[phpredis 6.4.0](https://github.com/phpredis/phpredis/releases/tag/6.4.0) is the
+first stable release that compiles against PHP 8.6. Composer requires at least
+PHP 8.6.1 and resolves against PHP/ext-xsl 8.6.1; all workflows use PHP 8.6.
+Rebuild the development services with `npm run docker:dev:up:d` before
+installing the Composer lockfile, because PHP 8.5 containers reject it. Also
+refresh the [separate Docker dependency volumes](testing.md).
+
+- The official `php:8.6.1-fpm-trixie` image is thread-safe (ZTS). The production
+  image uses Wolfi's non-thread-safe (NTS) PHP packages.
+- Production installs Wolfi's `php-8.6-redis` package. It is phpredis 6.3.0 with
+  PHP 8.6 patches until Wolfi publishes 6.4.0; the next image build then uses it.
+- Xdebug 3.5.3 rejects PHP 8.6. The development image therefore uses
+  3.6.0alpha1, the only release with PHP 8.6 support. Replace it with the first
+  stable 3.6 release. Xdebug stays off by default and is not part of the
+  production image.
+
+The update also includes Laravel 13.49.0, php-stdnum 0.5.0, Axios 1.23.0, seven
+further npm packages, isbnlib2 3.11.27 and refreshed MySQL 9.7.4, MySQL 8.4.13
+and Wolfi image digests. The MySQL server keeps the existing 9.7 volume. All
+GitHub Actions were already on their latest releases.
+
+PCOV 1.0.12 does not compile against PHP 8.6 either. CI is not affected, because
+`shivammathur/setup-php` installs a prebuilt PHP 8.6 package that includes a
+working PCOV.
+
+The advisory `PHP 8.6 Compatibility` workflow and `npm run test:php:8.6` are
+removed, because the regular workflows now cover PHP 8.6. The isolated stack
+behind them remains available as `npm run check:backend:isolated`.
+
+Pest 5.5.0 still excludes PHPUnit versions above 13.4.7, so ParaTest stays on
+7.29.0. RapidFuzz 4 is excluded by F-UJI 4.0.1.
 
 #### 22 December 2026
 

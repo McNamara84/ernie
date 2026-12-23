@@ -1,15 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Every PHP wrapper must use the same stack, including nested JSON-LD runs.
 export function composeArguments(environment = process.env) {
-    if (environment.ERNIE_PHP86_COMPOSE?.trim()) {
-        if (!/^ernie-php86-[a-f0-9]{16}$/.test(environment.COMPOSE_PROJECT_NAME ?? '')) {
-            throw new Error('The PHP 8.6 stack requires an isolated project name.');
+    const workspace = environment.ERNIE_ISOLATED_WORKSPACE?.trim();
+    if (workspace) {
+        const project = basename(workspace);
+        if (!/^ernie-isolated-[a-f0-9]{16}$/.test(project)) {
+            throw new Error('The isolated stack requires its own project name.');
         }
-        return ['compose', '--project-name', environment.COMPOSE_PROJECT_NAME,
-            '--env-file', resolve(environment.ERNIE_PHP86_ENV_FILE), '-f', resolve(environment.ERNIE_PHP86_COMPOSE)];
+        return ['compose', '--project-name', project, '--env-file', join(workspace, '.env.docker'), '-f', 'docker-compose.isolated.yml'];
     }
     return ['compose', '--env-file', '.env.docker', '-f', 'docker-compose.dev.yml'];
 }
