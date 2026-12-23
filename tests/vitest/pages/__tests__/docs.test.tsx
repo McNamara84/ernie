@@ -1855,6 +1855,15 @@ describe('Docs page', () => {
         expect(screen.getByText(/New pages are drafts by default/)).toBeInTheDocument();
     });
 
+    it('explains the community assignment of IGSNs to a beginner', async () => {
+        window.history.replaceState(null, '', '/docs?tab=physical-samples&section=igsns-assign-community');
+        renderDocsPage('beginner');
+
+        const heading = screen.getByRole('heading', { name: 'Assign community' });
+        await waitFor(() => expect(heading).toHaveFocus());
+        expect(screen.getByText(/Replaces the previous community of every selected IGSN/)).toBeInTheDocument();
+    });
+
     it('opens a permitted action deep link in its tab and focuses its heading', async () => {
         window.history.replaceState(null, '', '/docs?tab=datasets&section=resources-update-metadata');
         renderDocsPage('curator');

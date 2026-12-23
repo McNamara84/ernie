@@ -1,5 +1,15 @@
 [
     {
+        "version": "1.3.3",
+        "date": "2026-12-23",
+        "improvements": [
+            {
+                "title": "Assign IGSNs to a community",
+                "description": "The IGSN list has a new Assign community action for a single sample or for up to 1,000 selected samples."
+            }
+        ]
+    },
+    {
         "version": "1.3.2",
         "date": "2026-12-23",
         "improvements": [
