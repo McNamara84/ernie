@@ -300,6 +300,13 @@ describe('CoordinateCsvImport Component', () => {
             });
         });
 
+        it('reports a row that only has a value in a surplus column', async () => {
+            await uploadFile('lat,lon\n52.1,13.1\n,,note\n52.2,13.2');
+
+            expect(await screen.findByText('Row 3, latitude: Latitude is empty')).toBeInTheDocument();
+            expect(screen.getByText(/Successfully parsed 2 coordinate pair/)).toBeInTheDocument();
+        });
+
         it('shows warning when polygon has fewer than 3 points and disables import', async () => {
             await render(<CoordinateCsvImport {...defaultProps} geoType="polygon" />);
             const fileInput = getFileInput();
@@ -366,7 +373,7 @@ describe('CoordinateCsvImport Component', () => {
             });
 
             await waitFor(() => {
-                expect(screen.getByText('Please drop a valid CSV file')).toBeInTheDocument();
+                expect(screen.getByText('Export data.txt as CSV UTF-8 (.csv) and upload the resulting file.')).toBeInTheDocument();
             });
         });
     });
