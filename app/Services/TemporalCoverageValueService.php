@@ -68,6 +68,8 @@ final class TemporalCoverageValueService
     }
 
     /**
+     * Convert one coverage into endpoints that are valid GML time positions.
+     *
      * @param  array{startDate?: mixed, endDate?: mixed, startTime?: mixed, endTime?: mixed, timezone?: mixed, temporalMode?: mixed}  $coverage
      * @return array{start: string, end: string, mode: 'instant'|'interval'}
      */
@@ -76,13 +78,13 @@ final class TemporalCoverageValueService
         $timezone = $this->normalizeTimezone($coverage['timezone'] ?? null);
         $start = $this->formatEndpoint(
             $coverage['startDate'] ?? null,
-            $coverage['startTime'] ?? null,
+            $this->withSeconds($coverage['startTime'] ?? null),
             $timezone,
             false,
         );
         $end = $this->formatEndpoint(
             $coverage['endDate'] ?? null,
-            $coverage['endTime'] ?? null,
+            $this->withSeconds($coverage['endTime'] ?? null),
             $timezone,
             false,
         );
@@ -195,6 +197,14 @@ final class TemporalCoverageValueService
         $suffix = $this->timezoneSuffix($date, $time, $timezone);
 
         return $date.'T'.$time.$suffix;
+    }
+
+    /** Coverage times are stored as HH:MM when they have no seconds, which xs:dateTime does not allow. */
+    private function withSeconds(mixed $time): mixed
+    {
+        return is_string($time) && preg_match('/^\d{2}:\d{2}$/D', trim($time)) === 1
+            ? trim($time).':00'
+            : $time;
     }
 
     private function timezoneSuffix(string $date, string $time, string $timezone): string

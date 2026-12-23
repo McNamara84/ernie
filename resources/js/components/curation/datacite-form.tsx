@@ -389,6 +389,7 @@ export default function DataCiteForm({
     const mslScrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const mslAnimationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const accordionPreferenceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelScrollToErrorRef = useRef<(() => void) | null>(null);
 
     const [form, setForm] = useState<DataCiteFormData>({
         doi: initialDoi ?? '',
@@ -1446,6 +1447,18 @@ export default function DataCiteForm({
                 clearTimeout(accordionPreferenceTimeoutRef.current);
                 accordionPreferenceTimeoutRef.current = null;
             }
+        };
+    }, []);
+
+    const scrollToError = useCallback((error: MappedError) => {
+        cancelScrollToErrorRef.current?.();
+        cancelScrollToErrorRef.current = scheduleScrollToError(error.fieldSelector, error.sectionId);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            cancelScrollToErrorRef.current?.();
+            cancelScrollToErrorRef.current = null;
         };
     }, []);
 
@@ -3071,13 +3084,12 @@ export default function DataCiteForm({
 
             // Scroll to first errored field/section after accordion opens
             if (sectionsWithErrors.length > 0) {
-                const firstError = mapped[0];
-                scheduleScrollToError(firstError.fieldSelector, firstError.sectionId);
+                scrollToError(mapped[0]);
             }
 
             setErrorMessage(headerMessage);
         },
-        [dates, descriptionEntryIds, setFieldErrors, updateOpenAccordionItems],
+        [dates, descriptionEntryIds, scrollToError, setFieldErrors, updateOpenAccordionItems],
     );
 
     const communityErrorMessage = useMemo(() => {
@@ -3928,9 +3940,9 @@ export default function DataCiteForm({
             }
 
             // 2. Scroll to field or section after DOM update (wait for accordion animation)
-            scheduleScrollToError(error.fieldSelector, error.sectionId);
+            scrollToError(error);
         },
-        [updateOpenAccordionItems],
+        [scrollToError, updateOpenAccordionItems],
     );
 
     const editorForm = (

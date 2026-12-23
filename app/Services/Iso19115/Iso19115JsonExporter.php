@@ -182,7 +182,7 @@ class Iso19115JsonExporter
     /** @return array<string, mixed> */
     private function identification(Resource $resource, ?string $landingUrl): array
     {
-        $mainTitle = $resource->titles->first(fn ($title): bool => $title->isMainTitle() && $this->text($title->value) !== '');
+        $mainTitle = $this->profile->citationTitle($resource);
         $citation = ['title' => $this->text($mainTitle?->value)];
         $alternate = $resource->titles->filter(fn ($title): bool => $mainTitle === null || ! $title->is($mainTitle))
             ->map(fn ($title): string => $this->text($title->value))->filter()->unique()->values()->all();

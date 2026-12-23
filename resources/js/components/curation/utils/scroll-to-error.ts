@@ -47,8 +47,8 @@ function pauseScrollAnchoring(): () => void {
     };
 }
 
-/** Run the callback once the page has stopped scrolling. */
-function afterScrollSettles(callback: () => void): void {
+/** Run the callback once the page has stopped scrolling. The returned function ends the wait without it. */
+function afterScrollSettles(callback: () => void): () => void {
     let scrolled = false;
     let quietChecks = 0;
     let checks = 0;
@@ -63,11 +63,16 @@ function afterScrollSettles(callback: () => void): void {
         scrolled = false;
 
         if (quietChecks >= SCROLL_SETTLED_CHECKS || checks >= SCROLL_MAX_CHECKS) {
-            window.clearInterval(timer);
-            document.removeEventListener('scroll', onScroll, { capture: true });
+            stop();
             callback();
         }
     }, SCROLL_CHECK_INTERVAL_MS);
+    const stop = () => {
+        window.clearInterval(timer);
+        document.removeEventListener('scroll', onScroll, { capture: true });
+    };
+
+    return stop;
 }
 
 /**
@@ -136,24 +141,34 @@ function scrollToError(fieldSelector: string | null | undefined, sectionId: stri
  * the target element is rendered in the DOM. If an accordion section is still
  * opening or closing after the timeout, the scroll waits until it has finished.
  * Scroll anchoring stays off from the call until the scroll has settled.
+ *
+ * Call the returned function when the form is left. It cancels a scroll that has
+ * not started, stops the timers and turns scroll anchoring on again.
  */
 export function scheduleScrollToError(
     fieldSelector: string | null | undefined,
     sectionId: string,
     delay: number = ACCORDION_ANIMATION_DELAY_MS,
-): void {
+): () => void {
     const resumeScrollAnchoring = pauseScrollAnchoring();
+    let cancelled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    let stopWaitingForScroll: (() => void) | undefined;
 
-    requestAnimationFrame(() => {
-        setTimeout(
+    const frame = requestAnimationFrame(() => {
+        timeout = setTimeout(
             () =>
                 afterAccordionAnimations(() => {
+                    if (cancelled) {
+                        return;
+                    }
+
                     let scrolled = false;
                     try {
                         scrolled = scrollToError(fieldSelector, sectionId);
                     } finally {
                         if (scrolled) {
-                            afterScrollSettles(resumeScrollAnchoring);
+                            stopWaitingForScroll = afterScrollSettles(resumeScrollAnchoring);
                         } else {
                             resumeScrollAnchoring();
                         }
@@ -162,4 +177,12 @@ export function scheduleScrollToError(
             delay,
         );
     });
+
+    return () => {
+        cancelled = true;
+        cancelAnimationFrame(frame);
+        clearTimeout(timeout);
+        stopWaitingForScroll?.();
+        resumeScrollAnchoring();
+    };
 }
