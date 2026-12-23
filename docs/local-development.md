@@ -1592,13 +1592,43 @@ GitHub cancellation or runner loss can still abort the workflow. Diagnostic
 artifacts are retained for 14 days. This advisory workflow is excluded from the
 existing release and branch synchronization requirements.
 
-As of 16 December 2026, stable phpredis 6.3.0 fails to compile against PHP
-8.6.0 because it references the removed `ZEND_WRONG_PARAM_COUNT` API. The probe reports this
-required-extension blocker and skips Composer and all later stages. An upstream
-extension update must be included in the repository before the locked project
-can pass this stage; the probe does not substitute unreviewed development code.
+Since 23 December 2026 PHP 8.6 is also the canonical version of the development,
+CI and production images. The probe therefore checks the same PHP branch as
+`npm run check:backend`, in a separate Compose project and without Xdebug.
 
 ### Dependency update evidence
+
+#### 23 December 2026
+
+ERNIE now runs on PHP [8.6.1](https://www.php.net/releases/8_6_1.php).
+[phpredis 6.4.0](https://github.com/phpredis/phpredis/releases/tag/6.4.0) is the
+first stable release that compiles against PHP 8.6. Composer requires at least
+PHP 8.6.1 and resolves against PHP/ext-xsl 8.6.1; all workflows use PHP 8.6.
+Rebuild the development services with `npm run docker:dev:up:d` before
+installing the Composer lockfile, because PHP 8.5 containers reject it. Also
+refresh the [separate Docker dependency volumes](testing.md).
+
+- The official `php:8.6.1-fpm-trixie` image is thread-safe (ZTS). The production
+  image uses Wolfi's non-thread-safe (NTS) PHP packages.
+- Production installs Wolfi's `php-8.6-redis` package. It is phpredis 6.3.0 with
+  PHP 8.6 patches until Wolfi publishes 6.4.0; the next image build then uses it.
+- Xdebug 3.5.3 rejects PHP 8.6. The development image therefore uses
+  3.6.0alpha1, the only release with PHP 8.6 support. Replace it with the first
+  stable 3.6 release. Xdebug stays off by default and is not part of the
+  production image.
+
+The update also includes Laravel 13.49.0, php-stdnum 0.5.0, Axios 1.23.0, seven
+further npm packages, isbnlib2 3.11.27 and refreshed MySQL 9.7.4, MySQL 8.4.13
+and Wolfi image digests. The MySQL server keeps the existing 9.7 volume. All
+GitHub Actions were already on their latest releases.
+
+PCOV 1.0.12 does not compile against PHP 8.6 either. CI is not affected, because
+`shivammathur/setup-php` installs a prebuilt PHP 8.6 package that includes a
+working PCOV. The isolated compatibility stack now sets `REDIS_HOST`, which its
+MySQL stage needs.
+
+Pest 5.5.0 still excludes PHPUnit versions above 13.4.7, so ParaTest stays on
+7.29.0. RapidFuzz 4 is excluded by F-UJI 4.0.1.
 
 #### 22 December 2026
 

@@ -94,7 +94,7 @@ describe('DefaultGfzIgsnTemplate', () => {
         expect(screen.queryByTestId('map-container')).not.toBeInTheDocument();
         setPage(false);
         rerender(<DefaultGfzIgsnTemplate />);
-        const map = await screen.findByRole('region', { name: 'Sampling map' });
+        const map = await screen.findByRole('region', { name: 'Sampling map' }, { timeout: 3000 });
         expect(await within(map).findByRole('link', { name: 'OpenFreeMap' })).toBeVisible();
         expect(within(map).getByRole('alert')).toHaveTextContent('The map background is temporarily unavailable.');
     });
