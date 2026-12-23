@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { act, cleanup, render as rawRender, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as rawRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -300,6 +300,51 @@ describe('CoordinateCsvImport Component', () => {
             });
         });
 
+        it('reports a row that only has a value in a surplus column', async () => {
+            await uploadFile('lat,lon\n52.1,13.1\n,,note\n52.2,13.2');
+
+            expect(await screen.findByText('Row 3, latitude: Latitude is empty')).toBeInTheDocument();
+            expect(screen.getByText(/Successfully parsed 2 coordinate pair/)).toBeInTheDocument();
+        });
+
+        it('skips rows without any value and counts several duplicates', async () => {
+            await uploadFile('lat,lon\n52.1,13.1\n,\n52.1,13.1\n52.1,13.1\n52.2,13.2');
+
+            expect(
+                await screen.findByText('✓ Successfully parsed 2 coordinate pairs (2 consecutive duplicates removed). Ready to import!'),
+            ).toBeInTheDocument();
+            expect(screen.queryByText(/validation error/)).not.toBeInTheDocument();
+        });
+
+        it.each([
+            ['longitude', 'lat,lon\n52.1', 'Row 2, longitude: Longitude is empty'],
+            ['latitude', 'lon,lat\n13.1', 'Row 2, latitude: Latitude is empty'],
+        ])('reports a row that ends before the %s column', async (_column, content, message) => {
+            await uploadFile(content);
+
+            expect(await screen.findByText(message)).toBeInTheDocument();
+        });
+
+        it('ignores a file that is replaced while it is being read', async () => {
+            await render(<CoordinateCsvImport {...defaultProps} geoType="line" />);
+            fireEvent.change(getFileInput(), { target: { files: [createMockFile('lat,lon\n1,1\n2,2\n3,3', 'first.csv')] } });
+            fireEvent.change(getFileInput(), { target: { files: [createMockFile('lat,lon\n52.1,13.1\n52.2,13.2', 'second.csv')] } });
+
+            expect(await screen.findByRole('button', { name: 'Import 2 Points' })).toBeEnabled();
+            expect(screen.getByText('second.csv')).toBeInTheDocument();
+            expect(screen.queryByText('first.csv')).not.toBeInTheDocument();
+        });
+
+        it('rejects a file with more than 10,000 rows', async () => {
+            const maximum = (10_000).toLocaleString();
+            await uploadFile(`lat,lon\n${Array.from({ length: 10_001 }, (_, index) => `${index / 1000},13.1`).join('\n')}`);
+
+            expect(
+                await screen.findByText(`Too many coordinate pairs. Maximum is ${maximum}, file contains more than ${maximum} rows`),
+            ).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
+        });
+
         it('shows warning when polygon has fewer than 3 points and disables import', async () => {
             await render(<CoordinateCsvImport {...defaultProps} geoType="polygon" />);
             const fileInput = getFileInput();
@@ -366,7 +411,7 @@ describe('CoordinateCsvImport Component', () => {
             });
 
             await waitFor(() => {
-                expect(screen.getByText('Please drop a valid CSV file')).toBeInTheDocument();
+                expect(screen.getByText('Export data.txt as CSV UTF-8 (.csv) and upload the resulting file.')).toBeInTheDocument();
             });
         });
     });
@@ -474,6 +519,16 @@ describe('CoordinateCsvImport Component', () => {
 
             const importButton = screen.getByRole('button', { name: /Import 1 Point/ });
             expect(importButton).not.toBeDisabled();
+        });
+
+        it('counts the existing points when too few points are appended', async () => {
+            const user = userEvent.setup({ delay: null });
+            await render(<CoordinateCsvImport {...defaultProps} existingPointCount={1} />);
+            await user.upload(getFileInput(), createMockFile('lat,lon\n52.1,13.1', 'coords.csv'));
+            await user.click(await screen.findByLabelText('Append imported data to existing 1 point'));
+
+            expect(screen.getByText(/A valid polygon requires at least 3 points\. Total after append: 2\./)).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Import 1 Point' })).toBeDisabled();
         });
 
         it('calls onClose when cancel is clicked', async () => {
