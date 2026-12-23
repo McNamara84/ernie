@@ -476,6 +476,19 @@ describe('DataCiteForm', () => {
         });
     });
 
+    it('stops scrolling to an error when the editor is left', { timeout: 20000 }, async () => {
+        const scrollAnchoring = () => document.documentElement.style.getPropertyValue('overflow-anchor');
+        const user = userEvent.setup({ pointerEventsCheck: 0 });
+        const view = await renderDataCiteForm({ initialTitles: [{ title: 'Primary Title', titleType: 'main-title' }] });
+
+        await user.click(screen.getByRole('button', { name: /^validate$/i }));
+        await user.click(await screen.findByRole('button', { name: /^At least one author is required\.$/i }));
+        expect(scrollAnchoring()).toBe('none');
+
+        view.unmount();
+        expect(scrollAnchoring()).toBe('');
+    });
+
     it('shows clickable funding reference navigation errors before submit reaches the backend', { timeout: 20000 }, async () => {
         vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
             cb(performance.now());

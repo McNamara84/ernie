@@ -91,7 +91,8 @@ availability of the resource's data files.
 | Geolocation | GeoJSON geometry, place identifiers, stored bounding boxes and location descriptions. |
 | Related identifiers | `IsDocumentedBy`/`IsDescribedBy` as additional documentation; `IsDerivedFrom` as lineage source citations. |
 
-Optional empty values are omitted. Missing legacy titles or abstracts use the
+Optional empty values are omitted. If a resource has no main title, its first
+typed title becomes the citation title. Missing legacy titles or abstracts use the
 empty strings explicitly allowed by the schema, never fabricated prose.
 Metadata contact name and a persisted metadata timestamp are required. Array
 values subject to uniqueness constraints are deduplicated, and export time is

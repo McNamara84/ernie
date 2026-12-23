@@ -28,9 +28,11 @@ use App\Models\ResourceType;
 use App\Models\Right;
 use App\Models\Subject;
 use App\Models\Title;
+use App\Models\TitleType;
 use App\Services\Iso19115\Iso19115ResourceProfileService;
 use App\Services\Iso19115\Iso19115XmlExporter;
 use App\Services\Iso19115\Iso19115XmlValidator;
+use Illuminate\Support\Facades\Log;
 
 covers(Iso19115ResourceProfileService::class, Iso19115XmlExporter::class, Iso19115XmlValidator::class);
 
@@ -1069,7 +1071,92 @@ test('validator detects invalid geographic ranges and missing non-dataset scope 
     expect($result->isValid())->toBeFalse()
         ->and($result->errors)->toContain('A non-dataset metadata scope requires a name.')
         ->and($result->errors)->toContain('Geographic bounding-box coordinates are outside valid longitude/latitude ranges.')
-        ->and($result->errors)->toContain('Geographic bounding-box minimum coordinates must not exceed maximum coordinates.');
+        ->and($result->errors)->not->toContain('Geographic bounding-box south latitude must not exceed north latitude.');
+
+    $reversed = str_replace(
+        ['<gco:Decimal>-95</gco:Decimal>', '<gco:Decimal>95</gco:Decimal>'],
+        ['<gco:Decimal>60</gco:Decimal>', '<gco:Decimal>50</gco:Decimal>'],
+        $xml,
+    );
+    expect(app(Iso19115XmlValidator::class)->validate($reversed)->errors)
+        ->toContain('Geographic bounding-box south latitude must not exceed north latitude.');
+});
+
+test('exports bounding boxes across the antimeridian as stored', function (float $west, float $east, bool $suspicious) {
+    [$resource, $exporter] = iso19115Resource();
+    GeoLocation::factory()->withBox($west, $east, -84.7911, -67.5614)->create([
+        'resource_id' => $resource->id,
+        'place' => null,
+    ]);
+
+    $xml = $exporter->export($resource->fresh());
+    [, $xpath] = parseIso19115($xml);
+    $result = app(Iso19115XmlValidator::class)->validate($xml);
+
+    expect((float) $xpath->evaluate('number(//gex:westBoundLongitude/gco:Decimal)'))->toBe($west)
+        ->and((float) $xpath->evaluate('number(//gex:eastBoundLongitude/gco:Decimal)'))->toBe($east)
+        ->and($result->errors)->toBe([])
+        ->and(collect($result->warnings)->contains(
+            fn (string $warning): bool => str_contains($warning, 'west and east longitudes may be swapped'),
+        ))->toBe($suspicious);
+})->with([
+    'Ross Sea region' => [150.328, -135.14, false],
+    'Fiji to Tonga' => [178.0, -170.859, false],
+    'swapped source longitudes' => [12.9873, 12.946, true],
+]);
+
+test('omits and reports a bounding box whose south latitude exceeds its north latitude', function () {
+    Log::spy();
+    [$resource, $exporter] = iso19115Resource();
+    $invalid = GeoLocation::factory()->withBox(-115.569, -115.508, 35.4946, 35.4634)->create([
+        'resource_id' => $resource->id,
+        'place' => 'Mountain Pass',
+    ]);
+    GeoLocation::factory()->withBox(13.0, 14.0, 52.0, 53.0)->create([
+        'resource_id' => $resource->id,
+        'place' => null,
+    ]);
+
+    $xml = $exporter->export($resource->fresh());
+    [, $xpath] = parseIso19115($xml);
+
+    expect((float) $xpath->evaluate('count(//gex:EX_GeographicBoundingBox)'))->toBe(1.0)
+        ->and($xpath->evaluate('string(//gex:southBoundLatitude/gco:Decimal)'))->toBe('52')
+        ->and($xpath->evaluate('string(//gex:EX_GeographicDescription//mcc:code/gco:CharacterString)'))
+        ->toBe('Mountain Pass')
+        ->and(app(Iso19115XmlValidator::class)->validate($xml)->errors)->toBe([]);
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(
+        fn (string $message, array $context): bool => $context['resource_id'] === $resource->id
+            && $context['geo_location_id'] === $invalid->id
+            && $context['south'] === 35.4946
+            && $context['north'] === 35.4634,
+    );
+});
+
+test('uses the first typed title as citation title when a resource has no main title', function () {
+    $resource = Resource::factory()->create();
+    $other = TitleType::firstOrCreate(['slug' => 'Other'], ['name' => 'Other', 'is_active' => true]);
+    Title::factory()->create([
+        'resource_id' => $resource->id,
+        'title_type_id' => $other->id,
+        'value' => 'Whole rock geochemical analyses',
+    ]);
+    Title::factory()->subtitle()->create([
+        'resource_id' => $resource->id,
+        'value' => 'Major and trace elements',
+    ]);
+
+    $xml = app(Iso19115XmlExporter::class)->export($resource->fresh());
+    [, $xpath] = parseIso19115($xml);
+    $citation = '//mri:MD_DataIdentification/mri:citation/cit:CI_Citation';
+
+    expect($xpath->evaluate("string({$citation}/cit:title/gco:CharacterString)"))
+        ->toBe('Whole rock geochemical analyses')
+        ->and((float) $xpath->evaluate("count({$citation}/cit:alternateTitle)"))->toBe(1.0)
+        ->and($xpath->evaluate("string({$citation}/cit:alternateTitle/gco:CharacterString)"))
+        ->toBe('Major and trace elements')
+        ->and(app(Iso19115XmlValidator::class)->validate($xml)->errors)->toBe([]);
 });
 
 test('validator uses pinned local XSD assets and reports schema diagnostics', function () {
@@ -1094,6 +1181,11 @@ test('validator uses pinned local XSD assets and reports schema diagnostics', fu
             fn (string $error): bool => str_starts_with($error, 'XSD validation error at line'),
         ))->toBeTrue();
 
+    // libxml also warns about repeated schema imports, which do not affect validity.
+    expect(collect($result->errors)->contains(
+        fn (string $error): bool => str_contains($error, 'Skipping import of schema'),
+    ))->toBeFalse();
+
     config(['iso19115.validation.schema' => storage_path('missing-iso-profile.xsd')]);
     expect(app(Iso19115XmlValidator::class)->validate($xml)->errors)
         ->toContain('The pinned ISO 19115-3 aggregation schema is missing.');
@@ -1108,7 +1200,8 @@ test('exports end-only coverage as an ISO temporal extent with an unknown begin'
         'timezone' => 'UTC',
     ]);
 
-    [$document, $xpath] = parseIso19115($exporter->export($resource->fresh()));
+    $xml = $exporter->export($resource->fresh());
+    [$document, $xpath] = parseIso19115($xml);
     $begin = $xpath->query('//gml:TimePeriod[starts-with(@gml:id, "coverage-temporal-")]/gml:beginPosition')->item(0);
     $end = $xpath->query('//gml:TimePeriod[starts-with(@gml:id, "coverage-temporal-")]/gml:endPosition')->item(0);
 
@@ -1116,8 +1209,37 @@ test('exports end-only coverage as an ISO temporal extent with an unknown begin'
         ->and($begin)->toBeInstanceOf(DOMElement::class)
         ->and($begin->getAttribute('indeterminatePosition'))->toBe('unknown')
         ->and($end)->toBeInstanceOf(DOMElement::class)
-        ->and($end->textContent)->toBe('2026-08-27T17:37Z');
+        ->and($end->textContent)->toBe('2026-08-27T17:37:00Z')
+        ->and(app(Iso19115XmlValidator::class)->validate($xml)->errors)->toBe([]);
 });
+
+test('exports coverage times as schema-valid date times', function (array $coverage, string $begin, string $end) {
+    [$resource, $exporter] = iso19115Resource();
+    GeoLocation::create(['resource_id' => $resource->id, ...$coverage]);
+
+    $xml = $exporter->export($resource->fresh());
+    [, $xpath] = parseIso19115($xml);
+
+    expect($xpath->evaluate('string(//gml:TimePeriod/gml:beginPosition)'))->toBe($begin)
+        ->and($xpath->evaluate('string(//gml:TimePeriod/gml:endPosition)'))->toBe($end)
+        ->and(app(Iso19115XmlValidator::class)->validate($xml)->errors)->toBe([]);
+})->with([
+    'offset' => [
+        ['start_date' => '2023-09-22', 'start_time' => '08:00', 'end_date' => '2023-09-23', 'end_time' => '17:30:15', 'timezone' => '+01:00'],
+        '2023-09-22T08:00:00+01:00',
+        '2023-09-23T17:30:15+01:00',
+    ],
+    'UTC' => [
+        ['start_date' => '2024-08-09', 'start_time' => '10:00', 'end_date' => '2024-08-10', 'timezone' => 'UTC'],
+        '2024-08-09T10:00:00Z',
+        '2024-08-10',
+    ],
+    'no timezone' => [
+        ['start_date' => '2024-08-09', 'start_time' => '10:00', 'end_date' => '2024-08-09', 'end_time' => '11:00'],
+        '2024-08-09T10:00:00',
+        '2024-08-09T11:00:00',
+    ],
+]);
 
 test('exports a coverage instant as TimeInstant without changing its meaning', function () {
     [$resource, $exporter] = iso19115Resource();

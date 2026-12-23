@@ -68,6 +68,22 @@ it('serializes open DataCite intervals without inventing a timezone', function (
         ]))->toBe('/2026-08-27');
 });
 
+it('adds the seconds that xs:dateTime requires only to ISO endpoints', function (): void {
+    $coverage = [
+        'startDate' => '2023-09-22',
+        'startTime' => '08:00',
+        'endDate' => '2023-09-22',
+        'endTime' => '17:30:15',
+        'timezone' => '+01:00',
+    ];
+
+    expect($this->service->toIsoEndpoints($coverage))->toBe([
+        'start' => '2023-09-22T08:00:00+01:00',
+        'end' => '2023-09-22T17:30:15+01:00',
+        'mode' => 'interval',
+    ])->and($this->service->toDataCiteValue($coverage))->toBe('2023-09-22T08:00+01:00/2023-09-22T17:30:15+01:00');
+});
+
 it('preserves instant versus open-interval semantics when serializing', function (): void {
     expect($this->service->toDataCiteValue([
         'startDate' => '2026-05',

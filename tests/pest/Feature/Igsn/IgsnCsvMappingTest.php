@@ -753,8 +753,10 @@ CSV);
     $this->get($currentPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $currentDoi));
 
     $cache = Cache::tags(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
-    $previousKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($previousPage->id).':igsn';
-    $currentKey = CacheKey::LANDING_PAGE_RENDER_DATA->key($currentPage->id).':igsn';
+    $query = app(IgsnListingHierarchyQueryService::class);
+    $versionKey = static fn (Resource $sample): string => CacheKey::LANDING_PAGE_RENDER_DATA->key('igsn-family:'.$query->familyGeneration($sample->id));
+    $previousKey = $versionKey($previousChild);
+    $currentKey = $versionKey($currentChild);
     $versions = [$previousKey => $cache->get($previousKey), $currentKey => $cache->get($currentKey)];
     expect($versions[$previousKey])->toBeString()->and($versions[$currentKey])->toBeString();
 
@@ -762,7 +764,7 @@ CSV);
     Event::fakeFor(
         fn () => DB::transaction(function () use ($parent, $currentDoi, $cache, $versions): void {
             $parent->update(['doi' => $currentDoi]);
-            // A concurrent request can still use the old page versions during the edit.
+            // A concurrent request can still use the old family versions during the edit.
             foreach ($versions as $key => $version) {
                 $cache->put($key, $version, 600);
             }
@@ -770,7 +772,7 @@ CSV);
         ['eloquent.saved: '.Resource::class],
     );
 
-    expect([$cache->has($previousKey), $cache->has($currentKey)])->toBe([false, false]);
+    expect([$cache->has($versionKey($previousChild)), $cache->has($versionKey($currentChild))])->toBe([false, false]);
     $this->get($previousPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent.doi', $previousDoi));
     $this->get($currentPage->getPublicPath())->assertOk()->assertInertia(fn (Assert $props) => $props->where('resource.igsn_metadata.parent', null));
 });

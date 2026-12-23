@@ -149,6 +149,21 @@ describe('scheduleScrollToError', () => {
             await vi.waitFor(() => expect(scrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' }));
         });
 
+        it('does not scroll after it was cancelled during an animation', async () => {
+            const scrollSpy = addField();
+            const finished = Promise.resolve();
+            const [opening] = stubAnimations({ playState: 'running', target: addAccordionContent(), finished });
+
+            const cancel = scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            flush();
+            opening.playState = 'finished';
+            cancel();
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(scrollSpy).not.toHaveBeenCalled();
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
         it('does not wait for finished accordion animations or for other animations', () => {
             const scrollSpy = addField();
             stubAnimations(
@@ -235,6 +250,66 @@ describe('scheduleScrollToError', () => {
             expect(scrollAnchoring()).toBe('none');
 
             vi.advanceTimersByTime(450);
+            expect(scrollAnchoring()).toBe('');
+        });
+    });
+
+    describe('cancelling', () => {
+        const scrollAnchoring = () => document.documentElement.style.getPropertyValue('overflow-anchor');
+
+        function addField() {
+            const field = document.createElement('input');
+            field.setAttribute('data-testid', 'my-field');
+            document.body.appendChild(field);
+            return vi.spyOn(field, 'scrollIntoView');
+        }
+
+        it('drops a scroll that has not started', () => {
+            const cancelFrame = vi.spyOn(window, 'cancelAnimationFrame');
+            const scrollSpy = addField();
+
+            const cancel = scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            cancel();
+            expect(cancelFrame).toHaveBeenCalledWith(1);
+            expect(scrollAnchoring()).toBe('');
+
+            const cancelDuringDelay = scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            rAFCallback(performance.now());
+            cancelDuringDelay();
+
+            expect(vi.getTimerCount()).toBe(0);
+            expect(scrollAnchoring()).toBe('');
+            expect(scrollSpy).not.toHaveBeenCalled();
+        });
+
+        it('leaves no timer behind while the scroll settles', () => {
+            const scrollSpy = addField();
+
+            const cancel = scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            flush();
+            expect(scrollSpy).toHaveBeenCalledOnce();
+            // Focusing the field starts a short timer in jsdom. Only the wait for the scroll remains.
+            vi.advanceTimersByTime(1);
+            expect(vi.getTimerCount()).toBe(1);
+
+            cancel();
+            expect(vi.getTimerCount()).toBe(0);
+            expect(scrollAnchoring()).toBe('');
+        });
+
+        it('does not end the pause of another scroll', () => {
+            addField();
+
+            const cancel = scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+            flush();
+            vi.advanceTimersByTime(200);
+            scheduleScrollToError('[data-testid="my-field"]', 'some-section');
+
+            cancel();
+            expect(scrollAnchoring()).toBe('none');
+
+            flush();
+            vi.advanceTimersByTime(500);
             expect(scrollAnchoring()).toBe('');
         });
     });

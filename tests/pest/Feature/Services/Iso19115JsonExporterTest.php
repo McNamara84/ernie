@@ -79,6 +79,15 @@ test('handles missing legacy strings without synthetic metadata', function () {
         ->and($json['properties'])->not->toHaveKeys(['defaultLocale', 'dataQualityInfo']);
 });
 
+test('uses the first typed title as citation title when a resource has no main title', function () {
+    $resource = Resource::factory()->create();
+    $other = TitleType::firstOrCreate(['slug' => 'Other'], ['name' => 'Other', 'is_active' => true]);
+    Title::factory()->create(['resource_id' => $resource->id, 'title_type_id' => $other->id, 'value' => 'Whole rock geochemical analyses']);
+    $citation = validatedIsoJson($resource)['properties']['identificationInfo']['citation'];
+    expect($citation['title'])->toBe('Whole rock geochemical analyses')
+        ->and($citation)->not->toHaveKey('alternateTitle');
+});
+
 test('maps snapshot names affiliations identifiers and public websites without disclosing contact emails', function () {
     $resource = isoJsonResource();
     $person = Person::factory()->create(['given_name' => 'Current', 'family_name' => 'Name', 'name_identifier' => 'https://orcid.org/0000-0002-1825-0097', 'name_identifier_scheme' => 'ORCID']);

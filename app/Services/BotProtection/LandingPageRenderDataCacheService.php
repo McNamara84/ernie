@@ -9,7 +9,6 @@ use App\Models\LandingPage;
 use App\Models\LandingPageTemplate;
 use App\Models\Resource;
 use App\Services\Igsn\Export\IgsnParentExportService;
-use App\Services\IgsnSampleFamilyService;
 use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\IgsnListingHierarchyQueryService;
 use App\Services\Usage\CounterTrackingStateService;
@@ -25,6 +24,9 @@ class LandingPageRenderDataCacheService
 {
     use ChecksCacheTagging;
 
+    /** Losing a version early only causes a new render, so this may exceed the page lifetime. */
+    private const FAMILY_VERSION_TTL_SECONDS = 86400;
+
     /** @var array<int, true> */
     private array $pendingFamilyIds = [];
 
@@ -32,7 +34,7 @@ class LandingPageRenderDataCacheService
     private array $pendingParentIdentifiers = [];
 
     public function __construct(
-        private readonly IgsnSampleFamilyService $sampleFamilyService = new IgsnSampleFamilyService,
+        private readonly IgsnListingHierarchyQueryService $hierarchy = new IgsnListingHierarchyQueryService,
     ) {}
 
     /**
@@ -46,11 +48,11 @@ class LandingPageRenderDataCacheService
         if ($landingPage->resource->isIgsn()) {
             // Repair interrupted writes even on a cache hit. If recovery fails,
             // serve the last committed tree without caching a degraded render.
-            $generation = rescue(static function () use ($landingPage, $cacheable): ?string {
+            $generation = rescue(function () use ($landingPage, $cacheable): ?string {
                 app(IgsnListingHierarchyIndexService::class)->refreshPending();
 
                 return $cacheable
-                    ? app(IgsnListingHierarchyQueryService::class)->familyGeneration($landingPage->resource_id)
+                    ? $this->hierarchy->familyGeneration($landingPage->resource_id)
                     : null;
             });
             if ($generation === null) {
@@ -65,10 +67,13 @@ class LandingPageRenderDataCacheService
         $cache = $this->getCacheInstance($cacheKey->tags());
         $key = $this->renderKey($landingPage->id);
         if ($generation !== null) {
-            // A page edit can invalidate all variants by ID without walking
-            // the hierarchy. Both versions are captured before invoking the resolver.
-            $pageVersion = $cache->remember($cacheKey->key($landingPage->id).':igsn', $cacheKey->ttl(), static fn (): string => Str::random(16));
-            $key .= ':family:'.$generation.':'.$pageVersion;
+            // A page edit can invalidate all variants by ID without walking the hierarchy,
+            // and a family change invalidates all members at once. Every version is
+            // captured before invoking the resolver.
+            $newVersion = static fn (): string => Str::random(16);
+            $familyVersion = $cache->remember($this->familyVersionKey($generation), self::FAMILY_VERSION_TTL_SECONDS, $newVersion);
+            $pageVersion = $cache->remember($cacheKey->key($landingPage->id).':igsn', $cacheKey->ttl(), $newVersion);
+            $key .= ':family:'.$generation.':'.$familyVersion.':'.$pageVersion;
         }
 
         /** @var array{template: string, props: array<string, mixed>, viewData?: array<string, mixed>} */
@@ -91,6 +96,11 @@ class LandingPageRenderDataCacheService
         }
 
         return $forgotten;
+    }
+
+    private function familyVersionKey(string $generation): string
+    {
+        return CacheKey::LANDING_PAGE_RENDER_DATA->key('igsn-family:'.$generation);
     }
 
     private function renderKey(int $landingPageId, ?bool $dcatEnabled = null, ?bool $eposEnabled = null): string
@@ -154,22 +164,36 @@ class LandingPageRenderDataCacheService
     }
 
     /**
+     * Registrations change one sample after another, so the cost must not grow
+     * with the family: renewing its version invalidates the pages of all members.
+     *
      * @param  list<int>  $seeds
      * @param  list<string>  $identifiers
      */
     private function forgetFamilyPages(array $seeds, array $identifiers = []): void
     {
-        // Include seeds that have just left the inventory. General can also
-        // show a parent whose declaration is ambiguous in the family tree.
-        $ids = array_fill_keys([...$seeds, ...$this->sampleFamilyService->resourceIdsForResources($seeds)], true);
-        foreach (array_chunk($identifiers, 25) as $batch) {
-            $children = app(IgsnParentExportService::class)->declaredChildren(...$batch)->pluck('igsn_metadata.resource_id');
-            foreach ($children as $id) {
-                $ids[(int) $id] = true;
-            }
-        }
-        foreach (array_chunk(array_keys($ids), 500) as $batch) {
+        // Seeds that have just left the inventory no longer belong to a family.
+        foreach (array_chunk($seeds, 500) as $batch) {
             $this->forgetMatchingPages(LandingPage::query()->whereIn('resource_id', $batch));
+        }
+
+        // General can also show a parent whose declaration is ambiguous in the family tree.
+        $members = array_fill_keys($seeds, true);
+        foreach (array_chunk($identifiers, 25) as $batch) {
+            $children = app(IgsnParentExportService::class)->declaredChildren(...$batch);
+            foreach ((clone $children)->pluck('igsn_metadata.resource_id') as $id) {
+                $members[(int) $id] = true;
+            }
+            // Outside the inventory a page shows the parent without having a family version.
+            $this->forgetMatchingPages(LandingPage::query()
+                ->whereIn('resource_id', $children->select('igsn_metadata.resource_id'))
+                ->whereDoesntHave('resource.resourceType', fn (Builder $type) => $type->where('slug', 'physical-object')));
+        }
+
+        // Inventory samples without a family generation are never cached.
+        $cache = $this->getCacheInstance(CacheKey::LANDING_PAGE_RENDER_DATA->tags());
+        foreach ($this->hierarchy->familyGenerations(array_keys($members)) as $generation) {
+            $cache->forget($this->familyVersionKey($generation));
         }
     }
 
