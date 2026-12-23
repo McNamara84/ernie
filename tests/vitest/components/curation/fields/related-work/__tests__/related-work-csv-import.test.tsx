@@ -177,6 +177,51 @@ describe('RelatedWorkCsvImport', () => {
         expect(getImportButton()).toBeDisabled();
     });
 
+    describe('validation', () => {
+        async function uploadLines(lines: string[], activeIdentifierTypes?: string[]) {
+            render(<RelatedWorkCsvImport onImport={onImport} onClose={onClose} activeIdentifierTypes={activeIdentifierTypes} />);
+            await userEvent.upload(
+                document.getElementById('csv-upload') as HTMLInputElement,
+                new File([lines.join('\n')], 'related-works.csv', { type: 'text/csv' }),
+            );
+            await screen.findByText(/^Found \d+ validation errors?:$/);
+
+            return screen.getAllByRole('listitem').map((item) => item.textContent);
+        }
+
+        it.each([
+            ['only a header', ['identifier,relation_type'], 'CSV file is empty or has no data rows'],
+            [
+                'a missing column',
+                ['identifier,label', '10.1234/a,Example'],
+                'Missing required columns: relation_type. Optional: identifier_type (auto-detected if not provided)',
+            ],
+            ['an unterminated quote', ['identifier,relation_type', '10.1234/a,Cites', '"10.1234/b,Cites'], 'Row 3, file: Quoted field unterminated'],
+            ['a short row', ['identifier,relation_type', '10.1234/a'], 'Row 2, row: Row has insufficient columns'],
+            ['no identifier', ['identifier,relation_type', ',Cites'], 'Row 2, identifier: Identifier is required'],
+            [
+                'an overlong identifier',
+                ['identifier,relation_type', `10.1234/${'a'.repeat(2183)},Cites`],
+                'Row 2, identifier: Identifiers can contain up to 2,183 characters.',
+            ],
+        ])('reports a file with %s', async (_case, lines, message) => {
+            expect(await uploadLines(lines)).toEqual([message]);
+            expect(getImportButton()).toBeDisabled();
+        });
+
+        it('lists the allowed types for an unknown identifier type', async () => {
+            const lines = ['identifier,identifier_type,relation_type', '10.1234/a,Nope,Cites'];
+
+            expect(await uploadLines(lines, ['DOI', 'URL'])).toEqual(['Row 2, identifier_type: Invalid identifier type. Must be one of: DOI, URL']);
+        });
+
+        it('asks for the identifier type when the detected one is not active', async () => {
+            expect(await uploadLines(['identifier,relation_type', 'https://example.org/a,Cites'], ['DOI'])).toEqual([
+                'Row 2, identifier_type: Could not auto-detect identifier type. Please provide identifier_type column.',
+            ]);
+        });
+    });
+
     describe('drag and drop visual feedback', () => {
         function getDropzone(): HTMLElement {
             return document.querySelector('.border-dashed') as HTMLElement;
