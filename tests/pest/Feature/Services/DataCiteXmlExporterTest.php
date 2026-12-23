@@ -15,6 +15,7 @@ use App\Models\Language;
 use App\Models\Person;
 use App\Models\Publisher;
 use App\Models\RelatedIdentifier;
+use App\Models\RelatedItem;
 use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\ResourceContributor;
@@ -1427,6 +1428,112 @@ describe('DataCiteXmlExporter - Edge Cases', function () {
         $xml = $this->exporter->export($resource);
 
         expect($xml)->toContain('Data &amp; Analysis &lt;Test&gt; "Results"');
+    });
+
+    test('writes attribute values with special characters unchanged', function () {
+        $publisher = Publisher::factory()->create([
+            'identifier' => 'https://example.test/publisher?id=1&lang=en',
+            'identifier_scheme' => 'Registry "A&B"',
+            'scheme_uri' => 'https://example.test/registry?type=a&view=b',
+        ]);
+        $resource = Resource::factory()->create(['publisher_id' => $publisher->id]);
+
+        $creator = ResourceCreator::create([
+            'resource_id' => $resource->id,
+            'creatorable_id' => Person::factory()->create()->id,
+            'creatorable_type' => Person::class,
+            'position' => 1,
+        ]);
+        $creator->affiliations()->create([
+            'name' => 'Example Institute',
+            'identifier' => 'https://example.test/institute?id=1&lang=en',
+            'identifier_scheme' => 'Example',
+            'scheme_uri' => 'https://example.test/institutes?type=a&view=b',
+        ]);
+
+        Subject::create([
+            'resource_id' => $resource->id,
+            'value' => 'Geophysics',
+            'subject_scheme' => 'Earth & Environment',
+            'scheme_uri' => 'https://example.test/scheme?id=1&lang=en',
+            'value_uri' => 'https://example.test/concept?id=1&lang=en',
+            'classification_code' => 'A&B',
+        ]);
+
+        ResourceDate::create([
+            'resource_id' => $resource->id,
+            'date_value' => '2024-01-15',
+            'date_type_id' => DateType::firstOrCreate(
+                ['slug' => 'Created'],
+                ['name' => 'Created', 'slug' => 'Created', 'is_active' => true]
+            )->id,
+            'date_information' => 'Operator\'s "first" run & calibration',
+        ]);
+
+        ResourceRight::create([
+            'resource_id' => $resource->id,
+            'rights_text' => 'Custom license',
+            'rights_uri' => 'https://example.test/license?id=1&lang=en',
+            'rights_identifier' => 'A&B-1.0',
+            'rights_identifier_scheme' => 'Local "A&B"',
+            'scheme_uri' => 'https://example.test/licenses?type=a&view=b',
+            'source' => 'xml-upload',
+        ]);
+
+        FundingReference::create([
+            'resource_id' => $resource->id,
+            'funder_name' => 'Example Funder',
+            'funder_identifier' => 'https://example.test/funder/1',
+            'funder_identifier_type_id' => FunderIdentifierType::firstOrCreate(
+                ['slug' => 'Other'],
+                ['name' => 'Other', 'slug' => 'Other', 'is_active' => true]
+            )->id,
+            'scheme_uri' => 'https://example.test/funders?type=a&view=b',
+            'award_number' => '654321',
+            'award_uri' => 'https://example.test/award?id=1&lang=en',
+        ]);
+
+        RelatedItem::factory()->create([
+            'resource_id' => $resource->id,
+            'identifier' => 'https://example.test/item/1',
+            'identifier_type' => 'URL',
+            'related_metadata_scheme' => 'Scheme "A&B"',
+            'scheme_uri' => 'https://example.test/metadata?type=a&view=b',
+            'scheme_type' => 'A&B',
+        ]);
+
+        $document = new DOMDocument;
+        expect($document->loadXML($this->exporter->export($resource->fresh())))->toBeTrue();
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('d', 'http://datacite.org/schema/kernel-4');
+
+        $expected = [
+            '//d:publisher/@publisherIdentifier' => 'https://example.test/publisher?id=1&lang=en',
+            '//d:publisher/@publisherIdentifierScheme' => 'Registry "A&B"',
+            '//d:publisher/@schemeURI' => 'https://example.test/registry?type=a&view=b',
+            '//d:creator/d:affiliation/@affiliationIdentifier' => 'https://example.test/institute?id=1&lang=en',
+            '//d:creator/d:affiliation/@schemeURI' => 'https://example.test/institutes?type=a&view=b',
+            '//d:subject/@subjectScheme' => 'Earth & Environment',
+            '//d:subject/@schemeURI' => 'https://example.test/scheme?id=1&lang=en',
+            '//d:subject/@valueURI' => 'https://example.test/concept?id=1&lang=en',
+            '//d:subject/@classificationCode' => 'A&B',
+            '//d:date[@dateType="Created"]/@dateInformation' => 'Operator\'s "first" run & calibration',
+            '//d:rights[.="Custom license"]/@rightsURI' => 'https://example.test/license?id=1&lang=en',
+            '//d:rights[.="Custom license"]/@rightsIdentifier' => 'A&B-1.0',
+            '//d:rights[.="Custom license"]/@rightsIdentifierScheme' => 'Local "A&B"',
+            '//d:rights[.="Custom license"]/@schemeURI' => 'https://example.test/licenses?type=a&view=b',
+            '//d:funderIdentifier/@schemeURI' => 'https://example.test/funders?type=a&view=b',
+            '//d:awardNumber/@awardURI' => 'https://example.test/award?id=1&lang=en',
+            '//d:relatedItemIdentifier/@relatedMetadataScheme' => 'Scheme "A&B"',
+            '//d:relatedItemIdentifier/@schemeURI' => 'https://example.test/metadata?type=a&view=b',
+            '//d:relatedItemIdentifier/@schemeType' => 'A&B',
+        ];
+        $actual = array_map(
+            static fn (string $query): string => $xpath->evaluate("string({$query})"),
+            array_combine(array_keys($expected), array_keys($expected)),
+        );
+
+        expect($actual)->toBe($expected);
     });
 
     test('handles resource with all optional fields empty', function () {
