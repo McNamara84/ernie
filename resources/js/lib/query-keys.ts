@@ -58,6 +58,9 @@ export const queryKeys = {
     datacite: {
         action: (resourceId: number | null) => ['datacite', 'action', resourceId] as const,
     },
+    communities: {
+        list: () => ['communities', 'list'] as const,
+    },
     landingPages: {
         domains: () => ['landing-pages', 'domains'] as const,
         templates: () => ['landing-pages', 'templates'] as const,

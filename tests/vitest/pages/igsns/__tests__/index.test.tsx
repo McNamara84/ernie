@@ -26,11 +26,12 @@ vi.mock('@inertiajs/react', () => ({
 }));
 
 // Mock axios
-const { mockAxiosGet, mockAxiosPost } = vi.hoisted(() => ({ mockAxiosGet: vi.fn(), mockAxiosPost: vi.fn() }));
+const { mockAxiosGet, mockAxiosPost, mockAxiosPatch } = vi.hoisted(() => ({ mockAxiosGet: vi.fn(), mockAxiosPost: vi.fn(), mockAxiosPatch: vi.fn() }));
 vi.mock('axios', () => ({
     default: {
         get: mockAxiosGet,
         post: mockAxiosPost,
+        patch: mockAxiosPatch,
     },
     isAxiosError: (error: unknown) => error instanceof Error && 'isAxiosError' in error,
 }));
@@ -74,17 +75,20 @@ vi.mock('@/components/igsns/bulk-actions-toolbar', () => ({
         onDelete,
         onRegister,
         onSetupLandingPages,
+        onAssignCommunity,
         isRegistering,
     }: {
         selectedCount: number;
         onDelete: () => void;
         onRegister?: () => void;
         onSetupLandingPages?: () => void;
+        onAssignCommunity: () => void;
         isRegistering?: boolean;
     }) => (
         <div data-testid="bulk-toolbar">
             <span>{selectedCount} selected</span>
             <button onClick={onDelete}>Delete</button>
+            <button onClick={onAssignCommunity}>Assign community</button>
             {onSetupLandingPages && <button onClick={onSetupLandingPages}>Set up landing pages</button>}
             {onRegister && (
                 <button onClick={onRegister} disabled={isRegistering}>
@@ -176,6 +180,7 @@ function createIgsn(overrides: Partial<IgsnListRow> = {}): IgsnListRow {
         publicstatus: 'curation',
         upload_error_message: null,
         parent_resource_id: null,
+        community_id: null,
         collector: 'Dr. Smith',
         has_landing_page: false,
         created_at: '2024-06-01 10:00:00',
@@ -1347,6 +1352,65 @@ describe('IgsnsPage', () => {
             render(<IgsnsPage {...defaultProps} />);
             const lpButtons = screen.getAllByRole('button', { name: /setup landing page/i });
             expect(lpButtons).toHaveLength(2);
+        });
+    });
+
+    describe('community assignment', () => {
+        const props = {
+            ...defaultProps,
+            igsns: [createIgsn({ id: 1, igsn: 'IGSN001' }), createIgsn({ id: 2, igsn: 'IGSN002' }), createIgsn({ id: 3, igsn: 'IGSN003' })],
+        };
+
+        beforeEach(() => {
+            mockAxiosGet.mockResolvedValue({ data: [{ id: 7, name: 'ICDP' }] });
+            mockAxiosPatch.mockReset().mockResolvedValue({ data: { message: 'Assigned.' } });
+        });
+
+        async function assignToIcdp(user: ReturnType<typeof userEvent.setup>) {
+            const dialog = within(await screen.findByRole('dialog', { name: 'Assign community' }));
+            const dropdown = dialog.getByRole('combobox', { name: 'Community' });
+            await waitFor(() => expect(dropdown).toBeEnabled());
+            await user.click(dropdown);
+            await user.click(await screen.findByRole('option', { name: 'ICDP' }));
+            await user.click(dialog.getByRole('button', { name: 'Assign' }));
+            await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        }
+
+        it('assigns a single IGSN from its row without changing the selection', async () => {
+            const user = userEvent.setup();
+            render(<IgsnsPage {...props} />);
+            await user.click(screen.getByRole('checkbox', { name: 'Select IGSN001' }));
+            await user.click(within(screen.getByRole('row', { name: /IGSN002/ })).getByRole('button', { name: 'Assign Community' }));
+            await assignToIcdp(user);
+
+            expect(mockAxiosPatch).toHaveBeenCalledExactlyOnceWith('/igsns/batch/community', { ids: [2], community_id: 7 });
+            expect(screen.getByRole('checkbox', { name: 'Select IGSN001' })).toBeChecked();
+        });
+
+        it('changes nothing if the dialog is cancelled', async () => {
+            const user = userEvent.setup();
+            render(<IgsnsPage {...props} />);
+            await user.click(within(screen.getByRole('row', { name: /IGSN002/ })).getByRole('button', { name: 'Assign Community' }));
+            await user.click(within(screen.getByRole('dialog', { name: 'Assign community' })).getByRole('button', { name: 'Cancel' }));
+
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+            expect(mockAxiosPatch).not.toHaveBeenCalled();
+        });
+
+        it('assigns every selected IGSN and keeps the selection for the next action', async () => {
+            const user = userEvent.setup();
+            const { rerender } = render(<IgsnsPage {...props} />);
+            await user.click(screen.getByRole('checkbox', { name: 'Select IGSN003' }));
+            await user.click(screen.getByRole('checkbox', { name: 'Select IGSN001' }));
+            await user.click(screen.getByRole('button', { name: 'Assign community' }));
+            await assignToIcdp(user);
+
+            expect(mockAxiosPatch).toHaveBeenCalledExactlyOnceWith('/igsns/batch/community', { ids: [1, 3], community_id: 7 });
+            expect(mockRouterReload).toHaveBeenLastCalledWith(expect.objectContaining({ only: ['igsns', 'pagination', 'filterOptions'] }));
+
+            rerender(<IgsnsPage {...props} igsns={props.igsns.map((igsn) => ({ ...igsn, community_id: igsn.id === 2 ? null : 7 }))} />);
+            expect(screen.getByRole('checkbox', { name: 'Select IGSN001' })).toBeChecked();
+            expect(screen.getByRole('checkbox', { name: 'Select IGSN003' })).toBeChecked();
         });
     });
 

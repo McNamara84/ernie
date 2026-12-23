@@ -900,6 +900,7 @@ class IgsnController extends Controller
             'can_export_datacite' => $registered && DataCiteDateFormatService::isPublicationYear((string) $resource->publication_year),
             'upload_error_message' => $metadata?->upload_error_message,
             'parent_resource_id' => $metadata?->parent_resource_id,
+            'community_id' => $resource->community_id,
             'collector' => $unresolvedCollector ?? $this->formatCreator($firstCreator),
             'collector_review' => $unresolvedCollector !== null && $resource->landingPage?->is_tombstone !== true
                 && request()->user()?->can('curate-igsn-collector')
