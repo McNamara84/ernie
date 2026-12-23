@@ -1536,6 +1536,74 @@ describe('DataCiteXmlExporter - Edge Cases', function () {
         expect($actual)->toBe($expected);
     });
 
+    test('writes affiliation attributes of every party unchanged', function (string $partyClass, ?string $contributorType, string $element, array $attributes = []) {
+        $resource = Resource::factory()->create();
+        $party = $partyClass::factory()->create($attributes);
+
+        if ($contributorType === null) {
+            $entry = ResourceCreator::create([
+                'resource_id' => $resource->id,
+                'creatorable_id' => $party->id,
+                'creatorable_type' => $partyClass,
+                'position' => 1,
+            ]);
+        } else {
+            $entry = ResourceContributor::create([
+                'resource_id' => $resource->id,
+                'contributorable_id' => $party->id,
+                'contributorable_type' => $partyClass,
+                'position' => 1,
+            ]);
+            $entry->contributorTypes()->sync([
+                ContributorType::firstOrCreate(
+                    ['slug' => $contributorType],
+                    ['name' => $contributorType, 'is_active' => true]
+                )->id,
+            ]);
+        }
+
+        $entry->affiliations()->create([
+            'name' => 'Example Institute',
+            'identifier' => 'https://example.test/institute?id=1&lang=en',
+            'identifier_scheme' => 'Example',
+            'scheme_uri' => 'https://example.test/institutes?type=a&view=b',
+        ]);
+
+        $document = new DOMDocument;
+        expect($document->loadXML($this->exporter->export($resource->fresh())))->toBeTrue();
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('d', 'http://datacite.org/schema/kernel-4');
+
+        expect($xpath->evaluate("string(//d:{$element}/d:affiliation/@affiliationIdentifier)"))
+            ->toBe('https://example.test/institute?id=1&lang=en')
+            ->and($xpath->evaluate("string(//d:{$element}/d:affiliation/@schemeURI)"))
+            ->toBe('https://example.test/institutes?type=a&view=b');
+    })->with([
+        'institution creator' => [Institution::class, null, 'creator'],
+        'person contributor' => [Person::class, 'DataCollector', 'contributor'],
+        'institution contributor' => [Institution::class, 'Distributor', 'contributor'],
+        'laboratory contributor' => [Institution::class, 'HostingInstitution', 'contributor', ['name_identifier' => 'lab-1', 'name_identifier_scheme' => 'labid']],
+    ]);
+
+    test('writes the resource type of a related identifier unchanged', function () {
+        $resource = Resource::factory()->create();
+        RelatedIdentifier::create([
+            'resource_id' => $resource->id,
+            'identifier' => '10.1234/related',
+            'identifier_type_id' => IdentifierType::firstOrCreate(['slug' => 'DOI'], ['name' => 'DOI', 'is_active' => true])->id,
+            'relation_type_id' => RelationType::firstOrCreate(['slug' => 'References'], ['name' => 'References', 'is_active' => true])->id,
+            'resource_type_general' => 'Text & Data',
+            'position' => 1,
+        ]);
+
+        $document = new DOMDocument;
+        expect($document->loadXML($this->exporter->export($resource->fresh())))->toBeTrue();
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('d', 'http://datacite.org/schema/kernel-4');
+
+        expect($xpath->evaluate('string(//d:relatedIdentifier/@resourceTypeGeneral)'))->toBe('Text & Data');
+    });
+
     test('handles resource with all optional fields empty', function () {
         $resource = Resource::factory()->create();
 
