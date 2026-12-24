@@ -91,6 +91,7 @@ final readonly class SubjectEnrichmentDiscoveryService
             if ($wasStored) {
                 $stored++;
             }
+            $onProgress("Matched subject {$input->targetId}.");
         }
 
         $onProgress("Stored {$stored} subject enrichment suggestion(s); suppressed {$suppressed} subject(s).");

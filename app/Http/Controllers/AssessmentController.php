@@ -16,6 +16,7 @@ use App\Models\Resource;
 use App\Models\ResourceAssessment;
 use App\Models\ResourceAssessmentRefresh;
 use App\Models\User;
+use App\Services\Assessment\AssessmentAvailabilityService;
 use App\Services\Assessment\AssessmentRunPresenterService;
 use App\Services\Assessment\AssessmentRunService;
 use App\Services\Assessment\FairImprovementContextFactory;
@@ -37,6 +38,7 @@ class AssessmentController extends Controller
 {
     public function __construct(
         private readonly FujiAssessmentService $fujiService,
+        private readonly AssessmentAvailabilityService $assessmentAvailability,
         private readonly ResourceCacheService $resourceCache,
         private readonly ResourceImpactFilterService $filterService,
         private readonly ResourceQueryBuilder $resourceQueryBuilder,
@@ -452,19 +454,9 @@ class AssessmentController extends Controller
 
     private function assessmentUnavailableResponse(AssessmentScope $scope): ?JsonResponse
     {
-        if ($scope === AssessmentScope::IGSN) {
-            return response()->json(['error' => 'IGSN assessments are disabled until an IGSN-specific FAIR metric is available.'], 409);
-        }
+        $problem = $this->assessmentAvailability->problem($scope);
 
-        $fujiHealth = $this->fujiService->healthStatus();
-
-        if ($fujiHealth['healthy']) {
-            return null;
-        }
-
-        return response()->json([
-            'error' => $fujiHealth['message'] ?? 'F-UJI is configured but unhealthy.',
-        ], 503);
+        return $problem === null ? null : response()->json(['error' => $problem['message']], $problem['status']);
     }
 
     /**

@@ -4,6 +4,7 @@ use App\Enums\PortalScope;
 use App\Http\Controllers\Api\CitationLookupController;
 use App\Http\Controllers\Api\RelatedIdentifierCitationLabelController;
 use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\BackgroundJobController;
 use App\Http\Controllers\BatchIgsnController;
 use App\Http\Controllers\BatchIgsnRegistrationController;
 use App\Http\Controllers\BatchResourceExportController;
@@ -484,6 +485,17 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
 
         Route::get('logs/public-traffic', PublicTrafficController::class)
             ->name('logs.public-traffic');
+
+        Route::get('logs/background-jobs', [BackgroundJobController::class, 'index'])
+            ->name('logs.background-jobs');
+
+        Route::post('logs/background-jobs/{record}/cancel', [BackgroundJobController::class, 'cancel'])
+            ->middleware('can:manage-background-jobs')
+            ->name('logs.background-jobs.cancel');
+
+        Route::post('logs/background-jobs/{record}/retry', [BackgroundJobController::class, 'retry'])
+            ->middleware('can:manage-background-jobs')
+            ->name('logs.background-jobs.retry');
 
         Route::get('logs/download/{period}', [LogController::class, 'download'])
             ->name('logs.download');

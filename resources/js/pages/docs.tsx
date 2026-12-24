@@ -922,8 +922,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h3>Monitoring the Server and Viewing Application Logs</h3>
                         <p>
                             Administrators can open <strong>Logs</strong> from the <strong>Administration</strong> workspace or go directly to{' '}
-                            <code>/logs</code>. The page shows CPU and memory utilization for the entire host VM alongside recent application events
-                            and provides level and text filters for investigating the visible table.
+                            <code>/logs</code>. The page has three tabs: <strong>Logs</strong> lists recent application events with level and text
+                            filters, <strong>Background jobs</strong> shows what ERNIE is processing, and <strong>System</strong> shows public traffic
+                            and the CPU and memory utilization of the entire host VM. The address contains the open tab, so you can bookmark it.
                         </p>
 
                         <h4>Review user activity</h4>
@@ -947,19 +948,83 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             the table filters and viewer limit.
                         </p>
 
+                        <h4>Follow background jobs</h4>
+                        <p>
+                            Open the <strong>Background jobs</strong> tab to see running, paused, and waiting jobs, for example IGSN registrations,
+                            assessments, assistant discoveries, thesaurus updates, database dumps, and outgoing emails. The number on the tab counts
+                            these active jobs. The list updates every 5 seconds while jobs are active and every 30 seconds otherwise.
+                        </p>
+                        <ul className="list-inside list-disc space-y-1">
+                            <li>
+                                A large run appears as one entry with its progress and failed items, even if ERNIE processes it in many steps.{' '}
+                                <strong>Waiting steps by queue</strong> counts the steps that are due but not started yet. A growing age of the oldest
+                                step can mean that the worker of this queue is not running.
+                            </li>
+                            <li>
+                                <strong>Recently finished</strong> shows result, time, duration, and who started the job. Filter it by status or job
+                                type. Entries are normally kept for 30 days. <strong>System</strong> means that ERNIE started the job itself or that
+                                the user account no longer exists.
+                            </li>
+                            <li>
+                                Small jobs that run once per record, such as IGSN publication checks, are combined into one entry per hour. Failed
+                                ones still have an entry of their own.
+                            </li>
+                            <li>
+                                <strong>Schedule</strong> marks tasks that ERNIE runs at fixed times, for example license updates, COUNTER statistics,
+                                and cleanups. Tasks that run more than once an hour are not listed, because they would hide everything else.
+                            </li>
+                            <li>
+                                <strong>Interrupted</strong> means that a job or task disappeared without a result, for example because its queue was
+                                cleared or the server was restarted.
+                            </li>
+                            <li>
+                                Error messages are shortened, and passwords, access keys, and email addresses are removed. Search the{' '}
+                                <strong>Logs</strong> tab for the details.
+                            </li>
+                        </ul>
+
+                        <h4>Cancel or retry a background job</h4>
+                        <p>
+                            Use <strong>Cancel</strong> or <strong>Retry</strong> beside a job in the <strong>Background jobs</strong> tab. A dialog
+                            explains the effect before anything happens. If an action is not available, a note below the job gives the reason.
+                        </p>
+                        <ul className="list-inside list-disc space-y-1">
+                            <li>
+                                <strong>Waiting jobs</strong> are removed from their queue and do not start. This applies to assistant discoveries,
+                                thesaurus and PID updates, database dumps, and ELMO cache refreshes.
+                            </li>
+                            <li>
+                                <strong>Running</strong> assistant discoveries and runs stop at the next safe point, which can take a moment.
+                                Suggestions and results stored so far are kept, and changes already made at DataCite are not reverted. Updates,
+                                database dumps, and cache refreshes cannot be cancelled once they have started.
+                            </li>
+                            <li>
+                                <strong>Retry</strong> starts a failed discovery or update as a new job, and repeats failed cache refreshes and DOI or
+                                IGSN checks. For assessments, IGSN registrations, and DataCite URL updates, it repeats only the failed items.
+                            </li>
+                            <li>
+                                Emails, embargo and tombstone updates, IGSN CSV imports, landing page setups, and scheduled tasks can be neither
+                                cancelled nor retried here, because this could deliver messages twice or leave incomplete data.
+                            </li>
+                        </ul>
+                        <p>
+                            The page where a cancelled job was started reports <strong>Cancelled by an administrator</strong>. Pause or resume a run
+                            on that page; the job name links to it if there is one.
+                        </p>
+
                         <h4>Review VM utilization</h4>
                         <p>
-                            Use <strong>Last 24 hours</strong> or <strong>Last 7 days</strong> to switch both percentage charts. Current values and
-                            the latest sample time appear above the charts. A Collecting state is expected immediately after deployment or a VM
-                            restart, while Stale indicates that the scheduler has not stored a sample for more than three minutes. Missing
-                            measurements remain visible as gaps.
+                            Open the <strong>System</strong> tab and use <strong>Last 24 hours</strong> or <strong>Last 7 days</strong> to switch both
+                            percentage charts. Current values and the latest sample time appear above the charts. A Collecting state is expected
+                            immediately after deployment or a VM restart, while Stale indicates that the scheduler has not stored a sample for more
+                            than three minutes. Missing measurements remain visible as gaps.
                         </p>
 
                         <h4>Plan maintenance with public traffic</h4>
                         <p>
-                            <strong>Public traffic by weekday and hour</strong> estimates unique signed-out, non-bot visitors to published landing
-                            pages and the DOI and IGSN portals. The values are historical averages in <strong>Europe/Berlin</strong>, not a live count
-                            of currently active visitors.
+                            On the <strong>System</strong> tab, <strong>Public traffic by weekday and hour</strong> estimates unique signed-out,
+                            non-bot visitors to published landing pages and the DOI and IGSN portals. The values are historical averages in{' '}
+                            <strong>Europe/Berlin</strong>, not a live count of currently active visitors.
                         </p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>
@@ -997,7 +1062,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <WorkflowSteps>
                             <WorkflowSteps.Step number={1} title="Open the download menu">
                                 <p>
-                                    Select <strong>Download</strong> beside the Refresh action.
+                                    Select <strong>Download</strong> beside the Refresh action on the <strong>Logs</strong> tab.
                                 </p>
                             </WorkflowSteps.Step>
                             <WorkflowSteps.Step number={2} title="Choose the period">

@@ -6,6 +6,10 @@
             {
                 "title": "Assign IGSNs to a community",
                 "description": "The IGSN list has a new Assign community action for a single sample or for up to 1,000 selected samples."
+            },
+            {
+                "title": "Background jobs on the Logs page",
+                "description": "Admins can open the new Background jobs tab under Logs to see which jobs and scheduled tasks are running, how far they are, and which ones finished or failed in the last 30 days. Many jobs can be cancelled there, and failed ones can be retried."
             }
         ]
     },

@@ -10,6 +10,7 @@ use App\Models\PidSetting;
 use App\Services\Pid4instStatusService;
 use App\Services\RaidStatusService;
 use App\Services\RorStatusService;
+use App\Services\VocabularyUpdateDispatchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
@@ -28,6 +29,7 @@ class PidSettingsController extends Controller
         private readonly Pid4instStatusService $pid4instStatusService,
         private readonly RorStatusService $rorStatusService,
         private readonly RaidStatusService $raidStatusService,
+        private readonly VocabularyUpdateDispatchService $vocabularyUpdates,
     ) {}
 
     /**
@@ -111,23 +113,8 @@ class PidSettingsController extends Controller
             ], 400);
         }
 
-        $jobId = Str::uuid()->toString();
-
-        // Pre-populate cache with 'running' status before dispatching the job.
-        // This prevents a race condition where the frontend polls update-status
-        // before the queue worker has started the job (which would return 404).
-        $cacheKey = UpdatePidJob::getCacheKey($jobId);
-        Cache::put($cacheKey, [
-            'status' => 'running',
-            'pidType' => $type,
-            'progress' => 'Queued, waiting for worker...',
-            'startedAt' => now()->toIso8601String(),
-        ], now()->addHours(1));
-
-        UpdatePidJob::dispatch($type, $jobId);
-
         return response()->json([
-            'jobId' => $jobId,
+            'jobId' => $this->vocabularyUpdates->updatePidDirectory($type),
             'type' => $type,
             'displayName' => $setting->display_name,
             'message' => 'Update job started',

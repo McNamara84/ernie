@@ -1260,6 +1260,37 @@ erDiagram
         bigint cpu_idle_ticks "unsigned"
     }
 
+    background_job_records {
+        bigint id PK
+        varchar kind "queue, run, aggregate or task"
+        varchar type "job type key"
+        varchar name "job class or label"
+        uuid job_uuid UK "nullable; single queue job"
+        varchar group_type "nullable; unique with group_id"
+        varchar group_id "nullable; run ID or hour"
+        varchar connection_name "nullable"
+        varchar queue "nullable"
+        bigint queue_job_id "nullable"
+        varchar status
+        smallint attempts "default 0"
+        smallint max_tries "nullable"
+        bigint processed "nullable"
+        bigint total "nullable"
+        bigint failed_items "nullable"
+        varchar progress_message "nullable"
+        json context "nullable"
+        varchar error_class "nullable"
+        varchar error_message "max 1000, nullable"
+        bigint initiated_by_user_id FK "nullable"
+        bigint controlled_by_user_id FK "nullable"
+        timestamp queued_at "nullable"
+        timestamp started_at "nullable"
+        timestamp finished_at "nullable"
+        timestamp last_seen_at "nullable"
+        timestamp created_at
+        timestamp updated_at
+    }
+
     %% =========================================================================
     %% COMMUNITY TABLES
     %% =========================================================================
@@ -1855,6 +1886,8 @@ erDiagram
     %% Database dump relationships
     users ||--o{ database_dump_exports : "requests"
     users ||--o{ database_dump_downloads : "downloads"
+    users |o--o{ background_job_records : "initiates"
+    users |o--o{ background_job_records : "last controls"
     database_dump_exports ||--o{ database_dump_downloads : "has"
 
     %% Explicit DOI publication relationships
