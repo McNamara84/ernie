@@ -299,6 +299,17 @@ describe('Retrying a failed job', function (): void {
         expect(DB::table('jobs')->count())->toBe(0);
     });
 
+    it('allows another attempt if a discovery cannot be started', function (): void {
+        $record = controllableJob('discover_orcids', BackgroundJobStatus::FAILED);
+        config(['queue.connections.assistance.table' => 'missing_table']);
+
+        $jobId = Str::freezeUuids(fn () => controlJob($record, 'retry')->assertServerError());
+
+        expect(Cache::lock('orcid_discovery_running', 60)->get())->toBeTrue()
+            ->and(Cache::has(app(AssistantRegistrar::class)->get('orcid-suggestion')->getJobStatusCacheKey((string) $jobId)))->toBeFalse()
+            ->and($record->refresh()->controlled_by_user_id)->toBeNull();
+    });
+
     it('cannot repeat work whose subject was removed from ERNIE', function (string $type, array $context): void {
         controlJob(controllableJob($type, BackgroundJobStatus::FAILED, ['context' => $context]), 'retry')
             ->assertConflict()->assertJsonPath('message', 'ERNIE no longer has what this job worked on.');
@@ -453,6 +464,13 @@ describe('Runs', function (): void {
         expect(fn () => app(BackgroundJobControlService::class)->cancel(BackgroundJobRecord::sole(), User::factory()->beginner()->create()))
             ->toThrow(AuthorizationException::class);
     })->with([AssessmentRun::class, DataCiteUrlUpdateRun::class, IgsnRegistrationRun::class]);
+
+    it('reports a run that is deleted at the same moment', function (string $action, IgsnRegistrationRunStatus $status): void {
+        IgsnRegistrationRun::factory()->create(['status' => $status, 'failed' => 1]);
+        IgsnRegistrationRun::retrieved(fn (IgsnRegistrationRun $run) => DB::table($run->getTable())->delete());
+
+        controlJob(BackgroundJobRecord::sole(), $action)->assertConflict()->assertJsonPath('message', 'This run no longer exists.');
+    })->with([['cancel', IgsnRegistrationRunStatus::RUNNING], ['retry', IgsnRegistrationRunStatus::COMPLETED]]);
 
     it('neither cancels nor retries imports and deleted runs', function (): void {
         $import = controllableJob('igsn_csv_import', BackgroundJobStatus::RUNNING, [
