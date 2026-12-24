@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Contracts\DescribesBackgroundJob;
+use App\Contracts\HandlesCancellation;
 use App\Models\PidSetting;
 use App\Services\ElmoCacheRefreshDispatcherService;
 use App\Services\Pid4instUpdateDiagnosticsService;
 use App\Services\Pidinst\PidinstSnapshotStore;
 use App\Support\BackgroundJobs\BackgroundJobContext;
+use App\Support\BackgroundJobs\JobStatusCache;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,7 +28,7 @@ use Illuminate\Support\Str;
  * Wraps the PID-specific artisan command and provides
  * progress tracking via cache for the frontend to poll.
  */
-class UpdatePidJob implements DescribesBackgroundJob, ShouldQueue
+class UpdatePidJob implements DescribesBackgroundJob, HandlesCancellation, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -80,6 +82,11 @@ class UpdatePidJob implements DescribesBackgroundJob, ShouldQueue
     public function backgroundJobContext(): array
     {
         return ['pid_type' => $this->pidType];
+    }
+
+    public function cancelled(): void
+    {
+        JobStatusCache::markCancelled(self::getCacheKey($this->jobId));
     }
 
     /**

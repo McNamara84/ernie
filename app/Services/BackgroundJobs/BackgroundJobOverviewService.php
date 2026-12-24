@@ -10,9 +10,10 @@ use App\Models\BackgroundJobRecord;
 use App\Models\PidSetting;
 use App\Models\ThesaurusSetting;
 use App\Services\Assistance\AssistantRegistrar;
+use App\Support\BackgroundJobs\BackgroundJobActions;
 use App\Support\BackgroundJobs\BackgroundJobRegistry;
 use App\Support\BackgroundJobs\BackgroundRunSnapshot;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -37,7 +38,10 @@ use Illuminate\Support\Str;
  *     finished_at: string|null,
  *     duration_seconds: int|null,
  *     initiated_by: string|null,
- *     url: string|null
+ *     url: string|null,
+ *     cancel_effect: string|null,
+ *     retry_effect: string|null,
+ *     action_hint: string|null
  * }
  */
 final readonly class BackgroundJobOverviewService
@@ -64,6 +68,7 @@ final readonly class BackgroundJobOverviewService
 
     public function __construct(
         private BackgroundJobRegistry $registry,
+        private BackgroundJobActionService $actions,
         private AssistantRegistrar $assistants,
     ) {}
 
@@ -92,7 +97,6 @@ final readonly class BackgroundJobOverviewService
             ->orderBy('id')
             ->limit(self::ACTIVE_LIMIT)
             ->get();
-        $this->applyLiveProgress($active);
 
         $history = BackgroundJobRecord::query()
             ->whereIn('status', $status === null ? BackgroundJobStatus::terminalCases() : [$status])
@@ -108,8 +112,14 @@ final readonly class BackgroundJobOverviewService
             ->forPage($page, self::PER_PAGE)
             ->get();
 
-        $subjects = $this->subjectNames($active->concat($finished));
-        $present = fn (BackgroundJobRecord $record): array => $this->present($record, $subjects);
+        $records = $active->toBase()->concat($finished);
+        $runs = BackgroundRunSnapshot::forRecords($records);
+        foreach ($active as $record) {
+            ($runs[$record->id] ?? null)?->applyTo($record);
+        }
+        $subjects = $this->subjectNames($records);
+        $actions = $this->actions->forRecords($records, $runs);
+        $present = fn (BackgroundJobRecord $record): array => $this->present($record, $subjects, $actions[$record->id]);
 
         return [
             'enabled' => (bool) config('background_jobs.enabled'),
@@ -127,32 +137,6 @@ final readonly class BackgroundJobOverviewService
             ],
             'types' => $this->recordedTypes(),
         ];
-    }
-
-    /**
-     * Runs store every processed item in their own table only, so the history
-     * entry of an active run is completed with the current values.
-     *
-     * @param  Collection<int, BackgroundJobRecord>  $records
-     */
-    private function applyLiveProgress(Collection $records): void
-    {
-        foreach ($records->where('kind', BackgroundJobKind::RUN)->groupBy('group_type') as $type => $entries) {
-            $snapshots = BackgroundRunSnapshot::forRuns((string) $type, array_values($entries->pluck('group_id')->all()));
-            foreach ($entries as $entry) {
-                $snapshot = $snapshots[$entry->group_id ?? ''] ?? null;
-                if ($snapshot !== null) {
-                    $entry->fill([
-                        // A started job is reported before its run stores the new status.
-                        'status' => $snapshot->status === BackgroundJobStatus::QUEUED ? $entry->status : $snapshot->status,
-                        'processed' => $snapshot->processed,
-                        'total' => $snapshot->total,
-                        'failed_items' => $snapshot->failedItems,
-                        'progress_message' => $snapshot->shortMessage(),
-                    ]);
-                }
-            }
-        }
     }
 
     /**
@@ -213,10 +197,10 @@ final readonly class BackgroundJobOverviewService
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, BackgroundJobRecord>  $records
+     * @param  Collection<int, BackgroundJobRecord>  $records
      * @return array<string, array<string, string>> Display names by context key and value.
      */
-    private function subjectNames(\Illuminate\Support\Collection $records): array
+    private function subjectNames(Collection $records): array
     {
         $keys = $records->flatMap(static fn (BackgroundJobRecord $record): array => array_keys($record->context ?? []))->flip();
         $names = [];
@@ -237,7 +221,7 @@ final readonly class BackgroundJobOverviewService
      * @param  array<string, array<string, string>>  $subjects
      * @return Entry
      */
-    private function present(BackgroundJobRecord $record, array $subjects): array
+    private function present(BackgroundJobRecord $record, array $subjects, BackgroundJobActions $actions): array
     {
         $route = self::ROUTES[$record->type] ?? null;
 
@@ -260,6 +244,9 @@ final readonly class BackgroundJobOverviewService
             'duration_seconds' => $this->duration($record),
             'initiated_by' => $record->initiatedBy?->name,
             'url' => $route === null ? null : route($route, absolute: false),
+            'cancel_effect' => $actions->cancelEffect,
+            'retry_effect' => $actions->retryEffect,
+            'action_hint' => $actions->hint,
         ];
     }
 

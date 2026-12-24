@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Enums\BackgroundJobCancelMode;
 use App\Enums\BackgroundJobKind;
+use App\Support\BackgroundJobs\BackgroundJobControls;
 use App\Support\BackgroundJobs\BackgroundJobErrorSanitizer;
 use App\Support\BackgroundJobs\BackgroundJobRegistry;
 use App\Support\BackgroundJobs\BackgroundRunSnapshot;
@@ -17,6 +19,28 @@ it('describes every application job', function (): void {
         ->reject(fn (string $class): bool => (new ReflectionClass($class))->isAbstract() || $registry->has($class));
 
     expect($missing->all())->toBe([]);
+});
+
+it('has a deliberate decision about cancelling and retrying every application job', function (): void {
+    $registry = app(BackgroundJobRegistry::class);
+    $undecided = collect(File::allFiles(app_path('Jobs')))
+        ->map(fn (SplFileInfo $file): string => $registry->forClass('App\\Jobs\\'.$file->getBasename('.php'))->key)
+        ->unique()
+        ->filter(fn (string $type): bool => $registry->controls($type) == new BackgroundJobControls);
+
+    expect($undecided->all())->toBe([]);
+});
+
+it('explains the effect of every action before it happens', function (): void {
+    $registry = app(BackgroundJobRegistry::class);
+    foreach (File::allFiles(app_path('Jobs')) as $file) {
+        $controls = $registry->controls($registry->forClass('App\\Jobs\\'.$file->getBasename('.php'))->key);
+        if ($controls->cancel === BackgroundJobCancelMode::ANY_TIME) {
+            expect($controls->cancelEffect)->not->toBeEmpty();
+        }
+        expect($controls->retryEffect)->not->toBeEmpty()
+            ->and($controls->note)->not->toBeEmpty();
+    }
 });
 
 it('can read the run behind every job that belongs to one', function (): void {

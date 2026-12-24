@@ -12,12 +12,12 @@ use App\Models\DataCiteUrlUpdateRun;
 use App\Models\IgsnCsvImport;
 use App\Models\IgsnLandingPageSetupRun;
 use App\Models\IgsnRegistrationRun;
+use App\Support\BackgroundJobs\BackgroundJobQueueTable;
 use App\Support\BackgroundJobs\BackgroundJobRegistry;
 use App\Support\BackgroundJobs\BackgroundRunSnapshot;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Corrects entries that missed an event and removes expired history.
@@ -32,6 +32,7 @@ final readonly class BackgroundJobMaintenanceService
     public function __construct(
         private BackgroundJobRecorderService $recorder,
         private BackgroundJobRegistry $registry,
+        private BackgroundJobQueueTable $queueTable,
         private Schedule $schedule,
     ) {}
 
@@ -151,20 +152,7 @@ final readonly class BackgroundJobMaintenanceService
 
     private function queueJobExists(BackgroundJobRecord $record): bool
     {
-        $connection = config("queue.connections.{$record->connection_name}");
-        if (! is_array($connection) || ($connection['driver'] ?? null) !== 'database') {
-            // Without the queue table there is no evidence that the job is gone.
-            return true;
-        }
-
-        $jobs = DB::connection($connection['connection'] ?? null)->table($connection['table'] ?? 'jobs');
-        if ($record->queue_job_id !== null && $jobs->clone()->where('id', $record->queue_job_id)->exists()) {
-            return true;
-        }
-
-        // A released job has a new ID, but keeps its UUID.
-        return $jobs->where('queue', $record->queue)
-            ->where('payload', 'like', '%"uuid":"'.$record->job_uuid.'"%')
-            ->exists();
+        // Without a queue table there is no evidence that the job is gone.
+        return $this->queueTable->query($record) === null || $this->queueTable->rowId($record) !== null;
     }
 }

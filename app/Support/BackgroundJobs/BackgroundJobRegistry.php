@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support\BackgroundJobs;
 
+use App\Enums\BackgroundJobCancelMode;
 use App\Enums\BackgroundJobKind;
+use App\Enums\BackgroundJobRetryMode;
 use App\Jobs\AssessResourceRunItemJob;
 use App\Jobs\CreateDatabaseDumpJob;
 use App\Jobs\DiscoverAssistantSuggestionsJob;
@@ -148,6 +150,67 @@ final class BackgroundJobRegistry
         }
 
         return $name === null ? Str::headline($type) : Str::headline(str_replace(':', ' ', class_basename($name)));
+    }
+
+    /** Unknown types can be neither cancelled nor retried, so a new job needs a deliberate decision. */
+    public function controls(string $type): BackgroundJobControls
+    {
+        return match ($type) {
+            'assessment' => new BackgroundJobControls(
+                BackgroundJobCancelMode::ANY_TIME,
+                BackgroundJobRetryMode::RUN_ITEMS,
+                cancelEffect: 'Open items are skipped. Results stored so far are kept.',
+                retryEffect: 'Items that failed because of a service error are assessed again.',
+                note: 'Only the service errors of a completed assessment can be retried here.',
+            ),
+            'datacite_url_update' => new BackgroundJobControls(
+                BackgroundJobCancelMode::ANY_TIME,
+                BackgroundJobRetryMode::RUN_ITEMS,
+                cancelEffect: 'The run stops after the current step. URLs that were already updated at DataCite stay updated.',
+                retryEffect: 'The failed items are checked and updated at DataCite again.',
+                note: 'This run has no failed items that can be retried.',
+            ),
+            'igsn_registration' => new BackgroundJobControls(
+                BackgroundJobCancelMode::ANY_TIME,
+                BackgroundJobRetryMode::RUN_ITEMS,
+                cancelEffect: 'The run stops after the current step. IGSNs that were already registered at DataCite stay registered.',
+                retryEffect: 'The failed IGSNs are sent to DataCite again.',
+                note: 'This run has no failed items that can be retried.',
+            ),
+            'discover_relations', 'discover_orcids', 'discover_rors', 'discover_suggestions' => new BackgroundJobControls(
+                BackgroundJobCancelMode::ANY_TIME,
+                BackgroundJobRetryMode::NEW_JOB,
+                cancelEffect: 'The discovery stops at the next safe point. Suggestions stored so far are kept.',
+                retryEffect: 'A new discovery is started.',
+            ),
+            'thesaurus_update', 'pid_update' => new BackgroundJobControls(
+                BackgroundJobCancelMode::BEFORE_START,
+                BackgroundJobRetryMode::NEW_JOB,
+                retryEffect: 'A new update is started.',
+            ),
+            'database_dump' => new BackgroundJobControls(
+                BackgroundJobCancelMode::BEFORE_START,
+                note: 'Request a new dump on the Database page.',
+            ),
+            'elmo_cache_refresh' => new BackgroundJobControls(BackgroundJobCancelMode::BEFORE_START, BackgroundJobRetryMode::STORED_JOB),
+            'curation_registration_check', 'igsn_publication_check', 'resource_listing_refresh' => new BackgroundJobControls(
+                retry: BackgroundJobRetryMode::STORED_JOB,
+                note: 'This job cannot be cancelled, because ERNIE needs its result.',
+            ),
+            'embargo_access_sync', 'tombstone_sync' => new BackgroundJobControls(
+                note: 'This job changes records at DataCite, so it cannot be cancelled or retried here.',
+            ),
+            'mail', 'notification', 'embargo_notification', 'user_feedback' => new BackgroundJobControls(
+                note: 'The message may already have been delivered, so this job cannot be cancelled or retried here.',
+            ),
+            'resource_assessments' => new BackgroundJobControls(note: 'Use the Assessment page to assess the resources again.'),
+            'published_assessment_refresh' => new BackgroundJobControls(note: 'ERNIE repeats this assessment by itself.'),
+            'igsn_csv_import' => new BackgroundJobControls(note: 'An import cannot be cancelled or retried here. Open the IGSN page for its result.'),
+            'igsn_landing_page_setup' => new BackgroundJobControls(
+                note: 'A setup cannot be cancelled or retried here. Use the IGSN page to set up missing landing pages again.',
+            ),
+            default => new BackgroundJobControls,
+        };
     }
 
     /** @param array<array-key, mixed> $payload */
