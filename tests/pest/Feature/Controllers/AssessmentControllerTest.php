@@ -23,6 +23,7 @@ use App\Models\ResourceAssessmentRefresh;
 use App\Models\ResourceType;
 use App\Models\Title;
 use App\Models\User;
+use App\Services\Assessment\AssessmentAvailabilityService;
 use App\Services\Assessment\AssessmentRunService;
 use App\Services\Assessment\FujiAssessmentService;
 use Illuminate\Support\Facades\Cache;
@@ -33,7 +34,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
 
-covers(AssessmentController::class);
+covers(AssessmentController::class, AssessmentAvailabilityService::class);
 
 /**
  * @param  array<string, int|float|string>  $earned
