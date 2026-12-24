@@ -78,6 +78,7 @@ final readonly class CrossrefFunderRorDiscoveryService
             if ($wasStored) {
                 $stored++;
             }
+            $onProgress("Matched funding_reference {$input->targetId}.");
         }
 
         $onProgress("Stored {$stored} Crossref-to-ROR suggestion(s); suppressed {$suppressed} mapping(s).");

@@ -982,9 +982,34 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <strong>Logs</strong> tab for the details.
                             </li>
                         </ul>
+
+                        <h4>Cancel or retry a background job</h4>
                         <p>
-                            The tab only shows jobs. Pause, cancel, or repeat a run on the page where you started it; the job name links to that page
-                            if there is one.
+                            Use <strong>Cancel</strong> or <strong>Retry</strong> beside a job in the <strong>Background jobs</strong> tab. A dialog
+                            explains the effect before anything happens. If an action is not available, a note below the job gives the reason.
+                        </p>
+                        <ul className="list-inside list-disc space-y-1">
+                            <li>
+                                <strong>Waiting jobs</strong> are removed from their queue and do not start. This applies to assistant discoveries,
+                                thesaurus and PID updates, database dumps, and ELMO cache refreshes.
+                            </li>
+                            <li>
+                                <strong>Running</strong> assistant discoveries and runs stop at the next safe point, which can take a moment.
+                                Suggestions and results stored so far are kept, and changes already made at DataCite are not reverted. Updates,
+                                database dumps, and cache refreshes cannot be cancelled once they have started.
+                            </li>
+                            <li>
+                                <strong>Retry</strong> starts a failed discovery or update as a new job, and repeats failed cache refreshes and DOI or
+                                IGSN checks. For assessments, IGSN registrations, and DataCite URL updates, it repeats only the failed items.
+                            </li>
+                            <li>
+                                Emails, embargo and tombstone updates, IGSN CSV imports, landing page setups, and scheduled tasks can be neither
+                                cancelled nor retried here, because this could deliver messages twice or leave incomplete data.
+                            </li>
+                        </ul>
+                        <p>
+                            The page where a cancelled job was started reports <strong>Cancelled by an administrator</strong>. Pause or resume a run
+                            on that page; the job name links to it if there is one.
                         </p>
 
                         <h4>Review VM utilization</h4>

@@ -1,11 +1,17 @@
 import userEvent from '@testing-library/user-event';
 import { act, render, screen, waitFor, within } from '@tests/vitest/utils/render';
-import axios from 'axios';
+import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import BackgroundJobsPanel, { type BackgroundJob, type BackgroundJobsResponse } from '@/pages/Logs/components/background-jobs-panel';
 
-vi.mock('axios', () => ({ default: { get: vi.fn() } }));
+vi.mock('axios', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('axios')>()),
+    default: { get: vi.fn(), post: vi.fn() },
+}));
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 vi.mock('@inertiajs/react', () => ({
     Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
@@ -37,6 +43,9 @@ function job(overrides: Partial<BackgroundJob> = {}): BackgroundJob {
         duration_seconds: 120,
         initiated_by: null,
         url: null,
+        cancel_effect: null,
+        retry_effect: null,
+        action_hint: null,
         ...overrides,
     };
 }
@@ -61,6 +70,9 @@ const lastParams = () => vi.mocked(axios.get).mock.lastCall?.[1]?.params as Reco
 describe('BackgroundJobsPanel', () => {
     beforeEach(() => {
         vi.mocked(axios.get).mockReset();
+        vi.mocked(axios.post).mockReset();
+        vi.mocked(toast.success).mockReset();
+        vi.mocked(toast.error).mockReset();
     });
 
     afterEach(() => {
@@ -339,5 +351,148 @@ describe('BackgroundJobsPanel', () => {
         await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
         expect(await screen.findByText('4 background jobs changed their status.')).toBeInTheDocument();
+    });
+
+    describe('cancelling and retrying', () => {
+        const discovery = job({
+            label: 'ORCID discovery',
+            status: 'running',
+            finished_at: null,
+            cancel_effect: 'The discovery stops at the next safe point.',
+        });
+        const update = job({
+            label: 'Thesaurus update',
+            subject: 'GEMET',
+            status: 'failed',
+            retry_effect: 'A new update is started.',
+        });
+
+        const failWith = (status: number, message: string) =>
+            vi
+                .mocked(axios.post)
+                .mockRejectedValue(new AxiosError('failed', undefined, undefined, undefined, { status, data: { message } } as AxiosResponse));
+
+        it('offers only the actions that the server allows and explains missing ones', async () => {
+            answer(
+                response({
+                    active: active(
+                        discovery,
+                        job({ status: 'running', finished_at: null, action_hint: 'This job can only be cancelled before it starts.' }),
+                    ),
+                    finished: finished(
+                        update,
+                        job({ label: 'E-mail', status: 'failed', action_hint: 'The message may already have been delivered.' }),
+                        job(),
+                    ),
+                }),
+            );
+            render(<BackgroundJobsPanel />);
+
+            expect(await screen.findByRole('button', { name: 'Cancel ORCID discovery' })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Retry Thesaurus update (GEMET)' })).toBeInTheDocument();
+            expect(screen.getAllByRole('button', { name: /^(Cancel|Retry) / })).toHaveLength(2);
+            expect(screen.getByText('This job can only be cancelled before it starts.')).toBeInTheDocument();
+            expect(screen.getByText('The message may already have been delivered.')).toBeInTheDocument();
+        });
+
+        it('explains the effect, cancels the job and keeps the focus on the page', async () => {
+            const user = userEvent.setup();
+            answer(response({ active: active(discovery) }));
+            vi.mocked(axios.post).mockResolvedValue({ data: { message: 'The job stops at the next safe point.' } });
+            render(<BackgroundJobsPanel />);
+            await user.click(await screen.findByRole('button', { name: 'Cancel ORCID discovery' }));
+
+            const dialog = await screen.findByRole('alertdialog', { name: 'Cancel ORCID discovery?' });
+            expect(dialog).toHaveAccessibleDescription('The discovery stops at the next safe point.');
+            expect(axios.post).not.toHaveBeenCalled();
+
+            answer(response({ active: active({ ...discovery, status: 'cancel_requested', cancel_effect: null }) }));
+            await user.click(within(dialog).getByRole('button', { name: 'Cancel job' }));
+
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            expect(axios.post).toHaveBeenCalledExactlyOnceWith(`/logs/background-jobs/${discovery.id}/cancel`);
+            expect(toast.success).toHaveBeenCalledWith('The job stops at the next safe point.');
+            expect(screen.getByText('Cancelling')).toBeInTheDocument();
+            // The button that opened the dialog is gone.
+            expect(screen.getByRole('button', { name: 'Refresh' })).toHaveFocus();
+        });
+
+        it('retries a failed job', async () => {
+            const user = userEvent.setup();
+            answer(response({ finished: finished(update) }));
+            vi.mocked(axios.post).mockResolvedValue({ data: { message: 'Thesaurus update was started again.' } });
+            render(<BackgroundJobsPanel />);
+            await user.click(await screen.findByRole('button', { name: 'Retry Thesaurus update (GEMET)' }));
+            await user.click(await screen.findByRole('button', { name: 'Retry job' }));
+
+            await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Thesaurus update was started again.'));
+            expect(axios.post).toHaveBeenCalledExactlyOnceWith(`/logs/background-jobs/${update.id}/retry`);
+        });
+
+        it.each([['Keep job'], ['Escape']])('does nothing when the dialog is closed with %s', async (way) => {
+            const user = userEvent.setup();
+            answer(response({ active: active(discovery) }));
+            render(<BackgroundJobsPanel />);
+            const trigger = await screen.findByRole('button', { name: 'Cancel ORCID discovery' });
+            await user.click(trigger);
+            await screen.findByRole('alertdialog');
+
+            await (way === 'Escape' ? user.keyboard('{Escape}') : user.click(screen.getByRole('button', { name: way })));
+
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+            expect(axios.post).not.toHaveBeenCalled();
+            expect(trigger).toHaveFocus();
+        });
+
+        it('sends one request and stays open until the answer arrives', async () => {
+            const user = userEvent.setup();
+            answer(response({ active: active(discovery) }));
+            let finish: (value: unknown) => void = () => {};
+            vi.mocked(axios.post).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+            render(<BackgroundJobsPanel />);
+            await user.click(await screen.findByRole('button', { name: 'Cancel ORCID discovery' }));
+            const confirm = await screen.findByRole('button', { name: 'Cancel job' });
+            await user.dblClick(confirm);
+
+            expect(axios.post).toHaveBeenCalledOnce();
+            expect(confirm).toHaveAttribute('aria-disabled', 'true');
+            expect(confirm).toHaveFocus();
+            await user.keyboard('{Escape}');
+            expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+
+            await act(async () => finish({ data: { message: 'Done.' } }));
+            await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+        });
+
+        it.each([
+            [409, 'The job has just started or ended.', 'The job has just started or ended.'],
+            [422, 'Another run is already active.', 'Another run is already active.'],
+            [503, 'F-UJI is offline.', 'F-UJI is offline.'],
+            [500, 'Server Error', 'The job could not be cancelled. Please try again.'],
+            [409, '', 'The job could not be cancelled. Please try again.'],
+        ])('reports a failed request with status %i and loads the current state', async (status, message, expected) => {
+            const user = userEvent.setup();
+            answer(response({ active: active(discovery) }));
+            failWith(status, message);
+            render(<BackgroundJobsPanel />);
+            await user.click(await screen.findByRole('button', { name: 'Cancel ORCID discovery' }));
+            answer(response());
+            await user.click(await screen.findByRole('button', { name: 'Cancel job' }));
+
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expected));
+            expect(toast.success).not.toHaveBeenCalled();
+            expect(await screen.findByText('No background jobs are running')).toBeInTheDocument();
+        });
+
+        it('reports a lost connection', async () => {
+            const user = userEvent.setup();
+            answer(response({ finished: finished(update) }));
+            vi.mocked(axios.post).mockRejectedValue(new Error('offline'));
+            render(<BackgroundJobsPanel />);
+            await user.click(await screen.findByRole('button', { name: 'Retry Thesaurus update (GEMET)' }));
+            await user.click(await screen.findByRole('button', { name: 'Retry job' }));
+
+            await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The job could not be retried. Please try again.'));
+        });
     });
 });

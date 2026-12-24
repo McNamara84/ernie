@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Contracts\DescribesBackgroundJob;
+use App\Contracts\HandlesCancellation;
 use App\Models\ThesaurusSetting;
 use App\Services\ElmoCacheRefreshDispatcherService;
 use App\Support\BackgroundJobs\BackgroundJobContext;
+use App\Support\BackgroundJobs\JobStatusCache;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -25,7 +27,7 @@ use Illuminate\Support\Str;
  * get-gcmd-platforms, get-gcmd-instruments, get-chronostrat-timescale) and
  * provides progress tracking via cache for the frontend to poll.
  */
-class UpdateThesaurusJob implements DescribesBackgroundJob, ShouldQueue
+class UpdateThesaurusJob implements DescribesBackgroundJob, HandlesCancellation, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -85,6 +87,11 @@ class UpdateThesaurusJob implements DescribesBackgroundJob, ShouldQueue
     public function backgroundJobContext(): array
     {
         return ['thesaurus_type' => $this->thesaurusType];
+    }
+
+    public function cancelled(): void
+    {
+        JobStatusCache::markCancelled(self::getCacheKey($this->jobId));
     }
 
     /**

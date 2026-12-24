@@ -188,7 +188,7 @@ it('stores high-confidence suggestions for controlled GCMD path-only subjects', 
         ->and($storedSuggestions[0]['metadata']['provenance']['matching_strategy'])->toBe('exact_breadcrumb_path')
         ->and($storedSuggestions[0]['metadata']['confidence']['evidence'])->toContain('single_candidate')
         ->and($storedSuggestions[0]['metadata']['ambiguity']['status'])->toBe('none')
-        ->and(implode("\n", $progressMessages))->toContain('Stored 1 subject enrichment suggestion(s)');
+        ->and(implode("\n", $progressMessages))->toContain('Matched subject ', 'Stored 1 subject enrichment suggestion(s)');
 });
 
 it('keeps the canonical GCMD Platforms subject scheme when enriching platform metadata', function (): void {

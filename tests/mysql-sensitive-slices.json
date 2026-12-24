@@ -94,6 +94,7 @@
         "assessment": ["tests/pest/Feature/Database/AssessmentRunSchemaTest.php"],
         "editor-background": [
             "tests/pest/Feature/Database/EditorBackgroundConcurrencyTest.php",
+            "tests/pest/Feature/Database/BackgroundJobCancellationConcurrencyTest.php",
             "tests/pest/Feature/Database/ResourceContentMetadataConcurrencyTest.php",
             "tests/pest/Feature/Resources/UrlLabelImportTest.php",
             "tests/pest/Feature/Database/DataCiteConcurrentWriteTest.php"

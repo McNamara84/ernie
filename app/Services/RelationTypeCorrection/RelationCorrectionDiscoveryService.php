@@ -45,6 +45,7 @@ final class RelationCorrectionDiscoveryService
         RelatedIdentifier::with(['resource', 'identifierType', 'relationType'])->chunkById(100, function ($targets) use ($store, $progress, &$created): void {
             foreach ($targets as $target) {
                 $this->details['checked_identifiers']++;
+                $progress("Checking related identifier {$this->details['checked_identifiers']}.");
                 $before = $this->candidate->snapshot($target);
                 $own = RelationTypeRules::doi($target->resource->doi ?? '');
                 $other = RelationTypeRules::doi($target->identifier);

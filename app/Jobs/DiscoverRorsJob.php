@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Contracts\HandlesCancellation;
+use App\Exceptions\BackgroundJobCancelledException;
 use App\Services\RorDiscoveryService;
 use App\Support\BackgroundJobs\BackgroundJobContext;
+use App\Support\BackgroundJobs\JobStatusCache;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -21,7 +24,7 @@ use Illuminate\Support\Str;
  * Searches for ROR matches for affiliations, institutions, and funders
  * that lack a ROR-ID, scoring candidates by name similarity.
  */
-class DiscoverRorsJob implements ShouldQueue
+class DiscoverRorsJob implements HandlesCancellation, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -95,6 +98,7 @@ class DiscoverRorsJob implements ShouldQueue
                     'startedAt' => $startedAt,
                 ], now()->addHours(2));
                 app(BackgroundJobContext::class)->reportProgress($processed, $total, "Checking entity {$processed} of {$total}");
+                app(BackgroundJobContext::class)->checkpoint();
             });
 
             Cache::put($cacheKey, [
@@ -111,6 +115,8 @@ class DiscoverRorsJob implements ShouldQueue
                 'jobId' => $this->jobId,
                 'newRorsFound' => $newCount,
             ]);
+        } catch (BackgroundJobCancelledException) {
+            $this->cancelled();
         } catch (\Exception $e) {
             Log::error('DiscoverRorsJob failed', [
                 'jobId' => $this->jobId,
@@ -121,6 +127,12 @@ class DiscoverRorsJob implements ShouldQueue
         } finally {
             $this->releaseLock();
         }
+    }
+
+    public function cancelled(): void
+    {
+        JobStatusCache::markDiscoveryCancelled(self::getCacheKey($this->jobId));
+        $this->releaseLock();
     }
 
     /**
