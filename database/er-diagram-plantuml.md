@@ -1363,6 +1363,40 @@ entity "system_metric_samples" as system_metric_samples {
     * cpu_idle_ticks : BIGINT <<unsigned>>
 }
 
+entity "background_job_records" as background_job_records {
+    * **id** : BIGINT <<PK>>
+    --
+    * kind : VARCHAR(20)
+    * type : VARCHAR(60)
+    * name : VARCHAR(255)
+    job_uuid : UUID <<UK>> <<nullable>>
+    group_type : VARCHAR(60) <<nullable>>
+    group_id : VARCHAR(36) <<nullable>>
+    connection_name : VARCHAR(60) <<nullable>>
+    queue : VARCHAR(100) <<nullable>>
+    queue_job_id : BIGINT <<unsigned>> <<nullable>>
+    * status : VARCHAR(20)
+    * attempts : SMALLINT = 0
+    max_tries : SMALLINT <<nullable>>
+    processed : BIGINT <<unsigned>> <<nullable>>
+    total : BIGINT <<unsigned>> <<nullable>>
+    failed_items : BIGINT <<unsigned>> <<nullable>>
+    progress_message : VARCHAR(255) <<nullable>>
+    context : JSON <<nullable>>
+    error_class : VARCHAR(255) <<nullable>>
+    error_message : VARCHAR(1000) <<nullable>>
+    initiated_by_user_id : BIGINT <<FK>> <<nullable>>
+    controlled_by_user_id : BIGINT <<FK>> <<nullable>>
+    queued_at : TIMESTAMP <<nullable>>
+    started_at : TIMESTAMP <<nullable>>
+    finished_at : TIMESTAMP <<nullable>>
+    last_seen_at : TIMESTAMP <<nullable>>
+    created_at : TIMESTAMP
+    updated_at : TIMESTAMP
+    --
+    UNIQUE(group_type, group_id)
+}
+
 ' ==========================================================================
 ' COMMUNITY TABLES
 ' ==========================================================================
@@ -2005,6 +2039,8 @@ guided_tours ||--o{ user_guided_tour_assignments
 ' Database dump relationships
 users ||--o{ database_dump_exports : "user_id"
 users ||--o{ database_dump_downloads : "user_id"
+users |o--o{ background_job_records : "initiated_by_user_id"
+users |o--o{ background_job_records : "controlled_by_user_id"
 database_dump_exports ||--o{ database_dump_downloads
 
 ' Explicit DOI publication relationships

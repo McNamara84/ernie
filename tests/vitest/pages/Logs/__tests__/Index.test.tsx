@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor } from '@tests/vitest/utils/render';
+import { act, render, screen, waitFor } from '@tests/vitest/utils/render';
 import { describe, expect, it, vi } from 'vitest';
 
 import Index from '@/pages/Logs/Index';
@@ -24,6 +24,14 @@ vi.mock('@/pages/Logs/components/system-metrics-panel', () => ({
 
 vi.mock('@/pages/Logs/components/public-traffic-panel', () => ({
     default: ({ refreshKey }: { refreshKey: number }) => <div data-testid="public-traffic-panel" data-refresh-key={refreshKey} />,
+}));
+
+vi.mock('@/pages/Logs/components/background-jobs-panel', () => ({
+    default: ({ onActiveCountChange }: { onActiveCountChange: (count: number) => void }) => (
+        <button type="button" data-testid="background-jobs-panel" onClick={() => onActiveCountChange(7)}>
+            Report seven active jobs
+        </button>
+    ),
 }));
 
 vi.mock('sonner', () => ({
@@ -74,6 +82,8 @@ describe('Logs/Index', () => {
     const defaultAvailableLevels = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'];
 
     const defaultProps = {
+        tab: 'logs' as const,
+        active_background_jobs: 0,
         logs: defaultLogs,
         pagination: defaultPagination,
         filters: defaultFilters,
@@ -81,7 +91,6 @@ describe('Logs/Index', () => {
         can_delete: true,
         can_delete_all_resources: false,
     };
-
 
     it('renders safe clickable dataset and DOI links without expanding the row', async () => {
         const user = userEvent.setup();
@@ -125,24 +134,95 @@ describe('Logs/Index', () => {
         expect(screen.getByText(/Showing the most recent 50 MB/)).toBeInTheDocument();
     });
 
-    it('renders the logs page', () => {
+    it('renders only the log entries on the first tab', () => {
         render(<Index {...defaultProps} />);
 
-        expect(screen.getByTestId('system-metrics-panel')).toBeInTheDocument();
-        expect(screen.getByTestId('public-traffic-panel')).toBeInTheDocument();
+        expect(screen.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByText('Application Logs')).toBeInTheDocument();
+        expect(screen.queryByTestId('system-metrics-panel')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('background-jobs-panel')).not.toBeInTheDocument();
     });
 
-    it('refreshes server metrics with the application logs', async () => {
+    it('shows and refreshes the server panels on the System tab', async () => {
         const user = userEvent.setup();
-        render(<Index {...defaultProps} />);
+        render(<Index {...defaultProps} tab="system" logs={null} pagination={null} />);
 
+        expect(screen.queryByText('Application Logs')).not.toBeInTheDocument();
         expect(screen.getByTestId('system-metrics-panel')).toHaveAttribute('data-refresh-key', '0');
         expect(screen.getByTestId('public-traffic-panel')).toHaveAttribute('data-refresh-key', '0');
-        await user.click(screen.getByRole('button', { name: /Refresh/i }));
+        await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
         expect(screen.getByTestId('system-metrics-panel')).toHaveAttribute('data-refresh-key', '1');
         expect(screen.getByTestId('public-traffic-panel')).toHaveAttribute('data-refresh-key', '1');
+    });
+
+    it('opens a tab at once, stores it in the URL and keeps the log filters', async () => {
+        const { router } = await import('@inertiajs/react');
+        const user = userEvent.setup();
+        render(<Index {...defaultProps} filters={{ level: 'error', search: 'timeout', per_page: 50 }} />);
+
+        await user.click(screen.getByRole('tab', { name: 'Background jobs' }));
+
+        expect(router.get).toHaveBeenLastCalledWith(
+            '/logs',
+            { tab: 'jobs', level: 'error', search: 'timeout', per_page: 50 },
+            expect.objectContaining({ preserveState: true, preserveScroll: true }),
+        );
+        expect(screen.getByTestId('background-jobs-panel')).toBeInTheDocument();
+    });
+
+    it('returns to the log entries without a tab in the URL and shows a placeholder meanwhile', async () => {
+        const { router } = await import('@inertiajs/react');
+        const user = userEvent.setup();
+        const { rerender } = render(<Index {...defaultProps} tab="jobs" logs={null} pagination={null} />);
+
+        await user.click(screen.getByRole('tab', { name: 'Logs' }));
+
+        expect(router.get).toHaveBeenLastCalledWith('/logs', { per_page: 50 }, expect.any(Object));
+        expect(screen.getByRole('status', { name: 'Loading log entries' })).toBeInTheDocument();
+
+        rerender(<Index {...defaultProps} />);
+        const options = vi.mocked(router.get).mock.lastCall?.[2] as { onFinish: () => void };
+        act(() => options.onFinish());
+
+        expect(screen.getByText('Application Logs')).toBeInTheDocument();
+        expect(screen.queryByRole('status', { name: 'Loading log entries' })).not.toBeInTheDocument();
+    });
+
+    it('returns to the previous tab when the new one cannot be opened', async () => {
+        const { router } = await import('@inertiajs/react');
+        const user = userEvent.setup();
+        render(<Index {...defaultProps} tab="system" logs={null} pagination={null} />);
+
+        await user.click(screen.getByRole('tab', { name: 'Logs' }));
+        const options = vi.mocked(router.get).mock.lastCall?.[2] as { onFinish: () => void };
+        act(() => options.onFinish());
+
+        expect(screen.getByRole('tab', { name: 'System' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('stays on the last selected tab when an earlier visit is replaced', async () => {
+        const { router } = await import('@inertiajs/react');
+        const user = userEvent.setup();
+        render(<Index {...defaultProps} />);
+
+        await user.click(screen.getByRole('tab', { name: 'Background jobs' }));
+        const replaced = vi.mocked(router.get).mock.lastCall?.[2] as { onFinish: () => void };
+        await user.click(screen.getByRole('tab', { name: 'System' }));
+        act(() => replaced.onFinish());
+
+        expect(screen.getByRole('tab', { name: 'System' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('shows the number of active background jobs and prefers the open list', async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(<Index {...defaultProps} active_background_jobs={2} />);
+        expect(screen.getByRole('tab', { name: 'Background jobs 2 active' })).toBeInTheDocument();
+
+        rerender(<Index {...defaultProps} tab="jobs" logs={null} pagination={null} active_background_jobs={2} />);
+        await user.click(screen.getByTestId('background-jobs-panel'));
+
+        expect(screen.getByRole('tab', { name: 'Background jobs 7 active' })).toBeInTheDocument();
     });
 
     it('displays log count', () => {

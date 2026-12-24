@@ -21,6 +21,12 @@ enum BackgroundJobStatus: string
         return [self::QUEUED, self::RUNNING, self::PAUSED, self::CANCEL_REQUESTED];
     }
 
+    /** @return list<self> */
+    public static function terminalCases(): array
+    {
+        return [self::COMPLETED, self::FAILED, self::CANCELLED, self::INTERRUPTED];
+    }
+
     public function isActive(): bool
     {
         return in_array($this, self::activeCases(), true);
