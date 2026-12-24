@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Contracts\HandlesCancellation;
+use App\Exceptions\BackgroundJobCancelledException;
 use App\Services\RelationDiscoveryService;
 use App\Support\BackgroundJobs\BackgroundJobContext;
+use App\Support\BackgroundJobs\JobStatusCache;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -21,7 +24,7 @@ use Illuminate\Support\Str;
  * Queries ScholExplorer and DataCite Event Data APIs for all registered DOIs
  * and stores new suggestions for curator review.
  */
-class DiscoverRelationsJob implements ShouldQueue
+class DiscoverRelationsJob implements HandlesCancellation, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -98,6 +101,7 @@ class DiscoverRelationsJob implements ShouldQueue
                     'startedAt' => $startedAt,
                 ], now()->addHours(2));
                 app(BackgroundJobContext::class)->reportProgress($processed, $total, "Checking DOI {$processed} of {$total}");
+                app(BackgroundJobContext::class)->checkpoint();
             });
 
             Cache::put($cacheKey, [
@@ -116,6 +120,8 @@ class DiscoverRelationsJob implements ShouldQueue
                 'newRelationsFound' => $result['created'],
                 'updatedRelations' => $result['updated'],
             ]);
+        } catch (BackgroundJobCancelledException) {
+            $this->cancelled();
         } catch (\Exception $e) {
             Log::error('DiscoverRelationsJob failed', [
                 'jobId' => $this->jobId,
@@ -126,6 +132,12 @@ class DiscoverRelationsJob implements ShouldQueue
         } finally {
             $this->releaseLock();
         }
+    }
+
+    public function cancelled(): void
+    {
+        JobStatusCache::markDiscoveryCancelled(self::getCacheKey($this->jobId));
+        $this->releaseLock();
     }
 
     /**

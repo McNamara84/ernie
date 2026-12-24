@@ -9,7 +9,7 @@
             },
             {
                 "title": "Background jobs on the Logs page",
-                "description": "Admins can open the new Background jobs tab under Logs to see which jobs are running, how far they are, and which ones finished or failed in the last 30 days."
+                "description": "Admins can open the new Background jobs tab under Logs to see which jobs and scheduled tasks are running, how far they are, and which ones finished or failed in the last 30 days. Many jobs can be cancelled there, and failed ones can be retried."
             }
         ]
     },

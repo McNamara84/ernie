@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Contracts\HandlesCancellation;
+use App\Exceptions\BackgroundJobCancelledException;
 use App\Services\OrcidDiscoveryService;
 use App\Support\BackgroundJobs\BackgroundJobContext;
+use App\Support\BackgroundJobs\JobStatusCache;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -21,7 +24,7 @@ use Illuminate\Support\Str;
  * Searches for ORCID matches for persons (creators/contributors) who lack an ORCID,
  * scoring candidates by affiliation similarity and respecting API rate limits.
  */
-class DiscoverOrcidsJob implements ShouldQueue
+class DiscoverOrcidsJob implements HandlesCancellation, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -98,6 +101,7 @@ class DiscoverOrcidsJob implements ShouldQueue
                     'startedAt' => $startedAt,
                 ], now()->addHours(2));
                 app(BackgroundJobContext::class)->reportProgress($processed, $total, "Checking person {$processed} of {$total}");
+                app(BackgroundJobContext::class)->checkpoint();
             });
 
             Cache::put($cacheKey, [
@@ -114,6 +118,8 @@ class DiscoverOrcidsJob implements ShouldQueue
                 'jobId' => $this->jobId,
                 'newOrcidsFound' => $newCount,
             ]);
+        } catch (BackgroundJobCancelledException) {
+            $this->cancelled();
         } catch (\Exception $e) {
             Log::error('DiscoverOrcidsJob failed', [
                 'jobId' => $this->jobId,
@@ -124,6 +130,12 @@ class DiscoverOrcidsJob implements ShouldQueue
         } finally {
             $this->releaseLock();
         }
+    }
+
+    public function cancelled(): void
+    {
+        JobStatusCache::markDiscoveryCancelled(self::getCacheKey($this->jobId));
+        $this->releaseLock();
     }
 
     /**

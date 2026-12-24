@@ -427,6 +427,11 @@ class AppServiceProvider extends ServiceProvider
             return $user->role === UserRole::ADMIN;
         });
 
+        // Cancel and retry background jobs on the Logs page (Admin only)
+        Gate::define('manage-background-jobs', function (User $user): bool {
+            return $user->role === UserRole::ADMIN;
+        });
+
         // Access to Statistics page (Admin, Group Leader)
         Gate::define('access-statistics', function (User $user): bool {
             return $user->role === UserRole::ADMIN

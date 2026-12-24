@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Contracts\DescribesBackgroundJob;
+use App\Contracts\HandlesCancellation;
 use App\Contracts\ReportsDiscoveryDetails;
 use App\Enums\CacheKey;
+use App\Exceptions\BackgroundJobCancelledException;
 use App\Services\Assistance\AssistantRegistrar;
 use App\Services\Assistance\GenericTableAssistant;
 use App\Support\BackgroundJobs\BackgroundJobContext;
+use App\Support\BackgroundJobs\JobStatusCache;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -28,7 +31,7 @@ use Illuminate\Support\Str;
  * Existing assistants (ORCID, ROR, Relations) use their own dedicated job classes.
  * Only new assistant modules that extend GenericTableAssistant use this job.
  */
-class DiscoverAssistantSuggestionsJob implements DescribesBackgroundJob, ShouldQueue
+class DiscoverAssistantSuggestionsJob implements DescribesBackgroundJob, HandlesCancellation, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -128,6 +131,7 @@ class DiscoverAssistantSuggestionsJob implements DescribesBackgroundJob, ShouldQ
                     'startedAt' => $startedAt,
                 ], now()->addHours(2));
                 app(BackgroundJobContext::class)->reportProgress(null, null, $progressMessage);
+                app(BackgroundJobContext::class)->checkpoint();
             });
 
             Cache::put($cacheKey, [
@@ -151,6 +155,8 @@ class DiscoverAssistantSuggestionsJob implements DescribesBackgroundJob, ShouldQ
                 CacheKey::ASSISTANCE_TOTAL_PENDING_COUNT->forget();
                 CacheKey::ASSISTANCE_COMMUNITY_OPTIONS->forget();
             }
+        } catch (BackgroundJobCancelledException) {
+            $this->cancelled();
         } catch (\Exception $e) {
             Log::error('DiscoverAssistantSuggestionsJob failed', [
                 'assistantId' => $this->assistantId,
@@ -162,6 +168,12 @@ class DiscoverAssistantSuggestionsJob implements DescribesBackgroundJob, ShouldQ
         } finally {
             $this->releaseLock();
         }
+    }
+
+    public function cancelled(): void
+    {
+        JobStatusCache::markDiscoveryCancelled($this->getCacheKey());
+        $this->releaseLock();
     }
 
     /**

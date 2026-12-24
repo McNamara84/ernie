@@ -1262,7 +1262,7 @@ erDiagram
 
     background_job_records {
         bigint id PK
-        varchar kind "queue, run or aggregate"
+        varchar kind "queue, run, aggregate or task"
         varchar type "job type key"
         varchar name "job class or label"
         uuid job_uuid UK "nullable; single queue job"

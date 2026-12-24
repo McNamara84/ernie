@@ -46,7 +46,8 @@ final readonly class SpdxRightsDiscoveryService
         $unsupported = 0;
         $insufficient = 0;
 
-        foreach ($inputs as $input) {
+        foreach ($inputs->values() as $index => $input) {
+            $onProgress('Checking rights statement '.($index + 1)." of {$inputCount}.");
             $result = $this->matcher->match($input, $lookup);
 
             if (! $result->isMatched()) {

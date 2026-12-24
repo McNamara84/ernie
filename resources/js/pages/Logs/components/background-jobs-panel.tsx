@@ -1,7 +1,20 @@
 import { Link } from '@inertiajs/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import axios from 'axios';
-import { Ban, CheckCircle2, CircleSlash, Clock3, History, Loader2, type LucideIcon, PauseCircle, RefreshCw, Unplug, XCircle } from 'lucide-react';
+import {
+    Ban,
+    CheckCircle2,
+    CircleSlash,
+    Clock3,
+    History,
+    Loader2,
+    type LucideIcon,
+    PauseCircle,
+    RefreshCw,
+    RotateCcw,
+    Unplug,
+    XCircle,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -15,11 +28,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
+import { BackgroundJobActionDialog, type JobAction } from './background-job-action-dialog';
+
 type JobStatus = 'queued' | 'running' | 'paused' | 'cancel_requested' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
 export interface BackgroundJob {
     id: number;
-    kind: 'queue' | 'run' | 'aggregate';
+    kind: 'queue' | 'run' | 'aggregate' | 'task';
     label: string;
     subject: string | null;
     status: JobStatus;
@@ -36,6 +51,10 @@ export interface BackgroundJob {
     duration_seconds: number | null;
     initiated_by: string | null;
     url: string | null;
+    /** What happens to the job, or null if the action is not available */
+    cancel_effect: string | null;
+    retry_effect: string | null;
+    action_hint: string | null;
 }
 
 export interface BackgroundJobsResponse {
@@ -46,6 +65,8 @@ export interface BackgroundJobsResponse {
     finished: { data: BackgroundJob[]; current_page: number; last_page: number; total: number };
     types: Array<{ value: string; label: string }>;
 }
+
+type RequestAction = (action: JobAction, trigger: HTMLElement) => void;
 
 interface BackgroundJobsPanelProps {
     onActiveCountChange?: (count: number) => void;
@@ -122,6 +143,11 @@ function timeText(job: BackgroundJob): string {
     return job.status === 'paused' ? `Started ${formatDuration(job.duration_seconds)} ago` : `Running for ${formatDuration(job.duration_seconds)}`;
 }
 
+/** Null when ERNIE added the job itself or when the user no longer exists. */
+function initiator(job: BackgroundJob): string | null {
+    return job.kind === 'task' ? 'Schedule' : job.initiated_by;
+}
+
 function StatusBadge({ status }: { status: JobStatus }) {
     const { label, icon: Icon, className } = statusContent[status];
 
@@ -148,9 +174,42 @@ function JobName({ job }: { job: BackgroundJob }) {
     );
 }
 
-function ActiveJob({ job }: { job: BackgroundJob }) {
+/** The server decides which actions a job has, and explains why one is missing. */
+function JobActions({ job, onAction }: { job: BackgroundJob; onAction: RequestAction }) {
+    const name = job.subject ? `${job.label} (${job.subject})` : job.label;
+    const actions = [
+        { kind: 'cancel', label: 'Cancel', icon: Ban, effect: job.cancel_effect },
+        { kind: 'retry', label: 'Retry', icon: RotateCcw, effect: job.retry_effect },
+    ] as const;
+
+    return (
+        <>
+            {actions.map(
+                ({ kind, label, icon: Icon, effect }) =>
+                    effect !== null && (
+                        <Button
+                            key={kind}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="mt-2"
+                            aria-label={`${label} ${name}`}
+                            onClick={(event) => onAction({ kind, jobId: job.id, name, effect }, event.currentTarget)}
+                        >
+                            <Icon aria-hidden="true" />
+                            {label}
+                        </Button>
+                    ),
+            )}
+            {job.action_hint && <p className="mt-1 text-xs break-words text-muted-foreground">{job.action_hint}</p>}
+        </>
+    );
+}
+
+function ActiveJob({ job, onAction }: { job: BackgroundJob; onAction: RequestAction }) {
     const percent = job.processed !== null && job.total ? Math.min(100, Math.round((job.processed / job.total) * 100)) : null;
-    const details = [progressText(job), attemptText(job), timeText(job), job.initiated_by ? `Started by ${job.initiated_by}` : null].filter(Boolean);
+    const startedBy = initiator(job);
+    const details = [progressText(job), attemptText(job), timeText(job), startedBy && `Started by ${startedBy}`].filter(Boolean);
 
     return (
         <li className="space-y-2 rounded-md border p-3">
@@ -163,12 +222,15 @@ function ActiveJob({ job }: { job: BackgroundJob }) {
             {percent !== null && <Progress value={percent} aria-label={`${job.label} progress`} />}
             {job.message && <p className="text-sm break-words">{job.message}</p>}
             {job.error && <p className="text-sm break-words text-destructive">{job.error}</p>}
-            <p className="text-xs break-words text-muted-foreground">{details.join(' · ')}</p>
+            <div>
+                <p className="text-xs break-words text-muted-foreground">{details.join(' · ')}</p>
+                <JobActions job={job} onAction={onAction} />
+            </div>
         </li>
     );
 }
 
-function FinishedJobRow({ job }: { job: BackgroundJob }) {
+function FinishedJobRow({ job, onAction }: { job: BackgroundJob; onAction: RequestAction }) {
     const details = [progressText(job), attemptText(job)].filter(Boolean).join(' · ');
 
     return (
@@ -180,10 +242,11 @@ function FinishedJobRow({ job }: { job: BackgroundJob }) {
                 <JobName job={job} />
                 {details && <p className="text-xs text-muted-foreground">{details}</p>}
                 {job.error && <p className="mt-1 max-w-2xl text-sm break-words text-destructive">{job.error}</p>}
+                <JobActions job={job} onAction={onAction} />
             </TableCell>
             <TableCell className="align-top tabular-nums">{formatTime(job.finished_at)}</TableCell>
             <TableCell className="align-top tabular-nums">{job.duration_seconds === null ? '—' : formatDuration(job.duration_seconds)}</TableCell>
-            <TableCell className="align-top">{job.initiated_by ?? 'System'}</TableCell>
+            <TableCell className="align-top">{initiator(job) ?? 'System'}</TableCell>
         </TableRow>
     );
 }
@@ -202,7 +265,10 @@ export default function BackgroundJobsPanel({ onActiveCountChange }: BackgroundJ
     const [type, setType] = useState(ALL);
     const [page, setPage] = useState(1);
     const [announcement, setAnnouncement] = useState('');
+    const [action, setAction] = useState<JobAction | null>(null);
     const previouslyActive = useRef<BackgroundJob[]>([]);
+    const actionTrigger = useRef<HTMLElement | null>(null);
+    const refreshButton = useRef<HTMLButtonElement>(null);
 
     const { data, isPlaceholderData, isError, refetch } = useQuery({
         queryKey: queryKeys.logs.backgroundJobs(status, type, page),
@@ -231,6 +297,17 @@ export default function BackgroundJobsPanel({ onActiveCountChange }: BackgroundJ
     const filter = (apply: () => void) => {
         apply();
         setPage(1);
+    };
+
+    const requestAction: RequestAction = (requested, trigger) => {
+        actionTrigger.current = trigger;
+        setAction(requested);
+    };
+
+    /** The button that opened the dialog is gone if the job has left its list. */
+    const restoreFocus = (event: Event) => {
+        event.preventDefault();
+        (actionTrigger.current?.isConnected ? actionTrigger.current : refreshButton.current)?.focus();
     };
 
     if (!data) {
@@ -263,6 +340,7 @@ export default function BackgroundJobsPanel({ onActiveCountChange }: BackgroundJ
             <p className="sr-only" role="status" aria-live="polite">
                 {announcement}
             </p>
+            <BackgroundJobActionDialog action={action} onClose={() => setAction(null)} onSettled={refetch} onCloseAutoFocus={restoreFocus} />
 
             {!data.enabled && (
                 <Alert>
@@ -283,7 +361,7 @@ export default function BackgroundJobsPanel({ onActiveCountChange }: BackgroundJ
                         <CardTitle>Running and waiting</CardTitle>
                         <CardDescription>Updates automatically while this page is open.</CardDescription>
                     </div>
-                    <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => void refetch()}>
+                    <Button ref={refreshButton} type="button" variant="outline" size="sm" className="self-start" onClick={() => void refetch()}>
                         <RefreshCw aria-hidden="true" className="mr-2 size-4" />
                         Refresh
                     </Button>
@@ -294,7 +372,7 @@ export default function BackgroundJobsPanel({ onActiveCountChange }: BackgroundJ
                     ) : (
                         <ul className="space-y-2" aria-label="Running and waiting jobs">
                             {active.jobs.map((job) => (
-                                <ActiveJob key={job.id} job={job} />
+                                <ActiveJob key={job.id} job={job} onAction={requestAction} />
                             ))}
                         </ul>
                     )}
@@ -376,7 +454,7 @@ export default function BackgroundJobsPanel({ onActiveCountChange }: BackgroundJ
                                 </TableHeader>
                                 <TableBody>
                                     {finished.data.map((job) => (
-                                        <FinishedJobRow key={job.id} job={job} />
+                                        <FinishedJobRow key={job.id} job={job} onAction={requestAction} />
                                     ))}
                                 </TableBody>
                             </Table>

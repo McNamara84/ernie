@@ -14,4 +14,7 @@ enum BackgroundJobKind: string
 
     /** One entry per type and hour for small jobs that run once per resource. */
     case AGGREGATE = 'aggregate';
+
+    /** One entry per execution of a scheduled task. */
+    case TASK = 'task';
 }

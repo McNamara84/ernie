@@ -12,6 +12,7 @@ use App\Models\ThesaurusSetting;
 use App\Services\ElmoCacheRefreshDispatcherService;
 use App\Services\ThesaurusStatusService;
 use App\Services\VocabularyCacheService;
+use App\Services\VocabularyUpdateDispatchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +28,8 @@ use Illuminate\Support\Str;
 class ThesaurusSettingsController extends Controller
 {
     public function __construct(
-        private readonly ThesaurusStatusService $statusService
+        private readonly ThesaurusStatusService $statusService,
+        private readonly VocabularyUpdateDispatchService $vocabularyUpdates,
     ) {}
 
     /**
@@ -132,23 +134,8 @@ class ThesaurusSettingsController extends Controller
             ], 400);
         }
 
-        $jobId = Str::uuid()->toString();
-
-        // Pre-populate cache with 'running' status before dispatching the job.
-        // This prevents a race condition where the frontend polls update-status
-        // before the queue worker has started the job (which would return 404).
-        $cacheKey = UpdateThesaurusJob::getCacheKey(strtolower($jobId));
-        Cache::put($cacheKey, [
-            'status' => 'running',
-            'thesaurusType' => $type,
-            'progress' => 'Queued, waiting for worker...',
-            'startedAt' => now()->toIso8601String(),
-        ], now()->addHours(1));
-
-        UpdateThesaurusJob::dispatch($type, $jobId);
-
         return response()->json([
-            'jobId' => $jobId,
+            'jobId' => $this->vocabularyUpdates->updateThesaurus($type),
             'type' => $type,
             'displayName' => $thesaurus->display_name,
             'message' => 'Update job started',

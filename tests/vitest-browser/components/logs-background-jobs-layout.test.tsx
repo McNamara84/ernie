@@ -7,7 +7,7 @@ import { expect, page, render, test } from '../helpers/test';
 
 const axiosGetMock = vi.hoisted(() => vi.fn());
 
-vi.mock('axios', () => ({ default: { get: axiosGetMock } }));
+vi.mock('axios', () => ({ default: { get: axiosGetMock, post: vi.fn() }, isAxiosError: () => false }));
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     Link: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => (
@@ -38,6 +38,9 @@ const base: BackgroundJob = {
     duration_seconds: 3725,
     initiated_by: 'Maximiliane Musterfrau-Beispielhausen',
     url: '/igsns',
+    cancel_effect: 'The run stops after the current step. IGSNs that were already registered at DataCite stay registered.',
+    retry_effect: null,
+    action_hint: null,
 };
 
 const response: BackgroundJobsResponse = {
@@ -70,6 +73,8 @@ const response: BackgroundJobsResponse = {
                 attempts: 2,
                 max_tries: 3,
                 duration_seconds: null,
+                cancel_effect: null,
+                action_hint: 'This job can only be cancelled before it starts.',
                 error: 'cURL_error_28_Operation_timed_out_after_30001_milliseconds_with_0_bytes_received',
                 url: null,
             },
@@ -87,6 +92,7 @@ const response: BackgroundJobsResponse = {
                 kind: 'queue',
                 label: 'Database dump',
                 status: 'completed',
+                cancel_effect: null,
                 processed: null,
                 total: null,
                 failed_items: null,
@@ -102,6 +108,8 @@ const response: BackgroundJobsResponse = {
                 label: 'Thesaurus update',
                 subject: 'GEMET',
                 status: 'failed',
+                cancel_effect: null,
+                retry_effect: 'A new update is started.',
                 processed: null,
                 total: null,
                 failed_items: null,
@@ -193,4 +201,11 @@ test.each([320, 1280])('keeps tabs, job progress and controls inside a %i px wid
 
     expect(outside).toEqual([]);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+
+    await page.getByRole('button', { name: 'Cancel IGSN registration' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Cancel IGSN registration?' });
+    await expect.element(dialog.getByRole('button', { name: 'Cancel job' })).toBeVisible();
+    const { left, right } = dialog.element().getBoundingClientRect();
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(window.innerWidth);
 });

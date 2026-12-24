@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\BackgroundJobs;
 
+use App\Enums\BackgroundJobStatus;
+use App\Exceptions\BackgroundJobCancelledException;
 use App\Models\BackgroundJobRecord;
 use Illuminate\Support\Str;
 
@@ -18,6 +20,10 @@ final class BackgroundJobContext
     private ?string $failure = null;
 
     private ?float $progressStoredAt = null;
+
+    private ?float $cancellationCheckedAt = null;
+
+    private bool $cancelled = false;
 
     public function __construct(
         private readonly BackgroundJobGuard $guard,
@@ -35,6 +41,8 @@ final class BackgroundJobContext
         $this->jobUuid = null;
         $this->failure = null;
         $this->progressStoredAt = null;
+        $this->cancellationCheckedAt = null;
+        $this->cancelled = false;
     }
 
     /** Mark the job as failed although it returns without an exception. */
@@ -67,16 +75,51 @@ final class BackgroundJobContext
         });
     }
 
+    /**
+     * Stop here if an administrator has cancelled the job. Call this only where
+     * the results stored so far are complete.
+     *
+     * @throws BackgroundJobCancelledException
+     */
+    public function checkpoint(): void
+    {
+        $jobUuid = $this->jobUuid;
+        if ($jobUuid === null) {
+            return;
+        }
+
+        if (! $this->cancelled && $this->intervalHasPassed($this->cancellationCheckedAt)) {
+            $this->cancellationCheckedAt = microtime(true);
+            $this->guard->run(function () use ($jobUuid): void {
+                $this->cancelled = BackgroundJobRecord::query()->where('job_uuid', $jobUuid)
+                    ->where('status', BackgroundJobStatus::CANCEL_REQUESTED)->exists();
+            });
+        }
+
+        if ($this->cancelled) {
+            throw new BackgroundJobCancelledException;
+        }
+    }
+
+    public function wasCancelled(): bool
+    {
+        return $this->cancelled;
+    }
+
     private function progressIsDue(?int $processed, ?int $total): bool
     {
-        $now = microtime(true);
         $isLast = $processed !== null && $total !== null && $processed >= $total;
-        if (! $isLast && $this->progressStoredAt !== null
-            && $now - $this->progressStoredAt < (int) config('background_jobs.progress_interval_seconds', 2)) {
+        if (! $isLast && ! $this->intervalHasPassed($this->progressStoredAt)) {
             return false;
         }
-        $this->progressStoredAt = $now;
+        $this->progressStoredAt = microtime(true);
 
         return true;
+    }
+
+    /** Many jobs report progress for every record, which would mean as many queries. */
+    private function intervalHasPassed(?float $since): bool
+    {
+        return $since === null || microtime(true) - $since >= (int) config('background_jobs.progress_interval_seconds', 2);
     }
 }
