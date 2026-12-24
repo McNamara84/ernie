@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Contracts\HandlesCancellation;
 use App\Models\DatabaseDumpExport;
 use App\Services\DatabaseDumps\DatabaseDumpService;
 use Illuminate\Bus\Queueable;
@@ -14,7 +15,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
-class CreateDatabaseDumpJob implements ShouldQueue
+class CreateDatabaseDumpJob implements HandlesCancellation, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -39,6 +40,15 @@ class CreateDatabaseDumpJob implements ShouldQueue
         }
 
         $databaseDumpService->createDump($export);
+    }
+
+    public function cancelled(): void
+    {
+        DatabaseDumpExport::query()->whereKey($this->exportId)->update([
+            'status' => DatabaseDumpExport::STATUS_FAILED,
+            'finished_at' => now(),
+            'error_message' => 'Cancelled by an administrator before it started.',
+        ]);
     }
 
     public function failed(?\Throwable $exception): void

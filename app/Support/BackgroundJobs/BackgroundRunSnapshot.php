@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Support\BackgroundJobs;
 
 use App\Enums\AssessmentRunStatus;
+use App\Enums\AssessmentScope;
+use App\Enums\BackgroundJobKind;
 use App\Enums\BackgroundJobStatus;
 use App\Enums\DataCiteUrlUpdateRunStatus;
 use App\Enums\IgsnCsvImportStatus;
 use App\Enums\IgsnRegistrationRunStatus;
 use App\Models\AssessmentRun;
+use App\Models\BackgroundJobRecord;
 use App\Models\DataCiteUrlUpdateRun;
 use App\Models\IgsnCsvImport;
 use App\Models\IgsnLandingPageSetupItem;
@@ -17,6 +20,7 @@ use App\Models\IgsnLandingPageSetupRun;
 use App\Models\IgsnRegistrationRun;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -47,6 +51,7 @@ final readonly class BackgroundRunSnapshot
         public ?Carbon $queuedAt = null,
         public ?Carbon $startedAt = null,
         public ?Carbon $finishedAt = null,
+        public int $retryableItems = 0,
     ) {}
 
     /**
@@ -91,6 +96,43 @@ final readonly class BackgroundRunSnapshot
         return $snapshots;
     }
 
+    /**
+     * Read the runs behind several history entries with a fixed number of queries.
+     *
+     * @param  Collection<int, BackgroundJobRecord>  $records
+     * @return array<int, self> Snapshots by entry ID
+     */
+    public static function forRecords(Collection $records): array
+    {
+        $snapshots = [];
+        foreach ($records->where('kind', BackgroundJobKind::RUN)->groupBy('group_type') as $type => $entries) {
+            $runs = self::forRuns((string) $type, array_values($entries->pluck('group_id')->all()));
+            foreach ($entries as $entry) {
+                if (isset($runs[$entry->group_id ?? ''])) {
+                    $snapshots[$entry->id] = $runs[$entry->group_id ?? ''];
+                }
+            }
+        }
+
+        return $snapshots;
+    }
+
+    /**
+     * Runs store every processed item in their own table only, so the history
+     * entry of an active run is completed with the current values. Not saved.
+     */
+    public function applyTo(BackgroundJobRecord $record): void
+    {
+        $record->fill([
+            // A started job is reported before its run stores the new status.
+            'status' => $this->status === BackgroundJobStatus::QUEUED ? $record->status : $this->status,
+            'processed' => $this->processed,
+            'total' => $this->total,
+            'failed_items' => $this->failedItems,
+            'progress_message' => $this->shortMessage(),
+        ]);
+    }
+
     private static function fromAssessment(AssessmentRun $run): self
     {
         // A queue job builds the item list, so preparing is background work here.
@@ -110,6 +152,8 @@ final readonly class BackgroundRunSnapshot
             queuedAt: $run->created_at,
             startedAt: $run->started_at,
             finishedAt: $run->completed_at ?? $run->cancelled_at,
+            // IGSN assessments are disabled until an IGSN-specific metric is available. A new run has no counts yet.
+            retryableItems: $run->status === AssessmentRunStatus::COMPLETED && $run->scope !== AssessmentScope::IGSN ? (int) $run->service_errors : 0,
         );
     }
 
@@ -133,6 +177,7 @@ final readonly class BackgroundRunSnapshot
             queuedAt: $run->created_at,
             startedAt: $run->started_at,
             finishedAt: $run->completed_at ?? $run->cancelled_at,
+            retryableItems: BackgroundJobStatus::from($run->status->value)->isTerminal() ? (int) $run->failed : 0,
         );
     }
 
@@ -156,6 +201,7 @@ final readonly class BackgroundRunSnapshot
             queuedAt: $run->created_at,
             startedAt: $run->started_at,
             finishedAt: $run->completed_at ?? $run->cancelled_at,
+            retryableItems: BackgroundJobStatus::from($run->status->value)->isTerminal() ? (int) $run->failed : 0,
         );
     }
 

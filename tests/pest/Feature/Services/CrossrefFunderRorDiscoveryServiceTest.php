@@ -313,7 +313,7 @@ it('stores high-confidence suggestions for exact active ROR fundref mappings', f
         ])
         ->and($gfzSuggestion['suggestedValue'])->toBe('https://ror.org/04z8jg394')
         ->and($gfzSuggestion['metadata']['proposed']['matched_external_id']['matched_in'])->toBe('external_ids[type=fundref].all')
-        ->and($progressMessages)->not->toBeEmpty();
+        ->and(implode("\n", $progressMessages))->toContain('Matched funding_reference ');
 });
 
 it('ignores non-scalar FundRef external ID values while matching candidates', function (): void {

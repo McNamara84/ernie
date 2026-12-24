@@ -14,6 +14,7 @@ use App\Http\Requests\Assistance\IndexAssistanceRequest;
 use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\User;
+use App\Services\Assistance\AssistantDiscoveryDispatchService;
 use App\Services\Assistance\AssistantRegistrar;
 use App\Services\Assistance\BatchSuggestionActionService;
 use App\Services\DataCiteSyncService;
@@ -21,7 +22,6 @@ use App\Services\RorDiscoveryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,6 +35,7 @@ class AssistanceController extends Controller
 {
     public function __construct(
         private readonly AssistantRegistrar $registrar,
+        private readonly AssistantDiscoveryDispatchService $discoveries,
         private readonly BatchSuggestionActionService $batchActionService,
         private readonly RorDiscoveryService $rorDiscoveryService,
         private readonly DataCiteSyncService $dataCiteSyncService,
@@ -116,34 +117,11 @@ class AssistanceController extends Controller
             return response()->json(['error' => 'Unknown assistant.'], 404);
         }
 
-        $lock = Cache::lock($assistant->getLockKey(), 7200);
+        $jobId = $this->discoveries->start($assistant);
 
-        if (! $lock->get()) {
-            return response()->json([
-                'error' => $assistant->getManifest()->statusLabels['already_running']
-                    ?? 'A discovery job is already running.',
-            ], 409);
-        }
-
-        $jobId = Str::uuid()->toString();
-
-        try {
-            Cache::put($assistant->getJobStatusCacheKey($jobId), [
-                'status' => 'queued',
-                'progress' => 'Waiting to start...',
-                'startedAt' => now()->toIso8601String(),
-                'lockOwner' => $lock->owner(),
-            ], now()->addHours(2));
-
-            $assistant->dispatchDiscovery($jobId, $lock->owner());
-        } catch (\Throwable $e) {
-            $lock->release();
-            Cache::forget($assistant->getJobStatusCacheKey($jobId));
-
-            throw $e;
-        }
-
-        return response()->json(['jobId' => $jobId]);
+        return $jobId === null
+            ? response()->json(['error' => $this->discoveries->alreadyRunningMessage($assistant)], 409)
+            : response()->json(['jobId' => $jobId]);
     }
 
     /**
@@ -294,31 +272,15 @@ class AssistanceController extends Controller
 
         foreach ($this->registrar->getAll() as $assistant) {
             $id = $assistant->getId();
-            $lock = Cache::lock($assistant->getLockKey(), 7200);
-
-            if (! $lock->get()) {
-                $result["{$id}Error"] = $assistant->getManifest()->statusLabels['already_running']
-                    ?? 'A discovery job is already running.';
-
-                continue;
-            }
-
-            $jobId = Str::uuid()->toString();
 
             try {
-                Cache::put($assistant->getJobStatusCacheKey($jobId), [
-                    'status' => 'queued',
-                    'progress' => 'Waiting to start...',
-                    'startedAt' => now()->toIso8601String(),
-                    'lockOwner' => $lock->owner(),
-                ], now()->addHours(2));
-
-                $assistant->dispatchDiscovery($jobId, $lock->owner());
-                $result["{$id}JobId"] = $jobId;
+                $jobId = $this->discoveries->start($assistant);
+                if ($jobId === null) {
+                    $result["{$id}Error"] = $this->discoveries->alreadyRunningMessage($assistant);
+                } else {
+                    $result["{$id}JobId"] = $jobId;
+                }
             } catch (\Throwable $e) {
-                $lock->release();
-                Cache::forget($assistant->getJobStatusCacheKey($jobId));
-
                 report($e);
                 $result["{$id}Error"] = "{$assistant->getName()} could not be started.";
             }

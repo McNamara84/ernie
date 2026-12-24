@@ -137,9 +137,14 @@ final readonly class BackgroundJobRecorderService
         }
 
         $failure = $this->context->failure();
-        $this->guard->run(function () use ($type, $uuid, $failure): void {
+        $status = match (true) {
+            $this->context->wasCancelled() => BackgroundJobStatus::CANCELLED,
+            $failure !== null => BackgroundJobStatus::FAILED,
+            default => BackgroundJobStatus::COMPLETED,
+        };
+        $this->guard->run(function () use ($type, $uuid, $status, $failure): void {
             $updated = $uuid === null ? 0 : BackgroundJobRecord::query()->where('job_uuid', $uuid)->update([
-                'status' => $failure === null ? BackgroundJobStatus::COMPLETED : BackgroundJobStatus::FAILED,
+                'status' => $status,
                 'error_class' => null,
                 'error_message' => $failure,
                 'finished_at' => now(),

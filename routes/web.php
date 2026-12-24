@@ -489,6 +489,14 @@ Route::middleware(['auth', 'verified', PrioritizeInteractiveApiRequests::class])
         Route::get('logs/background-jobs', [BackgroundJobController::class, 'index'])
             ->name('logs.background-jobs');
 
+        Route::post('logs/background-jobs/{record}/cancel', [BackgroundJobController::class, 'cancel'])
+            ->middleware('can:manage-background-jobs')
+            ->name('logs.background-jobs.cancel');
+
+        Route::post('logs/background-jobs/{record}/retry', [BackgroundJobController::class, 'retry'])
+            ->middleware('can:manage-background-jobs')
+            ->name('logs.background-jobs.retry');
+
         Route::get('logs/download/{period}', [LogController::class, 'download'])
             ->name('logs.download');
 
