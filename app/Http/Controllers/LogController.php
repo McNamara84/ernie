@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\LogDownloadPeriod;
+use App\Services\BackgroundJobs\BackgroundJobOverviewService;
 use App\Services\LogDownloadService;
 use App\Services\LogService;
 use Carbon\CarbonImmutable;
@@ -34,16 +35,17 @@ class LogController extends Controller
     private const MAX_PER_PAGE = 200;
 
     /**
-     * Display the logs page.
+     * Display the logs page. The log files are only read for the tab that shows them.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, BackgroundJobOverviewService $backgroundJobs): Response
     {
+        $tab = in_array($request->input('tab'), ['jobs', 'system'], true) ? $request->input('tab') : 'logs';
         $perPage = min((int) $request->input('per_page', 50), self::MAX_PER_PAGE);
         $page = (int) $request->input('page', 1);
         $level = $request->input('level');
         $search = $request->input('search');
 
-        $logs = $this->logService->getLogs(
+        $logs = $tab !== 'logs' ? null : $this->logService->getLogs(
             perPage: $perPage,
             page: $page,
             level: $level,
@@ -51,9 +53,11 @@ class LogController extends Controller
         );
 
         return Inertia::render('Logs/Index', [
-            'logs' => $logs['data'],
-            'truncated' => $logs['truncated'],
-            'pagination' => [
+            'tab' => $tab,
+            'active_background_jobs' => $backgroundJobs->activeCount(),
+            'logs' => $logs['data'] ?? null,
+            'truncated' => $logs['truncated'] ?? false,
+            'pagination' => $logs === null ? null : [
                 'current_page' => $logs['current_page'],
                 'last_page' => $logs['last_page'],
                 'per_page' => $logs['per_page'],

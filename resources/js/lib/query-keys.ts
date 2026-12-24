@@ -40,6 +40,7 @@ export const queryKeys = {
     logs: {
         systemMetrics: (period: string, refreshKey: number) => ['logs', 'system-metrics', period, refreshKey] as const,
         publicTraffic: (period: string, refreshKey: number) => ['logs', 'public-traffic', period, refreshKey] as const,
+        backgroundJobs: (status: string, type: string, page: number) => ['logs', 'background-jobs', status, type, page] as const,
     },
     jobs: {
         status: (url: string) => ['jobs', 'status', url] as const,
