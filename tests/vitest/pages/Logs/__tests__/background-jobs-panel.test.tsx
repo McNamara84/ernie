@@ -470,7 +470,7 @@ describe('BackgroundJobsPanel', () => {
             [503, 'F-UJI is offline.', 'F-UJI is offline.'],
             [500, 'Server Error', 'The job could not be cancelled. Please try again.'],
             [409, '', 'The job could not be cancelled. Please try again.'],
-        ])('reports a failed request with status %i and loads the current state', async (status, message, expected) => {
+        ])('answers status %i with message "%s" by reporting "%s" and loading the current state', async (status, message, expected) => {
             const user = userEvent.setup();
             answer(response({ active: active(discovery) }));
             failWith(status, message);

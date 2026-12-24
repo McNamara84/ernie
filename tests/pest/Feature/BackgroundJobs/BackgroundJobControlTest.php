@@ -405,6 +405,7 @@ describe('Runs', function (): void {
 
     it('retries the failed items of a run', function (string $model, string $itemModel, BackedEnum $completed, BackedEnum $queued, array $item): void {
         Queue::fake();
+        config(['fuji.base_url' => 'https://fuji.test']);
         $this->mock(FujiAssessmentService::class)->shouldReceive('healthStatus')->andReturn(['healthy' => true, 'message' => null, 'statusCode' => 200]);
         $run = $model::factory()->create([
             'status' => $completed, 'total' => 1, 'processed' => 1, 'completed_at' => now(),
