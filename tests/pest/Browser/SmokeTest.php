@@ -66,6 +66,8 @@ describe('Admin Pages Smoke Test', function (): void {
         $pages = visit([
             '/users',
             '/logs',
+            '/logs?tab=jobs',
+            '/logs?tab=system',
             '/data-editor-settings',
             '/settings/appearance',
         ]);

@@ -88,6 +88,18 @@ final class BackgroundJobRegistry
             : new BackgroundJobType(...$type);
     }
 
+    /** Unregistered jobs share the type "other" and are named after their class. */
+    public function label(string $type, ?string $name = null): string
+    {
+        foreach (self::TYPES as [$key, $label]) {
+            if ($key === $type) {
+                return $label;
+            }
+        }
+
+        return $name === null ? Str::headline($type) : Str::headline(class_basename($name));
+    }
+
     /** @param array<array-key, mixed> $payload */
     public function forPayload(array $payload): BackgroundJobType
     {

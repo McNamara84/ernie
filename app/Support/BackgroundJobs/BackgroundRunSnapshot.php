@@ -12,6 +12,7 @@ use App\Enums\IgsnRegistrationRunStatus;
 use App\Models\AssessmentRun;
 use App\Models\DataCiteUrlUpdateRun;
 use App\Models\IgsnCsvImport;
+use App\Models\IgsnLandingPageSetupItem;
 use App\Models\IgsnLandingPageSetupRun;
 use App\Models\IgsnRegistrationRun;
 use Carbon\Carbon;
@@ -48,17 +49,46 @@ final readonly class BackgroundRunSnapshot
         public ?Carbon $finishedAt = null,
     ) {}
 
-    /** Returns null while the run is not background work yet. */
-    public static function from(Model $run): ?self
+    /**
+     * Returns null while the run is not background work yet.
+     *
+     * @param  array<string, array<string, int>>|null  $itemCounts  Known item counts of landing page setups
+     */
+    public static function from(Model $run, ?array $itemCounts = null): ?self
     {
         return match (true) {
             $run instanceof AssessmentRun => self::fromAssessment($run),
             $run instanceof DataCiteUrlUpdateRun => self::fromUrlUpdate($run),
             $run instanceof IgsnRegistrationRun => self::fromRegistration($run),
             $run instanceof IgsnCsvImport => self::fromCsvImport($run),
-            $run instanceof IgsnLandingPageSetupRun => self::fromLandingPageSetup($run),
+            $run instanceof IgsnLandingPageSetupRun => self::fromLandingPageSetup($run, ($itemCounts ?? self::itemCounts([$run->id]))[$run->id] ?? []),
             default => null,
         };
+    }
+
+    /**
+     * Read several runs of one type with a fixed number of queries.
+     *
+     * @param  list<string|null>  $ids
+     * @return array<string, self>
+     */
+    public static function forRuns(string $type, array $ids): array
+    {
+        $model = self::MODELS[$type] ?? null;
+        if ($model === null) {
+            return [];
+        }
+
+        $itemCounts = $type === 'igsn_landing_page_setup' ? self::itemCounts($ids) : [];
+        $snapshots = [];
+        foreach ($model::query()->whereKey($ids)->get() as $run) {
+            $snapshot = self::from($run, $itemCounts);
+            if ($snapshot !== null) {
+                $snapshots[$snapshot->id] = $snapshot;
+            }
+        }
+
+        return $snapshots;
     }
 
     private static function fromAssessment(AssessmentRun $run): self
@@ -151,12 +181,28 @@ final readonly class BackgroundRunSnapshot
         );
     }
 
-    private static function fromLandingPageSetup(IgsnLandingPageSetupRun $run): self
+    /**
+     * @param  list<string|null>  $runIds
+     * @return array<string, array<string, int>> Number of items by run and item status.
+     */
+    private static function itemCounts(array $runIds): array
     {
-        $counts = $run->items()->toBase()->selectRaw('status, count(*) as amount')->groupBy('status')->pluck('amount', 'status');
-        $total = (int) $counts->sum();
-        $pending = (int) $counts->get('pending', 0);
-        $failed = (int) $counts->get('failed', 0);
+        $counts = [];
+        $rows = IgsnLandingPageSetupItem::query()->toBase()->whereIn('run_id', $runIds)
+            ->selectRaw('run_id, status, count(*) as amount')->groupBy('run_id', 'status')->get();
+        foreach ($rows as $row) {
+            $counts[(string) $row->run_id][(string) $row->status] = (int) $row->amount;
+        }
+
+        return $counts;
+    }
+
+    /** @param array<string, int> $counts */
+    private static function fromLandingPageSetup(IgsnLandingPageSetupRun $run, array $counts): self
+    {
+        $total = array_sum($counts);
+        $pending = $counts['pending'] ?? 0;
+        $failed = $counts['failed'] ?? 0;
 
         return new self(
             type: 'igsn_landing_page_setup',
