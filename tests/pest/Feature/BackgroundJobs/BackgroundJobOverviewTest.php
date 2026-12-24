@@ -216,6 +216,21 @@ it('names the subject, the initiator and the reason of a failure', function (): 
         ->and($jobs[4])->toMatchArray(['label' => 'Rebuild Search Index Job', 'subject' => null]);
 });
 
+it('lists scheduled tasks together with the jobs', function (): void {
+    overviewJobEntry(['kind' => BackgroundJobKind::TASK, 'type' => 'counter_aggregation', 'name' => 'counter:aggregate', 'job_uuid' => null]);
+    overviewJobEntry(['kind' => BackgroundJobKind::TASK, 'type' => 'other', 'name' => 'reports:send-summary', 'job_uuid' => null]);
+    overviewJobEntry();
+
+    $this->getJson('/logs/background-jobs?type=counter_aggregation')->assertOk()
+        ->assertJsonPath('finished.total', 1)
+        ->assertJsonPath('finished.data.0.kind', 'task')
+        ->assertJsonPath('finished.data.0.label', 'COUNTER usage aggregation')
+        ->assertJsonPath('finished.data.0.duration_seconds', 180)
+        ->assertJsonPath('types.*.label', ['COUNTER usage aggregation', 'Database dump', 'Other']);
+    $this->getJson('/logs/background-jobs?type=other')->assertOk()
+        ->assertJsonPath('finished.data.0.label', 'Reports Send Summary');
+});
+
 it('gives combined entries a number of jobs but no duration', function (): void {
     overviewJobEntry([
         'kind' => BackgroundJobKind::AGGREGATE, 'type' => 'igsn_publication_check', 'job_uuid' => null,

@@ -12,7 +12,9 @@ use App\Models\DataCiteUrlUpdateRun;
 use App\Models\IgsnCsvImport;
 use App\Models\IgsnLandingPageSetupRun;
 use App\Models\IgsnRegistrationRun;
+use App\Support\BackgroundJobs\BackgroundJobRegistry;
 use App\Support\BackgroundJobs\BackgroundRunSnapshot;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +26,14 @@ final readonly class BackgroundJobMaintenanceService
 {
     private const int CHUNK_SIZE = 100;
 
-    public function __construct(private BackgroundJobRecorderService $recorder) {}
+    /** Laravel's default for withoutOverlapping(). */
+    private const int DEFAULT_OVERLAP_MINUTES = 1440;
+
+    public function __construct(
+        private BackgroundJobRecorderService $recorder,
+        private BackgroundJobRegistry $registry,
+        private Schedule $schedule,
+    ) {}
 
     /** @return int Number of entries that were marked as interrupted. */
     public function reconcile(): int
@@ -51,7 +60,8 @@ final readonly class BackgroundJobMaintenanceService
             ->where('last_seen_at', '<', now()->subSeconds((int) config('background_jobs.interrupted_after_seconds', 300)))
             ->chunkById(self::CHUNK_SIZE, function ($records) use (&$interrupted): void {
                 foreach ($records as $record) {
-                    if (! $this->queueJobExists($record)) {
+                    $lost = $record->kind === BackgroundJobKind::TASK ? $this->taskWasLost($record) : ! $this->queueJobExists($record);
+                    if ($lost) {
                         $interrupted += $this->interrupt($record);
                     }
                 }
@@ -110,6 +120,33 @@ final readonly class BackgroundJobMaintenanceService
             'status' => BackgroundJobStatus::INTERRUPTED,
             'finished_at' => now(),
         ]);
+    }
+
+    private function taskWasLost(BackgroundJobRecord $record): bool
+    {
+        // A later execution can only end if this one no longer blocks it.
+        $replaced = BackgroundJobRecord::query()
+            ->where('kind', BackgroundJobKind::TASK)
+            ->where('type', $record->type)
+            ->where('name', $record->name)
+            ->where('id', '>', $record->id)
+            ->whereNotNull('finished_at')
+            ->exists();
+
+        return $replaced || ($record->started_at !== null
+            && $record->started_at->lt(now()->subMinutes($this->overlapMinutes($record->name))));
+    }
+
+    /** After this time, Laravel starts the task again even if it did not end. */
+    private function overlapMinutes(string $taskName): int
+    {
+        foreach ($this->schedule->events() as $task) {
+            if ($this->registry->taskName($task) === $taskName) {
+                return $task->expiresAt;
+            }
+        }
+
+        return self::DEFAULT_OVERLAP_MINUTES;
     }
 
     private function queueJobExists(BackgroundJobRecord $record): bool

@@ -19,7 +19,7 @@ type JobStatus = 'queued' | 'running' | 'paused' | 'cancel_requested' | 'complet
 
 export interface BackgroundJob {
     id: number;
-    kind: 'queue' | 'run' | 'aggregate';
+    kind: 'queue' | 'run' | 'aggregate' | 'task';
     label: string;
     subject: string | null;
     status: JobStatus;
@@ -122,6 +122,11 @@ function timeText(job: BackgroundJob): string {
     return job.status === 'paused' ? `Started ${formatDuration(job.duration_seconds)} ago` : `Running for ${formatDuration(job.duration_seconds)}`;
 }
 
+/** Null when ERNIE added the job itself or when the user no longer exists. */
+function initiator(job: BackgroundJob): string | null {
+    return job.kind === 'task' ? 'Schedule' : job.initiated_by;
+}
+
 function StatusBadge({ status }: { status: JobStatus }) {
     const { label, icon: Icon, className } = statusContent[status];
 
@@ -150,7 +155,8 @@ function JobName({ job }: { job: BackgroundJob }) {
 
 function ActiveJob({ job }: { job: BackgroundJob }) {
     const percent = job.processed !== null && job.total ? Math.min(100, Math.round((job.processed / job.total) * 100)) : null;
-    const details = [progressText(job), attemptText(job), timeText(job), job.initiated_by ? `Started by ${job.initiated_by}` : null].filter(Boolean);
+    const startedBy = initiator(job);
+    const details = [progressText(job), attemptText(job), timeText(job), startedBy && `Started by ${startedBy}`].filter(Boolean);
 
     return (
         <li className="space-y-2 rounded-md border p-3">
@@ -183,7 +189,7 @@ function FinishedJobRow({ job }: { job: BackgroundJob }) {
             </TableCell>
             <TableCell className="align-top tabular-nums">{formatTime(job.finished_at)}</TableCell>
             <TableCell className="align-top tabular-nums">{job.duration_seconds === null ? '—' : formatDuration(job.duration_seconds)}</TableCell>
-            <TableCell className="align-top">{job.initiated_by ?? 'System'}</TableCell>
+            <TableCell className="align-top">{initiator(job) ?? 'System'}</TableCell>
         </TableRow>
     );
 }

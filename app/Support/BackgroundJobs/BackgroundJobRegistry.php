@@ -30,12 +30,14 @@ use App\Jobs\UpdatePidJob;
 use App\Jobs\UpdateThesaurusJob;
 use App\Jobs\VerifyCurationRegistrationJob;
 use App\Jobs\VerifyIgsnPublicationJob;
+use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Mail\SendQueuedMailable;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Str;
 
 /**
- * Decides how each queue job appears in the background job history.
+ * Decides how each queue job and scheduled task appears in the background job history.
  */
 final class BackgroundJobRegistry
 {
@@ -73,6 +75,31 @@ final class BackgroundJobRegistry
         RefreshPublishedResourceAssessmentJob::class => ['published_assessment_refresh', 'Published resource assessment', BackgroundJobKind::AGGREGATE],
     ];
 
+    /**
+     * Scheduled tasks by command or name. Listed tasks are recorded however often they are due.
+     *
+     * @var array<string, array{string, string}>
+     */
+    private const array TASKS = [
+        'spdx:sync-licenses' => ['spdx_license_sync', 'SPDX license update'],
+        'rights:update-usage-count' => ['license_usage_count', 'License usage count'],
+        // Due every 15 minutes, but its condition normally lets it run once a day.
+        'igsn:sync-plant-list' => ['plant_list_sync', 'WFO plant list update'],
+        'touch-vocabulary-caches' => ['vocabulary_cache_extension', 'Vocabulary cache extension'],
+        'counter:aggregate' => ['counter_aggregation', 'COUNTER usage aggregation'],
+        'counter:update-lists' => ['counter_list_update', 'COUNTER list update'],
+        'oaipmh:purge-tokens' => ['oai_pmh_token_cleanup', 'OAI-PMH token cleanup'],
+        'database-dumps:cleanup' => ['database_dump_cleanup', 'Database dump cleanup'],
+        'cleanup-feedback-screenshots' => ['feedback_screenshot_cleanup', 'Feedback screenshot cleanup'],
+        'prune-igsn-csv-import-files' => ['igsn_csv_file_cleanup', 'IGSN CSV file cleanup'],
+        'system-metrics:prune' => ['system_metrics_cleanup', 'Server metrics cleanup'],
+        'public-traffic:prune' => ['public_traffic_cleanup', 'Public traffic cleanup'],
+        'background-jobs:prune' => ['background_job_cleanup', 'Background job history cleanup'],
+    ];
+
+    /** The queue job of this task has an entry of its own. */
+    private const array UNRECORDED_TASKS = ['discover-relations'];
+
     public function has(string $class): bool
     {
         return isset(self::TYPES[$class]);
@@ -88,16 +115,39 @@ final class BackgroundJobRegistry
             : new BackgroundJobType(...$type);
     }
 
-    /** Unregistered jobs share the type "other" and are named after their class. */
+    /** Returns null for tasks that would fill the history or that already appear as a queue job. */
+    public function forTask(Event $task): ?BackgroundJobType
+    {
+        $name = $this->taskName($task);
+        if (in_array($name, self::UNRECORDED_TASKS, true)) {
+            return null;
+        }
+
+        [$key, $label] = self::TASKS[$name] ?? ['other', $this->label('other', $name)];
+        // With a fixed minute, a new task runs at most once an hour.
+        $isRare = preg_match('/^\d+\s/', $task->expression) === 1;
+
+        return $isRare || isset(self::TASKS[$name]) ? new BackgroundJobType($key, $label, BackgroundJobKind::TASK) : null;
+    }
+
+    /** The command without its arguments, or the name of a scheduled closure. */
+    public function taskName(Event $task): string
+    {
+        return $task instanceof CallbackEvent
+            ? $task->getSummaryForDisplay()
+            : Str::before(Str::after(Event::normalizeCommand($task->command ?? ''), 'php artisan '), ' ');
+    }
+
+    /** Unregistered jobs and tasks share the type "other" and are named after their class or command. */
     public function label(string $type, ?string $name = null): string
     {
-        foreach (self::TYPES as [$key, $label]) {
+        foreach ([...self::TYPES, ...self::TASKS] as [$key, $label]) {
             if ($key === $type) {
                 return $label;
             }
         }
 
-        return $name === null ? Str::headline($type) : Str::headline(class_basename($name));
+        return $name === null ? Str::headline($type) : Str::headline(str_replace(':', ' ', class_basename($name)));
     }
 
     /** @param array<array-key, mixed> $payload */
