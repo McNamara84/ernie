@@ -27,7 +27,6 @@ use App\Support\BackgroundJobs\BackgroundJobActions;
 use App\Support\BackgroundJobs\BackgroundJobQueueTable;
 use App\Support\BackgroundJobs\BackgroundJobRegistry;
 use App\Support\BackgroundJobs\BackgroundRunSnapshot;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -120,7 +119,6 @@ final readonly class BackgroundJobControlService
             $run instanceof AssessmentRun => $this->assessments->cancel($run, $user),
             $run instanceof DataCiteUrlUpdateRun => $this->urlUpdates->cancel($run, $user),
             $run instanceof IgsnRegistrationRun => $this->registrations->cancel($run, $user),
-            default => throw new ConflictHttpException('This run cannot be cancelled here.'),
         };
 
         return $run instanceof AssessmentRun ? 'The run was cancelled.' : 'The run stops after the current step.';
@@ -140,21 +138,23 @@ final readonly class BackgroundJobControlService
             $run instanceof AssessmentRun => $this->assessments->retryServiceFailures($run, $user),
             $run instanceof DataCiteUrlUpdateRun => $this->urlUpdates->retryFailed($run, $user),
             $run instanceof IgsnRegistrationRun => $this->registrations->retryFailed($run, $user),
-            default => throw new ConflictHttpException('This run cannot be retried here.'),
         };
     }
 
     /** The permissions of the page that normally controls the run also apply here. */
-    private function authorizedRun(BackgroundJobRecord $record, User $user): ?Model
+    private function authorizedRun(BackgroundJobRecord $record, User $user): AssessmentRun|DataCiteUrlUpdateRun|IgsnRegistrationRun
     {
         $model = BackgroundRunSnapshot::MODELS[$record->group_type ?? ''] ?? null;
         $run = $model === null ? null : $model::query()->find($record->group_id);
-        match (true) {
-            $run instanceof AssessmentRun => Gate::forUser($user)->authorize('run-assessment'),
-            $run instanceof DataCiteUrlUpdateRun => Gate::forUser($user)->authorize('update-datacite-landing-page-urls'),
-            $run instanceof IgsnRegistrationRun => Gate::forUser($user)->authorize('manage-igsn-registration-run', $run),
-            default => null,
-        };
+        if ($run instanceof AssessmentRun) {
+            Gate::forUser($user)->authorize('run-assessment');
+        } elseif ($run instanceof DataCiteUrlUpdateRun) {
+            Gate::forUser($user)->authorize('update-datacite-landing-page-urls');
+        } elseif ($run instanceof IgsnRegistrationRun) {
+            Gate::forUser($user)->authorize('manage-igsn-registration-run', $run);
+        } else {
+            throw new ConflictHttpException('This run no longer exists.');
+        }
 
         return $run;
     }
