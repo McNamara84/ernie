@@ -970,7 +970,12 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 ones still have an entry of their own.
                             </li>
                             <li>
-                                <strong>Interrupted</strong> means that a job disappeared without a result, for example because its queue was cleared.
+                                <strong>Schedule</strong> marks tasks that ERNIE runs at fixed times, for example license updates, COUNTER statistics,
+                                and cleanups. Tasks that run more than once an hour are not listed, because they would hide everything else.
+                            </li>
+                            <li>
+                                <strong>Interrupted</strong> means that a job or task disappeared without a result, for example because its queue was
+                                cleared or the server was restarted.
                             </li>
                             <li>
                                 Error messages are shortened, and passwords, access keys, and email addresses are removed. Search the{' '}

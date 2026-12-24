@@ -194,6 +194,20 @@ describe('BackgroundJobsPanel', () => {
         expect(cancelled.textContent).toMatch(/^CancelledE-mail · Welcome New User.*—System$/);
     });
 
+    it('names the schedule as the initiator of a scheduled task', async () => {
+        answer(
+            response({
+                active: active(job({ kind: 'task', label: 'WFO plant list update', status: 'running', duration_seconds: 5, finished_at: null })),
+                finished: finished(job({ kind: 'task', label: 'COUNTER usage aggregation', duration_seconds: 4 })),
+            }),
+        );
+        render(<BackgroundJobsPanel />);
+
+        expect(await screen.findByText('Running for 5 s · Started by Schedule')).toBeInTheDocument();
+        const [, row] = within(screen.getByRole('table', { name: 'Recently finished jobs' })).getAllByRole('row');
+        expect(row.textContent).toMatch(/^CompletedCOUNTER usage aggregation.*4 sSchedule$/);
+    });
+
     it('words single jobs, unlimited attempts and whole days correctly', async () => {
         answer(
             response({
