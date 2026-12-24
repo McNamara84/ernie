@@ -487,7 +487,7 @@ describe('BackgroundJobsPanel', () => {
         it('reports a lost connection', async () => {
             const user = userEvent.setup();
             answer(response({ finished: finished(update) }));
-            vi.mocked(axios.post).mockRejectedValue(new Error('offline'));
+            vi.mocked(axios.post).mockRejectedValue(new AxiosError('Network Error'));
             render(<BackgroundJobsPanel />);
             await user.click(await screen.findByRole('button', { name: 'Retry Thesaurus update (GEMET)' }));
             await user.click(await screen.findByRole('button', { name: 'Retry job' }));
