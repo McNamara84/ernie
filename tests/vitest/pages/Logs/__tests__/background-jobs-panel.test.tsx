@@ -194,6 +194,25 @@ describe('BackgroundJobsPanel', () => {
         expect(cancelled.textContent).toMatch(/^CancelledE-mail · Welcome New User.*—System$/);
     });
 
+    it('words single jobs, unlimited attempts and whole days correctly', async () => {
+        answer(
+            response({
+                finished: finished(
+                    job({ kind: 'aggregate', label: 'IGSN publication check', processed: 1, duration_seconds: null }),
+                    job({ kind: 'aggregate', label: 'Resource list refresh', processed: null, duration_seconds: null }),
+                    job({ label: 'ELMO cache refresh', attempts: 2, max_tries: null, duration_seconds: 172_800 }),
+                ),
+            }),
+        );
+        render(<BackgroundJobsPanel />);
+
+        const [, single, empty, repeated] = within(await screen.findByRole('table', { name: 'Recently finished jobs' })).getAllByRole('row');
+        expect(within(single).getByText('1 job within one hour')).toBeInTheDocument();
+        expect(within(empty).getByText('0 jobs within one hour')).toBeInTheDocument();
+        expect(within(repeated).getByText('Attempt 2')).toBeInTheDocument();
+        expect(within(repeated).getByText('2 d')).toBeInTheDocument();
+    });
+
     it('filters by status and job type and starts again on the first page', async () => {
         const user = userEvent.setup();
         answer(
@@ -213,6 +232,8 @@ describe('BackgroundJobsPanel', () => {
         await user.click(screen.getByRole('button', { name: 'Next' }));
         await screen.findByText('Page 2 of 3');
         expect(lastParams()).toEqual({ page: 2 });
+        await user.click(screen.getByRole('button', { name: 'Previous' }));
+        await waitFor(() => expect(lastParams()).toEqual({ page: 1 }));
 
         answer(response({ types: [{ value: 'mail', label: 'E-mail' }] }));
         await user.click(screen.getByRole('combobox', { name: 'Filter by status' }));

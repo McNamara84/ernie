@@ -130,16 +130,16 @@ it('reads any number of runs with the same number of queries', function (): void
     expect($setup->first())->toMatchArray(['status' => 'running', 'processed' => 2, 'total' => 3, 'failed_items' => 1]);
 });
 
-it('keeps the recorded state of a run that no longer exists', function (): void {
+it('keeps the recorded state of a run that cannot be read', function (string $type): void {
     overviewJobEntry([
-        'kind' => BackgroundJobKind::RUN, 'type' => 'assessment', 'job_uuid' => null, 'group_type' => 'assessment',
+        'kind' => BackgroundJobKind::RUN, 'type' => $type, 'job_uuid' => null, 'group_type' => $type,
         'group_id' => (string) Str::uuid(), 'status' => BackgroundJobStatus::RUNNING, 'processed' => 4, 'total' => 9,
     ]);
 
     $this->getJson('/logs/background-jobs')->assertOk()
         ->assertJsonPath('active.jobs.0.processed', 4)
         ->assertJsonPath('active.jobs.0.total', 9);
-});
+})->with(['deleted run' => 'assessment', 'run type of an older version' => 'removed_run_type']);
 
 it('counts the jobs that wait in each queue', function (): void {
     $add = static fn (string $queue, int $waitingSeconds, ?int $reservedAt = null) => DB::table('jobs')->insert([
