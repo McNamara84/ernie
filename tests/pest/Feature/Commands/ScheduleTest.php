@@ -2,7 +2,9 @@
 
 use App\Console\Kernel;
 use App\Services\VocabularyCacheService;
+use Cron\CronExpression;
 use Illuminate\Console\Scheduling\CallbackEvent;
+use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 
 it('schedules SPDX license sync monthly', function () {
@@ -75,6 +77,24 @@ it('schedules relation discovery weekly on Sundays at 02:00', function () {
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('0 2 * * 0')
         ->and($event->withoutOverlapping)->toBeTrue();
+});
+
+it('does not let the lock of a killed scheduler block the next executions of a task', function (): void {
+    $blocked = collect(app(Schedule::class)->events())
+        ->filter(fn (Event $event): bool => $event->withoutOverlapping)
+        // Due every 15 minutes, but its condition normally lets it run once a day.
+        ->reject(fn (Event $event): bool => str_contains($event->command ?? '', 'igsn:sync-plant-list'))
+        ->filter(function (Event $event): bool {
+            [$first, $second] = (new CronExpression($event->expression))->getMultipleRunDates(2);
+            $interval = intdiv($second->getTimestamp() - $first->getTimestamp(), 60);
+
+            // A task that is due every few minutes may pause for up to ten.
+            return $event->expiresAt > max(10, $interval - 1);
+        })
+        ->map(fn (Event $event): string => $event->getSummaryForDisplay());
+
+    // Give the task a limit in minutes: withoutOverlapping(10).
+    expect($blocked->values()->all())->toBe([]);
 });
 
 it('collects system metrics every minute without overlapping', function (): void {
