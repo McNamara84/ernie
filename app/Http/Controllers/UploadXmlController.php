@@ -117,6 +117,7 @@ class UploadXmlController extends Controller
             return response()->json([
                 'success' => true,
                 'metadata' => $sessionPayload,
+                ...$result->relatedIdentifierReport(),
             ]);
         }
 
@@ -182,6 +183,7 @@ class UploadXmlController extends Controller
             'success' => true,
             'resourceId' => $resource->id,
             'deduplicatedGeoLocations' => $geoReport->removedCount,
+            ...$result->relatedIdentifierReport(),
             'sessionKey' => $sessionKey,
         ]);
     }

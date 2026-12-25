@@ -472,7 +472,9 @@ export default function RelatedWorkField({
         if (identifierChanged && previousItem.identifier.trim() === '' && previousItem.citation_label?.trim()) {
             enteringIdentifierForLabel.current = clientId;
         }
-        const clearCitationLabel = identifierChanged && enteringIdentifierForLabel.current !== clientId;
+        // Choosing the missing type of an imported entry does not change its target.
+        const missingTypeChosen = previousItem.identifier_type === '' && previousItem.identifier === updatedItem.identifier;
+        const clearCitationLabel = identifierChanged && !missingTypeChosen && enteringIdentifierForLabel.current !== clientId;
         const clearLabelTargets =
             identifierChanged ||
             previousItem.relation_type !== updatedItem.relation_type ||

@@ -3,12 +3,15 @@ import { AlertCircle, CheckCircle2, ExternalLink, FileSpreadsheet, FileText, Upl
 import { useCallback, useRef, useState } from 'react';
 
 import { IgsnCsvImportProgress } from '@/components/igsns/igsn-csv-import-progress';
+import { RelatedIdentifierImportNotice } from '@/components/related-identifier-import-notice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { useIgsnCsvImport } from '@/hooks/use-igsn-csv-import';
 import { feedback } from '@/lib/feedback';
+import type { RelatedIdentifierReport } from '@/lib/related-identifier-import-report';
+
 type FileType = 'xml' | 'json' | 'csv' | 'unknown';
 type UploadState = 'idle' | 'uploading' | 'success' | 'error';
 
@@ -20,6 +23,7 @@ export type DataCiteUploadResult = {
     sessionKey?: string | null;
     editorUrl: string;
     message?: string;
+    relatedIdentifierReport?: RelatedIdentifierReport;
 };
 
 type UnifiedDropzoneProps = {
@@ -87,7 +91,10 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload, userId }: UnifiedDr
                 setUploadProgress(100);
                 setSuccessResult(result);
                 setUploadState('success');
-                feedback.uploadSucceeded(file.name, 'Draft metadata is ready to review from the upload panel.');
+                // A success toast would contradict the notice about incomplete entries.
+                if (!result.relatedIdentifierReport) {
+                    feedback.uploadSucceeded(file.name, 'Draft metadata is ready to review from the upload panel.');
+                }
             } catch (err) {
                 setUploadState('error');
                 const errorMessage = err instanceof Error ? err.message : 'Upload failed';
@@ -231,6 +238,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload, userId }: UnifiedDr
                         {successResult.message && <p className="mt-2">{successResult.message}</p>}
                     </AlertDescription>
                 </Alert>
+                {successResult.relatedIdentifierReport && <RelatedIdentifierImportNotice report={successResult.relatedIdentifierReport} />}
 
                 <div className="flex flex-wrap justify-center gap-2">
                     <Button type="button" onClick={() => router.visit(successResult.editorUrl)}>

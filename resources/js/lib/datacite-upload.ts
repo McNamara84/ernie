@@ -1,5 +1,6 @@
 import type { DataCiteUploadResult } from '@/components/unified-dropzone';
 import { ApiError, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { relatedIdentifierReport } from '@/lib/related-identifier-import-report';
 import { editor as editorRoute } from '@/routes';
 import { uploadJson as uploadJsonRoute, uploadXml as uploadXmlRoute } from '@/routes/dashboard';
 import type { JsonUploadSuccessResponse, XmlUploadSuccessResponse } from '@/types/upload';
@@ -14,6 +15,7 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
         const merged = data.deduplicatedGeoLocations ?? 0;
         const mergeMessage = merged > 0 ? `${merged} identical location ${merged === 1 ? 'entry was' : 'entries were'} merged.` : null;
         const resourceId = data.resourceId !== undefined && data.resourceId !== null ? String(data.resourceId).trim() : '';
+        const report = 'relatedIdentifiersWithoutType' in data ? relatedIdentifierReport(data) : null;
         const sessionKey = data.sessionKey ? String(data.sessionKey).trim() : '';
 
         if (resourceId !== '') {
@@ -25,6 +27,7 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
                 sessionKey: sessionKey || null,
                 editorUrl: editorRoute({ query: { resourceId } }).url,
                 ...(mergeMessage ? { message: mergeMessage } : {}),
+                ...(report ? { relatedIdentifierReport: report } : {}),
             };
         }
 
@@ -37,6 +40,7 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
                 sessionKey,
                 editorUrl: editorRoute({ query: { [sessionQueryKey]: sessionKey } }).url,
                 ...(mergeMessage ? { message: mergeMessage } : {}),
+                ...(report ? { relatedIdentifierReport: report } : {}),
             };
         }
 

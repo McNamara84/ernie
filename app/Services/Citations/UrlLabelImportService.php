@@ -113,7 +113,7 @@ final readonly class UrlLabelImportService
             $row = $rows->get($selection['id']);
             $origin = $sourceRows->get($selection['sourceIndex']);
             if ($resource === null || $row === null || $origin === null || $row->resource_id !== $resource->id
-                || $row->identifierType->slug !== 'URL' || trim($row->identifier) !== $selection['url']
+                || $row->identifierType?->slug !== 'URL' || trim($row->identifier) !== $selection['url']
                 || $row->relationType->slug !== $selection['relationType'] || $origin->relation_type_id !== $row->relation_type_id
                 || $origin->identifier_type_id !== $row->identifier_type_id || $origin->identifier !== $selection['url']
                 || $origin->citation_label !== $selection['label']) {

@@ -2,10 +2,13 @@ import { AlertCircle, CheckCircle2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
+import { RelatedIdentifierImportNotice } from '@/components/related-identifier-import-notice';
 import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api-client';
 import type { ImportedMetadata } from '@/lib/imported-metadata';
+import { type RelatedIdentifierReport, relatedIdentifierReport } from '@/lib/related-identifier-import-report';
 import { editor as editorRoute } from '@/routes';
+import type { RelatedIdentifierImportReport } from '@/types/upload';
 
 interface EditorMetadataUploadProps {
     onImported: (metadata: ImportedMetadata) => void;
@@ -22,6 +25,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
     const [uploading, setUploading] = useState(false);
     const [dragging, setDragging] = useState(false);
     const [status, setStatus] = useState<UploadStatus>(null);
+    const [report, setReport] = useState<RelatedIdentifierReport | null>(null);
     const [profileFile, setProfileFile] = useState<File | null>(null);
     const [draftUrl, setDraftUrl] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -47,6 +51,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
         setUploading(true);
         onImportingChange(true);
         setStatus(null);
+        setReport(null);
         setProfileFile(null);
         setDraftUrl(null);
         try {
@@ -55,13 +60,15 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
             if (strictProfile || separateDraft) body.append('revision', 'v2');
             const endpoint = separateDraft ? route.replace('/editor/', '/dashboard/').replace('/preview', '?revision=v2') : route;
             const response = await apiFetch(endpoint, { method: 'POST', body });
-            const result = (await response.json().catch(() => null)) as {
-                success?: boolean;
-                metadata?: ImportedMetadata;
-                message?: string;
-                profileDraft?: boolean;
-                resourceId?: number;
-            } | null;
+            const result = (await response.json().catch(() => null)) as
+                | ({
+                      success?: boolean;
+                      metadata?: ImportedMetadata;
+                      message?: string;
+                      profileDraft?: boolean;
+                      resourceId?: number;
+                  } & RelatedIdentifierImportReport)
+                | null;
             if (response.status === 409 && result?.profileDraft) {
                 setProfileFile(file);
                 setStatus({ kind: 'success', message: result.message ?? 'This document supports a separate XSD-validated draft.' });
@@ -76,6 +83,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
             if (!response.ok || !result?.success || !result.metadata)
                 throw new Error(result?.message || 'The file could not be imported. Try again.');
             onImported(result.metadata);
+            setReport(relatedIdentifierReport(result));
             setStatus({ kind: 'success', message: `${file.name} was added. Existing entries were kept.` });
         } catch (error) {
             setStatus({ kind: 'error', message: error instanceof Error ? error.message : 'The file could not be imported.' });
@@ -160,6 +168,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
                             {status.message}
                         </p>
                     )}
+                    {report && <RelatedIdentifierImportNotice report={report} />}
                     {profileFile && (
                         <Button type="button" variant="outline" disabled={disabled || uploading} onClick={() => void importFile(profileFile, true)}>
                             Import as a separate draft

@@ -114,6 +114,7 @@ class DublinCoreMapper
 
         // dc:relation (related identifiers as URLs where possible)
         $relations = $resource->relatedIdentifiers
+            ->reject(fn ($ri): bool => $ri->isIncomplete())
             ->map(fn ($ri) => $ri->identifier)
             ->filter()
             ->values()

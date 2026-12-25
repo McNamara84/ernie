@@ -357,7 +357,7 @@ final class IgsnCoreSourceBuilder
         }
         $seen = [];
         foreach ($relationships['related']->sortBy('position') as $identifier) {
-            $type = $identifier->identifierType->name;
+            $type = (string) $identifier->identifierType?->name;
             $relation = $identifier->relationType->slug;
             if (! $this->vocabulary->allows('relatedIdentifierType', $type) || ! $this->vocabulary->allows('relationType', $relation) || trim($identifier->identifier) === '') {
                 $this->omissions[] = 'related_identifier_unsupported';

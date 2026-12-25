@@ -139,6 +139,7 @@ final class ResourceListingProjectorService
                 ->with('titleType:id,slug')
                 ->orderBy('id'),
             'rights:id,scheme_uri',
+            'incompleteRelatedIdentifiers:id,resource_id',
             'descriptions' => fn ($query) => $query
                 ->select(['id', 'resource_id', 'value', 'description_type_id'])
                 ->with('descriptionType:id,slug'),

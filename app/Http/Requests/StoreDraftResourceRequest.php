@@ -194,8 +194,9 @@ class StoreDraftResourceRequest extends FormRequest
             'relatedIdentifiers' => ['nullable', 'array'],
             'relatedIdentifiers.*.id' => ['nullable', 'integer', 'min:1'],
             'relatedIdentifiers.*.identifier' => ['required', 'string', 'max:2183'],
+            // Imported entries can lack a type until a curator chooses one.
             'relatedIdentifiers.*.identifierType' => [
-                'required',
+                'nullable',
                 'string',
                 Rule::in(['DOI', 'URL', 'Handle', 'IGSN', 'URN', 'ISBN', 'ISSN', 'PURL', 'ARK', 'arXiv', 'bibcode', 'CSTR', 'EAN13', 'EISSN', 'ISTC', 'LISSN', 'LSID', 'PMID', 'RAiD', 'RRID', 'SWHID', 'UPC', 'w3id']),
             ],
@@ -807,7 +808,7 @@ class StoreDraftResourceRequest extends FormRequest
             $relatedIdentifiers[] = [
                 ...($id !== null ? ['id' => $id] : []),
                 'identifier' => $identifier,
-                'identifierType' => $identifierType,
+                'identifierType' => $identifierType !== '' ? $identifierType : null,
                 'relationType' => $relationType,
                 ...($relationTypeInformation !== '' ? ['relationTypeInformation' => $relationTypeInformation] : []),
                 ...($citationLabel !== '' ? ['citationLabel' => $citationLabel] : []),
@@ -1073,7 +1074,6 @@ class StoreDraftResourceRequest extends FormRequest
 
             // Related Work
             'relatedIdentifiers.*.identifier.required' => '[Related Work] Related identifier #:position must not be empty.',
-            'relatedIdentifiers.*.identifierType.required' => '[Related Work] Related identifier #:position must have a type.',
             'relatedIdentifiers.*.relationType.required' => '[Related Work] Related identifier #:position must have a relation type.',
 
             // Funding References
