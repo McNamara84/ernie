@@ -624,6 +624,36 @@ describe('UnifiedDropzone', () => {
         expect(screen.getByRole('button', { name: 'Open in editor' })).toBeInTheDocument();
     });
 
+    it.each([
+        {
+            case: 'only incomplete entries',
+            report: { withoutType: 1, notImported: [] },
+            shown: ['Related Work is incomplete', '1 related identifier has no recognized type.'],
+            hidden: 'not imported',
+        },
+        {
+            case: 'only entries that were not imported',
+            report: { withoutType: 0, notImported: [{ entry: 1, identifier: '', reason: 'The identifier is empty.' }] },
+            shown: ['1 related identifier was not imported', 'Entry 1: The identifier is empty.'],
+            hidden: 'no recognized type',
+        },
+    ])('mentions nothing else for $case', async ({ report, shown, hidden }) => {
+        mockOnXmlUpload.mockResolvedValue({
+            success: true,
+            uploadKind: 'datacite',
+            filename: 'elmo.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            relatedIdentifierReport: report,
+        });
+        render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+        await userEvent.upload(screen.getByTestId('unified-file-input'), new File(['<resource/>'], 'elmo.xml', { type: 'application/xml' }));
+
+        const notice = await screen.findByTestId('related-identifier-import-notice');
+        shown.forEach((text) => expect(notice).toHaveTextContent(text));
+        expect(notice).not.toHaveTextContent(hidden);
+    });
+
     it('shows no related identifier notice after a complete import', async () => {
         mockOnXmlUpload.mockResolvedValue({
             success: true,

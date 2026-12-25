@@ -685,6 +685,34 @@ describe('ResourcesPage', () => {
         expect(routerMock.visit).toHaveBeenCalledWith('/editor?resourceId=42');
     });
 
+    it('returns to a refreshed list when the curator does not open the incomplete draft', async () => {
+        handleXmlFilesMock.mockResolvedValue({
+            filename: 'elmo.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            relatedIdentifierReport: { withoutType: 1, notImported: [] },
+        });
+        await render(
+            <ResourcesPage
+                resources={[]}
+                pagination={{ per_page: 25, total: 0, from: null, to: null, has_more: false }}
+                sort={{ key: 'id', direction: 'desc' }}
+                canCreateResource
+            />,
+        );
+        fireEvent.change(screen.getByTestId('resources-xml-upload-input'), {
+            target: { files: [new File(['<resource/>'], 'elmo.xml', { type: 'application/xml' })] },
+        });
+        const dialog = await screen.findByTestId('xml-upload-report-dialog');
+        routerMock.reload.mockClear();
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the list' }));
+
+        await waitFor(() => expect(screen.queryByTestId('xml-upload-report-dialog')).not.toBeInTheDocument());
+        expect(routerMock.reload).toHaveBeenCalledWith({ only: ['resources'] });
+        expect(routerMock.visit).not.toHaveBeenCalledWith('/editor?resourceId=42');
+    });
+
     it('keeps the list open when XML upload fails or returns no draft', async () => {
         handleXmlFilesMock
             .mockRejectedValueOnce(new Error('Duplicate DOI'))

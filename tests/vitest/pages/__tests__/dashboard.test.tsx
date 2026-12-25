@@ -541,12 +541,14 @@ describe('handleXmlFiles', () => {
         using fetchMock = vi
             .spyOn(global, 'fetch')
             .mockResolvedValueOnce(Response.json({ resourceId: 5, relatedIdentifiersWithoutType: 1, relatedIdentifiersNotImported: notImported }))
-            .mockResolvedValueOnce(Response.json({ resourceId: 6, relatedIdentifiersWithoutType: 0, relatedIdentifiersNotImported: [] }));
+            .mockResolvedValueOnce(Response.json({ resourceId: 6, relatedIdentifiersWithoutType: 0, relatedIdentifiersNotImported: [] }))
+            .mockResolvedValueOnce(Response.json({ sessionKey: 'xml_1', relatedIdentifiersWithoutType: 1, relatedIdentifiersNotImported: [] }));
         const file = new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' });
 
         expect(await handleXmlFiles([file])).toMatchObject({ resourceId: '5', relatedIdentifierReport: { withoutType: 1, notImported } });
         expect(await handleXmlFiles([file])).not.toHaveProperty('relatedIdentifierReport');
-        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(await handleXmlFiles([file])).toMatchObject({ resourceId: null, relatedIdentifierReport: { withoutType: 1, notImported: [] } });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
     it('falls back to the XSRF cookie and returns a legacy session editor target when the meta token is unavailable', async () => {

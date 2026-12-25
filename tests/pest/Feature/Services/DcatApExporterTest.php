@@ -284,6 +284,19 @@ it('audits readiness and ambiguity without changing metadata or history', functi
     $this->artisan('dcat-ap:audit', ['--format' => 'invalid'])->assertFailed();
 });
 
+it('warns in the audit about a related identifier without a type', function (?string $type, bool $warns) {
+    $resource = dcatResource();
+    $resource->relatedIdentifiers()->create([
+        'identifier' => '10.5880/related',
+        'identifier_type_id' => $type === null ? null : IdentifierType::firstOrCreate(['slug' => $type], ['name' => $type])->id,
+        'relation_type_id' => RelationType::firstOrCreate(['slug' => 'References'], ['name' => 'References'])->id,
+        'position' => 0,
+    ]);
+    Artisan::call('dcat-ap:audit', ['--format' => 'json']);
+    $warnings = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR)['records'][0]['warnings'];
+    expect(in_array('unresolved_related_identifier', $warnings, true))->toBe($warns);
+})->with(['without a type' => [null, true], 'with a type' => ['DOI', false]]);
+
 it('refreshes cached HTML and HTTP discovery when the flag or required metadata changes', function () {
     $resource = dcatResource();
     $path = $resource->landingPage->getPublicPath();
