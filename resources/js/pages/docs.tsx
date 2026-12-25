@@ -971,7 +971,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </li>
                             <li>
                                 <strong>Schedule</strong> marks tasks that ERNIE runs at fixed times, for example license updates, COUNTER statistics,
-                                and cleanups. Tasks that run more than once an hour are not listed, because they would hide everything else.
+                                and cleanups. Tasks that run more than once an hour are not listed, because they would hide everything else. Of a task
+                                that runs every hour, only the latest successful execution is listed, together with all failed ones.
                             </li>
                             <li>
                                 <strong>Interrupted</strong> means that a job or task disappeared without a result, for example because its queue was
