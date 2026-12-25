@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
 import { test } from '../fixtures/client-identity';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { ResourcesPage } from '../helpers/page-objects/ResourcesPage';
 
 async function gotoWithLocalTlsRetry(page: Page, path: string): Promise<void> {
@@ -334,7 +335,7 @@ test.describe('Landing Page Preview (Setup Modal)', () => {
             return route.fulfill({ json: {} });
         });
         await gotoWithLocalTlsRetry(page, '/editor');
-        await page.getByTestId('main-title-input').fill(`Draft landing page preview ${Date.now()}`);
+        await fillEditorTitle(page.getByTestId('main-title-input'), `Draft landing page preview ${Date.now()}`);
         const doiInput = page.getByLabel('DOI', { exact: true });
         await doiInput.fill(`10.83279/preview-${browserName}-${Date.now()}`);
         const validation = page.waitForResponse((response) => response.url().endsWith('/api/v1/doi/validate') && response.request().method() === 'POST');

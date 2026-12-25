@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { expectRelatedWorkIdentifiers, openRelatedWorkSection, saveRelatedWorkDraft } from '../helpers/related-work-editor';
 
 async function bounds(locator: Locator) {
@@ -426,7 +427,7 @@ test('preserves insertion order through saves, displays stored labels on reopen,
     test.setTimeout(240_000);
     await page.goto('/editor');
     await expect(page.getByTestId('main-title-input')).toBeVisible({ timeout: 60_000 });
-    await page.getByTestId('main-title-input').fill(`Related work ordering ${Date.now()}`);
+    await fillEditorTitle(page.getByTestId('main-title-input'), `Related work ordering ${Date.now()}`);
     const section = await openRelatedWorkSection(page);
     const initial = [
         { identifier: 'ark:/12345/z', label: 'Zulu' },
