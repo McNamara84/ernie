@@ -49,10 +49,13 @@ Artisan::command('add-user {name} {email} {password}', function (string $name, s
     }
 })->purpose('Add a new user to the database');
 
+// A killed scheduler leaves its overlap lock behind, and Laravel keeps it for a day by default.
+// The lock of a task that runs daily or more often therefore needs its own, shorter limit in minutes.
+
 Schedule::call(fn () => app(ResourceTombstoneSyncService::class)->recover())
     ->everyMinute()->name('recover-resource-tombstones')->withoutOverlapping(2);
 
-Schedule::command('embargo:notify-due')->everyMinute()->withoutOverlapping();
+Schedule::command('embargo:notify-due')->everyMinute()->withoutOverlapping(10);
 
 Schedule::command(SyncWfoPlantList::class)
     ->everyFifteenMinutes()
@@ -65,7 +68,7 @@ Schedule::call(function () {
     app(VocabularyCacheService::class)->touchAllVocabularyCaches();
 })->twiceDaily(1, 13)
     ->name('touch-vocabulary-caches')
-    ->withoutOverlapping();
+    ->withoutOverlapping(10);
 
 // Discover new related works every Sunday at 02:00 UTC
 Schedule::call(function () {
@@ -86,18 +89,18 @@ Schedule::call(function () {
 Schedule::command('oaipmh:purge-tokens')
     ->dailyAt('03:00')
     ->name('purge-oaipmh-tokens')
-    ->withoutOverlapping();
+    ->withoutOverlapping(10);
 
 // Purge expired private database dump files hourly.
 Schedule::command('database-dumps:cleanup')
     ->hourly()
     ->name('cleanup-database-dumps')
-    ->withoutOverlapping();
+    ->withoutOverlapping(10);
 
 Schedule::call(fn () => app(UserFeedbackScreenshotService::class)->pruneExpired())
     ->hourly()
     ->name('cleanup-feedback-screenshots')
-    ->withoutOverlapping();
+    ->withoutOverlapping(10);
 
 // Collect host VM CPU and memory metrics every minute and retain raw samples for 30 days by default.
 Schedule::command('system-metrics:collect')
@@ -156,10 +159,10 @@ Schedule::call(fn () => app(IgsnCsvImportService::class)->releaseInterruptedJobs
     ->everyMinute()->name('recover-igsn-csv-imports')->withoutOverlapping(2);
 
 Schedule::call(fn () => app(IgsnCsvImportService::class)->pruneFiles())
-    ->daily()->name('prune-igsn-csv-import-files')->withoutOverlapping();
+    ->daily()->name('prune-igsn-csv-import-files')->withoutOverlapping(10);
 
-Schedule::command('counter:aggregate')->dailyAt('00:15')->timezone('UTC')->withoutOverlapping();
+Schedule::command('counter:aggregate')->dailyAt('00:15')->timezone('UTC')->withoutOverlapping(60);
 Schedule::call(fn () => app(CurationNotificationService::class)->dispatch())
-    ->everyMinute()->name('curation-notifications')->withoutOverlapping();
-Schedule::command('counter:prune')->everyThirtyMinutes()->timezone('UTC')->withoutOverlapping();
+    ->everyMinute()->name('curation-notifications')->withoutOverlapping(10);
+Schedule::command('counter:prune')->everyThirtyMinutes()->timezone('UTC')->withoutOverlapping(10);
 Schedule::command('counter:update-lists')->weeklyOn(1, '04:00')->timezone('UTC')->withoutOverlapping();
