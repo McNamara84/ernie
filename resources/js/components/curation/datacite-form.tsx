@@ -2014,11 +2014,12 @@ export default function DataCiteForm({
 
     const relatedWorkStatus = useMemo(() => {
         // Related work is optional
-        const hasAnyRelatedWork = relatedWorks.some((rw) => rw.identifier.trim() !== '');
-        if (!hasAnyRelatedWork) {
+        const enteredWorks = relatedWorks.filter((rw) => rw.identifier.trim() !== '');
+        if (enteredWorks.length === 0) {
             return 'optional-empty';
         }
-        return 'valid';
+        // Imported entries can lack a type until a curator chooses one.
+        return enteredWorks.every((rw) => rw.identifier_type !== '') ? 'valid' : 'invalid';
     }, [relatedWorks]);
 
     const fundingReferencesStatus = useMemo(() => {

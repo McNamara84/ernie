@@ -19,13 +19,14 @@ final class IgsnParentExportService
 {
     /**
      * The hierarchy keeps the original declaration while the exports use established identifiers.
+     * Entries without a type are left out, because DataCite has no valid form for them.
      *
      * @param  Collection<int, Resource>|null  $candidates  Local matches already read in the batch transaction.
      * @return Relationships
      */
     public function relationships(Resource $sample, ?string $registrationParent = null, bool $registrationPreview = false, bool $resolveIgsnParent = true, ?Collection $candidates = null): array
     {
-        $related = $sample->relatedIdentifiers;
+        $related = $sample->relatedIdentifiers->reject(fn (RelatedIdentifier $relation): bool => $relation->isIncomplete());
         if (! $resolveIgsnParent || $sample->igsnMetadata === null) {
             return ['parent' => null, 'related' => $related, 'needsReview' => false];
         }
@@ -58,7 +59,7 @@ final class IgsnParentExportService
                 if ($this->isParentDeclaration($relation)) {
                     return true;
                 }
-                $key = $this->key($relation->identifier, $relation->identifierType->name);
+                $key = $this->key($relation->identifier, (string) $relation->identifierType?->name);
 
                 return $key !== null && $keys->containsStrict($key)
                     && ($reference === null || $relation->relationType->slug === 'IsPartOf');
@@ -169,7 +170,7 @@ final class IgsnParentExportService
 
     private function isParentDeclaration(RelatedIdentifier $relation): bool
     {
-        return $relation->identifierType->slug === 'IGSN' && $relation->relationType->slug === 'IsPartOf';
+        return $relation->identifierType?->slug === 'IGSN' && $relation->relationType->slug === 'IsPartOf';
     }
 
     /**

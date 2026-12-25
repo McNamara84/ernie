@@ -53,7 +53,7 @@ final readonly class CitationLabelReviewService
             ->where('id', '>', $cursor)->orderBy('id')->limit(self::PAGE_SIZE + 1)->get();
         $page = $rows->take(self::PAGE_SIZE);
         $dois = $page->mapWithKeys(fn (RelatedIdentifier $row) => [
-            $row->id => $this->labels->normalizeResolvableDoi($row->identifier, $row->identifierType->slug),
+            $row->id => $this->labels->normalizeResolvableDoi($row->identifier, (string) $row->identifierType?->slug),
         ])->filter();
         $results = $this->reviewMetadata($dois->unique()->values()->all(), $user->id, $reviewId);
 

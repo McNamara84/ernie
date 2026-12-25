@@ -11,6 +11,11 @@ use Saloon\XmlWrangler\XmlReader;
 
 /**
  * Extracts related identifiers from DataCite XML documents.
+ *
+ * An entry without a recognised identifier type is kept with an empty type, so
+ * that a curator can choose it. Entries that cannot be kept are reported.
+ *
+ * @phpstan-type NotImportedRelatedIdentifier array{entry: int, identifier: string, reason: string}
  */
 final readonly class OriginalDataCiteRelatedIdentifierExtractionService
 {
@@ -30,7 +35,7 @@ final readonly class OriginalDataCiteRelatedIdentifierExtractionService
     public function extract(string $xml, ?string $context = null): array
     {
         try {
-            return $this->extractFromReader(XmlReader::fromString($xml), $context);
+            return $this->extractFromReader(XmlReader::fromString($xml), $context)['relatedIdentifiers'];
         } catch (\Throwable $exception) {
             Log::warning('Could not parse XML related identifiers.', [
                 'context' => $context,
@@ -42,7 +47,7 @@ final readonly class OriginalDataCiteRelatedIdentifierExtractionService
     }
 
     /**
-     * @return list<array<string, string>>
+     * @return array{relatedIdentifiers: list<array<string, string>>, notImported: list<NotImportedRelatedIdentifier>}
      */
     public function extractFromReader(XmlReader $reader, ?string $context = null): array
     {
@@ -56,19 +61,20 @@ final readonly class OriginalDataCiteRelatedIdentifierExtractionService
                 'error' => $exception->getMessage(),
             ]);
 
-            return [];
+            return ['relatedIdentifiers' => [], 'notImported' => []];
         }
 
         $relatedIdentifiers = [];
+        $notImported = [];
 
-        foreach ($elements as $index => $element) {
+        foreach (array_values($elements) as $index => $element) {
             $identifier = trim((string) (XmlElementHelpers::stringValue($element) ?? ''));
             $identifierTypeRaw = $element->getAttribute('relatedIdentifierType');
             $relationTypeRaw = $element->getAttribute('relationType');
             $identifierType = $this->typeResolver->resolveIdentifierType($identifierTypeRaw);
             $relationType = $this->typeResolver->resolveRelationType($relationTypeRaw);
 
-            if ($identifier === '' || $identifierType === null || $relationType === null) {
+            if ($identifier === '' || $relationType === null) {
                 Log::warning('Skipping invalid XML related identifier.', [
                     'context' => $context,
                     'index' => $index,
@@ -76,13 +82,18 @@ final readonly class OriginalDataCiteRelatedIdentifierExtractionService
                     'relatedIdentifierType' => $identifierTypeRaw,
                     'relationType' => $relationTypeRaw,
                 ]);
+                $notImported[] = [
+                    'entry' => $index + 1,
+                    'identifier' => $identifier,
+                    'reason' => $this->notImportedReason($identifier, $relationTypeRaw),
+                ];
 
                 continue;
             }
 
             $relatedIdentifier = [
                 'relatedIdentifier' => $identifier,
-                'relatedIdentifierType' => $identifierType,
+                'relatedIdentifierType' => $identifierType ?? '',
                 'relationType' => $relationType,
             ];
 
@@ -95,7 +106,18 @@ final readonly class OriginalDataCiteRelatedIdentifierExtractionService
             $relatedIdentifiers[] = $relatedIdentifier;
         }
 
-        return $relatedIdentifiers;
+        return ['relatedIdentifiers' => $relatedIdentifiers, 'notImported' => $notImported];
+    }
+
+    private function notImportedReason(string $identifier, mixed $relationType): string
+    {
+        if ($identifier === '') {
+            return 'The identifier is empty.';
+        }
+
+        return is_string($relationType) && trim($relationType) !== ''
+            ? 'The relation type "'.trim($relationType).'" is not supported.'
+            : 'The relation type is missing.';
     }
 
     /**

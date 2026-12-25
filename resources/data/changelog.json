@@ -14,6 +14,10 @@
         ],
         "fixes": [
             {
+                "title": "Related identifiers without a type",
+                "description": "XML uploads no longer drop related identifiers without a type. They are imported and marked as incomplete under Related Work, so you can choose the type. If an entry cannot be imported, the Import Hub lists it with the reason."
+            },
+            {
                 "title": "Emails after a server interruption",
                 "description": "Embargo and curation emails could be delayed by up to a day after the server was interrupted. They now resume after about ten minutes."
             }

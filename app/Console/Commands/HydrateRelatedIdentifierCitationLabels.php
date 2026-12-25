@@ -91,7 +91,7 @@ class HydrateRelatedIdentifierCitationLabels extends Command
                 $lastProcessedId = max($lastProcessedId, (int) $relatedIdentifier->getKey());
                 $storagePayload[$index] = [
                     'identifier' => $relatedIdentifier->identifier,
-                    'identifierType' => $relatedIdentifier->identifierType->slug,
+                    'identifierType' => $relatedIdentifier->identifierType?->slug,
                 ];
             }
 

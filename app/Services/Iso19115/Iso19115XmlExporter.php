@@ -841,7 +841,7 @@ class Iso19115XmlExporter
             if ($isProject) {
                 $identifier = IdentifierUrl::raid($identifier) ?? '';
             }
-            if ($associationType === null || $identifier === '') {
+            if ($associationType === null || $identifier === '' || $relatedIdentifier->identifierType === null) {
                 continue;
             }
 

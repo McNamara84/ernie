@@ -569,6 +569,17 @@ describe('DataCiteForm', () => {
             expect(within(contributorsTrigger).getByLabelText('Optional section')).toBeInTheDocument();
         });
 
+        it('reports Related Work as incomplete while an imported entry has no type', async () => {
+            await renderDataCiteForm({
+                initialRelatedWorks: [
+                    { identifier: '10.1234/typed', identifier_type: 'DOI', relation_type: 'Cites', citation_label: 'Typed' },
+                    { identifier: 'hdl:20.500.12345/abc', identifier_type: '', relation_type: 'References', citation_label: 'Untyped' },
+                ],
+            });
+            const trigger = screen.getByTestId('related-work-accordion-trigger');
+            expect(within(trigger).getByLabelText('Section incomplete or has errors')).toBeInTheDocument();
+        });
+
         it('keeps help actions outside accordion trigger buttons', async () => {
             await renderDataCiteForm();
 

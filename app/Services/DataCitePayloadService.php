@@ -33,6 +33,7 @@ final class DataCitePayloadService
         bool $registrationPreview = false,
     ): array {
         app(EmbargoService::class)->assertCanRegister($resource);
+        $this->assertRelatedIdentifiersHaveTypes($resource);
         if ($igsn && ! $resource->titles->contains(fn ($title): bool => $title->isMainTitle() && trim($title->value) !== '')) {
             throw new DataCiteVerificationException('metadata_incomplete', 'A main title is required for IGSN registration.');
         }
@@ -66,6 +67,14 @@ final class DataCitePayloadService
         }
 
         return ['data' => ['type' => 'dois', 'attributes' => [...$attributes, 'url' => $target, 'event' => 'publish']]];
+    }
+
+    /** The exporters leave out entries without a type, so registering them would lose the relation. */
+    private function assertRelatedIdentifiersHaveTypes(Resource $resource): void
+    {
+        if ($resource->incompleteRelatedIdentifiers->isNotEmpty()) {
+            throw new DataCiteVerificationException('metadata_incomplete', 'Choose an identifier type for every entry in Related Work before sending the metadata to DataCite.');
+        }
     }
 
     public function completeIgsnMetadata(Resource $resource): bool
@@ -121,6 +130,7 @@ final class DataCitePayloadService
             throw new DataCiteVerificationException('landing_page_required', "Resource #{$resource->id} must have a landing page to update metadata.");
         }
         app(EmbargoService::class)->assertCanUpdateMetadata($resource);
+        $this->assertRelatedIdentifiersHaveTypes($resource);
         if (! $page->is_published) {
             throw new DataCiteVerificationException('landing_page_not_published', 'Publish the landing page explicitly before updating DataCite metadata. Local changes remain saved.');
         }

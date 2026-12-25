@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -593,6 +593,51 @@ describe('UnifiedDropzone', () => {
         render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
         await userEvent.upload(screen.getByTestId('unified-file-input'), new File(['<resource/>'], 'locations.xml', { type: 'application/xml' }));
         expect(await screen.findByText('2 identical location entries were merged.')).toBeInTheDocument();
+    });
+
+    it('lists every related identifier that was not imported and names the incomplete ones', async () => {
+        mockOnXmlUpload.mockResolvedValue({
+            success: true,
+            uploadKind: 'datacite',
+            filename: 'elmo.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            relatedIdentifierReport: {
+                withoutType: 2,
+                notImported: [
+                    { entry: 2, identifier: '20.500.12345/abc', reason: 'The relation type is missing.' },
+                    { entry: 5, identifier: '', reason: 'The identifier is empty.' },
+                ],
+            },
+        });
+        render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+        await userEvent.upload(screen.getByTestId('unified-file-input'), new File(['<resource/>'], 'elmo.xml', { type: 'application/xml' }));
+
+        const notice = await screen.findByTestId('related-identifier-import-notice');
+        expect(notice).toHaveTextContent('2 related identifiers were not imported');
+        expect(within(notice).getAllByRole('listitem').map((entry) => entry.textContent)).toEqual([
+            'Entry 2 (20.500.12345/abc): The relation type is missing.',
+            'Entry 5: The identifier is empty.',
+        ]);
+        expect(notice).toHaveTextContent('2 related identifiers have no recognized type.');
+        expect(mockToastSuccess).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Open in editor' })).toBeInTheDocument();
+    });
+
+    it('shows no related identifier notice after a complete import', async () => {
+        mockOnXmlUpload.mockResolvedValue({
+            success: true,
+            uploadKind: 'datacite',
+            filename: 'complete.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+        });
+        render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+        await userEvent.upload(screen.getByTestId('unified-file-input'), new File(['<resource/>'], 'complete.xml', { type: 'application/xml' }));
+
+        expect(await screen.findByTestId('dropzone-success-alert')).toBeInTheDocument();
+        expect(screen.queryByTestId('related-identifier-import-notice')).not.toBeInTheDocument();
+        expect(mockToastSuccess).toHaveBeenCalledWith('Upload finished: complete.xml', expect.anything());
     });
 
     describe('browse button', () => {

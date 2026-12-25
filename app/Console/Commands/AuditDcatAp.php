@@ -78,7 +78,7 @@ final class AuditDcatAp extends Command
                     }
                 }
                 foreach ($resource->relatedIdentifiers as $identifier) {
-                    if (IdentifierUrl::resolve($identifier->identifier, $identifier->identifierType->slug) === null) {
+                    if ($identifier->identifierType === null || IdentifierUrl::resolve($identifier->identifier, $identifier->identifierType->slug) === null) {
                         $warnings[] = 'unresolved_related_identifier';
                     }
                 }

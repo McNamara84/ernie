@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $resource_id
  * @property string $identifier
- * @property int $identifier_type_id
+ * @property int|null $identifier_type_id Null for imported entries without a recognised type
  * @property int $relation_type_id
  * @property string|null $relation_type_information
  * @property string|null $related_metadata_scheme
@@ -33,7 +33,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Resource $resource
- * @property-read IdentifierType $identifierType
+ * @property-read IdentifierType|null $identifierType
  * @property-read RelationType $relationType
  *
  * @see https://datacite-metadata-schema.readthedocs.io/en/4.7/properties/relatedidentifier/
@@ -137,11 +137,20 @@ class RelatedIdentifier extends Model
     }
 
     /**
+     * A curator still has to choose the identifier type. DataCite requires one,
+     * so the entry is neither exported nor shown publicly until then.
+     */
+    public function isIncomplete(): bool
+    {
+        return $this->identifier_type_id === null;
+    }
+
+    /**
      * A research project link: a RAiD the Resource IsPartOf.
      */
     public function isRaidProject(): bool
     {
-        return $this->identifierType->slug === 'RAiD'
+        return $this->identifierType?->slug === 'RAiD'
             && $this->relationType->slug === 'IsPartOf';
     }
 

@@ -11,6 +11,7 @@ import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import SetupLandingPageModal from '@/components/landing-pages/modals/SetupLandingPageModal';
+import { RelatedIdentifierImportNotice } from '@/components/related-identifier-import-notice';
 import { type ResourcesActionKey, type ResourcesActionState, ResourcesBulkActionsToolbar } from '@/components/resources/bulk-actions-toolbar';
 import RegisterDoiModal from '@/components/resources/modals/RegisterDoiModal';
 import { ReviewLinkDialog, type ReviewLinkEmailKind } from '@/components/resources/review-link-dialog';
@@ -45,6 +46,7 @@ import { handleXmlFiles } from '@/lib/datacite-upload';
 import { openDetachedTab } from '@/lib/detached-tab';
 import { validateDOIFormat } from '@/lib/doi-validation';
 import { downloadFile, exportValidationErrors } from '@/lib/download';
+import type { RelatedIdentifierReport } from '@/lib/related-identifier-import-report';
 import {
     clearStoredResourceCommunityFilter,
     persistResourceCommunityFilter,
@@ -804,6 +806,7 @@ function ResourcesPage({
     nextCursorRef.current = pagination.next_cursor;
     const serverPropsRef = useRef({ initialResources, initialPagination, initialSort, initialFilters });
     const [isUploadingXml, setIsUploadingXml] = useState(false);
+    const [xmlUploadReport, setXmlUploadReport] = useState<{ editorUrl: string; filename: string; report: RelatedIdentifierReport } | null>(null);
     const xmlUploadInputRef = useRef<HTMLInputElement>(null);
     const [showDataCiteUrlUpdateModal, setShowDataCiteUrlUpdateModal] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -1189,6 +1192,10 @@ function ResourcesPage({
             const result = await handleXmlFiles([file]);
             if (!result?.resourceId || !result.editorUrl) {
                 throw new Error('The XML upload did not return a draft resource.');
+            }
+            if (result.relatedIdentifierReport) {
+                setXmlUploadReport({ editorUrl: result.editorUrl, filename: result.filename, report: result.relatedIdentifierReport });
+                return;
             }
             router.visit(result.editorUrl);
         } catch (error) {
@@ -2326,6 +2333,39 @@ function ResourcesPage({
                     onSuccess={handleDoiSuccess}
                 />
             )}
+
+            <Dialog
+                open={xmlUploadReport !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setXmlUploadReport(null);
+                        // The draft exists even if the curator does not open it now.
+                        router.reload({ only: ['resources'] });
+                    }
+                }}
+            >
+                {xmlUploadReport && (
+                    <DialogContent data-testid="xml-upload-report-dialog">
+                        <DialogHeader>
+                            <DialogTitle>Draft created with incomplete Related Work</DialogTitle>
+                            <DialogDescription className="break-words">
+                                {xmlUploadReport.filename} was imported as a draft. Some related identifiers need your attention.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <RelatedIdentifierImportNotice report={xmlUploadReport.report} />
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">
+                                    Back to the list
+                                </Button>
+                            </DialogClose>
+                            <Button type="button" onClick={() => router.visit(xmlUploadReport.editorUrl)}>
+                                Open in editor
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                )}
+            </Dialog>
 
             <Dialog
                 open={blockedEditorTabs.length > 0}

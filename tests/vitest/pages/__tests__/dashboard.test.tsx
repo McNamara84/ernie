@@ -536,6 +536,19 @@ describe('handleXmlFiles', () => {
         routerMock.get.mockReset();
     });
 
+    it('returns what a curator has to know about the related identifiers', async () => {
+        const notImported = [{ entry: 2, identifier: '', reason: 'The identifier is empty.' }];
+        using fetchMock = vi
+            .spyOn(global, 'fetch')
+            .mockResolvedValueOnce(Response.json({ resourceId: 5, relatedIdentifiersWithoutType: 1, relatedIdentifiersNotImported: notImported }))
+            .mockResolvedValueOnce(Response.json({ resourceId: 6, relatedIdentifiersWithoutType: 0, relatedIdentifiersNotImported: [] }));
+        const file = new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' });
+
+        expect(await handleXmlFiles([file])).toMatchObject({ resourceId: '5', relatedIdentifierReport: { withoutType: 1, notImported } });
+        expect(await handleXmlFiles([file])).not.toHaveProperty('relatedIdentifierReport');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
     it('falls back to the XSRF cookie and returns a legacy session editor target when the meta token is unavailable', async () => {
         removeCsrfMeta();
         document.cookie = 'XSRF-TOKEN=cookie-token';
