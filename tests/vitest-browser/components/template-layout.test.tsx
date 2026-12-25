@@ -3,12 +3,10 @@ import { vi } from 'vitest';
 import LandingPageTemplatesPage from '@/pages/landing-page-templates';
 import type { LandingPageTemplateConfig } from '@/types/landing-page';
 
-import { expect, page, render, test } from '../helpers/test';
+import { commands, expect, page, render, test } from '../helpers/test';
 
-const put = vi.hoisted(() => vi.fn().mockResolvedValue({ data: {} }));
 const reload = vi.hoisted(() => vi.fn());
 
-vi.mock('axios', () => ({ default: { put }, isAxiosError: () => false }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children?: React.ReactNode }) => children }));
 vi.mock('@inertiajs/react', () => ({
@@ -76,7 +74,16 @@ const template: LandingPageTemplateConfig = {
     updated_at: '2026-01-01T00:00:00Z',
 };
 
+/** Answers the save request and returns the payloads that were sent. */
+async function interceptSave() {
+    await commands.mockApi([{ path: '/landing-pages/2', method: 'PUT', body: {} }]);
+    const fetchSpy = vi.spyOn(window, 'fetch');
+
+    return () => fetchSpy.mock.calls.flatMap(([, init]) => (init?.method === 'PUT' ? [JSON.parse(init.body as string)] : []));
+}
+
 test('persists module ordering after actual keyboard dragging in the template editor', async ({ user }) => {
+    const saved = await interceptSave();
     await render(<LandingPageTemplatesPage />);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByRole('tab', { name: 'Cards & titles' }).click();
@@ -87,14 +94,14 @@ test('persists module ordering after actual keyboard dragging in the template ed
     await user.keyboard('{ArrowDown}');
     await user.keyboard('[Space]');
     await page.getByRole('button', { name: 'Save Changes' }).click();
-    await expect.poll(() => put.mock.calls.length).toBe(1);
-    expect(put.mock.calls[0][0]).toBe('/landing-pages/2');
-    const order = put.mock.calls[0][1].right_column_order as string[];
+    await expect.poll(() => saved().length).toBe(1);
+    const order = saved()[0].right_column_order as string[];
     expect(order.indexOf('contributors')).toBeLessThan(order.indexOf('creators'));
     expect(reload).toHaveBeenCalledExactlyOnceWith({ only: ['templates', 'communities'] });
 });
 
 test('hides and restores a module through its real column controls before saving', async () => {
+    const saved = await interceptSave();
     await render(<LandingPageTemplatesPage />);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByRole('tab', { name: 'Cards & titles' }).click();
@@ -103,7 +110,7 @@ test('hides and restores a module through its real column controls before saving
     await page.getByRole('button', { name: 'Show Keywords / Subjects in right column', exact: true }).click();
     await expect.element(page.getByRole('button', { name: 'Hide Keywords / Subjects', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Save Changes' }).click();
-    await expect.poll(() => put.mock.calls.length).toBe(1);
-    expect(put.mock.calls[0][1].hidden_sections).not.toContain('keywords');
-    expect(put.mock.calls[0][1].right_column_order).toContain('keywords');
+    await expect.poll(() => saved().length).toBe(1);
+    expect(saved()[0].hidden_sections).not.toContain('keywords');
+    expect(saved()[0].right_column_order).toContain('keywords');
 });

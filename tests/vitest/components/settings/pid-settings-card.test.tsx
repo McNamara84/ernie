@@ -59,14 +59,10 @@ describe('PidSettingsCard update flow', () => {
         const user = userEvent.setup();
         globalThis.fetch = vi
             .fn()
-            .mockResolvedValueOnce({
-                ok: true,
-                json: async () => ({ localCount: 12, remoteCount: 12, updateAvailable: false, comparisonBasis: 'count' }),
-            })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ jobId: 'pidinst-job' }) })
-            .mockResolvedValueOnce({
-                ok: true,
-                json: async () => ({
+            .mockResolvedValueOnce(Response.json({ localCount: 12, remoteCount: 12, updateAvailable: false, comparisonBasis: 'count' }))
+            .mockResolvedValueOnce(Response.json({ jobId: 'pidinst-job' }))
+            .mockResolvedValueOnce(
+                Response.json({
                     status: 'completed',
                     pidType: 'pid4inst',
                     progress: 'Update completed successfully',
@@ -75,7 +71,7 @@ describe('PidSettingsCard update flow', () => {
                     lastUpdated: '2026-10-29T09:00:00Z',
                     completedAt: '2026-10-29T09:05:00Z',
                 }),
-            });
+            );
         const { client } = render(
             <PidSettingsCard
                 pidSettings={[{ ...raidSetting, type: 'pid4inst', displayName: 'PIDINST', exists, itemCount: 12 }]}
@@ -96,7 +92,7 @@ describe('PidSettingsCard update flow', () => {
 
     it('retains the ROR and RAiD update gating when counts match', async () => {
         const user = userEvent.setup();
-        globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ localCount: 10, remoteCount: 10, updateAvailable: false }) });
+        globalThis.fetch = vi.fn().mockImplementation(async () => Response.json({ localCount: 10, remoteCount: 10, updateAvailable: false }));
         render(<PidSettingsCard pidSettings={[{ ...raidSetting, itemCount: 10 }]} onActiveChange={vi.fn()} onElmoActiveChange={vi.fn()} />);
         await user.click(screen.getByRole('button', { name: /check for updates/i }));
         expect(await screen.findByText(/Registry is up to date/i)).toBeInTheDocument();
@@ -105,16 +101,15 @@ describe('PidSettingsCard update flow', () => {
 
     it('distinguishes source records from offered instruments and reports each source count', async () => {
         const user = userEvent.setup();
-        globalThis.fetch = vi.fn().mockResolvedValue({
-            ok: true,
-            json: async () => ({
+        globalThis.fetch = vi.fn().mockImplementation(async () =>
+            Response.json({
                 localCount: 11,
                 remoteCount: 15,
                 updateAvailable: true,
                 comparisonBasis: 'count',
                 sources: { b2inst: { syncedCount: 9, remoteCount: 10 }, datacite: { syncedCount: 6, remoteCount: 5 } },
             }),
-        });
+        );
         render(
             <PidSettingsCard
                 pidSettings={[{ ...raidSetting, type: 'pid4inst', displayName: 'PIDINST' }]}
@@ -131,7 +126,7 @@ describe('PidSettingsCard update flow', () => {
 
     it('allows a full refresh after a failed source count check', async () => {
         const user = userEvent.setup();
-        globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ error: 'DataCite unavailable' }) });
+        globalThis.fetch = vi.fn().mockImplementation(async () => Response.json({ error: 'DataCite unavailable' }, { status: 500 }));
         render(
             <PidSettingsCard
                 pidSettings={[{ ...raidSetting, type: 'pid4inst', displayName: 'PIDINST', exists: true, itemCount: 11 }]}
@@ -149,11 +144,10 @@ describe('PidSettingsCard update flow', () => {
         const user = userEvent.setup();
         globalThis.fetch = vi
             .fn()
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ jobId: 'failed-job' }) })
-            .mockResolvedValue({
-                ok: true,
-                json: async () => ({ status: 'failed', pidType: 'pid4inst', progress: 'Update failed', error: 'DataCite page incomplete' }),
-            });
+            .mockResolvedValueOnce(Response.json({ jobId: 'failed-job' }))
+            .mockImplementation(async () =>
+                Response.json({ status: 'failed', pidType: 'pid4inst', progress: 'Update failed', error: 'DataCite page incomplete' }),
+            );
         const { client } = render(
             <PidSettingsCard
                 pidSettings={[{ ...raidSetting, type: 'pid4inst', displayName: 'PIDINST', exists: true, itemCount: 11 }]}
@@ -174,7 +168,7 @@ describe('PidSettingsCard update flow', () => {
     ])('shows the published %s data without submitting its parent form', async (type, label) => {
         const user = userEvent.setup();
         const onSubmit = vi.fn();
-        const response = (data: unknown) => ({ ok: true, json: async () => data });
+        const response = (data: unknown) => Response.json(data);
         globalThis.fetch = vi
             .fn()
             .mockResolvedValueOnce(response({ localCount: 0, remoteCount: 570, updateAvailable: true }))

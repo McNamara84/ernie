@@ -1,5 +1,4 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -9,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { apiErrorBody, apiErrorMessage, apiRequest, isApiStatus } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import type { ChecklistItem, CurationEvent, CurationPanelData, DataLocation } from '@/types/curation';
 
@@ -450,12 +450,10 @@ function History({ resourceId, writable, save, busy }: { resourceId: number; wri
     const { users, ...userSearch } = useCurationUserSearch({ enabled: showMentions, mentions: true });
     const history = useInfiniteQuery({
         queryKey: queryKeys.curation.events(resourceId, notesOnly),
-        queryFn: async ({ pageParam }) =>
-            (
-                await axios.get<{ data: CurationEvent[]; next_cursor: number | null }>(`/resources/${resourceId}/curation/events`, {
-                    params: { notes_only: notesOnly ? 1 : 0, ...(pageParam ? { cursor: pageParam } : {}) },
-                })
-            ).data,
+        queryFn: ({ pageParam }) =>
+            apiRequest<{ data: CurationEvent[]; next_cursor: number | null }>(`/resources/${resourceId}/curation/events`, {
+                params: { notes_only: notesOnly ? 1 : 0, ...(pageParam ? { cursor: pageParam } : {}) },
+            }),
         initialPageParam: null as number | null,
         getNextPageParam: (page) => page.next_cursor,
         placeholderData: keepPreviousData,
@@ -614,13 +612,13 @@ export function CurationContent({ resourceId, refreshKey = false }: { resourceId
         refetch: refetchPanel,
     } = useQuery({
         queryKey: panelKey,
-        queryFn: async () => (await axios.get<CurationPanelData>(base)).data,
+        queryFn: () => apiRequest<CurationPanelData>(base),
         staleTime: 0,
     });
     const { mutateAsync, isPending: busy } = useMutation({
         mutationKey: panelKey,
-        mutationFn: async ({ path, payload, method }: { path: string; payload: Record<string, unknown>; method: string }) =>
-            (await axios.request<CurationPanelData>({ url: base + path, method, data: payload })).data,
+        mutationFn: ({ path, payload, method }: { path: string; payload: Record<string, unknown>; method: string }) =>
+            apiRequest<CurationPanelData>(base + path, { method, body: payload }),
         // The answer of an earlier refresh must not replace the saved state.
         onMutate: () => client.cancelQueries({ queryKey: panelKey }),
         onSuccess: (saved) => {
@@ -662,14 +660,12 @@ export function CurationContent({ resourceId, refreshKey = false }: { resourceId
             if (refreshPending.current) void refetchPanel();
             return true;
         } catch (failure) {
-            const message = axios.isAxiosError<{ message?: string; errors?: Record<string, string[]> }>(failure)
-                ? failure.response?.status === 409
+            const fieldErrors = Object.values(apiErrorBody<{ errors: Record<string, string[]> }>(failure)?.errors ?? {});
+            setSaveError(
+                isApiStatus(failure, 409)
                     ? 'This entry changed in another session. Reload curation and reopen any form you were editing before trying again.'
-                    : Object.values(failure.response?.data.errors ?? {})
-                          .flat()
-                          .join(' ') || failure.response?.data.message
-                : null;
-            setSaveError(message || 'Could not save curation. Your input is still available.');
+                    : fieldErrors.flat().join(' ') || apiErrorMessage(failure, 'Could not save curation. Your input is still available.'),
+            );
             return false;
         } finally {
             refreshPending.current = false;

@@ -1,25 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios from 'axios';
-import type { Mock } from 'vitest';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { templateIsInUse, TemplateUsageList, usageEntryLabel } from '@/components/landing-pages/template-usage-list';
 import type { LandingPageTemplateUsage, LandingPageTemplateUsageEntry } from '@/types/landing-page';
 
-vi.mock('axios', () => {
-    const get = vi.fn();
-    const isCancel = vi.fn(
-        (value: unknown) => typeof value === 'object' && value !== null && (value as { __CANCEL__?: boolean }).__CANCEL__ === true,
-    );
-    const isAxiosError = vi.fn((value: unknown): value is { isAxiosError: true } => {
-        return typeof value === 'object' && value !== null && (value as { isAxiosError?: boolean }).isAxiosError === true;
-    });
-
-    return { default: { get, isCancel, isAxiosError }, get, isCancel, isAxiosError };
-});
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@inertiajs/react', () => ({
     Link: ({ href, children, ...props }: { href: string; children?: React.ReactNode }) => (
@@ -32,8 +21,6 @@ vi.mock('@inertiajs/react', () => ({
 vi.mock('sonner', () => ({
     toast: { success: vi.fn(), error: vi.fn() },
 }));
-
-const mockedGet = axios.get as Mock;
 
 const igsnTemplate = {
     id: 9,
@@ -110,7 +97,7 @@ describe('TemplateUsageList', () => {
     const originalClipboard = navigator.clipboard;
 
     beforeEach(() => {
-        mockedGet.mockResolvedValue({ data: usage() });
+        mockApi.get.mockResolvedValue(usage());
     });
 
     afterEach(() => {
@@ -120,7 +107,7 @@ describe('TemplateUsageList', () => {
     it('shows a usage loaded by the caller without sending a request', () => {
         render(<TemplateUsageList template={igsnTemplate} initialUsage={usage({ total: 4 })} />);
 
-        expect(mockedGet).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
         expect(screen.queryByRole('status')).not.toBeInTheDocument();
         expect(within(screen.getByRole('list', { name: 'Landing pages using this template' })).getAllByRole('listitem')).toHaveLength(3);
         expect(screen.getByTestId('template-usage-more')).toHaveTextContent('… and 1 more');
@@ -128,7 +115,7 @@ describe('TemplateUsageList', () => {
 
     it('reports the loaded usage to the caller', async () => {
         const loaded = usage({ total: 9 });
-        mockedGet.mockResolvedValue({ data: loaded });
+        mockApi.get.mockResolvedValue(loaded);
         const onUsageLoaded = vi.fn();
 
         render(<TemplateUsageList template={igsnTemplate} onUsageLoaded={onUsageLoaded} />);
@@ -138,7 +125,7 @@ describe('TemplateUsageList', () => {
     });
 
     it('reports nothing when the usage cannot be loaded or was passed in', async () => {
-        mockedGet.mockRejectedValue({ isAxiosError: true, code: 'ERR_BAD_RESPONSE' });
+        mockApi.get.mockRejectedValue(new TypeError('Failed to fetch'));
         const onUsageLoaded = vi.fn();
 
         const { unmount } = render(<TemplateUsageList template={igsnTemplate} onUsageLoaded={onUsageLoaded} />);
@@ -156,7 +143,7 @@ describe('TemplateUsageList', () => {
         const latest = vi.fn();
         rerender(<TemplateUsageList template={igsnTemplate} onUsageLoaded={latest} />);
 
-        expect(mockedGet).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
         expect(latest).not.toHaveBeenCalled();
     });
 
@@ -166,20 +153,20 @@ describe('TemplateUsageList', () => {
         );
 
         expect(container).toBeEmptyDOMElement();
-        expect(mockedGet).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
     });
 
     it('shows a loading state, then the IGSNs with list links, titles and status', async () => {
-        const request = deferred<{ data: LandingPageTemplateUsage }>();
-        mockedGet.mockReturnValue(request.promise);
+        const request = deferred<LandingPageTemplateUsage>();
+        mockApi.get.mockReturnValue(request.promise);
 
         render(<TemplateUsageList template={igsnTemplate} />);
 
         expect(screen.getByRole('heading', { name: 'IGSNs using this template' })).toBeInTheDocument();
         expect(screen.getByRole('status')).toHaveTextContent('Loading the landing pages that use this template');
-        expect(mockedGet).toHaveBeenCalledWith('/landing-pages/9/usage', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+        expect(mockApi.get).toHaveBeenCalledWith('/landing-pages/9/usage', expect.objectContaining({ signal: expect.any(AbortSignal) }));
 
-        request.resolve({ data: usage() });
+        request.resolve(usage());
 
         const list = await screen.findByRole('list', { name: 'Landing pages using this template' });
         const items = within(list).getAllByRole('listitem');
@@ -203,7 +190,7 @@ describe('TemplateUsageList', () => {
     });
 
     it('uses DOIs in the heading of a Resource template', async () => {
-        mockedGet.mockResolvedValue({ data: usage({ template_type: 'resource' }) });
+        mockApi.get.mockResolvedValue(usage({ template_type: 'resource' }));
 
         render(<TemplateUsageList template={{ ...igsnTemplate, template_type: 'resource' }} />);
 
@@ -212,7 +199,7 @@ describe('TemplateUsageList', () => {
     });
 
     it('notes how many landing pages are not listed', async () => {
-        mockedGet.mockResolvedValue({ data: usage({ total: 120 }) });
+        mockApi.get.mockResolvedValue(usage({ total: 120 }));
 
         render(<TemplateUsageList template={{ ...igsnTemplate, landing_pages_count: 120 }} />);
 
@@ -220,7 +207,7 @@ describe('TemplateUsageList', () => {
     });
 
     it('shows an error when the usage cannot be loaded', async () => {
-        mockedGet.mockRejectedValue({ isAxiosError: true, code: 'ERR_BAD_RESPONSE' });
+        mockApi.get.mockRejectedValue(new TypeError('Failed to fetch'));
 
         render(<TemplateUsageList template={igsnTemplate} />);
 
@@ -229,32 +216,28 @@ describe('TemplateUsageList', () => {
         expect(screen.queryByRole('button', { name: /Copy IDs/i })).not.toBeInTheDocument();
     });
 
-    it('ignores cancelled requests', async () => {
-        mockedGet.mockRejectedValue({ __CANCEL__: true });
+    it('ignores the request that it cancels for another template', async () => {
+        mockApi.get
+            .mockImplementationOnce(
+                (_url: string, { signal }: { signal: AbortSignal }) =>
+                    new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error))),
+            )
+            .mockReturnValueOnce(new Promise(() => undefined));
 
-        render(<TemplateUsageList template={igsnTemplate} />);
+        const { rerender } = render(<TemplateUsageList template={igsnTemplate} />);
+        rerender(<TemplateUsageList template={{ ...igsnTemplate, id: igsnTemplate.id + 1 }} />);
 
-        await waitFor(() => expect(mockedGet).toHaveBeenCalled());
-        await Promise.resolve();
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
+        await act(async () => {});
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(screen.getByRole('status')).toBeInTheDocument();
     });
 
-    it('ignores requests aborted with ERR_CANCELED', async () => {
-        mockedGet.mockRejectedValue({ isAxiosError: true, code: 'ERR_CANCELED' });
-
-        render(<TemplateUsageList template={igsnTemplate} />);
-
-        await waitFor(() => expect(mockedGet).toHaveBeenCalled());
-        await Promise.resolve();
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    });
-
     it('aborts the request when it unmounts', () => {
-        mockedGet.mockReturnValue(new Promise(() => undefined));
+        mockApi.get.mockReturnValue(new Promise(() => undefined));
 
         const { unmount } = render(<TemplateUsageList template={igsnTemplate} />);
-        const signal = (mockedGet.mock.calls[0][1] as { signal: AbortSignal }).signal;
+        const signal = (mockApi.get.mock.calls[0][1] as { signal: AbortSignal }).signal;
 
         expect(signal.aborted).toBe(false);
         unmount();
@@ -262,7 +245,7 @@ describe('TemplateUsageList', () => {
     });
 
     it('does not show an empty list button when no landing page is returned', async () => {
-        mockedGet.mockResolvedValue({ data: usage({ total: 0, landing_pages: [] }) });
+        mockApi.get.mockResolvedValue(usage({ total: 0, landing_pages: [] }));
 
         render(<TemplateUsageList template={igsnTemplate} />);
 
@@ -285,7 +268,7 @@ describe('TemplateUsageList', () => {
 
     it('uses the singular when one identifier is copied', async () => {
         const { toast } = await import('sonner');
-        mockedGet.mockResolvedValue({ data: usage({ total: 1, landing_pages: [entry()] }) });
+        mockApi.get.mockResolvedValue(usage({ total: 1, landing_pages: [entry()] }));
         const user = userEvent.setup();
         const writeText = vi.fn().mockResolvedValue(undefined);
         render(<TemplateUsageList template={{ ...igsnTemplate, landing_pages_count: 1 }} />);
@@ -319,8 +302,8 @@ describe('TemplateUsageList', () => {
     });
 
     it('names the assigned communities from the template while loading and from the response afterwards', async () => {
-        const request = deferred<{ data: LandingPageTemplateUsage }>();
-        mockedGet.mockReturnValue(request.promise);
+        const request = deferred<LandingPageTemplateUsage>();
+        mockApi.get.mockReturnValue(request.promise);
 
         render(
             <TemplateUsageList
@@ -337,8 +320,8 @@ describe('TemplateUsageList', () => {
         expect(screen.getByTestId('template-usage-communities')).toHaveTextContent('Assigned to community: GIPP.');
         expect(screen.queryByRole('heading')).not.toBeInTheDocument();
 
-        request.resolve({
-            data: usage({
+        request.resolve(
+            usage({
                 template_type: 'resource',
                 total: 0,
                 landing_pages: [],
@@ -347,17 +330,17 @@ describe('TemplateUsageList', () => {
                     { id: 2, name: 'ICDP' },
                 ],
             }),
-        });
+        );
 
         await waitFor(() => expect(screen.getByTestId('template-usage-communities')).toHaveTextContent('Assigned to communities: GIPP, ICDP.'));
     });
 
     it('shows only the communities when the landing page count is missing', () => {
-        mockedGet.mockReturnValue(new Promise(() => undefined));
+        mockApi.get.mockReturnValue(new Promise(() => undefined));
 
         render(<TemplateUsageList template={{ id: 4, template_type: 'igsn', communities: [{ id: 1, name: 'ICDP' }], communities_count: 1 }} />);
 
-        expect(mockedGet).toHaveBeenCalledWith('/landing-pages/4/usage', expect.anything());
+        expect(mockApi.get).toHaveBeenCalledWith('/landing-pages/4/usage', expect.anything());
         expect(screen.queryByRole('heading')).not.toBeInTheDocument();
         expect(screen.getByTestId('template-usage-communities')).toHaveTextContent('Assigned to community: ICDP.');
     });
@@ -366,7 +349,7 @@ describe('TemplateUsageList', () => {
         [1, 'Assigned to 1 community. Remove the assignment in the template editor first.'],
         [3, 'Assigned to 3 communities. Remove the assignment in the template editor first.'],
     ])('falls back to the count when no community names are loaded (%i)', (count, text) => {
-        mockedGet.mockReturnValue(new Promise(() => undefined));
+        mockApi.get.mockReturnValue(new Promise(() => undefined));
 
         render(<TemplateUsageList template={{ id: 4, template_type: 'resource', landing_pages_count: 0, communities_count: count }} />);
 

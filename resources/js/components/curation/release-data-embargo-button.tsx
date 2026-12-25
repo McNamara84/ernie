@@ -1,5 +1,4 @@
 import { router, usePage } from '@inertiajs/react';
-import axios from 'axios';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -15,6 +14,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 import type { SharedData } from '@/types';
 
 export function ReleaseDataEmbargoButton({
@@ -39,15 +39,15 @@ export function ReleaseDataEmbargoButton({
         setBusy(true);
         try {
             await beforeRelease?.();
-            const { data } = await axios.post<{ message: string; synchronized: boolean }>(`/resources/${resourceId}/release-data-embargo`);
+            const data = await apiRequest<{ message: string; synchronized: boolean }>(`/resources/${resourceId}/release-data-embargo`, {
+                method: 'POST',
+            });
             if (data.synchronized) toast.success(data.message);
             else toast.warning(data.message);
             if (onReleased) onReleased(data.synchronized);
             else router.reload();
         } catch (error) {
-            toast.error(
-                axios.isAxiosError(error) ? (error.response?.data?.message ?? 'The data could not be released.') : 'The data could not be released.',
-            );
+            toast.error(apiErrorMessage(error, 'The data could not be released.'));
         } finally {
             setBusy(false);
             onSettled?.();

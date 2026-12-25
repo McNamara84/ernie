@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { buildCsrfHeaders, ensureCsrfToken, getCsrfToken, getMetaCsrfToken, getXsrfTokenFromCookie } from '@/lib/csrf-token';
+import { buildCsrfHeaders, getMetaCsrfToken, getXsrfTokenFromCookie, preferCookieCsrfToken } from '@/lib/csrf-token';
 
 describe('getMetaCsrfToken', () => {
     beforeEach(() => {
@@ -60,52 +60,6 @@ describe('getXsrfTokenFromCookie', () => {
     });
 });
 
-describe('getCsrfToken', () => {
-    beforeEach(() => {
-        document.head.innerHTML = '';
-        document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-    });
-
-    it('prefers meta token over cookie', () => {
-        const meta = document.createElement('meta');
-        meta.name = 'csrf-token';
-        meta.content = 'meta-token';
-        document.head.appendChild(meta);
-        document.cookie = 'XSRF-TOKEN=cookie-token';
-
-        expect(getCsrfToken()).toBe('meta-token');
-    });
-
-    it('falls back to cookie token', () => {
-        document.cookie = 'XSRF-TOKEN=cookie-token';
-        expect(getCsrfToken()).toBe('cookie-token');
-    });
-
-    it('returns null when neither exists', () => {
-        expect(getCsrfToken()).toBeNull();
-    });
-});
-
-describe('ensureCsrfToken', () => {
-    beforeEach(() => {
-        document.head.innerHTML = '';
-        document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
-    });
-
-    it('returns token when available', () => {
-        const meta = document.createElement('meta');
-        meta.name = 'csrf-token';
-        meta.content = 'valid-token';
-        document.head.appendChild(meta);
-
-        expect(ensureCsrfToken()).toBe('valid-token');
-    });
-
-    it('throws when no token available', () => {
-        expect(() => ensureCsrfToken()).toThrow('CSRF token not found');
-    });
-});
-
 describe('buildCsrfHeaders', () => {
     beforeEach(() => {
         document.head.innerHTML = '';
@@ -150,5 +104,25 @@ describe('buildCsrfHeaders', () => {
     it('returns empty headers when no tokens', () => {
         const headers = buildCsrfHeaders();
         expect(Object.keys(headers)).toHaveLength(0);
+    });
+});
+
+describe('preferCookieCsrfToken', () => {
+    beforeEach(() => {
+        document.head.innerHTML = '<meta name="csrf-token" content="outdated-token">';
+        document.cookie = 'XSRF-TOKEN=; Max-Age=0';
+    });
+
+    it('ignores the meta token when a cookie token exists, but keeps its tag for others', () => {
+        document.cookie = 'XSRF-TOKEN=new-token';
+
+        expect(preferCookieCsrfToken()).toBe(true);
+        expect(buildCsrfHeaders()).toEqual({ 'X-XSRF-TOKEN': 'new-token' });
+        expect(document.querySelector('meta[name="csrf-token"]')).toHaveProperty('content', 'outdated-token');
+    });
+
+    it('uses the meta token without a cookie token', () => {
+        expect(preferCookieCsrfToken()).toBe(false);
+        expect(buildCsrfHeaders()).toEqual({ 'X-CSRF-TOKEN': 'outdated-token' });
     });
 });

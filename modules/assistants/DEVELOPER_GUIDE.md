@@ -44,7 +44,7 @@ modules/assistants/
 │  Browser (React)                                        │
 │  assistance.tsx  ← renders cards for each assistant     │
 └────────────────┬────────────────────────────────────────┘
-                 │  Inertia.js / axios
+                 │  Inertia.js / fetch
 ┌────────────────▼────────────────────────────────────────┐
 │  AssistanceController  (thin orchestrator)               │
 │  - Delegates all work to the Registrar + Assistants     │

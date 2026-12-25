@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -10,6 +9,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { apiRequest } from '@/lib/api-client';
 import type { LandingPageConfig } from '@/types/landing-page';
 
 export interface TombstoneState {
@@ -69,12 +69,11 @@ export default function TombstoneLandingPageControls({ resourceId, revision, onS
         setError('');
         setConfirmed(false);
         setRestoreConfirmed(false);
-        void axios
-            .get<{ tombstone: TombstoneState; activation_eligibility: ActivationEligibility }>(endpoint, {
-                signal: controller.signal,
-                params: { include_eligibility: 1 },
-            })
-            .then(({ data }) => {
+        void apiRequest<{ tombstone: TombstoneState; activation_eligibility: ActivationEligibility }>(endpoint, {
+            signal: controller.signal,
+            params: { include_eligibility: 1 },
+        })
+            .then((data) => {
                 if (controller.signal.aborted) return;
                 setState(data.tombstone);
                 setEligibility(data.activation_eligibility);
@@ -116,9 +115,8 @@ export default function TombstoneLandingPageControls({ resourceId, revision, onS
         if (!syncStatus || !['pending', 'running'].includes(syncStatus)) return;
         const controller = new AbortController();
         const timer = setInterval(() => {
-            void axios
-                .get<{ tombstone: TombstoneState }>(endpoint, { signal: controller.signal })
-                .then(({ data }) => {
+            void apiRequest<{ tombstone: TombstoneState }>(endpoint, { signal: controller.signal })
+                .then((data) => {
                     if (!controller.signal.aborted)
                         setState((current) => (current?.revision === data.tombstone.revision ? { ...current, sync: data.tombstone.sync } : current));
                 })
@@ -146,17 +144,13 @@ export default function TombstoneLandingPageControls({ resourceId, revision, onS
                 confirmed: action === 'restore' ? restoreConfirmed : confirmed,
                 restore_published: restorePublished,
             };
-            const response =
-                action === 'restore'
-                    ? await axios.delete<{ tombstone: TombstoneState; landing_page: LandingPageConfig }>(endpoint, { data: payload })
-                    : action === 'update'
-                      ? await axios.patch<{ tombstone: TombstoneState; landing_page: LandingPageConfig }>(endpoint, payload)
-                      : await axios.post<{ tombstone: TombstoneState; landing_page?: LandingPageConfig }>(
-                            action === 'retry' ? `${endpoint}/retry-sync` : endpoint,
-                            payload,
-                        );
+            const methods = { activate: 'POST', update: 'PATCH', restore: 'DELETE', retry: 'POST' };
+            const saved = await apiRequest<{ tombstone: TombstoneState; landing_page?: LandingPageConfig }>(
+                action === 'retry' ? `${endpoint}/retry-sync` : endpoint,
+                { method: methods[action], body: payload },
+            );
             if (scope !== requestScope.current) return;
-            setState(response.data.tombstone);
+            setState(saved.tombstone);
             if (action === 'activate') setOpen(true);
             if (action === 'restore') {
                 setOpen(false);
@@ -169,11 +163,11 @@ export default function TombstoneLandingPageControls({ resourceId, revision, onS
                 } catch {
                     /* The server result remains authoritative. */
                 }
-                setReason(response.data.tombstone.reason ?? 'data_lost');
-                setStatement(response.data.tombstone.statement ?? '');
+                setReason(saved.tombstone.reason ?? 'data_lost');
+                setStatement(saved.tombstone.statement ?? '');
                 setConfirmed(false);
                 setRestoreConfirmed(false);
-                if (response.data.landing_page) onSaved(response.data.landing_page);
+                if (saved.landing_page) onSaved(saved.landing_page);
             }
         } catch (requestError) {
             if (scope === requestScope.current)
@@ -199,11 +193,14 @@ export default function TombstoneLandingPageControls({ resourceId, revision, onS
             return;
         }
         try {
-            const { data } = await axios.post<{ preview_url: string }>(`/resources/${resourceId}/landing-page/preview`, {
-                template: 'default_gfz',
-                is_tombstone: true,
-                tombstone_reason: reason,
-                tombstone_statement: statement,
+            const data = await apiRequest<{ preview_url: string }>(`/resources/${resourceId}/landing-page/preview`, {
+                method: 'POST',
+                body: {
+                    template: 'default_gfz',
+                    is_tombstone: true,
+                    tombstone_reason: reason,
+                    tombstone_statement: statement,
+                },
             });
             if (scope === requestScope.current) previewWindow.location.href = data.preview_url;
             else previewWindow.close();

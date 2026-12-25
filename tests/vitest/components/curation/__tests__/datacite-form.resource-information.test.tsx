@@ -6,7 +6,6 @@ import { type Language } from '@/types';
 
 import {
     authorRoles,
-    axios,
     canAddLicense,
     canAddTitle,
     contributorInstitutionRoles,
@@ -22,6 +21,7 @@ import {
     getResourceInfoSection,
     languages,
     licenses,
+    mockApi,
     pasteText,
     render,
     renderDataCiteForm,
@@ -739,13 +739,6 @@ describe('DataCiteForm', () => {
         await waitFor(() => expect(screen.queryByText('Loading license choices…')).not.toBeInTheDocument());
         expect(screen.getByTestId('license-select-0')).toHaveTextContent('MIT License');
         await user.click(screen.getByTestId('save-draft-button'));
-        const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-        await waitFor(() =>
-            expect(mockedAxios.post).toHaveBeenCalledWith(
-                '/editor/resources/draft',
-                expect.objectContaining({ licenses: ['MIT'] }),
-                expect.any(Object),
-            ),
-        );
+        await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.objectContaining({ licenses: ['MIT'] })));
     });
 });

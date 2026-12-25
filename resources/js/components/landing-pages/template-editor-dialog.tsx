@@ -3,7 +3,6 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useDroppable,
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { router } from '@inertiajs/react';
-import axios, { isAxiosError } from 'axios';
 import { ArrowLeft, ArrowRight, EyeOff, GripVertical, LayoutTemplate, Lock, Pencil, RotateCcw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -17,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Separator } from '@/components/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { apiErrorBody, apiRequest } from '@/lib/api-client';
 import { blockedDestination, DEFAULT_FIELD_LAYOUT, sameLayout } from '@/pages/LandingPages/lib/igsn-fields';
 import {
     IGSN_SECTION_LABELS,
@@ -651,12 +651,12 @@ export function TemplateEditorDialog({ template: editTemplate, communities, date
                     ...(fieldsChanged && { igsn_field_layout: sameLayout(layout, DEFAULT_FIELD_LAYOUT) ? null : layout }),
                 }),
             };
-            await axios.put(`/landing-pages/${editTemplate.id}`, payload);
+            await apiRequest(`/landing-pages/${editTemplate.id}`, { method: 'PUT', body: payload });
             toast.success('Template updated successfully');
             onClose();
             router.reload({ only: ['templates', 'communities'] });
         } catch (error) {
-            const errors: Record<string, string[]> | undefined = isAxiosError(error) ? error.response?.data?.errors : undefined;
+            const errors = apiErrorBody<{ errors: Record<string, string[]> }>(error)?.errors;
             const key = Object.keys(errors ?? {})[0];
             const message = errors ? Object.values(errors).flat().join(', ') : 'Failed to update template';
             if (key) {

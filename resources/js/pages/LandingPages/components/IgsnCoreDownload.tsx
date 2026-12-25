@@ -2,6 +2,7 @@ import { FileCode } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { apiFetch } from '@/lib/api-client';
 
 const schemaUnavailableMessage = 'The IGSN Core 2.0 schema is unavailable for this export.';
 
@@ -68,7 +69,7 @@ export function IgsnCoreDownload({ url, preview = false }: { url: string; previe
         setBusy(true);
         setError(undefined);
         try {
-            const response = await fetch(url, { headers: { Accept: 'application/xml' }, signal: controller.signal });
+            const response = await apiFetch(url, { headers: { Accept: 'application/xml' }, signal: controller.signal });
             if (!response.ok || !response.headers.get('content-type')?.startsWith('application/xml')) {
                 const message = await downloadErrorMessage(response);
                 if (!controller.signal.aborted) setError(message);

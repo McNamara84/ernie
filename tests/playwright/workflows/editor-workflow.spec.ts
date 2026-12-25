@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { DataCiteFormPage } from '../helpers/page-objects/DataCiteFormPage';
 import { ResourcesPage } from '../helpers/page-objects/ResourcesPage';
 
@@ -83,7 +84,7 @@ test.describe('Editor Form', () => {
         const editor = await popupPromise;
         const titleInput = editor.getByTestId('main-title-input');
         await titleInput.click();
-        await titleInput.fill('Unsaved title before reload');
+        await fillEditorTitle(titleInput, 'Unsaved title before reload');
 
         const dialogPromise = editor.waitForEvent('dialog');
         const reloadPromise = editor.evaluate(() => window.location.reload());
@@ -115,7 +116,7 @@ test.describe('Editor Form', () => {
         await gotoWithLocalTlsRetry(page, '/editor');
         const titleInput = page.getByTestId('main-title-input');
         await expect(titleInput).toBeVisible();
-        await titleInput.fill('Unsaved title before leaving');
+        await fillEditorTitle(titleInput, 'Unsaved title before leaving');
         const resourcesLink = page.getByRole('link', { name: 'Resources List' });
 
         const cancelDialogPromise = page.waitForEvent('dialog');
@@ -148,7 +149,7 @@ test.describe('Editor Form', () => {
         await gotoWithLocalTlsRetry(page, '/editor');
         const titleInput = page.getByTestId('main-title-input');
         await expect(titleInput).toBeVisible();
-        await titleInput.fill('Unsaved title before logout');
+        await fillEditorTitle(titleInput, 'Unsaved title before logout');
         const userMenu = page.getByRole('button', { name: /Test User/ });
         const logoutItem = page.getByRole('menuitem', { name: 'Log out' });
         const logoutRequests: string[] = [];
@@ -181,7 +182,7 @@ test.describe('Editor Form', () => {
         const draftButton = page.getByTestId('save-draft-button');
         const title = `Issue 1370 draft ${Date.now()}`;
         await expect(titleInput).toBeVisible({ timeout: 30_000 });
-        await titleInput.fill(title);
+        await fillEditorTitle(titleInput, title);
         const originalTitleInput = await titleInput.elementHandle();
         const initialTabCount = page.context().pages().length;
         const resourceEditorGets: string[] = [];
@@ -308,7 +309,7 @@ test.describe('Editor Form', () => {
         await gotoWithLocalTlsRetry(page, '/editor');
         const titleInput = page.getByTestId('main-title-input');
         await expect(titleInput).toBeVisible();
-        await titleInput.fill('Unsaved metadata before opening help');
+        await fillEditorTitle(titleInput, 'Unsaved metadata before opening help');
 
         const helpLink = page.getByTestId('editor-floating-actions').getByRole('link', {
             name: 'Details (opens in a new tab)',

@@ -1,21 +1,17 @@
 import '@testing-library/jest-dom/vitest';
 
 import { fireEvent } from '@testing-library/react';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen } from '@tests/vitest/utils/render';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api-client';
 import type { AssessmentJobStatus, AssessmentPageProps, FairImprovementOpportunity } from '@/types/assessment';
 
 const { mockRouterGet, mockRouterReload } = vi.hoisted(() => ({
     mockRouterGet: vi.fn(),
     mockRouterReload: vi.fn(),
-}));
-
-const { mockAxiosDelete, mockAxiosGet, mockAxiosPost } = vi.hoisted(() => ({
-    mockAxiosDelete: vi.fn(),
-    mockAxiosGet: vi.fn(),
-    mockAxiosPost: vi.fn(),
 }));
 
 const { mockToast } = vi.hoisted(() => ({
@@ -36,14 +32,7 @@ vi.mock('@inertiajs/react', () => ({
     router: { get: mockRouterGet, reload: mockRouterReload },
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        delete: mockAxiosDelete,
-        get: mockAxiosGet,
-        post: mockAxiosPost,
-        isAxiosError: (error: unknown) => error instanceof Error && 'isAxiosError' in error,
-    },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('sonner', () => ({
     toast: mockToast,
@@ -55,14 +44,8 @@ vi.mock('@/layouts/app-layout', () => ({
 
 import AssessmentPage from '@/pages/assessment';
 
-function createAxiosError(status: number, data: Record<string, unknown> = {}) {
-    return Object.assign(new Error(`Request failed with status code ${status}`), {
-        isAxiosError: true,
-        response: {
-            status,
-            data,
-        },
-    });
+function createApiError(status: number, data: Record<string, unknown> = {}) {
+    return new ApiError(`Request failed with status code ${status}`, status, data);
 }
 
 const completeOpportunity = {
@@ -136,9 +119,9 @@ const pollOnce = () => advance(3100);
 describe('Assessment page', () => {
     beforeEach(() => {
         vi.useFakeTimers();
-        mockAxiosDelete.mockReset();
-        mockAxiosGet.mockReset();
-        mockAxiosPost.mockReset();
+        mockApi.delete.mockReset();
+        mockApi.get.mockReset();
+        mockApi.post.mockReset();
         mockRouterGet.mockReset();
         mockRouterReload.mockReset();
         mockToast.success.mockReset();
@@ -527,13 +510,11 @@ describe('Assessment page', () => {
     });
 
     it('starts a resource assessment and reloads the page after the polling job completes', async () => {
-        mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '11111111-1111-4111-8111-111111111111' } });
-        mockAxiosGet.mockResolvedValueOnce({
-            data: {
-                status: 'completed',
-                progress: 'Resources assessment completed.',
-                assessedResources: 3,
-            },
+        mockApi.post.mockResolvedValueOnce({ jobId: '11111111-1111-4111-8111-111111111111' });
+        mockApi.get.mockResolvedValueOnce({
+            status: 'completed',
+            progress: 'Resources assessment completed.',
+            assessedResources: 3,
         });
 
         render(<AssessmentPage {...makeProps()} />);
@@ -542,12 +523,12 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
         });
 
-        expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check-resources');
+        expect(mockApi.post).toHaveBeenCalledWith('/assessment/check-resources');
 
         await waitForStart();
         await pollOnce();
 
-        expect(mockAxiosGet).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
+        expect(mockApi.get).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
 
         expect(mockRouterReload).toHaveBeenCalledWith({
             only: [
@@ -578,24 +559,20 @@ describe('Assessment page', () => {
         expect(button).toHaveAccessibleDescription('Manual IGSN checks are paused until an IGSN-specific FAIR metric is available.');
         expect(screen.getByText('No IGSN assessment results are available yet.')).toBeVisible();
         fireEvent.click(button);
-        expect(mockAxiosPost).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('keeps polling while the assessment is still running and uses LoadingButton state', async () => {
-        mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '11111111-1111-4111-8111-111111111111' } });
-        mockAxiosGet
+        mockApi.post.mockResolvedValueOnce({ jobId: '11111111-1111-4111-8111-111111111111' });
+        mockApi.get
             .mockResolvedValueOnce({
-                data: {
-                    status: 'running',
-                    progress: 'Assessing resources 1 of 2...',
-                },
+                status: 'running',
+                progress: 'Assessing resources 1 of 2...',
             })
             .mockResolvedValueOnce({
-                data: {
-                    status: 'completed',
-                    progress: 'Resources assessment completed.',
-                    assessedResources: 2,
-                },
+                status: 'completed',
+                progress: 'Resources assessment completed.',
+                assessedResources: 2,
             });
 
         render(<AssessmentPage {...makeProps()} />);
@@ -620,9 +597,7 @@ describe('Assessment page', () => {
     });
 
     it('keeps polling an existing IGSN run independently of the resource controls', async () => {
-        mockAxiosGet
-            .mockResolvedValueOnce({ data: { status: 'running' } })
-            .mockResolvedValueOnce({ data: { status: 'completed', assessedResources: 2 } });
+        mockApi.get.mockResolvedValueOnce({ status: 'running' }).mockResolvedValueOnce({ status: 'completed', assessedResources: 2 });
 
         render(
             <AssessmentPage
@@ -643,15 +618,13 @@ describe('Assessment page', () => {
 
         expect(screen.getByText('IGSNs assessment completed.')).toBeInTheDocument();
         expect(mockToast.success).toHaveBeenCalledWith('IGSNs assessment completed.');
-        expect(mockAxiosPost).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('uses a scope-aware paused fallback when a terminal polling response omits progress', async () => {
-        mockAxiosGet.mockResolvedValueOnce({
-            data: {
-                status: 'paused',
-                error: 'Resume the resource assessment after checking the worker.',
-            },
+        mockApi.get.mockResolvedValueOnce({
+            status: 'paused',
+            error: 'Resume the resource assessment after checking the worker.',
         });
 
         render(
@@ -675,15 +648,13 @@ describe('Assessment page', () => {
     });
 
     it('resumes polling a persistent run after the page is reopened', async () => {
-        mockAxiosGet.mockResolvedValueOnce({
-            data: {
-                jobId: '11111111-1111-4111-8111-111111111111',
-                scope: 'resource',
-                status: 'completed',
-                progress: 'Resources assessment completed.',
-                assessedResources: 8,
-                failedResources: 0,
-            },
+        mockApi.get.mockResolvedValueOnce({
+            jobId: '11111111-1111-4111-8111-111111111111',
+            scope: 'resource',
+            status: 'completed',
+            progress: 'Resources assessment completed.',
+            assessedResources: 8,
+            failedResources: 0,
         });
 
         render(
@@ -712,18 +683,16 @@ describe('Assessment page', () => {
 
         await pollOnce();
 
-        expect(mockAxiosGet).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
+        expect(mockApi.get).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
         expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
     });
 
     it('shows a paused run and resumes the same run through its explicit endpoint', async () => {
-        mockAxiosPost.mockResolvedValueOnce({
-            data: {
-                jobId: '11111111-1111-4111-8111-111111111111',
-                scope: 'resource',
-                status: 'queued',
-                progress: 'Resources assessment is waiting to start.',
-            },
+        mockApi.post.mockResolvedValueOnce({
+            jobId: '11111111-1111-4111-8111-111111111111',
+            scope: 'resource',
+            status: 'queued',
+            progress: 'Resources assessment is waiting to start.',
         });
 
         render(
@@ -743,25 +712,23 @@ describe('Assessment page', () => {
 
         expect(screen.getByText('Resources assessment paused.')).toBeInTheDocument();
         expect(screen.getByText('Worker stopped.')).toBeInTheDocument();
-        expect(mockAxiosGet).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
 
         await act(async () => {
             fireEvent.click(screen.getByRole('button', { name: 'Resume Resources' }));
         });
 
-        expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/resume');
+        expect(mockApi.post).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/resume');
         expect(screen.getByText('Resources assessment is waiting to start.')).toBeInTheDocument();
     });
 
     it('cancels a persisted run and refreshes assessment data', async () => {
-        mockAxiosDelete.mockResolvedValueOnce({
-            data: {
-                jobId: '11111111-1111-4111-8111-111111111111',
-                scope: 'resource',
-                status: 'cancelled',
-                progress: 'Resources assessment cancelled.',
-                pendingResources: 0,
-            },
+        mockApi.delete.mockResolvedValueOnce({
+            jobId: '11111111-1111-4111-8111-111111111111',
+            scope: 'resource',
+            status: 'cancelled',
+            progress: 'Resources assessment cancelled.',
+            pendingResources: 0,
         });
 
         render(
@@ -782,7 +749,7 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Cancel Resources' }));
         });
 
-        expect(mockAxiosDelete).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111');
+        expect(mockApi.delete).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111');
         expect(screen.getByText('Resources assessment cancelled.')).toBeInTheDocument();
         expect(mockRouterReload).toHaveBeenCalledWith({ only: expect.any(Array) });
         expect(mockToast.warning).toHaveBeenCalledWith('Resources assessment cancelled.');
@@ -792,7 +759,7 @@ describe('Assessment page', () => {
         ['resource', 'Resources'],
         ['igsn', 'IGSNs'],
     ] as const)('only blocks resource checks when cancelling a resource run (%s)', (scope, label) => {
-        mockAxiosDelete.mockReturnValueOnce(new Promise(() => undefined));
+        mockApi.delete.mockReturnValueOnce(new Promise(() => undefined));
         const run: AssessmentJobStatus = {
             jobId: '11111111-1111-4111-8111-111111111111',
             scope,
@@ -818,25 +785,21 @@ describe('Assessment page', () => {
         expect(checkAllButton).toHaveProperty('disabled', scope === 'resource');
 
         fireEvent.click(checkButton);
-        expect(mockAxiosPost).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('warns when a persistent run completes with failed resources', async () => {
-        mockAxiosPost.mockResolvedValueOnce({
-            data: {
-                jobId: '11111111-1111-4111-8111-111111111111',
-                status: 'queued',
-                progress: 'Resources assessment is waiting to start.',
-            },
+        mockApi.post.mockResolvedValueOnce({
+            jobId: '11111111-1111-4111-8111-111111111111',
+            status: 'queued',
+            progress: 'Resources assessment is waiting to start.',
         });
-        mockAxiosGet.mockResolvedValueOnce({
-            data: {
-                status: 'completed',
-                progress: 'Resources assessment completed.',
-                assessedResources: 8,
-                failedResources: 2,
-                serviceErrorResources: 0,
-            },
+        mockApi.get.mockResolvedValueOnce({
+            status: 'completed',
+            progress: 'Resources assessment completed.',
+            assessedResources: 8,
+            failedResources: 2,
+            serviceErrorResources: 0,
         });
 
         render(<AssessmentPage {...makeProps()} />);
@@ -852,15 +815,13 @@ describe('Assessment page', () => {
     });
 
     it('retries service errors without starting a complete new run', async () => {
-        mockAxiosPost.mockResolvedValueOnce({
-            data: {
-                jobId: '11111111-1111-4111-8111-111111111111',
-                scope: 'resource',
-                status: 'queued',
-                progress: 'Resources assessment is waiting to start.',
-                serviceErrorResources: 0,
-                pendingResources: 2,
-            },
+        mockApi.post.mockResolvedValueOnce({
+            jobId: '11111111-1111-4111-8111-111111111111',
+            scope: 'resource',
+            status: 'queued',
+            progress: 'Resources assessment is waiting to start.',
+            serviceErrorResources: 0,
+            pendingResources: 2,
         });
 
         render(
@@ -887,24 +848,24 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Retry service errors' }));
         });
 
-        expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/retry-service-failures');
+        expect(mockApi.post).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/retry-service-failures');
         expect(mockToast.success).toHaveBeenCalledWith('Resources service errors queued for retry.');
     });
 
     it('stops polling when the page unmounts', async () => {
-        mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '11111111-1111-4111-8111-111111111111' } });
-        mockAxiosGet.mockResolvedValue({ data: { status: 'running' } });
+        mockApi.post.mockResolvedValueOnce({ jobId: '11111111-1111-4111-8111-111111111111' });
+        mockApi.get.mockResolvedValue({ status: 'running' });
 
         const view = render(<AssessmentPage {...makeProps()} />);
         fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
         await waitForStart();
         await pollOnce();
-        expect(mockAxiosGet).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
 
         view.unmount();
         await advance(9000);
 
-        expect(mockAxiosGet).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
     });
 
     it('stops polling after a terminal status and after a failed request', async () => {
@@ -914,8 +875,8 @@ describe('Assessment page', () => {
             status: 'running',
             progress: 'Assessing resources...',
         };
-        mockAxiosGet.mockImplementation((url: string) =>
-            url.includes('/igsn/') ? Promise.reject(new Error('Network down')) : Promise.resolve({ data: { ...run, status: 'completed' } }),
+        mockApi.get.mockImplementation((url: string) =>
+            url.includes('/igsn/') ? Promise.reject(new Error('Network down')) : Promise.resolve({ ...run, status: 'completed' }),
         );
 
         render(
@@ -929,12 +890,12 @@ describe('Assessment page', () => {
         expect(screen.queryByText('Assessing IGSNs...')).not.toBeInTheDocument();
 
         await advance(9000);
-        expect(mockAxiosGet).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it('keeps following a run when cancelling it fails', async () => {
-        mockAxiosDelete.mockRejectedValueOnce(new Error('Network down'));
-        mockAxiosGet.mockResolvedValue({ data: { status: 'running', progress: 'Assessing resources 2 of 3...' } });
+        mockApi.delete.mockRejectedValueOnce(new Error('Network down'));
+        mockApi.get.mockResolvedValue({ status: 'running', progress: 'Assessing resources 2 of 3...' });
 
         render(
             <AssessmentPage
@@ -957,7 +918,7 @@ describe('Assessment page', () => {
     });
 
     it('follows a run that a reload reveals', async () => {
-        mockAxiosGet.mockResolvedValue({ data: { status: 'completed' } });
+        mockApi.get.mockResolvedValue({ status: 'completed' });
         const { rerender } = render(<AssessmentPage {...makeProps()} />);
 
         rerender(
@@ -975,18 +936,16 @@ describe('Assessment page', () => {
         expect(screen.getByText('Assessing resources 1 of 3...')).toBeInTheDocument();
 
         await pollOnce();
-        expect(mockAxiosGet).toHaveBeenCalledExactlyOnceWith('/assessment/check/resource/33333333-3333-4333-8333-333333333333/status');
+        expect(mockApi.get).toHaveBeenCalledExactlyOnceWith('/assessment/check/resource/33333333-3333-4333-8333-333333333333/status');
         expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
     });
 
     it('shows the backend failure message when polling returns a failed status', async () => {
-        mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '11111111-1111-4111-8111-111111111111' } });
-        mockAxiosGet.mockResolvedValueOnce({
-            data: {
-                status: 'failed',
-                progress: 'Resources assessment failed.',
-                error: 'F-UJI is not configured.',
-            },
+        mockApi.post.mockResolvedValueOnce({ jobId: '11111111-1111-4111-8111-111111111111' });
+        mockApi.get.mockResolvedValueOnce({
+            status: 'failed',
+            progress: 'Resources assessment failed.',
+            error: 'F-UJI is not configured.',
         });
 
         render(<AssessmentPage {...makeProps()} />);
@@ -1013,9 +972,9 @@ describe('Assessment page', () => {
     });
 
     it('stops polling cleanly and shows the backend message when the job is no longer found', async () => {
-        mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '11111111-1111-4111-8111-111111111111' } });
-        mockAxiosGet.mockRejectedValueOnce(
-            createAxiosError(404, {
+        mockApi.post.mockResolvedValueOnce({ jobId: '11111111-1111-4111-8111-111111111111' });
+        mockApi.get.mockRejectedValueOnce(
+            createApiError(404, {
                 status: 'unknown',
                 progress: 'Job not found.',
             }),
@@ -1030,16 +989,16 @@ describe('Assessment page', () => {
         await waitForStart();
         await pollOnce();
 
-        expect(mockAxiosGet).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
+        expect(mockApi.get).toHaveBeenCalledWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
         expect(mockToast.warning).toHaveBeenCalledWith('Job not found.');
         expect(mockToast.error).not.toHaveBeenCalled();
         expect(mockRouterReload).not.toHaveBeenCalled();
     });
 
     it('uses the server error payload for non-404 polling failures', async () => {
-        mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '11111111-1111-4111-8111-111111111111' } });
-        mockAxiosGet.mockRejectedValueOnce(
-            createAxiosError(500, {
+        mockApi.post.mockResolvedValueOnce({ jobId: '11111111-1111-4111-8111-111111111111' });
+        mockApi.get.mockRejectedValueOnce(
+            createApiError(500, {
                 error: 'Status service unavailable.',
             }),
         );
@@ -1057,8 +1016,8 @@ describe('Assessment page', () => {
     });
 
     it('falls back to the generic polling error toast for unexpected errors', async () => {
-        mockAxiosPost.mockResolvedValueOnce({ data: { jobId: '11111111-1111-4111-8111-111111111111' } });
-        mockAxiosGet.mockRejectedValueOnce(new Error('Network down'));
+        mockApi.post.mockResolvedValueOnce({ jobId: '11111111-1111-4111-8111-111111111111' });
+        mockApi.get.mockRejectedValueOnce(new Error('Network down'));
 
         render(<AssessmentPage {...makeProps()} />);
 
@@ -1076,7 +1035,7 @@ describe('Assessment page', () => {
         [409, { error: 'Resource assessment is already running.' }, 'warning', 'Resource assessment is already running.'],
         [503, { error: 'F-UJI is not configured.' }, 'error', 'FAIR assessment service is not configured.'],
     ])('handles resource check start error status %i', async (status, data, toastMethod, expectedMessage) => {
-        mockAxiosPost.mockRejectedValueOnce(createAxiosError(status, data));
+        mockApi.post.mockRejectedValueOnce(createApiError(status, data));
 
         render(<AssessmentPage {...makeProps()} />);
 
@@ -1088,7 +1047,7 @@ describe('Assessment page', () => {
     });
 
     it('falls back to the generic resource start error toast', async () => {
-        mockAxiosPost.mockRejectedValueOnce(new Error('Connection refused'));
+        mockApi.post.mockRejectedValueOnce(new Error('Connection refused'));
 
         render(<AssessmentPage {...makeProps()} />);
 
@@ -1100,7 +1059,7 @@ describe('Assessment page', () => {
     });
 
     it('uses the standardized unavailable message when a resource start 503 has no error payload', async () => {
-        mockAxiosPost.mockRejectedValueOnce(createAxiosError(503, {}));
+        mockApi.post.mockRejectedValueOnce(createApiError(503, {}));
 
         render(<AssessmentPage {...makeProps()} />);
 
@@ -1112,17 +1071,13 @@ describe('Assessment page', () => {
     });
 
     it('starts and polls only the resource run when Check all is clicked', async () => {
-        mockAxiosPost.mockResolvedValueOnce({
-            data: {
-                resourceJobId: '11111111-1111-4111-8111-111111111111',
-            },
+        mockApi.post.mockResolvedValueOnce({
+            resourceJobId: '11111111-1111-4111-8111-111111111111',
         });
-        mockAxiosGet.mockResolvedValueOnce({
-            data: {
-                status: 'completed',
-                progress: 'Resources assessment completed.',
-                assessedResources: 3,
-            },
+        mockApi.get.mockResolvedValueOnce({
+            status: 'completed',
+            progress: 'Resources assessment completed.',
+            assessedResources: 3,
         });
 
         render(
@@ -1143,15 +1098,15 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check all' }));
         });
 
-        expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check-all');
-        expect(mockAxiosPost).toHaveBeenCalledTimes(1);
+        expect(mockApi.post).toHaveBeenCalledWith('/assessment/check-all');
+        expect(mockApi.post).toHaveBeenCalledTimes(1);
         expect(screen.getByText('Previous IGSN run completed.')).toBeVisible();
         expect(screen.queryByRole('button', { name: 'Retry service errors' })).not.toBeInTheDocument();
 
         await waitForStart();
         await pollOnce();
 
-        expect(mockAxiosGet).toHaveBeenCalledExactlyOnceWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
+        expect(mockApi.get).toHaveBeenCalledExactlyOnceWith('/assessment/check/resource/11111111-1111-4111-8111-111111111111/status');
         expect(mockToast.warning).not.toHaveBeenCalled();
         expect(mockToast.success).toHaveBeenCalledWith('Resources assessment completed.');
     });
@@ -1160,7 +1115,7 @@ describe('Assessment page', () => {
         [409, {}, 'warning', 'Resources assessment is already running.'],
         [503, { error: 'F-UJI is not configured.' }, 'error', 'FAIR assessment service is not configured.'],
     ])('handles check-all start error status %i', async (status, data, toastMethod, expectedMessage) => {
-        mockAxiosPost.mockRejectedValueOnce(createAxiosError(status, data));
+        mockApi.post.mockRejectedValueOnce(createApiError(status, data));
 
         render(<AssessmentPage {...makeProps()} />);
 
@@ -1172,7 +1127,7 @@ describe('Assessment page', () => {
     });
 
     it('falls back to the generic check-all error toast', async () => {
-        mockAxiosPost.mockRejectedValueOnce(new Error('Connection refused'));
+        mockApi.post.mockRejectedValueOnce(new Error('Connection refused'));
 
         render(<AssessmentPage {...makeProps()} />);
 
@@ -1184,7 +1139,7 @@ describe('Assessment page', () => {
     });
 
     it('uses the standardized unavailable message when a check-all 503 has no error payload', async () => {
-        mockAxiosPost.mockRejectedValueOnce(createAxiosError(503, {}));
+        mockApi.post.mockRejectedValueOnce(createApiError(503, {}));
 
         render(<AssessmentPage {...makeProps()} />);
 
@@ -1218,8 +1173,8 @@ describe('Assessment page', () => {
     });
 
     it('still allows starting a check when the service is unhealthy and sanitizes the server-side 503 response', async () => {
-        mockAxiosPost.mockRejectedValueOnce(
-            createAxiosError(503, {
+        mockApi.post.mockRejectedValueOnce(
+            createApiError(503, {
                 error: 'F-UJI is currently unavailable. Please try again shortly.',
             }),
         );
@@ -1237,7 +1192,7 @@ describe('Assessment page', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Check Resources' }));
         });
 
-        expect(mockAxiosPost).toHaveBeenCalledWith('/assessment/check-resources');
+        expect(mockApi.post).toHaveBeenCalledWith('/assessment/check-resources');
         expect(mockToast.error).toHaveBeenCalledWith('FAIR assessment service is currently unavailable. Please try again shortly.');
     });
 });

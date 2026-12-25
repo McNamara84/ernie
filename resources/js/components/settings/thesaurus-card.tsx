@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useVocabularyUpdate } from '@/hooks/use-vocabulary-update';
-import { getXsrfTokenFromCookie } from '@/lib/csrf-token';
+import { ApiError, apiErrorBody, apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { getSelectAllState } from '@/lib/select-all';
 import { type SharedData } from '@/types';
@@ -91,33 +91,14 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
         setCheckError(null);
 
         try {
-            const response = await fetch(`/thesauri/${thesaurus.type}/check`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-XSRF-TOKEN': getXsrfTokenFromCookie() ?? '',
-                },
-                credentials: 'include',
-            });
-
-            if (response.ok) {
-                const data: UpdateCheckResult = await response.json();
-                setUpdateInfo(data);
-                setCheckStatus('done');
-                return;
-            }
-
-            const body = await response.json().catch(() => null);
-            const message = body?.error;
-            setCheckError(
-                typeof message === 'string' && message.trim()
-                    ? message
-                    : `Could not check for updates (HTTP ${response.status}). Please try again later.`,
-            );
-        } catch {
-            setCheckError('Could not check for updates. Please try again later.');
+            setUpdateInfo(await apiRequest<UpdateCheckResult>(`/thesauri/${thesaurus.type}/check`, { method: 'POST' }));
+            setCheckStatus('done');
+        } catch (error) {
+            const message = apiErrorBody<{ error: unknown }>(error)?.error;
+            const status = error instanceof ApiError ? ` (HTTP ${error.status})` : '';
+            setCheckError(typeof message === 'string' && message.trim() ? message : `Could not check for updates${status}. Please try again later.`);
+            setCheckStatus('error');
         }
-        setCheckStatus('error');
     }, [thesaurus.type]);
 
     const saveVersion = async () => {
@@ -134,42 +115,18 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
         setIsSavingVersion(true);
 
         try {
-            const response = await fetch(`/thesauri/${thesaurus.type}/version`, {
+            const result = await apiRequest<PublishedThesaurusStatus>(`/thesauri/${thesaurus.type}/version`, {
                 method: 'PATCH',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-XSRF-TOKEN': getXsrfTokenFromCookie() ?? '',
-                },
-                credentials: 'include',
-                body: JSON.stringify({ version: trimmed }),
+                body: { version: trimmed },
             });
-
-            if (!response.ok) {
-                let errorMessage = `HTTP ${response.status}`;
-                try {
-                    const errorData = await response.json();
-                    // Laravel validation errors return { message, errors } with 422
-                    if (errorData.errors?.version) {
-                        errorMessage = errorData.errors.version[0];
-                    } else {
-                        errorMessage = errorData.error || errorData.message || errorMessage;
-                    }
-                } catch {
-                    // Response is not JSON (e.g. HTML error page) – use HTTP status
-                }
-                throw new Error(errorMessage);
-            }
-
-            const result: PublishedThesaurusStatus = await response.json();
             setPublished(result);
             setIsEditingVersion(false);
             setCheckStatus('idle');
             setUpdateInfo(null);
             clearResult();
         } catch (error) {
-            setVersionError(error instanceof Error ? error.message : 'Failed to save version');
+            const body = apiErrorBody<{ error: string; errors: { version?: string[] } }>(error);
+            setVersionError(body?.errors?.version?.[0] || body?.error || (error instanceof Error ? error.message : 'Failed to save version'));
         } finally {
             setIsSavingVersion(false);
         }

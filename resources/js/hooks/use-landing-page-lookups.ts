@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 
 import { isLandingPageNotFoundError } from '@/components/landing-pages/modals/landing-page-modal-helpers';
+import { apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import type { LandingPageDomain, LandingPageDownloadUrlSuggestions, LandingPageTemplateSummary } from '@/types/landing-page';
 
@@ -24,7 +24,7 @@ interface LandingPageTemplateOptions {
 /** The dialogs stay usable without these lists, so a failure is only reported to the console. */
 async function loadLookup<T>(url: string, label: string): Promise<T | null> {
     try {
-        return (await axios.get<T>(url)).data;
+        return await apiRequest<T>(url);
     } catch (error) {
         if (isLandingPageNotFoundError(error)) return null;
 

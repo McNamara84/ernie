@@ -6,7 +6,6 @@ import { COLUMN_WIDTH_STORAGE_KEY, DEFAULT_RESOURCE_COLUMN_WIDTHS } from '@/page
 import { commands, expect, page, render, test } from '../helpers/test';
 
 const routerMock = vi.hoisted(() => ({ delete: vi.fn(), get: vi.fn(), reload: vi.fn(), visit: vi.fn() }));
-const axiosGetMock = vi.hoisted(() => vi.fn());
 const mockUser = vi.hoisted(() => ({
     id: 1,
     name: 'Test User',
@@ -25,12 +24,6 @@ vi.mock('@inertiajs/react', () => ({
     Head: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
     router: routerMock,
     usePage: () => ({ props: { auth: { user: mockUser } } }),
-}));
-
-vi.mock('axios', () => ({
-    default: { get: axiosGetMock },
-    get: axiosGetMock,
-    isAxiosError: (err: unknown) => Boolean(err && typeof err === 'object' && 'isAxiosError' in err),
 }));
 
 vi.mock('sonner', () => ({
@@ -97,8 +90,8 @@ const pagination = {
     has_more: false,
 };
 
-beforeEach(() => {
-    axiosGetMock.mockResolvedValue({ data: {} });
+beforeEach(async () => {
+    await commands.mockApi([{ path: '/resources/filter-options', body: {} }]);
 });
 
 async function renderPage() {

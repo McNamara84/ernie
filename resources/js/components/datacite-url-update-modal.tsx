@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import axios, { isAxiosError } from 'axios';
 import { AlertTriangle, CheckCircle2, CircleSlash2, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,7 +11,7 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { buildCsrfHeaders } from '@/lib/csrf-token';
+import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 
 export type DataCiteUrlUpdateScope = 'resources' | 'igsns';
@@ -112,18 +111,9 @@ const statusLabel: Record<DataCiteUrlUpdateRun['status'], string> = {
 };
 
 function responseError(error: unknown, fallback: string): string {
-    if (!isAxiosError(error)) return fallback;
+    const errors = Object.values(apiErrorBody<{ errors: Record<string, string[]> }>(error)?.errors ?? {});
 
-    const data = error.response?.data;
-    if (typeof data?.message === 'string') return data.message;
-    if (data?.errors && typeof data.errors === 'object') {
-        const first = Object.values(data.errors)
-            .flat()
-            .find((value): value is string => typeof value === 'string');
-        if (first) return first;
-    }
-
-    return error.message || fallback;
+    return apiErrorMessage(error, errors.flat()[0] ?? fallback);
 }
 
 function outcomeBadge(item: PreviewItem) {
@@ -138,7 +128,7 @@ async function fetchIssues(runId: string): Promise<RunItem[]> {
     let lastPage = 1;
 
     for (let page = 1; page <= lastPage; page += 1) {
-        const { data } = await axios.get<RunItemsResponse>(`/datacite/landing-page-url-updates/${runId}/items`, { params: { issues: 1, page } });
+        const data = await apiRequest<RunItemsResponse>(`/datacite/landing-page-url-updates/${runId}/items`, { params: { issues: 1, page } });
         issues.push(...data.items);
         lastPage = data.pagination.last_page;
     }
@@ -163,7 +153,7 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
 
     const runQuery = useQuery({
         queryKey: queryKeys.dataciteUrlUpdate.run(runId),
-        queryFn: async () => (await axios.get<{ run: DataCiteUrlUpdateRun }>(`/datacite/landing-page-url-updates/${runId}`)).data.run,
+        queryFn: async () => (await apiRequest<{ run: DataCiteUrlUpdateRun }>(`/datacite/landing-page-url-updates/${runId}`)).run,
         enabled: open && runId !== null,
         // The page may have loaded a while ago, so its state is shown but counts as outdated.
         initialData: selectedRun ?? undefined,
@@ -192,7 +182,7 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
     // The comparisons are the basis for the confirmation, so an earlier preview is never shown while a new one loads.
     const previewQuery = useQuery({
         queryKey: queryKeys.dataciteUrlUpdate.preview(scope),
-        queryFn: async () => (await axios.get<PreviewResponse>('/datacite/landing-page-url-updates/preview', { params: { scope } })).data,
+        queryFn: () => apiRequest<PreviewResponse>('/datacite/landing-page-url-updates/preview', { params: { scope } }),
         enabled: open && runId === null,
         refetchOnReconnect: false,
         staleTime: 0,
@@ -234,12 +224,11 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
         setActionError(null);
 
         try {
-            const response = await axios.post<{ run: DataCiteUrlUpdateRun }>(
-                '/datacite/landing-page-url-updates',
-                { scope },
-                { headers: buildCsrfHeaders() },
-            );
-            showRun(response.data.run);
+            const { run: nextRun } = await apiRequest<{ run: DataCiteUrlUpdateRun }>('/datacite/landing-page-url-updates', {
+                method: 'POST',
+                body: { scope },
+            });
+            showRun(nextRun);
             toast.success('DataCite landing-page URL update started.');
         } catch (requestError) {
             setActionError(responseError(requestError, 'The DataCite URL update could not be started.'));
@@ -254,12 +243,10 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
         setActionError(null);
 
         try {
-            const response = await axios.post<{ run: DataCiteUrlUpdateRun }>(
-                `/datacite/landing-page-url-updates/${run.id}/${action}`,
-                {},
-                { headers: buildCsrfHeaders() },
-            );
-            showRun(response.data.run);
+            const { run: nextRun } = await apiRequest<{ run: DataCiteUrlUpdateRun }>(`/datacite/landing-page-url-updates/${run.id}/${action}`, {
+                method: 'POST',
+            });
+            showRun(nextRun);
             toast.success(action === 'cancel' ? 'Cancellation requested.' : 'DataCite URL update queued.');
         } catch (requestError) {
             setActionError(responseError(requestError, 'The requested action could not be completed.'));

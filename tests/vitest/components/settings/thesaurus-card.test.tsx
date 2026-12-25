@@ -75,10 +75,7 @@ describe('ThesaurusCard', () => {
 
     beforeEach(() => {
         // Mock fetch for API calls
-        global.fetch = vi.fn().mockResolvedValue({
-            ok: true,
-            json: () => Promise.resolve({}),
-        });
+        global.fetch = vi.fn().mockImplementation(async () => Response.json({}));
         // Mock document.cookie for CSRF token
         Object.defineProperty(document, 'cookie', {
             writable: true,
@@ -325,11 +322,7 @@ describe('ThesaurusCard', () => {
     describe('Update check flow', () => {
         it('invalidates the editor laboratory cache when an MSL update completes', async () => {
             const user = userEvent.setup();
-            const response = (body: unknown) =>
-                ({
-                    ok: true,
-                    json: () => Promise.resolve(body),
-                }) as Response;
+            const response = (body: unknown) => Response.json(body);
 
             global.fetch = vi
                 .fn()
@@ -388,16 +381,14 @@ describe('ThesaurusCard', () => {
                     new Promise((resolve) =>
                         setTimeout(
                             () =>
-                                resolve({
-                                    ok: true,
-                                    json: () =>
-                                        Promise.resolve({
-                                            localCount: 2500,
-                                            remoteCount: 2550,
-                                            updateAvailable: true,
-                                            lastUpdated: '2024-01-15T10:30:00Z',
-                                        }),
-                                }),
+                                resolve(
+                                    Response.json({
+                                        localCount: 2500,
+                                        remoteCount: 2550,
+                                        updateAvailable: true,
+                                        lastUpdated: '2024-01-15T10:30:00Z',
+                                    }),
+                                ),
                             100,
                         ),
                     ),
@@ -415,10 +406,7 @@ describe('ThesaurusCard', () => {
         it('shows error message on check failure', async () => {
             const user = userEvent.setup();
 
-            global.fetch = vi.fn().mockResolvedValue({
-                ok: false,
-                json: () => Promise.resolve({ error: 'Connection failed' }),
-            });
+            global.fetch = vi.fn().mockImplementation(async () => Response.json({ error: 'Connection failed' }, { status: 500 }));
 
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
@@ -514,16 +502,14 @@ describe('ThesaurusCard', () => {
                 },
             ];
 
-            global.fetch = vi.fn().mockResolvedValue({
-                ok: true,
-                json: () =>
-                    Promise.resolve({
-                        localCount: 2500,
-                        remoteCount: 2600,
-                        updateAvailable: true,
-                        lastUpdated: '2024-01-15T10:30:00Z',
-                    }),
-            });
+            global.fetch = vi.fn().mockImplementation(async () =>
+                Response.json({
+                    localCount: 2500,
+                    remoteCount: 2600,
+                    updateAvailable: true,
+                    lastUpdated: '2024-01-15T10:30:00Z',
+                }),
+            );
 
             render(<ThesaurusCard thesauri={scienceThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
@@ -536,19 +522,17 @@ describe('ThesaurusCard', () => {
 
         it('shows MSL laboratory versions and the update reason', async () => {
             const user = userEvent.setup();
-            global.fetch = vi.fn().mockResolvedValue({
-                ok: true,
-                json: () =>
-                    Promise.resolve({
-                        localCount: 119,
-                        remoteCount: 118,
-                        updateAvailable: true,
-                        lastUpdated: '2026-07-21T12:00:00Z',
-                        localVersion: '1.1',
-                        remoteVersion: '1.2',
-                        reason: 'new_version',
-                    }),
-            });
+            global.fetch = vi.fn().mockImplementation(async () =>
+                Response.json({
+                    localCount: 119,
+                    remoteCount: 118,
+                    updateAvailable: true,
+                    lastUpdated: '2026-07-21T12:00:00Z',
+                    localVersion: '1.1',
+                    remoteVersion: '1.2',
+                    reason: 'new_version',
+                }),
+            );
 
             render(
                 <ThesaurusCard
@@ -570,19 +554,17 @@ describe('ThesaurusCard', () => {
             const user = userEvent.setup();
             const localSha = 'a'.repeat(64);
             const remoteSha = 'b'.repeat(64);
-            global.fetch = vi.fn().mockResolvedValue({
-                ok: true,
-                json: () =>
-                    Promise.resolve({
-                        localCount: 265,
-                        remoteCount: 265,
-                        updateAvailable: true,
-                        lastUpdated: '2026-08-25T12:00:00Z',
-                        reason: 'Labels, definitions, or hierarchy relationships changed.',
-                        localSha,
-                        remoteSha,
-                    }),
-            });
+            global.fetch = vi.fn().mockImplementation(async () =>
+                Response.json({
+                    localCount: 265,
+                    remoteCount: 265,
+                    updateAvailable: true,
+                    lastUpdated: '2026-08-25T12:00:00Z',
+                    reason: 'Labels, definitions, or hierarchy relationships changed.',
+                    localSha,
+                    remoteSha,
+                }),
+            );
             const thesaurus: ThesaurusData = {
                 type: 'simple_lithology',
                 displayName: 'CGI Simple Lithology',
@@ -670,10 +652,11 @@ describe('ThesaurusCard', () => {
         it.each(['Enter', 'Save'])('updates the displayed version with %s and leaves the settings draft alone', async (action) => {
             const user = userEvent.setup();
             const onSubmit = vi.fn();
-            global.fetch = vi.fn().mockResolvedValue({
-                ok: true,
-                json: async () => ({ version: '1-5', exists: false, conceptCount: 0, lastUpdated: null, sourceSha: null }),
-            });
+            global.fetch = vi
+                .fn()
+                .mockImplementation(async () =>
+                    Response.json({ version: '1-5', exists: false, conceptCount: 0, lastUpdated: null, sourceSha: null }),
+                );
             render(
                 <form
                     onSubmit={(event) => {
@@ -700,6 +683,26 @@ describe('ThesaurusCard', () => {
             expect(global.fetch).toHaveBeenCalledWith('/thesauri/analytical_methods/version', expect.objectContaining({ method: 'PATCH' }));
             expect(onSubmit).not.toHaveBeenCalled();
             expect(mockRouterReload).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            {
+                reason: 'validation message',
+                answer: () => Response.json({ message: 'Invalid', errors: { version: ['Unknown version.'] } }, { status: 422 }),
+                message: 'Unknown version.',
+            },
+            { reason: 'server message', answer: () => Response.json({ error: 'Registry offline.' }, { status: 503 }), message: 'Registry offline.' },
+            { reason: 'network failure', answer: () => Promise.reject(new TypeError('Failed to fetch')), message: 'Failed to fetch' },
+        ])('keeps the version editor open and shows the $reason when saving fails', async ({ answer, message }) => {
+            const user = userEvent.setup();
+            global.fetch = vi.fn().mockImplementation(async () => answer());
+            render(<ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
+
+            await user.click(screen.getByRole('button', { name: 'Change Version' }));
+            await user.click(screen.getByRole('button', { name: 'Save' }));
+
+            expect(await screen.findByText(message)).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
         });
 
         it('hides version editor when Cancel is clicked', async () => {

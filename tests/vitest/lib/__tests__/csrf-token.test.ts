@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { buildCsrfHeaders, ensureCsrfToken, getCsrfToken, getMetaCsrfToken, getXsrfTokenFromCookie } from '@/lib/csrf-token';
+import { buildCsrfHeaders, getMetaCsrfToken, getXsrfTokenFromCookie } from '@/lib/csrf-token';
 
 const clearCookies = () => {
     const cookies = document.cookie ? document.cookie.split(';') : [];
@@ -68,10 +68,7 @@ describe('getXsrfTokenFromCookie', () => {
         document.cookie = 'XSRF-TOKEN=test%';
 
         expect(getXsrfTokenFromCookie()).toBe('test%');
-        expect(warnSpy).toHaveBeenCalledWith(
-            'Failed to decode CSRF cookie value.',
-            expect.any(Error),
-        );
+        expect(warnSpy).toHaveBeenCalledWith('Failed to decode CSRF cookie value.', expect.any(Error));
 
         warnSpy.mockRestore();
     });
@@ -92,37 +89,6 @@ describe('getXsrfTokenFromCookie', () => {
         document.cookie = 'another-cookie=value2';
 
         expect(getXsrfTokenFromCookie()).toBe('my-token');
-    });
-});
-
-describe('getCsrfToken', () => {
-    it('returns the meta token when available', () => {
-        document.head.innerHTML = '<meta name="csrf-token" content="meta-token">';
-        document.cookie = 'XSRF-TOKEN=cookie-token';
-
-        expect(getCsrfToken()).toBe('meta-token');
-    });
-
-    it('falls back to cookie token when meta tag is missing', () => {
-        document.cookie = 'XSRF-TOKEN=cookie-token';
-
-        expect(getCsrfToken()).toBe('cookie-token');
-    });
-
-    it('returns null when both are missing', () => {
-        expect(getCsrfToken()).toBeNull();
-    });
-});
-
-describe('ensureCsrfToken', () => {
-    it('returns the token when available', () => {
-        document.head.innerHTML = '<meta name="csrf-token" content="ensured-token">';
-
-        expect(ensureCsrfToken()).toBe('ensured-token');
-    });
-
-    it('throws an error when no token is found', () => {
-        expect(() => ensureCsrfToken()).toThrow('CSRF token not found');
     });
 });
 

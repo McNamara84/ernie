@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import { test } from '../fixtures/authenticated';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { navigateWithTlsRetry } from '../helpers/navigation';
 import { expectRelatedWorkIdentifiers, openRelatedWorkSection, saveRelatedWorkDraft } from '../helpers/related-work-editor';
 
@@ -290,7 +291,7 @@ test.describe('Editor and resource list metadata uploads', () => {
         await navigateWithTlsRetry(page, '/editor', { waitUntil: 'domcontentloaded' });
         const title = `Typed title ${Date.now()}`;
         await expect(page.getByTestId('main-title-input')).toBeVisible({ timeout: 60_000 });
-        await page.getByTestId('main-title-input').fill(title);
+        await fillEditorTitle(page.getByTestId('main-title-input'), title);
         await page.getByTestId('editor-metadata-file-input').setInputFiles(xmlFile('Different imported title'));
         await expect(page.getByTestId('editor-metadata-upload').getByRole('status')).toContainText('metadata.xml was added');
         await expect(page.getByTestId('main-title-input')).toHaveValue(title);

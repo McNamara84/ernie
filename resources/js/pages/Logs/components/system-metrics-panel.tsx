@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import { Activity, Cpu, MemoryStick, RefreshCw, Server } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
@@ -10,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { type ChartConfig, ChartContainer, ChartTooltip } from '@/components/ui/chart';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
@@ -255,7 +255,7 @@ export default function SystemMetricsPanel({ refreshKey = 0 }: SystemMetricsPane
         refetch,
     } = useQuery({
         queryKey: queryKeys.logs.systemMetrics(period, refreshKey),
-        queryFn: async ({ signal }) => (await axios.get<SystemMetricsResponse>('/logs/system-metrics', { params: { period }, signal })).data,
+        queryFn: ({ signal }) => apiRequest<SystemMetricsResponse>('/logs/system-metrics', { params: { period }, signal }),
         placeholderData: keepPreviousData,
         staleTime: 0,
     });

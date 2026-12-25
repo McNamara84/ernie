@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, fireEvent, render, screen, waitFor } from '@tests/vitest/utils/render';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,6 @@ import type { PortalPageProps, PortalPagination } from '@/types/portal';
 
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), on: vi.fn((_event: string, _callback: () => void) => vi.fn()) }));
 const usePageMock = vi.hoisted(() => vi.fn());
-const axiosGetMock = vi.hoisted(() => vi.fn());
 const isDesktopMock = vi.hoisted(() => vi.fn(() => true));
 const headTitleMock = vi.hoisted(() => vi.fn());
 
@@ -24,9 +24,7 @@ vi.mock('@inertiajs/react', () => ({
     usePage: usePageMock,
 }));
 
-vi.mock('axios', () => ({
-    default: { get: axiosGetMock },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@/hooks/use-media-query', () => ({
     useMediaQuery: () => isDesktopMock(),
@@ -364,7 +362,7 @@ const pendingPagination: PortalPagination = {
     count_status: 'pending',
 };
 const secondPage = { ...pendingPagination, current_page: 2, from: 21, to: 40 };
-const countResponse = { data: { filter_fingerprint: 'current-filter', total: 45, last_page: 3, count_status: 'ready' } };
+const countResponse = { filter_fingerprint: 'current-filter', total: 45, last_page: 3, count_status: 'ready' };
 
 function resultPage(pagination: PortalPagination) {
     const props = { ...defaultProps, pagination };
@@ -374,7 +372,7 @@ function resultPage(pagination: PortalPagination) {
 
 describe('Portal', () => {
     beforeEach(() => {
-        axiosGetMock.mockReset();
+        mockApi.get.mockReset();
         usePageMock.mockReturnValue({ url: '/doi-search', props: defaultProps });
         headTitleMock.mockReset();
         localStorage.clear();
@@ -435,13 +433,11 @@ describe('Portal', () => {
     });
 
     it('renders results while counting and applies a matching count response', async () => {
-        axiosGetMock.mockResolvedValueOnce({
-            data: {
-                filter_fingerprint: 'current-filter',
-                total: 7,
-                last_page: 1,
-                count_status: 'ready',
-            },
+        mockApi.get.mockResolvedValueOnce({
+            filter_fingerprint: 'current-filter',
+            total: 7,
+            last_page: 1,
+            count_status: 'ready',
         });
 
         render(<Portal {...defaultProps} pagination={pendingPagination} />);
@@ -453,7 +449,7 @@ describe('Portal', () => {
     });
 
     it('keeps the resolved count when Inertia supplies the next result page with the same filters', async () => {
-        axiosGetMock.mockResolvedValue(countResponse);
+        mockApi.get.mockResolvedValue(countResponse);
         const { rerender } = render(resultPage(pendingPagination));
         await screen.findByText('45 results');
 
@@ -463,35 +459,35 @@ describe('Portal', () => {
         expect(screen.getByTestId('page-range')).toHaveTextContent('21-40');
         expect(screen.getByTestId('last-page')).toHaveTextContent('3');
         expect(screen.getByText('45 results')).toBeInTheDocument();
-        expect(axiosGetMock).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
     });
 
     it('revalidates an expired count on the next result page and shares the in-flight refresh across pages', async () => {
         const countedAt = Date.now();
         using clock = vi.spyOn(Date, 'now').mockReturnValue(countedAt);
         const refresh = Promise.withResolvers<typeof countResponse>();
-        axiosGetMock.mockResolvedValueOnce(countResponse).mockReturnValueOnce(refresh.promise);
+        mockApi.get.mockResolvedValueOnce(countResponse).mockReturnValueOnce(refresh.promise);
         const { rerender } = render(resultPage(pendingPagination));
         await screen.findByText('45 results');
 
         clock.mockReturnValue(countedAt + 29_999);
         rerender(resultPage(pendingPagination));
-        expect(axiosGetMock).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
 
         clock.mockReturnValue(countedAt + 30_000);
         // A local render still has the same Inertia response.
         rerender(<Portal {...defaultProps} pagination={pendingPagination} />);
-        expect(axiosGetMock).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
         rerender(resultPage(secondPage));
-        expect(axiosGetMock).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
         expect(screen.getByTestId('page-range')).toHaveTextContent('21-40');
         expect(screen.getByText('45 results')).toBeInTheDocument();
         expect(screen.getByTestId('last-page')).toHaveTextContent('3');
 
         rerender(resultPage(pendingPagination));
-        expect(axiosGetMock).toHaveBeenCalledTimes(2);
-        expect(axiosGetMock.mock.calls[1][1].signal.aborted).toBe(false);
-        refresh.resolve({ data: { ...countResponse.data, total: 65, last_page: 4 } });
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
+        expect(mockApi.get.mock.calls[1][1].signal.aborted).toBe(false);
+        refresh.resolve({ ...countResponse, total: 65, last_page: 4 });
         await screen.findByText('65 results');
         expect(screen.getByTestId('last-page')).toHaveTextContent('4');
         expect(screen.getByTestId('current-page')).toHaveTextContent('1');
@@ -499,22 +495,22 @@ describe('Portal', () => {
         clock.mockReturnValue(countedAt + 45_000);
         rerender(resultPage(secondPage));
         expect(screen.getByText('65 results')).toBeInTheDocument();
-        expect(axiosGetMock).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it('keeps the cached count after a failed refresh and retries on an identical search response', async () => {
         const countedAt = Date.now();
         using clock = vi.spyOn(Date, 'now').mockReturnValue(countedAt);
-        axiosGetMock
+        mockApi.get
             .mockResolvedValueOnce(countResponse)
             .mockRejectedValueOnce(new Error('count unavailable'))
-            .mockResolvedValueOnce({ data: { ...countResponse.data, total: 25, last_page: 2 } });
+            .mockResolvedValueOnce({ ...countResponse, total: 25, last_page: 2 });
         const { rerender } = render(resultPage(pendingPagination));
         await screen.findByText('45 results');
 
         clock.mockReturnValue(countedAt + 30_000);
         await act(async () => rerender(resultPage(pendingPagination)));
-        expect(axiosGetMock).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
         expect(screen.getByText('45 results')).toBeInTheDocument();
         expect(screen.getByTestId('last-page')).toHaveTextContent('3');
         expect(screen.getByTestId('count-status')).toHaveTextContent('ready');
@@ -522,7 +518,7 @@ describe('Portal', () => {
         rerender(resultPage(pendingPagination));
         await screen.findByText('25 results');
         expect(screen.getByTestId('last-page')).toHaveTextContent('2');
-        expect(axiosGetMock).toHaveBeenCalledTimes(3);
+        expect(mockApi.get).toHaveBeenCalledTimes(3);
     });
 
     it('uses the supplied page range without requesting a count when the fingerprint is missing', () => {
@@ -530,31 +526,31 @@ describe('Portal', () => {
 
         expect(screen.getByTestId('page-range')).toHaveTextContent('21-40');
         expect(screen.getByTestId('total-results')).toBeEmptyDOMElement();
-        expect(axiosGetMock).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
     });
 
     it('finishes a slow count on the currently displayed page without restarting it', async () => {
         const request = Promise.withResolvers<typeof countResponse>();
-        axiosGetMock.mockReturnValue(request.promise);
+        mockApi.get.mockReturnValue(request.promise);
         const { rerender } = render(<Portal {...defaultProps} pagination={pendingPagination} />);
 
         rerender(<Portal {...defaultProps} filters={{ ...defaultProps.filters }} pagination={secondPage} />);
         expect(screen.getByTestId('page-range')).toHaveTextContent('21-40');
         expect(screen.getByText('Counting results...')).toBeInTheDocument();
-        expect(axiosGetMock.mock.calls[0][1].signal.aborted).toBe(false);
+        expect(mockApi.get.mock.calls[0][1].signal.aborted).toBe(false);
 
         request.resolve(countResponse);
         await screen.findByText('45 results');
         expect(screen.getByTestId('current-page')).toHaveTextContent('2');
         expect(screen.getByTestId('last-page')).toHaveTextContent('3');
-        expect(axiosGetMock).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
     });
 
     it('uses a server-provided count on subsequent pages and discards an older outstanding count', async () => {
         const request = Promise.withResolvers<typeof countResponse>();
-        axiosGetMock.mockReturnValueOnce(request.promise);
+        mockApi.get.mockReturnValueOnce(request.promise);
         const { rerender } = render(<Portal {...defaultProps} pagination={pendingPagination} />);
-        const signal: AbortSignal = axiosGetMock.mock.calls[0][1].signal;
+        const signal: AbortSignal = mockApi.get.mock.calls[0][1].signal;
 
         rerender(<Portal {...defaultProps} pagination={{ ...secondPage, count_status: 'ready', total: 78, last_page: 4 }} />);
         expect(screen.getByText('78 results')).toBeInTheDocument();
@@ -565,7 +561,7 @@ describe('Portal', () => {
         expect(screen.getByText('78 results')).toBeInTheDocument();
         expect(screen.getByTestId('last-page')).toHaveTextContent('4');
         expect(screen.getByTestId('current-page')).toHaveTextContent('1');
-        expect(axiosGetMock).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -579,52 +575,50 @@ describe('Portal', () => {
     ])('cancels the old request and ignores its late response after a change of $change', async ({ pagination, portal }) => {
         const oldRequest = Promise.withResolvers<typeof countResponse>();
         const newRequest = Promise.withResolvers<typeof countResponse>();
-        axiosGetMock.mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(newRequest.promise);
+        mockApi.get.mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(newRequest.promise);
         const { rerender } = render(<Portal {...defaultProps} pagination={pendingPagination} />);
-        const signal: AbortSignal = axiosGetMock.mock.calls[0][1].signal;
+        const signal: AbortSignal = mockApi.get.mock.calls[0][1].signal;
 
         rerender(<Portal {...defaultProps} portal={portal} pagination={pagination} />);
         expect(signal.aborted).toBe(true);
-        expect(axiosGetMock).toHaveBeenLastCalledWith(
+        expect(mockApi.get).toHaveBeenLastCalledWith(
             `${portal.basePath}/count?per_page=${pagination.per_page}`,
             expect.objectContaining({ signal: expect.anything() }),
         );
-        newRequest.resolve({ data: { ...countResponse.data, filter_fingerprint: pagination.filter_fingerprint, total: 7, last_page: 1 } });
+        newRequest.resolve({ ...countResponse, filter_fingerprint: pagination.filter_fingerprint, total: 7, last_page: 1 });
         await screen.findByText('7 results');
 
         await act(async () => oldRequest.resolve(countResponse));
         expect(screen.getByText('7 results')).toBeInTheDocument();
         expect(screen.getByTestId('last-page')).toHaveTextContent('1');
-        expect(axiosGetMock).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it('clears a resolved count as soon as the active search changes', async () => {
         const newRequest = Promise.withResolvers<typeof countResponse>();
-        axiosGetMock.mockResolvedValueOnce(countResponse).mockReturnValueOnce(newRequest.promise);
+        mockApi.get.mockResolvedValueOnce(countResponse).mockReturnValueOnce(newRequest.promise);
         const { rerender } = render(<Portal {...defaultProps} pagination={pendingPagination} />);
         await screen.findByText('45 results');
 
         rerender(<Portal {...defaultProps} pagination={{ ...pendingPagination, filter_fingerprint: 'empty-search' }} />);
         expect(screen.getByTestId('last-page')).toBeEmptyDOMElement();
         expect(screen.getByTestId('total-results')).toBeEmptyDOMElement();
-        newRequest.resolve({ data: { ...countResponse.data, filter_fingerprint: 'empty-search', total: 0, last_page: 1 } });
+        newRequest.resolve({ ...countResponse, filter_fingerprint: 'empty-search', total: 0, last_page: 1 });
         await screen.findByText('0 results');
         expect(screen.getByTestId('last-page')).toHaveTextContent('1');
     });
 
     it('ignores a portal count response from a stale filter', async () => {
-        axiosGetMock.mockResolvedValueOnce({
-            data: {
-                filter_fingerprint: 'stale-filter',
-                total: 99,
-                last_page: 5,
-                count_status: 'ready',
-            },
+        mockApi.get.mockResolvedValueOnce({
+            filter_fingerprint: 'stale-filter',
+            total: 99,
+            last_page: 5,
+            count_status: 'ready',
         });
 
         render(<Portal {...defaultProps} pagination={pendingPagination} />);
 
-        await waitFor(() => expect(axiosGetMock).toHaveBeenCalled());
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalled());
         expect(screen.getByText('Counting results...')).toBeInTheDocument();
         expect(screen.getByTestId('total-results')).toBeEmptyDOMElement();
     });
@@ -635,13 +629,11 @@ describe('Portal', () => {
             '',
             '/doi-search?q=%20climate%20&north=53.123456789&south=50.987654321&east=15.000000009&west=11.000000001&page=4',
         );
-        axiosGetMock.mockResolvedValueOnce({
-            data: {
-                filter_fingerprint: 'current-filter',
-                total: 7,
-                last_page: 1,
-                count_status: 'ready',
-            },
+        mockApi.get.mockResolvedValueOnce({
+            filter_fingerprint: 'current-filter',
+            total: 7,
+            last_page: 1,
+            count_status: 'ready',
         });
 
         render(
@@ -656,8 +648,8 @@ describe('Portal', () => {
             />,
         );
 
-        await waitFor(() => expect(axiosGetMock).toHaveBeenCalledTimes(1));
-        const countUrl = new URL(String(axiosGetMock.mock.calls[0][0]), 'https://ernie.test');
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(1));
+        const countUrl = new URL(String(mockApi.get.mock.calls[0][0]), 'https://ernie.test');
 
         expect(countUrl.pathname).toBe('/doi-search/count');
         expect(countUrl.searchParams.get('q')).toBe(' climate ');
@@ -668,7 +660,7 @@ describe('Portal', () => {
 
     it('retries a failed count on a directly opened second page', async () => {
         window.history.replaceState(null, '', '/doi-search?q=climate&page=2');
-        axiosGetMock.mockRejectedValueOnce(new Error('count failed')).mockResolvedValueOnce(countResponse);
+        mockApi.get.mockRejectedValueOnce(new Error('count failed')).mockResolvedValueOnce(countResponse);
         render(<Portal {...defaultProps} pagination={secondPage} filters={{ ...defaultProps.filters, query: 'climate' }} />);
 
         const retry = await screen.findByRole('button', { name: /retry count/i });
@@ -679,7 +671,7 @@ describe('Portal', () => {
         expect(screen.getByTestId('current-page')).toHaveTextContent('2');
         expect(screen.getByTestId('page-range')).toHaveTextContent('21-40');
         expect(screen.getByTestId('last-page')).toHaveTextContent('3');
-        expect(axiosGetMock.mock.calls.map(([url]) => url)).toEqual([
+        expect(mockApi.get.mock.calls.map(([url]) => url)).toEqual([
             '/doi-search/count?q=climate&per_page=20',
             '/doi-search/count?q=climate&per_page=20',
         ]);

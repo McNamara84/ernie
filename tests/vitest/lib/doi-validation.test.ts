@@ -326,16 +326,7 @@ describe('doi-validation', () => {
 
         beforeEach(() => {
             originalFetch = global.fetch;
-            // Mock document.querySelector for CSRF token
-            Object.defineProperty(document, 'querySelector', {
-                value: vi.fn((selector: string) => {
-                    if (selector === 'meta[name="csrf-token"]') {
-                        return { getAttribute: () => 'test-csrf-token' };
-                    }
-                    return null;
-                }),
-                writable: true,
-            });
+            document.head.innerHTML = '<meta name="csrf-token" content="test-csrf-token">';
         });
 
         afterEach(() => {
@@ -458,10 +449,8 @@ describe('doi-validation', () => {
             expect(result.error).toBe('Network failure');
         });
 
-        it('handles timeout (AbortError)', async () => {
-            const abortError = new Error('Aborted');
-            abortError.name = 'AbortError';
-            global.fetch = vi.fn().mockRejectedValue(abortError);
+        it('handles a timeout', async () => {
+            global.fetch = vi.fn().mockRejectedValue(Object.assign(new Error('The operation timed out.'), { name: 'TimeoutError' }));
 
             const result = await resolveDOIMetadata('10.5194/nhess-15-1463-2015');
             expect(result.success).toBe(false);
@@ -507,9 +496,9 @@ describe('doi-validation', () => {
             const fetchCall = (global.fetch as ReturnType<typeof vi.fn>).mock.calls[0];
             expect(fetchCall[0]).toBe('/api/validate-doi');
             expect(fetchCall[1].method).toBe('POST');
-            expect(fetchCall[1].headers['Content-Type']).toBe('application/json');
-            expect(fetchCall[1].headers['Accept']).toBe('application/json');
-            expect(fetchCall[1].headers['X-CSRF-TOKEN']).toBe('test-csrf-token');
+            expect(fetchCall[1].headers.get('Content-Type')).toBe('application/json');
+            expect(fetchCall[1].headers.get('Accept')).toBe('application/json');
+            expect(fetchCall[1].headers.get('X-CSRF-TOKEN')).toBe('test-csrf-token');
         });
 
         it('extracts DOI from dx.doi.org URL', async () => {

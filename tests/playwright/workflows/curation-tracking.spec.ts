@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { curationFixture as fixture } from '../helpers/curation-fixture';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { loginAsTestUser } from '../helpers/test-helpers';
 
 test.describe('Curation tracking', () => {
@@ -33,8 +34,7 @@ test.describe('Curation tracking', () => {
             const titleInput = page.getByTestId('main-title-input');
             await expect(titleInput).toHaveValue(data.title, { timeout: 60_000 });
             await page.route('**/editor/resources/draft', (route) => route.abort());
-            await titleInput.fill(`${data.title} unsaved`);
-            await expect(titleInput).toHaveValue(`${data.title} unsaved`);
+            await fillEditorTitle(titleInput, `${data.title} unsaved`);
             const trigger = page.getByRole('button', { name: 'Curation', exact: true }).filter({ visible: true });
             await trigger.click();
             const panel = page.getByRole('dialog', { name: 'Curation', exact: true });

@@ -3,7 +3,6 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { usePage } from '@inertiajs/react';
-import axios from 'axios';
 import { Copy, Eye, Globe, GripVertical, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -30,6 +29,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useDownloadUrlSuggestions, useLandingPageDomains, useLandingPageTemplateOptions } from '@/hooks/use-landing-page-lookups';
+import { apiRequest } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type { User as AuthUser } from '@/types';
 import {
@@ -601,8 +601,8 @@ export default function SetupLandingPageModal({
     const loadLandingPageConfig = useCallback(async () => {
         setIsLoading(true);
         try {
-            const response = await axios.get<{ landing_page: LandingPageConfig }>(`/resources/${resource.id}/landing-page`);
-            applyConfigState(response.data.landing_page);
+            const { landing_page } = await apiRequest<{ landing_page: LandingPageConfig }>(`/resources/${resource.id}/landing-page`);
+            applyConfigState(landing_page);
         } catch (error) {
             if (isLandingPageNotFoundError(error)) {
                 applyConfigState(null);
@@ -683,33 +683,25 @@ export default function SetupLandingPageModal({
 
             payload.tombstone_revision = currentConfig?.tombstone_revision ?? 0;
             const url = `/resources/${resource.id}/landing-page`;
-            const shouldUpdate = currentConfig !== null;
+            const saved = await apiRequest<{ message: string; landing_page: LandingPageConfig }>(url, {
+                method: currentConfig === null ? 'POST' : 'PUT',
+                body: payload,
+            });
 
-            const response = shouldUpdate
-                ? await axios.put<{
-                      message: string;
-                      landing_page: LandingPageConfig;
-                  }>(url, payload)
-                : await axios.post<{
-                      message: string;
-                      landing_page: LandingPageConfig;
-                      preview_url: string;
-                  }>(url, payload);
+            toast.success(saved.message);
 
-            toast.success(response.data.message);
-
-            if (response.data.landing_page) {
+            if (saved.landing_page) {
                 clearPersistedDraftState();
-                applyConfigState(response.data.landing_page);
+                applyConfigState(saved.landing_page);
             }
 
             try {
-                await axios.delete(`/resources/${resource.id}/landing-page/preview`);
+                await apiRequest(`/resources/${resource.id}/landing-page/preview`, { method: 'DELETE' });
             } catch {
                 // Ignore errors from clearing preview session
             }
 
-            const savedLandingPage = response.data.landing_page ?? null;
+            const savedLandingPage = saved.landing_page ?? null;
 
             if (preopenedPreviewWindow) {
                 onSuccess?.(savedLandingPage, preopenedPreviewWindow);
@@ -747,7 +739,7 @@ export default function SetupLandingPageModal({
         setIsSaving(true);
 
         try {
-            await axios.delete(`/resources/${resource.id}/landing-page`);
+            await apiRequest(`/resources/${resource.id}/landing-page`, { method: 'DELETE' });
             clearPersistedDraftState();
             setCurrentConfig(null);
             setPreviewUrl('');
@@ -936,10 +928,13 @@ export default function SetupLandingPageModal({
                 });
 
                 // Store preview in session and get preview URL
-                const response = await axios.post<{ preview_url: string }>(`/resources/${resource.id}/landing-page/preview`, payload);
+                const preview = await apiRequest<{ preview_url: string }>(`/resources/${resource.id}/landing-page/preview`, {
+                    method: 'POST',
+                    body: payload,
+                });
 
                 // Open preview in the tab that was created synchronously by the click handler.
-                const previewUrlFromServer = response.data?.preview_url;
+                const previewUrlFromServer = preview?.preview_url;
                 const fallbackPreviewUrl = `/resources/${resource.id}/landing-page/preview`;
                 previewWindow.location.href = previewUrlFromServer || fallbackPreviewUrl;
             } catch (error) {

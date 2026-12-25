@@ -3,9 +3,9 @@ import { act, fireEvent, screen, waitFor, within } from '@tests/vitest/utils/ren
 import { describe, it } from 'vitest';
 
 import {
+    ApiError,
     authorRoles,
     availableCommunities,
-    axios,
     contributorInstitutionRoles,
     contributorPersonRoles,
     createDeferred,
@@ -17,9 +17,10 @@ import {
     fillRequiredAuthor,
     fillRequiredContributor,
     getAccordionTrigger,
-    getSaveAxiosCall,
+    getSaveRequest,
     languages,
     licenses,
+    mockApi,
     mockRouterReplace,
     mockRouterVisit,
     pasteText,
@@ -36,7 +37,7 @@ describe('DataCiteForm', () => {
 
         const responseData = { message: 'Resource stored!' };
 
-        (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({ data: responseData, status: 200 });
+        mockApi.post.mockResolvedValue(responseData);
 
         await render(
             <DataCiteForm
@@ -66,32 +67,15 @@ describe('DataCiteForm', () => {
 
         await user.click(saveButton);
 
-        // axios.post(url, data, config) - check it was called with the URL
-        expect(axios.post).toHaveBeenCalledWith(
+        expect(mockApi.post).toHaveBeenCalledWith(
             '/editor/resources',
             expect.any(Object), // data payload
-            expect.objectContaining({
-                headers: expect.objectContaining({
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                }),
-            }),
         );
 
-        // Get the save operation axios call
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const fetchArgs = saveCall![1];
         expect(fetchArgs).toBeDefined();
-        const headers = (fetchArgs as RequestInit).headers as Record<string, string>;
-
-        // Note: In real usage, axios interceptors would add CSRF headers automatically.
-        // In tests, we verify that axios.post is called with proper structure.
-        expect(headers).toMatchObject({
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-        });
-
         const body = JSON.parse((fetchArgs as RequestInit).body as string);
         expect(body).toMatchObject({
             year: 2024,
@@ -158,7 +142,7 @@ describe('DataCiteForm', () => {
         await pasteText(user, licenseUrl, 'ftp://example.test/license');
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
         expect(await screen.findByRole('button', { name: 'Custom license URL must use http or https.' })).toBeVisible();
-        expect(getSaveAxiosCall()).toBeNull();
+        expect(getSaveRequest()).toBeNull();
 
         await user.clear(licenseUrl);
         await pasteText(user, licenseUrl, 'https://example.test/licenses/community-data');
@@ -173,7 +157,7 @@ describe('DataCiteForm', () => {
 
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 
@@ -229,7 +213,7 @@ describe('DataCiteForm', () => {
         await fillRequiredAbstract(user);
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 
@@ -306,7 +290,7 @@ describe('DataCiteForm', () => {
         await fillRequiredAbstract(user);
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 
@@ -360,7 +344,7 @@ describe('DataCiteForm', () => {
         await fillRequiredAbstract(user);
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 
@@ -421,7 +405,7 @@ describe('DataCiteForm', () => {
         await fillRequiredAbstract(user);
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 
@@ -439,7 +423,7 @@ describe('DataCiteForm', () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
 
         const responseData = { message: 'Resource updated!' };
-        (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({ data: responseData, status: 200 });
+        mockApi.post.mockResolvedValue(responseData);
 
         await render(
             <DataCiteForm
@@ -470,11 +454,10 @@ describe('DataCiteForm', () => {
 
         await user.click(saveButton);
 
-        // axios.post is called once for saving (vocabularies use fetch)
-        expect(axios.post).toHaveBeenCalledTimes(1);
+        expect(mockApi.post).toHaveBeenCalledTimes(1);
 
         // Get the save operation fetch call
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const fetchArgs = saveCall![1] as RequestInit;
         const body = JSON.parse(fetchArgs.body as string);
@@ -501,9 +484,8 @@ describe('DataCiteForm', () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-        // Mock axios.post to throw a network error
-        const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-        mockedAxios.post.mockRejectedValue(new Error('Network Error'));
+        // The save request fails without a response
+        mockApi.post.mockRejectedValue(new Error('Network Error'));
 
         await render(
             <DataCiteForm
@@ -535,7 +517,7 @@ describe('DataCiteForm', () => {
         await user.click(saveButton);
 
         await waitFor(() => {
-            expect(axios.post).toHaveBeenCalled();
+            expect(mockApi.post).toHaveBeenCalled();
         });
 
         // Use findAllByRole and filter to find the network error alert specifically
@@ -623,14 +605,7 @@ describe('DataCiteForm', () => {
         it('sends draft save request to the correct endpoint', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn().mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 42 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post = vi.fn().mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await render(
                 <DataCiteForm
@@ -656,10 +631,10 @@ describe('DataCiteForm', () => {
             await user.click(draftButton);
 
             await waitFor(() => {
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
             });
 
-            const [url, data] = mockedAxios.post.mock.calls[0];
+            const [url, data] = mockApi.post.mock.calls[0];
             expect(url).toBe('/editor/resources/draft');
             expect(data.intent).toBe('save-draft');
             expect(data.titles).toEqual([{ title: 'Draft Dataset', titleType: 'main-title', language: null }]);
@@ -667,7 +642,6 @@ describe('DataCiteForm', () => {
 
         it('preserves entry-specific legacy institution roles in the draft payload', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Legacy contributor roles', titleType: 'main-title' }],
@@ -693,10 +667,10 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByTestId('save-draft-button'));
 
             await waitFor(() => {
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
             });
 
-            const payload = mockedAxios.post.mock.calls[0][1];
+            const payload = mockApi.post.mock.calls[0][1];
             expect(payload.contributors).toEqual([
                 expect.objectContaining({
                     type: 'institution',
@@ -718,11 +692,7 @@ describe('DataCiteForm', () => {
 
         it('omits an unresolved access level from the draft payload', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 42 } },
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await renderDataCiteForm({
                 initialAccessLevel: '',
@@ -732,20 +702,16 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByTestId('save-draft-button'));
 
             await waitFor(() => {
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
             });
 
-            const payload = mockedAxios.post.mock.calls[0][1];
+            const payload = mockApi.post.mock.calls[0][1];
             expect(payload).not.toHaveProperty('accessLevel');
         });
 
         it('preserves temporal instant semantics in the draft payload', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 42 } },
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Coverage Instant Dataset', titleType: 'main-title' }],
@@ -770,8 +736,8 @@ describe('DataCiteForm', () => {
 
             await user.click(screen.getByTestId('save-draft-button'));
 
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(1));
-            expect(mockedAxios.post.mock.calls[0][1].spatialTemporalCoverages[0]).toMatchObject({
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
+            expect(mockApi.post.mock.calls[0][1].spatialTemporalCoverages[0]).toMatchObject({
                 startDate: '2026-05',
                 endDate: '',
                 temporalMode: 'instant',
@@ -780,20 +746,15 @@ describe('DataCiteForm', () => {
 
         it('shows collection-level community validation errors inline when saving a draft', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
 
-            mockedAxios.post.mockRejectedValue({
-                response: {
-                    status: 422,
-                    data: {
-                        message: 'Draft validation failed.',
-                        errors: {
-                            communities: ['The selected community is invalid.'],
-                        },
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    message: 'Draft validation failed.',
+                    errors: {
+                        communities: ['The selected community is invalid.'],
                     },
-                },
-                isAxiosError: true,
-            });
+                }),
+            );
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Draft Dataset', titleType: 'main-title' }],
@@ -817,14 +778,9 @@ describe('DataCiteForm', () => {
                 return 1;
             });
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockRejectedValue({
-                response: {
-                    status: 422,
-                    data: { errors: { 'dates.0.startDate': ['[Dates] The submitted date is invalid.'] } },
-                },
-                isAxiosError: true,
-            });
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, { errors: { 'dates.0.startDate': ['[Dates] The submitted date is invalid.'] } }),
+            );
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Dated Dataset', titleType: 'main-title' }],
@@ -848,8 +804,7 @@ describe('DataCiteForm', () => {
         it('blocks draft save when a selected date period is incomplete', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn();
+            mockApi.post = vi.fn();
 
             await render(
                 <DataCiteForm
@@ -876,15 +831,14 @@ describe('DataCiteForm', () => {
             const draftButton = screen.getByTestId('save-draft-button');
             await user.click(draftButton);
 
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(screen.getAllByText(/End date is required for periods/).length).toBeGreaterThan(0);
         });
 
         it('uses a generic date validation header when draft save is blocked by invalid single dates', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn();
+            mockApi.post = vi.fn();
 
             await render(
                 <DataCiteForm
@@ -906,15 +860,14 @@ describe('DataCiteForm', () => {
             const draftButton = screen.getByTestId('save-draft-button');
             await user.click(draftButton);
 
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(screen.getByText('Please resolve the date validation issues before saving your draft.')).toBeInTheDocument();
             expect(screen.queryByText('Please complete the date period before saving your draft.')).not.toBeInTheDocument();
         });
 
         it('blocks a reversed timed period and saves it after its end time is corrected', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft saved.', resource: { id: 42 } }, status: 200 });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Timed Dataset', titleType: 'main-title' }],
@@ -930,21 +883,20 @@ describe('DataCiteForm', () => {
             await ensureDatesOpen(user);
 
             await user.click(screen.getByTestId('save-draft-button'));
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(screen.getAllByText('Date 1: End date must be after start date').length).toBeGreaterThan(0);
 
             fireEvent.change(screen.getByLabelText('End Time (optional)'), { target: { value: '17:00:00' } });
             await user.click(screen.getByTestId('save-draft-button'));
 
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(1));
-            expect(mockedAxios.post.mock.calls[0][1].dates).toMatchObject([{ startDate: '2020-09-24T16:00:00Z', endDate: '2020-09-24T17:00:00Z' }]);
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
+            expect(mockApi.post.mock.calls[0][1].dates).toMatchObject([{ startDate: '2020-09-24T16:00:00Z', endDate: '2020-09-24T17:00:00Z' }]);
         });
 
         it('saves German typed dates as ISO without changing their precision', { timeout: 60000 }, async () => {
             vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('de-DE');
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft saved.', resource: { id: 42 } }, status: 200 });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Historic Dataset', titleType: 'main-title' }],
@@ -960,16 +912,15 @@ describe('DataCiteForm', () => {
             await user.type(end, '25.09.2020');
             await user.click(screen.getByTestId('save-draft-button'));
 
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(1));
-            expect(mockedAxios.post.mock.calls[0][1].dates).toMatchObject([
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
+            expect(mockApi.post.mock.calls[0][1].dates).toMatchObject([
                 { dateType: 'collected', dateMode: 'range', startDate: '2020-06', endDate: '2020-09-25' },
             ]);
         });
 
         it('clears only the edited endpoint time when a date is committed with reduced precision', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft saved.', resource: { id: 42 } }, status: 200 });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Timed Dataset', titleType: 'main-title' }],
@@ -1005,16 +956,15 @@ describe('DataCiteForm', () => {
             expect(screen.queryByLabelText('End Time (optional)')).not.toBeInTheDocument();
 
             await user.click(screen.getByTestId('save-draft-button'));
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(1));
-            expect(mockedAxios.post.mock.calls[0][1].dates).toMatchObject([
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
+            expect(mockApi.post.mock.calls[0][1].dates).toMatchObject([
                 { dateType: 'collected', dateMode: 'range', startDate: '2020', endDate: '2020-06' },
             ]);
         });
 
         it('blocks draft save instead of sending the previous date when typed input is invalid', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn();
+            mockApi.post = vi.fn();
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Historic Dataset', titleType: 'main-title' }],
@@ -1026,7 +976,7 @@ describe('DataCiteForm', () => {
             await user.type(date, '2020-02-30');
             await user.click(screen.getByTestId('save-draft-button'));
 
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(date).toHaveValue('2020-02-30');
             expect(screen.getByText('Please resolve the date validation issues before saving your draft.')).toBeInTheDocument();
         });
@@ -1035,14 +985,7 @@ describe('DataCiteForm', () => {
             window.history.replaceState(window.history.state, '', '/editor?xmlSession=staged-upload');
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn().mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 42 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post = vi.fn().mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await render(
                 <DataCiteForm
@@ -1066,7 +1009,7 @@ describe('DataCiteForm', () => {
             await user.click(draftButton);
 
             await waitFor(() => {
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
             });
 
             await waitFor(() => {
@@ -1079,7 +1022,7 @@ describe('DataCiteForm', () => {
                 );
             });
             const replaceOptions = mockRouterReplace.mock.calls[0][0];
-            expect(mockedAxios.post.mock.calls[0][1].titles).toEqual([{ title: 'Draft Dataset', titleType: 'main-title', language: null }]);
+            expect(mockApi.post.mock.calls[0][1].titles).toEqual([{ title: 'Draft Dataset', titleType: 'main-title', language: null }]);
             expect(replaceOptions.props({ titles: [] })).toEqual({
                 titles: [],
                 resourceId: '42',
@@ -1096,14 +1039,13 @@ describe('DataCiteForm', () => {
 
         it('keeps an existing draft on its resource URL after saving', { timeout: 60000 }, async () => {
             window.history.replaceState(window.history.state, '', '/editor?resourceId=42');
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft updated.', resource: { id: 42 } }, status: 200 });
+            mockApi.post.mockResolvedValue({ message: 'Draft updated.', resource: { id: 42 } });
             await renderDataCiteForm({ initialResourceId: '42', initialTitles: [{ title: 'Existing draft', titleType: 'main-title' }] });
 
             await userEvent.click(screen.getByTestId('save-draft-button'));
             await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Draft updated.'));
 
-            expect(mockedAxios.post.mock.calls[0][1]).toMatchObject({ resourceId: 42, intent: 'save-draft' });
+            expect(mockApi.post.mock.calls[0][1]).toMatchObject({ resourceId: 42, intent: 'save-draft' });
             expect(window.location.pathname + window.location.search).toBe('/editor?resourceId=42');
             expect(screen.getByTestId('main-title-input')).toHaveValue('Existing draft');
             expect(mockRouterReplace).toHaveBeenCalledWith(
@@ -1115,8 +1057,7 @@ describe('DataCiteForm', () => {
 
         it('keeps the resource URL after manual save when autosave created the draft first', { timeout: 60000 }, async () => {
             vi.useFakeTimers();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft saved.', resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
             const view = await renderDataCiteForm({ initialTitles: [{ title: 'Autosaved draft', titleType: 'main-title' }] });
 
             try {
@@ -1125,8 +1066,8 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
-                expect(mockedAxios.post.mock.calls[0][1].intent).toBe('autosave');
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post.mock.calls[0][1].intent).toBe('autosave');
                 expect(window.location.pathname + window.location.search).toBe('/editor?resourceId=42');
                 expect(mockRouterReplace).toHaveBeenCalledTimes(1);
 
@@ -1136,7 +1077,7 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post.mock.calls[1][1]).toMatchObject({ intent: 'save-draft', resourceId: 42 });
+                expect(mockApi.post.mock.calls[1][1]).toMatchObject({ intent: 'save-draft', resourceId: 42 });
                 expect(window.location.pathname + window.location.search).toBe('/editor?resourceId=42');
                 expect(mockRouterReplace).toHaveBeenCalledTimes(2);
             } finally {
@@ -1147,11 +1088,8 @@ describe('DataCiteForm', () => {
 
         it('waits for an in-flight autosave before allowing the first manual draft save', { timeout: 60000 }, async () => {
             vi.useFakeTimers();
-            const autosaveResponse = createDeferred<{ data: { resource: { id: number } }; status: number }>();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post
-                .mockReturnValueOnce(autosaveResponse.promise)
-                .mockResolvedValueOnce({ data: { message: 'Draft saved.', resource: { id: 42 } }, status: 200 });
+            const autosaveResponse = createDeferred<{ resource: { id: number } }>();
+            mockApi.post.mockReturnValueOnce(autosaveResponse.promise).mockResolvedValueOnce({ message: 'Draft saved.', resource: { id: 42 } });
             const view = await renderDataCiteForm({ initialTitles: [{ title: 'Concurrent draft', titleType: 'main-title' }] });
 
             try {
@@ -1163,15 +1101,15 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
-                expect(mockedAxios.post.mock.calls[0][1]).toMatchObject({ intent: 'autosave' });
-                expect(mockedAxios.post.mock.calls[0][1]).not.toHaveProperty('resourceId');
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post.mock.calls[0][1]).toMatchObject({ intent: 'autosave' });
+                expect(mockApi.post.mock.calls[0][1]).not.toHaveProperty('resourceId');
                 expect(draftButton).toBeDisabled();
                 fireEvent.click(draftButton);
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
 
                 await act(async () => {
-                    autosaveResponse.resolve({ data: { resource: { id: 42 } }, status: 201 });
+                    autosaveResponse.resolve({ resource: { id: 42 } });
                 });
                 expect(draftButton).toBeEnabled();
 
@@ -1179,8 +1117,8 @@ describe('DataCiteForm', () => {
                     fireEvent.click(draftButton);
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(2);
-                expect(mockedAxios.post.mock.calls[1][1]).toMatchObject({ intent: 'save-draft', resourceId: 42 });
+                expect(mockApi.post).toHaveBeenCalledTimes(2);
+                expect(mockApi.post.mock.calls[1][1]).toMatchObject({ intent: 'save-draft', resourceId: 42 });
                 expect(window.location.pathname + window.location.search).toBe('/editor?resourceId=42');
             } finally {
                 view.unmount();
@@ -1190,9 +1128,8 @@ describe('DataCiteForm', () => {
 
         it('does not start autosave while the first manual draft save is in flight', { timeout: 60000 }, async () => {
             vi.useFakeTimers();
-            const manualSaveResponse = createDeferred<{ data: { resource: { id: number } }; status: number }>();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockReturnValueOnce(manualSaveResponse.promise);
+            const manualSaveResponse = createDeferred<{ resource: { id: number } }>();
+            mockApi.post.mockReturnValueOnce(manualSaveResponse.promise);
             const view = await renderDataCiteForm({ initialTitles: [{ title: 'Concurrent draft', titleType: 'main-title' }] });
 
             try {
@@ -1201,14 +1138,14 @@ describe('DataCiteForm', () => {
                     vi.advanceTimersByTime(60_000);
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
-                expect(mockedAxios.post.mock.calls[0][1]).toMatchObject({ intent: 'save-draft' });
-                expect(mockedAxios.post.mock.calls[0][1]).not.toHaveProperty('resourceId');
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post.mock.calls[0][1]).toMatchObject({ intent: 'save-draft' });
+                expect(mockApi.post.mock.calls[0][1]).not.toHaveProperty('resourceId');
 
                 await act(async () => {
-                    manualSaveResponse.resolve({ data: { resource: { id: 42 } }, status: 201 });
+                    manualSaveResponse.resolve({ resource: { id: 42 } });
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
                 expect(window.location.pathname + window.location.search).toBe('/editor?resourceId=42');
             } finally {
                 view.unmount();
@@ -1218,14 +1155,7 @@ describe('DataCiteForm', () => {
 
         it('updates the autosave signature without showing autosave status after manual draft save', { timeout: 60000 }, async () => {
             vi.useFakeTimers();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn().mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 42 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post = vi.fn().mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             const view = await renderDataCiteForm();
 
@@ -1242,7 +1172,7 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
                 expect(screen.queryByTestId('draft-autosave-status')).not.toBeInTheDocument();
                 expect(mockRouterReplace).toHaveBeenCalledWith(expect.objectContaining({ url: '/editor?resourceId=42' }));
                 expect(mockRouterVisit).not.toHaveBeenCalled();
@@ -1253,7 +1183,7 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
             } finally {
                 view.unmount();
                 vi.useRealTimers();
@@ -1262,14 +1192,7 @@ describe('DataCiteForm', () => {
 
         it('autosaves changed draft data without redirecting', { timeout: 30000 }, async () => {
             vi.useFakeTimers();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn().mockResolvedValue({
-                data: { message: 'Draft autosaved.', resource: { id: 42 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post = vi.fn().mockResolvedValue({ message: 'Draft autosaved.', resource: { id: 42 } });
 
             const view = await renderDataCiteForm({
                 initialResourceId: '42',
@@ -1294,8 +1217,8 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
-                expect(mockedAxios.post).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledWith(
                     '/editor/resources/draft',
                     expect.objectContaining({
                         resourceId: 42,
@@ -1305,12 +1228,6 @@ describe('DataCiteForm', () => {
                             { identifier: 'ark:/z', identifierType: 'ARK', relationType: 'Cites', citationLabel: 'Zulu' },
                             { identifier: 'ark:/a', identifierType: 'ARK', relationType: 'References', citationLabel: 'Alpha' },
                         ],
-                    }),
-                    expect.objectContaining({
-                        headers: expect.objectContaining({
-                            'Content-Type': 'application/json',
-                            Accept: 'application/json',
-                        }),
                     }),
                 );
                 expect(mockRouterVisit).not.toHaveBeenCalled();
@@ -1327,14 +1244,7 @@ describe('DataCiteForm', () => {
 
         it('does not autosave an unchanged loaded draft', { timeout: 30000 }, async () => {
             vi.useFakeTimers();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn().mockResolvedValue({
-                data: { message: 'Draft autosaved.', resource: { id: 42 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post = vi.fn().mockResolvedValue({ message: 'Draft autosaved.', resource: { id: 42 } });
 
             const view = await renderDataCiteForm({
                 initialResourceId: '42',
@@ -1351,7 +1261,7 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post).not.toHaveBeenCalled();
+                expect(mockApi.post).not.toHaveBeenCalled();
                 expect(screen.queryByTestId('draft-autosave-status')).not.toBeInTheDocument();
             } finally {
                 view.unmount();

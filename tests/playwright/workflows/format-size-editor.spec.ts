@@ -1,13 +1,14 @@
 import { expect } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { DataCiteFormPage } from '../helpers/page-objects/DataCiteFormPage';
 
 test('edits resource formats and sizes before landing-page setup and preserves them after saving the modal', async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto('/editor');
     await expect(page.getByTestId('main-title-input')).toBeVisible({ timeout: 60_000 });
-    await page.getByTestId('main-title-input').fill(`Format and size ${Date.now()}`);
+    await fillEditorTitle(page.getByTestId('main-title-input'), `Format and size ${Date.now()}`);
     const section = page.getByTestId('format-size-section');
     const form = new DataCiteFormPage(page);
     const trigger = section.getByRole('button', { name: /Format & Size/ });
@@ -56,7 +57,7 @@ test('keeps format and size controls usable at desktop, tablet, and mobile width
     test.setTimeout(240_000);
     await page.goto('/editor');
     await expect(page.getByTestId('main-title-input')).toBeVisible({ timeout: 60_000 });
-    await page.getByTestId('main-title-input').fill('Resource formats and sizes');
+    await fillEditorTitle(page.getByTestId('main-title-input'), 'Resource formats and sizes');
     const collapse = page.getByTestId('resource-info-section').getByRole('button', { name: 'Collapse all field groups', exact: true });
     if (await collapse.isVisible()) await collapse.click();
     const section = page.getByTestId('format-size-section');

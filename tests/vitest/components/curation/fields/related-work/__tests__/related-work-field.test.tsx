@@ -264,7 +264,7 @@ describe('RelatedWorkField', () => {
         expect(screen.getByTestId('item-identifier-0')).toHaveValue('10.5880/gfz.test');
         expect(global.fetch).toHaveBeenCalledWith(
             expect.stringContaining('identifier=10.5880%2Fgfz.test&identifierType=DOI'),
-            expect.objectContaining({ headers: { Accept: 'application/json' } }),
+            expect.anything(),
         );
         expect(screen.getByLabelText('Citation label 1')).toHaveValue('Doe, J. (2026). Resolved DOI citation.');
         expect(screen.getByTestId('resolution-status-0')).toHaveTextContent('resolved');

@@ -1,5 +1,4 @@
 import { Head, useForm } from '@inertiajs/react';
-import axios, { isAxiosError } from 'axios';
 import { ChevronDown, ChevronRight, Database, Globe, Pencil, Trash2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
@@ -21,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { getSelectAllState } from '@/lib/select-all';
 import { dataEditorSettings } from '@/routes';
 import { type BreadcrumbItem } from '@/types';
@@ -146,6 +146,11 @@ interface EditorSettingsProps {
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Data Editor Settings', href: dataEditorSettings().url }];
 
+/** The validation message for one field, or else what the server or the fallback says. */
+function fieldErrorMessage(error: unknown, field: string, fallback: string): string {
+    return apiErrorBody<{ errors: Record<string, string[]> }>(error)?.errors?.[field]?.[0] ?? apiErrorMessage(error, fallback);
+}
+
 export default function EditorSettings({
     downloadUrlSuggestions = [],
     downloadUrlSuggestionOrder = [],
@@ -189,20 +194,17 @@ export default function EditorSettings({
 
         setIsAddingDomain(true);
         try {
-            const response = await axios.post<{ domain: LandingPageDomainRow; message: string }>('/api/landing-page-domains', {
-                domain: newDomain.trim(),
+            const { domain, message } = await apiRequest<{ domain: LandingPageDomainRow; message: string }>('/api/landing-page-domains', {
+                method: 'POST',
+                body: {
+                    domain: newDomain.trim(),
+                },
             });
-            setDomains((prev) => [...prev, response.data.domain].sort((a, b) => a.domain.localeCompare(b.domain)));
+            setDomains((prev) => [...prev, domain].sort((a, b) => a.domain.localeCompare(b.domain)));
             setNewDomain('');
-            toast.success(response.data.message);
+            toast.success(message);
         } catch (error) {
-            if (isAxiosError(error) && error.response?.data?.errors?.domain) {
-                toast.error(error.response.data.errors.domain[0]);
-            } else if (isAxiosError(error) && error.response?.data?.message) {
-                toast.error(error.response.data.message);
-            } else {
-                toast.error('Failed to add domain');
-            }
+            toast.error(fieldErrorMessage(error, 'domain', 'Failed to add domain'));
         } finally {
             setIsAddingDomain(false);
         }
@@ -212,15 +214,11 @@ export default function EditorSettings({
         if (!confirm('Are you sure you want to delete this domain? It cannot be deleted if it is used by any landing page.')) return;
 
         try {
-            const response = await axios.delete<{ message: string }>(`/api/landing-page-domains/${domainId}`);
+            const { message } = await apiRequest<{ message: string }>(`/api/landing-page-domains/${domainId}`, { method: 'DELETE' });
             setDomains((prev) => prev.filter((d) => d.id !== domainId));
-            toast.success(response.data.message);
+            toast.success(message);
         } catch (error) {
-            if (isAxiosError(error) && error.response?.data?.message) {
-                toast.error(error.response.data.message);
-            } else {
-                toast.error('Failed to delete domain');
-            }
+            toast.error(apiErrorMessage(error, 'Failed to delete domain'));
         }
     };
 
@@ -229,20 +227,17 @@ export default function EditorSettings({
 
         setIsAddingCommunity(true);
         try {
-            const response = await axios.post<{ community: CommunityRow; message: string }>('/api/communities', {
-                name: newCommunity.trim(),
+            const { community, message } = await apiRequest<{ community: CommunityRow; message: string }>('/api/communities', {
+                method: 'POST',
+                body: {
+                    name: newCommunity.trim(),
+                },
             });
-            setCommunities((prev) => [...prev, response.data.community].sort((a, b) => a.name.localeCompare(b.name)));
+            setCommunities((prev) => [...prev, community].sort((a, b) => a.name.localeCompare(b.name)));
             setNewCommunity('');
-            toast.success(response.data.message);
+            toast.success(message);
         } catch (error) {
-            if (isAxiosError(error) && error.response?.data?.errors?.name) {
-                toast.error(error.response.data.errors.name[0]);
-            } else if (isAxiosError(error) && error.response?.data?.message) {
-                toast.error(error.response.data.message);
-            } else {
-                toast.error('Failed to add community');
-            }
+            toast.error(fieldErrorMessage(error, 'name', 'Failed to add community'));
         } finally {
             setIsAddingCommunity(false);
         }
@@ -252,15 +247,11 @@ export default function EditorSettings({
         if (!confirm('Are you sure you want to delete this community? It cannot be deleted if it is assigned to any resource.')) return;
 
         try {
-            const response = await axios.delete<{ message: string }>(`/api/communities/${communityId}`);
+            const { message } = await apiRequest<{ message: string }>(`/api/communities/${communityId}`, { method: 'DELETE' });
             setCommunities((prev) => prev.filter((d) => d.id !== communityId));
-            toast.success(response.data.message);
+            toast.success(message);
         } catch (error) {
-            if (isAxiosError(error) && error.response?.data?.message) {
-                toast.error(error.response.data.message);
-            } else {
-                toast.error('Failed to delete community');
-            }
+            toast.error(apiErrorMessage(error, 'Failed to delete community'));
         }
     };
 
@@ -284,17 +275,20 @@ export default function EditorSettings({
         setIsRenamingCommunity(true);
         setCommunityRenameError('');
         try {
-            const response = await axios.patch<{ community: CommunityRow; message: string }>(`/api/communities/${community.id}`, { name });
+            const { community: renamed, message } = await apiRequest<{ community: CommunityRow; message: string }>(
+                `/api/communities/${community.id}`,
+                {
+                    method: 'PATCH',
+                    body: { name },
+                },
+            );
             setCommunities((previous) =>
-                previous.map((item) => (item.id === community.id ? response.data.community : item)).sort((a, b) => a.name.localeCompare(b.name)),
+                previous.map((item) => (item.id === community.id ? renamed : item)).sort((a, b) => a.name.localeCompare(b.name)),
             );
             cancelCommunityRename();
-            toast.success(response.data.message);
+            toast.success(message);
         } catch (error) {
-            const message = isAxiosError(error)
-                ? (error.response?.data?.errors?.name?.[0] ?? error.response?.data?.message ?? 'Failed to rename community')
-                : 'Failed to rename community';
-            setCommunityRenameError(message);
+            setCommunityRenameError(fieldErrorMessage(error, 'name', 'Failed to rename community'));
         } finally {
             setIsRenamingCommunity(false);
         }
