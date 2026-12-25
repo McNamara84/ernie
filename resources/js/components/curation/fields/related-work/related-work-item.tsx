@@ -75,6 +75,9 @@ export default function RelatedWorkItem({
     const checksumWarningId = `related-work-${index}-checksum-warning`;
     const hasChecksumWarning = checksumState !== undefined && checksumWarningText(checksumState) !== null;
 
+    const isTypeMissing = item.identifier_type === '' && item.identifier.trim() !== '';
+    const typeHintId = `related-work-${index}-identifier-type-hint`;
+
     const updateItem = (patch: Partial<RelatedIdentifier>) => {
         onChange({
             ...item,
@@ -153,9 +156,19 @@ export default function RelatedWorkItem({
                     <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
                         <h4 className="text-sm font-semibold">Related Work {index + 1}</h4>
                         <Badge variant="outline">{formatRelationTypeLabel(item.relation_type)}</Badge>
-                        <Badge variant="secondary" data-testid="identifier-type-badge">
-                            {item.identifier_type}
-                        </Badge>
+                        {isTypeMissing ? (
+                            <Badge
+                                variant="outline"
+                                className="border-amber-500 text-amber-700 dark:text-amber-400"
+                                data-testid="identifier-type-badge"
+                            >
+                                Incomplete: type missing
+                            </Badge>
+                        ) : (
+                            <Badge variant="secondary" data-testid="identifier-type-badge">
+                                {item.identifier_type}
+                            </Badge>
+                        )}
                         <ValidationIcon />
                         {isRepositoryCuration && (
                             <span className="text-xs font-medium text-cyan-900 dark:text-cyan-100">
@@ -249,8 +262,12 @@ export default function RelatedWorkItem({
                                 })
                             }
                         >
-                            <SelectTrigger id={`related-work-${index}-identifier-type`}>
-                                <SelectValue>{item.identifier_type}</SelectValue>
+                            <SelectTrigger
+                                id={`related-work-${index}-identifier-type`}
+                                aria-invalid={isTypeMissing || undefined}
+                                aria-describedby={isTypeMissing ? typeHintId : undefined}
+                            >
+                                <SelectValue placeholder="Choose type">{item.identifier_type}</SelectValue>
                             </SelectTrigger>
                             <SelectContent position="popper" className="max-h-[min(24rem,var(--radix-select-content-available-height))]">
                                 {filteredIdentifierTypes.map((type) => (
@@ -260,6 +277,11 @@ export default function RelatedWorkItem({
                                 ))}
                             </SelectContent>
                         </Select>
+                        {isTypeMissing && (
+                            <p id={typeHintId} className="text-xs text-amber-700 dark:text-amber-400">
+                                Choose the type of this identifier. Until then, it is left out of exports and the landing page.
+                            </p>
+                        )}
                     </div>
 
                     <div className="min-w-0 space-y-1">

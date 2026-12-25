@@ -56,7 +56,7 @@ final class EposDcatApRdfXmlExportService extends DcatRdfXmlExportService
     protected function relations(RdfDocument $rdf, DOMElement $dataset, Resource $resource): void
     {
         foreach ($resource->relatedIdentifiers->sortBy([['position', 'asc'], ['id', 'asc']]) as $related) {
-            $target = IdentifierUrl::resolve($related->identifier, $related->identifierType->slug);
+            $target = $related->identifierType === null ? null : IdentifierUrl::resolve($related->identifier, $related->identifierType->slug);
             if ($target === null) {
                 continue;
             }

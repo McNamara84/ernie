@@ -903,7 +903,7 @@ describe('Related identifiers in the editor', function (): void {
             );
     });
 
-    test('xml upload skips related works with invalid type values', function () {
+    test('xml upload keeps an unsupported identifier type as incomplete and reports an unsupported relation type', function () {
         $this->actingAs(User::factory()->create());
         withoutVite();
 
@@ -925,7 +925,13 @@ describe('Related identifiers in the editor', function (): void {
         $file = UploadedFile::fake()->createWithContent('invalid-related-types.xml', $xml);
 
         $uploadResponse = $this->postJson('/dashboard/upload-xml', ['file' => $file])
-            ->assertOk();
+            ->assertOk()
+            ->assertJsonPath('relatedIdentifiersWithoutType', 1)
+            ->assertJsonPath('relatedIdentifiersNotImported', [[
+                'entry' => 3,
+                'identifier' => 'https://example.org/invalid-relation',
+                'reason' => 'The relation type "NOT_A_RELATION" is not supported.',
+            ]]);
 
         $sessionKey = $uploadResponse->json('sessionKey');
 
@@ -933,10 +939,13 @@ describe('Related identifiers in the editor', function (): void {
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('editor')
-                ->has('relatedWorks', 1)
+                ->has('relatedWorks', 2)
                 ->where('relatedWorks.0.identifier', 'https://example.org/valid')
                 ->where('relatedWorks.0.identifier_type', 'URL')
                 ->where('relatedWorks.0.relation_type', 'IsSupplementTo')
+                ->where('relatedWorks.1.identifier', 'https://example.org/invalid-type')
+                ->where('relatedWorks.1.identifier_type', '')
+                ->where('relatedWorks.1.relation_type', 'IsSupplementTo')
             );
     });
 

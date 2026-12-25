@@ -49,10 +49,30 @@ export interface UploadErrorResponse {
 }
 
 /**
+ * A related identifier from the file that could not be stored.
+ */
+export interface NotImportedRelatedIdentifier {
+    /** 1-based position among the related identifiers of the file */
+    entry: number;
+    /** Empty when the file has no identifier */
+    identifier: string;
+    reason: string;
+}
+
+/**
+ * Related identifiers that need attention after an XML upload or preview.
+ */
+export interface RelatedIdentifierImportReport {
+    /** Imported entries for which a curator still has to choose the identifier type */
+    relatedIdentifiersWithoutType?: number;
+    relatedIdentifiersNotImported?: NotImportedRelatedIdentifier[];
+}
+
+/**
  * Success response from XML upload endpoint.
  * New responses include a persisted draft resource ID; sessionKey remains as fallback.
  */
-export interface XmlUploadSuccessResponse {
+export interface XmlUploadSuccessResponse extends RelatedIdentifierImportReport {
     deduplicatedGeoLocations?: number;
     success?: true;
     /** Persisted draft resource ID for editor navigation */

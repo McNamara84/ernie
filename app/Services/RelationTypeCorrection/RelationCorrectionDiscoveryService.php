@@ -50,7 +50,7 @@ final class RelationCorrectionDiscoveryService
                 $own = RelationTypeRules::doi($target->resource->doi ?? '');
                 $other = RelationTypeRules::doi($target->identifier);
                 $metadata = null;
-                if ($own !== null && $other !== null && $own !== $other && $target->identifierType->slug === 'DOI'
+                if ($own !== null && $other !== null && $own !== $other && $target->identifierType?->slug === 'DOI'
                     && in_array($target->relationType->slug, [...RelationTypeRules::DIRECTIONAL, 'Other'], true)
                     && trim($target->relation_type_information ?? '') === '') {
                     $result = $this->client->forPair($own, $other);

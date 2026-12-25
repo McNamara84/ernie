@@ -67,6 +67,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, ResourceDate> $dates
  * @property-read Collection<int, GeoLocation> $geoLocations
  * @property-read Collection<int, RelatedIdentifier> $relatedIdentifiers
+ * @property-read Collection<int, RelatedIdentifier> $incompleteRelatedIdentifiers
  * @property-read Collection<int, RelatedItem> $relatedItems
  * @property-read Collection<int, FundingReference> $fundingReferences
  * @property-read Collection<int, Right> $rights
@@ -303,6 +304,16 @@ class Resource extends Model
         $relation = $this->hasMany(RelatedIdentifier::class)->orderBy('position');
 
         return $relation;
+    }
+
+    /**
+     * Imported related identifiers for which a curator still has to choose a type.
+     *
+     * @return HasMany<RelatedIdentifier, static>
+     */
+    public function incompleteRelatedIdentifiers(): HasMany
+    {
+        return $this->relatedIdentifiers()->whereNull('identifier_type_id');
     }
 
     /** @return HasMany<RelatedItem, static> */
@@ -727,9 +738,11 @@ class Resource extends Model
      * Mandatory fields: Main Title, Publication Year, Resource Type,
      * at least one Creator, at least one License, an access level, and an Abstract
      * description. Embargoed resources additionally require an Available date.
+     * Every related identifier also needs a type, because entries without one
+     * cannot be exported or registered.
      *
-     * Expects that titles, creators, rights, and descriptions relations are already
-     * eager loaded.
+     * Expects that titles, creators, rights, descriptions, and incompleteRelatedIdentifiers
+     * relations are already eager loaded.
      */
     public function isComplete(): bool
     {
@@ -767,9 +780,11 @@ class Resource extends Model
             }
         }
 
-        return $this->descriptions->contains(
+        $hasAbstract = $this->descriptions->contains(
             fn (Description $description): bool => $description->isAbstract() && trim($description->value) !== ''
         );
+
+        return $hasAbstract && $this->incompleteRelatedIdentifiers->isEmpty();
     }
 
     /** The public target is independent of the host serving the curator's request. */
@@ -792,7 +807,8 @@ class Resource extends Model
     public function workflowMetadataComplete(): bool
     {
         return $this->isIgsn()
-            ? $this->igsnMetadata !== null && app(DataCitePayloadService::class)->completeIgsnMetadata($this)
+            ? $this->igsnMetadata !== null && $this->incompleteRelatedIdentifiers->isEmpty()
+                && app(DataCitePayloadService::class)->completeIgsnMetadata($this)
             : $this->isComplete();
     }
 

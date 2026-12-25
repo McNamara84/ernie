@@ -255,6 +255,7 @@ test('transformation is null-safe for optional relationships', function () {
     $related->forceFill([
         'id' => 1,
         'identifier' => '10.1234/related',
+        'identifier_type_id' => 1,
         'position' => 1,
     ]);
     $related->setRelation('identifierType', null);
@@ -615,6 +616,7 @@ test('transforms related identifier slugs and citation label for landing pages',
     $related->forceFill([
         'id' => 1,
         'identifier' => '10.1234/example',
+        'identifier_type_id' => $identifierType->id,
         'citation_label' => 'Doe, J. (2026): Example. GFZ.',
         'source' => RelatedIdentifier::SOURCE_RELATION_SUGGESTION_ASSISTANT,
         'position' => 1,
