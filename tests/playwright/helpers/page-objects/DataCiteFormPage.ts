@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { fillEditorTitle } from '../editor-title';
 import { waitForAccordionState } from '../test-helpers';
 
 /**
@@ -211,7 +212,7 @@ export class DataCiteFormPage {
      * Fill the main title field and trigger blur
      */
     async fillMainTitle(title: string) {
-        await this.mainTitleInput.fill(title);
+        await fillEditorTitle(this.mainTitleInput, title);
         await this.mainTitleInput.blur();
     }
 
