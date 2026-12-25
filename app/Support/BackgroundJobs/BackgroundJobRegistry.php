@@ -132,6 +132,12 @@ final class BackgroundJobRegistry
         return $isRare || isset(self::TASKS[$name]) ? new BackgroundJobType($key, $label, BackgroundJobKind::TASK) : null;
     }
 
+    /** The successful executions of an hourly task all look the same and would fill the history. */
+    public function keepsOnlyLatestSuccess(Event $task): bool
+    {
+        return preg_match('/^\d+\s+\*\s/', $task->expression) === 1;
+    }
+
     /** The command without its arguments, or the name of a scheduled closure. */
     public function taskName(Event $task): string
     {
