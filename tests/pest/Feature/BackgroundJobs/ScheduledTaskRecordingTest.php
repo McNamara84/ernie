@@ -133,6 +133,42 @@ it('records why a task failed', function (Closure $define, ?string $class, strin
     ],
 ]);
 
+it('keeps only the latest success of an hourly task', function (string $expression, int $exitCode, array $expected): void {
+    $record = fn (string $name, BackgroundJobStatus $status): BackgroundJobRecord => BackgroundJobRecord::query()->create([
+        'kind' => BackgroundJobKind::TASK, 'type' => 'test', 'name' => $name, 'status' => $status,
+        'queued_at' => now()->subDay(), 'started_at' => now()->subDay(), 'finished_at' => now()->subDay(), 'last_seen_at' => now()->subDay(),
+    ]);
+    $record('cleanup', BackgroundJobStatus::COMPLETED);
+    $record('cleanup', BackgroundJobStatus::FAILED);
+    $record('cleanup', BackgroundJobStatus::INTERRUPTED);
+    $record('cleanup', BackgroundJobStatus::COMPLETED);
+    $record('other-cleanup', BackgroundJobStatus::COMPLETED);
+
+    runSchedule(fn (Schedule $schedule) => $schedule->call(fn (): bool => $exitCode === 0)->name('cleanup')->cron($expression));
+
+    expect(BackgroundJobRecord::query()->orderBy('id')->get()->map(fn (BackgroundJobRecord $entry): string => "{$entry->name} {$entry->status->value}")->all())
+        ->toBe($expected);
+})->with([
+    'hourly, successful' => ['0 * * * *', 0, [
+        'cleanup failed', 'cleanup interrupted', 'other-cleanup completed', 'cleanup completed',
+    ]],
+    'hourly, failed' => ['0 * * * *', 1, [
+        'cleanup completed', 'cleanup failed', 'cleanup interrupted', 'cleanup completed', 'other-cleanup completed', 'cleanup failed',
+    ]],
+    'daily, successful' => ['0 3 * * *', 0, [
+        'cleanup completed', 'cleanup failed', 'cleanup interrupted', 'cleanup completed', 'other-cleanup completed', 'cleanup completed',
+    ]],
+]);
+
+it('collapses only the history of tasks that run every hour', function (): void {
+    $registry = app(BackgroundJobRegistry::class);
+    $collapsed = collect(applicationSchedule()->events())
+        ->filter(fn (Task $task): bool => $registry->forTask($task) !== null && $registry->keepsOnlyLatestSuccess($task))
+        ->map(fn (Task $task): string => $registry->taskName($task));
+
+    expect($collapsed->sort()->values()->all())->toBe(['cleanup-feedback-screenshots', 'database-dumps:cleanup']);
+});
+
 it('does not record a frequent task', function (): void {
     $ran = false;
     runSchedule(function (Schedule $schedule) use (&$ran): void {

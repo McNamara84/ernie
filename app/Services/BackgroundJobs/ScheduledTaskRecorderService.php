@@ -67,7 +67,7 @@ final readonly class ScheduledTaskRecorderService
                 // Another process took the lock after Laravel had already announced the task.
                 BackgroundJobRecord::query()->whereKey($id)->delete();
             } elseif (! $task->runInBackground) {
-                $this->close($id, (int) $task->exitCode);
+                $this->close($id, $task);
             }
             // A background task has only started here. Its own process reports the result.
         });
@@ -84,7 +84,7 @@ final readonly class ScheduledTaskRecorderService
                 ->latest('id')
                 ->first();
             if ($record !== null) {
-                $this->close($record->id, (int) $event->task->exitCode);
+                $this->close($record->id, $event->task);
             }
         });
     }
@@ -108,14 +108,31 @@ final readonly class ScheduledTaskRecorderService
         });
     }
 
-    private function close(int $id, int $exitCode): void
+    private function close(int $id, Event $task): void
     {
+        $exitCode = (int) $task->exitCode;
         BackgroundJobRecord::query()->whereKey($id)->update([
             'status' => $exitCode === 0 ? BackgroundJobStatus::COMPLETED : BackgroundJobStatus::FAILED,
             'error_message' => $exitCode === 0 ? null : "The task failed with exit code {$exitCode}.",
             'finished_at' => now(),
             'last_seen_at' => now(),
         ]);
+
+        if ($exitCode === 0 && $this->registry->keepsOnlyLatestSuccess($task)) {
+            $this->deleteEarlierSuccesses($id, $task);
+        }
+    }
+
+    private function deleteEarlierSuccesses(int $id, Event $task): void
+    {
+        // Reading the IDs first keeps the deletion from locking entries of other jobs.
+        $earlier = BackgroundJobRecord::query()
+            ->where('kind', BackgroundJobKind::TASK)
+            ->where('name', $this->registry->taskName($task))
+            ->where('status', BackgroundJobStatus::COMPLETED)
+            ->where('id', '<', $id)
+            ->pluck('id');
+        BackgroundJobRecord::query()->whereKey($earlier)->delete();
     }
 
     private function takeEntry(Event $task): ?int
