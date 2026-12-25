@@ -270,17 +270,11 @@ describe('ContactModal', () => {
             await user.click(screen.getByRole('button', { name: /send message/i }));
 
             await waitFor(() => {
-                expect(mockFetch).toHaveBeenCalledWith(
-                    '/10.5880/test.2024.001/test-dataset/contact',
-                    expect.objectContaining({
-                        method: 'POST',
-                        headers: expect.objectContaining({
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': 'test-csrf-token',
-                        }),
-                    }),
-                );
+                expect(mockFetch).toHaveBeenCalledWith('/10.5880/test.2024.001/test-dataset/contact', expect.objectContaining({ method: 'POST' }));
             });
+            const { headers } = mockFetch.mock.calls[0][1];
+            expect(headers.get('Content-Type')).toBe('application/json');
+            expect(headers.get('X-CSRF-TOKEN')).toBe('test-csrf-token');
         });
 
         it('sends session preview form data to the preview contact endpoint', async () => {

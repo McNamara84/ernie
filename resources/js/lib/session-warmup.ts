@@ -11,7 +11,7 @@
  * to avoid duplicate network requests.
  */
 
-import axios from 'axios';
+import { apiRequest } from '@/lib/api-client';
 
 /**
  * Result of a successful session warmup, containing the fetched data.
@@ -83,22 +83,20 @@ async function performWarmup<T>(): Promise<WarmupResponse<T>> {
     try {
         // Use a lightweight endpoint that doesn't require authentication
         // The /api/v1/resource-types/ernie endpoint is public and fast
-        const response = await axios.get<T>('/api/v1/resource-types/ernie', {
-            // Ensure cookies are sent and received
-            withCredentials: true,
+        const data = await apiRequest<T>('/api/v1/resource-types/ernie', {
             // Short timeout since this is just for session init
-            timeout: 5000,
+            signal: AbortSignal.timeout(5000),
         });
 
         warmupSucceeded = true;
-        cachedData = response.data;
+        cachedData = data;
         cacheTimestamp = Date.now();
 
         if (import.meta.env.DEV) {
             console.debug('[Session] Warmup completed successfully');
         }
 
-        return { success: true, data: response.data };
+        return { success: true, data };
     } catch (error) {
         // Log but don't fail - the session might still work
         if (import.meta.env.DEV) {

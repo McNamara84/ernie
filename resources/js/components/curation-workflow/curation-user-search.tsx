@@ -1,9 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import { useState } from 'react';
 
 import { Input } from '@/components/ui/input';
 import { useDebounce } from '@/hooks/use-debounce';
+import { apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import type { CurationUser } from '@/types/curation';
 
@@ -13,8 +13,7 @@ export function useCurationUserSearch({ enabled, mentions = false }: { enabled: 
     const query = useDebounce(search, 200);
     const { data, isError, isFetching } = useQuery({
         queryKey: queryKeys.curation.users(mentions, query),
-        queryFn: async ({ signal }) =>
-            (await axios.get<CurationUser[]>('/curation/users', { params: { q: query, mentions: mentions ? 1 : 0 }, signal })).data,
+        queryFn: ({ signal }) => apiRequest<CurationUser[]>('/curation/users', { params: { q: query, mentions: mentions ? 1 : 0 }, signal }),
         enabled,
         placeholderData: keepPreviousData,
         staleTime: 0,

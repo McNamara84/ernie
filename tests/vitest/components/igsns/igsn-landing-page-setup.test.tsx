@@ -1,11 +1,12 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, render, screen, waitFor } from '@tests/vitest/utils/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IgsnLandingPageSetupDialog, IgsnLandingPageSetupProgress } from '@/components/igsns/igsn-landing-page-setup';
+import { ApiError } from '@/lib/api-client';
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock('axios', () => ({ default: { get, post }, isAxiosError: (e: unknown) => e instanceof Error && 'response' in e }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 const path = '/igsns/landing-page-setup';
 const ids = [8, 11, 42];
@@ -20,16 +21,14 @@ const result = {
 const pendingResult = { ...result, run: { ...completed, created: 0, pending: 1 } };
 
 beforeEach(() => {
-    get.mockReset().mockResolvedValue({
-        data: {
-            templates: [
-                { id: 2, name: 'Community copy', template_type: 'igsn', is_default: false },
-                { id: 3, name: 'Regular resource', template_type: 'resource', is_default: false },
-                { id: 4, name: 'System layout', template_type: 'igsn', is_default: true },
-            ],
-        },
+    mockApi.get.mockReset().mockResolvedValue({
+        templates: [
+            { id: 2, name: 'Community copy', template_type: 'igsn', is_default: false },
+            { id: 3, name: 'Regular resource', template_type: 'resource', is_default: false },
+            { id: 4, name: 'System layout', template_type: 'igsn', is_default: true },
+        ],
     });
-    post.mockReset().mockResolvedValue({ data: preview });
+    mockApi.post.mockReset().mockResolvedValue(preview);
 });
 
 describe('IGSN landing page setup', () => {
@@ -38,11 +37,11 @@ describe('IGSN landing page setup', () => {
         const user = userEvent.setup();
         render(<IgsnLandingPageSetupDialog ids={ids} onClose={vi.fn()} onStarted={onStarted} />);
         expect(await screen.findByText('3 selected · 2 to create · 1 already set up')).toBeVisible();
-        expect(post).toHaveBeenCalledWith(path + '/preview', { ids, status: 'draft', landing_page_template_id: null }, expect.anything());
+        expect(mockApi.post).toHaveBeenCalledWith(path + '/preview', { ids, status: 'draft', landing_page_template_id: null }, expect.anything());
         expect(screen.getByRole('switch', { name: 'Publish in ERNIE' })).not.toBeChecked();
-        post.mockResolvedValueOnce({ data: { run: completed } });
+        mockApi.post.mockResolvedValueOnce({ run: completed });
         await user.click(screen.getByRole('button', { name: 'Create 2 drafts' }));
-        expect(post).toHaveBeenLastCalledWith(path + '/runs', { preview_id: 'chosen-preview', confirm_publish: false });
+        expect(mockApi.post).toHaveBeenLastCalledWith(path + '/runs', { preview_id: 'chosen-preview', confirm_publish: false });
         expect(onStarted).toHaveBeenCalledExactlyOnceWith('my-run');
     });
 
@@ -55,14 +54,18 @@ describe('IGSN landing page setup', () => {
         expect(screen.queryByRole('option', { name: 'System layout' })).toBeNull();
         await user.click(screen.getByRole('option', { name: 'Community copy' }));
         await user.click(screen.getByRole('switch', { name: 'Publish in ERNIE' }));
-        expect(post).toHaveBeenLastCalledWith(path + '/preview', { ids, status: 'published', landing_page_template_id: 2 }, expect.anything());
+        expect(mockApi.post).toHaveBeenLastCalledWith(
+            path + '/preview',
+            { ids, status: 'published', landing_page_template_id: 2 },
+            expect.anything(),
+        );
         await user.click(screen.getByRole('button', { name: 'Review publication' }));
         expect(screen.getByRole('dialog', { name: 'Confirm publication in ERNIE' })).toBeVisible();
-        expect(post.mock.calls.some(([url]) => url.endsWith('/runs'))).toBe(false);
-        post.mockResolvedValueOnce({ data: { run: completed } });
+        expect(mockApi.post.mock.calls.some(([url]) => url.endsWith('/runs'))).toBe(false);
+        mockApi.post.mockResolvedValueOnce({ run: completed });
         await user.click(screen.getByRole('button', { name: 'Create and publish 2 landing pages' }));
-        expect(post).toHaveBeenLastCalledWith(path + '/runs', { preview_id: 'chosen-preview', confirm_publish: true });
-        expect(get).toHaveBeenCalledTimes(1);
+        expect(mockApi.post).toHaveBeenLastCalledWith(path + '/runs', { preview_id: 'chosen-preview', confirm_publish: true });
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
     });
 
     it('can cancel publication and closes an all-existing selection without creating a run', async () => {
@@ -74,24 +77,24 @@ describe('IGSN landing page setup', () => {
         await user.click(screen.getByRole('button', { name: 'Cancel' }));
         expect(onClose).toHaveBeenCalledOnce();
         unmount();
-        post.mockResolvedValueOnce({ data: { ...preview, missing: 0, skipped: 3, preview_id: null } });
+        mockApi.post.mockResolvedValueOnce({ ...preview, missing: 0, skipped: 3, preview_id: null });
         render(<IgsnLandingPageSetupDialog ids={ids} onClose={onClose} onStarted={vi.fn()} />);
         expect(await screen.findByText('3 selected · 0 to create · 3 already set up')).toBeVisible();
         expect(screen.queryByRole('button', { name: /Create/ })).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Close' }));
-        expect(post.mock.calls.every(([url]) => url.endsWith('/preview'))).toBe(true);
+        expect(mockApi.post.mock.calls.every(([url]) => url.endsWith('/preview'))).toBe(true);
     });
 
     it('ignores a stale response and can refresh an expired preview', async () => {
         const user = userEvent.setup();
-        const previous = Promise.withResolvers<{ data: typeof preview }>();
-        post.mockReturnValueOnce(previous.promise);
+        const previous = Promise.withResolvers<typeof preview>();
+        mockApi.post.mockReturnValueOnce(previous.promise);
         render(<IgsnLandingPageSetupDialog ids={ids} onClose={vi.fn()} onStarted={vi.fn()} />);
         await user.click(screen.getByRole('switch', { name: 'Publish in ERNIE' }));
         await screen.findByText('3 selected · 2 to create · 1 already set up');
-        await act(async () => previous.resolve({ data: { ...preview, missing: 3, preview_id: 'old' } }));
+        await act(async () => previous.resolve({ ...preview, missing: 3, preview_id: 'old' }));
         await user.click(screen.getByRole('button', { name: 'Review publication' }));
-        post.mockRejectedValueOnce(Object.assign(new Error(), { response: { data: { message: 'Preview expired.' } } }));
+        mockApi.post.mockRejectedValueOnce(new ApiError('Request failed', 422, { message: 'Preview expired.' }));
         await user.click(screen.getByRole('button', { name: 'Create and publish 2 landing pages' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Preview expired.');
         await user.click(screen.getByRole('button', { name: 'Refresh preview' }));
@@ -102,8 +105,8 @@ describe('IGSN landing page setup', () => {
         const user = userEvent.setup();
         using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
         const failure = new Error('Templates offline');
-        get.mockRejectedValueOnce(failure);
-        post.mockRejectedValueOnce(new Error());
+        mockApi.get.mockRejectedValueOnce(failure);
+        mockApi.post.mockRejectedValueOnce(new Error());
         render(<IgsnLandingPageSetupDialog ids={ids} onClose={vi.fn()} onStarted={vi.fn()} />);
         expect(await screen.findByText(/Custom templates could not be loaded/)).toBeVisible();
         expect(await screen.findByText('Could not check the selected IGSNs.')).toBeVisible();
@@ -117,11 +120,15 @@ describe('IGSN setup progress', () => {
     it('reports totals and pages through per-sample errors without refreshing the list twice', async () => {
         const user = userEvent.setup();
         const onTerminal = vi.fn();
-        get.mockResolvedValueOnce({ data: { ...result, last_page: 2 } })
+        mockApi.get
+            .mockResolvedValueOnce({ ...result, last_page: 2 })
             .mockResolvedValueOnce({
-                data: { ...result, current_page: 2, last_page: 2, errors: [{ resource_id: 9, identifier: 'second', error: 'Missing template' }] },
+                ...result,
+                current_page: 2,
+                last_page: 2,
+                errors: [{ resource_id: 9, identifier: 'second', error: 'Missing template' }],
             })
-            .mockResolvedValueOnce({ data: { ...result, last_page: 2 } });
+            .mockResolvedValueOnce({ ...result, last_page: 2 });
         render(<IgsnLandingPageSetupProgress runId="my-run" open onClose={vi.fn()} onTerminal={onTerminal} />);
         expect(await screen.findByText('1 created · 1 skipped · 1 failed · 0 pending')).toBeVisible();
         expect(screen.getByRole('list', { name: 'Failed IGSNs' })).toHaveTextContent('sample-42');
@@ -136,27 +143,28 @@ describe('IGSN setup progress', () => {
         const user = userEvent.setup();
         const onTerminal = vi.fn();
         const props = { runId: 'my-run', onTerminal, onClose: vi.fn() };
-        get.mockRejectedValueOnce(new Error())
-            .mockResolvedValueOnce({ data: pendingResult })
-            .mockResolvedValueOnce({ data: pendingResult })
-            .mockResolvedValue({ data: result });
+        mockApi.get
+            .mockRejectedValueOnce(new Error())
+            .mockResolvedValueOnce(pendingResult)
+            .mockResolvedValueOnce(pendingResult)
+            .mockResolvedValue(result);
         const { rerender } = render(<IgsnLandingPageSetupProgress {...props} open />);
         await user.click(await screen.findByRole('button', { name: 'Retry' }));
         expect(await screen.findByText(/1 pending/)).toBeVisible();
         rerender(<IgsnLandingPageSetupProgress {...props} open={false} />);
         await waitFor(() => expect(onTerminal).toHaveBeenCalledOnce(), { timeout: 5000 });
-        expect(get).toHaveBeenCalledTimes(4);
+        expect(mockApi.get).toHaveBeenCalledTimes(4);
     });
 
     it('retries a failed background poll when reopened and refreshes the list on completion', async () => {
         const onTerminal = vi.fn();
         const props = { runId: 'my-run', onTerminal, onClose: vi.fn() };
-        get.mockResolvedValueOnce({ data: pendingResult }).mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue({ data: result });
+        mockApi.get.mockResolvedValueOnce(pendingResult).mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue(result);
         const { rerender } = render(<IgsnLandingPageSetupProgress {...props} open />);
         expect(await screen.findByText(/1 pending/)).toBeVisible();
 
         rerender(<IgsnLandingPageSetupProgress {...props} open={false} />);
-        await waitFor(() => expect(get).toHaveBeenCalledTimes(2), { timeout: 5000 });
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2), { timeout: 5000 });
         expect(onTerminal).not.toHaveBeenCalled();
 
         rerender(<IgsnLandingPageSetupProgress {...props} open />);
@@ -165,7 +173,7 @@ describe('IGSN setup progress', () => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
         rerender(<IgsnLandingPageSetupProgress {...props} open={false} />);
-        expect(get).toHaveBeenCalledTimes(3);
+        expect(mockApi.get).toHaveBeenCalledTimes(3);
         expect(onTerminal).toHaveBeenCalledOnce();
     });
 });

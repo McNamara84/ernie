@@ -1,15 +1,11 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SystemMetricsPanel, { type SystemMetricsResponse } from '@/pages/Logs/components/system-metrics-panel';
 
-vi.mock('axios', () => ({
-    default: {
-        get: vi.fn(),
-    },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('recharts', async () => {
     const actual = await vi.importActual<typeof import('recharts')>('recharts');
@@ -51,11 +47,9 @@ const dayResponse: SystemMetricsResponse = {
     ],
 };
 
-const mockedGet = vi.mocked(axios.get);
-
 describe('SystemMetricsPanel', () => {
     beforeEach(() => {
-        mockedGet.mockResolvedValue({ data: dayResponse });
+        mockApi.get.mockResolvedValue(dayResponse);
     });
 
     it('loads and renders VM-wide CPU and memory charts with current values', async () => {
@@ -70,20 +64,20 @@ describe('SystemMetricsPanel', () => {
         expect(screen.getByText(/Entire host VM/)).toBeInTheDocument();
         expect(screen.getAllByTestId('responsive-container')).toHaveLength(2);
         expect(screen.getByText('Live')).toBeInTheDocument();
-        expect(mockedGet).toHaveBeenCalledWith('/logs/system-metrics', expect.objectContaining({ params: { period: 'day' } }));
+        expect(mockApi.get).toHaveBeenCalledWith('/logs/system-metrics', expect.objectContaining({ params: { period: 'day' } }));
     });
 
     it('switches both charts to the seven-day period', async () => {
         const user = userEvent.setup();
         const weekResponse = { ...dayResponse, period: 'week' as const, bucket_minutes: 30 };
-        mockedGet.mockResolvedValueOnce({ data: dayResponse }).mockResolvedValueOnce({ data: weekResponse });
+        mockApi.get.mockResolvedValueOnce(dayResponse).mockResolvedValueOnce(weekResponse);
 
         render(<SystemMetricsPanel />);
         await screen.findByText('Live');
         await user.click(screen.getByRole('radio', { name: 'Show last 7 days' }));
 
         await waitFor(() => {
-            expect(mockedGet).toHaveBeenLastCalledWith('/logs/system-metrics', expect.objectContaining({ params: { period: 'week' } }));
+            expect(mockApi.get).toHaveBeenLastCalledWith('/logs/system-metrics', expect.objectContaining({ params: { period: 'week' } }));
         });
     });
 
@@ -92,12 +86,10 @@ describe('SystemMetricsPanel', () => {
         ['collecting' as const, 'Collecting', 'CPU data becomes available after two consecutive samples'],
         ['stale' as const, 'Stale', 'latest sample is older than three minutes'],
     ])('renders the %s collection state', async (status, label, description) => {
-        mockedGet.mockResolvedValue({
-            data: {
-                ...dayResponse,
-                status,
-                latest: status === 'collecting' ? { ...dayResponse.latest!, cpu_usage_percent: null } : dayResponse.latest,
-            },
+        mockApi.get.mockResolvedValue({
+            ...dayResponse,
+            status,
+            latest: status === 'collecting' ? { ...dayResponse.latest!, cpu_usage_percent: null } : dayResponse.latest,
         });
 
         render(<SystemMetricsPanel />);
@@ -107,17 +99,15 @@ describe('SystemMetricsPanel', () => {
     });
 
     it('shows honest empty states when no measurements exist yet', async () => {
-        mockedGet.mockResolvedValue({
-            data: {
-                ...dayResponse,
-                status: 'collecting',
-                latest: null,
-                samples: dayResponse.samples.map((sample) => ({
-                    ...sample,
-                    cpu_usage_percent: null,
-                    memory_usage_percent: null,
-                })),
-            },
+        mockApi.get.mockResolvedValue({
+            ...dayResponse,
+            status: 'collecting',
+            latest: null,
+            samples: dayResponse.samples.map((sample) => ({
+                ...sample,
+                cpu_usage_percent: null,
+                memory_usage_percent: null,
+            })),
         });
 
         render(<SystemMetricsPanel />);
@@ -128,7 +118,7 @@ describe('SystemMetricsPanel', () => {
 
     it('offers a retry after a request error', async () => {
         const user = userEvent.setup();
-        mockedGet.mockRejectedValueOnce(new Error('Network failure')).mockResolvedValueOnce({ data: dayResponse });
+        mockApi.get.mockRejectedValueOnce(new Error('Network failure')).mockResolvedValueOnce(dayResponse);
 
         render(<SystemMetricsPanel />);
 
@@ -136,7 +126,7 @@ describe('SystemMetricsPanel', () => {
         await user.click(screen.getByRole('button', { name: 'Try again' }));
 
         expect(await screen.findByText('Live')).toBeInTheDocument();
-        expect(mockedGet).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it('reloads the selected period when the parent refresh key changes', async () => {
@@ -145,7 +135,7 @@ describe('SystemMetricsPanel', () => {
 
         rerender(<SystemMetricsPanel refreshKey={1} />);
 
-        await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2));
-        expect(mockedGet).toHaveBeenLastCalledWith('/logs/system-metrics', expect.objectContaining({ params: { period: 'day' } }));
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
+        expect(mockApi.get).toHaveBeenLastCalledWith('/logs/system-metrics', expect.objectContaining({ params: { period: 'day' } }));
     });
 });

@@ -1,5 +1,4 @@
 import { Head, router } from '@inertiajs/react';
-import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { EditorLoadingModal } from '@/components/editor/editor-loading-modal';
@@ -7,6 +6,7 @@ import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useEditorLoadTimeline } from '@/hooks/use-editor-load-timeline';
 import { useEditorSlowLoadReporter } from '@/hooks/use-editor-slow-load-reporter';
 import AppLayout from '@/layouts/app-layout';
+import { apiRequest } from '@/lib/api-client';
 import { EDITOR_LOAD_TOKEN_HEADER, editorLoadStatusUrl } from '@/lib/editor-load';
 import { editor } from '@/routes';
 import type { BreadcrumbItem } from '@/types';
@@ -46,12 +46,12 @@ export default function EditorLoadingPage({ editorLoad, loadError = null }: Edit
 
         const loadStatus = async (): Promise<void> => {
             try {
-                const response = await axios.get<EditorLoadStatus>(editorLoadStatusUrl(editorLoad.token));
+                const status = await apiRequest<EditorLoadStatus>(editorLoadStatusUrl(editorLoad.token));
                 if (disposed) return;
 
-                setProgress((current) => Math.max(current, response.data.progress));
-                if (response.data.status === 'failed') {
-                    setError(response.data.error ?? 'Unable to load this resource in the Data Editor. Please try again.');
+                setProgress((current) => Math.max(current, status.progress));
+                if (status.status === 'failed') {
+                    setError(status.error ?? 'Unable to load this resource in the Data Editor. Please try again.');
                 }
             } catch {
                 // Progress polling is best effort. The Inertia request remains authoritative.

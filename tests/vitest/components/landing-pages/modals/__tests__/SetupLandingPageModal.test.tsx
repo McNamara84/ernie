@@ -1,14 +1,15 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
 import { act, render as rawRender, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { toast } from 'sonner';
 import type { Mock } from 'vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SetupLandingPageModal from '@/components/landing-pages/modals/SetupLandingPageModal';
+import { ApiError } from '@/lib/api-client';
 import type { LandingPageConfig, LandingPageDownloadUrlSuggestions, LandingPageReviewStatus } from '@/types/landing-page';
 
 const render = settleRender(rawRender);
@@ -20,29 +21,8 @@ const mockUsePage = vi.hoisted(() =>
 );
 
 // Mock dependencies
-vi.mock('axios', () => {
-    const get = vi.fn();
-    const post = vi.fn();
-    const put = vi.fn();
-    const deleteMethod = vi.fn();
-    const isAxiosError = vi.fn((value: unknown): value is { isAxiosError: true } => {
-        return typeof value === 'object' && value !== null && (value as { isAxiosError?: boolean }).isAxiosError === true;
-    });
-    return {
-        default: { get, post, put, delete: deleteMethod, isAxiosError },
-        get,
-        post,
-        put,
-        delete: deleteMethod,
-        isAxiosError,
-    };
-});
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
-// Type-safe access to mocked axios methods
-const mockedAxiosGet = axios.get as Mock;
-const mockedAxiosPost = axios.post as Mock;
-const mockedAxiosPut = axios.put as Mock;
-const mockedAxiosDelete = axios.delete as Mock;
 const mockedToastError = toast.error as Mock;
 
 vi.mock('@inertiajs/react', () => ({
@@ -145,29 +125,26 @@ describe('SetupLandingPageModal', () => {
         templatesError?: unknown;
         landingPageError?: unknown;
     } = {}) => {
-        mockedAxiosGet.mockImplementation((url: string) => {
+        mockApi.get.mockImplementation((url: string) => {
             if (url === `/resources/${mockResource.id}/landing-page`) {
                 if (landingPageError) return Promise.reject(landingPageError);
                 if (landingPage === null) {
-                    return Promise.reject({
-                        isAxiosError: true,
-                        response: { status: 404 },
-                    });
+                    return Promise.reject(new ApiError('Request failed', 404));
                 }
 
-                return Promise.resolve({ data: { landing_page: landingPage } });
+                return Promise.resolve({ landing_page: landingPage });
             }
 
             if (url === '/api/landing-page-domains/list') {
-                return domainsError ? Promise.reject(domainsError) : Promise.resolve({ data: { domains } });
+                return domainsError ? Promise.reject(domainsError) : Promise.resolve({ domains });
             }
 
             if (url === '/api/landing-page-templates') {
-                return Promise.resolve({ data: { templates: [] } });
+                return Promise.resolve({ templates: [] });
             }
 
             if (url.includes('/landing-page/template-options')) {
-                return templatesError ? Promise.reject(templatesError) : Promise.resolve({ data: { templates: [] } });
+                return templatesError ? Promise.reject(templatesError) : Promise.resolve({ templates: [] });
             }
 
             if (url === '/api/landing-page-download-url-suggestions') {
@@ -175,7 +152,7 @@ describe('SetupLandingPageModal', () => {
                     return Promise.reject(downloadSuggestionsError);
                 }
 
-                return Promise.resolve({ data: { suggestions: downloadSuggestions } });
+                return Promise.resolve({ suggestions: downloadSuggestions });
             }
 
             return Promise.reject(new Error(`Unexpected GET request: ${url}`));
@@ -228,7 +205,7 @@ describe('SetupLandingPageModal', () => {
         it('keeps an edited existing configuration dirty until the save succeeds', async () => {
             const onDirtyChange = vi.fn();
             mockModalGetRequests({ landingPage: mockExistingConfig });
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Saved', landing_page: mockExistingConfig } });
+            mockApi.put.mockResolvedValue({ message: 'Saved', landing_page: mockExistingConfig });
             await render(
                 <SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} onDirtyChange={onDirtyChange} />,
             );
@@ -245,8 +222,8 @@ describe('SetupLandingPageModal', () => {
         it('blocks edits while saving and unlocks the saved configuration afterward', async () => {
             const onDirtyChange = vi.fn();
             const savedUrl = 'https://example.org/changed.zip';
-            let resolveSave!: (response: { data: { message: string; landing_page: LandingPageConfig } }) => void;
-            mockedAxiosPut.mockReturnValue(
+            let resolveSave!: (response: { message: string; landing_page: LandingPageConfig }) => void;
+            mockApi.put.mockReturnValue(
                 new Promise((resolve) => {
                     resolveSave = resolve;
                 }),
@@ -260,7 +237,7 @@ describe('SetupLandingPageModal', () => {
             await userEvent.clear(input);
             await userEvent.type(input, savedUrl);
             await userEvent.click(screen.getByRole('button', { name: 'Update' }));
-            await waitFor(() => expect(mockedAxiosPut).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(mockApi.put).toHaveBeenCalledTimes(1));
 
             const fields = screen.getByTestId('setup-lp-modal-editable-fields');
             expect(fields).toBeDisabled();
@@ -272,7 +249,7 @@ describe('SetupLandingPageModal', () => {
             expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
             await act(async () => {
-                resolveSave({ data: { message: 'Saved', landing_page: { ...mockExistingConfig, ftp_url: savedUrl } } });
+                resolveSave({ message: 'Saved', landing_page: { ...mockExistingConfig, ftp_url: savedUrl } });
             });
             await waitFor(() => expect(fields).not.toBeDisabled());
             expect(fields).not.toHaveAttribute('inert');
@@ -285,7 +262,7 @@ describe('SetupLandingPageModal', () => {
             const onDirtyChange = vi.fn();
             const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
             let rejectSave!: (error: Error) => void;
-            mockedAxiosPut.mockReturnValue(
+            mockApi.put.mockReturnValue(
                 new Promise((_resolve, reject) => {
                     rejectSave = reject;
                 }),
@@ -300,7 +277,7 @@ describe('SetupLandingPageModal', () => {
             await userEvent.clear(input);
             await userEvent.type(input, editedUrl);
             await userEvent.click(screen.getByRole('button', { name: 'Update' }));
-            await waitFor(() => expect(mockedAxiosPut).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(mockApi.put).toHaveBeenCalledTimes(1));
             expect(input).toBeDisabled();
 
             await act(async () => {
@@ -330,13 +307,13 @@ describe('SetupLandingPageModal', () => {
             const user = userEvent.setup();
             const config = { ...mockExistingConfig, primary_download_label: 'Archive', ftp_format_id: 5, ftp_size_id: 6 };
             mockModalGetRequests({ landingPage: config });
-            mockedAxiosPut.mockResolvedValue({ data: { landing_page: { ...config, ftp_url: null } } });
+            mockApi.put.mockResolvedValue({ landing_page: { ...config, ftp_url: null } });
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
             await user.click(await screen.findByRole('button', { name: 'Remove download URL' }));
             await waitFor(() => expect(screen.getByRole('button', { name: 'Add Download URL' })).toHaveFocus());
             await user.click(screen.getByRole('button', { name: /Update/i }));
             await waitFor(() =>
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.any(String),
                     expect.objectContaining({
                         ftp_url: null,
@@ -351,7 +328,7 @@ describe('SetupLandingPageModal', () => {
             const user = userEvent.setup();
             const config = { ...mockExistingConfig, download_activation_required: true, downloads_unavailable: true };
             mockModalGetRequests({ landingPage: config });
-            mockedAxiosPut.mockResolvedValue({ data: { landing_page: config } });
+            mockApi.put.mockResolvedValue({ landing_page: config });
             window.sessionStorage.setItem(
                 'setup-landing-page-modal:draft:123',
                 JSON.stringify({
@@ -364,17 +341,15 @@ describe('SetupLandingPageModal', () => {
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
             expect(await screen.findByRole('button', { name: 'Activate downloads' })).toBeInTheDocument();
             await user.click(screen.getByRole('button', { name: /Update/i }));
-            await waitFor(() =>
-                expect(mockedAxiosPut).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ activate_downloads: false })),
-            );
-            expect(mockedAxiosPut.mock.calls[0][1]).not.toHaveProperty('downloads_unavailable');
+            await waitFor(() => expect(mockApi.put).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ activate_downloads: false })));
+            expect(mockApi.put.mock.calls[0][1]).not.toHaveProperty('downloads_unavailable');
         });
 
         it('reloads suggestion ordering after the modal is reopened', async () => {
             mockModalGetRequests();
             const { rerender } = await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
             await openDownloadInput();
-            await waitFor(() => expect(mockedAxiosGet).toHaveBeenCalledWith('/api/landing-page-download-url-suggestions'));
+            await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/api/landing-page-download-url-suggestions'));
             rerender(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={false} onClose={mockOnClose} />);
             mockModalGetRequests({ downloadSuggestions: { domains: [{ value: 'https://datapub.gfz.de/download', usage_count: 0 }], urls: [] } });
             rerender(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
@@ -473,7 +448,7 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('loads existing configuration', async () => {
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: mockExistingConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: mockExistingConfig });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
@@ -491,7 +466,7 @@ describe('SetupLandingPageModal', () => {
                 available_formats: [{ id: 7, value: 'application/zip' }],
                 available_sizes: [{ id: 8, label: '2 MiB', content_size: '2097152' }],
             };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: descriptorConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: descriptorConfig });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
@@ -501,13 +476,11 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('offers explicit activation for protected existing downloads', async () => {
-            mockedAxiosGet.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...mockExistingConfig,
-                        downloads_unavailable: true,
-                        download_activation_required: true,
-                    },
+            mockApi.get.mockResolvedValue({
+                landing_page: {
+                    ...mockExistingConfig,
+                    downloads_unavailable: true,
+                    download_activation_required: true,
                 },
             });
 
@@ -517,7 +490,7 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('keeps the download URL value when protected downloads are activated', async () => {
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: { ...mockExistingConfig, download_activation_required: true } } });
+            mockApi.get.mockResolvedValue({ landing_page: { ...mockExistingConfig, download_activation_required: true } });
 
             const user = userEvent.setup();
 
@@ -540,7 +513,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(ftpInput);
 
             await waitFor(() => {
-                expect(axios.get).toHaveBeenCalledWith('/api/landing-page-download-url-suggestions');
+                expect(mockApi.get).toHaveBeenCalledWith('/api/landing-page-download-url-suggestions');
             });
 
             expect(screen.getByText('Suggested domains')).toBeInTheDocument();
@@ -673,7 +646,7 @@ describe('SetupLandingPageModal', () => {
             expect(screen.queryByLabelText(/^Download URL$/i)).not.toBeInTheDocument();
             expect(screen.queryByRole('button', { name: 'Add Download URL' })).not.toBeInTheDocument();
 
-            expect(axios.get).not.toHaveBeenCalledWith('/api/landing-page-download-url-suggestions');
+            expect(mockApi.get).not.toHaveBeenCalledWith('/api/landing-page-download-url-suggestions');
         });
 
         it('explains protected imported files before explicit activation', async () => {
@@ -730,7 +703,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(ftpInput);
 
             await waitFor(() => {
-                expect(axios.get).toHaveBeenCalledWith('/api/landing-page-download-url-suggestions');
+                expect(mockApi.get).toHaveBeenCalledWith('/api/landing-page-download-url-suggestions');
             });
 
             expect(mockedToastError).not.toHaveBeenCalled();
@@ -747,8 +720,8 @@ describe('SetupLandingPageModal', () => {
                 primary_download_label: 'Download data',
             };
             mockModalGetRequests({ landingPage: config });
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', landing_page: config } });
-            mockedAxiosDelete.mockResolvedValue({ data: {} });
+            mockApi.put.mockResolvedValue({ message: 'Updated', landing_page: config });
+            mockApi.delete.mockResolvedValue({});
             const user = userEvent.setup();
 
             await render(
@@ -762,7 +735,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Update/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         primary_download_label: 'Download data via IGETS Database',
@@ -790,8 +763,8 @@ describe('SetupLandingPageModal', () => {
                 ],
             };
             mockModalGetRequests({ landingPage: config });
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', landing_page: config } });
-            mockedAxiosDelete.mockResolvedValue({ data: {} });
+            mockApi.put.mockResolvedValue({ message: 'Updated', landing_page: config });
+            mockApi.delete.mockResolvedValue({});
             const user = userEvent.setup();
 
             await render(
@@ -805,8 +778,8 @@ describe('SetupLandingPageModal', () => {
             await user.type(labelInput, 'Download model data');
             await user.click(screen.getByRole('button', { name: /Update/i }));
 
-            await waitFor(() => expect(mockedAxiosPut).toHaveBeenCalled());
-            const payload = mockedAxiosPut.mock.calls.at(-1)?.[1] as { files?: Array<Record<string, unknown>> };
+            await waitFor(() => expect(mockApi.put).toHaveBeenCalled());
+            const payload = mockApi.put.mock.calls.at(-1)?.[1] as { files?: Array<Record<string, unknown>> };
             expect(payload.files).toEqual([
                 {
                     id: 7,
@@ -822,14 +795,12 @@ describe('SetupLandingPageModal', () => {
 
         it('normalizes a legacy Physical Object config passed via props to the IGSN template', async () => {
             mockModalGetRequests({ domains: [] });
-            mockedAxiosPut.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...mockExistingConfig,
-                        template: 'default_gfz_igsn',
-                        ftp_url: null,
-                        landing_page_template_id: null,
-                    },
+            mockApi.put.mockResolvedValue({
+                landing_page: {
+                    ...mockExistingConfig,
+                    template: 'default_gfz_igsn',
+                    ftp_url: null,
+                    landing_page_template_id: null,
                 },
             });
 
@@ -854,7 +825,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Update/i }));
 
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz_igsn',
@@ -863,18 +834,18 @@ describe('SetupLandingPageModal', () => {
                 );
             });
 
-            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).not.toHaveProperty('ftp_url');
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('ftp_url');
         });
     });
 
     describe('API Integration', () => {
         it('fetches existing config on mount', async () => {
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: mockExistingConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: mockExistingConfig });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
             await waitFor(() => {
-                expect(axios.get).toHaveBeenCalledWith(expect.stringContaining(`/resources/${mockResource.id}/landing-page`));
+                expect(mockApi.get).toHaveBeenCalledWith(expect.stringContaining(`/resources/${mockResource.id}/landing-page`));
             });
         });
 
@@ -886,27 +857,22 @@ describe('SetupLandingPageModal', () => {
                 status: 'draft' as const,
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-domains/list') return Promise.resolve({ data: { domains: [] } });
-                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-domains/list') return Promise.resolve({ domains: [] });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ templates: [] });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes(`/resources/${mockResource.id}/landing-page`)) {
-                    return Promise.resolve({ data: { landing_page: legacyConfig } });
+                    return Promise.resolve({ landing_page: legacyConfig });
                 }
 
-                return Promise.reject({
-                    isAxiosError: true,
-                    response: { status: 404 },
-                });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPut.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...legacyConfig,
-                        template: 'default_gfz_igsn',
-                        ftp_url: null,
-                        landing_page_template_id: null,
-                    },
+            mockApi.put.mockResolvedValue({
+                landing_page: {
+                    ...legacyConfig,
+                    template: 'default_gfz_igsn',
+                    ftp_url: null,
+                    landing_page_template_id: null,
                 },
             });
 
@@ -928,7 +894,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Update/i }));
 
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz_igsn',
@@ -937,7 +903,7 @@ describe('SetupLandingPageModal', () => {
                 );
             });
 
-            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).not.toHaveProperty('ftp_url');
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('ftp_url');
         });
 
         it('preserves a matching igsn custom template when a legacy Physical Object config is normalized', async () => {
@@ -959,33 +925,26 @@ describe('SetupLandingPageModal', () => {
                 status: 'draft' as const,
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-domains/list') return Promise.resolve({ data: { domains: [] } });
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-domains/list') return Promise.resolve({ domains: [] });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve({
-                        data: {
-                            templates: [legacyConfig.landing_page_template],
-                        },
+                        templates: [legacyConfig.landing_page_template],
                     });
                 }
 
                 if (url.includes(`/resources/${mockResource.id}/landing-page`)) {
-                    return Promise.resolve({ data: { landing_page: legacyConfig } });
+                    return Promise.resolve({ landing_page: legacyConfig });
                 }
 
-                return Promise.reject({
-                    isAxiosError: true,
-                    response: { status: 404 },
-                });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPut.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...legacyConfig,
-                        template: 'default_gfz_igsn',
-                        ftp_url: null,
-                    },
+            mockApi.put.mockResolvedValue({
+                landing_page: {
+                    ...legacyConfig,
+                    template: 'default_gfz_igsn',
+                    ftp_url: null,
                 },
             });
 
@@ -1007,7 +966,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Update/i }));
 
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz_igsn',
@@ -1020,12 +979,10 @@ describe('SetupLandingPageModal', () => {
         it('creates new landing page config', async () => {
             // Mock 404 response (no landing page exists yet)
             mockModalGetRequests({ domains: [] });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...mockExistingConfig,
-                        status: 'draft',
-                    },
+            mockApi.post.mockResolvedValue({
+                landing_page: {
+                    ...mockExistingConfig,
+                    status: 'draft',
                 },
             });
 
@@ -1047,7 +1004,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(saveButton);
 
             await waitFor(() => {
-                expect(axios.post).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz',
@@ -1060,12 +1017,10 @@ describe('SetupLandingPageModal', () => {
 
         it('selects and submits a machine-readable role for an additional link', async () => {
             mockModalGetRequests({ domains: [] });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...mockExistingConfig,
-                        status: 'draft',
-                    },
+            mockApi.post.mockResolvedValue({
+                landing_page: {
+                    ...mockExistingConfig,
+                    status: 'draft',
                 },
             });
             const user = userEvent.setup();
@@ -1080,7 +1035,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Create Preview/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         links: [
@@ -1102,11 +1057,9 @@ describe('SetupLandingPageModal', () => {
                 ...mockExistingConfig,
                 status: 'draft' as const,
             };
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    message: 'Landing page created',
-                    landing_page: landingPage,
-                },
+            mockApi.post.mockResolvedValue({
+                message: 'Landing page created',
+                landing_page: landingPage,
             });
             const onSuccess = vi.fn();
             const { documentWrite, previewWindow } = createPreopenedPreviewWindow();
@@ -1133,7 +1086,7 @@ describe('SetupLandingPageModal', () => {
             expect(documentWrite).toHaveBeenCalledWith(expect.stringContaining('content="no-referrer"'));
             expect(previewWindow.opener).toBeNull();
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({ template: 'default_gfz', status: 'draft' }),
                 );
@@ -1164,7 +1117,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(await screen.findByRole('button', { name: /Create Preview/i }));
 
             expect(mockOpen).toHaveBeenCalledWith('about:blank', '_blank');
-            expect(mockedAxiosPost).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(mockedToastError).toHaveBeenCalledWith('Your browser blocked the landing page tab. Please allow pop-ups for ERNIE and try again.');
 
             vi.unstubAllGlobals();
@@ -1172,10 +1125,7 @@ describe('SetupLandingPageModal', () => {
 
         it('closes the preopened preview tab when auto-open save fails', async () => {
             mockModalGetRequests({ domains: [] });
-            mockedAxiosPost.mockRejectedValue({
-                isAxiosError: true,
-                response: { status: 500, data: { message: 'Preview save failed.' } },
-            });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 500, { message: 'Preview save failed.' }));
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
             const { close, previewWindow } = createPreopenedPreviewWindow();
             const mockOpen = vi.fn().mockReturnValue(previewWindow);
@@ -1209,13 +1159,11 @@ describe('SetupLandingPageModal', () => {
 
         it('creates automatic downloads without an explicit activation', async () => {
             mockModalGetRequests({ domains: [] });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...mockExistingConfig,
-                        activate_downloads: false,
-                        status: 'draft',
-                    },
+            mockApi.post.mockResolvedValue({
+                landing_page: {
+                    ...mockExistingConfig,
+                    activate_downloads: false,
+                    status: 'draft',
                 },
             });
 
@@ -1228,7 +1176,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Create Preview/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz',
@@ -1241,14 +1189,12 @@ describe('SetupLandingPageModal', () => {
 
         it('clears ftp_url when a Physical Object is saved through the shared modal', async () => {
             mockModalGetRequests({ domains: [] });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...mockExistingConfig,
-                        template: 'default_gfz_igsn',
-                        ftp_url: null,
-                        status: 'draft',
-                    },
+            mockApi.post.mockResolvedValue({
+                landing_page: {
+                    ...mockExistingConfig,
+                    template: 'default_gfz_igsn',
+                    ftp_url: null,
+                    status: 'draft',
                 },
             });
 
@@ -1270,7 +1216,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Create Preview/i }));
 
             await waitFor(() => {
-                expect(axios.post).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz_igsn',
@@ -1278,12 +1224,12 @@ describe('SetupLandingPageModal', () => {
                 );
             });
 
-            expect(mockedAxiosPost.mock.calls.at(-1)?.[1]).not.toHaveProperty('ftp_url');
+            expect(mockApi.post.mock.calls.at(-1)?.[1]).not.toHaveProperty('ftp_url');
         });
 
         it('updates existing landing page config', async () => {
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: mockExistingConfig } });
-            mockedAxiosPut.mockResolvedValue({ data: { landing_page: mockExistingConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: mockExistingConfig });
+            mockApi.put.mockResolvedValue({ landing_page: mockExistingConfig });
 
             const user = userEvent.setup();
 
@@ -1303,7 +1249,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(updateButton);
 
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         ftp_url: 'https://datapub.gfz-potsdam.de/download/updated-data',
@@ -1319,13 +1265,11 @@ describe('SetupLandingPageModal', () => {
                 downloads_unavailable: true,
                 download_activation_required: true,
             };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: draftConfig } });
-            mockedAxiosPut.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...draftConfig,
-                        downloads_unavailable: true,
-                    },
+            mockApi.get.mockResolvedValue({ landing_page: draftConfig });
+            mockApi.put.mockResolvedValue({
+                landing_page: {
+                    ...draftConfig,
+                    downloads_unavailable: true,
                 },
             });
 
@@ -1337,7 +1281,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Update/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz',
@@ -1353,8 +1297,8 @@ describe('SetupLandingPageModal', () => {
             const onSuccess = vi.fn();
             // Use a draft config (not published)
             const draftConfig = { ...mockExistingConfig, status: 'draft' as const };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: draftConfig } });
-            mockedAxiosDelete.mockResolvedValue({ data: { message: 'Landing page deleted successfully' } });
+            mockApi.get.mockResolvedValue({ landing_page: draftConfig });
+            mockApi.delete.mockResolvedValue({ message: 'Landing page deleted successfully' });
 
             // Mock window.confirm to return true
             vi.stubGlobal(
@@ -1378,7 +1322,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(removePreviewButton);
 
             await waitFor(() => {
-                expect(axios.delete).toHaveBeenCalledWith(expect.stringContaining(`/resources/${mockResource.id}/landing-page`));
+                expect(mockApi.delete).toHaveBeenCalledWith(expect.stringContaining(`/resources/${mockResource.id}/landing-page`));
             });
             expect(onSuccess).toHaveBeenCalledWith(null);
 
@@ -1388,7 +1332,7 @@ describe('SetupLandingPageModal', () => {
 
         it('does not show remove button for published landing pages', async () => {
             // Published landing pages cannot be depublished because DOIs are persistent
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: mockExistingConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: mockExistingConfig });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
@@ -1404,7 +1348,7 @@ describe('SetupLandingPageModal', () => {
             mockUsePage.mockReturnValue({
                 props: { auth: { user: { can_delete_landing_pages: false, role: undefined } } },
             });
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: { ...mockExistingConfig, status: 'draft' } } });
+            mockApi.get.mockResolvedValue({ landing_page: { ...mockExistingConfig, status: 'draft' } });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
@@ -1417,7 +1361,7 @@ describe('SetupLandingPageModal', () => {
 
         it('disables publish toggle for already published landing pages', async () => {
             // Published landing pages cannot be unpublished because DOIs are persistent
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: mockExistingConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: mockExistingConfig });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
@@ -1437,7 +1381,7 @@ describe('SetupLandingPageModal', () => {
     describe('Preview URLs', () => {
         it('displays preview URL for draft configs', async () => {
             const draftConfig = { ...mockExistingConfig, status: 'draft' as const };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: draftConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: draftConfig });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
@@ -1452,7 +1396,7 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('displays public URL for published configs', async () => {
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: mockExistingConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: mockExistingConfig });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
@@ -1467,7 +1411,7 @@ describe('SetupLandingPageModal', () => {
 
         it('copies preview URL to clipboard', async () => {
             const draftConfig = { ...mockExistingConfig, status: 'draft' as const };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: draftConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: draftConfig });
 
             // Spy on navigator.clipboard.writeText
             const writeTextSpy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
@@ -1512,8 +1456,8 @@ describe('SetupLandingPageModal', () => {
             const onSuccess = vi.fn();
             const onReviewStatusChanged = vi.fn();
             mockModalGetRequests({ landingPage: draft });
-            const pending = Promise.withResolvers<{ data: { review_status: LandingPageReviewStatus } }>();
-            mockedAxiosPut.mockReturnValueOnce(pending.promise);
+            const pending = Promise.withResolvers<{ review_status: LandingPageReviewStatus }>();
+            mockApi.put.mockReturnValueOnce(pending.promise);
             await render(
                 <SetupLandingPageModal
                     context="editor-registration"
@@ -1528,29 +1472,29 @@ describe('SetupLandingPageModal', () => {
             await user.clear(download);
             await user.type(download, 'https://example.org/unsaved');
             await user.click(screen.getByTitle('Copy preview URL'));
-            expect(mockedAxiosPut).not.toHaveBeenCalled();
+            expect(mockApi.put).not.toHaveBeenCalled();
 
             const toggle = screen.getByRole('switch', { name: 'Resource in review' });
             toggle.focus();
             await user.keyboard(' ');
             expect(toggle).toBeDisabled();
-            expect(mockedAxiosPut).toHaveBeenCalledExactlyOnceWith('/resources/123/landing-page/review-status', {
+            expect(mockApi.put).toHaveBeenCalledExactlyOnceWith('/resources/123/landing-page/review-status', {
                 landing_page_id: 1,
                 enabled: true,
             });
-            await act(async () => pending.resolve({ data: { review_status: inReview } }));
+            await act(async () => pending.resolve({ review_status: inReview }));
             expect(toggle).toBeChecked();
             expect(download).toHaveValue('https://example.org/unsaved');
             expect(onReviewStatusChanged).toHaveBeenCalledExactlyOnceWith('review');
 
-            mockedAxiosPut.mockResolvedValueOnce({ data: { review_status: available } });
+            mockApi.put.mockResolvedValueOnce({ review_status: available });
             await user.click(toggle);
-            expect(mockedAxiosPut).toHaveBeenLastCalledWith('/resources/123/landing-page/review-status', { landing_page_id: 1, enabled: false });
+            expect(mockApi.put).toHaveBeenLastCalledWith('/resources/123/landing-page/review-status', { landing_page_id: 1, enabled: false });
             expect(toggle).not.toBeChecked();
             expect(onSuccess).not.toHaveBeenCalled();
             expect(mockOnClose).not.toHaveBeenCalled();
-            expect(mockedAxiosPost).not.toHaveBeenCalled();
-            expect(mockedAxiosDelete).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
+            expect(mockApi.delete).not.toHaveBeenCalled();
         });
 
         it.each([
@@ -1587,7 +1531,7 @@ describe('SetupLandingPageModal', () => {
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
             const input = await screen.findByLabelText('Download URL');
             await user.clear(input);
-            mockedAxiosPut.mockRejectedValueOnce(new Error('Connection reset'));
+            mockApi.put.mockRejectedValueOnce(new Error('Connection reset'));
             mockModalGetRequests({ landingPage: { ...draft, review_status: inReview } });
             await user.click(screen.getByRole('switch', { name: 'Resource in review' }));
             expect(mockedToastError).toHaveBeenCalledWith('Failed to update the review status.');
@@ -1600,7 +1544,7 @@ describe('SetupLandingPageModal', () => {
             mockModalGetRequests({ landingPage: draft });
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
             const toggle = await screen.findByRole('switch', { name: 'Resource in review' });
-            mockedAxiosPut.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { message: 'Reopen setup.' } } });
+            mockApi.put.mockRejectedValueOnce(new ApiError('Request failed', 409, { message: 'Reopen setup.' }));
             mockModalGetRequests({ landingPage: change === 'deleted' ? null : { ...draft, id: 2 } });
             await user.click(toggle);
             expect(mockedToastError).toHaveBeenCalledWith('Reopen setup.');
@@ -1611,7 +1555,7 @@ describe('SetupLandingPageModal', () => {
     describe('Publish Toggle', () => {
         it('toggles between draft and published status', async () => {
             const draftConfig = { ...mockExistingConfig, status: 'draft' as const };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: draftConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: draftConfig });
 
             const user = userEvent.setup();
 
@@ -1633,7 +1577,7 @@ describe('SetupLandingPageModal', () => {
 
     describe('Preview Button', () => {
         it('opens preview in new tab', async () => {
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: mockExistingConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: mockExistingConfig });
 
             // Mock window.open
             const mockOpen = vi.fn();
@@ -1670,10 +1614,8 @@ describe('SetupLandingPageModal', () => {
                 downloads_unavailable: true,
                 download_activation_required: true,
             };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: draftConfig } });
-            mockedAxiosPost.mockResolvedValue({
-                data: { preview_url: '/resources/123/landing-page/preview' },
-            });
+            mockApi.get.mockResolvedValue({ landing_page: draftConfig });
+            mockApi.post.mockResolvedValue({ preview_url: '/resources/123/landing-page/preview' });
 
             const { previewWindow } = createPreopenedPreviewWindow();
             const mockOpen = vi.fn().mockReturnValue(previewWindow);
@@ -1689,7 +1631,7 @@ describe('SetupLandingPageModal', () => {
             expect(mockOpen).toHaveBeenCalledWith('about:blank', '_blank');
             expect(previewWindow.opener).toBeNull();
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page/preview`),
                     expect.objectContaining({
                         template: 'default_gfz',
@@ -1714,7 +1656,7 @@ describe('SetupLandingPageModal', () => {
                 downloads_unavailable: true,
                 download_activation_required: true,
             };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: draftConfig } });
+            mockApi.get.mockResolvedValue({ landing_page: draftConfig });
 
             const mockOpen = vi.fn().mockReturnValue(null);
             vi.stubGlobal('open', mockOpen);
@@ -1727,7 +1669,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /^Preview$/i }));
 
             expect(mockOpen).toHaveBeenCalledWith('about:blank', '_blank');
-            expect(mockedAxiosPost).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(mockedToastError).toHaveBeenCalledWith('Your browser blocked the landing page tab. Please allow pop-ups for ERNIE and try again.');
 
             vi.unstubAllGlobals();
@@ -1740,11 +1682,8 @@ describe('SetupLandingPageModal', () => {
                 downloads_unavailable: true,
                 download_activation_required: true,
             };
-            mockedAxiosGet.mockResolvedValue({ data: { landing_page: draftConfig } });
-            mockedAxiosPost.mockRejectedValue({
-                isAxiosError: true,
-                response: { status: 500, data: { message: 'Preview generation failed.' } },
-            });
+            mockApi.get.mockResolvedValue({ landing_page: draftConfig });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 500, { message: 'Preview generation failed.' }));
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
             const { close, previewWindow } = createPreopenedPreviewWindow();
@@ -1778,17 +1717,17 @@ describe('SetupLandingPageModal', () => {
                 preview_url: 'http://localhost/legacy-preview',
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
 
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
 
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
 
             const mockWindowOpen = vi.fn();
@@ -1818,24 +1757,24 @@ describe('SetupLandingPageModal', () => {
             expect(previewButton).toBeDefined();
             await user.click(previewButton!);
 
-            expect(mockedAxiosPost).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(mockedToastError).not.toHaveBeenCalled();
 
             vi.unstubAllGlobals();
         });
 
         it('shows the resulting external URL using the normalized previewable path', async () => {
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: mockDomains } });
+                    return Promise.resolve({ domains: mockDomains });
                 }
 
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
 
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
 
             const user = userEvent.setup();
@@ -1863,17 +1802,17 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('does not fall back to the saved external URL when unsaved edits clear the external path', async () => {
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: mockDomains } });
+                    return Promise.resolve({ domains: mockDomains });
                 }
 
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
 
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
 
             const mockWindowOpen = vi.fn();
@@ -1930,12 +1869,7 @@ describe('SetupLandingPageModal', () => {
             using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
             // Mock 404 response (no landing page exists yet)
             mockModalGetRequests({ domains: [] });
-            mockedAxiosPost.mockRejectedValue({
-                isAxiosError: true,
-                response: {
-                    data: { message: 'Validation failed' },
-                },
-            });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 422, { message: 'Validation failed' }));
 
             const user = userEvent.setup();
 
@@ -1950,9 +1884,9 @@ describe('SetupLandingPageModal', () => {
 
             // Error should be handled (toast notification in actual app)
             await waitFor(() => {
-                expect(axios.post).toHaveBeenCalled();
+                expect(mockApi.post).toHaveBeenCalled();
             });
-            expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to save landing page:', expect.objectContaining({ isAxiosError: true }));
+            expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to save landing page:', expect.any(ApiError));
         });
     });
 
@@ -2109,14 +2043,12 @@ describe('SetupLandingPageModal', () => {
                 links: [],
             };
 
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    message: 'Landing page saved',
-                    landing_page: savedConfig,
-                    preview_url: savedConfig.preview_url,
-                },
+            mockApi.post.mockResolvedValue({
+                message: 'Landing page saved',
+                landing_page: savedConfig,
+                preview_url: savedConfig.preview_url,
             });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
             const { rerender } = await render(
@@ -2134,7 +2066,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /create preview/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalled();
+                expect(mockApi.post).toHaveBeenCalled();
             });
 
             await waitFor(() => {
@@ -2222,12 +2154,10 @@ describe('SetupLandingPageModal', () => {
                     links: [],
                 };
 
-                mockedAxiosPost.mockResolvedValue({
-                    data: {
-                        message: 'Landing page saved',
-                        landing_page: savedConfig,
-                        preview_url: savedConfig.preview_url,
-                    },
+                mockApi.post.mockResolvedValue({
+                    message: 'Landing page saved',
+                    landing_page: savedConfig,
+                    preview_url: savedConfig.preview_url,
                 });
 
                 const user = userEvent.setup();
@@ -2239,7 +2169,7 @@ describe('SetupLandingPageModal', () => {
                 await user.click(screen.getByRole('button', { name: /create preview/i }));
 
                 await waitFor(() => {
-                    expect(mockedAxiosPost).toHaveBeenCalled();
+                    expect(mockApi.post).toHaveBeenCalled();
                 });
 
                 expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -2334,7 +2264,7 @@ describe('SetupLandingPageModal', () => {
             );
 
             mockModalGetRequests({ landingPage: draftConfig });
-            mockedAxiosDelete.mockResolvedValue({ data: { message: 'Landing page deleted successfully' } });
+            mockApi.delete.mockResolvedValue({ message: 'Landing page deleted successfully' });
             vi.stubGlobal(
                 'confirm',
                 vi.fn(() => true),
@@ -2349,7 +2279,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /remove preview/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosDelete).toHaveBeenCalledWith(`/resources/${mockResource.id}/landing-page`);
+                expect(mockApi.delete).toHaveBeenCalledWith(`/resources/${mockResource.id}/landing-page`);
             });
 
             await waitFor(() => {
@@ -2374,59 +2304,57 @@ describe('SetupLandingPageModal', () => {
 
     describe('Custom Templates', () => {
         it('loads custom templates from API on open', async () => {
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve({
-                        data: {
-                            templates: [
-                                {
-                                    id: 1,
-                                    name: 'Templates Resources',
-                                    slug: 'default_gfz',
-                                    is_default: true,
-                                    logo_url: null,
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                                {
-                                    id: 2,
-                                    name: 'Custom Geophysics',
-                                    slug: 'custom-geophysics',
-                                    is_default: false,
-                                    logo_url: 'http://localhost/storage/logos/geo.png',
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                            ],
-                        },
+                        templates: [
+                            {
+                                id: 1,
+                                name: 'Templates Resources',
+                                slug: 'default_gfz',
+                                is_default: true,
+                                logo_url: null,
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                            {
+                                id: 2,
+                                name: 'Custom Geophysics',
+                                slug: 'custom-geophysics',
+                                is_default: false,
+                                logo_url: 'http://localhost/storage/logos/geo.png',
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                        ],
                     });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
 
             await waitFor(() => {
-                expect(mockedAxiosGet).toHaveBeenCalledWith(expect.stringContaining('/landing-page/template-options'));
+                expect(mockApi.get).toHaveBeenCalledWith(expect.stringContaining('/landing-page/template-options'));
             });
         });
 
         it('keeps the setup dialog open if custom templates cannot be loaded', async () => {
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.reject(new Error('API error'));
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
@@ -2446,17 +2374,17 @@ describe('SetupLandingPageModal', () => {
                 landing_page_template_id: 5,
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.resolve({ data: { landing_page: configWithTemplate } });
+                return Promise.resolve({ landing_page: configWithTemplate });
             });
-            mockedAxiosPut.mockResolvedValue({ data: { landing_page: configWithTemplate } });
+            mockApi.put.mockResolvedValue({ landing_page: configWithTemplate });
 
             const user = userEvent.setup();
 
@@ -2478,7 +2406,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(updateButton);
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         landing_page_template_id: 5,
@@ -2488,38 +2416,36 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('renders custom templates in dropdown when loaded', async () => {
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve({
-                        data: {
-                            templates: [
-                                {
-                                    id: 1,
-                                    name: 'Templates Resources',
-                                    slug: 'default_gfz',
-                                    is_default: true,
-                                    logo_url: null,
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                                {
-                                    id: 2,
-                                    name: 'Custom Geophysics',
-                                    slug: 'custom-geophysics',
-                                    is_default: false,
-                                    logo_url: 'http://localhost/storage/logos/geo.png',
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                            ],
-                        },
+                        templates: [
+                            {
+                                id: 1,
+                                name: 'Templates Resources',
+                                slug: 'default_gfz',
+                                is_default: true,
+                                logo_url: null,
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                            {
+                                id: 2,
+                                name: 'Custom Geophysics',
+                                slug: 'custom-geophysics',
+                                is_default: false,
+                                logo_url: 'http://localhost/storage/logos/geo.png',
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                        ],
                     });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
 
             const user = userEvent.setup();
@@ -2542,47 +2468,43 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('selects a custom template and sets landing_page_template_id', async () => {
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve({
-                        data: {
-                            templates: [
-                                {
-                                    id: 1,
-                                    name: 'Templates Resources',
-                                    slug: 'default_gfz',
-                                    is_default: true,
-                                    logo_url: null,
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                                {
-                                    id: 3,
-                                    name: 'Custom Hydrology',
-                                    slug: 'custom-hydrology',
-                                    is_default: false,
-                                    logo_url: null,
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                            ],
-                        },
+                        templates: [
+                            {
+                                id: 1,
+                                name: 'Templates Resources',
+                                slug: 'default_gfz',
+                                is_default: true,
+                                logo_url: null,
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                            {
+                                id: 3,
+                                name: 'Custom Hydrology',
+                                slug: 'custom-hydrology',
+                                is_default: false,
+                                logo_url: null,
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                        ],
                     });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    message: 'Landing page created',
-                    landing_page: { ...mockExistingConfig, status: 'draft', landing_page_template_id: 3 },
-                    preview_url: '/preview',
-                },
+            mockApi.post.mockResolvedValue({
+                message: 'Landing page created',
+                landing_page: { ...mockExistingConfig, status: 'draft', landing_page_template_id: 3 },
+                preview_url: '/preview',
             });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
 
@@ -2607,7 +2529,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(saveButton);
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         landing_page_template_id: 3,
@@ -2617,56 +2539,52 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('keeps an igsn custom template id in the save payload for Physical Object resources', async () => {
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve({
-                        data: {
-                            templates: [
-                                {
-                                    id: 7,
-                                    name: 'Custom Sample Layout',
-                                    slug: 'custom-sample-layout',
-                                    is_default: false,
-                                    template_type: 'igsn',
-                                    logo_url: null,
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                            ],
-                        },
+                        templates: [
+                            {
+                                id: 7,
+                                name: 'Custom Sample Layout',
+                                slug: 'custom-sample-layout',
+                                is_default: false,
+                                template_type: 'igsn',
+                                logo_url: null,
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                        ],
                     });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    message: 'Landing page created',
-                    landing_page: {
-                        ...mockExistingConfig,
-                        template: 'default_gfz_igsn',
-                        landing_page_template_id: 7,
-                        landing_page_template: {
-                            id: 7,
-                            name: 'Custom Sample Layout',
-                            slug: 'custom-sample-layout',
-                            is_default: false,
-                            template_type: 'igsn',
-                            logo_path: null,
-                            logo_url: null,
-                            right_column_order: [],
-                            left_column_order: [],
-                        },
-                        ftp_url: null,
-                        status: 'draft',
+            mockApi.post.mockResolvedValue({
+                message: 'Landing page created',
+                landing_page: {
+                    ...mockExistingConfig,
+                    template: 'default_gfz_igsn',
+                    landing_page_template_id: 7,
+                    landing_page_template: {
+                        id: 7,
+                        name: 'Custom Sample Layout',
+                        slug: 'custom-sample-layout',
+                        is_default: false,
+                        template_type: 'igsn',
+                        logo_path: null,
+                        logo_url: null,
+                        right_column_order: [],
+                        left_column_order: [],
                     },
-                    preview_url: '/preview',
+                    ftp_url: null,
+                    status: 'draft',
                 },
+                preview_url: '/preview',
             });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
 
@@ -2693,7 +2611,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Create Preview/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz_igsn',
@@ -2702,46 +2620,42 @@ describe('SetupLandingPageModal', () => {
                 );
             });
 
-            expect(mockedAxiosPost.mock.calls.at(-1)?.[1]).not.toHaveProperty('ftp_url');
+            expect(mockApi.post.mock.calls.at(-1)?.[1]).not.toHaveProperty('ftp_url');
         });
 
         it('keeps an igsn custom template id in the preview payload for Physical Object resources', async () => {
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve({
-                        data: {
-                            templates: [
-                                {
-                                    id: 8,
-                                    name: 'Preview Sample Layout',
-                                    slug: 'preview-sample-layout',
-                                    is_default: false,
-                                    template_type: 'igsn',
-                                    logo_url: null,
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                            ],
-                        },
+                        templates: [
+                            {
+                                id: 8,
+                                name: 'Preview Sample Layout',
+                                slug: 'preview-sample-layout',
+                                is_default: false,
+                                template_type: 'igsn',
+                                logo_url: null,
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                        ],
                     });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPost.mockImplementation((url: string) => {
+            mockApi.post.mockImplementation((url: string) => {
                 if (url.includes('/landing-page/preview')) {
-                    return Promise.resolve({ data: { preview_url: '/resources/123/landing-page/preview' } });
+                    return Promise.resolve({ preview_url: '/resources/123/landing-page/preview' });
                 }
 
                 return Promise.resolve({
-                    data: {
-                        message: 'Landing page created',
-                        landing_page: { ...mockExistingConfig, status: 'draft' },
-                        preview_url: '/preview',
-                    },
+                    message: 'Landing page created',
+                    landing_page: { ...mockExistingConfig, status: 'draft' },
+                    preview_url: '/preview',
                 });
             });
 
@@ -2781,7 +2695,7 @@ describe('SetupLandingPageModal', () => {
             expect(mockOpen).toHaveBeenCalledWith('about:blank', '_blank');
             expect(previewWindow.opener).toBeNull();
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page/preview`),
                     expect.objectContaining({
                         template: 'default_gfz_igsn',
@@ -2803,40 +2717,38 @@ describe('SetupLandingPageModal', () => {
                 landing_page_template_id: 2,
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve({
-                        data: {
-                            templates: [
-                                {
-                                    id: 1,
-                                    name: 'Templates Resources',
-                                    slug: 'default_gfz',
-                                    is_default: true,
-                                    logo_url: null,
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                                {
-                                    id: 2,
-                                    name: 'Custom Geophysics',
-                                    slug: 'custom-geophysics',
-                                    is_default: false,
-                                    logo_url: null,
-                                    right_column_order: [],
-                                    left_column_order: [],
-                                },
-                            ],
-                        },
+                        templates: [
+                            {
+                                id: 1,
+                                name: 'Templates Resources',
+                                slug: 'default_gfz',
+                                is_default: true,
+                                logo_url: null,
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                            {
+                                id: 2,
+                                name: 'Custom Geophysics',
+                                slug: 'custom-geophysics',
+                                is_default: false,
+                                logo_url: null,
+                                right_column_order: [],
+                                left_column_order: [],
+                            },
+                        ],
                     });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.resolve({ data: { landing_page: configWithCustomTemplate } });
+                return Promise.resolve({ landing_page: configWithCustomTemplate });
             });
-            mockedAxiosPut.mockResolvedValue({ data: { landing_page: configWithCustomTemplate } });
+            mockApi.put.mockResolvedValue({ landing_page: configWithCustomTemplate });
 
             const user = userEvent.setup();
 
@@ -2871,7 +2783,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(updateButton);
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         landing_page_template_id: null,
@@ -2883,24 +2795,22 @@ describe('SetupLandingPageModal', () => {
         it('calls onSuccess callback after successful save', async () => {
             const onSuccess = vi.fn();
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    message: 'Landing page created',
-                    landing_page: { ...mockExistingConfig, status: 'draft' },
-                    preview_url: '/preview',
-                },
+            mockApi.post.mockResolvedValue({
+                message: 'Landing page created',
+                landing_page: { ...mockExistingConfig, status: 'draft' },
+                preview_url: '/preview',
             });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
 
@@ -2923,23 +2833,21 @@ describe('SetupLandingPageModal', () => {
         it('calls onSuccess with null when the save response contains no landing page', async () => {
             const onSuccess = vi.fn();
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    message: 'Landing page request accepted',
-                    preview_url: '/preview',
-                },
+            mockApi.post.mockResolvedValue({
+                message: 'Landing page request accepted',
+                preview_url: '/preview',
             });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
 
@@ -2962,27 +2870,24 @@ describe('SetupLandingPageModal', () => {
             using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
             const { toast } = await import('sonner');
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPost.mockRejectedValue({
-                isAxiosError: true,
-                response: {
-                    data: {
-                        errors: {
-                            template: ['Invalid template'],
-                            ftp_url: ['Invalid URL format'],
-                        },
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    errors: {
+                        template: ['Invalid template'],
+                        ftp_url: ['Invalid URL format'],
                     },
-                },
-            });
+                }),
+            );
 
             const user = userEvent.setup();
 
@@ -2998,26 +2903,23 @@ describe('SetupLandingPageModal', () => {
             await waitFor(() => {
                 expect(toast.error).toHaveBeenCalledWith('Invalid template, Invalid URL format');
             });
-            expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to save landing page:', expect.objectContaining({ isAxiosError: true }));
+            expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to save landing page:', expect.any(ApiError));
         });
 
         it('handles non-404 fetch error with toast', async () => {
             using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
             const { toast } = await import('sonner');
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
                 // Non-404 error - should show toast
-                return Promise.reject({
-                    isAxiosError: true,
-                    response: { status: 500, data: { message: 'Server error' } },
-                });
+                return Promise.reject(new ApiError('Request failed', 500, { message: 'Server error' }));
             });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
@@ -3053,19 +2955,16 @@ describe('SetupLandingPageModal', () => {
                 }),
             );
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
 
-                return Promise.reject({
-                    isAxiosError: true,
-                    response: { status: 500, data: { message: 'Server error' } },
-                });
+                return Promise.reject(new ApiError('Request failed', 500, { message: 'Server error' }));
             });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
@@ -3102,22 +3001,19 @@ describe('SetupLandingPageModal', () => {
                 ],
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
                 if (url.includes(`/resources/${firstResource.id}/landing-page`)) {
-                    return Promise.resolve({ data: { landing_page: firstConfig } });
+                    return Promise.resolve({ landing_page: firstConfig });
                 }
 
-                return Promise.reject({
-                    isAxiosError: true,
-                    response: { status: 500, data: { message: 'Server error' } },
-                });
+                return Promise.reject(new ApiError('Request failed', 500, { message: 'Server error' }));
             });
 
             const { rerender } = await render(
@@ -3142,15 +3038,15 @@ describe('SetupLandingPageModal', () => {
 
         it('prevents removal of published landing page with error toast', async () => {
             // Published config cannot be removed
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.resolve({ data: { landing_page: mockExistingConfig } });
+                return Promise.resolve({ landing_page: mockExistingConfig });
             });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
@@ -3172,28 +3068,26 @@ describe('SetupLandingPageModal', () => {
         // save overwrote the DB field with null.
 
         const customTemplatesResponse = {
-            data: {
-                templates: [
-                    {
-                        id: 1,
-                        name: 'Templates Resources',
-                        slug: 'default_gfz',
-                        is_default: true,
-                        logo_url: null,
-                        right_column_order: [],
-                        left_column_order: [],
-                    },
-                    {
-                        id: 42,
-                        name: 'My Custom Template',
-                        slug: 'my-custom-template',
-                        is_default: false,
-                        logo_url: null,
-                        right_column_order: [],
-                        left_column_order: [],
-                    },
-                ],
-            },
+            templates: [
+                {
+                    id: 1,
+                    name: 'Templates Resources',
+                    slug: 'default_gfz',
+                    is_default: true,
+                    logo_url: null,
+                    right_column_order: [],
+                    left_column_order: [],
+                },
+                {
+                    id: 42,
+                    name: 'My Custom Template',
+                    slug: 'my-custom-template',
+                    is_default: false,
+                    logo_url: null,
+                    right_column_order: [],
+                    left_column_order: [],
+                },
+            ],
         };
 
         it('restores custom template selection when loading config from server (no existingConfig prop)', async () => {
@@ -3204,15 +3098,15 @@ describe('SetupLandingPageModal', () => {
                 landing_page_template_id: 42,
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve(customTemplatesResponse);
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.resolve({ data: { landing_page: serverConfig } });
+                return Promise.resolve({ landing_page: serverConfig });
             });
 
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen={true} onClose={mockOnClose} />);
@@ -3238,15 +3132,15 @@ describe('SetupLandingPageModal', () => {
                 landing_page_template_id: 42,
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve(customTemplatesResponse);
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.resolve({ data: { landing_page: serverConfig } });
+                return Promise.resolve({ landing_page: serverConfig });
             });
 
             const { rerender } = await render(
@@ -3287,18 +3181,18 @@ describe('SetupLandingPageModal', () => {
                 landing_page_template_id: 42,
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve(customTemplatesResponse);
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.resolve({ data: { landing_page: serverConfig } });
+                return Promise.resolve({ landing_page: serverConfig });
             });
-            mockedAxiosPut.mockResolvedValue({ data: { landing_page: serverConfig } });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.put.mockResolvedValue({ landing_page: serverConfig });
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
 
@@ -3318,7 +3212,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(updateButton);
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz',
@@ -3338,18 +3232,18 @@ describe('SetupLandingPageModal', () => {
                 landing_page_template_id: null,
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve(customTemplatesResponse);
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.resolve({ data: { landing_page: serverConfig } });
+                return Promise.resolve({ landing_page: serverConfig });
             });
-            mockedAxiosPut.mockResolvedValue({ data: { landing_page: serverConfig } });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.put.mockResolvedValue({ landing_page: serverConfig });
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
 
@@ -3364,7 +3258,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(updateButton);
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz',
@@ -3393,25 +3287,23 @@ describe('SetupLandingPageModal', () => {
                 },
             };
 
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve(customTemplatesResponse);
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.resolve({ data: { landing_page: serverConfig } });
+                return Promise.resolve({ landing_page: serverConfig });
             });
-            mockedAxiosPut.mockResolvedValue({
-                data: {
-                    landing_page: {
-                        ...serverConfig,
-                        landing_page_template_id: null,
-                    },
+            mockApi.put.mockResolvedValue({
+                landing_page: {
+                    ...serverConfig,
+                    landing_page_template_id: null,
                 },
             });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
 
@@ -3424,7 +3316,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(screen.getByRole('button', { name: /Update/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         template: 'default_gfz',
@@ -3435,31 +3327,26 @@ describe('SetupLandingPageModal', () => {
         });
 
         it('resets landing_page_template_id to null on 404 (no landing page exists)', async () => {
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/landing-page/template-options')) {
                     return Promise.resolve(customTemplatesResponse);
                 }
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
-                return Promise.reject({
-                    isAxiosError: true,
-                    response: { status: 404 },
-                });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
-            mockedAxiosPost.mockResolvedValue({
-                data: {
-                    message: 'Landing page created',
-                    landing_page: {
-                        ...mockExistingConfig,
-                        status: 'draft',
-                        landing_page_template_id: null,
-                    },
-                    preview_url: '/preview',
+            mockApi.post.mockResolvedValue({
+                message: 'Landing page created',
+                landing_page: {
+                    ...mockExistingConfig,
+                    status: 'draft',
+                    landing_page_template_id: null,
                 },
+                preview_url: '/preview',
             });
-            mockedAxiosDelete.mockResolvedValue({});
+            mockApi.delete.mockResolvedValue({});
 
             const user = userEvent.setup();
 
@@ -3473,7 +3360,7 @@ describe('SetupLandingPageModal', () => {
             await user.click(saveButton);
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     expect.stringContaining(`/resources/${mockResource.id}/landing-page`),
                     expect.objectContaining({
                         landing_page_template_id: null,
@@ -3500,15 +3387,15 @@ describe('SetupLandingPageModal', () => {
             // Returning empty lists for domain / template endpoints prevents
             // noisy console.error output and mirrors real production behavior
             // when a resource has no landing page yet.
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
-                return Promise.reject({ isAxiosError: true, response: { status: 404 } });
+                return Promise.reject(new ApiError('Request failed', 404));
             });
         });
 
@@ -3613,13 +3500,13 @@ describe('SetupLandingPageModal', () => {
 
         it('shows the Loading state inside the scrollable zone (footer still rendered)', async () => {
             // Keep the initial GET pending so the modal stays in its loading state.
-            mockedAxiosGet.mockImplementation((url: string) => {
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
                 if (url.includes('/api/landing-page-domains')) {
-                    return Promise.resolve({ data: { domains: [] } });
+                    return Promise.resolve({ domains: [] });
                 }
                 if (url.includes('/landing-page/template-options')) {
-                    return Promise.resolve({ data: { templates: [] } });
+                    return Promise.resolve({ templates: [] });
                 }
                 return new Promise(() => {});
             });
@@ -3667,10 +3554,10 @@ describe('SetupLandingPageModal', () => {
         beforeEach(() => {
             mockUsePage.mockReturnValue({ props: { auth: { user: { can_delete_landing_pages: true, role: 'curator' } } } });
             mockModalGetRequests();
-            const base = mockedAxiosGet.getMockImplementation()!;
-            mockedAxiosGet.mockImplementation((url: string, config: unknown) =>
+            const base = mockApi.get.getMockImplementation()!;
+            mockApi.get.mockImplementation((url: string, config: unknown) =>
                 url.endsWith('/tombstone')
-                    ? Promise.resolve({ data: { tombstone, activation_eligibility: { status: 'eligible', reason: null } } })
+                    ? Promise.resolve({ tombstone, activation_eligibility: { status: 'eligible', reason: null } })
                     : base(url, config),
             );
         });
@@ -3691,7 +3578,7 @@ describe('SetupLandingPageModal', () => {
             await render(<SetupLandingPageModal context={context} resource={mockResource} isOpen onClose={mockOnClose} />);
             await screen.findByLabelText('Landing Page Template');
             expect(screen.queryByRole('button', { name: 'Tombstone page' })).not.toBeInTheDocument();
-            expect(mockedAxiosGet.mock.calls.some(([url]) => String(url).includes('/tombstone'))).toBe(false);
+            expect(mockApi.get.mock.calls.some(([url]) => String(url).includes('/tombstone'))).toBe(false);
         });
 
         it.each([{ doi: null }, { resourcetypegeneral: 'Physical Object' }])(
@@ -3701,7 +3588,7 @@ describe('SetupLandingPageModal', () => {
                     <SetupLandingPageModal context="resource-list" resource={{ ...mockResource, ...overrides }} isOpen onClose={mockOnClose} />,
                 );
                 await screen.findByLabelText('Landing Page Template');
-                expect(mockedAxiosGet.mock.calls.some(([url]) => String(url).includes('/tombstone'))).toBe(false);
+                expect(mockApi.get.mock.calls.some(([url]) => String(url).includes('/tombstone'))).toBe(false);
             },
         );
 
@@ -3709,19 +3596,19 @@ describe('SetupLandingPageModal', () => {
             mockUsePage.mockReturnValue({ props: { auth: { user: { can_delete_landing_pages: true, role: 'beginner' } } } });
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
             await screen.findByLabelText('Landing Page Template');
-            expect(mockedAxiosGet.mock.calls.some(([url]) => String(url).includes('/tombstone'))).toBe(false);
+            expect(mockApi.get.mock.calls.some(([url]) => String(url).includes('/tombstone'))).toBe(false);
         });
 
         it('keeps active controls outside the disabled normal form and automatically opens them', async () => {
-            const base = mockedAxiosGet.getMockImplementation()!;
+            const base = mockApi.get.getMockImplementation()!;
             const active = { ...tombstone, is_tombstone: true, revision: 1, statement: 'Lost data.' };
-            mockedAxiosGet.mockImplementation((url: string, config: unknown) => {
-                if (url === '/api/landing-page-domains/list') return Promise.resolve({ data: { domains: [] } });
-                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ data: { templates: [] } });
-                if (url === '/api/landing-page-templates') return Promise.resolve({ data: { templates: [] } });
-                if (url.endsWith('/tombstone')) return Promise.resolve({ data: { tombstone: active } });
+            mockApi.get.mockImplementation((url: string, config: unknown) => {
+                if (url === '/api/landing-page-domains/list') return Promise.resolve({ domains: [] });
+                if (url.endsWith('/landing-page/template-options')) return Promise.resolve({ templates: [] });
+                if (url === '/api/landing-page-templates') return Promise.resolve({ templates: [] });
+                if (url.endsWith('/tombstone')) return Promise.resolve({ tombstone: active });
                 if (url === `/resources/${mockResource.id}/landing-page`)
-                    return Promise.resolve({ data: { landing_page: { ...mockExistingConfig, is_tombstone: true, tombstone_revision: 1 } } });
+                    return Promise.resolve({ landing_page: { ...mockExistingConfig, is_tombstone: true, tombstone_revision: 1 } });
                 return base(url, config);
             });
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);

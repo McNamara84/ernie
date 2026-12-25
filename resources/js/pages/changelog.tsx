@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChangelogTimelineNav } from '@/components/changelog-timeline-nav';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
+import { apiRequest, isApiStatus } from '@/lib/api-client';
 import { getReleaseKind } from '@/lib/changelog-release-kind';
 
 // Type declaration for test helpers exposed on window object
@@ -158,17 +159,8 @@ export default function Changelog() {
 
     // Fetch changelog data on mount
     useEffect(() => {
-        fetch('/api/changelog', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
-            .then((res) => {
-                if (res.status === 401) {
-                    throw new Error('Your session has expired. Reload to sign in again.');
-                }
-                if (!res.ok) {
-                    throw new Error('Failed to fetch changelog');
-                }
-                return res.json();
-            })
-            .then((data: Release[]) => {
+        apiRequest<Release[]>('/api/changelog')
+            .then((data) => {
                 setReleases(data);
                 releaseRefs.current = new Array(data.length).fill(null);
 
@@ -189,8 +181,7 @@ export default function Changelog() {
                 }
             })
             .catch((reason: unknown) => {
-                const message = reason instanceof Error ? reason.message : '';
-                setError(message.startsWith('Your ') ? message : 'Unable to load changelog.');
+                setError(isApiStatus(reason, 401) ? 'Your session has expired. Reload to sign in again.' : 'Unable to load changelog.');
             });
     }, [getReleaseIndexFromHash, getScrollBehavior]);
 

@@ -1,5 +1,4 @@
 import { Head, router } from '@inertiajs/react';
-import axios from 'axios';
 import { type FormEvent, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -25,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
+import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import type { ManagedNews, NewsManagementProps } from '@/types/news';
 
 interface Draft {
@@ -104,9 +104,12 @@ export default function ManageNews({ news, active_news_id, state_revision, curre
         setPreviewLoading(Boolean(draft.body_markdown));
         const timer = window.setTimeout(() => {
             if (!draft.body_markdown) return;
-            void axios
-                .post<{ html: string }>('/manage-news/preview', { body_markdown: draft.body_markdown }, { signal: controller.signal })
-                .then(({ data }) => {
+            void apiRequest<{ html: string }>('/manage-news/preview', {
+                method: 'POST',
+                body: { body_markdown: draft.body_markdown },
+                signal: controller.signal,
+            })
+                .then((data) => {
                     if (!controller.signal.aborted) setPreview(data.html);
                 })
                 .catch(() => {
@@ -134,12 +137,12 @@ export default function ManageNews({ news, active_news_id, state_revision, curre
         setBusy(true);
         setErrors({});
         try {
-            const response = await axios.request<{ id: number }>({ url: path, method, data });
+            const saved = await apiRequest<{ id: number }>(path, { method, body: data });
             router.reload({
                 only: ['news', 'active_news_id', 'state_revision', 'currently_displayed'],
                 onSuccess: (page) => {
                     if (selectSaved) {
-                        const updated = (page.props.news as ManagedNews[]).find((item) => item.id === response.data.id);
+                        const updated = (page.props.news as ManagedNews[]).find((item) => item.id === saved.id);
                         if (updated) selectNews(updated, true);
                     } else if (!dirty && draft.id !== null) {
                         const updated = (page.props.news as ManagedNews[]).find((item) => item.id === draft.id);
@@ -150,16 +153,12 @@ export default function ManageNews({ news, active_news_id, state_revision, curre
                 onFinish: () => setBusy(false),
             });
         } catch (error) {
-            if (axios.isAxiosError<{ errors?: Record<string, string[]>; message?: string }>(error)) {
-                const fields = error.response?.data.errors;
-                setErrors(
-                    fields
-                        ? Object.fromEntries(Object.entries(fields).map(([key, messages]) => [key, messages[0]]))
-                        : { request: error.response?.data.message ?? 'The request failed. Please try again.' },
-                );
-            } else {
-                setErrors({ request: 'The request failed. Please try again.' });
-            }
+            const fields = apiErrorBody<{ errors: Record<string, string[]> }>(error)?.errors;
+            setErrors(
+                fields
+                    ? Object.fromEntries(Object.entries(fields).map(([key, messages]) => [key, messages[0]]))
+                    : { request: apiErrorMessage(error, 'The request failed. Please try again.') },
+            );
             setBusy(false);
         }
     }

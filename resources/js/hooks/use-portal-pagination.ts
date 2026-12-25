@@ -1,8 +1,8 @@
 import { usePage } from '@inertiajs/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { useEffect, useMemo } from 'react';
 
+import { apiRequest } from '@/lib/api-client';
 import { buildPortalCountUrl } from '@/lib/portal-filter-url';
 import { queryKeys } from '@/lib/query-keys';
 import type { PortalBasePath, PortalPagination } from '@/types/portal';
@@ -16,11 +16,7 @@ export function usePortalPagination(basePath: PortalBasePath, pagination: Portal
     const client = useQueryClient();
     const count = useQuery({
         queryKey,
-        queryFn: async ({ signal }) => {
-            const url = buildPortalCountUrl(window.location.search, basePath, perPage);
-            const { data } = await axios.get<PortalCount>(url, { signal });
-            return data;
-        },
+        queryFn: ({ signal }) => apiRequest<PortalCount>(buildPortalCountUrl(window.location.search, basePath, perPage), { signal }),
         enabled: Boolean(fingerprint) && status !== 'ready',
         staleTime: 30_000,
         gcTime: 0,

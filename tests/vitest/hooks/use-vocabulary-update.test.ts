@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { useVocabularyUpdate } from '@/hooks/use-vocabulary-update';
 
-const response = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
+const response = (body: unknown, status = 200) => Response.json(body, { status });
 
 /** Starts the update and lets the request, the state updates and the first poll run. */
 const trigger = (result: { current: { triggerUpdate: () => void } }) =>
@@ -38,13 +38,8 @@ it('retries transient failures, reports progress and applies the completed resul
     const { result } = renderHook(() => useVocabularyUpdate('/pid-settings', 'raid', complete));
     await trigger(result);
     expect(result.current.isUpdating).toBe(true);
-    expect(fetch).toHaveBeenCalledWith(
-        '/pid-settings/raid/update',
-        expect.objectContaining({
-            method: 'POST',
-            headers: expect.objectContaining({ 'X-XSRF-TOKEN': 'csrf' }),
-        }),
-    );
+    expect(fetch).toHaveBeenCalledWith('/pid-settings/raid/update', expect.objectContaining({ method: 'POST' }));
+    expect(fetch.mock.calls[0][1].headers.get('X-XSRF-TOKEN')).toBe('csrf');
     await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(result.current.jobStatus?.progress).toBe('Downloading');
     await act(() => vi.advanceTimersByTimeAsync(2000));
@@ -63,7 +58,7 @@ it.each([400, 401, 403, 404])('stops polling on HTTP %i', async (status) => {
     const complete = vi.fn();
     const { result } = renderHook(() => useVocabularyUpdate('/thesauri', 'platforms', complete));
     await trigger(result);
-    expect(result.current.jobStatus).toMatchObject({ status: 'failed', error: `HTTP ${status}` });
+    expect(result.current.jobStatus).toMatchObject({ status: 'failed', error: `Request failed with status ${status}` });
     await act(() => vi.advanceTimersByTimeAsync(4000));
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(complete).not.toHaveBeenCalled();

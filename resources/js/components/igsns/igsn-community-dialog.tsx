@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import { type FormEvent, useId, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -10,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { IgsnListRow } from '@/hooks/use-igsn-hierarchy';
+import { apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 
 interface CommunityOption {
@@ -36,18 +36,19 @@ export function IgsnCommunityDialog({ igsns, igsnCommunities, onClose, onAssigne
     const [selected, setSelected] = useState(initial);
     const communitiesQuery = useQuery({
         queryKey: queryKeys.communities.list(),
-        queryFn: async ({ signal }) => (await axios.get<CommunityOption[]>('/api/communities', { signal })).data,
+        queryFn: ({ signal }) => apiRequest<CommunityOption[]>('/api/communities', { signal }),
         // Communities change in the Data Editor Settings, so opening the dialog always checks for changes.
         staleTime: 0,
     });
     const assignment = useMutation({
-        mutationFn: async (communityId: number) =>
-            (
-                await axios.patch<{ message: string }>('/igsns/batch/community', {
+        mutationFn: (communityId: number) =>
+            apiRequest<{ message: string }>('/igsns/batch/community', {
+                method: 'PATCH',
+                body: {
                     ids: igsns.map((igsn) => igsn.id),
                     community_id: communityId,
-                })
-            ).data,
+                },
+            }),
         onSuccess: ({ message }) => {
             toast.success(message);
             onAssigned();

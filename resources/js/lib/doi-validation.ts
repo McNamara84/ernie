@@ -2,6 +2,7 @@
  * DOI Validation and DataCite API utilities
  */
 
+import { apiFetch } from '@/lib/api-client';
 import { validateSwhid } from '@/lib/swhid';
 
 export interface DataCiteMetadata {
@@ -198,21 +199,11 @@ export async function resolveDOIMetadata(doi: string, timeout = 5000): Promise<D
 
     try {
         // Use backend proxy to validate DOI
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), timeout);
-
-        const response = await fetch('/api/validate-doi', {
+        const response = await apiFetch('/api/validate-doi', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-            },
-            body: JSON.stringify({ doi: bareDOI }),
-            signal: controller.signal,
+            body: { doi: bareDOI },
+            signal: AbortSignal.timeout(timeout),
         });
-
-        clearTimeout(timeoutId);
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({}));
@@ -237,7 +228,7 @@ export async function resolveDOIMetadata(doi: string, timeout = 5000): Promise<D
         };
     } catch (error) {
         if (error instanceof Error) {
-            if (error.name === 'AbortError') {
+            if (error.name === 'TimeoutError') {
                 return {
                     success: false,
                     error: 'Request timeout - DOI validation took too long',

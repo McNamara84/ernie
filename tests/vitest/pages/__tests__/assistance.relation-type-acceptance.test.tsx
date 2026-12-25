@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import type { Mock } from 'vitest';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -33,16 +33,10 @@ vi.mock('sonner', () => ({
     toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 
-vi.mock('axios', () => {
-    const post = vi.fn();
-    const get = vi.fn();
-    const isAxiosError = vi.fn(() => false);
-    return { default: { post, get, isAxiosError }, post, get, isAxiosError };
-});
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 import AssistancePage from '@/pages/assistance';
 
-const mockedAxiosPost = axios.post as Mock;
 const mockedRouterReload = router.reload as Mock;
 
 const manifest: AssistantManifest = {
@@ -136,12 +130,11 @@ function groupedPage(suggestion: SuggestedRelationItem): PaginatedData<Assistanc
     };
 }
 
-
 describe('relation type acceptance input', () => {
     it('sends a changed relation type through the single acceptance endpoint', async () => {
         const user = userEvent.setup();
         const suggestion = relationSuggestion();
-        mockedAxiosPost.mockResolvedValueOnce({ data: { success: true, message: 'Accepted.' } });
+        mockApi.post.mockResolvedValueOnce({ success: true, message: 'Accepted.' });
 
         render(<AssistancePage sections={{ [manifest.id]: legacyPage(suggestion) }} manifests={[manifest]} relationTypes={relationTypes} />);
 
@@ -151,7 +144,7 @@ describe('relation type acceptance input', () => {
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenCalledWith('/assistance/relations/11/accept', { relation_type_id: 2 });
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/relations/11/accept', { relation_type_id: 2 });
             expect(mockedRouterReload).toHaveBeenCalledWith({
                 only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
@@ -161,7 +154,7 @@ describe('relation type acceptance input', () => {
     it('removes the override after changing back to the suggested type', async () => {
         const user = userEvent.setup();
         const suggestion = relationSuggestion();
-        mockedAxiosPost.mockResolvedValueOnce({ data: { success: true, message: 'Accepted.' } });
+        mockApi.post.mockResolvedValueOnce({ success: true, message: 'Accepted.' });
 
         render(<AssistancePage sections={{ [manifest.id]: legacyPage(suggestion) }} manifests={[manifest]} relationTypes={relationTypes} />);
 
@@ -172,37 +165,35 @@ describe('relation type acceptance input', () => {
         await user.click(screen.getByRole('option', { name: /^Is supplement to/ }));
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
-        await waitFor(() => expect(mockedAxiosPost).toHaveBeenCalledWith('/assistance/relations/11/accept'));
+        await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/assistance/relations/11/accept', {}));
     });
 
     it('shares the override between review tabs and includes it in the resource batch', async () => {
         const user = userEvent.setup();
         const suggestion = relationSuggestion();
         const page = groupedPage(suggestion);
-        mockedAxiosPost.mockResolvedValueOnce({
-            data: {
-                success: true,
-                action: 'accept',
-                resource_id: suggestion.resource_id,
-                resource_label: suggestion.resource_doi,
-                processed_count: 1,
-                success_count: 1,
-                failure_count: 0,
-                message: 'Accepted.',
-                synced_dois: [],
-                follow_ups: [],
-                results: [
-                    {
-                        assistant_id: manifest.id,
-                        assistant_name: manifest.name,
-                        suggestion_id: suggestion.id,
-                        label: suggestion.identifier,
-                        success: true,
-                        message: 'Accepted.',
-                        synced_dois: [],
-                    },
-                ],
-            },
+        mockApi.post.mockResolvedValueOnce({
+            success: true,
+            action: 'accept',
+            resource_id: suggestion.resource_id,
+            resource_label: suggestion.resource_doi,
+            processed_count: 1,
+            success_count: 1,
+            failure_count: 0,
+            message: 'Accepted.',
+            synced_dois: [],
+            follow_ups: [],
+            results: [
+                {
+                    assistant_id: manifest.id,
+                    assistant_name: manifest.name,
+                    suggestion_id: suggestion.id,
+                    label: suggestion.identifier,
+                    success: true,
+                    message: 'Accepted.',
+                    synced_dois: [],
+                },
+            ],
         });
 
         render(
@@ -217,7 +208,7 @@ describe('relation type acceptance input', () => {
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() =>
-            expect(mockedAxiosPost).toHaveBeenCalledWith('/assistance/suggestions/batch/accept', {
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/suggestions/batch/accept', {
                 resource_id: suggestion.resource_id,
                 suggestions: [{ assistant_id: manifest.id, suggestion_id: suggestion.id, relation_type_id: 2 }],
             }),

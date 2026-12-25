@@ -1,5 +1,4 @@
 import { usePage } from '@inertiajs/react';
-import axios from 'axios';
 import { AlertCircle, ChevronDown, Heart, Lightbulb, MessageCircle, Paperclip, Send, Wrench, X } from 'lucide-react';
 import { type ClipboardEvent, type FormEvent, type ReactElement, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -12,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { SidebarGroup, SidebarGroupContent, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { Textarea } from '@/components/ui/textarea';
 import { gfzDataServicesUrls } from '@/data/gfz-data-services';
+import { ApiError, apiErrorBody, apiRequest } from '@/lib/api-client';
 import { createFeedbackTechnicalSnapshot } from '@/lib/feedback-diagnostics';
 import { cn } from '@/lib/utils';
 import type { SharedData, User } from '@/types';
@@ -51,12 +51,12 @@ interface FeedbackErrorDetails {
 }
 
 function responseDetails(error: unknown): FeedbackErrorDetails {
-    if (axios.isAxiosError(error)) {
-        const data = error.response?.data as { message?: unknown; errors?: Record<string, string[]> } | undefined;
-        if (error.response?.status === 429) {
+    if (error instanceof ApiError) {
+        const data = apiErrorBody<{ message: unknown; errors: Record<string, string[]> }>(error);
+        if (error.status === 429) {
             return { message: 'You have submitted feedback several times. Please wait a few minutes and try again.' };
         }
-        if (error.response?.status === 413) {
+        if (error.status === 413) {
             return { message: 'The upload is too large. Remove a screenshot and try again.', field: 'screenshots' };
         }
 
@@ -235,12 +235,12 @@ function FeedbackFormDialog({ user, resourceId, trigger }: { user: User; resourc
                 ...snapshot,
             };
             if (screenshots.length === 0) {
-                await axios.post<UserFeedbackResponse>('/feedback', payload);
+                await apiRequest<UserFeedbackResponse>('/feedback', { method: 'POST', body: payload });
             } else {
                 const formData = new FormData();
                 formData.append('feedback', JSON.stringify(payload));
                 screenshots.forEach((screenshot) => formData.append('screenshots[]', screenshot));
-                await axios.post<UserFeedbackResponse>('/feedback', formData);
+                await apiRequest<UserFeedbackResponse>('/feedback', { method: 'POST', body: formData });
             }
             setOpen(false);
             resetDraft();

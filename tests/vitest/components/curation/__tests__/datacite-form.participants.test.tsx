@@ -6,7 +6,6 @@ import { getTagifyInstance, type TagifyEnabledInput } from '../../../tagify-help
 import {
     authorRoles,
     availableCommunities,
-    axios,
     contributorInstitutionRoles,
     contributorPersonRoles,
     DataCiteForm,
@@ -20,10 +19,11 @@ import {
     fillRequiredContributor,
     getAccordionTrigger,
     getAuthorScope,
-    getSaveAxiosCall,
+    getSaveRequest,
     languages,
     licenses,
     type Mock,
+    mockApi,
     mockSetupLandingPageModal,
     mockUsePageProps,
     pasteText,
@@ -60,12 +60,12 @@ describe('DataCiteForm', () => {
                 fireEvent.change(screen.getByLabelText(/Funder Name/), { target: { value: 'Unknown (012345678)' } });
                 fireEvent.click(screen.getByTestId(action));
                 expect(await screen.findByText('Please finish the institution or funder input before saving.')).toBeInTheDocument();
-                expect(axios.post).not.toHaveBeenCalled();
+                expect(mockApi.post).not.toHaveBeenCalled();
                 expect(mockSetupLandingPageModal).not.toHaveBeenCalledWith(expect.objectContaining({ isOpen: true }));
             });
         }
         it('pauses autosave for a pending ROR and resumes after explicitly choosing an unlinked name', async () => {
-            vi.mocked(axios.post).mockResolvedValue({ data: { resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
 
             vi.useFakeTimers();
             const view = await renderDataCiteForm(rorInitialValues);
@@ -76,19 +76,18 @@ describe('DataCiteForm', () => {
                 await act(async () => {
                     await vi.advanceTimersByTimeAsync(60_000);
                 });
-                expect(axios.post).not.toHaveBeenCalled();
+                expect(mockApi.post).not.toHaveBeenCalled();
                 expect(screen.getByTestId('draft-autosave-status')).toHaveTextContent('Autosave paused');
                 fireEvent.click(screen.getByText('Use name without ROR ID'));
                 await act(async () => {
                     await vi.advanceTimersByTimeAsync(60_000);
                 });
-                expect(axios.post).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     '/editor/resources/draft',
                     expect.objectContaining({
                         intent: 'autosave',
                         fundingReferences: [expect.objectContaining({ funderName: 'Unknown', funderIdentifier: '', funderIdentifierType: null })],
                     }),
-                    expect.anything(),
                 );
             } finally {
                 view.unmount();
@@ -103,11 +102,7 @@ describe('DataCiteForm', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Remove funding 1' }));
             fireEvent.click(screen.getByTestId('save-draft-button'));
             await waitFor(() =>
-                expect(axios.post).toHaveBeenCalledWith(
-                    '/editor/resources/draft',
-                    expect.objectContaining({ fundingReferences: [] }),
-                    expect.anything(),
-                ),
+                expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.objectContaining({ fundingReferences: [] })),
             );
         });
     });
@@ -230,10 +225,9 @@ describe('DataCiteForm', () => {
 
         await user.click(saveMode === 'draft' ? screen.getByTestId('save-draft-button') : screen.getByRole('button', { name: /^validate$/i }));
 
-        const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
         const endpoint = saveMode === 'draft' ? '/editor/resources/draft' : '/editor/resources';
-        await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledWith(endpoint, expect.any(Object), expect.any(Object)));
-        const payload = mockedAxios.post.mock.calls.find(([url]) => url === endpoint)![1];
+        await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith(endpoint, expect.any(Object)));
+        const payload = mockApi.post.mock.calls.find(([url]) => url === endpoint)![1];
         expect(payload).toMatchObject({ resourceId: 42, contributors: [] });
         expect(payload.authors).toEqual([
             expect.objectContaining({ type: 'person', firstName: 'Jane', lastName: 'Doe', isContact: true, email: 'jane@example.org' }),
@@ -281,7 +275,7 @@ describe('DataCiteForm', () => {
             expect(within(screen.getByRole('region', { name: 'Contributor 1' })).getByRole('textbox', { name: /Last name/i })).toHaveValue(
                 'Lovelace',
             );
-            expect(axios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
         });
 
         it('adds a separate contact author with the same ORCID and submits both lists on Save Draft', async () => {
@@ -326,11 +320,11 @@ describe('DataCiteForm', () => {
                 'Retained institute',
             );
             expect(screen.queryByRole('heading', { name: 'Contributor 2' })).not.toBeInTheDocument();
-            expect(axios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
 
             await user.click(screen.getByTestId('save-draft-button'));
             await waitFor(() =>
-                expect(axios.post).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     '/editor/resources/draft',
                     expect.objectContaining({
                         authors: [
@@ -347,7 +341,6 @@ describe('DataCiteForm', () => {
                         ],
                         contributors: [expect.objectContaining({ position: 0, roles: ['Hosting Institution'] })],
                     }),
-                    expect.any(Object),
                 ),
             );
         });
@@ -381,9 +374,9 @@ describe('DataCiteForm', () => {
 
                     expect(screen.getByRole('heading', { name: 'Author 1' })).toBeInTheDocument();
                     expect(screen.getByTestId('contributors-empty-state')).toBeInTheDocument();
-                    expect(axios.post).not.toHaveBeenCalled();
+                    expect(mockApi.post).not.toHaveBeenCalled();
                     await act(async () => vi.advanceTimersByTimeAsync(60_000));
-                    expect(axios.post).toHaveBeenCalledWith(
+                    expect(mockApi.post).toHaveBeenCalledWith(
                         '/editor/resources/draft',
                         expect.objectContaining({
                             authors: [
@@ -399,7 +392,6 @@ describe('DataCiteForm', () => {
                             contributors: [],
                             intent: 'autosave',
                         }),
-                        expect.any(Object),
                     );
                 } finally {
                     view.unmount();
@@ -1345,12 +1337,7 @@ describe('DataCiteForm', () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
 
         const responseData = { message: 'Stored' };
-        const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-        mockedAxios.post.mockResolvedValue({
-            data: responseData,
-            status: 200,
-            statusText: 'OK',
-        });
+        mockApi.post.mockResolvedValue(responseData);
 
         await render(
             <DataCiteForm
@@ -1403,10 +1390,10 @@ describe('DataCiteForm', () => {
 
         // With initialAuthors that have ROR IDs, there may be additional fetch calls for ROR validation
         // The exact count may vary, so we just verify save was called
-        expect(axios.post).toHaveBeenCalled();
+        expect(mockApi.post).toHaveBeenCalled();
 
         // Get the save operation fetch call
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const fetchArgs = saveCall![1] as RequestInit;
         const body = JSON.parse(fetchArgs.body as string);
@@ -1441,8 +1428,7 @@ describe('DataCiteForm', () => {
 
     it('serializes an unstructured creator snapshot for a lossless editor save', { timeout: 60000 }, async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
-        const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-        mockedAxios.post.mockResolvedValue({ data: { message: 'Stored' }, status: 200 });
+        mockApi.post.mockResolvedValue({ message: 'Stored' });
 
         await render(
             <DataCiteForm
@@ -1478,7 +1464,7 @@ describe('DataCiteForm', () => {
         await fillRequiredAbstract(user);
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 
@@ -1496,8 +1482,7 @@ describe('DataCiteForm', () => {
 
     it('serializes a structured creator snapshot for a lossless editor save', { timeout: 60000 }, async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
-        const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-        mockedAxios.post.mockResolvedValue({ data: { message: 'Stored' }, status: 200 });
+        mockApi.post.mockResolvedValue({ message: 'Stored' });
 
         await render(
             <DataCiteForm
@@ -1533,7 +1518,7 @@ describe('DataCiteForm', () => {
         await fillRequiredAbstract(user);
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 

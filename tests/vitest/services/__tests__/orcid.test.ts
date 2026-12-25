@@ -9,6 +9,7 @@ import { OrcidService } from '@/services/orcid';
 const mockFetch = vi.fn();
 
 beforeEach(() => {
+    document.head.innerHTML = '<meta name="csrf-token" content="test-csrf-token">';
     global.fetch = mockFetch;
 });
 
@@ -82,7 +83,6 @@ describe('OrcidService', () => {
                 '/api/v1/orcid/0000-0002-1825-0097',
                 expect.objectContaining({
                     method: 'GET',
-                    headers: { Accept: 'application/json' },
                 }),
             );
         });

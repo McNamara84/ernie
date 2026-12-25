@@ -1,11 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, render, screen, within } from '@tests/vitest/utils/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const axiosGetMock = vi.hoisted(() => vi.fn());
-const axiosPostMock = vi.hoisted(() => vi.fn());
+import { ApiError } from '@/lib/api-client';
+
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock('@inertiajs/react', () => ({
@@ -16,13 +17,7 @@ vi.mock('@inertiajs/react', () => ({
     },
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        get: axiosGetMock,
-        post: axiosPostMock,
-    },
-    isAxiosError: (error: unknown) => Boolean(error && typeof error === 'object' && 'isAxiosError' in error),
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('sonner', () => ({ toast: toastMock }));
 
@@ -161,13 +156,13 @@ describe('DatabasePage', () => {
             downloadUrl: null,
             sizeBytes: null,
         });
-        axiosPostMock.mockResolvedValueOnce({ data: { export: queuedExport } });
+        mockApi.post.mockResolvedValueOnce({ export: queuedExport });
 
         renderDatabasePage([makeTarget()]);
 
         await user.click(screen.getByRole('button', { name: /create dump/i }));
 
-        expect(axiosPostMock).toHaveBeenCalledWith('/database/ernie/dumps');
+        expect(mockApi.post).toHaveBeenCalledWith('/database/ernie/dumps');
         expect(toastMock.success).toHaveBeenCalledWith('Database dump queued');
         expect(await screen.findByText('ernie-queued.sql.gz')).toBeInTheDocument();
         expect(screen.getByText('pending')).toBeInTheDocument();
@@ -181,10 +176,7 @@ describe('DatabasePage', () => {
             filename: 'ernie-complete.sql.gz',
             downloadUrl: '/database/dumps/dump-active/download',
         });
-        axiosGetMock
-            .mockReset()
-            .mockRejectedValueOnce(new Error('offline'))
-            .mockResolvedValueOnce({ data: { export: completedExport } });
+        mockApi.get.mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ export: completedExport });
 
         renderDatabasePage([
             makeTarget({
@@ -198,7 +190,7 @@ describe('DatabasePage', () => {
         ]);
 
         expect(screen.getByText('Updating')).toBeInTheDocument();
-        expect(axiosGetMock).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
 
         await act(async () => {
             await vi.advanceTimersByTimeAsync(3100);
@@ -209,22 +201,19 @@ describe('DatabasePage', () => {
             await vi.advanceTimersByTimeAsync(3100);
         });
 
-        expect(axiosGetMock).toHaveBeenCalledWith('/database/dumps/dump-active/status');
+        expect(mockApi.get).toHaveBeenCalledWith('/database/dumps/dump-active/status');
         expect(screen.getByText('ernie-complete.sql.gz')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /download ernie database dump/i })).toHaveAttribute('href', '/database/dumps/dump-active/download');
 
         await act(async () => {
             await vi.advanceTimersByTimeAsync(9000);
         });
-        expect(axiosGetMock).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it('shows backend error messages when starting a dump fails', async () => {
         const user = userEvent.setup();
-        axiosPostMock.mockRejectedValueOnce({
-            isAxiosError: true,
-            response: { data: { message: 'Only one database dump can run at a time.' } },
-        });
+        mockApi.post.mockRejectedValueOnce(new ApiError('Request failed', 422, { message: 'Only one database dump can run at a time.' }));
 
         renderDatabasePage([makeTarget()]);
 

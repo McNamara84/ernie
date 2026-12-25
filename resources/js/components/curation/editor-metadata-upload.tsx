@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 
 import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { Button } from '@/components/ui/button';
-import { buildCsrfHeaders } from '@/lib/csrf-token';
+import { apiFetch } from '@/lib/api-client';
 import type { ImportedMetadata } from '@/lib/imported-metadata';
 import { editor as editorRoute } from '@/routes';
 
@@ -44,12 +44,6 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
             return;
         }
 
-        const csrfHeaders = buildCsrfHeaders();
-        if (!csrfHeaders['X-CSRF-TOKEN'] && !csrfHeaders['X-XSRF-TOKEN']) {
-            setStatus({ kind: 'error', message: 'Session token is missing. Reload the page and try again.' });
-            return;
-        }
-
         setUploading(true);
         onImportingChange(true);
         setStatus(null);
@@ -60,12 +54,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
             body.append('file', file);
             if (strictProfile || separateDraft) body.append('revision', 'v2');
             const endpoint = separateDraft ? route.replace('/editor/', '/dashboard/').replace('/preview', '?revision=v2') : route;
-            const response = await fetch(endpoint, {
-                method: 'POST',
-                body,
-                credentials: 'same-origin',
-                headers: { ...csrfHeaders, Accept: 'application/json' },
-            });
+            const response = await apiFetch(endpoint, { method: 'POST', body });
             const result = (await response.json().catch(() => null)) as {
                 success?: boolean;
                 metadata?: ImportedMetadata;

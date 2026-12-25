@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useVocabularyUpdate } from '@/hooks/use-vocabulary-update';
-import { getXsrfTokenFromCookie } from '@/lib/csrf-token';
+import { apiErrorBody, apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { getSelectAllState } from '@/lib/select-all';
 import { type SharedData } from '@/types';
@@ -92,25 +92,10 @@ function PidSettingRow({ pidSetting, onActiveChange, onElmoActiveChange, onElmoM
         setCheckError(null);
 
         try {
-            const response = await fetch(`/pid-settings/${pidSetting.type}/check`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-XSRF-TOKEN': getXsrfTokenFromCookie() ?? '',
-                },
-                credentials: 'include',
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || `HTTP ${response.status}`);
-            }
-
-            const data: UpdateCheckResult = await response.json();
-            setUpdateInfo(data);
+            setUpdateInfo(await apiRequest<UpdateCheckResult>(`/pid-settings/${pidSetting.type}/check`, { method: 'POST' }));
             setCheckStatus('done');
         } catch (error) {
-            setCheckError(error instanceof Error ? error.message : 'Unknown error');
+            setCheckError(apiErrorBody<{ error: string }>(error)?.error || (error instanceof Error ? error.message : 'Unknown error'));
             setCheckStatus('error');
         }
     }, [pidSetting.type]);

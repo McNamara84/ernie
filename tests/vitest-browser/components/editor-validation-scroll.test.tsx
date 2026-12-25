@@ -12,10 +12,6 @@ vi.mock('@inertiajs/react', () => ({
     router: { get: vi.fn(), on: vi.fn(() => vi.fn()), post: vi.fn(), put: vi.fn(), reload: vi.fn(), replace: vi.fn(), visit: vi.fn() },
     usePage: () => ({ url: '/editor', props: { curationAccordionOpenItems: null, curationAccordionRevision: null } }),
 }));
-vi.mock('axios', () => {
-    const respond = () => Promise.resolve({ data: {}, status: 200 });
-    return { default: { get: vi.fn(respond), post: vi.fn(respond), put: vi.fn(respond), isAxiosError: () => false }, isAxiosError: () => false };
-});
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/components/landing-pages/modals/SetupLandingPageModal', () => ({ default: () => null, hasStoredLandingPageDraft: () => false }));
 

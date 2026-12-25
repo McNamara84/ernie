@@ -3,11 +3,8 @@ import { vi } from 'vitest';
 import type { BackgroundJob, BackgroundJobsResponse } from '@/pages/Logs/components/background-jobs-panel';
 import Index from '@/pages/Logs/Index';
 
-import { expect, page, render, test } from '../helpers/test';
+import { commands, expect, page, render, test } from '../helpers/test';
 
-const axiosGetMock = vi.hoisted(() => vi.fn());
-
-vi.mock('axios', () => ({ default: { get: axiosGetMock, post: vi.fn() }, isAxiosError: () => false }));
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
     Link: ({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) => (
@@ -173,7 +170,7 @@ const response: BackgroundJobsResponse = {
 };
 
 test.each([320, 1280])('keeps tabs, job progress and controls inside a %i px wide window', async (width) => {
-    axiosGetMock.mockResolvedValue({ data: response });
+    await commands.mockApi([{ path: '/logs/background-jobs', body: response }]);
     await page.viewport(width, 900);
     await render(
         <Index

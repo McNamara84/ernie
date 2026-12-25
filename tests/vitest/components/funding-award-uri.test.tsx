@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import type { AnchorHTMLAttributes } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,7 +14,7 @@ vi.mock('@inertiajs/react', () => ({
     Link: ({ children, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props}>{children}</a>,
     router: { get: vi.fn(), put: vi.fn() },
 }));
-vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), isAxiosError: vi.fn(() => false) } }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const manifest: AssistantManifest = {
@@ -167,26 +167,24 @@ describe('award URI review', () => {
     });
 
     it.each(['accept', 'decline'])('sends the exact preview fingerprint for a batch %s', async (action) => {
-        vi.mocked(axios.post).mockResolvedValue({
-            data: {
-                success: true,
-                action,
-                resource_id: 10,
-                resource_label: 'Test resource',
-                processed_count: 1,
-                success_count: 1,
-                failure_count: 0,
-                message: 'Done',
-                synced_dois: [],
-                follow_ups: [],
-                results: [],
-            },
+        mockApi.post.mockResolvedValue({
+            success: true,
+            action,
+            resource_id: 10,
+            resource_label: 'Test resource',
+            processed_count: 1,
+            success_count: 1,
+            failure_count: 0,
+            message: 'Done',
+            synced_dois: [],
+            follow_ups: [],
+            results: [],
         });
         renderReview(suggestion());
         await userEvent.click(screen.getByRole('button', { name: 'Select all compatible' }));
         await userEvent.click(screen.getByRole('button', { name: action === 'accept' ? 'Accept' : 'Decline' }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith(
+            expect(mockApi.post).toHaveBeenCalledWith(
                 `/assistance/suggestions/batch/${action}`,
                 expect.objectContaining({
                     suggestions: [{ assistant_id: manifest.id, suggestion_id: 1, award_uri_review_fingerprint: 'a'.repeat(64) }],

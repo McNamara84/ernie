@@ -2,20 +2,18 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-    eject: vi.fn(),
     initialize: vi.fn(),
-    isCancel: vi.fn((error: { code?: string }) => error.code === 'ERR_CANCELED'),
-    isAxiosError: vi.fn((error: { isAxiosError?: boolean }) => error.isAxiosError === true),
+    onApiFailure: vi.fn(),
     path: vi.fn((value?: string) => {
         if (!value) return null;
         const url = new URL(value, window.location.origin);
         return url.origin === window.location.origin ? url.pathname : null;
     }),
     record: vi.fn(),
+    removeFailureListener: vi.fn(),
     removeFinish: vi.fn(),
     routerOn: vi.fn(),
     sanitize: vi.fn((value: string) => value),
-    use: vi.fn(),
 }));
 
 vi.unmock('@/hooks/use-feedback-diagnostics');
@@ -25,13 +23,7 @@ vi.mock('@inertiajs/react', () => ({
     usePage: () => ({ props: { auth: { user: { id: 17 } } } }),
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        interceptors: { response: { eject: mocks.eject, use: mocks.use } },
-        isAxiosError: mocks.isAxiosError,
-        isCancel: mocks.isCancel,
-    },
-}));
+vi.mock('@/lib/api-client', () => ({ onApiFailure: mocks.onApiFailure }));
 
 vi.mock('@/lib/feedback-diagnostics', () => ({
     feedbackPathFromUrl: mocks.path,
@@ -41,10 +33,11 @@ vi.mock('@/lib/feedback-diagnostics', () => ({
 }));
 
 import { useFeedbackDiagnostics } from '@/hooks/use-feedback-diagnostics';
+import type { ApiFailure } from '@/lib/api-client';
 
 describe('useFeedbackDiagnostics', () => {
     let finish: (event: { detail: { visit: { completed: boolean } } }) => void;
-    let rejected: (error: unknown) => Promise<never>;
+    let requestFailed: (failure: ApiFailure) => void;
 
     beforeEach(() => {
         window.history.replaceState({}, '', '/dashboard?private=yes');
@@ -52,9 +45,9 @@ describe('useFeedbackDiagnostics', () => {
             finish = callback;
             return mocks.removeFinish;
         });
-        mocks.use.mockImplementation((_fulfilled: unknown, callback: (error: unknown) => Promise<never>) => {
-            rejected = callback;
-            return 42;
+        mocks.onApiFailure.mockImplementation((listener: typeof requestFailed) => {
+            requestFailed = listener;
+            return mocks.removeFailureListener;
         });
     });
 
@@ -65,12 +58,12 @@ describe('useFeedbackDiagnostics', () => {
         expect(mocks.initialize).toHaveBeenCalledWith(17);
         expect(mocks.record).toHaveBeenCalledWith(17, expect.objectContaining({ type: 'navigation', path: '/dashboard' }));
         expect(mocks.routerOn).toHaveBeenCalledWith('finish', expect.any(Function));
-        expect(mocks.use).toHaveBeenCalledOnce();
+        expect(mocks.onApiFailure).toHaveBeenCalledOnce();
 
         unmount();
 
         expect(mocks.removeFinish).toHaveBeenCalledOnce();
-        expect(mocks.eject).toHaveBeenCalledWith(42);
+        expect(mocks.removeFailureListener).toHaveBeenCalledOnce();
         expect(removeError).toHaveBeenCalledWith('error', expect.any(Function));
         expect(removeError).toHaveBeenCalledWith('unhandledrejection', expect.any(Function));
     });
@@ -94,38 +87,33 @@ describe('useFeedbackDiagnostics', () => {
         expect(mocks.record).not.toHaveBeenCalled();
     });
 
-    it('records terminal same-origin HTTP errors without request contents', async () => {
+    it.each([
+        [503, 'HTTP request failed (503)', { status: 503 }],
+        [null, 'Network request failed', {}],
+    ])('records same-origin requests that fail with status %s, without the query string', (status, message, recorded) => {
         renderHook(() => useFeedbackDiagnostics());
         mocks.record.mockClear();
-        const error = {
-            isAxiosError: true,
-            config: { method: 'post', url: '/resources?token=secret', data: { private: 'body' } },
-            response: { status: 503, data: { private: 'response' } },
-        };
 
-        await expect(rejected(error)).rejects.toBe(error);
+        requestFailed({ url: '/resources?token=secret', method: 'POST', status });
 
-        expect(mocks.record).toHaveBeenCalledWith(17, {
+        expect(mocks.record).toHaveBeenCalledExactlyOnceWith(17, {
             type: 'http_error',
             occurred_at: expect.any(String),
             method: 'POST',
             path: '/resources',
-            status: 503,
-            message: 'HTTP request failed (503)',
+            message,
+            ...recorded,
         });
-        expect(JSON.stringify(mocks.record.mock.calls)).not.toContain('private');
     });
 
     it.each([
-        ['a cancelled request', { isAxiosError: true, code: 'ERR_CANCELED', config: { url: '/resources' } }],
-        ['the feedback request itself', { isAxiosError: true, config: { url: '/feedback', method: 'post' }, response: { status: 503 } }],
-        ['a foreign-origin request', { isAxiosError: true, config: { url: 'https://external.example/data' }, response: { status: 500 } }],
-        ['a non-Axios rejection', new Error('unrelated')],
-    ])('ignores %s', async (_label, error) => {
+        ['the feedback request itself', { url: '/feedback', method: 'POST', status: 503 }],
+        ['a foreign-origin request', { url: 'https://external.example/data', method: 'GET', status: 500 }],
+    ])('ignores %s', (_label, failure) => {
         renderHook(() => useFeedbackDiagnostics());
         mocks.record.mockClear();
 
-        await expect(rejected(error)).rejects.toBe(error);
+        requestFailed(failure);
 
         expect(mocks.record).not.toHaveBeenCalled();
     });

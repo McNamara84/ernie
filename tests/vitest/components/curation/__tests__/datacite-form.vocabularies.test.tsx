@@ -6,7 +6,6 @@ import { getTagifyInstance, type TagifyEnabledInput } from '../../../tagify-help
 import {
     authorRoles,
     availableCommunities,
-    axios,
     contributorInstitutionRoles,
     contributorPersonRoles,
     createDefaultFetchResponse,
@@ -21,9 +20,10 @@ import {
     fillRequiredAuthor,
     fillRequiredContributor,
     getAccordionTrigger,
-    getSaveAxiosCall,
+    getSaveRequest,
     languages,
     licenses,
+    mockApi,
     render,
     renderDataCiteForm,
     resourceTypes,
@@ -51,7 +51,7 @@ describe('DataCiteForm', () => {
         );
 
         await waitFor(() => {
-            expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability');
+            expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability', expect.anything());
         });
 
         expect(await screen.findByText('Add Instrument')).toBeInTheDocument();
@@ -87,7 +87,7 @@ describe('DataCiteForm', () => {
         );
 
         await waitFor(() => {
-            expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability');
+            expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability', expect.anything());
         });
 
         // PID4INST is usually available, so the section shows while that is checked.
@@ -142,7 +142,7 @@ describe('DataCiteForm', () => {
         );
 
         await waitFor(() => {
-            expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability');
+            expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability', expect.anything());
         });
 
         await waitFor(() => {
@@ -280,7 +280,7 @@ describe('DataCiteForm', () => {
         );
 
         await waitFor(() => {
-            expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability');
+            expect(fetch).toHaveBeenCalledWith('/api/v1/vocabularies/pid-availability', expect.anything());
         });
 
         unmount();
@@ -315,10 +315,7 @@ describe('DataCiteForm', () => {
 
             return createDefaultFetchResponse(url);
         });
-        (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-            data: { message: 'Resource stored!' },
-            status: 200,
-        });
+        mockApi.post.mockResolvedValue({ message: 'Resource stored!' });
 
         await render(
             <DataCiteForm
@@ -352,7 +349,7 @@ describe('DataCiteForm', () => {
         await fillRequiredAbstract(user);
         await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-        const saveCall = getSaveAxiosCall();
+        const saveCall = getSaveRequest();
         expect(saveCall).toBeDefined();
         const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 

@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 
+import { ApiError, apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import type { AssistanceResourceGroup, AssistanceSummary, PaginatedData } from '@/types/assistance';
 import type { ResourceImpactFilterState } from '@/types/resource-impact-filters';
@@ -28,38 +28,22 @@ function normalizedDoi(filters: ResourceImpactFilterState): string | null {
     return doi ? doi.toLowerCase() : null;
 }
 
-function params(filters: ResourceImpactFilterState, page?: number, perPage?: number): Record<string, string | number> {
-    return {
-        ...(normalizedDoi(filters) ? { doi: normalizedDoi(filters) as string } : {}),
-        ...(filters.community_id !== null ? { community_id: filters.community_id } : {}),
-        ...(page !== undefined ? { page } : {}),
-        ...(perPage !== undefined ? { per_page: perPage } : {}),
-    };
-}
-
 async function get<T>(url: string, filters: ResourceImpactFilterState, signal: AbortSignal, page?: number, perPage?: number): Promise<T> {
     const clientRequestId = requestId();
 
     try {
-        const response = await axios.get<T>(url, {
-            params: params(filters, page, perPage),
+        return await apiRequest<T>(url, {
+            params: { doi: normalizedDoi(filters), community_id: filters.community_id, page, per_page: perPage },
             signal,
             headers: { 'X-Assistance-Request-Id': clientRequestId },
         });
-
-        return response.data;
     } catch (error) {
-        if (!axios.isAxiosError(error)) throw error;
-
-        const responseRequestId = error.response?.headers?.['x-assistance-request-id'];
-        const responseMessage = error.response?.data as { message?: unknown; request_id?: unknown } | undefined;
-        const serverRequestId = typeof responseMessage?.request_id === 'string' ? responseMessage.request_id : null;
-        const message = typeof responseMessage?.message === 'string' ? responseMessage.message : 'The assistance data could not be loaded.';
+        if (signal.aborted) throw error;
 
         throw new AssistanceRequestError(
-            message,
-            error.response?.status ?? null,
-            typeof responseRequestId === 'string' ? responseRequestId : (serverRequestId ?? clientRequestId),
+            apiErrorMessage(error, 'The assistance data could not be loaded.'),
+            error instanceof ApiError ? error.status : null,
+            apiErrorBody<{ request_id: string }>(error)?.request_id ?? clientRequestId,
         );
     }
 }

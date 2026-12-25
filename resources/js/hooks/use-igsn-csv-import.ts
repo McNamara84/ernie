@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 
-import { buildCsrfHeaders } from '@/lib/csrf-token';
+import { apiFetch } from '@/lib/api-client';
 import { login } from '@/routes';
 import { uploadIgsnCsv } from '@/routes/dashboard';
 
@@ -56,13 +56,8 @@ const unavailableStatus: RequestFailure = {
     message: 'The current import status could not be loaded.',
     action: 'retry-status',
 };
-const staleSession: RequestFailure = {
-    message: 'Reload the page to refresh your session.',
-    action: 'reload',
-};
-
 function sessionFailure(response: Response): RequestFailure | undefined {
-    if (response.status === 419) return staleSession;
+    if (response.status === 419) return { message: 'Reload the page to refresh your session.', action: 'reload' };
 
     if (response.status === 401 || (response.redirected && new URL(response.url).pathname === login.url())) {
         return { message: 'Your session has expired. Log in again to continue.', action: 'login' };
@@ -125,11 +120,6 @@ export function useIgsnCsvImport(userId?: number) {
 
             setFilename(file.name);
             setFailure(undefined);
-            const csrf = buildCsrfHeaders();
-            if (!csrf['X-CSRF-TOKEN'] && !csrf['X-XSRF-TOKEN']) {
-                setFailure(staleSession);
-                return;
-            }
 
             const controller = new AbortController();
             uploadController.current = controller;
@@ -139,13 +129,7 @@ export function useIgsnCsvImport(userId?: number) {
             body.append('request_id', requestId);
 
             try {
-                const response = await fetch(uploadIgsnCsv.url(), {
-                    method: 'POST',
-                    body,
-                    headers: { ...csrf, Accept: 'application/json' },
-                    credentials: 'same-origin',
-                    signal: controller.signal,
-                });
+                const response = await apiFetch(uploadIgsnCsv.url(), { method: 'POST', body, signal: controller.signal });
                 if (controller.signal.aborted) return;
 
                 const sessionError = sessionFailure(response);
@@ -194,23 +178,12 @@ export function useIgsnCsvImport(userId?: number) {
 
     async function setPaused(paused: boolean) {
         if (!receipt || pauseController.current) return;
-        const csrf = buildCsrfHeaders();
-        if (!csrf['X-CSRF-TOKEN'] && !csrf['X-XSRF-TOKEN']) {
-            setFailure(staleSession);
-            return;
-        }
 
         const controller = new AbortController();
         pauseController.current = controller;
         setChangingPause(true);
         try {
-            const response = await fetch(receipt.status_url, {
-                method: 'PATCH',
-                body: JSON.stringify({ paused }),
-                headers: { ...csrf, Accept: 'application/json', 'Content-Type': 'application/json' },
-                credentials: 'same-origin',
-                signal: controller.signal,
-            });
+            const response = await apiFetch(receipt.status_url, { method: 'PATCH', body: { paused }, signal: controller.signal });
             if (controller.signal.aborted) return;
             const sessionError = sessionFailure(response);
             if (sessionError) setFailure(sessionError);
@@ -253,11 +226,7 @@ export function useIgsnCsvImport(userId?: number) {
                 const url = new URL(accepted.status_url, window.location.origin);
                 if (url.origin !== window.location.origin) throw new Error('Invalid import status URL');
                 url.searchParams.set('page', String(page));
-                const response = await fetch(url.pathname + url.search, {
-                    headers: { Accept: 'application/json' },
-                    credentials: 'same-origin',
-                    signal: controller.signal,
-                });
+                const response = await apiFetch(url.pathname + url.search, { signal: controller.signal });
                 if (controller.signal.aborted) return;
 
                 const sessionError = sessionFailure(response);

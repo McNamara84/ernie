@@ -1,10 +1,10 @@
-import axios from 'axios';
 import { type Dispatch, type SetStateAction, useState } from 'react';
 import { toast } from 'sonner';
 
 import { getLandingPageRequestErrorMessage, isLandingPageNotFoundError } from '@/components/landing-pages/modals/landing-page-modal-helpers';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { apiRequest } from '@/lib/api-client';
 import type { LandingPageConfig, LandingPageReviewStatus } from '@/types/landing-page';
 
 export function useLandingPageReviewStatus(
@@ -27,16 +27,19 @@ export function useLandingPageReviewStatus(
 
         setIsSavingReview(true);
         try {
-            const { data } = await axios.put<{ review_status: LandingPageReviewStatus }>(`${url}/review-status`, {
-                landing_page_id: pageId,
-                enabled,
+            const data = await apiRequest<{ review_status: LandingPageReviewStatus }>(`${url}/review-status`, {
+                method: 'PUT',
+                body: {
+                    landing_page_id: pageId,
+                    enabled,
+                },
             });
             applyReviewStatus(data.review_status);
         } catch (error) {
             toast.error(getLandingPageRequestErrorMessage(error, 'Failed to update the review status.'));
             // Reconcile an uncertain write or a changed preview without hydrating over other form edits.
             try {
-                const { data } = await axios.get<{ landing_page: LandingPageConfig }>(url);
+                const data = await apiRequest<{ landing_page: LandingPageConfig }>(url);
                 const page = data.landing_page;
                 if (page.id === pageId && page.status === 'draft' && !page.is_tombstone) {
                     applyReviewStatus(page.review_status);

@@ -7,9 +7,9 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const require = createRequire(import.meta.url);
-const axiosRequire = createRequire(require.resolve('axios'));
 const resolverRequire = createRequire(require.resolve('@hookform/resolvers/joi'));
 const apidomRequire = createRequire(require.resolve('@swagger-api/apidom-reference'));
+const axiosRequire = createRequire(apidomRequire.resolve('axios'));
 
 test('redirects strip custom credentials supplied in an array from another realm', async (t) => {
     const redirected = createServer((request, response) => {

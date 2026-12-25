@@ -26,13 +26,7 @@ vi.mock('@inertiajs/react', () => ({
     }),
 }));
 
-// Mock axios
-vi.mock('axios', () => ({
-    default: {
-        get: vi.fn().mockResolvedValue({ data: { communities: [], resource_types: [], curators: [], statuses: [], year_range: {} } }),
-    },
-    isAxiosError: vi.fn(),
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 // Mock toast
 vi.mock('sonner', () => ({

@@ -1,12 +1,14 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { IgsnCommunityDialog } from '@/components/igsns/igsn-community-dialog';
+import { ApiError } from '@/lib/api-client';
 
-const { get, patch, toastSuccess } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), toastSuccess: vi.fn() }));
-vi.mock('axios', () => ({ default: { get, patch }, isAxiosError: (error: unknown) => error instanceof Error && 'response' in error }));
+const { toastSuccess } = vi.hoisted(() => ({ toastSuccess: vi.fn() }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 vi.mock('sonner', () => ({ toast: { success: toastSuccess } }));
 
 const communities = [
@@ -37,8 +39,8 @@ async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
 }
 
 beforeEach(() => {
-    get.mockReset().mockResolvedValue({ data: communities });
-    patch.mockReset().mockResolvedValue({ data: { message: 'Assigned.' } });
+    mockApi.get.mockReset().mockResolvedValue(communities);
+    mockApi.patch.mockReset().mockResolvedValue({ message: 'Assigned.' });
     toastSuccess.mockReset();
 });
 
@@ -53,7 +55,7 @@ describe('IgsnCommunityDialog', () => {
         await user.click(screen.getByRole('button', { name: 'Assign' }));
 
         await waitFor(() => expect(onAssigned).toHaveBeenCalledOnce());
-        expect(patch).toHaveBeenCalledExactlyOnceWith('/igsns/batch/community', { ids: [8], community_id: 1 });
+        expect(mockApi.patch).toHaveBeenCalledExactlyOnceWith('/igsns/batch/community', { ids: [8], community_id: 1 });
         expect(toastSuccess).toHaveBeenCalledWith('Assigned.');
     });
 
@@ -90,13 +92,11 @@ describe('IgsnCommunityDialog', () => {
         await user.click(screen.getByRole('button', { name: 'Assign' }));
 
         await waitFor(() => expect(onAssigned).toHaveBeenCalledOnce());
-        expect(patch).toHaveBeenCalledExactlyOnceWith('/igsns/batch/community', { ids: [8, 11, 42], community_id: 3 });
+        expect(mockApi.patch).toHaveBeenCalledExactlyOnceWith('/igsns/batch/community', { ids: [8, 11, 42], community_id: 3 });
     });
 
     it('stays open with the server message if the assignment fails', async () => {
-        patch.mockRejectedValueOnce(
-            Object.assign(new Error(), { response: { data: { message: 'Some selected resources are not valid IGSNs.' } } }),
-        );
+        mockApi.patch.mockRejectedValueOnce(new ApiError('Request failed', 422, { message: 'Some selected resources are not valid IGSNs.' }));
         const { user, onAssigned } = renderDialog([sample(8), sample(11)]);
         await choose(user, 'ICDP');
         await user.click(screen.getByRole('button', { name: 'Assign' }));
@@ -109,8 +109,8 @@ describe('IgsnCommunityDialog', () => {
     });
 
     it('cannot be closed or sent twice while the assignment is running', async () => {
-        const request = Promise.withResolvers<{ data: { message: string } }>();
-        patch.mockReturnValueOnce(request.promise);
+        const request = Promise.withResolvers<{ message: string }>();
+        mockApi.patch.mockReturnValueOnce(request.promise);
         const { user, onClose, onAssigned } = renderDialog([sample(8)]);
         await choose(user, 'ICDP');
         await user.click(screen.getByRole('button', { name: 'Assign' }));
@@ -120,13 +120,13 @@ describe('IgsnCommunityDialog', () => {
         await user.keyboard('{Escape}');
         expect(onClose).not.toHaveBeenCalled();
 
-        request.resolve({ data: { message: 'Assigned.' } });
+        request.resolve({ message: 'Assigned.' });
         await waitFor(() => expect(onAssigned).toHaveBeenCalledOnce());
-        expect(patch).toHaveBeenCalledOnce();
+        expect(mockApi.patch).toHaveBeenCalledOnce();
     });
 
     it('identifies an IGSN and its community without their names', async () => {
-        get.mockResolvedValueOnce({ data: communities.slice(0, 2) });
+        mockApi.get.mockResolvedValueOnce(communities.slice(0, 2));
         const { user } = renderDialog([{ ...sample(8, 3), igsn: null }]);
         expect(screen.getByRole('dialog')).toHaveTextContent('Choose the community for Rock 8.');
 
@@ -138,7 +138,7 @@ describe('IgsnCommunityDialog', () => {
         renderDialog([sample(8)]);
         await waitFor(() => expect(screen.getByRole('combobox', { name: 'Community' })).toBeEnabled());
         fireEvent.submit(screen.getByRole('button', { name: 'Assign' }).closest('form')!);
-        expect(patch).not.toHaveBeenCalled();
+        expect(mockApi.patch).not.toHaveBeenCalled();
     });
 
     it('closes with Escape', async () => {
@@ -148,7 +148,7 @@ describe('IgsnCommunityDialog', () => {
     });
 
     it('offers a retry if the communities cannot be loaded', async () => {
-        get.mockRejectedValueOnce(new Error('Offline'));
+        mockApi.get.mockRejectedValueOnce(new Error('Offline'));
         const { user } = renderDialog([sample(8)]);
         expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the communities.');
         expect(screen.getByRole('combobox', { name: 'Community' })).toBeDisabled();
@@ -159,7 +159,7 @@ describe('IgsnCommunityDialog', () => {
     });
 
     it('reports that no community exists', async () => {
-        get.mockResolvedValueOnce({ data: [] });
+        mockApi.get.mockResolvedValueOnce([]);
         const { user, onClose } = renderDialog([sample(8)]);
         expect(await screen.findByText('No communities available.')).toBeInTheDocument();
 
