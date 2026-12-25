@@ -1018,6 +1018,24 @@ describe('SetupIgsnLandingPageModal', () => {
             });
         });
 
+        it('removes a draft after confirmation and keeps the dialog open when that fails', async () => {
+            using confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+            using consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+            const user = userEvent.setup();
+            mockApi.get.mockResolvedValue({ landing_page: { ...mockExistingConfig, status: 'draft' } });
+            mockApi.delete.mockRejectedValueOnce(new ApiError('Request failed', 500, null)).mockResolvedValueOnce({ message: 'Removed.' });
+            render(<SetupIgsnLandingPageModal resource={mockResource} isOpen={true} onClose={mockOnClose} />);
+
+            await user.click(await screen.findByRole('button', { name: /Remove Preview/i }));
+            await waitFor(() => expect(consoleError).toHaveBeenCalledWith('Failed to remove preview:', expect.any(ApiError)));
+            expect(mockOnClose).not.toHaveBeenCalled();
+
+            await user.click(screen.getByRole('button', { name: /Remove Preview/i }));
+            await waitFor(() => expect(mockOnClose).toHaveBeenCalledOnce());
+            expect(mockApi.delete).toHaveBeenLastCalledWith(`/resources/${mockResource.id}/landing-page`);
+            expect(confirm).toHaveBeenCalledTimes(2);
+        });
+
         it('hides remove preview button for published landing pages', async () => {
             mockApi.get.mockResolvedValue({
                 landing_page: {

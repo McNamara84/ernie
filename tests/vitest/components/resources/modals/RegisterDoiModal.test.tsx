@@ -739,6 +739,20 @@ describe('RegisterDoiModal', () => {
             expect(diagnostic).toHaveBeenCalledWith('DOI registration failed:', expect.any(ApiError));
         });
 
+        it('shows the general message and logs the DataCite details when the server names no reason', async () => {
+            using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const user = userEvent.setup();
+            mockApi.post.mockRejectedValueOnce(new ApiError('Request failed', 502, { details: { title: 'Bad prefix' } }));
+            render(<RegisterDoiModal {...defaultProps} />);
+            const submit = screen.getByRole('button', { name: /publish doi and landing page/i });
+            await waitFor(() => expect(submit).toBeEnabled());
+
+            await user.click(submit);
+
+            expect(await screen.findByText('Failed to register DOI. Please try again.')).toBeInTheDocument();
+            expect(diagnostic).toHaveBeenLastCalledWith('DataCite API error details:', { title: 'Bad prefix' });
+        });
+
         it('offers a "Retry verification" button that re-runs preflight with force=false', async () => {
             const user = userEvent.setup();
 

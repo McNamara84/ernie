@@ -670,6 +670,26 @@ describe('ResourcesPage - bulk selection', () => {
         }
     });
 
+    it.each([
+        { action: 'resources-action-send-review-link', confirm: 'resources-confirm-send-review-links', message: 'Failed to send review links.' },
+        {
+            action: 'resources-action-send-review-link-migration',
+            confirm: 'resources-confirm-send-review-link-migrations',
+            message: 'Failed to send review-link migration notices.',
+        },
+    ])('shows "$message" when the server does not answer', async ({ action, confirm, message }) => {
+        using consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        mockApi.post.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        render(<ResourcesPage {...buildProps([buildResource({ id: 21, publicstatus: 'review', landingPage })])} />);
+
+        fireEvent.click(screen.getByTestId('resources-row-checkbox-21'));
+        await clickResourceAction(action);
+        await userEvent.click(screen.getByTestId(confirm));
+
+        await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(message));
+        expect(consoleError).toHaveBeenCalledOnce();
+    });
+
     it('hides review-link sending when the permission is missing', async () => {
         mockUser.can_send_review_links = false;
         render(<ResourcesPage {...buildProps([buildResource({ id: 21, publicstatus: 'review', landingPage })])} />);
@@ -1030,7 +1050,23 @@ describe('ResourcesPage - bulk selection', () => {
         expect(mockApi.post).not.toHaveBeenCalled();
     });
 
-    it('shows XML validation warnings while exporting selected resources', async () => {
+    it.each([
+        {
+            reason: 'the XML validation warning',
+            header: 'VmFsaWRhdGlvbiB3YXJuaW5n',
+            level: 'warning' as const,
+            title: 'XML Validation Warning',
+            description: 'Validation warning',
+        },
+        {
+            reason: 'that the XML validation warning is unreadable',
+            header: 'not base64!',
+            level: 'error' as const,
+            title: 'Backend Communication Error',
+            description: expect.stringContaining('Failed to decode validation warning'),
+        },
+    ])('shows $reason while exporting selected resources', async ({ header, level, title, description }) => {
+        using _debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
         mockApi.get.mockImplementation((url: string) => {
             if (url === '/resources/filter-options') {
                 return Promise.resolve({});
@@ -1041,7 +1077,7 @@ describe('ResourcesPage - bulk selection', () => {
                     new Response(new Blob(['<resource />'], { type: 'application/xml' }), {
                         headers: {
                             'content-disposition': 'attachment; filename="resource.xml"',
-                            'x-validation-warning': 'VmFsaWRhdGlvbiB3YXJuaW5n',
+                            'x-validation-warning': header,
                         },
                     }),
                 );
@@ -1056,7 +1092,7 @@ describe('ResourcesPage - bulk selection', () => {
         await clickResourceAction('resources-action-export-datacite-xml');
 
         await waitFor(() => {
-            expect(toastMock.warning).toHaveBeenCalledWith('XML Validation Warning', expect.objectContaining({ description: 'Validation warning' }));
+            expect(toastMock[level]).toHaveBeenCalledWith(title, expect.objectContaining({ description }));
             expect(toastMock.success).toHaveBeenCalledWith('DataCite XML exported with validation warnings');
         });
     });

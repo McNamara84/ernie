@@ -685,6 +685,26 @@ describe('ThesaurusCard', () => {
             expect(mockRouterReload).not.toHaveBeenCalled();
         });
 
+        it.each([
+            {
+                reason: 'validation message',
+                answer: () => Response.json({ message: 'Invalid', errors: { version: ['Unknown version.'] } }, { status: 422 }),
+                message: 'Unknown version.',
+            },
+            { reason: 'server message', answer: () => Response.json({ error: 'Registry offline.' }, { status: 503 }), message: 'Registry offline.' },
+            { reason: 'network failure', answer: () => Promise.reject(new TypeError('Failed to fetch')), message: 'Failed to fetch' },
+        ])('keeps the version editor open and shows the $reason when saving fails', async ({ answer, message }) => {
+            const user = userEvent.setup();
+            global.fetch = vi.fn().mockImplementation(async () => answer());
+            render(<ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
+
+            await user.click(screen.getByRole('button', { name: 'Change Version' }));
+            await user.click(screen.getByRole('button', { name: 'Save' }));
+
+            expect(await screen.findByText(message)).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+        });
+
         it('hides version editor when Cancel is clicked', async () => {
             const user = userEvent.setup();
 

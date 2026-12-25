@@ -529,6 +529,32 @@ describe('UnifiedDropzone', () => {
             expect(screen.getByTestId('unified-dropzone')).toBeInTheDocument();
         });
 
+        it('repeats the upload with a new token after a single HTTP 419 response', async () => {
+            const uploads: FormData[] = [];
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+                if (url === '/sanctum/csrf-cookie') {
+                    document.cookie = 'XSRF-TOKEN=new-token';
+                    return new Response(null, { status: 204 });
+                }
+                if (options?.method !== 'POST') return status();
+                uploads.push(options.body as FormData);
+                return uploads.length === 1 ? new Response('<h1>Page expired</h1>', { status: 419 }) : receipt();
+            });
+
+            try {
+                render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+                await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+
+                expect(await screen.findByTestId('dropzone-success-alert')).toHaveTextContent('samples.csv imported 3 IGSN resource(s)');
+                expect(uploads).toHaveLength(2);
+                expect(uploads[1].get('request_id')).toBe(uploads[0].get('request_id'));
+                const headers = fetchSpy.mock.calls[2][1]?.headers as Headers;
+                expect([headers.get('X-CSRF-TOKEN'), headers.get('X-XSRF-TOKEN')]).toEqual([null, 'new-token']);
+            } finally {
+                document.cookie = 'XSRF-TOKEN=; Max-Age=0';
+            }
+        });
+
         it.each([
             { code: 401, action: 'Log in again' },
             { code: 419, action: 'Reload page' },

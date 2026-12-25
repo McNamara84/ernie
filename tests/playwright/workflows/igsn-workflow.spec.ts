@@ -322,14 +322,23 @@ test.describe('IGSN Workflow', () => {
         await expect(row.getByRole('cell', { name: DOVE_CSV_DATA.name, exact: true })).toBeVisible();
     });
 
-    test('can reload and select a Parent CSV again after HTTP 419', async ({ page, doveCsv }) => {
+    test('repeats a Parent CSV upload with a new token after a single HTTP 419', async ({ page, doveCsv }) => {
         await page.goto('/dashboard');
         await page.route(`**${csvUploadPath}`, (route) => route.fulfill({ status: 419, contentType: 'text/html', body: '<h1>Page expired</h1>' }), {
             times: 1,
         });
 
         expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(419);
+        await expect(page.getByTestId('dropzone-success-alert')).toContainText(doveCsv.file.name);
+    });
+
+    test('can reload and select a Parent CSV again when a new token is rejected as well', async ({ page, doveCsv }) => {
+        await page.goto('/dashboard');
+        await page.route(`**${csvUploadPath}`, (route) => route.fulfill({ status: 419, contentType: 'text/html', body: '<h1>Page expired</h1>' }));
+
+        expect((await uploadCsvThroughUi(page, doveCsv.file)).status()).toBe(419);
         await expect(page.getByTestId('dropzone-error-alert')).toContainText('Reload the page to refresh your session');
+        await page.unroute(`**${csvUploadPath}`);
         const [dashboard] = await Promise.all([
             page.waitForResponse((response) => response.request().isNavigationRequest() && new URL(response.url()).pathname === '/dashboard'),
             page.getByRole('button', { name: 'Reload page', exact: true }).press('Enter'),

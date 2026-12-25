@@ -713,6 +713,23 @@ describe('resource-oriented assistance review', () => {
         });
     });
 
+    it.each([
+        { failure: new ApiError('Request failed', 409, { message: 'The suggestions have changed.' }), message: 'The suggestions have changed.' },
+        { failure: new TypeError('Failed to fetch'), message: 'Failed to accept the selected suggestions.' },
+    ])('shows "$message" and keeps the selection when a batch fails', async ({ failure, message }) => {
+        const user = userEvent.setup();
+        mockApi.post.mockRejectedValueOnce(failure);
+        renderReview([suggestion(1, 'Normal candidate')]);
+
+        const checkbox = screen.getByRole('checkbox', { name: 'Select Test assistant: Normal candidate' });
+        await user.click(checkbox);
+        await user.click(screen.getByRole('button', { name: 'Accept' }));
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
+        expect(checkbox).toBeChecked();
+        expect(screen.getByRole('button', { name: 'Accept' })).toBeEnabled();
+    });
+
     it('shows the detailed batch DataCite retry failure returned with HTTP 502', async () => {
         const user = userEvent.setup();
         mockApi.post
