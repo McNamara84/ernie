@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, apiRequest } from '@/lib/api-client';
+import {
+    ApiError,
+    apiErrorBody,
+    apiErrorMessage,
+    type ApiFailure,
+    apiFetch,
+    apiFetchOk,
+    apiRequest,
+    isApiStatus,
+    onApiFailure,
+    refreshCsrfToken,
+} from '@/lib/api-client';
 
 import { http, HttpResponse, server } from '../helpers/msw-server';
 
@@ -43,6 +54,30 @@ describe('ApiError', () => {
     it('defaults body to null', () => {
         const err = new ApiError('nope', 500);
         expect(err.body).toBeNull();
+    });
+});
+
+describe('error helpers', () => {
+    const error = new ApiError('boom', 422, { message: 'Check the title.', errors: { title: ['Required'] } });
+
+    it('return the body, message and status of an API error', () => {
+        expect(apiErrorBody<{ errors: { title: string[] } }>(error)?.errors).toEqual({ title: ['Required'] });
+        expect(apiErrorMessage(error, 'Fallback')).toBe('Check the title.');
+        expect(isApiStatus(error, 422)).toBe(true);
+        expect(isApiStatus(error, 409)).toBe(false);
+    });
+
+    it.each([
+        ['another error', new TypeError('Failed to fetch')],
+        ['an error without a JSON body', new ApiError('Request failed with status 500', 500)],
+        ['an empty message', new ApiError('Request failed with status 500', 500, { message: '' })],
+    ])('use the fallback message for %s', (_label, failure) => {
+        expect(apiErrorMessage(failure, 'Fallback')).toBe('Fallback');
+    });
+
+    it('find no body in other errors', () => {
+        expect(apiErrorBody(new TypeError('Failed to fetch'))).toBeUndefined();
+        expect(isApiStatus(new TypeError('Failed to fetch'), 500)).toBe(false);
     });
 });
 
@@ -354,5 +389,198 @@ describe('apiRequest', () => {
             // Headers should include X-Requested-With (same-origin default).
             expect(captured!.get('x-requested-with')).toBe('XMLHttpRequest');
         });
+    });
+});
+
+describe('query parameters and method', () => {
+    beforeEach(() => {
+        document.head.innerHTML = '<meta name=csrf-token content=vitest-csrf-token>';
+    });
+
+    afterEach(() => {
+        document.head.innerHTML = '';
+    });
+
+    it.each([
+        ['an object, without empty values', ENDPOINT, { page: 2, q: 'ä b', cursor: null, sort: undefined }, '?page=2&q=%C3%A4+b'],
+        ['URLSearchParams with repeated keys', ENDPOINT, new URLSearchParams('type[]=a&type[]=b'), '?type%5B%5D=a&type%5B%5D=b'],
+        ['a URL that already has a query', `${ENDPOINT}?a=1`, { b: 2 }, '?a=1&b=2'],
+        ['only empty values', ENDPOINT, { cursor: null }, ''],
+    ])('adds %s', async (_label, url, params, expected) => {
+        let search: string | null = null;
+        server.use(
+            http.get(ENDPOINT, ({ request }) => {
+                search = new URL(request.url).search;
+                return HttpResponse.json({});
+            }),
+        );
+
+        await apiRequest(url, { params });
+
+        expect(search).toBe(expected);
+    });
+
+    it('sends the method in upper case, because fetch keeps `patch` as it is', async () => {
+        using send = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ ok: true }));
+
+        await apiRequest(ENDPOINT, { method: 'patch', body: { a: 1 } });
+
+        expect(send).toHaveBeenCalledExactlyOnceWith(ENDPOINT, expect.objectContaining({ method: 'PATCH', body: '{"a":1}' }));
+    });
+});
+
+describe('expired CSRF token', () => {
+    let sentTokens: Array<{ meta: string | null; cookie: string | null }>;
+    let refreshes: number;
+
+    /** Accepts only the token from the new cookie, as Laravel does: it reads `X-CSRF-TOKEN` before `X-XSRF-TOKEN`. */
+    const rejectOutdatedToken = http.post(ENDPOINT, ({ request }) => {
+        const token = { meta: request.headers.get('x-csrf-token'), cookie: request.headers.get('x-xsrf-token') };
+        sentTokens.push(token);
+
+        return (token.meta ?? token.cookie) === 'new-token'
+            ? HttpResponse.json({ saved: true })
+            : HttpResponse.json({ message: 'CSRF token mismatch.' }, { status: 419 });
+    });
+    const issueNewToken = http.get('/sanctum/csrf-cookie', () => {
+        refreshes++;
+        document.cookie = 'XSRF-TOKEN=new-token; path=/';
+        return new HttpResponse(null, { status: 204 });
+    });
+
+    beforeEach(() => {
+        document.head.innerHTML = '<meta name=csrf-token content=outdated-token>';
+        clearAllCookies();
+        sentTokens = [];
+        refreshes = 0;
+    });
+
+    afterEach(() => {
+        clearAllCookies();
+        document.head.innerHTML = '';
+    });
+
+    it('refreshes the token and repeats the request without the outdated meta token', async () => {
+        server.use(rejectOutdatedToken, issueNewToken);
+
+        await expect(apiRequest(ENDPOINT, { method: 'POST', body: { a: 1 } })).resolves.toEqual({ saved: true });
+
+        expect(sentTokens).toEqual([
+            { meta: 'outdated-token', cookie: null },
+            { meta: null, cookie: 'new-token' },
+        ]);
+        expect(sessionStorage.getItem('csrf_refresh_pending')).toBeNull();
+    });
+
+    it('shares one refresh between requests that fail at the same time', async () => {
+        server.use(rejectOutdatedToken, issueNewToken);
+
+        await Promise.all([1, 2, 3].map(() => apiRequest(ENDPOINT, { method: 'POST' })));
+
+        expect(refreshes).toBe(1);
+        expect(sentTokens).toHaveLength(6);
+    });
+
+    it('reloads the page and reports the error when the new token is also rejected', async () => {
+        using warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        let requests = 0;
+        server.use(
+            issueNewToken,
+            http.post(ENDPOINT, () => {
+                requests++;
+                return HttpResponse.json({ message: 'CSRF token mismatch.' }, { status: 419 });
+            }),
+        );
+
+        await expect(apiRequest(ENDPOINT, { method: 'POST' })).rejects.toMatchObject({ status: 419, message: 'CSRF token mismatch.' });
+
+        expect(requests).toBe(2);
+        expect(sessionStorage.getItem('csrf_refresh_pending')).toBe('true');
+        expect(warning).toHaveBeenCalledExactlyOnceWith('[CSRF] Session expired, reloading page...');
+    });
+
+    it.each([
+        ['fails', () => HttpResponse.error()],
+        ['is refused', () => new HttpResponse(null, { status: 503 })],
+        ['sets no cookie', () => new HttpResponse(null, { status: 204 })],
+    ])('does not repeat the request when the refresh %s', async (_label, answer) => {
+        using _warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        server.use(rejectOutdatedToken, http.get('/sanctum/csrf-cookie', answer));
+
+        const response = await apiFetch(ENDPOINT, { method: 'POST' });
+
+        expect(response.status).toBe(419);
+        expect(sentTokens).toHaveLength(1);
+    });
+
+    it('leaves the token alone for requests that opted out', async () => {
+        server.use(rejectOutdatedToken, issueNewToken);
+
+        const response = await apiFetch(ENDPOINT, { method: 'POST', skipCsrf: true });
+
+        expect(response.status).toBe(419);
+        expect(refreshes).toBe(0);
+    });
+
+    it('keeps the meta token while no cookie exists', async () => {
+        server.use(http.get('/sanctum/csrf-cookie', () => new HttpResponse(null, { status: 204 })));
+
+        await expect(refreshCsrfToken()).resolves.toBe(false);
+
+        expect(document.querySelector('meta[name="csrf-token"]')).not.toBeNull();
+    });
+});
+
+describe('raw responses and failure reports', () => {
+    let failures: ApiFailure[];
+    let stopReports: () => void;
+
+    beforeEach(() => {
+        document.head.innerHTML = '<meta name=csrf-token content=vitest-csrf-token>';
+        failures = [];
+        stopReports = onApiFailure((failure) => failures.push(failure));
+    });
+
+    afterEach(() => {
+        stopReports();
+        document.head.innerHTML = '';
+    });
+
+    it('returns the response of any status from apiFetch, and only successful ones from apiFetchOk', async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json({ message: 'Slow down.' }, { status: 429, headers: { 'Retry-After': '7' } })));
+
+        const response = await apiFetch(ENDPOINT);
+
+        expect(response.status).toBe(429);
+        expect(response.headers.get('retry-after')).toBe('7');
+        await expect(apiFetchOk(ENDPOINT)).rejects.toMatchObject({ name: 'ApiError', status: 429, message: 'Slow down.' });
+    });
+
+    it('reports error responses and network failures until the listener is removed', async () => {
+        server.use(
+            http.get(ENDPOINT, () => HttpResponse.json({}, { status: 503 })),
+            http.post(ENDPOINT, () => HttpResponse.error()),
+        );
+
+        await apiFetch(ENDPOINT, { params: { page: 1 } });
+        await expect(apiFetch(ENDPOINT, { method: 'post' })).rejects.toThrow();
+
+        expect(failures).toEqual([
+            { url: `${ENDPOINT}?page=1`, method: 'GET', status: 503 },
+            { url: ENDPOINT, method: 'POST', status: null },
+        ]);
+
+        stopReports();
+        await apiFetch(ENDPOINT);
+        expect(failures).toHaveLength(2);
+    });
+
+    it('does not report successful or cancelled requests', async () => {
+        server.use(http.get(ENDPOINT, () => HttpResponse.json({})));
+
+        await apiRequest(ENDPOINT);
+        await expect(apiRequest(ENDPOINT, { signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' });
+
+        expect(failures).toEqual([]);
     });
 });

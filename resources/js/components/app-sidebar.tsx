@@ -1,5 +1,4 @@
 import { Link, usePage } from '@inertiajs/react';
-import axios from 'axios';
 import {
     BarChart3,
     BookOpen,
@@ -28,6 +27,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, Sid
 import { UserFeedbackDialog } from '@/components/user-feedback-dialog';
 import { useEditorPrefetch } from '@/hooks/use-editor-prefetch';
 import { pathMatchesSidebarItem, useSidebarWorkspace } from '@/hooks/use-sidebar-workspace';
+import { apiRequest } from '@/lib/api-client';
 import { dashboard, dataEditorSettings } from '@/routes';
 import { type NavItem, type SharedData, type SidebarWorkspace, type User as AuthUser } from '@/types';
 
@@ -77,9 +77,8 @@ export function AppSidebar() {
         if (!auth.user || inventory !== null) return;
 
         const controller = new AbortController();
-        void axios
-            .get<{ dataResourceCount: number; igsnCount: number }>('/resource-inventory', { signal: controller.signal })
-            .then(({ data }) => setInventory(data))
+        void apiRequest<{ dataResourceCount: number; igsnCount: number }>('/resource-inventory', { signal: controller.signal })
+            .then(setInventory)
             .catch(() => undefined);
 
         return () => controller.abort();

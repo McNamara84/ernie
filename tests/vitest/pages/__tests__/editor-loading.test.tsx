@@ -1,20 +1,14 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import EditorLoadingPage from '@/pages/editor-loading';
 
-const { axiosGetMock, axiosPostMock, routerVisitMock } = vi.hoisted(() => ({
-    axiosGetMock: vi.fn(),
-    axiosPostMock: vi.fn(),
+const { routerVisitMock } = vi.hoisted(() => ({
     routerVisitMock: vi.fn(),
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        get: axiosGetMock,
-        post: axiosPostMock,
-    },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
@@ -51,13 +45,11 @@ const editorLoad = {
 describe('editor-loading page', () => {
     beforeEach(() => {
         window.history.replaceState({}, '', '/editor?resourceId=42');
-        axiosGetMock.mockReset();
-        axiosPostMock.mockReset();
+        mockApi.get.mockReset();
+        mockApi.post.mockReset();
         routerVisitMock.mockReset();
-        axiosGetMock.mockResolvedValue({
-            data: { status: 'loading', stage: 'content_relations_loaded', progress: 25, error: null },
-        });
-        axiosPostMock.mockResolvedValue({});
+        mockApi.get.mockResolvedValue({ status: 'loading', stage: 'content_relations_loaded', progress: 25, error: null });
+        mockApi.post.mockResolvedValue({});
     });
 
     it('starts the canonical Inertia reload with the progress token', async () => {
@@ -77,7 +69,7 @@ describe('editor-loading page', () => {
         );
 
         await waitFor(() => expect(screen.getByTestId('editor-loading-percentage')).toHaveTextContent('25%'));
-        expect(axiosGetMock).toHaveBeenCalledWith(`/editor/resource-loads/${editorLoad.token}/status`);
+        expect(mockApi.get).toHaveBeenCalledWith(`/editor/resource-loads/${editorLoad.token}/status`);
     });
 
     it('shows a backend failure instead of starting another request', () => {
@@ -86,7 +78,7 @@ describe('editor-loading page', () => {
         expect(screen.getByRole('alert')).toHaveTextContent('Unable to load this resource.');
         expect(screen.getByRole('button', { name: 'Give feedback' })).toHaveAttribute('data-resource-id', '42');
         expect(routerVisitMock).not.toHaveBeenCalled();
-        expect(axiosGetMock).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
     });
 
     it('shows an actionable error when the editor navigation loses its connection', async () => {

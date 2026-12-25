@@ -2,10 +2,10 @@ import '@testing-library/jest-dom/vitest';
 
 import { fireEvent, render as rawRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn(), visit: vi.fn(), reload: vi.fn() }));
-const axiosGetMock = vi.hoisted(() => vi.fn());
 const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 const editorRouteMock = vi.hoisted(() =>
     vi.fn(({ query }: { query?: Record<string, string | number> } = {}) => ({
@@ -40,18 +40,8 @@ vi.mock('@inertiajs/react', () => ({
     usePage: () => ({ props: { auth: { user: mockUser } } }),
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        get: axiosGetMock,
-    },
-    get: axiosGetMock,
-    isAxiosError: (err: unknown) => Boolean(err && typeof err === 'object' && 'isAxiosError' in err),
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 vi.mock('sonner', () => ({ toast: toastMock }));
-vi.mock('@/lib/blob-utils', () => ({
-    extractErrorMessageFromBlob: vi.fn().mockResolvedValue('Error'),
-    parseValidationErrorFromBlob: vi.fn().mockResolvedValue(null),
-}));
 vi.mock('@/routes', () => ({ editor: editorRouteMock }));
 vi.mock('@/lib/detached-tab', () => ({ openDetachedTab: openDetachedTabMock }));
 vi.mock('@/layouts/app-layout', () => ({
@@ -194,7 +184,7 @@ describe('Resources overview', () => {
     beforeEach(() => {
         openDetachedTabMock.mockReturnValue({} as Window);
         window.localStorage.clear();
-        axiosGetMock.mockResolvedValue({ data: {} });
+        mockApi.get.mockResolvedValue({});
         Object.assign(mockUser, {
             role: 'group_leader',
             can_manage_landing_pages: true,

@@ -1,5 +1,4 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import axios from 'axios';
 import { ArrowRight, ClipboardCheck, FilePlus2, FlaskConical, FolderClock, type LucideIcon, Settings, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -11,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState } from '@/components/ui/empty-state';
 import { type DataCiteUploadResult, UnifiedDropzone } from '@/components/unified-dropzone';
 import AppLayout from '@/layouts/app-layout';
+import { apiRequest } from '@/lib/api-client';
 import { handleJsonFiles, handleXmlFiles } from '@/lib/datacite-upload';
 import { type GuidedTourAutostartPayload } from '@/lib/tours/definitions';
 import { cn } from '@/lib/utils';
@@ -228,9 +228,8 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
 
         const controller = new AbortController();
         setMetricsStatus('pending');
-        void axios
-            .get<DashboardMetrics>('/dashboard/metrics', { signal: controller.signal })
-            .then(({ data }) => {
+        void apiRequest<DashboardMetrics>('/dashboard/metrics', { signal: controller.signal })
+            .then((data) => {
                 setMetrics(data);
                 setMetricsStatus('ready');
             })

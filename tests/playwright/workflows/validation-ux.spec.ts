@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { DataCiteFormPage } from '../helpers/page-objects/DataCiteFormPage';
 
 /**
@@ -162,7 +163,7 @@ test.describe('DataCite Form Validation UX', () => {
                 },
             );
 
-            await formPage.mainTitleInput.fill('Version payload regression test');
+            await fillEditorTitle(formPage.mainTitleInput, 'Version payload regression test');
             await expect(formPage.versionInput).toHaveValue('');
             await expect(saveDraftButton).toBeEnabled();
 

@@ -2,11 +2,11 @@ import '@testing-library/jest-dom/vitest';
 
 import { fireEvent, render as rawRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const routerMock = vi.hoisted(() => ({ delete: vi.fn(), get: vi.fn(), reload: vi.fn(), visit: vi.fn() }));
-const axiosGetMock = vi.hoisted(() => vi.fn());
 const mockUser = vi.hoisted(() => ({
     id: 1,
     name: 'Test User',
@@ -27,11 +27,7 @@ vi.mock('@inertiajs/react', () => ({
     usePage: () => ({ props: { auth: { user: mockUser } } }),
 }));
 
-vi.mock('axios', () => ({
-    default: { get: axiosGetMock },
-    get: axiosGetMock,
-    isAxiosError: (err: unknown) => Boolean(err && typeof err === 'object' && 'isAxiosError' in err),
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('sonner', () => ({
     toast: {
@@ -184,7 +180,7 @@ describe('resource column width helpers', () => {
 describe('ResourcesPage column resizing', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        axiosGetMock.mockResolvedValue({ data: {} });
+        mockApi.get.mockResolvedValue({});
         window.localStorage.clear();
         setViewportWidth(1280);
     });
@@ -495,12 +491,12 @@ describe('ResourcesPage column resizing', () => {
 
         vi.stubGlobal('IntersectionObserver', IntersectingObserver);
 
-        axiosGetMock.mockImplementation((url: string) => {
+        mockApi.get.mockImplementation((url: string) => {
             if (url === '/resources/load-more') {
                 return new Promise(() => undefined);
             }
 
-            return Promise.resolve({ data: {} });
+            return Promise.resolve({});
         });
 
         try {

@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
+import { apiFetch } from '@/lib/api-client';
 import type { LandingPageRepositoryContact } from '@/types/landing-page';
 
 interface ContactPerson {
@@ -127,13 +128,9 @@ export function ContactModal({
         const shouldSendToAll = repositoryContact === null && (isDataRequest || sendToAll || selectedPerson === null);
 
         try {
-            const response = await fetch(contactUrl, {
+            const response = await apiFetch(contactUrl, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '',
-                },
-                body: JSON.stringify({
+                body: {
                     sender_name: senderName.trim(),
                     sender_email: senderEmail.trim(),
                     message: message.trim(),
@@ -146,7 +143,7 @@ export function ContactModal({
                     repository_contact_type: repositoryContact?.type ?? null,
                     // Honeypot field - bots will fill this
                     website_url: honeypot,
-                }),
+                },
             });
 
             if (response.ok) {

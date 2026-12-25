@@ -1,5 +1,4 @@
 import { usePage } from '@inertiajs/react';
-import axios from 'axios';
 import { Copy, Eye, FlaskConical } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -24,6 +23,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useLandingPageDomains, useLandingPageTemplateOptions, useLandingPageTemplates } from '@/hooks/use-landing-page-lookups';
+import { apiRequest } from '@/lib/api-client';
 import type { User as AuthUser } from '@/types';
 import { getDefaultIgsnTemplate, getIgsnTemplateOptions, type LandingPageConfig, type LandingPageDomain } from '@/types/landing-page';
 
@@ -125,8 +125,8 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
     const loadLandingPageConfig = async () => {
         setIsLoading(true);
         try {
-            const response = await axios.get<{ landing_page: LandingPageConfig }>(`/resources/${resource.id}/landing-page`);
-            applyConfigState(response.data.landing_page);
+            const { landing_page } = await apiRequest<{ landing_page: LandingPageConfig }>(`/resources/${resource.id}/landing-page`);
+            applyConfigState(landing_page);
         } catch (error) {
             if (isLandingPageNotFoundError(error)) {
                 // No landing page exists yet, use defaults
@@ -168,30 +168,21 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
 
             const url = `/resources/${resource.id}/landing-page`;
 
-            // Determine if we should update or create
-            const shouldUpdate = currentConfig !== null;
+            const saved = await apiRequest<{ message: string; landing_page: LandingPageConfig }>(url, {
+                method: currentConfig === null ? 'POST' : 'PUT',
+                body: payload,
+            });
 
-            const response = shouldUpdate
-                ? await axios.put<{
-                      message: string;
-                      landing_page: LandingPageConfig;
-                  }>(url, payload)
-                : await axios.post<{
-                      message: string;
-                      landing_page: LandingPageConfig;
-                      preview_url: string;
-                  }>(url, payload);
-
-            toast.success(response.data.message);
+            toast.success(saved.message);
 
             // Update local state with response data
-            if (response.data.landing_page) {
-                applyConfigState(response.data.landing_page);
+            if (saved.landing_page) {
+                applyConfigState(saved.landing_page);
             }
 
             // Clear session-based preview if it exists
             try {
-                await axios.delete(`/resources/${resource.id}/landing-page/preview`);
+                await apiRequest(`/resources/${resource.id}/landing-page/preview`, { method: 'DELETE' });
             } catch {
                 // Ignore errors from clearing preview session
             }
@@ -227,7 +218,7 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
         setIsSaving(true);
 
         try {
-            await axios.delete(`/resources/${resource.id}/landing-page`);
+            await apiRequest(`/resources/${resource.id}/landing-page`, { method: 'DELETE' });
             setCurrentConfig(null);
             setPreviewUrl('');
             toast.success('Landing page preview removed successfully');
@@ -318,9 +309,12 @@ export default function SetupIgsnLandingPageModal({ resource, isOpen, onClose, o
                     externalPath,
                 });
 
-                const response = await axios.post<{ preview_url: string }>(`/resources/${resource.id}/landing-page/preview`, payload);
+                const preview = await apiRequest<{ preview_url: string }>(`/resources/${resource.id}/landing-page/preview`, {
+                    method: 'POST',
+                    body: payload,
+                });
 
-                const previewUrlFromServer = response.data?.preview_url;
+                const previewUrlFromServer = preview?.preview_url;
                 const fallbackPreviewUrl = `/resources/${resource.id}/landing-page/preview`;
                 window.open(previewUrlFromServer || fallbackPreviewUrl, '_blank', 'noopener,noreferrer');
             } catch (error) {

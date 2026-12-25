@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query';
-import axios, { isAxiosError } from 'axios';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
@@ -14,6 +13,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { ApiError, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 export interface JobAction {
     kind: 'cancel' | 'retry';
@@ -41,9 +41,7 @@ const texts = {
 const EXPLAINED_STATUSES = [409, 422, 503];
 
 function errorMessage(error: unknown, fallback: string): string {
-    if (!isAxiosError<{ message?: string }>(error) || !EXPLAINED_STATUSES.includes(error.response?.status ?? 0)) return fallback;
-
-    return error.response?.data.message || fallback;
+    return error instanceof ApiError && EXPLAINED_STATUSES.includes(error.status) ? apiErrorMessage(error, fallback) : fallback;
 }
 
 export function BackgroundJobActionDialog({ action, onClose, onSettled, onCloseAutoFocus }: BackgroundJobActionDialogProps) {
@@ -53,7 +51,7 @@ export function BackgroundJobActionDialog({ action, onClose, onSettled, onCloseA
 
     const { mutate, isPending } = useMutation({
         mutationFn: async ({ jobId, kind }: JobAction) =>
-            (await axios.post<{ message: string }>(`/logs/background-jobs/${jobId}/${kind}`)).data.message,
+            (await apiRequest<{ message: string }>(`/logs/background-jobs/${jobId}/${kind}`, { method: 'POST' })).message,
         onSuccess: (message) => toast.success(message),
         onError: (error, { kind }) => toast.error(errorMessage(error, texts[kind].error)),
         onSettled: async () => {

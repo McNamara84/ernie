@@ -2,12 +2,12 @@ import '@testing-library/jest-dom/vitest';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ResourcesPage from '@/pages/resources';
 
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn(), reload: vi.fn(), visit: vi.fn() }));
-const axiosGetMock = vi.hoisted(() => vi.fn());
 const editorRouteMock = vi.hoisted(() =>
     vi.fn(({ query }: { query?: Record<string, string | number> } = {}) => ({
         url: query ? `/editor?${new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])).toString()}` : '/editor',
@@ -39,16 +39,8 @@ vi.mock('@inertiajs/react', () => ({
     }),
 }));
 
-vi.mock('axios', () => ({
-    default: { get: axiosGetMock },
-    get: axiosGetMock,
-    isAxiosError: (err: unknown) => Boolean(err && typeof err === 'object' && 'isAxiosError' in err),
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
-vi.mock('@/lib/blob-utils', () => ({
-    extractErrorMessageFromBlob: vi.fn().mockResolvedValue('Failed to export JSON-LD'),
-    parseValidationErrorFromBlob: vi.fn().mockResolvedValue(null),
-}));
 vi.mock('@/routes', () => ({ editor: editorRouteMock }));
 vi.mock('@/layouts/app-layout', () => ({
     default: ({ children }: { children?: React.ReactNode }) => <div data-testid="app-layout">{children}</div>,
@@ -111,12 +103,14 @@ describe('Resources JSON-LD Export Action', () => {
     let originalRevokeObjectURL: typeof URL.revokeObjectURL | undefined;
 
     beforeEach(() => {
-        axiosGetMock.mockReset();
-        axiosGetMock.mockResolvedValue({
-            data: new Blob(['{}'], { type: 'application/ld+json' }),
-            headers: { 'content-disposition': 'attachment; filename="resource.jsonld"' },
-        });
-        vi.when(axiosGetMock).calledWith('/resources/filter-options').thenResolve({ data: {} });
+        mockApi.get.mockReset();
+        mockApi.get.mockImplementation(
+            async () =>
+                new Response('{}', {
+                    headers: { 'content-disposition': 'attachment; filename="resource.jsonld"' },
+                }),
+        );
+        vi.when(mockApi.get).calledWith('/resources/filter-options').thenResolve({});
 
         originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL') ? URL.createObjectURL : undefined;
         originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL') ? URL.revokeObjectURL : undefined;
@@ -167,7 +161,7 @@ describe('Resources JSON-LD Export Action', () => {
         await clickResourceAction('resources-action-export-jsonld');
 
         await waitFor(() => {
-            expect(axiosGetMock).toHaveBeenCalledWith('/resources/1/export-jsonld', { responseType: 'blob' });
+            expect(mockApi.get).toHaveBeenCalledWith('/resources/1/export-jsonld');
         });
     });
 });

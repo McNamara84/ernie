@@ -24,8 +24,8 @@ describe('EditorMetadataUpload', () => {
     it('saves a complete v2 file separately only after the user selects that action', async () => {
         const user = userEvent.setup();
         const fetchMock = vi.fn()
-            .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ profileDraft: true, message: 'Preserve the complete XML.' }) })
-            .mockResolvedValueOnce({ ok: true, json: async () => ({ success: true, resourceId: 37 }) });
+            .mockResolvedValueOnce(Response.json({ profileDraft: true, message: 'Preserve the complete XML.' }, { status: 409 }))
+            .mockResolvedValueOnce(Response.json({ success: true, resourceId: 37 }));
         vi.stubGlobal('fetch', fetchMock);
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
         const profile = screen.getByRole('combobox', { name: 'DataCite profile' });
@@ -67,10 +67,7 @@ describe('EditorMetadataUpload', () => {
     ])('parses %s in place without navigating', async (filename, route) => {
         const fetchMock = vi
             .fn()
-            .mockResolvedValue({
-                ok: true,
-                json: async () => ({ success: true, metadata: { titles: [{ title: 'Imported', titleType: 'main-title' }] } }),
-            });
+            .mockImplementation(async () => Response.json({ success: true, metadata: { titles: [{ title: 'Imported', titleType: 'main-title' }] } }));
         vi.stubGlobal('fetch', fetchMock);
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
 
@@ -78,11 +75,7 @@ describe('EditorMetadataUpload', () => {
         fireEvent.change(screen.getByTestId('editor-metadata-file-input'), { target: { files: [file] } });
 
         await waitFor(() => expect(onImported).toHaveBeenCalledWith({ titles: [{ title: 'Imported', titleType: 'main-title' }] }));
-        expect(fetchMock).toHaveBeenCalledWith(route, expect.objectContaining({
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: expect.objectContaining({ Accept: 'application/json' }),
-        }));
+        expect(fetchMock).toHaveBeenCalledWith(route, expect.objectContaining({ method: 'POST' }));
         expect(fetchMock.mock.calls[0][1].body.has('revision')).toBe(false);
         expect(onImportingChange).toHaveBeenCalledWith(true);
         expect(onImportingChange).toHaveBeenCalledWith(false);
@@ -127,7 +120,7 @@ describe('EditorMetadataUpload', () => {
     });
 
     it('keeps the form unchanged after an invalid or rejected file', async () => {
-        const fetchMock = vi.fn().mockResolvedValue({ ok: false, json: async () => ({ success: false, message: 'Invalid DataCite document' }) });
+        const fetchMock = vi.fn().mockImplementation(async () => Response.json({ success: false, message: 'Invalid DataCite document' }, { status: 500 }));
         vi.stubGlobal('fetch', fetchMock);
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
 
@@ -144,11 +137,7 @@ describe('EditorMetadataUpload', () => {
         [419, 'Your session has expired. Reload the page and try again.'],
         [500, 'The file could not be imported. Try again.'],
     ])('shows an actionable error for a non-JSON HTTP %s response', async (status, message) => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-            ok: false,
-            status,
-            json: async () => { throw new SyntaxError('Unexpected token <'); },
-        }));
+        vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('<h1>Error</h1>', { status })));
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
 
         fireEvent.change(screen.getByTestId('editor-metadata-file-input'), { target: { files: [new File(['x'], 'import.xml')] } });

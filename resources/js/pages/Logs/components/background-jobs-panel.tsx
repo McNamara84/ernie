@@ -1,6 +1,5 @@
 import { Link } from '@inertiajs/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import {
     Ban,
     CheckCircle2,
@@ -25,6 +24,7 @@ import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
@@ -272,13 +272,11 @@ export default function BackgroundJobsPanel({ onActiveCountChange }: BackgroundJ
 
     const { data, isPlaceholderData, isError, refetch } = useQuery({
         queryKey: queryKeys.logs.backgroundJobs(status, type, page),
-        queryFn: async ({ signal }) =>
-            (
-                await axios.get<BackgroundJobsResponse>('/logs/background-jobs', {
-                    params: { ...(status === ALL ? {} : { status }), ...(type === ALL ? {} : { type }), page },
-                    signal,
-                })
-            ).data,
+        queryFn: ({ signal }) =>
+            apiRequest<BackgroundJobsResponse>('/logs/background-jobs', {
+                params: { ...(status === ALL ? {} : { status }), ...(type === ALL ? {} : { type }), page },
+                signal,
+            }),
         placeholderData: keepPreviousData,
         staleTime: 0,
         // A hidden browser tab pauses the interval and refreshes when it is shown again.

@@ -1,11 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { fireEvent, render, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 
 import RelatedWorkCsvImport from '@/components/curation/fields/related-work/related-work-csv-import';
+
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 describe('RelatedWorkCsvImport', () => {
     const onImport = vi.fn();
@@ -144,7 +146,7 @@ describe('RelatedWorkCsvImport', () => {
         const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:csv');
         vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
         vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-        vi.spyOn(axios, 'post').mockResolvedValue({ data: { occurrences: [], nextCursor: null } });
+        mockApi.post.mockResolvedValue({ occurrences: [], nextCursor: null });
         renderComponent();
         await user.click(screen.getByRole('button', { name: /download example/i }));
         const example = create.mock.calls[0][0] as Blob;

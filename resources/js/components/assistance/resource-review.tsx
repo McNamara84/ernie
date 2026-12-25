@@ -1,6 +1,5 @@
 import { Link, router } from '@inertiajs/react';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import { AlertTriangle, Check, ChevronsDown, ChevronsUp, RefreshCw, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -14,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AssistanceRequestError, assistanceReviewQueryOptions } from '@/hooks/use-assistance-review';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { awardUriInput, isAwardUriReady } from '@/lib/funding-award-uri';
 import { isRelationCorrectionReady, relationCorrectionInput } from '@/lib/relation-type-correction';
 import { isSubjectHierarchyReady } from '@/lib/subject-hierarchy';
@@ -63,7 +63,7 @@ async function retryDataCiteSyncFailures(failures: DataCiteSyncFailure[]): Promi
             .filter((failure) => failure.retry_url && failure.retryable !== false)
             .map(async (failure) => {
                 try {
-                    const { data } = await axios.post<{ success: boolean; message: string }>(failure.retry_url!);
+                    const data = await apiRequest<{ success: boolean; message: string }>(failure.retry_url!, { method: 'POST' });
 
                     return {
                         failure,
@@ -75,10 +75,7 @@ async function retryDataCiteSyncFailures(failures: DataCiteSyncFailure[]): Promi
                     return {
                         failure,
                         success: false,
-                        message:
-                            axios.isAxiosError(error) && typeof error.response?.data?.message === 'string'
-                                ? error.response.data.message
-                                : 'DataCite synchronization retry failed.',
+                        message: apiErrorMessage(error, 'DataCite synchronization retry failed.'),
                         rejected: true,
                     };
                 }
@@ -364,7 +361,7 @@ export function ResourceReview({
             // writes in order, so an older request can never finish after a newer one.
             preferenceRequestQueueRef.current = preferenceRequestQueueRef.current.then(async () => {
                 try {
-                    await axios.put(ASSISTANCE_ACCORDION_PREFERENCE_URL, { collapsed_assistant_ids: [...ids] });
+                    await apiRequest(ASSISTANCE_ACCORDION_PREFERENCE_URL, { method: 'PUT', body: { collapsed_assistant_ids: [...ids] } });
                 } catch {
                     toast.error('Failed to save the assistant display preference.');
                     return;
@@ -497,20 +494,23 @@ export function ResourceReview({
         setProcessingResources((current) => new Set(current).add(group.resource_id));
 
         try {
-            const { data } = await axios.post<BatchSuggestionResponse>(`/assistance/suggestions/batch/${action}`, {
-                resource_id: group.resource_id,
-                ...(reason ? { reason } : {}),
-                suggestions: items.map((item) => {
-                    const acceptanceInput = action === 'accept' ? acceptanceInputs[identity(item)] : undefined;
+            const data = await apiRequest<BatchSuggestionResponse>(`/assistance/suggestions/batch/${action}`, {
+                method: 'POST',
+                body: {
+                    resource_id: group.resource_id,
+                    ...(reason ? { reason } : {}),
+                    suggestions: items.map((item) => {
+                        const acceptanceInput = action === 'accept' ? acceptanceInputs[identity(item)] : undefined;
 
-                    return {
-                        assistant_id: item.review?.assistant_id ?? item.assistant_id,
-                        suggestion_id: item.id,
-                        ...(acceptanceInput ?? {}),
-                        ...relationCorrectionInput(item),
-                        ...awardUriInput(item),
-                    };
-                }),
+                        return {
+                            assistant_id: item.review?.assistant_id ?? item.assistant_id,
+                            suggestion_id: item.id,
+                            ...(acceptanceInput ?? {}),
+                            ...relationCorrectionInput(item),
+                            ...awardUriInput(item),
+                        };
+                    }),
+                },
             });
             const details = data.results.map((result) => `${result.assistant_name}: ${result.label} — ${result.message}`).join('\n');
 
@@ -533,11 +533,7 @@ export function ResourceReview({
             if (data.follow_ups.length > 0) onRorFollowUps(data.follow_ups);
             onReload();
         } catch (error) {
-            const message =
-                axios.isAxiosError(error) && typeof error.response?.data?.message === 'string'
-                    ? error.response.data.message
-                    : `Failed to ${action} the selected suggestions.`;
-            toast.error(message);
+            toast.error(apiErrorMessage(error, `Failed to ${action} the selected suggestions.`));
         } finally {
             setProcessingResources((current) => {
                 const next = new Set(current);

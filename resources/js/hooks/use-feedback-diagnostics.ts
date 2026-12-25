@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
-import axios, { type AxiosError } from 'axios';
 import { useEffect } from 'react';
 
+import { type ApiFailure, onApiFailure } from '@/lib/api-client';
 import {
     feedbackPathFromUrl,
     initializeFeedbackDiagnostics,
@@ -17,23 +17,19 @@ function javascriptErrorMessage(value: unknown, fallback: string): string {
     return fallback;
 }
 
-function httpDiagnostic(error: AxiosError): FeedbackHttpErrorDiagnostic | null {
-    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') return null;
-
-    const path = feedbackPathFromUrl(error.config?.url);
+function httpDiagnostic({ url, method, status }: ApiFailure): FeedbackHttpErrorDiagnostic | null {
+    const path = feedbackPathFromUrl(url);
     if (path === null || /\/feedback\/?$/.test(path)) return null;
 
-    const method = error.config?.method?.toUpperCase() ?? 'GET';
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(method)) return null;
 
-    const status = error.response?.status;
     return {
         type: 'http_error',
         occurred_at: new Date().toISOString(),
         method: method as FeedbackHttpErrorDiagnostic['method'],
         path,
-        ...(typeof status === 'number' ? { status } : {}),
-        message: sanitizeFeedbackDiagnosticMessage(typeof status === 'number' ? `HTTP request failed (${status})` : 'Network request failed'),
+        ...(status === null ? {} : { status }),
+        message: sanitizeFeedbackDiagnosticMessage(status === null ? 'Network request failed' : `HTTP request failed (${status})`),
     };
 }
 
@@ -65,14 +61,10 @@ export function useFeedbackDiagnostics(): void {
             }
         });
 
-        const interceptorId = axios.interceptors.response.use(
-            (response) => response,
-            (error: unknown) => {
-                const diagnostic = axios.isAxiosError(error) ? httpDiagnostic(error) : null;
-                if (diagnostic !== null) recordFeedbackDiagnostic(userId, diagnostic);
-                return Promise.reject(error);
-            },
-        );
+        const removeFailureListener = onApiFailure((failure) => {
+            const diagnostic = httpDiagnostic(failure);
+            if (diagnostic !== null) recordFeedbackDiagnostic(userId, diagnostic);
+        });
 
         const handleError = (event: ErrorEvent) => {
             const message = sanitizeFeedbackDiagnosticMessage(javascriptErrorMessage(event.error, event.message || 'JavaScript error'));
@@ -101,7 +93,7 @@ export function useFeedbackDiagnostics(): void {
 
         return () => {
             removeFinish();
-            axios.interceptors.response.eject(interceptorId);
+            removeFailureListener();
             window.removeEventListener('error', handleError);
             window.removeEventListener('unhandledrejection', handleRejection);
         };

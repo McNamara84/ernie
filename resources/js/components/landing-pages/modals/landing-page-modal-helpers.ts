@@ -1,5 +1,4 @@
-import { isAxiosError } from 'axios';
-
+import { apiErrorBody, apiErrorMessage, isApiStatus } from '@/lib/api-client';
 import {
     getDefaultIgsnTemplate,
     getDefaultTemplate,
@@ -203,25 +202,11 @@ export function buildLandingPagePreviewPayload(
 }
 
 export function isLandingPageNotFoundError(error: unknown): boolean {
-    return isAxiosError(error) && error.response?.status === 404;
+    return isApiStatus(error, 404);
 }
 
 export function getLandingPageRequestErrorMessage(error: unknown, fallback: string): string {
-    if (!isAxiosError(error)) {
-        return fallback;
-    }
+    const errors = Object.values(apiErrorBody<{ errors: Record<string, string | string[]> }>(error)?.errors ?? {});
 
-    const data = error.response?.data;
-
-    if (typeof data === 'object' && data !== null && 'message' in data && typeof data.message === 'string') {
-        return data.message;
-    }
-
-    if (typeof data === 'object' && data !== null && 'errors' in data && typeof data.errors === 'object' && data.errors !== null) {
-        return Object.values(data.errors as Record<string, string | string[]>)
-            .flat()
-            .join(', ');
-    }
-
-    return fallback;
+    return apiErrorMessage(error, errors.flat().join(', ') || fallback);
 }

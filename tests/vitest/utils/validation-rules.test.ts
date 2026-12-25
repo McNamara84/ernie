@@ -73,15 +73,10 @@ describe('Validation Rules Utilities', () => {
 
             const result = await checkDOIRegistration('10.1234/example');
             expect(result.isRegistered).toBe(true);
-            expect(fetch).toHaveBeenCalledWith(
-                'https://api.datacite.org/dois/10.1234%2Fexample',
-                expect.objectContaining({
-                    method: 'GET',
-                    headers: {
-                        Accept: 'application/vnd.api+json',
-                    },
-                }),
-            );
+            const [url, init] = vi.mocked(fetch).mock.calls[0];
+            expect(url).toBe('https://api.datacite.org/dois/10.1234%2Fexample');
+            // Other headers would cause a CORS preflight request.
+            expect([...(init?.headers as Headers)]).toEqual([['accept', 'application/vnd.api+json']]);
         });
 
         it('returns false for unregistered DOI', async () => {

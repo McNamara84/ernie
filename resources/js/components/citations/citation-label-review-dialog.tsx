@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { useEffect, useState } from 'react';
 
 import { CitationLabelText } from '@/components/citations/citation-label-text';
@@ -6,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
+import { apiRequest } from '@/lib/api-client';
 import { postCitationPreviewPage } from '@/lib/citation-preview';
 import { getSelectAllState } from '@/lib/select-all';
 import type { CitationLabelPart } from '@/types/landing-page';
@@ -100,8 +100,11 @@ export function CitationLabelReviewDialog({ ids, onClose }: { ids: number[]; onC
         setError('');
         try {
             for (let offset = 0; offset < rows.length; offset += 50) {
-                const { data } = await axios.post<{ results: ApplyResult[] }>('/resources/citation-labels/apply', {
-                    tokens: rows.slice(offset, offset + 50).map((row) => row.token),
+                const data = await apiRequest<{ results: ApplyResult[] }>('/resources/citation-labels/apply', {
+                    method: 'POST',
+                    body: {
+                        tokens: rows.slice(offset, offset + 50).map((row) => row.token),
+                    },
                 });
                 const statuses = Object.fromEntries(data.results.map(({ id, status }) => [id, status]));
                 setResults((previous) => ({ ...previous, ...statuses }));

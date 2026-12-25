@@ -7,7 +7,7 @@
  */
 import checksumTypeList from '@data/identifier-checksum-types.json';
 
-import { getMetaCsrfToken, getXsrfTokenFromCookie } from '@/lib/csrf-token';
+import { apiFetch } from '@/lib/api-client';
 
 /** Identifier types and name identifier schemes whose check digits the server verifies. */
 export const CHECKSUM_TYPES: readonly string[] = Object.freeze([...checksumTypeList]);
@@ -151,29 +151,10 @@ function parseResult(item: IdentifierChecksumItem, raw: unknown): IdentifierChec
     };
 }
 
-function requestHeaders(): Record<string, string> {
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'X-CSRF-TOKEN': getMetaCsrfToken() ?? '',
-    };
-    const cookieToken = getXsrfTokenFromCookie();
-    if (cookieToken) headers['X-XSRF-TOKEN'] = cookieToken;
-
-    return headers;
-}
-
 async function postChunk(items: IdentifierChecksumItem[], signal: AbortSignal | undefined): Promise<IdentifierChecksumResult[]> {
     let response: Response;
     try {
-        response = await fetch(IDENTIFIER_CHECKSUM_ENDPOINT, {
-            method: 'POST',
-            headers: requestHeaders(),
-            credentials: 'same-origin',
-            body: JSON.stringify({ items }),
-            signal,
-        });
+        response = await apiFetch(IDENTIFIER_CHECKSUM_ENDPOINT, { method: 'POST', body: { items }, signal });
     } catch (error) {
         if (isAbortError(error)) throw error;
         throw new IdentifierChecksumError(CHECKSUM_REQUEST_FAILED_MESSAGE, null, { cause: error });

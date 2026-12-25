@@ -1,4 +1,3 @@
-import axios, { isAxiosError } from 'axios';
 import { type MouseEvent as ReactMouseEvent, useCallback } from 'react';
 import { toast } from 'sonner';
 
@@ -13,6 +12,7 @@ import {
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
+import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 interface ReviewLinkBatchResponse {
     message: string;
@@ -77,10 +77,12 @@ export function ReviewLinkDialog({
 
             try {
                 const endpoint = reviewLinkEmailKind === 'migration' ? '/resources/send-review-link-migrations' : '/resources/send-review-links';
-                const response = await axios.post<ReviewLinkBatchResponse>(endpoint, {
-                    ids: selectedResourceIds,
+                const result = await apiRequest<ReviewLinkBatchResponse>(endpoint, {
+                    method: 'POST',
+                    body: {
+                        ids: selectedResourceIds,
+                    },
                 });
-                const result = response.data;
                 const queuedMessages = result.queued_messages ?? 0;
                 const successfulResources = result.successful_resources?.length ?? 0;
                 const failedResources = result.failed_resources?.length ?? 0;
@@ -106,19 +108,11 @@ export function ReviewLinkDialog({
             } catch (error) {
                 console.error('Failed to queue review emails:', error);
 
-                let message = reviewLinkEmailKind === 'migration' ? 'Failed to send review-link migration notices.' : 'Failed to send review links.';
-                if (isAxiosError(error) && error.response?.data && typeof error.response.data === 'object') {
-                    const responseData = error.response.data as { message?: unknown; errors?: Record<string, unknown> };
-                    const idsError = normalizeValidationMessage(responseData.errors?.ids);
+                const fallback =
+                    reviewLinkEmailKind === 'migration' ? 'Failed to send review-link migration notices.' : 'Failed to send review links.';
+                const idsError = normalizeValidationMessage(apiErrorBody<{ errors: Record<string, unknown> }>(error)?.errors?.ids);
 
-                    if (idsError) {
-                        message = idsError;
-                    } else if (typeof responseData.message === 'string' && responseData.message.trim() !== '') {
-                        message = responseData.message;
-                    }
-                }
-
-                toast.error(message);
+                toast.error(idsError ?? apiErrorMessage(error, fallback));
             } finally {
                 setIsSendingReviewLinks(false);
             }

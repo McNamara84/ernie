@@ -3,6 +3,8 @@
  * Provides reusable validation functions for common patterns
  */
 
+import { apiFetch } from '@/lib/api-client';
+
 /**
  * DOI Format Validation
  * Accepts both formats:
@@ -64,8 +66,7 @@ export async function checkDOIRegistration(doi: string): Promise<{
     error?: string;
 }> {
     try {
-        const response = await fetch(`https://api.datacite.org/dois/${encodeURIComponent(doi)}`, {
-            method: 'GET',
+        const response = await apiFetch(`https://api.datacite.org/dois/${encodeURIComponent(doi)}`, {
             headers: {
                 Accept: 'application/vnd.api+json',
             },

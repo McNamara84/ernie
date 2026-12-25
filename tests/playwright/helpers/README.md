@@ -127,6 +127,7 @@ Handles DataCite metadata form with validation (350+ lines):
 - `waitForAccordionState(accordionButton, expanded)` - Wait for accordion state
 - `waitForNavigation(page, urlPattern, timeout?)` - Wait for navigation
 - `waitForDebounce(page, ms?)` - Wait for debounced actions
+- `fillEditorTitle(titleInput, title)` (`helpers/editor-title.ts`) - Enter the main title right after the editor has loaded. Repeats the entry once if the browser lost it and records an `editor-title-refilled` annotation in the HTML report
 
 ### File Utilities
 - `resolveDatasetExample(fileName)` - Get path to dataset example file

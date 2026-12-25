@@ -74,10 +74,8 @@ describe('IGSN Core metadata download', () => {
         expect(screen.queryByRole('link', { name: 'Schema guide' })).not.toBeInTheDocument();
         await userEvent.click(action());
         await waitFor(() => expect(click).toHaveBeenCalledOnce());
-        expect(fetch).toHaveBeenCalledWith(
-            link.url,
-            expect.objectContaining({ headers: { Accept: 'application/xml' }, signal: expect.any(AbortSignal) }),
-        );
+        expect(fetch).toHaveBeenCalledWith(link.url, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+        expect(fetch.mock.calls[0][1].headers.get('Accept')).toBe('application/xml');
         expect(create).toHaveBeenCalledOnce();
         await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:test'), { timeout: 2000 });
     });

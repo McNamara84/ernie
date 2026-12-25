@@ -3,9 +3,9 @@ import { act, screen, waitFor, within } from '@tests/vitest/utils/render';
 import { describe, it } from 'vitest';
 
 import {
+    ApiError,
     authorRoles,
     availableCommunities,
-    axios,
     contributorInstitutionRoles,
     contributorPersonRoles,
     DataCiteForm,
@@ -17,6 +17,7 @@ import {
     fillRequiredContributor,
     languages,
     licenses,
+    mockApi,
     mockRouterVisit,
     mockSetupLandingPageModal,
     type MockSetupLandingPageModalProps,
@@ -166,27 +167,20 @@ describe('DataCiteForm', () => {
 
         it('does nothing on confirmation cancel, then saves, sets up a landing page, registers, and celebrates', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
 
-            mockedAxios.post.mockImplementation((url: string) => {
+            mockApi.post.mockImplementation((url: string) => {
                 if (url === '/editor/resources') {
-                    return Promise.resolve({
-                        data: { message: 'Validated', resource: { id: 42, publicStatus: 'review' } },
-                        status: 200,
-                    });
+                    return Promise.resolve({ message: 'Validated', resource: { id: 42, publicStatus: 'review' } });
                 }
 
                 if (url === '/resources/42/publish-doi') {
                     return Promise.resolve({
-                        data: {
-                            success: true,
-                            message: 'DOI registered successfully',
-                            doi: '10.83279/example',
-                            mode: 'test',
-                            updated: false,
-                            publishedRecordCounts: { resources: 120, igsns: 5, total: 125 },
-                        },
-                        status: 200,
+                        success: true,
+                        message: 'DOI registered successfully',
+                        doi: '10.83279/example',
+                        mode: 'test',
+                        updated: false,
+                        publishedRecordCounts: { resources: 120, igsns: 5, total: 125 },
                     });
                 }
 
@@ -208,10 +202,10 @@ describe('DataCiteForm', () => {
 
             await user.click(screen.getByTestId('datacite-action-button'));
             expect(await screen.findByTestId('editor-datacite-confirmation-dialog')).toBeInTheDocument();
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
 
             await user.click(screen.getByRole('button', { name: 'Cancel' }));
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
 
             await user.click(screen.getByTestId('datacite-action-button'));
             const confirmButton = await screen.findByTestId('confirm-editor-datacite-action');
@@ -219,21 +213,21 @@ describe('DataCiteForm', () => {
             await user.click(confirmButton);
 
             await waitFor(() => expect(screen.getByTestId('setup-landing-page-modal')).toBeInTheDocument());
-            expect(mockedAxios.post).toHaveBeenCalledTimes(1);
-            expect(mockedAxios.post.mock.calls[0][0]).toBe('/editor/resources');
+            expect(mockApi.post).toHaveBeenCalledTimes(1);
+            expect(mockApi.post.mock.calls[0][0]).toBe('/editor/resources');
 
             let modalProps = mockSetupLandingPageModal.mock.lastCall?.[0] as MockSetupLandingPageModalProps;
             expect(modalProps.context).toBe('editor-registration');
             act(() => modalProps.onClose?.());
             expect(toast.info).toHaveBeenCalledWith('DataCite registration cancelled. Your validated resource has been saved.');
-            expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+            expect(mockApi.post).toHaveBeenCalledTimes(1);
 
             await user.click(screen.getByTestId('datacite-action-button'));
             const secondConfirmButton = await screen.findByTestId('confirm-editor-datacite-action');
             await waitFor(() => expect(secondConfirmButton).toBeEnabled());
             await user.click(secondConfirmButton);
             await waitFor(() => expect(screen.getByTestId('setup-landing-page-modal')).toBeInTheDocument());
-            expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+            expect(mockApi.post).toHaveBeenCalledTimes(2);
 
             modalProps = mockSetupLandingPageModal.mock.lastCall?.[0] as MockSetupLandingPageModalProps;
             await act(async () => {
@@ -250,8 +244,8 @@ describe('DataCiteForm', () => {
                 });
             });
 
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(3));
-            expect(mockedAxios.post.mock.calls[2]).toEqual([
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(3));
+            expect(mockApi.post.mock.calls[2]).toEqual([
                 '/resources/42/publish-doi',
                 { prefix: '10.83279', force: false, confirm_publication: true },
             ]);
@@ -284,21 +278,19 @@ describe('DataCiteForm', () => {
         it('offers local validation on a published resource while URL label updates are pending', async () => {
             const user = userEvent.setup();
             const url = 'https://example.org/catalogue';
-            vi.mocked(axios.post).mockResolvedValue({
-                data: {
-                    occurrences: [
-                        {
-                            id: 8,
-                            resourceId: 7,
-                            resourceTitle: 'Earlier record',
-                            identifier: url,
-                            relationType: 'Cites',
-                            label: 'Old',
-                            token: 'proof',
-                        },
-                    ],
-                    nextCursor: null,
-                },
+            mockApi.post.mockResolvedValue({
+                occurrences: [
+                    {
+                        id: 8,
+                        resourceId: 7,
+                        resourceTitle: 'Earlier record',
+                        identifier: url,
+                        relationType: 'Cites',
+                        label: 'Old',
+                        token: 'proof',
+                    },
+                ],
+                nextCursor: null,
             });
             await renderDataCiteForm({ initialResourceId: '42', initialPublicStatus: 'published' });
             await ensureRelatedWorkOpen(user);
@@ -369,7 +361,6 @@ describe('DataCiteForm', () => {
         it.each(['published', 'dead'] as const)('opens a %s landing page without saving invalid editor changes', async (publicStatus) => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const openSpy = vi.spyOn(window, 'open').mockImplementation(() => window);
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
 
             await renderDataCiteForm({
                 initialResourceId: '42',
@@ -392,21 +383,23 @@ describe('DataCiteForm', () => {
             await user.click(showLandingPageButton);
 
             expect(openSpy).toHaveBeenCalledWith('https://example.test/landing-page', '_blank', 'noopener,noreferrer');
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
         });
 
         it('saves corrected metadata and explicitly publishes a missing DOI for a public landing page', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            vi.mocked(axios.get).mockImplementation((url) =>
-                Promise.resolve({
-                    data: url.endsWith('/datacite-status')
-                        ? { state: 'missing', mode: 'production', can_update: false, can_publish: true, publication: null }
-                        : { test: ['10.83279'], production: ['10.5880'], test_mode: false },
-                }),
-            );
-            vi.mocked(axios.post)
-                .mockResolvedValueOnce({ data: { message: 'Validated', resource: { id: 42, publicStatus: 'published' } } })
-                .mockResolvedValueOnce({ data: { success: true, doi: '10.5880/preassigned', mode: 'production', updated: false } });
+            mockApi.get.mockImplementation((url) => {
+                if (url.endsWith('/datacite-status')) {
+                    return Promise.resolve({ state: 'missing', mode: 'production', can_update: false, can_publish: true, publication: null });
+                }
+
+                return url === '/api/datacite/prefixes'
+                    ? Promise.resolve({ test: ['10.83279'], production: ['10.5880'], test_mode: false })
+                    : undefined;
+            });
+            mockApi.post
+                .mockResolvedValueOnce({ message: 'Validated', resource: { id: 42, publicStatus: 'published' } })
+                .mockResolvedValueOnce({ success: true, doi: '10.5880/preassigned', mode: 'production', updated: false });
 
             await renderDataCiteForm({
                 initialResourceId: '42',
@@ -433,12 +426,12 @@ describe('DataCiteForm', () => {
             await fillRequiredAbstract(user);
             await user.click(screen.getByRole('button', { name: 'Update DataCite metadata' }));
             const confirmButton = await screen.findByRole('button', { name: 'Publish DOI and landing page' });
-            expect(axios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             await user.click(confirmButton);
 
-            await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(2));
-            expect(vi.mocked(axios.post).mock.calls[0][0]).toBe('/editor/resources');
-            expect(axios.post).toHaveBeenNthCalledWith(2, '/resources/42/publish-doi', { prefix: '', force: false, confirm_publication: true });
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(2));
+            expect(mockApi.post.mock.calls[0][0]).toBe('/editor/resources');
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/resources/42/publish-doi', { prefix: '', force: false, confirm_publication: true });
         });
 
         it.each(['success', 'temporary-busy', 'superseded'] as const)(
@@ -448,47 +441,36 @@ describe('DataCiteForm', () => {
                 using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
 
                 const user = userEvent.setup({ pointerEventsCheck: 0 });
-                const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
                 const busyMessage =
                     outcome === 'superseded'
                         ? 'A newer DOI update superseded this request. Reload the resource before retrying.'
                         : 'Your metadata is saved in ERNIE. DataCite is temporarily busy; the external update has not been confirmed. Please retry shortly.';
                 let updateAttempts = 0;
 
-                mockedAxios.post.mockImplementation((url: string) => {
+                mockApi.post.mockImplementation((url: string) => {
                     if (url === '/editor/resources') {
                         return Promise.resolve({
-                            data: {
-                                message: 'Validated',
-                                resource: { id: 42, publicStatus: 'published' },
-                                relatedWorkLabels: [{ id: 11, citation_label: 'Accepted citation', citation_label_hash: 'accepted' }],
-                            },
-                            status: 200,
+                            message: 'Validated',
+                            resource: { id: 42, publicStatus: 'published' },
+                            relatedWorkLabels: [{ id: 11, citation_label: 'Accepted citation', citation_label_hash: 'accepted' }],
                         });
                     }
 
                     if (url === '/resources/42/update-datacite-metadata') {
                         if (outcome !== 'success' && updateAttempts++ === 0) {
-                            return Promise.reject({
-                                isAxiosError: true,
-                                response: {
-                                    status: outcome === 'superseded' ? 409 : 503,
-                                    data: {
-                                        error: outcome === 'superseded' ? 'doi_update_superseded' : 'datacite_temporarily_busy',
-                                        message: busyMessage,
-                                    },
-                                },
-                            });
+                            return Promise.reject(
+                                new ApiError('Request failed', outcome === 'superseded' ? 409 : 503, {
+                                    error: outcome === 'superseded' ? 'doi_update_superseded' : 'datacite_temporarily_busy',
+                                    message: busyMessage,
+                                }),
+                            );
                         }
                         return Promise.resolve({
-                            data: {
-                                success: true,
-                                message: 'DOI metadata updated successfully',
-                                doi: '10.5880/example',
-                                mode: 'production',
-                                updated: true,
-                            },
-                            status: 200,
+                            success: true,
+                            message: 'DOI metadata updated successfully',
+                            doi: '10.5880/example',
+                            mode: 'production',
+                            updated: true,
                         });
                     }
 
@@ -520,23 +502,23 @@ describe('DataCiteForm', () => {
                 await fillRequiredContributor(user);
                 await fillRequiredAbstract(user);
                 await user.click(screen.getByRole('button', { name: 'Update DataCite metadata' }));
-                expect(mockedAxios.post).not.toHaveBeenCalled();
+                expect(mockApi.post).not.toHaveBeenCalled();
 
                 const confirmButton = await screen.findByTestId('confirm-editor-datacite-action');
                 await waitFor(() => expect(confirmButton).toBeEnabled());
                 await user.click(confirmButton);
 
-                await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(2));
-                expect(mockedAxios.post.mock.calls[0][0]).toBe('/editor/resources');
-                expect(mockedAxios.post.mock.calls[1]).toEqual(['/resources/42/update-datacite-metadata', { prefix: '', force: false }]);
+                await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(2));
+                expect(mockApi.post.mock.calls[0][0]).toBe('/editor/resources');
+                expect(mockApi.post.mock.calls[1]).toEqual(['/resources/42/update-datacite-metadata', { prefix: '', force: false }]);
                 if (outcome !== 'success') {
                     expect(await screen.findByText(busyMessage)).toBeInTheDocument();
                     expect(mockRouterVisit).not.toHaveBeenCalled();
                     expect(screen.getByDisplayValue('Published Dataset')).toBeInTheDocument();
                     await waitFor(() => expect(confirmButton).toBeEnabled());
                     await user.click(confirmButton);
-                    await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(3));
-                    expect(mockedAxios.post.mock.calls.filter(([url]) => url === '/editor/resources')).toHaveLength(1);
+                    await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(3));
+                    expect(mockApi.post.mock.calls.filter(([url]) => url === '/editor/resources')).toHaveLength(1);
                 }
                 expect(mockRouterVisit).toHaveBeenCalledWith('/resources');
                 expect(screen.queryByTestId('doi-registration-success-dialog')).not.toBeInTheDocument();
@@ -548,10 +530,7 @@ describe('DataCiteForm', () => {
                 if (outcome !== 'success')
                     expect(diagnostic).toHaveBeenCalledWith(
                         'Editor DataCite action failed',
-                        expect.objectContaining({
-                            isAxiosError: true,
-                            response: expect.objectContaining({ status: outcome === 'superseded' ? 409 : 503 }),
-                        }),
+                        expect.objectContaining({ name: 'ApiError', status: outcome === 'superseded' ? 409 : 503 }),
                     );
             },
         );

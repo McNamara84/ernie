@@ -1,7 +1,7 @@
-import axios from 'axios';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { SortState } from '@/components/ui/sortable-table-header';
+import { apiRequest } from '@/lib/api-client';
 
 export type IgsnPageUnit = 'samples' | 'roots' | 'matches';
 
@@ -142,7 +142,7 @@ export function useIgsnHierarchy(samples: IgsnListRow[], unit: IgsnPageUnit, sor
             setBranch({ ...branch, state: 'loading' });
             try {
                 for (let count = 0; count < pages && branch.hasMore; count++) {
-                    const { data } = await axios.get<{ igsns: IgsnListRow[]; has_more: boolean }>(`/igsns/${id}/children`, {
+                    const data = await apiRequest<{ igsns: IgsnListRow[]; has_more: boolean }>(`/igsns/${id}/children`, {
                         params: { sort: key, direction, page: branch.nextPage },
                         signal: controller.signal,
                     });

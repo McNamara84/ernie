@@ -371,20 +371,17 @@ describe('checkIdentifiers', () => {
         const controller = new AbortController();
 
         await expect(checkIdentifiers([{ type: 'ISBN', value: '1' }], { signal: controller.signal })).rejects.toBe(abort);
-        expect(fetchSpy).toHaveBeenCalledWith(
-            IDENTIFIER_CHECKSUM_ENDPOINT,
-            expect.objectContaining({ method: 'POST', signal: controller.signal, credentials: 'same-origin' }),
-        );
+        expect(fetchSpy).toHaveBeenCalledWith(IDENTIFIER_CHECKSUM_ENDPOINT, expect.objectContaining({ method: 'POST', signal: controller.signal }));
     });
 });
 
 describe('checkIdentifiers without a CSRF meta tag', () => {
-    it('sends an empty X-CSRF-TOKEN header like the DOI validation request', async () => {
+    it('sends the request without an X-CSRF-TOKEN header', async () => {
         clearIdentifierChecksumCache();
         const requests = respondWith();
 
         await checkIdentifiers([{ type: 'ISNI', value: '0000 0001 2103 2683' }]);
 
-        expect(requests[0].headers.get('X-CSRF-TOKEN')).toBe('');
+        expect(requests[0].headers.has('X-CSRF-TOKEN')).toBe(false);
     });
 });

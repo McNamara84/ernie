@@ -1,16 +1,13 @@
 import '../css/app.css';
 
 import { createInertiaApp, type ResolvedComponent } from '@inertiajs/react';
-import axios, { type InternalAxiosRequestConfig } from 'axios';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 
 import { initializeTheme } from './hooks/use-appearance';
 import { initializeFontSize } from './hooks/use-font-size';
-import { buildCsrfHeaders, syncXsrfTokenToAxios } from './lib/csrf-token';
 import { formatInertiaPageTitle } from './lib/inertia-page-title';
 import { createQueryClient } from './lib/query-client';
-import { normalizeUrlLike } from './lib/url-normalizer';
 import { QueryProvider } from './providers/query-provider';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
@@ -34,67 +31,6 @@ if (typeof document !== 'undefined' && !document.getElementById(notificationStyl
     `;
     document.head.appendChild(style);
 }
-
-// Configure Axios for CSRF token with dynamic token refresh
-axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
-
-const applyAxiosCsrfHeaders = () => {
-    const headers = buildCsrfHeaders();
-
-    if (!headers['X-CSRF-TOKEN'] && !headers['X-XSRF-TOKEN']) {
-        console.error('CSRF token not found: https://laravel.com/docs/csrf#csrf-x-csrf-token');
-        return;
-    }
-
-    Object.entries(headers).forEach(([key, value]) => {
-        axios.defaults.headers.common[key] = value;
-    });
-};
-
-applyAxiosCsrfHeaders();
-
-// Add axios interceptor to refresh CSRF token on each request
-axios.interceptors.request.use(
-    function (config) {
-        if (typeof config.baseURL === 'string') {
-            const normalizedBaseUrl = normalizeUrlLike(config.baseURL);
-
-            if (normalizedBaseUrl !== config.baseURL && import.meta.env.DEV) {
-                console.debug('[Axios] Normalized baseURL', {
-                    from: config.baseURL,
-                    to: normalizedBaseUrl,
-                });
-            }
-
-            config.baseURL = normalizedBaseUrl;
-        }
-
-        if (typeof config.url === 'string') {
-            const normalizedUrl = normalizeUrlLike(config.url);
-
-            if (normalizedUrl !== config.url && import.meta.env.DEV) {
-                console.debug('[Axios] Normalized url', {
-                    from: config.url,
-                    to: normalizedUrl,
-                });
-            }
-
-            config.url = normalizedUrl;
-        }
-
-        // Get fresh CSRF token for each request
-        const freshHeaders = buildCsrfHeaders();
-        config.headers = config.headers ?? {};
-
-        Object.entries(freshHeaders).forEach(([key, value]) => {
-            config.headers![key] = value;
-        });
-        return config;
-    },
-    function (error) {
-        return Promise.reject(error);
-    },
-);
 
 // Track if we've shown the CSRF refresh notification to avoid spamming
 let csrfRefreshNotificationShown = false;
@@ -157,160 +93,7 @@ function showSessionRefreshNotification(): void {
     }, 3000);
 }
 
-// Extended Axios request config with retry tracking
-interface AxiosRequestConfigWithRetry extends InternalAxiosRequestConfig {
-    _retry?: boolean;
-}
-
-// Track if we're currently refreshing the CSRF token to avoid loops
-let isRefreshingCsrf = false;
-let failedQueue: Array<{
-    resolve: (value: unknown) => void;
-    reject: (reason?: unknown) => void;
-}> = [];
-
-/**
- * Refresh the CSRF token via the Sanctum endpoint.
- * Returns true if successful, false otherwise.
- */
-async function refreshCsrfToken(): Promise<boolean> {
-    try {
-        await axios.get('/sanctum/csrf-cookie', {
-            withCredentials: true,
-            timeout: 5000,
-            // Skip the interceptor for this request to avoid infinite loops
-            headers: { 'X-Skip-CSRF-Refresh': 'true' },
-        });
-
-        // Use shared helper to sync token to axios headers
-        const token = syncXsrfTokenToAxios(axios.defaults.headers.common);
-
-        if (token) {
-            if (import.meta.env.DEV) {
-                console.debug('[CSRF] Token refreshed successfully');
-            }
-            return true;
-        }
-
-        return false;
-    } catch (error) {
-        if (import.meta.env.DEV) {
-            console.warn('[CSRF] Failed to refresh token:', error);
-        }
-        return false;
-    }
-}
-
-/**
- * Process queued requests after CSRF refresh
- */
-function processQueue(success: boolean): void {
-    failedQueue.forEach(({ resolve, reject }) => {
-        if (success) {
-            resolve(true);
-        } else {
-            reject(new Error('CSRF refresh failed'));
-        }
-    });
-    failedQueue = [];
-}
-
-// Add response interceptor to handle CSRF token refresh on 419 errors
-axios.interceptors.response.use(
-    function (response) {
-        return response;
-    },
-    async function (error) {
-        const originalRequest = error.config as AxiosRequestConfigWithRetry;
-
-        // Check if this is a 419 error and we haven't already tried to refresh
-        if (error.response?.status === 419 && !originalRequest._retry && !originalRequest.headers?.['X-Skip-CSRF-Refresh']) {
-            // If we're already refreshing, queue this request (mark as _retry to prevent loops)
-            if (isRefreshingCsrf) {
-                originalRequest._retry = true;
-                return new Promise((resolve, reject) => {
-                    failedQueue.push({ resolve, reject });
-                }).then(() => axios(originalRequest));
-            }
-
-            originalRequest._retry = true;
-            isRefreshingCsrf = true;
-
-            try {
-                const refreshed = await refreshCsrfToken();
-
-                if (refreshed) {
-                    processQueue(true);
-                    isRefreshingCsrf = false;
-
-                    // Rebuild headers from the correct sources:
-                    // - X-CSRF-TOKEN from the (unencrypted) meta tag
-                    // - X-XSRF-TOKEN from the (encrypted) cookie
-                    // Never copy the cookie value into X-CSRF-TOKEN.
-                    const freshHeaders = buildCsrfHeaders();
-                    if (freshHeaders['X-CSRF-TOKEN']) {
-                        originalRequest.headers['X-CSRF-TOKEN'] = freshHeaders['X-CSRF-TOKEN'];
-                    }
-                    if (freshHeaders['X-XSRF-TOKEN']) {
-                        originalRequest.headers['X-XSRF-TOKEN'] = freshHeaders['X-XSRF-TOKEN'];
-                    }
-
-                    if (import.meta.env.DEV) {
-                        console.debug('[CSRF] Retrying request after token refresh');
-                    }
-
-                    return axios(originalRequest);
-                }
-            } catch {
-                // Exception during refresh - handled below
-            }
-
-            // If refresh failed (returned false or threw), clean up state before reload
-            processQueue(false);
-            isRefreshingCsrf = false;
-
-            console.warn('CSRF token refresh failed, reloading page...');
-
-            try {
-                sessionStorage.setItem('csrf_refresh_pending', 'true');
-            } catch {
-                // Intentionally ignored
-            }
-
-            window.location.reload();
-            return new Promise(() => {});
-        }
-
-        return Promise.reject(error);
-    },
-);
-
-// Fallback interceptor: handle 419 errors on retried requests (session expired beyond CSRF)
-axios.interceptors.response.use(
-    (response) => response,
-    (error) => {
-        const config = error.config as AxiosRequestConfigWithRetry;
-
-        // If this is a 419 on a retried request, the session is truly expired
-        // (not just a CSRF mismatch). Reload to let the user re-authenticate.
-        if (error.response?.status === 419 && config?._retry) {
-            console.warn('[CSRF] Session expired after retry, reloading page...');
-
-            try {
-                sessionStorage.setItem('csrf_refresh_pending', 'true');
-            } catch {
-                // Intentionally ignored
-            }
-
-            window.location.reload();
-            return new Promise(() => {});
-        }
-
-        return Promise.reject(error);
-    },
-);
-
-// Check if we just refreshed due to CSRF mismatch and show notification
+// Check if lib/api-client.ts just reloaded the page because of an expired session and show notification
 try {
     if (sessionStorage.getItem('csrf_refresh_pending') === 'true') {
         sessionStorage.removeItem('csrf_refresh_pending');
@@ -347,19 +130,6 @@ createInertiaApp({
         );
     },
     progress: false,
-});
-
-// Listen for page events to refresh CSRF token
-document.addEventListener('inertia:finish', () => {
-    const headers = buildCsrfHeaders();
-
-    if (Object.keys(headers).length === 0) {
-        return;
-    }
-
-    Object.entries(headers).forEach(([key, value]) => {
-        axios.defaults.headers.common[key] = value;
-    });
 });
 
 document.addEventListener('inertia:error', (event) => {

@@ -1,4 +1,3 @@
-import axios from 'axios';
 import { Copy } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
@@ -6,6 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { apiRequest } from '@/lib/api-client';
 import { IgsnCoreDownload } from '@/pages/LandingPages/components/IgsnCoreDownload';
 
 interface PreviewItem {
@@ -66,9 +66,8 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
         setItems([]);
         setJson('');
         setError('');
-        void axios
-            .get<PreviewPage>(path, { params: { page }, signal: request.signal })
-            .then(({ data }) => {
+        void apiRequest<PreviewPage>(path, { params: { page }, signal: request.signal })
+            .then((data) => {
                 if (request.signal.aborted) return;
                 setItems(data.items);
                 setLastPage(data.pagination.last_page);
@@ -85,9 +84,8 @@ export function IgsnRegistrationPreview({ runId }: { runId: string }) {
         setParentNeedsReview(false);
         if (selected?.status !== 'preview_ready') return;
         const request = new AbortController();
-        void axios
-            .get<{ payload: object; parent_needs_review?: boolean }>(`${path}/${selected.id}/preview`, { signal: request.signal })
-            .then(({ data }) => {
+        void apiRequest<{ payload: object; parent_needs_review?: boolean }>(`${path}/${selected.id}/preview`, { signal: request.signal })
+            .then((data) => {
                 if (!request.signal.aborted) {
                     setJson(JSON.stringify(data.payload, null, 2));
                     setParentNeedsReview(data.parent_needs_review === true);

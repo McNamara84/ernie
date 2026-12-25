@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from '../fixtures/authenticated';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { navigateWithTlsRetry } from '../helpers/navigation';
 import { waitForAccordionState } from '../helpers/test-helpers';
 
@@ -256,7 +257,7 @@ test.describe('ROR identifiers in the editor', () => {
 
     test('funding: confirms an exact ROR, saves custom name and round trips the identifier', async ({ page }) => {
         const title = `ROR entry regression ${Date.now()}`;
-        await page.getByTestId('main-title-input').fill(title);
+        await fillEditorTitle(page.getByTestId('main-title-input'), title);
         const input = await addFundingReference(page);
         await input.fill(`My Funding Institute (${rorId})`);
         await input.press('Escape');
@@ -288,7 +289,7 @@ test.describe('ROR identifiers in the editor', () => {
     });
 
     test('blocks draft saves for unknown ROR IDs until explicitly discarded', async ({ page }) => {
-        await page.getByTestId('main-title-input').fill('Unconfirmed ROR must not be saved');
+        await fillEditorTitle(page.getByTestId('main-title-input'), 'Unconfirmed ROR must not be saved');
         const input = await addFundingReference(page);
         await input.fill('012345678');
         const requests: string[] = [];

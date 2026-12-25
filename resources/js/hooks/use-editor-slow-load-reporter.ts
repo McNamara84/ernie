@@ -1,6 +1,6 @@
-import axios from 'axios';
 import { useEffect, useRef } from 'react';
 
+import { apiRequest } from '@/lib/api-client';
 import { editorLoadSlowUrl, getEditorLoadElapsedMs, hasReportedSlowEditorLoad, markSlowEditorLoadReported } from '@/lib/editor-load';
 import type { EditorClientLoadStage, EditorLoadContext } from '@/types/editor-load';
 
@@ -34,11 +34,13 @@ export function useEditorSlowLoadReporter(
                 return;
             }
 
-            void axios
-                .post(editorLoadSlowUrl(context.token), {
+            void apiRequest(editorLoadSlowUrl(context.token), {
+                method: 'POST',
+                body: {
                     stage: stageRef.current,
                     progress: Math.max(0, Math.min(100, Math.round(progressRef.current))),
-                })
+                },
+            })
                 .then(() => markSlowEditorLoadReported(context.token))
                 .catch(() => {
                     if (!cancelled && attempt < MAX_REPORT_ATTEMPTS) {

@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import type { AnchorHTMLAttributes, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,7 +20,7 @@ vi.mock('@inertiajs/react', () => ({
     router: { reload: vi.fn(), get: vi.fn() },
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children?: ReactNode }) => <div>{children}</div> }));
-vi.mock('axios', () => ({ default: { post: vi.fn(), get: vi.fn(), isAxiosError: vi.fn(() => false) } }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 const fingerprint = 'a'.repeat(64);
@@ -99,7 +99,7 @@ function renderPage(grouped = false, items = [suggestion()]) {
 }
 beforeEach(() => {
     window.localStorage.clear();
-    vi.mocked(axios.post).mockResolvedValue({ data: { success: true, message: 'Saved.', results: [], follow_ups: [], failure_count: 0 } });
+    mockApi.post.mockResolvedValue({ success: true, message: 'Saved.', results: [], follow_ups: [], failure_count: 0 });
 });
 
 describe('relation correction review', () => {
@@ -171,7 +171,7 @@ describe('relation correction review', () => {
         }
         await user.click(checkbox);
         expect(checkbox).not.toBeChecked();
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
     it('blocks both batch actions if an already selected correction becomes incomplete', async () => {
         const user = userEvent.setup();
@@ -183,7 +183,7 @@ describe('relation correction review', () => {
             expect(button).toBeDisabled();
             await user.click(button);
         }
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
     it.each(['Accept', 'Decline'])('excludes incomplete corrections from select-all and the batch %s payload', async (action) => {
         const user = userEvent.setup();
@@ -195,7 +195,7 @@ describe('relation correction review', () => {
         expect(screen.getByRole('checkbox', { name: 'Select Relation Type Correction: Incomplete correction' })).not.toBeChecked();
         await user.click(screen.getByRole('button', { name: action }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith(`/assistance/suggestions/batch/${action.toLowerCase()}`, {
+            expect(mockApi.post).toHaveBeenCalledWith(`/assistance/suggestions/batch/${action.toLowerCase()}`, {
                 resource_id: 10,
                 suggestions: [{ assistant_id: manifest.id, suggestion_id: 11, relation_type_correction_fingerprint: fingerprint }],
             }),
@@ -206,7 +206,7 @@ describe('relation correction review', () => {
         renderPage();
         await user.click(screen.getByRole('button', { name: action }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith(`/assistance/relation-type-correction/11/${action.toLowerCase()}`, {
+            expect(mockApi.post).toHaveBeenCalledWith(`/assistance/relation-type-correction/11/${action.toLowerCase()}`, {
                 relation_type_correction_fingerprint: fingerprint,
             }),
         );
@@ -217,7 +217,7 @@ describe('relation correction review', () => {
         await user.click(screen.getByRole('checkbox', { name: 'Select Relation Type Correction: Is Part Of' }));
         await user.click(screen.getByRole('button', { name: action }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith(`/assistance/suggestions/batch/${action.toLowerCase()}`, {
+            expect(mockApi.post).toHaveBeenCalledWith(`/assistance/suggestions/batch/${action.toLowerCase()}`, {
                 resource_id: 10,
                 suggestions: [{ assistant_id: manifest.id, suggestion_id: 11, relation_type_correction_fingerprint: fingerprint }],
             }),

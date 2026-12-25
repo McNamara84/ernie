@@ -1,4 +1,3 @@
-import axios, { isAxiosError } from 'axios';
 import { type FormEvent, useId, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -6,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 
 export function CollectorReviewDialog({
     sampleId,
@@ -31,21 +31,20 @@ export function CollectorReviewDialog({
         setSaving(true);
         setError('');
         try {
-            await axios.patch('/igsns/' + sampleId + '/collector', {
-                type,
-                name,
-                given_name: type === 'Personal' ? givenName : null,
-                family_name: type === 'Personal' ? familyName : null,
-                orcid: type === 'Personal' ? orcid : null,
+            await apiRequest('/igsns/' + sampleId + '/collector', {
+                method: 'PATCH',
+                body: {
+                    type,
+                    name,
+                    given_name: type === 'Personal' ? givenName : null,
+                    family_name: type === 'Personal' ? familyName : null,
+                    orcid: type === 'Personal' ? orcid : null,
+                },
             });
             setOpen(false);
             onSaved();
         } catch (failure) {
-            setError(
-                isAxiosError<{ message?: string }>(failure)
-                    ? (failure.response?.data.message ?? 'The collector could not be saved.')
-                    : 'The collector could not be saved.',
-            );
+            setError(apiErrorMessage(failure, 'The collector could not be saved.'));
         } finally {
             setSaving(false);
         }
