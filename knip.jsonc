@@ -3,11 +3,6 @@
     // `npm run knip:check` runs in production mode: code that only a test imports counts as unused.
     "entry": ["resources/js/{app,ssr,swagger}.tsx!", "resources/js/pages/**/*.tsx!"],
     "project": ["resources/js/**/*.{ts,tsx}!"],
-    "ignore": [
-        // React Hook Form and Zod building blocks, kept until the Data Editor form moves to them or drops them.
-        "resources/js/schemas/**",
-        "resources/js/components/curation/form-fields/**"
-    ],
     "ignoreDependencies": [
         // Used by vite.config.ts.
         "@fontsource/instrument-sans",

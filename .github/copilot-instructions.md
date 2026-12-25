@@ -150,7 +150,7 @@ npm run check:parity
 - **Auth:** `auth/login.tsx`, `auth/forgot-password.tsx`, `auth/reset-password.tsx`, `auth/welcome.tsx`, etc.
 
 #### Components (`resources/js/components/`)
-- **Curation:** `curation/datacite-form.tsx`, `curation/fields/` (author, contributor, date, description, keywords, license, etc.), `curation/form-fields/` (reusable form input wrappers), `curation/modals/`, `curation/types/`, `curation/utils/`
+- **Curation:** `curation/datacite-form.tsx`, `curation/fields/` (author, contributor, date, description, keywords, license, etc.), `curation/modals/`, `curation/types/`, `curation/utils/`
 - **IGSN:** `igsns/bulk-actions-toolbar.tsx`, `igsns/igsn-filters.tsx`, `igsns/status-badge.tsx`
 - **Docs:** `docs/docs-section.tsx`, `docs/docs-sidebar.tsx`, `docs/docs-tabs.tsx`, `docs/docs-code-block.tsx`, `docs/workflow-steps.tsx`
 - **Portal:** `portal/PortalFilters.tsx`, `portal/PortalMap.tsx`, `portal/PortalResultCard.tsx`, `portal/PortalResultList.tsx`
