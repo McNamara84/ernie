@@ -1,11 +1,11 @@
 import { Link } from '@inertiajs/react';
-import axios, { isAxiosError } from 'axios';
 import { Copy } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { apiRequest } from '@/lib/api-client';
 import type { LandingPageTemplateConfig, LandingPageTemplateUsage, LandingPageTemplateUsageEntry } from '@/types/landing-page';
 
 interface TemplateUsageListProps {
@@ -54,18 +54,13 @@ export function TemplateUsageList({ template, initialUsage = null, onUsageLoaded
         const controller = new AbortController();
         setState({ status: 'loading' });
 
-        axios
-            .get<LandingPageTemplateUsage>(`/landing-pages/${template.id}/usage`, { signal: controller.signal })
-            .then((response) => {
-                setState({ status: 'loaded', usage: response.data });
-                onUsageLoadedRef.current?.(response.data);
+        apiRequest<LandingPageTemplateUsage>(`/landing-pages/${template.id}/usage`, { signal: controller.signal })
+            .then((usage) => {
+                setState({ status: 'loaded', usage });
+                onUsageLoadedRef.current?.(usage);
             })
-            .catch((error: unknown) => {
-                if (axios.isCancel(error) || (isAxiosError(error) && error.code === 'ERR_CANCELED')) {
-                    return;
-                }
-
-                setState({ status: 'error' });
+            .catch(() => {
+                if (!controller.signal.aborted) setState({ status: 'error' });
             });
 
         return () => controller.abort();

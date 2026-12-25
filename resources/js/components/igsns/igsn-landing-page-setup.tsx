@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 import { getLandingPageRequestErrorMessage } from '@/components/landing-pages/modals/landing-page-modal-helpers';
@@ -10,6 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useLandingPageTemplates } from '@/hooks/use-landing-page-lookups';
+import { apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 
 const endpoint = '/igsns/landing-page-setup';
@@ -48,18 +48,16 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
     // Each preview reserves the exact selection to create, so an earlier one is never reused.
     const previewQuery = useQuery({
         queryKey: queryKeys.igsnLandingPageSetup.preview(ids, publish, template),
-        queryFn: async ({ signal }) =>
-            (
-                await axios.post<Preview>(
-                    endpoint + '/preview',
-                    {
-                        ids,
-                        status: publish ? 'published' : 'draft',
-                        landing_page_template_id: template === 'automatic' ? null : Number(template),
-                    },
-                    { signal },
-                )
-            ).data,
+        queryFn: ({ signal }) =>
+            apiRequest<Preview>(endpoint + '/preview', {
+                method: 'POST',
+                body: {
+                    ids,
+                    status: publish ? 'published' : 'draft',
+                    landing_page_template_id: template === 'automatic' ? null : Number(template),
+                },
+                signal,
+            }),
         staleTime: Infinity,
         gcTime: 0,
         retry: false,
@@ -80,9 +78,12 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
         setStarting(true);
         setStartError('');
         try {
-            const { data } = await axios.post<{ run: SetupRun }>(endpoint + '/runs', {
-                preview_id: preview.preview_id,
-                confirm_publish: publish && confirming,
+            const data = await apiRequest<{ run: SetupRun }>(endpoint + '/runs', {
+                method: 'POST',
+                body: {
+                    preview_id: preview.preview_id,
+                    confirm_publish: publish && confirming,
+                },
             });
             onStarted(data.run.id);
         } catch (cause) {
@@ -216,7 +217,7 @@ export function IgsnLandingPageSetupProgress({
         refetch,
     } = useQuery({
         queryKey: queryKeys.igsnLandingPageSetup.run(runId, page),
-        queryFn: async ({ signal }) => (await axios.get<ProgressResponse>(endpoint + '/runs/' + runId, { params: { page }, signal })).data,
+        queryFn: ({ signal }) => apiRequest<ProgressResponse>(endpoint + '/runs/' + runId, { params: { page }, signal }),
         placeholderData: keepPreviousData,
         staleTime: 0,
         refetchInterval: ({ state }) => (state.status === 'error' || state.data?.run.pending === 0 ? false : 1500),

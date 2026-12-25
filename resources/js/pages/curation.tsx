@@ -1,5 +1,4 @@
 import { Head, Link, router } from '@inertiajs/react';
-import axios from 'axios';
 import { Fragment, useEffect, useRef, useState } from 'react';
 
 import { CurationText, dateLabel, locationHref } from '@/components/curation-workflow/curation-text';
@@ -9,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import AppLayout from '@/layouts/app-layout';
+import { apiRequest } from '@/lib/api-client';
 import type { CurationPanelData, CurationRow, CurationUser } from '@/types/curation';
 
 type Filters = Record<string, string | number | boolean | null>;
@@ -25,9 +25,8 @@ function Details({ id }: { id: number }) {
     const [error, setError] = useState(false);
     useEffect(() => {
         const controller = new AbortController();
-        axios
-            .get<CurationPanelData>(`/resources/${id}/curation`, { signal: controller.signal })
-            .then((response) => setData(response.data))
+        apiRequest<CurationPanelData>(`/resources/${id}/curation`, { signal: controller.signal })
+            .then(setData)
             .catch(() => {
                 if (!controller.signal.aborted) setError(true);
             });

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import { useEffect, useEffectEvent } from 'react';
 
+import { apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 
 const POLL_INTERVAL_MS = 3000;
@@ -20,7 +20,7 @@ interface JobStatusPollerProps<TStatus> {
 export function JobStatusPoller<TStatus>({ url, onStatus, onError }: JobStatusPollerProps<TStatus>) {
     const { data, error } = useQuery<TStatus | null>({
         queryKey: queryKeys.jobs.status(url),
-        queryFn: async () => (await axios.get<TStatus>(url)).data,
+        queryFn: () => apiRequest<TStatus>(url),
         initialData: null,
         staleTime: Infinity,
         // A job can be resumed under the same URL and must not start with its old result.

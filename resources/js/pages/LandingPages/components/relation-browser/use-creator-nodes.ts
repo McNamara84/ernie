@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { apiRequest } from '@/lib/api-client';
 import type { LandingPageCreator, LandingPageRelatedIdentifier, LandingPageResource } from '@/types/landing-page';
 
 import { normalizeDoiKey } from '../../lib/resolveIdentifierUrl';
@@ -247,17 +248,9 @@ export function useCreatorNodes(resource: LandingPageResource, relatedIdentifier
 
         // Batch all fetches with Promise.allSettled → single state update
         const fetchPromises = uniqueDois.map((doi) =>
-            fetch(`/api/datacite/authors?doi=${encodeURIComponent(doi)}`, {
-                signal: controller.signal,
-            })
-                .then((response) => {
-                    if (!response.ok) throw new Error('Not found');
-                    return response.json();
-                })
-                .then((data: { doi: string; authors?: ApiAuthor[] }) => ({
-                    doi,
-                    authors: Array.isArray(data.authors) ? data.authors : [],
-                })),
+            apiRequest<{ doi: string; authors?: ApiAuthor[] }>('/api/datacite/authors', { params: { doi }, signal: controller.signal }).then(
+                (data) => ({ doi, authors: Array.isArray(data.authors) ? data.authors : [] }),
+            ),
         );
 
         Promise.allSettled(fetchPromises)

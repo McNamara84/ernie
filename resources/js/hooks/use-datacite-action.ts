@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 
+import { apiRequest } from '@/lib/api-client';
 import type { DataCiteActionStatus, DataCitePrefixConfig } from '@/lib/datacite-registration';
 import { queryKeys } from '@/lib/query-keys';
 
@@ -13,12 +13,12 @@ export function useDataCiteAction(resourceId: number | null | undefined, open: b
     const { data, fetchStatus, isError } = useQuery({
         queryKey: queryKeys.datacite.action(resourceId ?? null),
         queryFn: async () => {
-            const [{ data: config }, status] = await Promise.all([
-                axios.get<DataCitePrefixConfig>('/api/datacite/prefixes'),
-                resourceId ? axios.get<DataCiteActionStatus>(`/resources/${resourceId}/datacite-status`) : null,
+            const [config, status] = await Promise.all([
+                apiRequest<DataCitePrefixConfig>('/api/datacite/prefixes'),
+                resourceId ? apiRequest<DataCiteActionStatus>(`/resources/${resourceId}/datacite-status`) : null,
             ]);
 
-            return { isTestMode: config.test_mode, prefixes: config.test_mode ? config.test : config.production, status: status?.data ?? null };
+            return { isTestMode: config.test_mode, prefixes: config.test_mode ? config.test : config.production, status };
         },
         enabled: open,
         staleTime: 0,

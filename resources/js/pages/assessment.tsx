@@ -1,5 +1,4 @@
 import { Head, Link, router } from '@inertiajs/react';
-import axios from 'axios';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { toast } from 'sonner';
@@ -15,6 +14,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { apiErrorBody, apiRequest, isApiStatus } from '@/lib/api-client';
 import { type BreadcrumbItem } from '@/types';
 import {
     type AssessmentEntry,
@@ -80,11 +80,7 @@ function scopeNoun(scope: AssessmentScope): string {
 }
 
 function getAssessmentErrorMessage(error: unknown, fallback: string): string {
-    if (!axios.isAxiosError(error)) {
-        return fallback;
-    }
-
-    const payload = error.response?.data as AssessmentErrorPayload | undefined;
+    const payload = apiErrorBody<AssessmentErrorPayload>(error);
 
     if (typeof payload?.progress === 'string' && payload.progress.trim() !== '') {
         return userFacingAssessmentMessage(payload.progress);
@@ -459,7 +455,7 @@ export default function Assessment({
         // Without a status the run is no longer followed.
         patchState(scope, { isChecking: false, status: undefined, progress: '' });
 
-        if (axios.isAxiosError(error) && error.response?.status === 404) {
+        if (isApiStatus(error, 404)) {
             toast.warning(getAssessmentErrorMessage(error, 'Job not found.'));
 
             return;
@@ -472,19 +468,19 @@ export default function Assessment({
         patchState('resource', { isChecking: true, progress: assessmentProgressFallback('resource', 'queued') });
 
         try {
-            const { data } = await axios.post<(AssessmentJobStatus & { jobId: string }) | { resourceJobId: string }>(endpoint);
+            const data = await apiRequest<(AssessmentJobStatus & { jobId: string }) | { resourceJobId: string }>(endpoint, { method: 'POST' });
             const run = 'resourceJobId' in data ? { jobId: data.resourceJobId } : data;
             patchState('resource', stateFromStatus(run, run.jobId, 'resource'));
         } catch (error) {
             patchState('resource', { isChecking: false, progress: '' });
 
-            if (axios.isAxiosError(error) && error.response?.status === 409) {
-                toast.warning(error.response.data?.error ?? 'Resources assessment is already running.');
+            if (isApiStatus(error, 409)) {
+                toast.warning(apiErrorBody<{ error: string }>(error)?.error ?? 'Resources assessment is already running.');
 
                 return;
             }
 
-            if (axios.isAxiosError(error) && error.response?.status === 503) {
+            if (isApiStatus(error, 503)) {
                 toast.error(getAssessmentErrorMessage(error, ASSESSMENT_SERVICE_UNAVAILABLE_MESSAGE));
 
                 return;
@@ -503,7 +499,7 @@ export default function Assessment({
         patchState(scope, { isCancelling: true });
 
         try {
-            const { data } = await axios.delete<AssessmentJobStatus>(`/assessment/check/${scope}/${jobId}`);
+            const data = await apiRequest<AssessmentJobStatus>(`/assessment/check/${scope}/${jobId}`, { method: 'DELETE' });
             patchState(scope, stateFromStatus(data, jobId, scope));
             router.reload({ only: [...RELOAD_KEYS] });
             toast.warning(`${scopeLabel(scope)} assessment cancelled.`);
@@ -522,7 +518,7 @@ export default function Assessment({
         patchState(scope, { isChecking: true });
 
         try {
-            const { data } = await axios.post<AssessmentJobStatus>(`/assessment/check/${scope}/${jobId}/retry-service-failures`);
+            const data = await apiRequest<AssessmentJobStatus>(`/assessment/check/${scope}/${jobId}/retry-service-failures`, { method: 'POST' });
             patchState(scope, stateFromStatus(data, jobId, scope));
             router.reload({ only: [...RELOAD_KEYS] });
             toast.success(`${scopeLabel(scope)} service errors queued for retry.`);

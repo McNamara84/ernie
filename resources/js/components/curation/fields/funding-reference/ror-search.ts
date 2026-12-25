@@ -1,3 +1,4 @@
+import { apiRequest } from '@/lib/api-client';
 import { canonicalRorId, parseRorInput } from '@/lib/ror-input';
 
 import type { RorFunder } from './types';
@@ -107,11 +108,7 @@ export function getFunderByRorId(funders: RorFunder[], rorId: string): RorFunder
  */
 export async function loadRorFunders(): Promise<RorFunder[]> {
     try {
-        const response = await fetch('/api/v1/ror-affiliations');
-        if (!response.ok) {
-            throw new Error(`Failed to load ROR data: ${response.statusText}`);
-        }
-        return (await response.json()) as RorFunder[];
+        return await apiRequest<RorFunder[]>('/api/v1/ror-affiliations');
     } catch (error) {
         console.error('Error loading ROR funders:', error);
         return [];

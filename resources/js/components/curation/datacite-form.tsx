@@ -1,5 +1,4 @@
 import { router, usePage } from '@inertiajs/react';
-import axios from 'axios';
 import { AlertCircle, Calendar, CheckCircle, ChevronsDown, ChevronsUp, Circle, CloudUpload, Eye, Plus, Save } from 'lucide-react';
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -50,6 +49,7 @@ import { type SavedWorkLabel, useRelatedWorkEditor } from '@/hooks/use-related-w
 import { useResourceTypeLicenses } from '@/hooks/use-resource-type-licenses';
 import { useRorAffiliations } from '@/hooks/use-ror-affiliations';
 import { RorInputDraftContext, useRorInputDrafts } from '@/hooks/use-ror-input-drafts';
+import { ApiError, apiErrorBody, apiErrorMessage, apiFetch, apiFetchOk, apiRequest } from '@/lib/api-client';
 import { type ContentMetadata, contentMetadataSnapshot } from '@/lib/content-metadata';
 import { isContactPersonRole } from '@/lib/contributors';
 import { CURATION_ACCORDION_ITEM_VALUES, DEFAULT_OPEN_ACCORDION_ITEMS, isCurationAccordionItemValue } from '@/lib/curation-accordion';
@@ -162,8 +162,7 @@ const DRAFT_AUTOSAVE_INTERVAL_MS = 60_000;
 type DraftAutosaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 function fetchVocabulary(slug: string): Promise<Response> {
-    // Laravel records ordinary web GETs as the previous page in the session.
-    return fetch(`/vocabularies/${slug}`, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    return apiFetch(`/vocabularies/${slug}`);
 }
 
 function createCurationAccordionRevision(): number {
@@ -186,6 +185,8 @@ type EditorSaveResponse = {
     message?: string;
     resource?: { id: number; publicStatus?: ResourcePublicStatus; canEditDoi?: boolean };
 };
+
+type SaveRejection = { message: string; errors: Record<string, string[]> };
 
 type LandingPageSetupPurpose = 'preview' | 'datacite-registration';
 
@@ -1098,20 +1099,7 @@ export default function DataCiteForm({
 
         const loadPidAvailability = async () => {
             try {
-                const response = await fetch('/api/v1/vocabularies/pid-availability');
-
-                if (!response.ok) {
-                    if (!isCancelled) {
-                        setPid4instAvailability('available');
-                    }
-                    return;
-                }
-
-                const availabilityData = (await response.json()) as {
-                    pid4inst?: {
-                        available?: boolean;
-                    };
-                };
+                const availabilityData = await apiRequest<{ pid4inst?: { available?: boolean } }>('/api/v1/vocabularies/pid-availability');
 
                 if (!isCancelled) {
                     setPid4instAvailability(availabilityData.pid4inst?.available === false ? 'unavailable' : 'available');
@@ -1154,7 +1142,7 @@ export default function DataCiteForm({
                     simple_lithology: false,
                 };
                 try {
-                    const availabilityRes = await fetch('/api/v1/vocabularies/thesauri-availability');
+                    const availabilityRes = await apiFetch('/api/v1/vocabularies/thesauri-availability');
                     if (availabilityRes.ok) {
                         const availabilityData = await availabilityRes.json();
                         availability = {
@@ -1329,11 +1317,14 @@ export default function DataCiteForm({
             // the action-time revision to reject stale writes from other tabs.
             accordionPreferenceRequestQueueRef.current = accordionPreferenceRequestQueueRef.current.then(async () => {
                 try {
-                    const response = await axios.put(CURATION_ACCORDION_PREFERENCE_URL, {
-                        open_items: [...items],
-                        revision,
+                    const response = await apiFetchOk(CURATION_ACCORDION_PREFERENCE_URL, {
+                        method: 'PUT',
+                        body: {
+                            open_items: [...items],
+                            revision,
+                        },
                     });
-                    const currentRevision = parseCurationAccordionRevision(response.headers[CURATION_ACCORDION_REVISION_HEADER]);
+                    const currentRevision = parseCurationAccordionRevision(response.headers.get(CURATION_ACCORDION_REVISION_HEADER));
 
                     if (currentRevision !== null) {
                         lastAccordionPreferenceRevisionRef.current = Math.max(lastAccordionPreferenceRevisionRef.current, currentRevision);
@@ -2977,18 +2968,8 @@ export default function DataCiteForm({
         setDraftAutosaveStatus('saving');
 
         try {
-            const response = await axios.post(
-                draftSaveUrl,
-                { ...payload, intent: 'autosave' },
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                    },
-                },
-            );
+            const data = await apiRequest<EditorSaveResponse | null>(draftSaveUrl, { method: 'POST', body: { ...payload, intent: 'autosave' } });
 
-            const data = response.data as EditorSaveResponse | null;
             const savedResourceId = data?.resource?.id;
 
             if (resolvedResourceId === null && !savedResourceId) {
@@ -3149,6 +3130,25 @@ export default function DataCiteForm({
         [revealValidationErrors, submittedDescriptionIds, mapContentMetadataServerErrors],
     );
 
+    /** Shows why the server did not save the resource. Returns false when no response arrived. */
+    const showSaveRejection = useCallback(
+        (error: unknown, submitted: ReturnType<typeof buildPayload>, defaultMessage: string): boolean => {
+            if (!(error instanceof ApiError)) return false;
+
+            const { errors, message } = apiErrorBody<SaveRejection>(error) ?? {};
+            if (error.status === 419) {
+                setErrorMessage('Your session has expired. Please refresh the page and try again.');
+            } else if (errors) {
+                applyBackendValidationErrors(errors, message, defaultMessage, submitted.contentMetadataClientIds);
+            } else {
+                setErrorMessage(message || defaultMessage);
+            }
+
+            return true;
+        },
+        [applyBackendValidationErrors],
+    );
+
     const checkContentMetadataInputs = useCallback(() => {
         if (Object.keys(contentMetadataErrors).length === 0) return true;
         setHasAttemptedSubmit(true);
@@ -3222,17 +3222,10 @@ export default function DataCiteForm({
     ): Promise<EditorSaveResponse | null> => {
         if (importInFlightRef.current || dataReleaseInFlightRef.current) return null;
         try {
-            const response = await axios.post(
-                saveUrl,
-                updates.length ? { ...payload, intent: 'validate', relatedWorkLabelUpdates: updates } : payload,
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                    },
-                },
-            );
-            const data = response.data as EditorSaveResponse | null;
+            const data = await apiRequest<EditorSaveResponse | null>(saveUrl, {
+                method: 'POST',
+                body: updates.length ? { ...payload, intent: 'validate', relatedWorkLabelUpdates: updates } : payload,
+            });
 
             if (data?.resource?.id) {
                 setResolvedResourceId(data.resource.id);
@@ -3251,38 +3244,12 @@ export default function DataCiteForm({
 
             return data;
         } catch (error) {
-            if (axios.isAxiosError(error)) {
-                const response = error.response;
+            // Fallback: If the backend returns a DOI validation error (e.g. race condition
+            // where another user saved the same DOI between our pre-submit check and the save),
+            // re-run the DOI duplicate check to show the conflict modal if applicable.
+            if (apiErrorBody<SaveRejection>(error)?.errors?.doi && form.doi && (await checkDoiBeforeSave(form.doi))) return null;
 
-                if (response?.status === 419) {
-                    console.error('CSRF token mismatch detected');
-                    setErrorMessage('Your session has expired. Please refresh the page and try again.');
-                    return null;
-                }
-
-                if (response) {
-                    const defaultError = 'Unable to save resource. Please review the highlighted issues.';
-                    const parsed = response.data as { message?: string; errors?: Record<string, string[]> } | null;
-
-                    // Fallback: If the backend returns a DOI validation error (e.g. race condition
-                    // where another user saved the same DOI between our pre-submit check and the save),
-                    // re-run the DOI duplicate check to show the conflict modal if applicable.
-                    if (response.status === 422 && parsed?.errors?.doi && form.doi) {
-                        const conflict = await checkDoiBeforeSave(form.doi);
-                        if (conflict) {
-                            return null;
-                        }
-                    }
-
-                    if (parsed?.errors) {
-                        applyBackendValidationErrors(parsed.errors, parsed.message, defaultError, payload.contentMetadataClientIds);
-                    } else {
-                        setErrorMessage(parsed?.message || defaultError);
-                    }
-
-                    return null;
-                }
-            }
+            if (showSaveRejection(error, payload, 'Unable to save resource. Please review the highlighted issues.')) return null;
 
             console.error('Failed to save resource', error);
             setErrorMessage('A network error prevented saving the resource. Please try again.');
@@ -3353,21 +3320,24 @@ export default function DataCiteForm({
         setDataCiteError(null);
 
         try {
-            const response = await axios.post<DoiRegistrationResponse>(
+            const result = await apiRequest<DoiRegistrationResponse>(
                 `/resources/${resourceId}/${action === 'update' ? 'update-datacite-metadata' : 'publish-doi'}`,
                 {
-                    prefix,
-                    force,
-                    ...(action === 'register' ? { confirm_publication: true } : {}),
+                    method: 'POST',
+                    body: {
+                        prefix,
+                        force,
+                        ...(action === 'register' ? { confirm_publication: true } : {}),
+                    },
                 },
             );
-            setDoiPublication(response.data.publication ?? null);
-            if (!response.data.success || !response.data.doi) {
-                setDataCiteError(response.data.message);
+            setDoiPublication(result.publication ?? null);
+            if (!result.success || !result.doi) {
+                setDataCiteError(result.message);
                 setIsDataCiteConfirmationOpen(true);
                 return;
             }
-            const { doi, mode, publishedRecordCounts, updated } = response.data;
+            const { doi, mode, publishedRecordCounts, updated } = result;
             const modeLabel = mode === 'test' ? 'Test' : 'Production';
 
             const savedSnapshotWithDoi = snapshotWithSavedDoi(savedEditorSnapshotRef.current, doi);
@@ -3403,8 +3373,8 @@ export default function DataCiteForm({
                 router.visit(resourcesUrl);
             }
         } catch (error) {
-            if (axios.isAxiosError(error) && error.response && isOrcidPreflightPayload(error.response.data)) {
-                const payload = error.response.data;
+            const payload = apiErrorBody(error);
+            if (isOrcidPreflightPayload(payload)) {
                 setOrcidBlockers(Array.isArray(payload.invalid) ? payload.invalid : []);
                 setOrcidWarnings(Array.isArray(payload.warnings) ? payload.warnings : []);
                 setDataCiteError(null);
@@ -3413,8 +3383,7 @@ export default function DataCiteForm({
             }
 
             console.error('Editor DataCite action failed', error);
-            const responseData = axios.isAxiosError(error) ? (error.response?.data as { message?: string } | undefined) : undefined;
-            setDataCiteError(responseData?.message || 'The DataCite action failed. Please try again.');
+            setDataCiteError(apiErrorMessage(error, 'The DataCite action failed. Please try again.'));
             setIsDataCiteConfirmationOpen(true);
         } finally {
             setIsSubmittingDataCite(false);
@@ -3490,18 +3459,11 @@ export default function DataCiteForm({
         manualDraftSaveInFlightRef.current = true;
 
         try {
-            const response = await axios.post(
-                draftSaveUrl,
-                { ...payload, intent: 'save-draft', ...(pendingLabelUpdates.length ? { relatedWorkLabelUpdates: pendingLabelUpdates } : {}) },
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                    },
-                },
-            );
+            const data = await apiRequest<EditorSaveResponse | null>(draftSaveUrl, {
+                method: 'POST',
+                body: { ...payload, intent: 'save-draft', ...(pendingLabelUpdates.length ? { relatedWorkLabelUpdates: pendingLabelUpdates } : {}) },
+            });
 
-            const data = response.data as EditorSaveResponse | null;
             const successMsg = data?.message || 'Draft saved successfully.';
 
             // Persist the resource ID so subsequent saves update rather than duplicate (PR #639 review)
@@ -3525,27 +3487,7 @@ export default function DataCiteForm({
             const resourceIdForUrl = savedResourceId ?? resolvedResourceId;
             if (resourceIdForUrl) replaceSavedDraftUrl(resourceIdForUrl);
         } catch (error) {
-            if (axios.isAxiosError(error)) {
-                const response = error.response;
-
-                if (response?.status === 419) {
-                    setErrorMessage('Your session has expired. Please refresh the page and try again.');
-                    return;
-                }
-
-                if (response) {
-                    const defaultError = 'Unable to save draft. Please review the highlighted issues.';
-                    const parsed = response.data as { message?: string; errors?: Record<string, string[]> } | null;
-
-                    if (parsed?.errors) {
-                        applyBackendValidationErrors(parsed.errors, parsed.message, defaultError, payload.contentMetadataClientIds);
-                    } else {
-                        setErrorMessage(parsed?.message || defaultError);
-                    }
-
-                    return;
-                }
-            }
+            if (showSaveRejection(error, payload, 'Unable to save draft. Please review the highlighted issues.')) return;
 
             console.error('Failed to save draft', error);
             setErrorMessage('A network error prevented saving the draft. Please try again.');
@@ -3578,18 +3520,11 @@ export default function DataCiteForm({
         const payload = buildPayload();
 
         try {
-            const response = await axios.post(
-                draftSaveUrl,
-                { ...payload, intent: 'landing-page-preview' },
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Accept: 'application/json',
-                    },
-                },
-            );
+            const data = await apiRequest<EditorSaveResponse | null>(draftSaveUrl, {
+                method: 'POST',
+                body: { ...payload, intent: 'landing-page-preview' },
+            });
 
-            const data = response.data as EditorSaveResponse | null;
             const savedResourceId = data?.resource?.id ?? resolvedResourceId;
 
             if (!savedResourceId) {
@@ -3610,27 +3545,7 @@ export default function DataCiteForm({
 
             return { resourceId: savedResourceId };
         } catch (error) {
-            if (axios.isAxiosError(error)) {
-                const response = error.response;
-
-                if (response?.status === 419) {
-                    setErrorMessage('Your session has expired. Please refresh the page and try again.');
-                    return null;
-                }
-
-                if (response) {
-                    const defaultError = 'Unable to save draft before opening the landing page preview.';
-                    const parsed = response.data as { message?: string; errors?: Record<string, string[]> } | null;
-
-                    if (parsed?.errors) {
-                        applyBackendValidationErrors(parsed.errors, parsed.message, defaultError, payload.contentMetadataClientIds);
-                    } else {
-                        setErrorMessage(parsed?.message || defaultError);
-                    }
-
-                    return null;
-                }
-            }
+            if (showSaveRejection(error, payload, 'Unable to save draft before opening the landing page preview.')) return null;
 
             console.error('Failed to save draft before opening landing page preview', error);
             setErrorMessage('A network error prevented saving the draft before opening the landing page preview. Please try again.');
@@ -3639,7 +3554,6 @@ export default function DataCiteForm({
             setIsPreparingLandingPagePreview(false);
         }
     }, [
-        applyBackendValidationErrors,
         buildPayload,
         clearBackendErrors,
         dateValidationIssues,
@@ -3652,6 +3566,7 @@ export default function DataCiteForm({
         resolvedResourceId,
         revealValidationErrors,
         recordEditorSave,
+        showSaveRejection,
     ]);
 
     const handleShowLandingPagePreview = useCallback(async () => {
