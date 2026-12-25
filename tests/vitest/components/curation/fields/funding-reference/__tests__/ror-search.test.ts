@@ -188,24 +188,18 @@ describe('ror-search', () => {
         });
 
         it('fetches funders from the API endpoint', async () => {
-            const mockFetch = vi.fn().mockResolvedValue({
-                ok: true,
-                json: () => Promise.resolve(mockFunders),
-            });
+            const mockFetch = vi.fn().mockResolvedValue(Response.json(mockFunders));
             globalThis.fetch = mockFetch;
 
             const result = await loadRorFunders();
 
-            expect(mockFetch).toHaveBeenCalledWith('/api/v1/ror-affiliations');
+            expect(mockFetch).toHaveBeenCalledWith('/api/v1/ror-affiliations', expect.anything());
             expect(result).toEqual(mockFunders);
         });
 
         it('returns empty array when response is not ok', async () => {
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-            const mockFetch = vi.fn().mockResolvedValue({
-                ok: false,
-                statusText: 'Not Found',
-            });
+            const mockFetch = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
             globalThis.fetch = mockFetch;
 
             const result = await loadRorFunders();

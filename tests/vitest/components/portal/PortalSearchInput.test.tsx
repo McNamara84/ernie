@@ -4,6 +4,7 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { fireEvent, render, screen } from '@tests/vitest/utils/render';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortalSearchInput } from '@/components/portal/PortalSearchInput';
 import type { KeywordSuggestion, PortalBasePath } from '@/types/portal';
 
-const { axiosPostMock, suggestionsState } = vi.hoisted(() => ({
-    axiosPostMock: vi.fn(),
+const { suggestionsState } = vi.hoisted(() => ({
     suggestionsState: {
         data: undefined as KeywordSuggestion[] | undefined,
         isFetching: false,
@@ -20,7 +20,7 @@ const { axiosPostMock, suggestionsState } = vi.hoisted(() => ({
     },
 }));
 
-vi.mock('axios', () => ({ default: { post: axiosPostMock } }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 vi.mock('@/hooks/use-portal-keyword-suggestions', () => ({ usePortalKeywordSuggestions: () => suggestionsState }));
 
 function Harness({
@@ -60,7 +60,7 @@ describe('PortalSearchInput', () => {
         ];
         suggestionsState.isFetching = false;
         suggestionsState.isError = false;
-        axiosPostMock.mockResolvedValue({ status: 204 });
+        mockApi.post.mockResolvedValue({ status: 204 });
     });
 
     it('combines free text, exact keyword chips, and an icon-only search action', () => {
@@ -80,7 +80,7 @@ describe('PortalSearchInput', () => {
         await user.click(screen.getByRole('button', { name: 'Search' }));
 
         expect(onSubmit).toHaveBeenCalledWith('climate change');
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('records IGSN searches on the IGSN endpoint', async () => {
@@ -89,7 +89,7 @@ describe('PortalSearchInput', () => {
 
         await user.click(screen.getByRole('button', { name: 'Search' }));
 
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('explains the wildcard syntax only in the IGSN portal', () => {

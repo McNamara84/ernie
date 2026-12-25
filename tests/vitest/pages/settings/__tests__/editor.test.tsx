@@ -1,12 +1,14 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
 import { act, fireEvent, render as rawRender, screen, waitFor, within } from '@tests/vitest/utils/render';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EDITOR_SETTINGS_SECTION_ORDER } from '@/components/settings/editor-settings-section';
+import { ApiError } from '@/lib/api-client';
 import EditorSettings from '@/pages/data-editor-settings';
 
 const render = settleRender(rawRender);
@@ -18,16 +20,7 @@ const formHarness = vi.hoisted(() => ({
     post: vi.fn(),
 }));
 
-const axiosMocks = vi.hoisted(() => ({
-    post: vi.fn(),
-    patch: vi.fn(),
-    delete: vi.fn(),
-}));
-
-vi.mock('axios', () => ({
-    default: axiosMocks,
-    isAxiosError: (error: unknown) => typeof error === 'object' && error !== null && 'response' in error,
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@inertiajs/react', async () => {
     const ReactModule = await import('react');
@@ -320,9 +313,9 @@ describe('EditorSettings accordion page', () => {
         formHarness.replaceData = null;
         formHarness.succeed = null;
         formHarness.post.mockReset();
-        axiosMocks.post.mockReset();
-        axiosMocks.patch.mockReset();
-        axiosMocks.delete.mockReset();
+        mockApi.post.mockReset();
+        mockApi.patch.mockReset();
+        mockApi.delete.mockReset();
     });
 
     it('renders all sections in the agreed full-width order and collapses them initially', async () => {
@@ -439,7 +432,7 @@ describe('EditorSettings accordion page', () => {
         settingsTriggers().forEach((trigger) => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
         expectBulkActions(true, false);
         expect(formHarness.post).not.toHaveBeenCalled();
-        expect(axiosMocks.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
         expect(screen.getByTestId('settings-save-status')).toHaveTextContent('No unsaved changes');
     });
@@ -763,11 +756,9 @@ describe('EditorSettings accordion page', () => {
 
     it('updates the immediately saved Domain summary without dirtying the global form', async () => {
         const user = userEvent.setup();
-        axiosMocks.post.mockResolvedValue({
-            data: {
-                domain: { id: 9, domain: 'https://example.org/' },
-                message: 'Domain added',
-            },
+        mockApi.post.mockResolvedValue({
+            domain: { id: 9, domain: 'https://example.org/' },
+            message: 'Domain added',
         });
         await renderSettings();
 
@@ -782,8 +773,9 @@ describe('EditorSettings accordion page', () => {
 
     it('renames an assigned community immediately and retains its count and global save state', async () => {
         const user = userEvent.setup();
-        axiosMocks.patch.mockResolvedValue({
-            data: { community: { id: 8, name: 'Alpha renamed', resources_count: 3 }, message: 'Community renamed successfully.' },
+        mockApi.patch.mockResolvedValue({
+            community: { id: 8, name: 'Alpha renamed', resources_count: 3 },
+            message: 'Community renamed successfully.',
         });
         await renderSettings({
             communities: [
@@ -801,7 +793,7 @@ describe('EditorSettings accordion page', () => {
         await user.type(input, ' Alpha renamed ');
         await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
 
-        await waitFor(() => expect(axiosMocks.patch).toHaveBeenCalledWith('/api/communities/8', { name: 'Alpha renamed' }));
+        await waitFor(() => expect(mockApi.patch).toHaveBeenCalledWith('/api/communities/8', { name: 'Alpha renamed' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Alpha renamed' })).toBeInTheDocument());
         const rows = within(section('communities')).getAllByRole('row');
         expect(rows[1]).toHaveTextContent('Alpha renamed3');
@@ -818,12 +810,12 @@ describe('EditorSettings accordion page', () => {
         await user.click(within(section('communities')).getByRole('button', { name: 'Cancel' }));
 
         expect(screen.getByRole('button', { name: 'Rename Original' })).toBeInTheDocument();
-        expect(axiosMocks.patch).not.toHaveBeenCalled();
+        expect(mockApi.patch).not.toHaveBeenCalled();
     });
 
     it('keeps the rename draft and shows a name conflict returned by the API', async () => {
         const user = userEvent.setup();
-        axiosMocks.patch.mockRejectedValue({ response: { data: { errors: { name: ['This community name is already in use.'] } } } });
+        mockApi.patch.mockRejectedValue(new ApiError('Request failed', 422, { errors: { name: ['This community name is already in use.'] } }));
         await renderSettings({ communities: [{ id: 8, name: 'Original', resources_count: 1 }] });
         await user.click(sectionTrigger(/^Communities/));
         await user.click(screen.getByRole('button', { name: 'Rename Original' }));
@@ -856,15 +848,13 @@ describe('EditorSettings accordion page', () => {
         await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
         expect(screen.getByText('Community names must be at most 255 characters.')).toBeVisible();
         expect(input).toHaveAccessibleDescription('Community names must be at most 255 characters.');
-        expect(axiosMocks.patch).not.toHaveBeenCalled();
+        expect(mockApi.patch).not.toHaveBeenCalled();
     });
 
     it('uses the loading button state while a community rename is pending', async () => {
         const user = userEvent.setup();
-        let resolveRename: (value: {
-            data: { community: { id: number; name: string; resources_count: number }; message: string };
-        }) => void = () => {};
-        axiosMocks.patch.mockImplementation(
+        let resolveRename: (value: { community: { id: number; name: string; resources_count: number }; message: string }) => void = () => {};
+        mockApi.patch.mockImplementation(
             () =>
                 new Promise((resolve) => {
                     resolveRename = resolve;
@@ -881,7 +871,7 @@ describe('EditorSettings accordion page', () => {
         expect(save).toBeDisabled();
         expect(save).toHaveAttribute('data-slot', 'loading-button');
 
-        resolveRename({ data: { community: { id: 8, name: 'Original renamed', resources_count: 1 }, message: 'Community renamed successfully.' } });
+        resolveRename({ community: { id: 8, name: 'Original renamed', resources_count: 1 }, message: 'Community renamed successfully.' });
         await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Original renamed' })).toBeInTheDocument());
     });
 

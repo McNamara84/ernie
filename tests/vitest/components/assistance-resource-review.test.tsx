@@ -1,12 +1,13 @@
 import { router } from '@inertiajs/react';
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import type { AnchorHTMLAttributes } from 'react';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ResourceReview } from '@/components/assistance/resource-review';
+import { ApiError } from '@/lib/api-client';
 import type { AssistanceResourceGroup, AssistantManifest, BaseSuggestionItem, PaginatedData, SuggestionAcceptanceInput } from '@/types/assistance';
 
 vi.mock('@inertiajs/react', () => ({
@@ -17,7 +18,7 @@ vi.mock('@inertiajs/react', () => ({
     ),
     router: { get: vi.fn(), replaceProp: vi.fn() },
 }));
-vi.mock('axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), isAxiosError: vi.fn(() => false) } }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
 const manifest: AssistantManifest = {
@@ -122,8 +123,7 @@ beforeEach(() => {
     }
 
     window.localStorage.clear();
-    vi.mocked(axios.isAxiosError).mockReturnValue(false);
-    vi.mocked(axios.put).mockResolvedValue({ status: 204, data: '' });
+    mockApi.put.mockResolvedValue('');
 });
 
 describe('resource-oriented assistance review', () => {
@@ -135,7 +135,7 @@ describe('resource-oriented assistance review', () => {
             suggestion_count: 1,
             suggestions: [suggestion(1, 'Remote candidate')],
         });
-        vi.mocked(axios.get).mockResolvedValueOnce({ data });
+        mockApi.get.mockResolvedValueOnce(data);
 
         render(
             <ResourceReview
@@ -149,24 +149,24 @@ describe('resource-oriented assistance review', () => {
         );
 
         expect(await screen.findByText('Remote candidate')).toBeInTheDocument();
-        expect(axios.get).toHaveBeenCalledOnce();
-        expect(axios.get).toHaveBeenCalledWith(
+        expect(mockApi.get).toHaveBeenCalledOnce();
+        expect(mockApi.get).toHaveBeenCalledWith(
             '/assistance/data/all',
-            expect.objectContaining({ params: { page: 1, per_page: 25 }, signal: expect.any(AbortSignal) }),
+            expect.objectContaining({ params: expect.objectContaining({ page: 1, per_page: 25 }), signal: expect.any(AbortSignal) }),
         );
     });
 
     it('loads opened assistant scopes instead of the all-assistants scope for the saved assistant view', async () => {
         window.localStorage.setItem('assistance.review-view', 'assistant');
-        vi.mocked(axios.get).mockResolvedValueOnce({
-            data: page({
+        mockApi.get.mockResolvedValueOnce(
+            page({
                 resource_id: 10,
                 resource_doi: '10.1234/test',
                 resource_title: 'Test resource',
                 suggestion_count: 1,
                 suggestions: [suggestion(1, 'Assistant candidate')],
             }),
-        });
+        );
 
         render(
             <ResourceReview
@@ -181,24 +181,24 @@ describe('resource-oriented assistance review', () => {
         );
 
         expect(await screen.findByText('Assistant candidate')).toBeInTheDocument();
-        expect(axios.get).toHaveBeenCalledOnce();
-        expect(axios.get).toHaveBeenCalledWith(`/assistance/data/${manifest.id}`, expect.objectContaining({ params: { page: 1, per_page: 25 } }));
+        expect(mockApi.get).toHaveBeenCalledOnce();
+        expect(mockApi.get).toHaveBeenCalledWith(
+            `/assistance/data/${manifest.id}`,
+            expect.objectContaining({ params: expect.objectContaining({ page: 1, per_page: 25 }) }),
+        );
     });
 
     it('keeps a failed 504 local to the review area and retries it with a request ID', async () => {
         const user = userEvent.setup();
-        vi.mocked(axios.isAxiosError).mockReturnValue(true);
-        vi.mocked(axios.get)
-            .mockRejectedValueOnce({ isAxiosError: true, response: { status: 504, data: {}, headers: {} } })
-            .mockResolvedValueOnce({
-                data: page({
-                    resource_id: 10,
-                    resource_doi: '10.1234/test',
-                    resource_title: 'Test resource',
-                    suggestion_count: 1,
-                    suggestions: [suggestion(1, 'Recovered candidate')],
-                }),
-            });
+        mockApi.get.mockRejectedValueOnce(new ApiError('Request failed', 504, {})).mockResolvedValueOnce(
+            page({
+                resource_id: 10,
+                resource_doi: '10.1234/test',
+                resource_title: 'Test resource',
+                suggestion_count: 1,
+                suggestions: [suggestion(1, 'Recovered candidate')],
+            }),
+        );
 
         render(
             <ResourceReview
@@ -218,7 +218,7 @@ describe('resource-oriented assistance review', () => {
         await user.click(screen.getByRole('button', { name: 'Retry' }));
 
         expect(await screen.findByText('Recovered candidate')).toBeInTheDocument();
-        expect(axios.get).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it('paginates only the remote scope without an Inertia navigation', async () => {
@@ -247,11 +247,11 @@ describe('resource-oriented assistance review', () => {
                 },
             ],
         };
-        let resolveSecondPage!: (response: { data: typeof secondPage }) => void;
-        const secondPageRequest = new Promise<{ data: typeof secondPage }>((resolve) => {
+        let resolveSecondPage!: (response: typeof secondPage) => void;
+        const secondPageRequest = new Promise<typeof secondPage>((resolve) => {
             resolveSecondPage = resolve;
         });
-        vi.mocked(axios.get).mockResolvedValueOnce({ data: firstPage }).mockReturnValueOnce(secondPageRequest);
+        mockApi.get.mockResolvedValueOnce(firstPage).mockReturnValueOnce(secondPageRequest);
 
         render(
             <ResourceReview
@@ -272,10 +272,13 @@ describe('resource-oriented assistance review', () => {
         expect(screen.getByText('Loading suggestions...')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Select all compatible' })).not.toBeInTheDocument();
 
-        resolveSecondPage({ data: secondPage });
+        resolveSecondPage(secondPage);
 
         expect(await screen.findByText('Second candidate')).toBeInTheDocument();
-        expect(axios.get).toHaveBeenLastCalledWith('/assistance/data/all', expect.objectContaining({ params: { page: 2, per_page: 25 } }));
+        expect(mockApi.get).toHaveBeenLastCalledWith(
+            '/assistance/data/all',
+            expect.objectContaining({ params: expect.objectContaining({ page: 2, per_page: 25 }) }),
+        );
         expect(router.get).not.toHaveBeenCalled();
     });
 
@@ -433,21 +436,19 @@ describe('resource-oriented assistance review', () => {
 
         await user.click(screen.getByRole('button', { name: 'Test assistant, 1 resource with suggestions' }));
 
-        await waitFor(() =>
-            expect(vi.mocked(axios.put)).toHaveBeenCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] }),
-        );
+        await waitFor(() => expect(mockApi.put).toHaveBeenCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] }));
     });
 
     it('saves Assistant toggles in the background without an Inertia visit that could navigate away', async () => {
         const user = userEvent.setup();
         renderReview([suggestion(1, 'Background save candidate')]);
         await user.click(screen.getByRole('tab', { name: 'By assistant' }));
-        vi.mocked(axios.put).mockClear();
+        mockApi.put.mockClear();
         vi.mocked(router.get).mockClear();
 
         await user.click(screen.getByRole('button', { name: 'Collapse all' }));
 
-        expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(1);
+        expect(mockApi.put).toHaveBeenCalledTimes(1);
         expect(vi.mocked(router.get)).not.toHaveBeenCalled();
     });
 
@@ -455,23 +456,23 @@ describe('resource-oriented assistance review', () => {
         const user = userEvent.setup();
         renderReview([suggestion(1, 'Serialized save candidate')]);
         await user.click(screen.getByRole('tab', { name: 'By assistant' }));
-        vi.mocked(axios.put).mockClear();
+        mockApi.put.mockClear();
         vi.mocked(router.replaceProp).mockClear();
 
         let finishFirstSave: (value: unknown) => void = () => {};
-        vi.mocked(axios.put).mockImplementationOnce(() => new Promise((resolve) => (finishFirstSave = resolve)));
+        mockApi.put.mockImplementationOnce(() => new Promise((resolve) => (finishFirstSave = resolve)));
 
         await user.click(screen.getByRole('button', { name: 'Collapse all' }));
         await user.click(screen.getByRole('button', { name: 'Expand all' }));
 
         // The newer save waits until the delayed older one has finished.
-        expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(1);
-        expect(vi.mocked(axios.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] });
+        expect(mockApi.put).toHaveBeenCalledTimes(1);
+        expect(mockApi.put).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] });
 
-        finishFirstSave({ status: 204, data: '' });
+        finishFirstSave('');
 
-        await waitFor(() => expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(2));
-        expect(vi.mocked(axios.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [] });
+        await waitFor(() => expect(mockApi.put).toHaveBeenCalledTimes(2));
+        expect(mockApi.put).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [] });
         // Only the newest requested state reaches the Inertia history props.
         await waitFor(() => expect(vi.mocked(router.replaceProp)).toHaveBeenCalledTimes(1));
         expect(vi.mocked(router.replaceProp)).toHaveBeenCalledWith('assistanceCollapsedAssistantIds', []);
@@ -493,17 +494,17 @@ describe('resource-oriented assistance review', () => {
         const user = userEvent.setup();
         const { unmount } = renderReview([suggestion(1, 'Late response candidate')]);
         await user.click(screen.getByRole('tab', { name: 'By assistant' }));
-        vi.mocked(axios.put).mockClear();
+        mockApi.put.mockClear();
         vi.mocked(router.replaceProp).mockClear();
 
         let finishSave: (value: unknown) => void = () => {};
-        vi.mocked(axios.put).mockImplementationOnce(() => new Promise((resolve) => (finishSave = resolve)));
+        mockApi.put.mockImplementationOnce(() => new Promise((resolve) => (finishSave = resolve)));
 
         await user.click(screen.getByRole('button', { name: 'Collapse all' }));
-        expect(vi.mocked(axios.put)).toHaveBeenCalledTimes(1);
+        expect(mockApi.put).toHaveBeenCalledTimes(1);
 
         unmount();
-        finishSave({ status: 204, data: '' });
+        finishSave('');
         await new Promise((resolve) => setTimeout(resolve, 0));
 
         expect(vi.mocked(router.replaceProp)).not.toHaveBeenCalled();
@@ -515,7 +516,7 @@ describe('resource-oriented assistance review', () => {
         await user.click(screen.getByRole('tab', { name: 'By assistant' }));
         vi.mocked(router.replaceProp).mockClear();
         vi.mocked(toast.error).mockClear();
-        vi.mocked(axios.put).mockRejectedValueOnce(new Error('Request failed'));
+        mockApi.put.mockRejectedValueOnce(new Error('Request failed'));
 
         await user.click(screen.getByRole('button', { name: 'Collapse all' }));
 
@@ -535,13 +536,13 @@ describe('resource-oriented assistance review', () => {
 
         await user.click(collapseAll);
 
-        expect(vi.mocked(axios.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] });
+        expect(mockApi.put).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [manifest.id] });
         expect(collapseAll).toBeDisabled();
         expect(expandAll).toBeEnabled();
 
         await user.click(expandAll);
 
-        expect(vi.mocked(axios.put)).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [] });
+        expect(mockApi.put).toHaveBeenLastCalledWith('/settings/assistance-accordion', { collapsed_assistant_ids: [] });
         expect(collapseAll).toBeEnabled();
         expect(expandAll).toBeDisabled();
     });
@@ -551,7 +552,7 @@ describe('resource-oriented assistance review', () => {
         renderReview([suggestion(1, 'Failed persistence candidate')]);
         await user.click(screen.getByRole('tab', { name: 'By assistant' }));
 
-        vi.mocked(axios.put).mockRejectedValueOnce(new Error('Request failed'));
+        mockApi.put.mockRejectedValueOnce(new Error('Request failed'));
         await user.click(screen.getByRole('button', { name: 'Collapse all' }));
 
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to save the assistant display preference.'));
@@ -671,30 +672,28 @@ describe('resource-oriented assistance review', () => {
             affiliation: 'GFZ Potsdam',
             suggested_ror_id: 'https://ror.org/04t3en479',
         };
-        vi.mocked(axios.post).mockResolvedValueOnce({
-            data: {
-                success: true,
-                action: 'accept',
-                resource_id: 10,
-                resource_label: '10.1234/test',
-                processed_count: 1,
-                success_count: 1,
-                failure_count: 0,
-                message: '1 suggestion(s) accepted.',
-                synced_dois: ['10.1234/test'],
-                follow_ups: [followUp],
-                results: [
-                    {
-                        assistant_id: manifest.id,
-                        assistant_name: manifest.name,
-                        suggestion_id: 1,
-                        label: 'Normal candidate',
-                        success: true,
-                        message: 'Accepted.',
-                        synced_dois: ['10.1234/test'],
-                    },
-                ],
-            },
+        mockApi.post.mockResolvedValueOnce({
+            success: true,
+            action: 'accept',
+            resource_id: 10,
+            resource_label: '10.1234/test',
+            processed_count: 1,
+            success_count: 1,
+            failure_count: 0,
+            message: '1 suggestion(s) accepted.',
+            synced_dois: ['10.1234/test'],
+            follow_ups: [followUp],
+            results: [
+                {
+                    assistant_id: manifest.id,
+                    assistant_name: manifest.name,
+                    suggestion_id: 1,
+                    label: 'Normal candidate',
+                    success: true,
+                    message: 'Accepted.',
+                    synced_dois: ['10.1234/test'],
+                },
+            ],
         });
         const { onReload, onRorFollowUps } = renderReview([suggestion(1, 'Normal candidate')]);
 
@@ -702,7 +701,7 @@ describe('resource-oriented assistance review', () => {
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(axios.post).toHaveBeenCalledWith('/assistance/suggestions/batch/accept', {
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/suggestions/batch/accept', {
                 resource_id: 10,
                 suggestions: [{ assistant_id: manifest.id, suggestion_id: 1 }],
             });
@@ -716,50 +715,39 @@ describe('resource-oriented assistance review', () => {
 
     it('shows the detailed batch DataCite retry failure returned with HTTP 502', async () => {
         const user = userEvent.setup();
-        vi.mocked(axios.isAxiosError).mockImplementation(
-            (value: unknown) => typeof value === 'object' && value !== null && (value as { isAxiosError?: boolean }).isAxiosError === true,
-        );
-        vi.mocked(axios.post)
+        mockApi.post
             .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    action: 'accept',
-                    resource_id: 10,
-                    resource_label: '10.1234/test',
-                    processed_count: 1,
-                    success_count: 1,
-                    failure_count: 0,
-                    message: 'Accepted locally.',
-                    synced_dois: [],
-                    datacite_sync_failures: [
-                        {
-                            resource_id: 10,
-                            doi: '10.1234/test',
-                            message: 'Initial synchronization failed.',
-                            retry_url: '/assistance/resources/10/datacite-sync/retry',
-                        },
-                    ],
-                    follow_ups: [],
-                    results: [
-                        {
-                            assistant_id: manifest.id,
-                            assistant_name: manifest.name,
-                            suggestion_id: 1,
-                            label: 'Normal candidate',
-                            success: true,
-                            message: 'Accepted.',
-                            synced_dois: [],
-                        },
-                    ],
-                },
+                success: true,
+                action: 'accept',
+                resource_id: 10,
+                resource_label: '10.1234/test',
+                processed_count: 1,
+                success_count: 1,
+                failure_count: 0,
+                message: 'Accepted locally.',
+                synced_dois: [],
+                datacite_sync_failures: [
+                    {
+                        resource_id: 10,
+                        doi: '10.1234/test',
+                        message: 'Initial synchronization failed.',
+                        retry_url: '/assistance/resources/10/datacite-sync/retry',
+                    },
+                ],
+                follow_ups: [],
+                results: [
+                    {
+                        assistant_id: manifest.id,
+                        assistant_name: manifest.name,
+                        suggestion_id: 1,
+                        label: 'Normal candidate',
+                        success: true,
+                        message: 'Accepted.',
+                        synced_dois: [],
+                    },
+                ],
             })
-            .mockRejectedValueOnce({
-                isAxiosError: true,
-                response: {
-                    status: 502,
-                    data: { message: 'DataCite is temporarily unavailable for this DOI.' },
-                },
-            });
+            .mockRejectedValueOnce(new ApiError('Request failed', 502, { message: 'DataCite is temporarily unavailable for this DOI.' }));
         renderReview([suggestion(1, 'Normal candidate')]);
 
         await user.click(screen.getByRole('checkbox', { name: 'Select Test assistant: Normal candidate' }));
@@ -770,7 +758,7 @@ describe('resource-oriented assistance review', () => {
         retryAction.onClick();
 
         await waitFor(() => {
-            expect(axios.post).toHaveBeenNthCalledWith(2, '/assistance/resources/10/datacite-sync/retry');
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/resources/10/datacite-sync/retry');
             expect(toast.error).toHaveBeenCalledWith('DataCite is temporarily unavailable for this DOI.', {
                 action: expect.objectContaining({ label: 'Retry sync' }),
             });
@@ -779,58 +767,47 @@ describe('resource-oriented assistance review', () => {
 
     it('shows and retries every DataCite synchronization failure in a batch', async () => {
         const user = userEvent.setup();
-        vi.mocked(axios.isAxiosError).mockImplementation(
-            (value: unknown) => typeof value === 'object' && value !== null && (value as { isAxiosError?: boolean }).isAxiosError === true,
-        );
-        vi.mocked(axios.post)
+        mockApi.post
             .mockResolvedValueOnce({
-                data: {
-                    success: false,
-                    action: 'accept',
-                    resource_id: 10,
-                    resource_label: '10.1234/test',
-                    processed_count: 1,
-                    success_count: 1,
-                    failure_count: 0,
-                    message: 'Accepted locally, but DataCite synchronization failed.',
-                    synced_dois: [],
-                    datacite_sync_failures: [
-                        {
-                            resource_id: 10,
-                            doi: '10.1234/test',
-                            message: 'First synchronization failed.',
-                            retry_url: '/assistance/resources/10/datacite-sync/retry',
-                        },
-                        {
-                            resource_id: 11,
-                            doi: '10.1234/affected',
-                            message: 'Second synchronization failed.',
-                            retry_url: '/assistance/resources/11/datacite-sync/retry',
-                        },
-                    ],
-                    follow_ups: [],
-                    results: [
-                        {
-                            assistant_id: manifest.id,
-                            assistant_name: manifest.name,
-                            suggestion_id: 1,
-                            label: 'Normal candidate',
-                            success: true,
-                            message: 'Accepted.',
-                            synced_dois: [],
-                        },
-                    ],
-                },
+                success: false,
+                action: 'accept',
+                resource_id: 10,
+                resource_label: '10.1234/test',
+                processed_count: 1,
+                success_count: 1,
+                failure_count: 0,
+                message: 'Accepted locally, but DataCite synchronization failed.',
+                synced_dois: [],
+                datacite_sync_failures: [
+                    {
+                        resource_id: 10,
+                        doi: '10.1234/test',
+                        message: 'First synchronization failed.',
+                        retry_url: '/assistance/resources/10/datacite-sync/retry',
+                    },
+                    {
+                        resource_id: 11,
+                        doi: '10.1234/affected',
+                        message: 'Second synchronization failed.',
+                        retry_url: '/assistance/resources/11/datacite-sync/retry',
+                    },
+                ],
+                follow_ups: [],
+                results: [
+                    {
+                        assistant_id: manifest.id,
+                        assistant_name: manifest.name,
+                        suggestion_id: 1,
+                        label: 'Normal candidate',
+                        success: true,
+                        message: 'Accepted.',
+                        synced_dois: [],
+                    },
+                ],
             })
-            .mockResolvedValueOnce({ data: { success: true, message: 'First synchronization completed.' } })
-            .mockRejectedValueOnce({
-                isAxiosError: true,
-                response: {
-                    status: 502,
-                    data: { message: 'Second retry is still unavailable.' },
-                },
-            })
-            .mockResolvedValueOnce({ data: { success: true, message: 'Second synchronization completed.' } });
+            .mockResolvedValueOnce({ success: true, message: 'First synchronization completed.' })
+            .mockRejectedValueOnce(new ApiError('Request failed', 502, { message: 'Second retry is still unavailable.' }))
+            .mockResolvedValueOnce({ success: true, message: 'Second synchronization completed.' });
         renderReview([suggestion(1, 'Normal candidate')]);
 
         await user.click(screen.getByRole('checkbox', { name: 'Select Test assistant: Normal candidate' }));
@@ -846,8 +823,8 @@ describe('resource-oriented assistance review', () => {
         retryAction.onClick();
 
         await waitFor(() => {
-            expect(axios.post).toHaveBeenCalledWith('/assistance/resources/10/datacite-sync/retry');
-            expect(axios.post).toHaveBeenCalledWith('/assistance/resources/11/datacite-sync/retry');
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/resources/10/datacite-sync/retry');
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/resources/11/datacite-sync/retry');
             expect(toast.error).toHaveBeenCalledWith('1 of 2 DataCite synchronizations failed.', {
                 description: 'DataCite 10.1234/affected: Second retry is still unavailable.',
                 action: expect.objectContaining({ label: 'Retry sync' }),
@@ -858,37 +835,35 @@ describe('resource-oriented assistance review', () => {
         retryFailedAction.onClick();
 
         await waitFor(() => {
-            expect(axios.post).toHaveBeenNthCalledWith(4, '/assistance/resources/11/datacite-sync/retry');
+            expect(mockApi.post).toHaveBeenNthCalledWith(4, '/assistance/resources/11/datacite-sync/retry');
             expect(toast.success).toHaveBeenCalledWith('Second synchronization completed.');
         });
     });
 
     it('never sends an acceptance override when declining a selection', async () => {
         const user = userEvent.setup();
-        vi.mocked(axios.post).mockResolvedValueOnce({
-            data: {
-                success: true,
-                action: 'decline',
-                resource_id: 10,
-                resource_label: '10.1234/test',
-                processed_count: 1,
-                success_count: 1,
-                failure_count: 0,
-                message: '1 suggestion(s) declined.',
-                synced_dois: [],
-                follow_ups: [],
-                results: [
-                    {
-                        assistant_id: manifest.id,
-                        assistant_name: manifest.name,
-                        suggestion_id: 1,
-                        label: 'Normal candidate',
-                        success: true,
-                        message: 'Declined.',
-                        synced_dois: [],
-                    },
-                ],
-            },
+        mockApi.post.mockResolvedValueOnce({
+            success: true,
+            action: 'decline',
+            resource_id: 10,
+            resource_label: '10.1234/test',
+            processed_count: 1,
+            success_count: 1,
+            failure_count: 0,
+            message: '1 suggestion(s) declined.',
+            synced_dois: [],
+            follow_ups: [],
+            results: [
+                {
+                    assistant_id: manifest.id,
+                    assistant_name: manifest.name,
+                    suggestion_id: 1,
+                    label: 'Normal candidate',
+                    success: true,
+                    message: 'Declined.',
+                    synced_dois: [],
+                },
+            ],
         });
         renderReview([suggestion(1, 'Normal candidate')], {
             [`${manifest.id}:1`]: { relation_type_id: 42 },
@@ -898,7 +873,7 @@ describe('resource-oriented assistance review', () => {
         await user.click(screen.getByRole('button', { name: 'Decline' }));
 
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith('/assistance/suggestions/batch/decline', {
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/suggestions/batch/decline', {
                 resource_id: 10,
                 suggestions: [{ assistant_id: manifest.id, suggestion_id: 1 }],
             }),

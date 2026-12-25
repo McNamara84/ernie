@@ -1,12 +1,14 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import RelatedWorkField from '@/components/curation/fields/related-work/related-work-field';
 import { useRelatedWorkEditor } from '@/hooks/use-related-work-editor';
 import type { RelatedIdentifier } from '@/types';
+
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 function work(identifier: string, citation_label: string | null): RelatedIdentifier {
     return { identifier, identifier_type: 'ARK', relation_type: 'Cites', citation_label };
@@ -138,7 +140,7 @@ describe('Related Work display and edit integration', () => {
             { id: 8, resourceId: 1, resourceTitle: 'Open record', identifier: url, relationType: 'References', label: 'Second old', token: 'local' },
             { id: 9, resourceId: 2, resourceTitle: 'Other record', identifier: url, relationType: 'Cites', label: 'Other old', token: 'external' },
         ];
-        const lookup = vi.spyOn(axios, 'post').mockResolvedValue({ data: { occurrences: matches, nextCursor: null } });
+        const lookup = mockApi.post.mockResolvedValue({ occurrences: matches, nextCursor: null });
         try {
             render(
                 <Editor
@@ -165,7 +167,8 @@ describe('Related Work display and edit integration', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Toggle section' }));
             fireEvent.click(screen.getByRole('button', { name: 'Toggle section' }));
             lookup.mockResolvedValue({
-                data: { occurrences: [matches[0], { ...matches[1], label: 'Edited since import', token: 'refreshed' }], nextCursor: null },
+                occurrences: [matches[0], { ...matches[1], label: 'Edited since import', token: 'refreshed' }],
+                nextCursor: null,
             });
             fireEvent.click(screen.getByRole('button', { name: 'Review pending updates' }));
             const reopened = within(await screen.findByRole('dialog'));
@@ -193,21 +196,19 @@ describe('Related Work display and edit integration', () => {
         const url = 'https://example.org/duplicate';
         const duplicate = { ...work(url, 'Curated duplicate'), identifier_type: 'URL' as const, id: 8 };
         const card = { ...duplicate, id: 9, citation_label: 'Original' };
-        const lookup = vi.spyOn(axios, 'post').mockResolvedValue({
-            data: {
-                occurrences: [
-                    {
-                        id: 8,
-                        resourceId: 1,
-                        resourceTitle: 'Open record',
-                        identifier: url,
-                        relationType: 'Cites',
-                        label: 'Stored duplicate',
-                        token: 'local',
-                    },
-                ],
-                nextCursor: null,
-            },
+        const lookup = mockApi.post.mockResolvedValue({
+            occurrences: [
+                {
+                    id: 8,
+                    resourceId: 1,
+                    resourceTitle: 'Open record',
+                    identifier: url,
+                    relationType: 'Cites',
+                    label: 'Stored duplicate',
+                    token: 'local',
+                },
+            ],
+            nextCursor: null,
         });
         try {
             render(<Editor initial={[duplicate, card]} saved={false} />);

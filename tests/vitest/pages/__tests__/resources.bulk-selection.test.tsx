@@ -2,8 +2,10 @@ import '@testing-library/jest-dom/vitest';
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api-client';
 import ResourcesPage from '@/pages/resources';
 
 const routerMock = vi.hoisted(() => ({
@@ -22,10 +24,6 @@ const editorRouteMock = vi.hoisted(() =>
 );
 const openDetachedTabMock = vi.hoisted(() => vi.fn());
 
-const axiosPostMock = vi.hoisted(() => vi.fn());
-const axiosGetMock = vi.hoisted(() => vi.fn());
-const extractErrorMessageFromBlobMock = vi.hoisted(() => vi.fn());
-const parseValidationErrorFromBlobMock = vi.hoisted(() => vi.fn());
 const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 const mockUser = vi.hoisted(() => ({
     id: 1,
@@ -60,11 +58,6 @@ vi.mock('@inertiajs/react', () => ({
 vi.mock('@/routes', () => ({ editor: editorRouteMock }));
 vi.mock('@/lib/detached-tab', () => ({ openDetachedTab: openDetachedTabMock }));
 
-vi.mock('@/lib/blob-utils', () => ({
-    extractErrorMessageFromBlob: extractErrorMessageFromBlobMock,
-    parseValidationErrorFromBlob: parseValidationErrorFromBlobMock,
-}));
-
 vi.mock('@/layouts/app-layout', () => ({
     default: ({ children }: { children?: React.ReactNode }) => <div data-testid="app-layout">{children}</div>,
 }));
@@ -88,7 +81,6 @@ vi.mock('@/components/citations/CitationManagerModal', () => ({
         open ? <div data-testid="citation-manager-modal">Related items for {resourceId}</div> : null,
 }));
 
-vi.mock('@/components/ui/validation-error-modal', () => ({ ValidationErrorModal: () => null }));
 vi.mock('@/hooks/use-citation-vocabularies', () => ({
     useCitationVocabularies: () => ({
         vocabularies: {
@@ -100,15 +92,7 @@ vi.mock('@/hooks/use-citation-vocabularies', () => ({
     }),
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        post: axiosPostMock,
-        get: axiosGetMock,
-    },
-    post: axiosPostMock,
-    get: axiosGetMock,
-    isAxiosError: (err: unknown) => Boolean(err && typeof err === 'object' && 'isAxiosError' in err),
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 const landingPage = {
     id: 10,
@@ -153,10 +137,10 @@ const buildProps = (
     sort: { key: 'id' as const, direction: 'asc' as const },
 });
 
-const exportResponse = (contents: string, filename: string) => ({
-    data: new Blob([contents], { type: 'application/octet-stream' }),
-    headers: { 'content-disposition': `attachment; filename="${filename}"` },
-});
+const exportResponse = (contents: string, filename: string) =>
+    new Response(contents, {
+        headers: { 'content-disposition': `attachment; filename="${filename}"` },
+    });
 
 const openResourceActionsMenu = async () => {
     await userEvent.click(screen.getByTestId('resources-actions-menu-trigger'));
@@ -174,7 +158,7 @@ const clickResourceAction = async (testId: string) => {
 
 const waitForFilterOptionsToLoad = async () => {
     await waitFor(() => {
-        expect(axiosGetMock).toHaveBeenCalledWith('/resources/filter-options');
+        expect(mockApi.get).toHaveBeenCalledWith('/resources/filter-options');
     });
 };
 
@@ -191,28 +175,24 @@ describe('ResourcesPage - bulk selection', () => {
         routerMock.delete.mockClear();
         routerMock.reload.mockClear();
         routerMock.visit.mockClear();
-        axiosPostMock.mockReset();
-        axiosGetMock.mockReset();
-        extractErrorMessageFromBlobMock.mockReset();
-        extractErrorMessageFromBlobMock.mockResolvedValue('Failed to export');
-        parseValidationErrorFromBlobMock.mockReset();
-        parseValidationErrorFromBlobMock.mockResolvedValue(null);
-        axiosGetMock.mockResolvedValue({ data: {}, headers: {} });
-        vi.when(axiosGetMock)
+        mockApi.post.mockReset();
+        mockApi.get.mockReset();
+        mockApi.get.mockResolvedValue({});
+        vi.when(mockApi.get)
             .calledWith('/resources/filter-options')
-            .thenResolve({ data: {} })
-            .calledWith(expect.stringContaining('export-datacite-json'), { responseType: 'blob' })
+            .thenResolve({})
+            .calledWith(expect.stringContaining('export-datacite-json'))
             .thenResolve(exportResponse('{"ok":true}', 'resource.json'))
-            .calledWith(expect.stringContaining('export-datacite-xml'), { responseType: 'blob' })
+            .calledWith(expect.stringContaining('export-datacite-xml'))
             .thenResolve(exportResponse('<resource />', 'resource.xml'))
-            .calledWith(expect.stringContaining('export-jsonld'), { responseType: 'blob' })
+            .calledWith(expect.stringContaining('export-jsonld'))
             .thenResolve(exportResponse('{"@context":"https://schema.org"}', 'resource.jsonld'));
-        axiosPostMock.mockImplementation((url: string) => {
+        mockApi.post.mockImplementation((url: string) => {
             if (url === '/resources/batch-export') {
                 return Promise.resolve(exportResponse('zip', 'resources-export.zip'));
             }
 
-            return Promise.resolve({ data: { success: [], failed: [] } });
+            return Promise.resolve({ success: [], failed: [] });
         });
         toastMock.mockClear();
         toastMock.success.mockClear();
@@ -420,7 +400,7 @@ describe('ResourcesPage - bulk selection', () => {
         await clickResourceAction('resources-action-register-doi');
 
         expect(screen.getByTestId('register-doi-modal')).toHaveTextContent('Third');
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('explains why multi-resource DOI registration is unavailable', async () => {
@@ -442,10 +422,10 @@ describe('ResourcesPage - bulk selection', () => {
         await clickResourceAction('resources-action-export-datacite-xml');
 
         await waitFor(() => {
-            expect(axiosPostMock).toHaveBeenCalledWith('/resources/batch-export', { ids: [1, 2], format: 'datacite-xml' }, { responseType: 'blob' });
+            expect(mockApi.post).toHaveBeenCalledWith('/resources/batch-export', { ids: [1, 2], format: 'datacite-xml' });
         });
-        expect(axiosGetMock).not.toHaveBeenCalledWith('/resources/1/export-datacite-xml', { responseType: 'blob' });
-        expect(axiosGetMock).not.toHaveBeenCalledWith('/resources/2/export-datacite-xml', { responseType: 'blob' });
+        expect(mockApi.get).not.toHaveBeenCalledWith('/resources/1/export-datacite-xml');
+        expect(mockApi.get).not.toHaveBeenCalledWith('/resources/2/export-datacite-xml');
         expect(createObjectUrlMock).toHaveBeenCalledTimes(1);
         expect(toastMock.success).toHaveBeenCalledWith('2 resources exported as ZIP.');
         expect(toastMock.warning).not.toHaveBeenCalledWith(expect.stringContaining('multiple files'));
@@ -453,13 +433,7 @@ describe('ResourcesPage - bulk selection', () => {
 
     it('shows the backend message when multi-resource ZIP export fails', async () => {
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        axiosPostMock.mockRejectedValueOnce(
-            Object.assign(new Error('export failed'), {
-                isAxiosError: true,
-                response: { data: new Blob(['Unable to export selected resources.'], { type: 'text/plain' }) },
-            }),
-        );
-        extractErrorMessageFromBlobMock.mockResolvedValueOnce('Unable to export selected resources.');
+        mockApi.post.mockRejectedValueOnce(new ApiError('export failed', 422, { message: 'Unable to export selected resources.' }));
 
         try {
             render(<ResourcesPage {...buildProps()} />);
@@ -469,7 +443,7 @@ describe('ResourcesPage - bulk selection', () => {
             await clickResourceAction('resources-action-export-jsonld');
 
             await waitFor(() => {
-                expect(axiosPostMock).toHaveBeenCalledWith('/resources/batch-export', { ids: [1, 2], format: 'jsonld' }, { responseType: 'blob' });
+                expect(mockApi.post).toHaveBeenCalledWith('/resources/batch-export', { ids: [1, 2], format: 'jsonld' });
                 expect(toastMock.error).toHaveBeenCalledWith('Unable to export selected resources.');
             });
         } finally {
@@ -485,20 +459,18 @@ describe('ResourcesPage - bulk selection', () => {
         await clickResourceAction('resources-action-export-jsonld');
 
         await waitFor(() => {
-            expect(axiosGetMock).toHaveBeenCalledWith('/resources/1/export-datacite-json', { responseType: 'blob' });
-            expect(axiosGetMock).toHaveBeenCalledWith('/resources/1/export-jsonld', { responseType: 'blob' });
+            expect(mockApi.get).toHaveBeenCalledWith('/resources/1/export-datacite-json');
+            expect(mockApi.get).toHaveBeenCalledWith('/resources/1/export-jsonld');
         });
     });
 
     it('posts selected DOI resources to the metadata update endpoint after confirmation', async () => {
-        axiosPostMock.mockResolvedValue({
-            data: {
-                success: [
-                    { id: 1, doi: '10.9999/one', updated: true },
-                    { id: 2, doi: '10.9999/two', updated: true },
-                ],
-                failed: [],
-            },
+        mockApi.post.mockResolvedValue({
+            success: [
+                { id: 1, doi: '10.9999/one', updated: true },
+                { id: 2, doi: '10.9999/two', updated: true },
+            ],
+            failed: [],
         });
 
         render(<ResourcesPage {...buildProps()} />);
@@ -514,7 +486,7 @@ describe('ResourcesPage - bulk selection', () => {
         await userEvent.click(screen.getByRole('button', { name: /^update metadata$/i }));
 
         await waitFor(() => {
-            expect(axiosPostMock).toHaveBeenCalledWith('/resources/batch-register', { ids: [1, 2] });
+            expect(mockApi.post).toHaveBeenCalledWith('/resources/batch-register', { ids: [1, 2] });
             expect(toastMock.success).toHaveBeenCalledWith('2 resources updated at DataCite');
             expect(routerMock.reload).toHaveBeenCalledWith({ only: ['resources', 'pagination'] });
         });
@@ -528,7 +500,7 @@ describe('ResourcesPage - bulk selection', () => {
         await clickResourceAction('resources-action-update-metadata');
 
         expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining('no DOI'));
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('requires confirmation before queueing review links for every selected review resource', async () => {
@@ -545,26 +517,24 @@ describe('ResourcesPage - bulk selection', () => {
         expect(screen.getByTestId('resources-review-link-confirmation-dialog')).toBeInTheDocument();
         expect(screen.getByText(/queue review invitations for 2 resources/i)).toBeInTheDocument();
         expect(screen.getByText(/included in cc on every message/i)).toBeInTheDocument();
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
 
         await userEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
 
         expect(screen.queryByTestId('resources-review-link-confirmation-dialog')).not.toBeInTheDocument();
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('queues selected review links once and reports complete success', async () => {
-        axiosPostMock.mockResolvedValueOnce({
-            data: {
-                message: 'Review emails queued for delivery.',
-                queued_messages: 3,
-                successful_resources: [
-                    { id: 21, queued_recipients: 1 },
-                    { id: 22, queued_recipients: 2 },
-                ],
-                failed_resources: [],
-                skipped_recipients_count: 0,
-            },
+        mockApi.post.mockResolvedValueOnce({
+            message: 'Review emails queued for delivery.',
+            queued_messages: 3,
+            successful_resources: [
+                { id: 21, queued_recipients: 1 },
+                { id: 22, queued_recipients: 2 },
+            ],
+            failed_resources: [],
+            skipped_recipients_count: 0,
         });
 
         render(
@@ -581,8 +551,8 @@ describe('ResourcesPage - bulk selection', () => {
         await userEvent.click(screen.getByTestId('resources-confirm-send-review-links'));
 
         await waitFor(() => {
-            expect(axiosPostMock).toHaveBeenCalledTimes(1);
-            expect(axiosPostMock).toHaveBeenCalledWith('/resources/send-review-links', { ids: [21, 22] });
+            expect(mockApi.post).toHaveBeenCalledTimes(1);
+            expect(mockApi.post).toHaveBeenCalledWith('/resources/send-review-links', { ids: [21, 22] });
             expect(toastMock.success).toHaveBeenCalledWith('3 review invitations queued for 2 resources.');
         });
 
@@ -591,14 +561,12 @@ describe('ResourcesPage - bulk selection', () => {
     });
 
     it('uses a separate confirmation and endpoint for review-link migration notices', async () => {
-        axiosPostMock.mockResolvedValueOnce({
-            data: {
-                message: 'Review-link migration emails queued for delivery.',
-                queued_messages: 1,
-                successful_resources: [{ id: 21, queued_recipients: 1 }],
-                failed_resources: [],
-                skipped_recipients_count: 0,
-            },
+        mockApi.post.mockResolvedValueOnce({
+            message: 'Review-link migration emails queued for delivery.',
+            queued_messages: 1,
+            successful_resources: [{ id: 21, queued_recipients: 1 }],
+            failed_resources: [],
+            skipped_recipients_count: 0,
         });
 
         render(<ResourcesPage {...buildProps([buildResource({ id: 21, publicstatus: 'review', landingPage })])} />);
@@ -609,13 +577,13 @@ describe('ResourcesPage - bulk selection', () => {
         expect(screen.getByTestId('resources-review-link-migration-confirmation-dialog')).toBeInTheDocument();
         expect(screen.getByText(/use this only when the contactperson previously received a review link/i)).toBeInTheDocument();
         expect(screen.getByText(/old link no longer works/i)).toBeInTheDocument();
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
 
         await userEvent.click(screen.getByTestId('resources-confirm-send-review-link-migrations'));
 
         await waitFor(() => {
-            expect(axiosPostMock).toHaveBeenCalledTimes(1);
-            expect(axiosPostMock).toHaveBeenCalledWith('/resources/send-review-link-migrations', { ids: [21] });
+            expect(mockApi.post).toHaveBeenCalledTimes(1);
+            expect(mockApi.post).toHaveBeenCalledWith('/resources/send-review-link-migrations', { ids: [21] });
             expect(toastMock.success).toHaveBeenCalledWith('1 migration notice queued for 1 resource.');
         });
 
@@ -623,14 +591,12 @@ describe('ResourcesPage - bulk selection', () => {
     });
 
     it('reports partial review-link results with skipped recipients and resources', async () => {
-        axiosPostMock.mockResolvedValueOnce({
-            data: {
-                message: 'Review emails were queued with some skipped recipients or resources.',
-                queued_messages: 1,
-                successful_resources: [{ id: 21, queued_recipients: 1 }],
-                failed_resources: [{ id: 22, reason: 'No ContactPerson contributor with a valid email address.' }],
-                skipped_recipients_count: 2,
-            },
+        mockApi.post.mockResolvedValueOnce({
+            message: 'Review emails were queued with some skipped recipients or resources.',
+            queued_messages: 1,
+            successful_resources: [{ id: 21, queued_recipients: 1 }],
+            failed_resources: [{ id: 22, reason: 'No ContactPerson contributor with a valid email address.' }],
+            skipped_recipients_count: 2,
         });
 
         render(<ResourcesPage {...buildProps([buildResource({ id: 21, publicstatus: 'review', landingPage })])} />);
@@ -677,21 +643,17 @@ describe('ResourcesPage - bulk selection', () => {
         await clickResourceAction('resources-action-send-review-link');
 
         expect(toastMock.error).toHaveBeenCalledWith(expect.stringContaining('no usable review link'));
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('shows server validation details when review-link preflight rejects the selection', async () => {
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        axiosPostMock.mockRejectedValueOnce({
-            isAxiosError: true,
-            response: {
-                status: 422,
-                data: {
-                    message: 'The given data was invalid.',
-                    errors: { ids: ['Every selected resource must still be in review.'] },
-                },
-            },
-        });
+        mockApi.post.mockRejectedValueOnce(
+            new ApiError('Request failed', 422, {
+                message: 'The given data was invalid.',
+                errors: { ids: ['Every selected resource must still be in review.'] },
+            }),
+        );
 
         try {
             render(<ResourcesPage {...buildProps([buildResource({ id: 21, publicstatus: 'review', landingPage })])} />);
@@ -981,19 +943,11 @@ describe('ResourcesPage - bulk selection', () => {
 
         expect(toastMock.error).toHaveBeenCalledWith('Failed to delete resources.');
     });
-    it('reports partial metadata update responses returned as multi-status errors', async () => {
-        axiosPostMock.mockRejectedValueOnce(
-            Object.assign(new Error('partial success'), {
-                isAxiosError: true,
-                response: {
-                    status: 207,
-                    data: {
-                        success: [{ id: 1, doi: '10.9999/one', updated: true }],
-                        failed: [{ id: 2, doi: '10.9999/two', reason: 'DataCite rejected the metadata' }],
-                    },
-                },
-            }),
-        );
+    it('reports partial metadata update responses returned as multi-status answers', async () => {
+        mockApi.post.mockResolvedValueOnce({
+            success: [{ id: 1, doi: '10.9999/one', updated: true }],
+            failed: [{ id: 2, doi: '10.9999/two', reason: 'DataCite rejected the metadata' }],
+        });
 
         render(<ResourcesPage {...buildProps()} />);
 
@@ -1010,11 +964,9 @@ describe('ResourcesPage - bulk selection', () => {
     });
 
     it('reports failed metadata updates returned in a successful response', async () => {
-        axiosPostMock.mockResolvedValueOnce({
-            data: {
-                success: [],
-                failed: [{ id: 1, doi: '10.9999/one', reason: 'DataCite is unavailable' }],
-            },
+        mockApi.post.mockResolvedValueOnce({
+            success: [],
+            failed: [{ id: 1, doi: '10.9999/one', reason: 'DataCite is unavailable' }],
         });
 
         render(<ResourcesPage {...buildProps()} />);
@@ -1031,7 +983,7 @@ describe('ResourcesPage - bulk selection', () => {
 
     it('shows an error toast when metadata update fails unexpectedly', async () => {
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        axiosPostMock.mockRejectedValueOnce(new Error('network down'));
+        mockApi.post.mockRejectedValueOnce(new Error('network down'));
 
         try {
             render(<ResourcesPage {...buildProps()} />);
@@ -1075,26 +1027,27 @@ describe('ResourcesPage - bulk selection', () => {
 
         expect(toastMock.error).toHaveBeenCalledWith('1 selected resource is missing a landing page.');
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('shows XML validation warnings while exporting selected resources', async () => {
-        axiosGetMock.mockImplementation((url: string) => {
+        mockApi.get.mockImplementation((url: string) => {
             if (url === '/resources/filter-options') {
-                return Promise.resolve({ data: {} });
+                return Promise.resolve({});
             }
 
             if (url.includes('export-datacite-xml')) {
-                return Promise.resolve({
-                    data: new Blob(['<resource />'], { type: 'application/xml' }),
-                    headers: {
-                        'content-disposition': 'attachment; filename="resource.xml"',
-                        'x-validation-warning': 'VmFsaWRhdGlvbiB3YXJuaW5n',
-                    },
-                });
+                return Promise.resolve(
+                    new Response(new Blob(['<resource />'], { type: 'application/xml' }), {
+                        headers: {
+                            'content-disposition': 'attachment; filename="resource.xml"',
+                            'x-validation-warning': 'VmFsaWRhdGlvbiB3YXJuaW5n',
+                        },
+                    }),
+                );
             }
 
-            return Promise.resolve({ data: {}, headers: {} });
+            return Promise.resolve({});
         });
 
         render(<ResourcesPage {...buildProps()} />);
@@ -1110,9 +1063,9 @@ describe('ResourcesPage - bulk selection', () => {
 
     it('shows export errors for JSON-LD failures', async () => {
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        axiosGetMock.mockImplementation((url: string) => {
+        mockApi.get.mockImplementation((url: string) => {
             if (url === '/resources/filter-options') {
-                return Promise.resolve({ data: {} });
+                return Promise.resolve({});
             }
 
             if (url.includes('export-jsonld')) {
@@ -1138,22 +1091,14 @@ describe('ResourcesPage - bulk selection', () => {
 
     it('opens validation details for invalid DataCite JSON exports', async () => {
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        const validationBlob = new Blob(['{"errors":[]}'], { type: 'application/json' });
-        parseValidationErrorFromBlobMock.mockResolvedValueOnce({
-            errors: [{ path: '$.titles', message: 'Title is required' }],
-            schema_version: '4.7',
-        });
-        axiosGetMock.mockImplementation((url: string) => {
+        mockApi.get.mockImplementation((url: string) => {
             if (url === '/resources/filter-options') {
-                return Promise.resolve({ data: {} });
+                return Promise.resolve({});
             }
 
             if (url.includes('export-datacite-json')) {
                 return Promise.reject(
-                    Object.assign(new Error('invalid'), {
-                        isAxiosError: true,
-                        response: { status: 422, data: validationBlob },
-                    }),
+                    new ApiError('invalid', 422, { errors: [{ path: '$.titles', message: 'Title is required' }], schema_version: '4.7' }),
                 );
             }
 
@@ -1166,9 +1111,7 @@ describe('ResourcesPage - bulk selection', () => {
             fireEvent.click(screen.getByTestId('resources-row-checkbox-1'));
             await clickResourceAction('resources-action-export-datacite-json');
 
-            await waitFor(() => {
-                expect(parseValidationErrorFromBlobMock).toHaveBeenCalledWith(validationBlob);
-            });
+            expect(await screen.findByRole('dialog', { name: 'JSON Export Failed' })).toHaveTextContent('Title is required');
             expect(toastMock.error).not.toHaveBeenCalledWith('Failed to export DataCite JSON');
         } finally {
             consoleError.mockRestore();

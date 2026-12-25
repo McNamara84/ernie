@@ -2,12 +2,14 @@ import '@testing-library/jest-dom/vitest';
 
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios from 'axios';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { RelatedWorkEditorEntry, UrlLabelOccurrence } from '@/components/curation/fields/related-work/types';
 import UrlLabelReview from '@/components/curation/fields/related-work/url-label-review';
 import type { RelatedIdentifierFormData } from '@/types';
+
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 const url = 'https://example.org/Archive';
 const row: RelatedIdentifierFormData = { identifier: url, identifierType: 'URL', relationType: 'Cites' };
@@ -30,7 +32,7 @@ function pendingEntry(relationType: RelatedIdentifierFormData['relationType'], l
 }
 
 function setup(rows: RelatedIdentifierFormData[], matches: UrlLabelOccurrence[], entries: RelatedWorkEditorEntry[] = [], initiallyOpen = false) {
-    const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { occurrences: matches, nextCursor: null } });
+    const post = mockApi.post.mockResolvedValue({ occurrences: matches, nextCursor: null });
     const onImport = vi.fn();
     const onClose = vi.fn();
     render(<UrlLabelReview rows={rows} entries={entries} resourceId={1} initiallyOpen={initiallyOpen} onImport={onImport} onClose={onClose} />);
@@ -155,11 +157,10 @@ describe('URL label review', () => {
     });
 
     it('keeps a failed lookup retryable, loads every page and deduplicates URLs', async () => {
-        const post = vi
-            .spyOn(axios, 'post')
+        const post = mockApi.post
             .mockRejectedValueOnce(new Error('offline'))
-            .mockResolvedValueOnce({ data: { occurrences: [occurrence(1, 'First')], nextCursor: 10 } })
-            .mockResolvedValueOnce({ data: { occurrences: [occurrence(2, 'Last page')], nextCursor: null } });
+            .mockResolvedValueOnce({ occurrences: [occurrence(1, 'First')], nextCursor: 10 })
+            .mockResolvedValueOnce({ occurrences: [occurrence(2, 'Last page')], nextCursor: null });
         render(<UrlLabelReview rows={[row, { ...row, relationType: 'References' }]} entries={[]} onImport={vi.fn()} onClose={vi.fn()} />);
         const user = userEvent.setup();
         await user.click(await screen.findByRole('button', { name: 'Retry lookup' }));
@@ -177,17 +178,15 @@ describe('URL label review', () => {
         vi.useFakeTimers();
         const rows = Array.from({ length: 102 }, (_, index) => ({ ...row, identifier: url + '/' + index }));
         const match = (index: number) => ({ ...occurrence(index, 'Label ' + index), identifier: rows[index].identifier });
-        const post = vi
-            .spyOn(axios, 'post')
-            .mockResolvedValueOnce({ data: { occurrences: [match(0)], nextCursor: null } })
-            .mockResolvedValueOnce({ data: { occurrences: [match(100)], nextCursor: 100 } })
-            .mockResolvedValueOnce({ status: 429, headers: { 'retry-after': '3' } })
-            .mockResolvedValueOnce({ data: { occurrences: [match(101)], nextCursor: null } });
+        const post = mockApi.post
+            .mockResolvedValueOnce({ occurrences: [match(0)], nextCursor: null })
+            .mockResolvedValueOnce({ occurrences: [match(100)], nextCursor: 100 })
+            .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'retry-after': '3' } }))
+            .mockResolvedValueOnce({ occurrences: [match(101)], nextCursor: null });
         render(<UrlLabelReview rows={rows} entries={[]} onImport={vi.fn()} onClose={vi.fn()} />);
         await act(() => vi.advanceTimersByTimeAsync(0));
         expect(screen.getByRole('status')).toHaveTextContent('Your URL lookup will resume automatically.');
         expect(screen.getByRole('button', { name: 'Import 102 Items' })).toBeDisabled();
-        expect(post.mock.calls[2][2]?.validateStatus?.(429)).toBe(true);
         await act(() => vi.advanceTimersByTimeAsync(2999));
         expect(post).toHaveBeenCalledTimes(3);
         await act(() => vi.advanceTimersByTimeAsync(1));
@@ -207,10 +206,9 @@ describe('URL label review', () => {
 
     it('cancels the rate-limited lookup when a different CSV replaces it', async () => {
         vi.useFakeTimers();
-        const post = vi
-            .spyOn(axios, 'post')
-            .mockResolvedValueOnce({ status: 429, headers: { 'retry-after': '60' } })
-            .mockResolvedValueOnce({ data: { occurrences: [], nextCursor: null } });
+        const post = mockApi.post
+            .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'retry-after': '60' } }))
+            .mockResolvedValueOnce({ occurrences: [], nextCursor: null });
         const props = { entries: [], onImport: vi.fn(), onClose: vi.fn() };
         const { rerender } = render(<UrlLabelReview {...props} rows={[row]} />);
         await act(() => vi.advanceTimersByTimeAsync(0));
@@ -240,10 +238,9 @@ describe('URL label review', () => {
     it('splits a long list into batches and includes a stored label from the last batch', async () => {
         const rows = Array.from({ length: 101 }, (_, index) => ({ ...row, identifier: url + '/' + index }));
         const last = rows[100].identifier;
-        const post = vi
-            .spyOn(axios, 'post')
-            .mockResolvedValueOnce({ data: { occurrences: [], nextCursor: null } })
-            .mockResolvedValueOnce({ data: { occurrences: [{ ...occurrence(1, 'Last match'), identifier: last }], nextCursor: null } });
+        const post = mockApi.post
+            .mockResolvedValueOnce({ occurrences: [], nextCursor: null })
+            .mockResolvedValueOnce({ occurrences: [{ ...occurrence(1, 'Last match'), identifier: last }], nextCursor: null });
         const onImport = vi.fn();
         render(<UrlLabelReview rows={rows} entries={[]} onImport={onImport} onClose={vi.fn()} />);
         expect(await screen.findByText('Stored label: Last match')).toBeVisible();

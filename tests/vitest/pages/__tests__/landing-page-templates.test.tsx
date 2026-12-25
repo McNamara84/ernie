@@ -2,10 +2,10 @@ import '@testing-library/jest-dom/vitest';
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios from 'axios';
-import type { Mock } from 'vitest';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api-client';
 import { DEFAULT_FIELD_LAYOUT, moveField } from '@/pages/LandingPages/lib/igsn-fields';
 import {
     IGSN_HIDDEN_SECTIONS,
@@ -80,30 +80,7 @@ const dndContextMock = vi.hoisted(() => ({
     overHandlers: [] as Array<(event: { active: { id: string }; over: { id: string } | null }) => void>,
 }));
 
-vi.mock('axios', () => {
-    const get = vi.fn();
-    const post = vi.fn();
-    const put = vi.fn();
-    const deleteMethod = vi.fn();
-    const isCancel = vi.fn(() => false);
-    const isAxiosError = vi.fn((value: unknown): value is { isAxiosError: true } => {
-        return typeof value === 'object' && value !== null && (value as { isAxiosError?: boolean }).isAxiosError === true;
-    });
-    return {
-        default: { get, post, put, delete: deleteMethod, isAxiosError, isCancel },
-        get,
-        post,
-        put,
-        delete: deleteMethod,
-        isAxiosError,
-        isCancel,
-    };
-});
-
-const mockedAxiosGet = axios.get as Mock;
-const mockedAxiosPost = axios.post as Mock;
-const mockedAxiosPut = axios.put as Mock;
-const mockedAxiosDelete = axios.delete as Mock;
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@inertiajs/react', () => ({
     Head: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
@@ -309,15 +286,13 @@ describe('LandingPageTemplatesPage', () => {
         ];
         mockLogoUploadConstraints.maxSizeKb = 2048;
         // Usage as the server reports it: only the Geophysics Template (2 pages) is in use.
-        mockedAxiosGet.mockImplementation((url: string) =>
+        mockApi.get.mockImplementation((url: string) =>
             Promise.resolve({
-                data: {
-                    template_type: 'resource',
-                    total: url === `/landing-pages/${customTemplate.id}/usage` ? 2 : 0,
-                    limit: 50,
-                    landing_pages: [],
-                    communities: [],
-                },
+                template_type: 'resource',
+                total: url === `/landing-pages/${customTemplate.id}/usage` ? 2 : 0,
+                limit: 50,
+                landing_pages: [],
+                communities: [],
             }),
         );
     });
@@ -328,7 +303,7 @@ describe('LandingPageTemplatesPage', () => {
         const tab = (name: string) => screen.getByRole('tab', { name });
         async function open(template: LandingPageTemplateConfig = clone) {
             mockTemplates = [template];
-            mockedAxiosPut.mockResolvedValue({ data: { template } });
+            mockApi.put.mockResolvedValue({ template });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
             await user.click(button(template.is_default ? 'Limits' : 'Edit'));
@@ -339,8 +314,8 @@ describe('LandingPageTemplatesPage', () => {
             expect(screen.queryByRole('tab')).not.toBeInTheDocument();
             expect(screen.queryByLabelText('Editor section')).not.toBeInTheDocument();
             await userEvent.click(button('Save Changes'));
-            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).not.toHaveProperty('card_titles');
-            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).not.toHaveProperty('igsn_field_layout');
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('card_titles');
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).not.toHaveProperty('igsn_field_layout');
         });
         it('allows independent conditional resource headings and saves an active input without IGSN data', async () => {
             const user = await open(customTemplate);
@@ -352,7 +327,7 @@ describe('LandingPageTemplatesPage', () => {
                 fireEvent.change(input, { target: { value: '  New ' + name + '  ' } });
             }
             await user.click(button('Save Changes'));
-            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            const saved = mockApi.put.mock.calls.at(-1)?.[1];
             expect(saved.card_titles).toEqual({
                 key_publication: 'New Key Publication',
                 dataset_description: 'New Dataset Description',
@@ -379,7 +354,7 @@ describe('LandingPageTemplatesPage', () => {
             expect(within(screen.getByRole('list', { name: 'Fields in Acquisition' })).getAllByRole('listitem')[2]).toHaveTextContent('Purpose');
             await user.click(tab('Settings'));
             await user.click(button('Save Changes'));
-            expect(mockedAxiosPut).toHaveBeenCalledWith(
+            expect(mockApi.put).toHaveBeenCalledWith(
                 '/landing-pages/5',
                 expect.objectContaining({
                     card_titles: { repositories: 'Sample storage' },
@@ -408,7 +383,7 @@ describe('LandingPageTemplatesPage', () => {
             expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
             expect(within(screen.getByRole('list', { name: 'Fields in General' })).getAllByRole('listitem')[8]).toHaveTextContent('Purpose');
             await user.click(button('Save Changes'));
-            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            const saved = mockApi.put.mock.calls.at(-1)?.[1];
             expect(saved.card_titles).toEqual({ repositories: 'Sample storage' });
             expect(saved).not.toHaveProperty('igsn_field_layout');
         });
@@ -435,7 +410,7 @@ describe('LandingPageTemplatesPage', () => {
             drop('acquisition', 1);
             expect(screen.getByRole('status')).toHaveTextContent('Project moved to Acquisition, position 3');
             await user.click(button('Save Changes'));
-            expect(mockedAxiosPut.mock.calls.at(-1)?.[1].igsn_field_layout.acquisition.slice(0, 4)).toEqual([
+            expect(mockApi.put.mock.calls.at(-1)?.[1].igsn_field_layout.acquisition.slice(0, 4)).toEqual([
                 'material',
                 'classification',
                 'project',
@@ -454,7 +429,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(tab('Metadata fields'));
             await user.click(button('Reset field layout'));
             await user.click(button('Save Changes'));
-            expect(mockedAxiosPut.mock.calls.at(-1)?.[1]).toMatchObject({
+            expect(mockApi.put.mock.calls.at(-1)?.[1]).toMatchObject({
                 card_titles: null,
                 igsn_field_layout: null,
                 hidden_sections: IGSN_HIDDEN_SECTIONS,
@@ -474,7 +449,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(button('Reset General title'));
             expect(button('Save Changes')).toBeEnabled();
             await user.click(button('Save Changes'));
-            const saved = mockedAxiosPut.mock.calls.at(-1)?.[1];
+            const saved = mockApi.put.mock.calls.at(-1)?.[1];
             expect(saved.card_titles).toBeNull();
             expect(saved).not.toHaveProperty('igsn_field_layout');
         });
@@ -504,7 +479,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(button('Move field'));
             expect(button('Save Changes')).toBeEnabled();
             await user.click(button('Save Changes'));
-            expect(mockedAxiosPut.mock.calls.at(-1)?.[1].igsn_field_layout.igsn_drilling).toEqual(['method_entries']);
+            expect(mockApi.put.mock.calls.at(-1)?.[1].igsn_field_layout.igsn_drilling).toEqual(['method_entries']);
         });
         it('keeps the draft on validation failure and clears it on Cancel', async () => {
             const user = await open();
@@ -512,10 +487,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(button('Edit General title'));
             fireEvent.change(screen.getByLabelText('Title for General'), { target: { value: 'Unconfirmed' } });
             await user.click(tab('Visibility'));
-            mockedAxiosPut.mockRejectedValueOnce({
-                isAxiosError: true,
-                response: { data: { errors: { 'card_titles.general': ['Use a valid title.'] } } },
-            });
+            mockApi.put.mockRejectedValueOnce(new ApiError('Request failed', 422, { errors: { 'card_titles.general': ['Use a valid title.'] } }));
             await user.click(button('Save Changes'));
             expect(await screen.findByRole('alert')).toHaveTextContent('Use a valid title.');
             expect(screen.getByLabelText('Title for General')).toHaveValue('Unconfirmed');
@@ -694,7 +666,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('clones template successfully', async () => {
-            mockedAxiosPost.mockResolvedValue({ data: { message: 'Created', template: {} } });
+            mockApi.post.mockResolvedValue({ message: 'Created', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -703,7 +675,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Clone Template/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
+                expect(mockApi.post).toHaveBeenCalledWith('/landing-pages', {
                     name: 'My New Template',
                     template_type: 'resource',
                     community_ids: [],
@@ -730,7 +702,7 @@ describe('LandingPageTemplatesPage', () => {
                     igsn_landing_page_template_name: defaultIgsnTemplate.name,
                 },
             ];
-            mockedAxiosPost.mockResolvedValue({ data: { message: 'Created', template: {} } });
+            mockApi.post.mockResolvedValue({ message: 'Created', template: {} });
             const user = userEvent.setup();
 
             render(<LandingPageTemplatesPage />);
@@ -752,12 +724,12 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Clone Template/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
+                expect(mockApi.post).toHaveBeenCalledWith('/landing-pages', {
                     name: 'Assigned Template',
                     template_type: 'resource',
                     community_ids: expect.arrayContaining([10, 11]),
                 });
-                expect(mockedAxiosPost.mock.calls.at(-1)?.[1]?.community_ids).toHaveLength(2);
+                expect(mockApi.post.mock.calls.at(-1)?.[1]?.community_ids).toHaveLength(2);
                 expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates', 'communities'] });
             });
         });
@@ -799,10 +771,7 @@ describe('LandingPageTemplatesPage', () => {
 
         it('shows validation error on duplicate name', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosPost.mockRejectedValue({
-                isAxiosError: true,
-                response: { data: { errors: { name: ['The name has already been taken.'] } } },
-            });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 422, { errors: { name: ['The name has already been taken.'] } }));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -817,7 +786,7 @@ describe('LandingPageTemplatesPage', () => {
 
         it('shows generic error on clone failure', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosPost.mockRejectedValue(new Error('Network error'));
+            mockApi.post.mockRejectedValue(new Error('Network error'));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -831,7 +800,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('clones via Enter key', async () => {
-            mockedAxiosPost.mockResolvedValue({ data: { message: 'Created', template: {} } });
+            mockApi.post.mockResolvedValue({ message: 'Created', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -841,7 +810,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.keyboard('{Enter}');
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
+                expect(mockApi.post).toHaveBeenCalledWith('/landing-pages', {
                     name: 'Enter Template',
                     template_type: 'resource',
                     community_ids: [],
@@ -864,7 +833,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('clones from the default IGSN template with igsn template type', async () => {
-            mockedAxiosPost.mockResolvedValue({ data: { message: 'Created', template: {} } });
+            mockApi.post.mockResolvedValue({ message: 'Created', template: {} });
             mockTemplates = [defaultIgsnTemplate];
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
@@ -874,7 +843,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Clone Template/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
+                expect(mockApi.post).toHaveBeenCalledWith('/landing-pages', {
                     name: 'IGSN Clone',
                     template_type: 'igsn',
                     community_ids: [],
@@ -883,7 +852,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('assigns GFZ and another community while cloning an IGSN template', async () => {
-            mockedAxiosPost.mockResolvedValue({ data: { message: 'Created', template: {} } });
+            mockApi.post.mockResolvedValue({ message: 'Created', template: {} });
             mockTemplates = [defaultIgsnTemplate];
             mockCommunities = [
                 {
@@ -917,7 +886,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Clone Template/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith('/landing-pages', {
+                expect(mockApi.post).toHaveBeenCalledWith('/landing-pages', {
                     name: 'ICDP IGSN Template',
                     template_type: 'igsn',
                     community_ids: [21, 20],
@@ -946,7 +915,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('restores a hidden Drilling module into the left column for a custom IGSN template', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [
                 {
                     ...defaultIgsnTemplate,
@@ -967,7 +936,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     '/landing-pages/5',
                     expect.objectContaining({
                         left_column_order: expect.arrayContaining(['igsn_drilling']),
@@ -978,7 +947,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('hides visible IGSN cards while keeping Version Notice unhideable', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [
                 {
                     ...defaultIgsnTemplate,
@@ -1004,7 +973,7 @@ describe('LandingPageTemplatesPage', () => {
 
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     '/landing-pages/5',
                     expect.objectContaining({
                         left_column_order: expect.not.arrayContaining(['general']),
@@ -1015,7 +984,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('saves template changes', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1029,7 +998,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplate.id}`,
                     expect.objectContaining({ name: 'Updated Template' }),
                 );
@@ -1038,7 +1007,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('saves custom template display limits', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1054,7 +1023,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplate.id}`,
                     expect.objectContaining({
                         creator_display_limit: 30,
@@ -1082,7 +1051,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('saves the inverse type visibility selections for custom templates', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1094,7 +1063,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplate.id}`,
                     expect.objectContaining({
                         excluded_date_type_ids: [1],
@@ -1126,7 +1095,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('saves only display limits for default templates', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [defaultTemplate];
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
@@ -1147,7 +1116,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/1', {
+                expect(mockApi.put).toHaveBeenCalledWith('/landing-pages/1', {
                     creator_display_limit: 35,
                     contributor_display_limit: 45,
                     citation_author_display_limit: 15,
@@ -1157,7 +1126,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('keeps layout controls unavailable on the default IGSN template', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [defaultIgsnTemplate];
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
@@ -1167,7 +1136,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(`/landing-pages/${defaultIgsnTemplate.id}`, {
+                expect(mockApi.put).toHaveBeenCalledWith(`/landing-pages/${defaultIgsnTemplate.id}`, {
                     creator_display_limit: 50,
                     contributor_display_limit: 50,
                     citation_author_display_limit: 50,
@@ -1177,7 +1146,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('allows GFZ to be moved to a custom IGSN template while editing', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             const customIgsnTemplate: LandingPageTemplateConfig = {
                 ...defaultIgsnTemplate,
                 id: 5,
@@ -1212,12 +1181,12 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/5', expect.objectContaining({ community_ids: [21] }));
+                expect(mockApi.put).toHaveBeenCalledWith('/landing-pages/5', expect.objectContaining({ community_ids: [21] }));
             });
         });
 
         it('allows GFZ to be moved to a custom Resource template while editing', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [customTemplate];
             mockCommunities = [
                 {
@@ -1241,7 +1210,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(`/landing-pages/${customTemplate.id}`, expect.objectContaining({ community_ids: [21] }));
+                expect(mockApi.put).toHaveBeenCalledWith(`/landing-pages/${customTemplate.id}`, expect.objectContaining({ community_ids: [21] }));
             });
         });
 
@@ -1275,7 +1244,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('allows a copy template to reclaim a community assigned to a custom template', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [defaultTemplate];
             mockCommunities = [
                 {
@@ -1298,16 +1267,13 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith('/landing-pages/1', expect.objectContaining({ community_ids: [31] }));
+                expect(mockApi.put).toHaveBeenCalledWith('/landing-pages/1', expect.objectContaining({ community_ids: [31] }));
             });
         });
 
         it('shows validation errors on save failure', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosPut.mockRejectedValue({
-                isAxiosError: true,
-                response: { data: { errors: { name: ['Name taken'], right_column_order: ['Invalid'] } } },
-            });
+            mockApi.put.mockRejectedValue(new ApiError('Request failed', 422, { errors: { name: ['Name taken'], right_column_order: ['Invalid'] } }));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1322,7 +1288,7 @@ describe('LandingPageTemplatesPage', () => {
 
         it('shows generic error on save failure without validation errors', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosPut.mockRejectedValue(new Error('Network error'));
+            mockApi.put.mockRejectedValue(new Error('Network error'));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1354,7 +1320,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('hides and restores DOI modules with keyboard controls and persists the hidden zone', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
             await user.click(screen.getAllByRole('button', { name: /Edit/i })[0]);
@@ -1371,7 +1337,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: 'Hide Cite this Resource' }));
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
             await waitFor(() =>
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplate.id}`,
                     expect.objectContaining({
                         left_column_order: expect.arrayContaining(['usage']),
@@ -1382,7 +1348,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('moves a Resource module to the other column and persists both complete columns', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1396,7 +1362,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplate.id}`,
                     expect.objectContaining({
                         left_column_order: expect.not.arrayContaining(['files']),
@@ -1405,7 +1371,7 @@ describe('LandingPageTemplatesPage', () => {
                 );
             });
 
-            const payload = mockedAxiosPut.mock.calls.at(-1)?.[1] as {
+            const payload = mockApi.put.mock.calls.at(-1)?.[1] as {
                 left_column_order: string[];
                 right_column_order: string[];
             };
@@ -1414,7 +1380,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('keeps Resource metadata grouped and restores the layout after a drop outside both columns', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1428,9 +1394,9 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             const payload = await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalled();
+                expect(mockApi.put).toHaveBeenCalled();
 
-                return mockedAxiosPut.mock.calls.at(-1)?.[1] as {
+                return mockApi.put.mock.calls.at(-1)?.[1] as {
                     left_column_order: string[];
                     right_column_order: string[];
                 };
@@ -1457,7 +1423,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('reorders citation by drag-and-drop and persists it exactly once', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1479,7 +1445,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplate.id}`,
                     expect.objectContaining({
                         left_column_order: ['contact', 'citation', 'files', 'licenses', 'dates', 'related_work'],
@@ -1487,12 +1453,12 @@ describe('LandingPageTemplatesPage', () => {
                 );
             });
 
-            const payload = mockedAxiosPut.mock.calls.at(-1)?.[1] as { left_column_order: string[] };
+            const payload = mockApi.put.mock.calls.at(-1)?.[1] as { left_column_order: string[] };
             expect(payload.left_column_order.filter((key) => key === 'citation')).toHaveLength(1);
         });
 
         it('preserves known IGSN visibility and moves missing legacy modules into the hidden zone', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [
                 {
                     ...defaultIgsnTemplate,
@@ -1526,7 +1492,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     '/landing-pages/5',
                     expect.objectContaining({
                         left_column_order: ['contact', 'model_description', 'related_work'],
@@ -1537,7 +1503,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('restores the original IGSN layout when a cross-column drag ends outside both columns', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [
                 {
                     ...defaultIgsnTemplate,
@@ -1567,7 +1533,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     '/landing-pages/6',
                     expect.objectContaining({
                         left_column_order: expect.arrayContaining(['general']),
@@ -1578,7 +1544,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('applies a cross-column IGSN drop exactly once at the hovered module', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [
                 {
                     ...defaultIgsnTemplate,
@@ -1603,7 +1569,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     '/landing-pages/7',
                     expect.objectContaining({
                         left_column_order: expect.not.arrayContaining(['general']),
@@ -1612,12 +1578,12 @@ describe('LandingPageTemplatesPage', () => {
                 );
             });
 
-            const payload = mockedAxiosPut.mock.calls.at(-1)?.[1] as { right_column_order: string[] };
+            const payload = mockApi.put.mock.calls.at(-1)?.[1] as { right_column_order: string[] };
             expect(payload.right_column_order.indexOf('general')).toBe(payload.right_column_order.indexOf('contributors') - 1);
         });
 
         it('normalizes middle location to the end before saving', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [
                 {
                     ...customTemplateNoLogo,
@@ -1631,7 +1597,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplateNoLogo.id}`,
                     expect.objectContaining({
                         right_column_order: defaultRightOrder,
@@ -1641,7 +1607,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('expands legacy descriptions while preserving leading location before saving', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [
                 {
                     ...customTemplateNoLogo,
@@ -1655,7 +1621,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplateNoLogo.id}`,
                     expect.objectContaining({
                         right_column_order: expandedLegacyLocationFirstOrder,
@@ -1665,7 +1631,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('drops unknown and duplicate right column keys before saving', async () => {
-            mockedAxiosPut.mockResolvedValue({ data: { message: 'Updated', template: {} } });
+            mockApi.put.mockResolvedValue({ message: 'Updated', template: {} });
             mockTemplates = [
                 {
                     ...customTemplateNoLogo,
@@ -1679,7 +1645,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getByRole('button', { name: /Save Changes/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosPut).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     `/landing-pages/${customTemplateNoLogo.id}`,
                     expect.objectContaining({
                         right_column_order: defaultRightOrder,
@@ -1745,38 +1711,36 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('lists the DOIs that use the template with links into the Resource list', async () => {
-            mockedAxiosGet.mockResolvedValue({
-                data: {
-                    template_type: 'resource',
-                    total: 2,
-                    limit: 50,
-                    landing_pages: [
-                        {
-                            landing_page_id: 21,
-                            resource_id: 7,
-                            identifier: '10.5880/GFZ.1.2.2026.001',
-                            title: 'Seismic data',
-                            is_published: true,
-                            list_url: '/resources?search=10.5880%2FGFZ.1.2.2026.001',
-                        },
-                        {
-                            landing_page_id: 22,
-                            resource_id: 8,
-                            identifier: null,
-                            title: 'Unregistered dataset',
-                            is_published: false,
-                            list_url: '/resources?search=Unregistered%20dataset',
-                        },
-                    ],
-                    communities: [],
-                },
+            mockApi.get.mockResolvedValue({
+                template_type: 'resource',
+                total: 2,
+                limit: 50,
+                landing_pages: [
+                    {
+                        landing_page_id: 21,
+                        resource_id: 7,
+                        identifier: '10.5880/GFZ.1.2.2026.001',
+                        title: 'Seismic data',
+                        is_published: true,
+                        list_url: '/resources?search=10.5880%2FGFZ.1.2.2026.001',
+                    },
+                    {
+                        landing_page_id: 22,
+                        resource_id: 8,
+                        identifier: null,
+                        title: 'Unregistered dataset',
+                        is_published: false,
+                        list_url: '/resources?search=Unregistered%20dataset',
+                    },
+                ],
+                communities: [],
             });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]); // Geophysics Template has 2 pages
 
-            expect(mockedAxiosGet).toHaveBeenCalledWith(
+            expect(mockApi.get).toHaveBeenCalledWith(
                 `/landing-pages/${customTemplate.id}/usage`,
                 expect.objectContaining({ signal: expect.any(AbortSignal) }),
             );
@@ -1791,7 +1755,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('enables Delete when the loaded usage shows the template is no longer in use', async () => {
-            mockedAxiosGet.mockResolvedValue({ data: { template_type: 'resource', total: 0, limit: 50, landing_pages: [], communities: [] } });
+            mockApi.get.mockResolvedValue({ template_type: 'resource', total: 0, limit: 50, landing_pages: [], communities: [] });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1803,14 +1767,14 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('shows the count of the loaded usage instead of the stale count of the card', async () => {
-            mockedAxiosGet.mockResolvedValue({ data: { template_type: 'resource', total: 5, limit: 50, landing_pages: [], communities: [] } });
+            mockApi.get.mockResolvedValue({ template_type: 'resource', total: 5, limit: 50, landing_pages: [], communities: [] });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]);
 
             expect(await screen.findByText(/currently used by 5 landing page/i)).toBeInTheDocument();
-            expect(mockedAxiosGet).toHaveBeenCalledTimes(1);
+            expect(mockApi.get).toHaveBeenCalledTimes(1);
             expect(screen.getAllByRole('button', { name: /Delete/i }).find((btn) => btn.closest('[role="alertdialog"]'))).toBeDisabled();
         });
 
@@ -1821,7 +1785,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template (no pages)
 
             expect(screen.getByText('Delete Template')).toBeInTheDocument();
-            expect(mockedAxiosGet).not.toHaveBeenCalled();
+            expect(mockApi.get).not.toHaveBeenCalled();
             expect(screen.queryByTestId('template-usage')).not.toBeInTheDocument();
         });
 
@@ -1833,15 +1797,19 @@ describe('LandingPageTemplatesPage', () => {
                     communities_count: 1,
                 },
             ];
-            mockedAxiosGet.mockResolvedValue({
-                data: { template_type: 'resource', total: 0, limit: 50, landing_pages: [], communities: [{ id: 4, name: 'ICDP' }] },
+            mockApi.get.mockResolvedValue({
+                template_type: 'resource',
+                total: 0,
+                limit: 50,
+                landing_pages: [],
+                communities: [{ id: 4, name: 'ICDP' }],
             });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Delete/i }));
 
-            await waitFor(() => expect(mockedAxiosGet).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}/usage`, expect.anything()));
+            await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}/usage`, expect.anything()));
             expect(screen.getByTestId('template-usage-communities')).toHaveTextContent('Assigned to community: ICDP.');
             expect(screen.queryByRole('list', { name: 'Landing pages using this template' })).not.toBeInTheDocument();
             const confirmDelete = screen.getAllByRole('button', { name: /Delete/i }).find((btn) => btn.closest('[role="alertdialog"]'));
@@ -1849,7 +1817,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('deletes template successfully', async () => {
-            mockedAxiosDelete.mockResolvedValue({ data: { message: 'Deleted' } });
+            mockApi.delete.mockResolvedValue({ message: 'Deleted' });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1862,7 +1830,7 @@ describe('LandingPageTemplatesPage', () => {
             if (alertDialogDelete) await user.click(alertDialogDelete);
 
             await waitFor(() => {
-                expect(mockedAxiosDelete).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}`);
+                expect(mockApi.delete).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}`);
             });
         });
 
@@ -1882,7 +1850,7 @@ describe('LandingPageTemplatesPage', () => {
 
         it('shows generic error on delete failure', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosDelete.mockRejectedValue(new Error('Network error'));
+            mockApi.delete.mockRejectedValue(new Error('Network error'));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1900,10 +1868,7 @@ describe('LandingPageTemplatesPage', () => {
 
         it('shows backend delete error message when provided', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosDelete.mockRejectedValue({
-                isAxiosError: true,
-                response: { data: { message: 'Template is currently in use.' } },
-            });
+            mockApi.delete.mockRejectedValue(new ApiError('Request failed', 422, { message: 'Template is currently in use.' }));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1918,7 +1883,7 @@ describe('LandingPageTemplatesPage', () => {
                 expect(toast.error).toHaveBeenCalledWith('Template is currently in use.');
             });
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-            expect(mockedAxiosGet).not.toHaveBeenCalled();
+            expect(mockApi.get).not.toHaveBeenCalled();
         });
 
         const confirmDeleteButton = () => screen.getAllByRole('button', { name: /Delete/i }).find((btn) => btn.closest('[role="alertdialog"]'));
@@ -1926,47 +1891,41 @@ describe('LandingPageTemplatesPage', () => {
         it('keeps the dialog open and lists the blocking pages when the server rejects a deletion with stale counts', async () => {
             const { toast } = await import('sonner');
             const usageUrl = `/landing-pages/${customTemplateNoLogo.id}/usage`;
-            mockedAxiosDelete.mockRejectedValue({
-                isAxiosError: true,
-                response: {
-                    status: 422,
-                    data: {
-                        message: 'This template is currently used by 1 landing page(s) and cannot be deleted.',
-                        error: 'template_in_use',
-                        usage_url: usageUrl,
+            mockApi.delete.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    message: 'This template is currently used by 1 landing page(s) and cannot be deleted.',
+                    error: 'template_in_use',
+                    usage_url: usageUrl,
+                }),
+            );
+            mockApi.get.mockResolvedValue({
+                template_type: 'resource',
+                total: 1,
+                limit: 50,
+                landing_pages: [
+                    {
+                        landing_page_id: 31,
+                        resource_id: 9,
+                        identifier: '10.5880/GFZ.NEW',
+                        title: 'Assigned in another session',
+                        is_published: false,
+                        list_url: '/resources?search=10.5880%2FGFZ.NEW',
                     },
-                },
-            });
-            mockedAxiosGet.mockResolvedValue({
-                data: {
-                    template_type: 'resource',
-                    total: 1,
-                    limit: 50,
-                    landing_pages: [
-                        {
-                            landing_page_id: 31,
-                            resource_id: 9,
-                            identifier: '10.5880/GFZ.NEW',
-                            title: 'Assigned in another session',
-                            is_published: false,
-                            list_url: '/resources?search=10.5880%2FGFZ.NEW',
-                        },
-                    ],
-                    communities: [{ id: 4, name: 'ICDP' }],
-                },
+                ],
+                communities: [{ id: 4, name: 'ICDP' }],
             });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template: counts say unused
-            expect(mockedAxiosGet).not.toHaveBeenCalled();
+            expect(mockApi.get).not.toHaveBeenCalled();
             await user.click(confirmDeleteButton()!);
 
             const list = await screen.findByRole('list', { name: 'Landing pages using this template' });
             expect(within(list).getByRole('link', { name: '10.5880/GFZ.NEW' })).toHaveAttribute('href', '/resources?search=10.5880%2FGFZ.NEW');
             expect(toast.error).toHaveBeenCalledWith('This template is currently used by 1 landing page(s) and cannot be deleted.');
-            expect(mockedAxiosGet).toHaveBeenCalledTimes(1);
-            expect(mockedAxiosGet).toHaveBeenCalledWith(usageUrl);
+            expect(mockApi.get).toHaveBeenCalledTimes(1);
+            expect(mockApi.get).toHaveBeenCalledWith(usageUrl);
             expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates'] });
             expect(screen.getByRole('alertdialog')).toBeInTheDocument();
             expect(screen.getByText(/currently used by 1 landing page/i)).toBeInTheDocument();
@@ -1975,14 +1934,14 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('closes the dialog when the usage of a rejected deletion cannot be loaded', async () => {
-            mockedAxiosDelete.mockRejectedValue({
-                isAxiosError: true,
-                response: {
-                    status: 422,
-                    data: { message: 'Blocked', error: 'template_assigned_to_communities', usage_url: '/landing-pages/3/usage' },
-                },
-            });
-            mockedAxiosGet.mockRejectedValue(new Error('Network error'));
+            mockApi.delete.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    message: 'Blocked',
+                    error: 'template_assigned_to_communities',
+                    usage_url: '/landing-pages/3/usage',
+                }),
+            );
+            mockApi.get.mockRejectedValue(new Error('Network error'));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -1990,14 +1949,11 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(confirmDeleteButton()!);
 
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-            expect(mockedAxiosGet).toHaveBeenCalledWith('/landing-pages/3/usage');
+            expect(mockApi.get).toHaveBeenCalledWith('/landing-pages/3/usage');
         });
 
         it('ignores a usage URL on errors other than 422', async () => {
-            mockedAxiosDelete.mockRejectedValue({
-                isAxiosError: true,
-                response: { status: 500, data: { message: 'Server error', usage_url: '/landing-pages/3/usage' } },
-            });
+            mockApi.delete.mockRejectedValue(new ApiError('Request failed', 500, { message: 'Server error', usage_url: '/landing-pages/3/usage' }));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -2005,37 +1961,32 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(confirmDeleteButton()!);
 
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-            expect(mockedAxiosGet).not.toHaveBeenCalled();
+            expect(mockApi.get).not.toHaveBeenCalled();
         });
 
         it('ignores the usage of a rejected deletion that arrives after another template was opened', async () => {
             let resolveStaleUsage!: (value: unknown) => void;
-            mockedAxiosDelete.mockRejectedValue({
-                isAxiosError: true,
-                response: { status: 422, data: { message: 'Blocked', usage_url: '/landing-pages/3/usage' } },
-            });
-            mockedAxiosGet.mockImplementation((url: string) =>
+            mockApi.delete.mockRejectedValue(new ApiError('Request failed', 422, { message: 'Blocked', usage_url: '/landing-pages/3/usage' }));
+            mockApi.get.mockImplementation((url: string) =>
                 url === '/landing-pages/3/usage'
                     ? new Promise((resolve) => {
                           resolveStaleUsage = resolve;
                       })
-                    : Promise.resolve({ data: { template_type: 'resource', total: 2, limit: 50, landing_pages: [], communities: [] } }),
+                    : Promise.resolve({ template_type: 'resource', total: 2, limit: 50, landing_pages: [], communities: [] }),
             );
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template
             await user.click(confirmDeleteButton()!);
-            await waitFor(() => expect(mockedAxiosGet).toHaveBeenCalledWith('/landing-pages/3/usage'));
+            await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/landing-pages/3/usage'));
 
             await user.click(screen.getByRole('button', { name: 'Cancel' }));
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]); // Geophysics Template, 2 pages
 
             await act(async () => {
-                resolveStaleUsage({
-                    data: { template_type: 'resource', total: 7, limit: 50, landing_pages: [], communities: [{ id: 4, name: 'ICDP' }] },
-                });
+                resolveStaleUsage({ template_type: 'resource', total: 7, limit: 50, landing_pages: [], communities: [{ id: 4, name: 'ICDP' }] });
             });
 
             expect(screen.getByRole('alertdialog')).toHaveTextContent('Geophysics Template');
@@ -2046,11 +1997,8 @@ describe('LandingPageTemplatesPage', () => {
 
         it('ignores the usage of a rejected deletion that arrives after the same template was reopened', async () => {
             let resolveStaleUsage!: (value: unknown) => void;
-            mockedAxiosDelete.mockRejectedValue({
-                isAxiosError: true,
-                response: { status: 422, data: { message: 'Blocked', usage_url: '/landing-pages/3/usage' } },
-            });
-            mockedAxiosGet.mockImplementation(
+            mockApi.delete.mockRejectedValue(new ApiError('Request failed', 422, { message: 'Blocked', usage_url: '/landing-pages/3/usage' }));
+            mockApi.get.mockImplementation(
                 () =>
                     new Promise((resolve) => {
                         resolveStaleUsage = resolve;
@@ -2061,16 +2009,14 @@ describe('LandingPageTemplatesPage', () => {
 
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template
             await user.click(confirmDeleteButton()!);
-            await waitFor(() => expect(mockedAxiosGet).toHaveBeenCalledWith('/landing-pages/3/usage'));
+            await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/landing-pages/3/usage'));
 
             await user.click(screen.getByRole('button', { name: 'Cancel' }));
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // same template again
 
             await act(async () => {
-                resolveStaleUsage({
-                    data: { template_type: 'resource', total: 7, limit: 50, landing_pages: [], communities: [{ id: 4, name: 'ICDP' }] },
-                });
+                resolveStaleUsage({ template_type: 'resource', total: 7, limit: 50, landing_pages: [], communities: [{ id: 4, name: 'ICDP' }] });
             });
 
             expect(screen.getByRole('alertdialog')).toHaveTextContent('Minimal Template');
@@ -2082,7 +2028,7 @@ describe('LandingPageTemplatesPage', () => {
         describe('when the deletion settles after the dialog was closed and reopened', () => {
             async function startDeleteThenReopen(reopenIndex: number) {
                 let settleDelete!: { resolve: (value: unknown) => void; reject: (reason: unknown) => void };
-                mockedAxiosDelete.mockImplementation(
+                mockApi.delete.mockImplementation(
                     () =>
                         new Promise((resolve, reject) => {
                             settleDelete = { resolve, reject };
@@ -2093,12 +2039,12 @@ describe('LandingPageTemplatesPage', () => {
 
                 await user.click(screen.getAllByRole('button', { name: /Delete/i })[1]); // Minimal Template
                 await user.click(confirmDeleteButton()!);
-                await waitFor(() => expect(mockedAxiosDelete).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}`));
+                await waitFor(() => expect(mockApi.delete).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}`));
 
                 await user.click(screen.getByRole('button', { name: 'Cancel' }));
                 await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
                 await user.click(screen.getAllByRole('button', { name: /Delete/i })[reopenIndex]);
-                mockedAxiosGet.mockClear();
+                mockApi.get.mockClear();
 
                 return settleDelete;
             }
@@ -2107,13 +2053,10 @@ describe('LandingPageTemplatesPage', () => {
                 const settleDelete = await startDeleteThenReopen(0); // Geophysics Template
 
                 await act(async () => {
-                    settleDelete.reject({
-                        isAxiosError: true,
-                        response: { status: 422, data: { message: 'Blocked', usage_url: '/landing-pages/3/usage' } },
-                    });
+                    settleDelete.reject(new ApiError('Request failed', 422, { message: 'Blocked', usage_url: '/landing-pages/3/usage' }));
                 });
 
-                expect(mockedAxiosGet).not.toHaveBeenCalledWith('/landing-pages/3/usage');
+                expect(mockApi.get).not.toHaveBeenCalledWith('/landing-pages/3/usage');
                 expect(routerMock.reload).toHaveBeenCalledWith({ only: ['templates'] });
                 expect(screen.getByRole('alertdialog')).toHaveTextContent('Geophysics Template');
                 expect(screen.getByText(/currently used by 2 landing page/i)).toBeInTheDocument();
@@ -2137,7 +2080,7 @@ describe('LandingPageTemplatesPage', () => {
                 const settleDelete = await startDeleteThenReopen(0); // Geophysics Template
 
                 await act(async () => {
-                    settleDelete.resolve({ data: { message: 'Deleted' } });
+                    settleDelete.resolve({ message: 'Deleted' });
                 });
 
                 expect(toast.success).toHaveBeenCalledWith('Template deleted successfully');
@@ -2147,13 +2090,8 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('fetches the usage again when the dialog is reopened after a rejected deletion', async () => {
-            mockedAxiosDelete.mockRejectedValue({
-                isAxiosError: true,
-                response: { status: 422, data: { message: 'Blocked', usage_url: '/landing-pages/3/usage' } },
-            });
-            mockedAxiosGet.mockResolvedValue({
-                data: { template_type: 'resource', total: 1, limit: 50, landing_pages: [], communities: [] },
-            });
+            mockApi.delete.mockRejectedValue(new ApiError('Request failed', 422, { message: 'Blocked', usage_url: '/landing-pages/3/usage' }));
+            mockApi.get.mockResolvedValue({ template_type: 'resource', total: 1, limit: 50, landing_pages: [], communities: [] });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
@@ -2166,7 +2104,7 @@ describe('LandingPageTemplatesPage', () => {
             await user.click(screen.getAllByRole('button', { name: /Delete/i })[0]); // Geophysics Template
 
             await waitFor(() =>
-                expect(mockedAxiosGet).toHaveBeenLastCalledWith(
+                expect(mockApi.get).toHaveBeenLastCalledWith(
                     `/landing-pages/${customTemplate.id}/usage`,
                     expect.objectContaining({ signal: expect.any(AbortSignal) }),
                 ),
@@ -2191,7 +2129,7 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('uploads logo file on selection', async () => {
-            mockedAxiosPost.mockResolvedValue({ data: { message: 'Logo uploaded', template: {} } });
+            mockApi.post.mockResolvedValue({ message: 'Logo uploaded', template: {} });
             render(<LandingPageTemplatesPage />);
 
             // Click Upload Logo to set logoTargetId
@@ -2204,20 +2142,13 @@ describe('LandingPageTemplatesPage', () => {
             fireEvent.change(fileInput, { target: { files: [file] } });
 
             await waitFor(() => {
-                expect(mockedAxiosPost).toHaveBeenCalledWith(
-                    `/landing-pages/${customTemplateNoLogo.id}/logo`,
-                    expect.any(FormData),
-                    expect.objectContaining({ headers: { 'Content-Type': 'multipart/form-data' } }),
-                );
+                expect(mockApi.post).toHaveBeenCalledWith(`/landing-pages/${customTemplateNoLogo.id}/logo`, expect.any(FormData));
             });
         });
 
         it('shows error on logo upload failure', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosPost.mockRejectedValue({
-                isAxiosError: true,
-                response: { data: { errors: { logo: ['File too large'] } } },
-            });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 422, { errors: { logo: ['File too large'] } }));
             render(<LandingPageTemplatesPage />);
 
             const uploadButton = screen.getByRole('button', { name: /Upload Logo/i });
@@ -2234,7 +2165,7 @@ describe('LandingPageTemplatesPage', () => {
 
         it('shows generic error on logo upload failure', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosPost.mockRejectedValue(new Error('Network'));
+            mockApi.post.mockRejectedValue(new Error('Network'));
             render(<LandingPageTemplatesPage />);
 
             const uploadButton = screen.getByRole('button', { name: /Upload Logo/i });
@@ -2250,20 +2181,20 @@ describe('LandingPageTemplatesPage', () => {
         });
 
         it('deletes logo when remove button is clicked', async () => {
-            mockedAxiosDelete.mockResolvedValue({ data: { message: 'Removed' } });
+            mockApi.delete.mockResolvedValue({ message: 'Removed' });
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 
             await user.click(screen.getByRole('button', { name: /Remove logo/i }));
 
             await waitFor(() => {
-                expect(mockedAxiosDelete).toHaveBeenCalledWith(`/landing-pages/${customTemplate.id}/logo`);
+                expect(mockApi.delete).toHaveBeenCalledWith(`/landing-pages/${customTemplate.id}/logo`);
             });
         });
 
         it('shows error on logo delete failure', async () => {
             const { toast } = await import('sonner');
-            mockedAxiosDelete.mockRejectedValue(new Error('Failed'));
+            mockApi.delete.mockRejectedValue(new Error('Failed'));
             const user = userEvent.setup();
             render(<LandingPageTemplatesPage />);
 

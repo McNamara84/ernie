@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 
 import { fireEvent, render as rawRender, screen, waitFor, within } from '@testing-library/react';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SIDEBAR_WORKSPACE_STORAGE_KEY } from '@/hooks/use-sidebar-workspace';
@@ -25,11 +26,8 @@ if (!window.localStorage) {
 }
 
 let mockUrl = '/dashboard';
-const axiosGetMock = vi.hoisted(() => vi.fn());
 
-vi.mock('axios', () => ({
-    default: { get: axiosGetMock },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 let mockUser = {
     id: 1,
@@ -224,7 +222,7 @@ describe('AppSidebar', () => {
         mockUrl = '/dashboard';
         setMockUser();
         setMockSharedProps();
-        axiosGetMock.mockResolvedValue({ data: { dataResourceCount: 12, igsnCount: 5 } });
+        mockApi.get.mockResolvedValue({ dataResourceCount: 12, igsnCount: 5 });
     });
 
     it.each(['admin', 'group_leader'])('opens News in the Administration configuration for %s', async (role) => {
@@ -407,11 +405,11 @@ describe('AppSidebar', () => {
 
     it('loads resource inventory asynchronously when shared counts are absent', async () => {
         setMockSharedProps({ dataResourceCount: undefined, igsnCount: undefined });
-        axiosGetMock.mockResolvedValueOnce({ data: { dataResourceCount: 27, igsnCount: 9 } });
+        mockApi.get.mockResolvedValueOnce({ dataResourceCount: 27, igsnCount: 9 });
 
         await render(<AppSidebar />);
 
-        expect(axiosGetMock).toHaveBeenCalledWith('/resource-inventory', { signal: expect.any(AbortSignal) });
+        expect(mockApi.get).toHaveBeenCalledWith('/resource-inventory', { signal: expect.any(AbortSignal) });
         await waitFor(() => {
             const dataSection = NavSectionMock.mock.calls.filter((call) => call[0].label === 'Data Curation').at(-1);
             const igsnSection = NavSectionMock.mock.calls.filter((call) => call[0].label === 'IGSN Curation').at(-1);
@@ -423,7 +421,7 @@ describe('AppSidebar', () => {
     it('does not request resource inventory when both shared counts are available', async () => {
         await render(<AppSidebar />);
 
-        expect(axiosGetMock).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
     });
 
     it('shows Landing Pages inside the administration configuration section when permitted', async () => {

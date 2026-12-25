@@ -169,91 +169,89 @@ describe('Changelog', () => {
         pageMocks.reducedMotionListeners.clear();
         pageMocks.panelAnimations.clear();
 
-        global.fetch = vi.fn().mockResolvedValue({
-            ok: true,
-            json: () =>
-                Promise.resolve([
-                    {
-                        version: '0.1.0',
-                        date: '2024-12-01',
-                        features: [
-                            {
-                                title: 'Resources workspace',
-                                description: 'Browse curated resources with metadata badges and quick actions.',
-                                references: [
-                                    {
-                                        type: 'pull_request',
-                                        number: 1297,
-                                        url: 'https://github.com/McNamara84/ernie/pull/1297',
-                                    },
-                                ],
-                            },
-                            {
-                                title: 'Dashboard overview',
-                                description: 'Surface key statistics like the total resource count.',
-                                references: [
-                                    {
-                                        type: 'issue',
-                                        number: 1285,
-                                        url: 'https://github.com/McNamara84/ernie/issues/1285',
-                                    },
-                                    {
-                                        type: 'pull_request',
-                                        number: 1301,
-                                        url: 'https://github.com/McNamara84/ernie/pull/1301',
-                                    },
-                                ],
-                            },
-                            {
-                                title: 'Unsafe reference metadata',
-                                description: 'Invalid reference URLs must remain plain text.',
-                                references: [
-                                    {
-                                        type: 'issue',
-                                        number: 1,
-                                        url: 'javascript:alert(1)',
-                                    },
-                                    {
-                                        type: 'pull_request',
-                                        number: 2,
-                                        url: 'https://example.com/McNamara84/ernie/pull/2',
-                                    },
-                                    {
-                                        type: 'issue',
-                                        number: 3,
-                                        url: 'https://github.com/McNamara84/ernie/pull/3',
-                                    },
-                                    {
-                                        type: 'issue',
-                                        number: 4,
-                                        url: 'not a URL',
-                                    },
-                                ],
-                            },
-                        ],
-                    },
-                    {
-                        version: '0.1.1',
-                        date: '2024-12-10',
-                        fixes: [
-                            {
-                                title: 'Hotfix',
-                                description: 'Quick patch release.',
-                            },
-                        ],
-                    },
-                    {
-                        version: '0.2.0',
-                        date: '2024-12-20',
-                        improvements: [
-                            {
-                                title: 'Minor improvements',
-                                description: 'UI enhancements.',
-                            },
-                        ],
-                    },
-                ]),
-        }) as unknown as typeof fetch;
+        global.fetch = vi.fn().mockImplementation(async () =>
+            Response.json([
+                {
+                    version: '0.1.0',
+                    date: '2024-12-01',
+                    features: [
+                        {
+                            title: 'Resources workspace',
+                            description: 'Browse curated resources with metadata badges and quick actions.',
+                            references: [
+                                {
+                                    type: 'pull_request',
+                                    number: 1297,
+                                    url: 'https://github.com/McNamara84/ernie/pull/1297',
+                                },
+                            ],
+                        },
+                        {
+                            title: 'Dashboard overview',
+                            description: 'Surface key statistics like the total resource count.',
+                            references: [
+                                {
+                                    type: 'issue',
+                                    number: 1285,
+                                    url: 'https://github.com/McNamara84/ernie/issues/1285',
+                                },
+                                {
+                                    type: 'pull_request',
+                                    number: 1301,
+                                    url: 'https://github.com/McNamara84/ernie/pull/1301',
+                                },
+                            ],
+                        },
+                        {
+                            title: 'Unsafe reference metadata',
+                            description: 'Invalid reference URLs must remain plain text.',
+                            references: [
+                                {
+                                    type: 'issue',
+                                    number: 1,
+                                    url: 'javascript:alert(1)',
+                                },
+                                {
+                                    type: 'pull_request',
+                                    number: 2,
+                                    url: 'https://example.com/McNamara84/ernie/pull/2',
+                                },
+                                {
+                                    type: 'issue',
+                                    number: 3,
+                                    url: 'https://github.com/McNamara84/ernie/pull/3',
+                                },
+                                {
+                                    type: 'issue',
+                                    number: 4,
+                                    url: 'not a URL',
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    version: '0.1.1',
+                    date: '2024-12-10',
+                    fixes: [
+                        {
+                            title: 'Hotfix',
+                            description: 'Quick patch release.',
+                        },
+                    ],
+                },
+                {
+                    version: '0.2.0',
+                    date: '2024-12-20',
+                    improvements: [
+                        {
+                            title: 'Minor improvements',
+                            description: 'UI enhancements.',
+                        },
+                    ],
+                },
+            ]),
+        ) as unknown as typeof fetch;
 
         // Mock scrollTo and scrollIntoView
         window.scrollTo = vi.fn();
@@ -308,10 +306,7 @@ describe('Changelog', () => {
         { name: 'empty change arrays', sections: { features: [], improvements: [], fixes: [] } },
         { name: 'omitted change arrays', sections: {} },
     ])('shows an empty state for a version with $name', async ({ sections }) => {
-        vi.mocked(fetch).mockResolvedValueOnce({
-            ok: true,
-            json: async () => [{ version: '1.2.0dev', date: '2026-10-20', ...sections }],
-        } as Response);
+        vi.mocked(fetch).mockResolvedValueOnce(Response.json([{ version: '1.2.0dev', date: '2026-10-20', ...sections }]));
 
         const user = userEvent.setup();
         await render(<Changelog />);
@@ -385,10 +380,7 @@ describe('Changelog', () => {
     });
 
     it('shows an error message when the changelog request returns a non-ok response', async () => {
-        (global.fetch as unknown as Mock).mockResolvedValueOnce({
-            ok: false,
-            json: vi.fn(),
-        });
+        (global.fetch as unknown as Mock).mockResolvedValueOnce(new Response(null, { status: 500 }));
 
         const reloadSpy = vi.spyOn(browserNavigation, 'reload').mockImplementation(() => undefined);
         const user = userEvent.setup();
@@ -407,7 +399,7 @@ describe('Changelog', () => {
         [401, /session has expired/i],
         [403, /unable to load changelog/i],
     ])('explains a %i response from the protected changelog API', async (status, message) => {
-        (global.fetch as unknown as Mock).mockResolvedValueOnce({ ok: false, status, json: vi.fn() });
+        (global.fetch as unknown as Mock).mockResolvedValueOnce(new Response(null, { status }));
 
         await render(<Changelog />);
 
@@ -423,7 +415,7 @@ describe('Changelog', () => {
         await screen.findByRole('list', { name: /changelog timeline/i });
 
         await vi.waitFor(() => {
-            expect(fetchSpy).toHaveBeenCalledWith('/api/changelog', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            expect(fetchSpy).toHaveBeenCalledWith('/api/changelog', expect.anything());
         });
     });
 
@@ -1027,10 +1019,7 @@ describe('Changelog', () => {
         });
 
         it('ignores keyboard navigation when there are no releases', async () => {
-            (global.fetch as unknown as Mock).mockResolvedValueOnce({
-                ok: true,
-                json: () => Promise.resolve([]),
-            });
+            (global.fetch as unknown as Mock).mockResolvedValueOnce(Response.json([]));
 
             await render(<Changelog />);
             expect(screen.getByRole('heading', { name: /changelog/i })).toBeInTheDocument();
@@ -1051,17 +1040,15 @@ describe('Changelog', () => {
     describe('isNewRelease badge', () => {
         it('shows New badge for releases within 14 days', async () => {
             const today = new Date().toISOString().split('T')[0];
-            (global.fetch as unknown as Mock).mockResolvedValueOnce({
-                ok: true,
-                json: () =>
-                    Promise.resolve([
-                        {
-                            version: '2.0.0',
-                            date: today,
-                            features: [{ title: 'Fresh Feature', description: 'Just added.' }],
-                        },
-                    ]),
-            });
+            (global.fetch as unknown as Mock).mockResolvedValueOnce(
+                Response.json([
+                    {
+                        version: '2.0.0',
+                        date: today,
+                        features: [{ title: 'Fresh Feature', description: 'Just added.' }],
+                    },
+                ]),
+            );
 
             await render(<Changelog />);
             await screen.findByRole('button', { name: /version 2.0.0/i });
@@ -1070,17 +1057,15 @@ describe('Changelog', () => {
         });
 
         it('does not show New badge for releases older than 14 days', async () => {
-            (global.fetch as unknown as Mock).mockResolvedValueOnce({
-                ok: true,
-                json: () =>
-                    Promise.resolve([
-                        {
-                            version: '1.0.0',
-                            date: '2020-01-01',
-                            features: [{ title: 'Old Feature', description: 'Long ago.' }],
-                        },
-                    ]),
-            });
+            (global.fetch as unknown as Mock).mockResolvedValueOnce(
+                Response.json([
+                    {
+                        version: '1.0.0',
+                        date: '2020-01-01',
+                        features: [{ title: 'Old Feature', description: 'Long ago.' }],
+                    },
+                ]),
+            );
 
             await render(<Changelog />);
             await screen.findByRole('button', { name: /version 1.0.0/i });
@@ -1090,16 +1075,14 @@ describe('Changelog', () => {
 
         it('does not show New badge for releases at index > 2 even if recent', async () => {
             const today = new Date().toISOString().split('T')[0];
-            (global.fetch as unknown as Mock).mockResolvedValueOnce({
-                ok: true,
-                json: () =>
-                    Promise.resolve([
-                        { version: '4.0.0', date: today, features: [{ title: 'F1', description: 'D1' }] },
-                        { version: '3.0.0', date: today, features: [{ title: 'F2', description: 'D2' }] },
-                        { version: '2.0.0', date: today, features: [{ title: 'F3', description: 'D3' }] },
-                        { version: '1.0.0', date: today, features: [{ title: 'F4', description: 'D4' }] },
-                    ]),
-            });
+            (global.fetch as unknown as Mock).mockResolvedValueOnce(
+                Response.json([
+                    { version: '4.0.0', date: today, features: [{ title: 'F1', description: 'D1' }] },
+                    { version: '3.0.0', date: today, features: [{ title: 'F2', description: 'D2' }] },
+                    { version: '2.0.0', date: today, features: [{ title: 'F3', description: 'D3' }] },
+                    { version: '1.0.0', date: today, features: [{ title: 'F4', description: 'D4' }] },
+                ]),
+            );
 
             await render(<Changelog />);
             await screen.findByRole('button', { name: /version 1.0.0/i });

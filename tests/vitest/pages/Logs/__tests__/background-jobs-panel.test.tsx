@@ -1,15 +1,13 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, render, screen, waitFor, within } from '@tests/vitest/utils/render';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api-client';
 import BackgroundJobsPanel, { type BackgroundJob, type BackgroundJobsResponse } from '@/pages/Logs/components/background-jobs-panel';
 
-vi.mock('axios', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('axios')>()),
-    default: { get: vi.fn(), post: vi.fn() },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -64,13 +62,13 @@ function response(overrides: Partial<BackgroundJobsResponse> = {}): BackgroundJo
 
 const active = (...jobs: BackgroundJob[]) => ({ total: jobs.length, jobs });
 const finished = (...jobs: BackgroundJob[]) => ({ data: jobs, current_page: 1, last_page: 1, total: jobs.length });
-const answer = (data: BackgroundJobsResponse) => vi.mocked(axios.get).mockResolvedValue({ data });
-const lastParams = () => vi.mocked(axios.get).mock.lastCall?.[1]?.params as Record<string, unknown>;
+const answer = (data: BackgroundJobsResponse) => mockApi.get.mockResolvedValue(data);
+const lastParams = () => mockApi.get.mock.lastCall?.[1]?.params as Record<string, unknown>;
 
 describe('BackgroundJobsPanel', () => {
     beforeEach(() => {
-        vi.mocked(axios.get).mockReset();
-        vi.mocked(axios.post).mockReset();
+        mockApi.get.mockReset();
+        mockApi.post.mockReset();
         vi.mocked(toast.success).mockReset();
         vi.mocked(toast.error).mockReset();
     });
@@ -87,7 +85,7 @@ describe('BackgroundJobsPanel', () => {
         expect(await screen.findByText('No background jobs are running')).toBeInTheDocument();
         expect(screen.getByText('No finished jobs yet')).toBeInTheDocument();
         expect(screen.getByText('0 entries · kept for 30 days')).toBeInTheDocument();
-        expect(axios.get).toHaveBeenCalledWith('/logs/background-jobs', expect.objectContaining({ params: { page: 1 } }));
+        expect(mockApi.get).toHaveBeenCalledWith('/logs/background-jobs', expect.objectContaining({ params: { page: 1 } }));
     });
 
     it('shows progress, failures and the initiator of a run', async () => {
@@ -278,7 +276,7 @@ describe('BackgroundJobsPanel', () => {
         render(<BackgroundJobsPanel />);
         await screen.findByText('Page 1 of 3');
 
-        vi.mocked(axios.get).mockReturnValue(new Promise(() => {}));
+        mockApi.get.mockReturnValue(new Promise(() => {}));
         await user.click(screen.getByRole('button', { name: 'Next' }));
 
         await waitFor(() => expect(lastParams()).toEqual({ page: 2 }));
@@ -288,7 +286,7 @@ describe('BackgroundJobsPanel', () => {
 
     it('offers another attempt when the jobs cannot be loaded', async () => {
         const user = userEvent.setup();
-        vi.mocked(axios.get).mockRejectedValue(new Error('offline'));
+        mockApi.get.mockRejectedValue(new Error('offline'));
         render(<BackgroundJobsPanel />);
 
         expect(await screen.findByRole('alert')).toHaveTextContent('Background jobs could not be loaded.');
@@ -304,7 +302,7 @@ describe('BackgroundJobsPanel', () => {
         render(<BackgroundJobsPanel />);
         await screen.findByRole('table');
 
-        vi.mocked(axios.get).mockRejectedValue(new Error('offline'));
+        mockApi.get.mockRejectedValue(new Error('offline'));
         await user.click(screen.getByRole('button', { name: 'Refresh' }));
 
         expect(await screen.findByText(/could not be updated and may be out of date/)).toBeInTheDocument();
@@ -326,18 +324,18 @@ describe('BackgroundJobsPanel', () => {
         render(<BackgroundJobsPanel onActiveCountChange={onActiveCountChange} />);
         await screen.findByText('Running');
         expect(onActiveCountChange).toHaveBeenLastCalledWith(1);
-        expect(axios.get).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
 
         answer(response({ finished: finished({ ...dump, status: 'completed' }) }));
         await act(() => vi.advanceTimersByTimeAsync(5_100));
-        expect(axios.get).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
         expect(await screen.findByText('Database dump: Completed.')).toHaveAttribute('aria-live', 'polite');
         expect(onActiveCountChange).toHaveBeenLastCalledWith(0);
 
         await act(() => vi.advanceTimersByTimeAsync(20_000));
-        expect(axios.get).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
         await act(() => vi.advanceTimersByTimeAsync(10_500));
-        expect(axios.get).toHaveBeenCalledTimes(3);
+        expect(mockApi.get).toHaveBeenCalledTimes(3);
     });
 
     it('summarizes many changes in one announcement', async () => {
@@ -367,10 +365,7 @@ describe('BackgroundJobsPanel', () => {
             retry_effect: 'A new update is started.',
         });
 
-        const failWith = (status: number, message: string) =>
-            vi
-                .mocked(axios.post)
-                .mockRejectedValue(new AxiosError('failed', undefined, undefined, undefined, { status, data: { message } } as AxiosResponse));
+        const failWith = (status: number, message: string) => mockApi.post.mockRejectedValue(new ApiError('failed', status, { message }));
 
         it('offers only the actions that the server allows and explains missing ones', async () => {
             answer(
@@ -398,19 +393,19 @@ describe('BackgroundJobsPanel', () => {
         it('explains the effect, cancels the job and keeps the focus on the page', async () => {
             const user = userEvent.setup();
             answer(response({ active: active(discovery) }));
-            vi.mocked(axios.post).mockResolvedValue({ data: { message: 'The job stops at the next safe point.' } });
+            mockApi.post.mockResolvedValue({ message: 'The job stops at the next safe point.' });
             render(<BackgroundJobsPanel />);
             await user.click(await screen.findByRole('button', { name: 'Cancel ORCID discovery' }));
 
             const dialog = await screen.findByRole('alertdialog', { name: 'Cancel ORCID discovery?' });
             expect(dialog).toHaveAccessibleDescription('The discovery stops at the next safe point.');
-            expect(axios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
 
             answer(response({ active: active({ ...discovery, status: 'cancel_requested', cancel_effect: null }) }));
             await user.click(within(dialog).getByRole('button', { name: 'Cancel job' }));
 
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-            expect(axios.post).toHaveBeenCalledExactlyOnceWith(`/logs/background-jobs/${discovery.id}/cancel`);
+            expect(mockApi.post).toHaveBeenCalledExactlyOnceWith(`/logs/background-jobs/${discovery.id}/cancel`);
             expect(toast.success).toHaveBeenCalledWith('The job stops at the next safe point.');
             expect(screen.getByText('Cancelling')).toBeInTheDocument();
             // The button that opened the dialog is gone.
@@ -420,13 +415,13 @@ describe('BackgroundJobsPanel', () => {
         it('retries a failed job', async () => {
             const user = userEvent.setup();
             answer(response({ finished: finished(update) }));
-            vi.mocked(axios.post).mockResolvedValue({ data: { message: 'Thesaurus update was started again.' } });
+            mockApi.post.mockResolvedValue({ message: 'Thesaurus update was started again.' });
             render(<BackgroundJobsPanel />);
             await user.click(await screen.findByRole('button', { name: 'Retry Thesaurus update (GEMET)' }));
             await user.click(await screen.findByRole('button', { name: 'Retry job' }));
 
             await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Thesaurus update was started again.'));
-            expect(axios.post).toHaveBeenCalledExactlyOnceWith(`/logs/background-jobs/${update.id}/retry`);
+            expect(mockApi.post).toHaveBeenCalledExactlyOnceWith(`/logs/background-jobs/${update.id}/retry`);
         });
 
         it.each([['Keep job'], ['Escape']])('does nothing when the dialog is closed with %s', async (way) => {
@@ -440,7 +435,7 @@ describe('BackgroundJobsPanel', () => {
             await (way === 'Escape' ? user.keyboard('{Escape}') : user.click(screen.getByRole('button', { name: way })));
 
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-            expect(axios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(trigger).toHaveFocus();
         });
 
@@ -448,19 +443,19 @@ describe('BackgroundJobsPanel', () => {
             const user = userEvent.setup();
             answer(response({ active: active(discovery) }));
             let finish: (value: unknown) => void = () => {};
-            vi.mocked(axios.post).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+            mockApi.post.mockReturnValue(new Promise((resolve) => (finish = resolve)));
             render(<BackgroundJobsPanel />);
             await user.click(await screen.findByRole('button', { name: 'Cancel ORCID discovery' }));
             const confirm = await screen.findByRole('button', { name: 'Cancel job' });
             await user.dblClick(confirm);
 
-            expect(axios.post).toHaveBeenCalledOnce();
+            expect(mockApi.post).toHaveBeenCalledOnce();
             expect(confirm).toHaveAttribute('aria-disabled', 'true');
             expect(confirm).toHaveFocus();
             await user.keyboard('{Escape}');
             expect(screen.getByRole('alertdialog')).toBeInTheDocument();
 
-            await act(async () => finish({ data: { message: 'Done.' } }));
+            await act(async () => finish({ message: 'Done.' }));
             await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
         });
 
@@ -487,7 +482,7 @@ describe('BackgroundJobsPanel', () => {
         it('reports a lost connection', async () => {
             const user = userEvent.setup();
             answer(response({ finished: finished(update) }));
-            vi.mocked(axios.post).mockRejectedValue(new AxiosError('Network Error'));
+            mockApi.post.mockRejectedValue(new TypeError('Failed to fetch'));
             render(<BackgroundJobsPanel />);
             await user.click(await screen.findByRole('button', { name: 'Retry Thesaurus update (GEMET)' }));
             await user.click(await screen.findByRole('button', { name: 'Retry job' }));

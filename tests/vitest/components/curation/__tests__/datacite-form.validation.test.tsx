@@ -3,9 +3,9 @@ import { act, fireEvent, screen, waitFor, within } from '@tests/vitest/utils/ren
 import { describe, it } from 'vitest';
 
 import {
+    ApiError,
     authorRoles,
     availableCommunities,
-    axios,
     contributorInstitutionRoles,
     contributorPersonRoles,
     DataCiteForm,
@@ -20,9 +20,10 @@ import {
     fillRequiredContributor,
     getAccordionTrigger,
     getResourceInfoSection,
-    getSaveAxiosCall,
+    getSaveRequest,
     languages,
     licenses,
+    mockApi,
     mockRouterPut,
     mockRouterReplace,
     mockRouterVisit,
@@ -140,14 +141,7 @@ describe('DataCiteForm', () => {
             },
         };
 
-        const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-        mockedAxios.post.mockRejectedValue({
-            response: {
-                status: 422,
-                data: validationResponse,
-            },
-            isAxiosError: true,
-        });
+        mockApi.post.mockRejectedValue(new ApiError('Request failed', 422, validationResponse));
 
         const view = await render(
             <DataCiteForm
@@ -178,7 +172,7 @@ describe('DataCiteForm', () => {
         await fillRequiredContributor(user);
         await fillRequiredAbstract(user);
 
-        vi.mocked(axios.put).mockClear();
+        mockApi.put.mockClear();
 
         const focusOrder: EventTarget[] = [];
         const recordFocus = (event: FocusEvent) => {
@@ -188,26 +182,15 @@ describe('DataCiteForm', () => {
         try {
             await user.click(saveButton);
 
-            expect(axios.post).toHaveBeenCalledWith(
+            expect(mockApi.post).toHaveBeenCalledWith(
                 '/editor/resources',
-                expect.any(Object), // data payload
                 expect.any(Object), // config (headers, etc.)
             );
 
-            // Get the save operation axios call
-            const saveCall = getSaveAxiosCall();
+            const saveCall = getSaveRequest();
             expect(saveCall).toBeDefined();
             const fetchArgs = saveCall![1];
             expect(fetchArgs).toBeDefined();
-            const headers = (fetchArgs as RequestInit).headers as Record<string, string>;
-
-            // Note: In real usage, axios interceptors add CSRF headers.
-            // In tests with mocked axios, we verify basic request structure.
-            expect(headers).toMatchObject({
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-            });
-
             const body = JSON.parse((fetchArgs as RequestInit).body as string);
             expect(body).toMatchObject({
                 licenses: ['MIT'],
@@ -237,7 +220,7 @@ describe('DataCiteForm', () => {
             await act(async () => {
                 await new Promise((resolve) => setTimeout(resolve, 450));
             });
-            expect(axios.put).not.toHaveBeenCalled();
+            expect(mockApi.put).not.toHaveBeenCalled();
             expect(mockRouterPut).not.toHaveBeenCalled();
         } finally {
             view.container.removeEventListener('focusin', recordFocus);
@@ -254,19 +237,14 @@ describe('DataCiteForm', () => {
             { id: 2, name: 'Replacement Community' },
         ];
 
-        const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-        mockedAxios.post.mockRejectedValue({
-            response: {
-                status: 422,
-                data: {
-                    message: 'Validation failed',
-                    errors: {
-                        'communities.0': ['Selected community is invalid.'],
-                    },
+        mockApi.post.mockRejectedValue(
+            new ApiError('Request failed', 422, {
+                message: 'Validation failed',
+                errors: {
+                    'communities.0': ['Selected community is invalid.'],
                 },
-            },
-            isAxiosError: true,
-        });
+            }),
+        );
 
         await render(
             <DataCiteForm
@@ -352,7 +330,7 @@ describe('DataCiteForm', () => {
         await waitFor(() => {
             expect(screen.getByRole('button', { name: /^A community is required\.$/i })).toBeInTheDocument();
         });
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
         expect(screen.getByText('Please complete all required fields before saving.')).toBeInTheDocument();
         await waitFor(() => {
             expect(communityScrollSpy).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
@@ -367,7 +345,7 @@ describe('DataCiteForm', () => {
         });
         expect(getResourceInfoSection()).toBeVisible();
         expect(getResourceInfoSection().querySelector('[data-slot="accordion-trigger"]')).toBeNull();
-        expect(axios.put).not.toHaveBeenCalled();
+        expect(mockApi.put).not.toHaveBeenCalled();
         expect(mockRouterPut).not.toHaveBeenCalled();
     });
 
@@ -452,7 +430,7 @@ describe('DataCiteForm', () => {
         await waitFor(() => {
             expect(screen.getByRole('button', { name: /^At least one author is required\.$/i })).toBeInTheDocument();
         });
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
 
         const authorsTrigger = getAccordionTrigger(/Authors/i);
         const authorsScrollSpy = vi.spyOn(authorsTrigger, 'scrollIntoView');
@@ -544,15 +522,15 @@ describe('DataCiteForm', () => {
                 screen.getByRole('button', { name: /^Please fix the validation errors in the Funding References section before submitting\.$/i }),
             ).toBeInTheDocument();
         });
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
 
         const fundingTrigger = getAccordionTrigger(/Funding References/i);
         await user.click(fundingTrigger);
         expect(fundingTrigger).toHaveAttribute('aria-expanded', 'false');
         await waitFor(() => {
-            expect(axios.put).toHaveBeenCalled();
+            expect(mockApi.put).toHaveBeenCalled();
         });
-        vi.mocked(axios.put).mockClear();
+        mockApi.put.mockClear();
 
         const fundingScrollSpy = vi.spyOn(fundingTrigger, 'scrollIntoView');
 
@@ -578,7 +556,7 @@ describe('DataCiteForm', () => {
                 await vi.advanceTimersByTimeAsync(250);
             });
 
-            expect(axios.put).not.toHaveBeenCalled();
+            expect(mockApi.put).not.toHaveBeenCalled();
             expect(mockRouterPut).not.toHaveBeenCalled();
         } finally {
             animationFrameSpy.mockRestore();
@@ -613,18 +591,15 @@ describe('DataCiteForm', () => {
         it('does not synchronize with DataCite or redirect after local validation', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-                data: {
-                    message: 'Resource saved!',
-                    resource: { id: 1 },
-                    dataCiteSync: {
-                        attempted: true,
-                        success: true,
-                        errorMessage: null,
-                        doi: '10.5880/test.2024.001',
-                    },
+            mockApi.post.mockResolvedValue({
+                message: 'Resource saved!',
+                resource: { id: 1 },
+                dataCiteSync: {
+                    attempted: true,
+                    success: true,
+                    errorMessage: null,
+                    doi: '10.5880/test.2024.001',
                 },
-                status: 200,
             });
 
             await renderFormWithDefaults();
@@ -647,18 +622,15 @@ describe('DataCiteForm', () => {
         it('ignores obsolete DataCite warning fields in a local-save response', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-                data: {
-                    message: 'Resource saved!',
-                    resource: { id: 1 },
-                    dataCiteSync: {
-                        attempted: true,
-                        success: false,
-                        errorMessage: 'API timeout',
-                        doi: '10.5880/test.2024.001',
-                    },
+            mockApi.post.mockResolvedValue({
+                message: 'Resource saved!',
+                resource: { id: 1 },
+                dataCiteSync: {
+                    attempted: true,
+                    success: false,
+                    errorMessage: 'API timeout',
+                    doi: '10.5880/test.2024.001',
                 },
-                status: 200,
             });
 
             await renderFormWithDefaults();
@@ -679,18 +651,15 @@ describe('DataCiteForm', () => {
         it('does not show DataCite feedback during local validation', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-                data: {
-                    message: 'Resource saved!',
-                    resource: { id: 1 },
-                    dataCiteSync: {
-                        attempted: true,
-                        success: true,
-                        errorMessage: null,
-                        doi: null,
-                    },
+            mockApi.post.mockResolvedValue({
+                message: 'Resource saved!',
+                resource: { id: 1 },
+                dataCiteSync: {
+                    attempted: true,
+                    success: true,
+                    errorMessage: null,
+                    doi: null,
                 },
-                status: 200,
             });
 
             await renderFormWithDefaults();
@@ -716,10 +685,7 @@ describe('DataCiteForm', () => {
                 options?.onError?.();
             });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-                data: { message: 'Resource saved!' },
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({ message: 'Resource saved!' });
 
             await renderFormWithDefaults();
 
@@ -742,11 +708,7 @@ describe('DataCiteForm', () => {
                 options?.onError?.();
             });
 
-            const mockPost = (axios as unknown as { post: ReturnType<typeof vi.fn> }).post;
-            mockPost.mockResolvedValue({
-                data: { message: 'Resource saved!', resource: { id: 42 } },
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({ message: 'Resource saved!', resource: { id: 42 } });
 
             await renderFormWithDefaults();
 
@@ -757,25 +719,22 @@ describe('DataCiteForm', () => {
             const saveButton = screen.getByRole('button', { name: /^validate$/i });
             await user.click(saveButton);
 
-            await waitFor(() => expect(mockPost).toHaveBeenCalledOnce());
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledOnce());
 
             // Reset mocks for second save — navigation succeeds this time
-            mockPost.mockClear();
-            mockPost.mockResolvedValue({
-                data: { message: 'Resource updated!' },
-                status: 200,
-            });
+            mockApi.post.mockClear();
+            mockApi.post.mockResolvedValue({ message: 'Resource updated!' });
             mockRouterVisit.mockClear();
 
             // Second save
             await user.click(saveButton);
 
             await waitFor(() => {
-                expect(mockPost).toHaveBeenCalled();
+                expect(mockApi.post).toHaveBeenCalled();
             });
 
             // The second save payload should include the resource ID from the first save
-            const secondPayload = mockPost.mock.calls[0][1];
+            const secondPayload = mockApi.post.mock.calls[0][1];
             expect(secondPayload.resourceId).toBe(42);
         });
 
@@ -795,16 +754,12 @@ describe('DataCiteForm', () => {
                 timezone: '',
                 description: 'GFZ',
             };
-            const mockPost = vi.mocked(axios.post);
-            mockPost.mockResolvedValue({
-                status: 200,
-                data: {
-                    resource: { id: 99 },
-                    geoLocationChanges: {
-                        removedCount: 1,
-                        idMap: { 'new-first': '21', 'new-copy': '21' },
-                        removedIds: ['new-copy'],
-                    },
+            mockApi.post.mockResolvedValue({
+                resource: { id: 99 },
+                geoLocationChanges: {
+                    removedCount: 1,
+                    idMap: { 'new-first': '21', 'new-copy': '21' },
+                    removedIds: ['new-copy'],
                 },
             });
             await renderDataCiteForm({
@@ -819,11 +774,11 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByTestId('save-draft-button'));
             await waitFor(() => expect(toast.info).toHaveBeenCalledWith('1 identical location entry was merged.'));
             expect(document.getElementById('description-new-first')).toBe(descriptionField);
-            mockPost.mockClear();
-            mockPost.mockResolvedValue({ status: 200, data: { resource: { id: 99 } } });
+            mockApi.post.mockClear();
+            mockApi.post.mockResolvedValue({ resource: { id: 99 } });
             await user.click(screen.getByTestId('save-draft-button'));
-            await waitFor(() => expect(mockPost).toHaveBeenCalled());
-            expect(mockPost.mock.calls[0][1]).toEqual(
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalled());
+            expect(mockApi.post.mock.calls[0][1]).toEqual(
                 expect.objectContaining({
                     spatialTemporalCoverages: [expect.objectContaining({ id: '21', description: 'GFZ' })],
                 }),
@@ -833,11 +788,7 @@ describe('DataCiteForm', () => {
         it('uses the saved resource ID on subsequent draft saves without leaving the editor', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            const mockPost = (axios as unknown as { post: ReturnType<typeof vi.fn> }).post;
-            mockPost.mockResolvedValue({
-                data: { message: 'Draft saved!', resource: { id: 99 } },
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved!', resource: { id: 99 } });
 
             await render(
                 <DataCiteForm
@@ -867,20 +818,17 @@ describe('DataCiteForm', () => {
             expect(mockRouterVisit).not.toHaveBeenCalled();
 
             // Reset mocks for second draft save
-            mockPost.mockClear();
-            mockPost.mockResolvedValue({
-                data: { message: 'Draft updated!' },
-                status: 200,
-            });
+            mockApi.post.mockClear();
+            mockApi.post.mockResolvedValue({ message: 'Draft updated!' });
             // Second draft save
             await user.click(draftButton);
 
             await waitFor(() => {
-                expect(mockPost).toHaveBeenCalled();
+                expect(mockApi.post).toHaveBeenCalled();
             });
 
             // The second draft save payload should include the resource ID from the first save
-            const secondPayload = mockPost.mock.calls[0][1];
+            const secondPayload = mockApi.post.mock.calls[0][1];
             expect(secondPayload.resourceId).toBe(99);
             expect(mockRouterReplace).toHaveBeenCalledTimes(2);
         });
@@ -919,13 +867,9 @@ describe('DataCiteForm', () => {
         it('does not redirect on backend 422 validation error', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockRejectedValue({
-                response: {
-                    status: 422,
-                    data: { message: 'Validation failed', errors: { year: ['Year is required.'] } },
-                },
-                isAxiosError: true,
-            });
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, { message: 'Validation failed', errors: { year: ['Year is required.'] } }),
+            );
 
             await renderFormWithDefaults();
 
@@ -947,7 +891,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             vi.spyOn(console, 'error').mockImplementation(() => {});
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockRejectedValue(new Error('Network Error'));
+            mockApi.post.mockRejectedValue(new Error('Network Error'));
 
             await renderFormWithDefaults();
 
@@ -966,14 +910,9 @@ describe('DataCiteForm', () => {
         });
 
         it('does not redirect on CSRF 419 error', { timeout: 60000 }, async () => {
-            using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
-
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockRejectedValue({
-                response: { status: 419, data: {} },
-                isAxiosError: true,
-            });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 419, {}));
 
             await renderFormWithDefaults();
 
@@ -989,17 +928,12 @@ describe('DataCiteForm', () => {
                 expect(screen.getByText('Your session has expired. Please refresh the page and try again.')).toBeInTheDocument();
             });
             expect(mockRouterVisit).not.toHaveBeenCalled();
-
-            expect(diagnostic).toHaveBeenCalledExactlyOnceWith('CSRF token mismatch detected');
         });
 
         it('uses the local-validation default success message when the backend returns none', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-                data: {},
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({});
 
             await renderFormWithDefaults();
 
@@ -1017,10 +951,7 @@ describe('DataCiteForm', () => {
         it('no success modal is rendered in the DOM', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-                data: { message: 'Saved!' },
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({ message: 'Saved!' });
 
             await renderFormWithDefaults();
 
@@ -1105,10 +1036,7 @@ describe('DataCiteForm', () => {
         });
 
         it('stays on the editor after successful local validation', { timeout: 60000 }, async () => {
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-                data: { message: 'Saved!' },
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({ message: 'Saved!' });
 
             await renderForm({
                 initialYear: '2024',
@@ -1145,14 +1073,7 @@ describe('DataCiteForm', () => {
         });
 
         it('hides date validation alert after successful draft save', { timeout: 60000 }, async () => {
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post = vi.fn().mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 99 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post = vi.fn().mockResolvedValue({ message: 'Draft saved.', resource: { id: 99 } });
 
             await renderForm();
 
@@ -1217,7 +1138,7 @@ describe('DataCiteForm', () => {
             { timeout: 60000 },
             async () => {
                 const user = userEvent.setup({ pointerEventsCheck: 0 });
-                const post = vi.mocked(axios.post).mockResolvedValue({ data: { resource: { id: 42 }, message: 'Draft saved.' }, status: 200 });
+                const post = mockApi.post.mockResolvedValue({ resource: { id: 42 }, message: 'Draft saved.' });
                 await renderDataCiteForm({
                     initialResourceId: '42',
                     initialTitles: [{ title: 'Sorted related works', titleType: 'main-title' }],
@@ -1269,7 +1190,7 @@ describe('DataCiteForm', () => {
 
         it('sorts new Related Works only on a fresh saved-editor mount, not on the first save or section remount', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            vi.mocked(axios.post).mockResolvedValue({ data: { resource: { id: 42 }, message: 'Draft saved.' }, status: 201 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 }, message: 'Draft saved.' });
             const values: DataCiteFormProps['initialRelatedWorks'] = [
                 { identifier: 'ark:/z', identifier_type: 'ARK', relation_type: 'Cites', citation_label: 'Zulu' },
                 { identifier: 'ark:/a', identifier_type: 'ARK', relation_type: 'References', citation_label: 'Alpha' },
@@ -1313,9 +1234,8 @@ describe('DataCiteForm', () => {
 
             await user.click(screen.getByTestId('save-draft-button'));
 
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object), expect.any(Object)));
-            const draftCall = mockedAxios.post.mock.calls.find((call) => call[0] === '/editor/resources/draft');
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object)));
+            const draftCall = mockApi.post.mock.calls.find((call) => call[0] === '/editor/resources/draft');
             const body = draftCall?.[1] as { relatedIdentifiers: unknown[] };
 
             expect(body.relatedIdentifiers).toEqual([]);
@@ -1324,10 +1244,7 @@ describe('DataCiteForm', () => {
         it('trims Related Work payload values, omits whitespace metadata, and excludes empty cards', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({
-                data: { message: 'Resource stored!' },
-                status: 200,
-            });
+            mockApi.post.mockResolvedValue({ message: 'Resource stored!' });
 
             await render(
                 <DataCiteForm
@@ -1383,7 +1300,7 @@ describe('DataCiteForm', () => {
             const saveButton = screen.getByRole('button', { name: /^validate$/i });
             await user.click(saveButton);
 
-            const saveCall = getSaveAxiosCall();
+            const saveCall = getSaveRequest();
             expect(saveCall).toBeDefined();
 
             const body = JSON.parse((saveCall![1] as RequestInit).body as string);

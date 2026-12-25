@@ -5,7 +5,6 @@ import { describe, it } from 'vitest';
 import {
     authorRoles,
     availableCommunities,
-    axios,
     contributorInstitutionRoles,
     contributorPersonRoles,
     createDeferred,
@@ -19,6 +18,7 @@ import {
     fillRequiredContributor,
     languages,
     licenses,
+    mockApi,
     render,
     renderDataCiteForm,
     resourceTypes,
@@ -60,8 +60,8 @@ describe('DataCiteForm', () => {
                 await ensureDatesOpen(user);
                 await user.click(mode === 'draft' ? screen.getByTestId('save-draft-button') : screen.getByRole('button', { name: /^validate$/i }));
                 const endpoint = mode === 'draft' ? '/editor/resources/draft' : '/editor/resources';
-                await waitFor(() => expect(axios.post).toHaveBeenCalledWith(endpoint, expect.any(Object), expect.any(Object)));
-                const payload = vi.mocked(axios.post).mock.calls.find(([url]) => url === endpoint)![1] as { dates: unknown[]; accessLevel: string };
+                await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith(endpoint, expect.any(Object)));
+                const payload = mockApi.post.mock.calls.find(([url]) => url === endpoint)![1] as { dates: unknown[]; accessLevel: string };
                 expect(payload.dates).toEqual(dates.map((date) => ({ ...date, endDate: date.endDate || null })));
                 expect(payload.accessLevel).toBe('open');
                 expect(screen.queryByText('Date validation issues')).not.toBeInTheDocument();
@@ -79,8 +79,8 @@ describe('DataCiteForm', () => {
                     initialDates: [{ dateType, dateMode: 'range', startDate: '2299-01-01T09:30:45+02:00', endDate: '9999-12-31T23:59:59Z' }],
                 });
                 await user.click(screen.getByTestId('save-draft-button'));
-                await waitFor(() => expect(axios.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object), expect.any(Object)));
-                const payload = vi.mocked(axios.post).mock.calls.find(([url]) => url === '/editor/resources/draft')![1] as {
+                await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object)));
+                const payload = mockApi.post.mock.calls.find(([url]) => url === '/editor/resources/draft')![1] as {
                     dates: unknown[];
                     accessLevel: string;
                 };
@@ -150,8 +150,7 @@ describe('DataCiteForm', () => {
 
         it('allows a missing Submitted date to be added and locks it after its first draft save', async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 200 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
             await renderDataCiteForm({
                 initialResourceId: '42',
                 initialTitles: [{ title: 'Resource without submission date', titleType: 'main-title' }],
@@ -179,15 +178,14 @@ describe('DataCiteForm', () => {
             expect(submittedType).toBeDisabled();
             expect(dateRow(2).getByRole('button', { name: 'Remove date' })).toBeDisabled();
             expect(dateRow(1).getByRole('button', { name: 'Remove date' })).toBeEnabled();
-            expect(mockedAxios.post.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1].dates).toContainEqual(
+            expect(mockApi.post.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1].dates).toContainEqual(
                 expect.objectContaining({ dateType: 'submitted', startDate: '2020-02-15' }),
             );
         });
 
         it('keeps an imported Submitted value editable after a failed save and locks it after a successful retry', async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockRejectedValueOnce(new Error('Save failed'));
+            mockApi.post.mockRejectedValueOnce(new Error('Save failed'));
             await renderDataCiteForm({
                 initialTitles: [{ title: 'XML-imported resource', titleType: 'main-title' }],
                 hasUnpersistedPrefill: true,
@@ -200,11 +198,11 @@ describe('DataCiteForm', () => {
 
             await user.click(screen.getByTestId('save-draft-button'));
             await waitFor(() => expect(screen.getByTestId('save-draft-button')).toBeEnabled());
-            expect(mockedAxios.post).toHaveBeenCalledOnce();
+            expect(mockApi.post).toHaveBeenCalledOnce();
             expect(dateInput).toBeEnabled();
             expect(dateRow(1).getByRole('button', { name: 'Remove date' })).toBeEnabled();
 
-            mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
             await user.click(screen.getByTestId('save-draft-button'));
             await waitFor(() => expect(dateInput).toBeDisabled());
             expect(dateInput).toHaveValue('2020-01-15');
@@ -215,9 +213,8 @@ describe('DataCiteForm', () => {
 
         it.each(['edited', 'removed'])('restores and locks the saved Submitted value if it was %s while a save was in flight', async (change) => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const response = createDeferred<{ data: { resource: { id: number } }; status: number }>();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockReturnValue(response.promise);
+            const response = createDeferred<{ resource: { id: number } }>();
+            mockApi.post.mockReturnValue(response.promise);
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Submission snapshot', titleType: 'main-title' }],
                 initialDates: [{ dateType: 'Submitted', startDate: '2020-01-15', endDate: '' }],
@@ -225,7 +222,7 @@ describe('DataCiteForm', () => {
             await ensureDatesOpen(user);
             const dateInput = screen.getByRole('textbox', { name: 'Date' });
             await user.click(screen.getByTestId('save-draft-button'));
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledOnce());
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledOnce());
             if (change === 'removed') {
                 await user.click(dateRow(1).getByRole('button', { name: 'Remove date' }));
                 expect(screen.getByRole('status', { name: 'No dates added' })).toBeInTheDocument();
@@ -234,7 +231,7 @@ describe('DataCiteForm', () => {
                 await user.paste('2021-01-15');
                 expect(dateInput).toHaveValue('2021-01-15');
             }
-            await act(async () => response.resolve({ data: { resource: { id: 42 } }, status: 201 }));
+            await act(async () => response.resolve({ resource: { id: 42 } }));
 
             const savedInput = dateRow(1).getByRole('textbox', { name: 'Date' });
             expect(savedInput).toBeDisabled();
@@ -244,8 +241,7 @@ describe('DataCiteForm', () => {
 
         it('locks the first Submitted value after autosave succeeds', async () => {
             vi.useFakeTimers();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
             const view = await renderDataCiteForm({
                 initialTitles: [{ title: 'Autosaved submission', titleType: 'main-title' }],
                 initialDates: [{ dateType: 'Submitted', startDate: '2020-01-15', endDate: '' }],
@@ -255,11 +251,7 @@ describe('DataCiteForm', () => {
                 await act(async () => {
                     vi.advanceTimersByTime(60_000);
                 });
-                expect(mockedAxios.post).toHaveBeenCalledWith(
-                    '/editor/resources/draft',
-                    expect.objectContaining({ intent: 'autosave' }),
-                    expect.any(Object),
-                );
+                expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.objectContaining({ intent: 'autosave' }));
                 // Open the accordion after returning to real timers so userEvent can complete.
                 vi.useRealTimers();
                 await ensureDatesOpen(userEvent.setup({ pointerEventsCheck: 0 }));
@@ -460,9 +452,8 @@ describe('DataCiteForm', () => {
             await fillRequiredAbstract(user);
             await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-            const mockPost = axios.post as ReturnType<typeof vi.fn>;
-            await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/editor/resources', expect.any(Object), expect.any(Object)));
-            expect(mockPost.mock.calls.find(([url]) => url === '/editor/resources')?.[1]).toMatchObject({
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/editor/resources', expect.any(Object)));
+            expect(mockApi.post.mock.calls.find(([url]) => url === '/editor/resources')?.[1]).toMatchObject({
                 accessLevel: 'embargoed',
                 dates: [{ dateType: 'available', dateMode: 'single', startDate: futureIso, endDate: null }],
             });
@@ -506,7 +497,7 @@ describe('DataCiteForm', () => {
             await fillRequiredAbstract(user);
             await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
-            expect(axios.post).toHaveBeenCalledWith('/editor/resources', expect.objectContaining({ accessLevel: 'embargoed' }), expect.anything());
+            expect(mockApi.post).toHaveBeenCalledWith('/editor/resources', expect.objectContaining({ accessLevel: 'embargoed' }));
             expect(screen.queryByText('A future Available date requires Embargoed access.')).not.toBeInTheDocument();
             expect(screen.getByRole('combobox', { name: /Access Level/i })).toHaveTextContent('Embargoed access');
         });
@@ -521,7 +512,7 @@ describe('DataCiteForm', () => {
             await ensureDatesOpen(user);
             await user.click(screen.getByTestId('save-draft-button'));
 
-            expect(axios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(screen.getAllByText(/Date cannot be in the future/).length).toBeGreaterThan(0);
         });
 
@@ -539,9 +530,8 @@ describe('DataCiteForm', () => {
             expect(screen.getByRole('textbox', { name: 'Date' })).toHaveValue(futureIso);
 
             await user.click(screen.getByTestId('save-draft-button'));
-            const mockPost = axios.post as ReturnType<typeof vi.fn>;
-            await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object), expect.any(Object)));
-            expect(mockPost.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1].dates).toMatchObject([
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object)));
+            expect(mockApi.post.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1].dates).toMatchObject([
                 { dateType: 'available', startDate: futureIso },
             ]);
         });
@@ -577,9 +567,7 @@ describe('DataCiteForm', () => {
             fireEvent.change(remaining.getByLabelText('End Time (optional)'), { target: { value: '14:10:45' } });
             await user.click(screen.getByRole('button', { name: action }));
             const updatedPeriod = { ...period, startDate: '2015-06-01T09:15:30+02:00', endDate: '2017-08-12T14:10:45Z' };
-            await waitFor(() =>
-                expect(axios.post).toHaveBeenCalledWith(endpoint, expect.objectContaining({ dates: [updatedPeriod] }), expect.anything()),
-            );
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith(endpoint, expect.objectContaining({ dates: [updatedPeriod] })));
         });
 
         it('requires a replacement Available date to validate an embargo after removing its only date', async () => {
@@ -593,13 +581,12 @@ describe('DataCiteForm', () => {
             await user.click(dateRow(1).getByRole('button', { name: 'Remove date' }));
             await user.click(screen.getByRole('button', { name: 'Validate' }));
             expect(screen.getAllByText('Embargoed access requires exactly one day-precision Available date.').length).toBeGreaterThan(0);
-            expect(axios.post).not.toHaveBeenCalledWith('/editor/resources', expect.anything(), expect.anything());
+            expect(mockApi.post).not.toHaveBeenCalledWith('/editor/resources', expect.anything());
             await user.click(screen.getByRole('button', { name: 'Save Draft' }));
             await waitFor(() =>
-                expect(axios.post).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     '/editor/resources/draft',
                     expect.objectContaining({ accessLevel: 'embargoed', dates: [] }),
-                    expect.anything(),
                 ),
             );
         });

@@ -1,15 +1,11 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor, within } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PublicTrafficPanel, { type PublicTrafficCell, type PublicTrafficResponse } from '@/pages/Logs/components/public-traffic-panel';
 
-vi.mock('axios', () => ({
-    default: {
-        get: vi.fn(),
-    },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 const cells: PublicTrafficCell[] = Array.from({ length: 168 }, (_, index) => ({
     weekday: Math.floor(index / 24) + 1,
@@ -41,11 +37,9 @@ const response: PublicTrafficResponse = {
     busiest: [...cells].reverse().slice(0, 3),
 };
 
-const mockedGet = vi.mocked(axios.get);
-
 describe('PublicTrafficPanel', () => {
     beforeEach(() => {
-        mockedGet.mockResolvedValue({ data: response });
+        mockApi.get.mockResolvedValue(response);
     });
 
     it('loads the twelve-week view and renders rankings plus an accessible 168-cell heatmap', async () => {
@@ -77,7 +71,7 @@ describe('PublicTrafficPanel', () => {
                 name: /Monday, 01:00–02:00: 1 estimated visitors on average; 0.5 landing pages; 0.33 portal; 6 observations/,
             }),
         ).toBeInTheDocument();
-        expect(mockedGet).toHaveBeenCalledWith('/logs/public-traffic', expect.objectContaining({ params: { period: '12w' } }));
+        expect(mockApi.get).toHaveBeenCalledWith('/logs/public-traffic', expect.objectContaining({ params: { period: '12w' } }));
     });
 
     it('explains the short-lived cache identifier and persistent privacy boundary', async () => {
@@ -91,7 +85,7 @@ describe('PublicTrafficPanel', () => {
     });
 
     it('uses the API-provided timezone in the subtitle', async () => {
-        mockedGet.mockResolvedValue({ data: { ...response, timezone: 'America/New_York' } });
+        mockApi.get.mockResolvedValue({ ...response, timezone: 'America/New_York' });
 
         render(<PublicTrafficPanel />);
 
@@ -104,14 +98,14 @@ describe('PublicTrafficPanel', () => {
         ['52w', 'Show last 52 weeks', 52],
     ] as const)('switches to the %s period', async (period, accessibleName, periodWeeks) => {
         const user = userEvent.setup();
-        mockedGet.mockResolvedValueOnce({ data: response }).mockResolvedValueOnce({ data: { ...response, period, periodWeeks } });
+        mockApi.get.mockResolvedValueOnce(response).mockResolvedValueOnce({ ...response, period, periodWeeks });
 
         render(<PublicTrafficPanel />);
         await screen.findByText('Available');
         await user.click(screen.getByRole('radio', { name: accessibleName }));
 
         await waitFor(() => {
-            expect(mockedGet).toHaveBeenLastCalledWith('/logs/public-traffic', expect.objectContaining({ params: { period } }));
+            expect(mockApi.get).toHaveBeenLastCalledWith('/logs/public-traffic', expect.objectContaining({ params: { period } }));
         });
     });
 
@@ -130,17 +124,15 @@ describe('PublicTrafficPanel', () => {
     });
 
     it('shows collecting coverage without premature rankings and distinguishes missing cells', async () => {
-        mockedGet.mockResolvedValue({
-            data: {
-                ...response,
-                status: 'collecting',
-                cells: cells.map((cell, index) =>
-                    index === 0 ? { ...cell, combinedAverage: null, landingPageAverage: null, portalAverage: null, sampleCount: 0 } : cell,
-                ),
-                quietest: [],
-                busiest: [],
-                coverage: { ...response.coverage, minimumCellSampleCount: 0, lowSampleWarning: true },
-            },
+        mockApi.get.mockResolvedValue({
+            ...response,
+            status: 'collecting',
+            cells: cells.map((cell, index) =>
+                index === 0 ? { ...cell, combinedAverage: null, landingPageAverage: null, portalAverage: null, sampleCount: 0 } : cell,
+            ),
+            quietest: [],
+            busiest: [],
+            coverage: { ...response.coverage, minimumCellSampleCount: 0, lowSampleWarning: true },
         });
 
         render(<PublicTrafficPanel />);
@@ -153,11 +145,9 @@ describe('PublicTrafficPanel', () => {
     });
 
     it('shows the low-sample warning after rankings become available', async () => {
-        mockedGet.mockResolvedValue({
-            data: {
-                ...response,
-                coverage: { ...response.coverage, minimumCellSampleCount: 1, lowSampleWarning: true },
-            },
+        mockApi.get.mockResolvedValue({
+            ...response,
+            coverage: { ...response.coverage, minimumCellSampleCount: 1, lowSampleWarning: true },
         });
 
         render(<PublicTrafficPanel />);
@@ -167,15 +157,13 @@ describe('PublicTrafficPanel', () => {
     });
 
     it('renders an honest disabled state without a heatmap', async () => {
-        mockedGet.mockResolvedValue({
-            data: {
-                ...response,
-                status: 'disabled',
-                effectiveFrom: null,
-                cells: cells.map((cell) => ({ ...cell, combinedAverage: null, landingPageAverage: null, portalAverage: null, sampleCount: 0 })),
-                quietest: [],
-                busiest: [],
-            },
+        mockApi.get.mockResolvedValue({
+            ...response,
+            status: 'disabled',
+            effectiveFrom: null,
+            cells: cells.map((cell) => ({ ...cell, combinedAverage: null, landingPageAverage: null, portalAverage: null, sampleCount: 0 })),
+            quietest: [],
+            busiest: [],
         });
 
         render(<PublicTrafficPanel />);
@@ -186,14 +174,14 @@ describe('PublicTrafficPanel', () => {
 
     it('offers a retry after a request error', async () => {
         const user = userEvent.setup();
-        mockedGet.mockRejectedValueOnce(new Error('Network error')).mockResolvedValueOnce({ data: response });
+        mockApi.get.mockRejectedValueOnce(new Error('Network error')).mockResolvedValueOnce(response);
 
         render(<PublicTrafficPanel />);
 
         expect(await screen.findByRole('alert')).toHaveTextContent('Public traffic could not be loaded.');
         await user.click(screen.getByRole('button', { name: 'Try again' }));
         expect(await screen.findByText('Quietest windows')).toBeInTheDocument();
-        expect(mockedGet).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it('reloads the selected period when the parent refresh key changes', async () => {
@@ -202,7 +190,7 @@ describe('PublicTrafficPanel', () => {
 
         rerender(<PublicTrafficPanel refreshKey={1} />);
 
-        await waitFor(() => expect(mockedGet).toHaveBeenCalledTimes(2));
-        expect(mockedGet).toHaveBeenLastCalledWith('/logs/public-traffic', expect.objectContaining({ params: { period: '12w' } }));
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
+        expect(mockApi.get).toHaveBeenLastCalledWith('/logs/public-traffic', expect.objectContaining({ params: { period: '12w' } }));
     });
 });

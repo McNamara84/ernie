@@ -1,19 +1,12 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, render, screen, waitFor } from '@tests/vitest/utils/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import RegisterDoiModal from '@/components/resources/modals/RegisterDoiModal';
+import { ApiError } from '@/lib/api-client';
 
-// Mock axios
-const mockGet = vi.fn();
-const mockPost = vi.fn();
-vi.mock('axios', () => ({
-    default: {
-        get: (...args: unknown[]) => mockGet(...args),
-        post: (...args: unknown[]) => mockPost(...args),
-    },
-    isAxiosError: (error: unknown) => !!(error && typeof error === 'object' && 'isAxiosError' in error),
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 // Mock toast
 vi.mock('sonner', () => ({
@@ -103,18 +96,18 @@ describe('RegisterDoiModal', () => {
     };
 
     beforeEach(() => {
-        mockGet.mockReset();
-        mockPost.mockReset();
+        mockApi.get.mockReset();
+        mockApi.post.mockReset();
 
         // Default mock for prefix config
-        mockGet.mockImplementation((url: string) =>
-            Promise.resolve({
-                data: url.endsWith('/datacite-status')
+        mockApi.get.mockImplementation((url: string) =>
+            Promise.resolve(
+                url.endsWith('/datacite-status')
                     ? { state: 'findable', mode: 'test', can_publish: true, can_update: true, publication: null }
                     : mockPrefixConfig,
-            }),
+            ),
         );
-        mockPost.mockRejectedValue(new Error('Unexpected DOI registration request in test.'));
+        mockApi.post.mockRejectedValue(new Error('Unexpected DOI registration request in test.'));
     });
 
     it('renders modal with correct title for new DOI registration', async () => {
@@ -180,7 +173,7 @@ describe('RegisterDoiModal', () => {
         render(<RegisterDoiModal {...defaultProps} />);
 
         await waitFor(() => {
-            expect(mockGet).toHaveBeenCalledWith('/api/datacite/prefixes');
+            expect(mockApi.get).toHaveBeenCalledWith('/api/datacite/prefixes');
         });
 
         // Click on select to open dropdown
@@ -231,14 +224,12 @@ describe('RegisterDoiModal', () => {
     it('submits DOI registration with correct data', async () => {
         const user = userEvent.setup();
 
-        mockPost.mockResolvedValue({
-            data: {
-                success: true,
-                message: 'DOI registered successfully',
-                doi: '10.83279/new-doi-123',
-                mode: 'test',
-                updated: false,
-            },
+        mockApi.post.mockResolvedValue({
+            success: true,
+            message: 'DOI registered successfully',
+            doi: '10.83279/new-doi-123',
+            mode: 'test',
+            updated: false,
         });
 
         render(<RegisterDoiModal {...defaultProps} />);
@@ -251,7 +242,7 @@ describe('RegisterDoiModal', () => {
         await user.click(submitButton);
 
         await waitFor(() => {
-            expect(mockPost).toHaveBeenCalledWith('/resources/1/publish-doi', {
+            expect(mockApi.post).toHaveBeenCalledWith('/resources/1/publish-doi', {
                 prefix: '10.83279',
                 force: false,
                 confirm_publication: true,
@@ -263,14 +254,12 @@ describe('RegisterDoiModal', () => {
         const user = userEvent.setup();
         const onSuccess = vi.fn();
 
-        mockPost.mockResolvedValue({
-            data: {
-                success: true,
-                message: 'DOI registered successfully',
-                doi: '10.83279/new-doi-123',
-                mode: 'test',
-                updated: false,
-            },
+        mockApi.post.mockResolvedValue({
+            success: true,
+            message: 'DOI registered successfully',
+            doi: '10.83279/new-doi-123',
+            mode: 'test',
+            updated: false,
         });
 
         render(<RegisterDoiModal {...defaultProps} onSuccess={onSuccess} />);
@@ -291,14 +280,12 @@ describe('RegisterDoiModal', () => {
         const user = userEvent.setup();
         const onClose = vi.fn();
 
-        mockPost.mockResolvedValue({
-            data: {
-                success: true,
-                message: 'DOI registered successfully',
-                doi: '10.83279/new-doi-123',
-                mode: 'test',
-                updated: false,
-            },
+        mockApi.post.mockResolvedValue({
+            success: true,
+            message: 'DOI registered successfully',
+            doi: '10.83279/new-doi-123',
+            mode: 'test',
+            updated: false,
         });
 
         render(<RegisterDoiModal {...defaultProps} onClose={onClose} />);
@@ -319,15 +306,12 @@ describe('RegisterDoiModal', () => {
         using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
         const user = userEvent.setup();
 
-        mockPost.mockRejectedValue({
-            response: {
-                data: {
-                    success: false,
-                    message: 'Invalid metadata',
-                },
-            },
-            isAxiosError: true,
-        });
+        mockApi.post.mockRejectedValue(
+            new ApiError('Request failed', 422, {
+                success: false,
+                message: 'Invalid metadata',
+            }),
+        );
 
         render(<RegisterDoiModal {...defaultProps} />);
 
@@ -344,7 +328,7 @@ describe('RegisterDoiModal', () => {
         });
 
         expect(diagnostic).toHaveBeenCalledTimes(1);
-        expect(diagnostic).toHaveBeenCalledWith('DOI registration failed:', expect.objectContaining({ isAxiosError: true }));
+        expect(diagnostic).toHaveBeenCalledWith('DOI registration failed:', expect.any(ApiError));
     });
 
     it('changes button text to "Update metadata" for published DOI records', async () => {
@@ -384,7 +368,7 @@ describe('RegisterDoiModal', () => {
     });
 
     it('displays error when API call fails and shows no prefixes', async () => {
-        mockGet.mockRejectedValue(new Error('Network error'));
+        mockApi.get.mockRejectedValue(new Error('Network error'));
 
         render(<RegisterDoiModal {...defaultProps} />);
 
@@ -408,17 +392,15 @@ describe('RegisterDoiModal', () => {
         await screen.findByText(/DataCite state: findable/);
 
         rerender(<RegisterDoiModal {...defaultProps} isOpen={false} />);
-        const status = Promise.withResolvers<{ data: unknown }>();
-        mockGet.mockImplementation((url: string) =>
-            url.endsWith('/datacite-status') ? status.promise : Promise.resolve({ data: mockPrefixConfig }),
-        );
+        const status = Promise.withResolvers<unknown>();
+        mockApi.get.mockImplementation((url: string) => (url.endsWith('/datacite-status') ? status.promise : Promise.resolve(mockPrefixConfig)));
         rerender(<RegisterDoiModal {...defaultProps} isOpen />);
 
         expect(screen.getByText('Loading configuration...')).toBeInTheDocument();
         expect(screen.queryByText(/DataCite state/)).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Publish DOI and landing page' })).toBeDisabled();
 
-        await act(async () => status.resolve({ data: { state: 'draft', mode: 'test', can_publish: false, can_update: false, publication: null } }));
+        await act(async () => status.resolve({ state: 'draft', mode: 'test', can_publish: false, can_update: false, publication: null }));
         expect(await screen.findByText(/DataCite state: draft/)).toBeInTheDocument();
         expect(screen.getByText(/Publication is currently unavailable/)).toBeInTheDocument();
     });
@@ -439,7 +421,7 @@ describe('RegisterDoiModal', () => {
 
         // Should reload config
         await waitFor(() => {
-            expect(mockGet).toHaveBeenCalledTimes(4);
+            expect(mockApi.get).toHaveBeenCalledTimes(4);
         });
     });
 
@@ -447,10 +429,10 @@ describe('RegisterDoiModal', () => {
         const user = userEvent.setup();
         let completeSubmission = () => {};
 
-        mockPost.mockImplementation(
+        mockApi.post.mockImplementation(
             () =>
                 new Promise((resolve) => {
-                    completeSubmission = () => resolve({ data: { doi: '10.83279/new-doi-123', mode: 'test', updated: false } });
+                    completeSubmission = () => resolve({ doi: '10.83279/new-doi-123', mode: 'test', updated: false });
                 }),
         );
 
@@ -477,16 +459,13 @@ describe('RegisterDoiModal', () => {
 
     // --- Issue #610: ORCID preflight ---
     describe('ORCID preflight', () => {
-        const makeAxiosError = (status: number, data: unknown) => ({
-            isAxiosError: true,
-            response: { status, data },
-        });
+        const makeApiError = (status: number, data: unknown) => new ApiError('Request failed', status, data);
 
         it('renders blocking alert and disables submit when backend returns 422', async () => {
             const user = userEvent.setup();
 
-            mockPost.mockRejectedValueOnce(
-                makeAxiosError(422, {
+            mockApi.post.mockRejectedValueOnce(
+                makeApiError(422, {
                     error: 'orcid_validation_failed',
                     message: 'ORCID validation failed',
                     invalid: [
@@ -531,9 +510,9 @@ describe('RegisterDoiModal', () => {
             const user = userEvent.setup();
 
             // First call: 409 warning, second call (forced): success.
-            mockPost
+            mockApi.post
                 .mockRejectedValueOnce(
-                    makeAxiosError(409, {
+                    makeApiError(409, {
                         error: 'orcid_validation_warning',
                         message: 'ORCID service unavailable',
                         invalid: [],
@@ -550,13 +529,11 @@ describe('RegisterDoiModal', () => {
                     }),
                 )
                 .mockResolvedValueOnce({
-                    data: {
-                        success: true,
-                        message: 'DOI registered successfully',
-                        doi: '10.83279/forced-doi',
-                        mode: 'test',
-                        updated: false,
-                    },
+                    success: true,
+                    message: 'DOI registered successfully',
+                    doi: '10.83279/forced-doi',
+                    mode: 'test',
+                    updated: false,
                 });
 
             const onSuccess = vi.fn();
@@ -583,7 +560,7 @@ describe('RegisterDoiModal', () => {
             await user.click(overrideButton);
 
             await waitFor(() => {
-                expect(mockPost).toHaveBeenLastCalledWith('/resources/1/publish-doi', {
+                expect(mockApi.post).toHaveBeenLastCalledWith('/resources/1/publish-doi', {
                     prefix: '10.83279',
                     force: true,
                     confirm_publication: true,
@@ -598,8 +575,8 @@ describe('RegisterDoiModal', () => {
         it('labels the override button "Update anyway" for published DOI records', async () => {
             const user = userEvent.setup();
 
-            mockPost.mockRejectedValueOnce(
-                makeAxiosError(409, {
+            mockApi.post.mockRejectedValueOnce(
+                makeApiError(409, {
                     error: 'orcid_validation_warning',
                     message: 'ORCID service unavailable',
                     invalid: [],
@@ -632,8 +609,8 @@ describe('RegisterDoiModal', () => {
         it('keeps the override button as "Register anyway" for review DOI records', async () => {
             const user = userEvent.setup();
 
-            mockPost.mockRejectedValueOnce(
-                makeAxiosError(409, {
+            mockApi.post.mockRejectedValueOnce(
+                makeApiError(409, {
                     error: 'orcid_validation_warning',
                     message: 'ORCID service unavailable',
                     invalid: [],
@@ -666,8 +643,8 @@ describe('RegisterDoiModal', () => {
         it('renders plural identifier count when multiple ORCIDs are invalid', async () => {
             const user = userEvent.setup();
 
-            mockPost.mockRejectedValueOnce(
-                makeAxiosError(422, {
+            mockApi.post.mockRejectedValueOnce(
+                makeApiError(422, {
                     error: 'orcid_validation_failed',
                     message: 'ORCID validation failed',
                     invalid: [
@@ -707,14 +684,12 @@ describe('RegisterDoiModal', () => {
         it('swallows errors thrown by onSuccess callback without breaking the modal', async () => {
             const user = userEvent.setup();
 
-            mockPost.mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    message: 'DOI registered successfully',
-                    doi: '10.83279/new-doi',
-                    mode: 'test',
-                    updated: false,
-                },
+            mockApi.post.mockResolvedValueOnce({
+                success: true,
+                message: 'DOI registered successfully',
+                doi: '10.83279/new-doi',
+                mode: 'test',
+                updated: false,
             });
 
             // onSuccess throws synchronously – modal must NOT re-throw.
@@ -742,13 +717,9 @@ describe('RegisterDoiModal', () => {
             using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
             const user = userEvent.setup();
 
-            mockPost.mockRejectedValueOnce({
-                isAxiosError: true,
-                response: {
-                    status: 500,
-                    data: { success: false, message: 'Internal server error', doi: '', mode: 'test', updated: false },
-                },
-            });
+            mockApi.post.mockRejectedValueOnce(
+                new ApiError('Request failed', 500, { success: false, message: 'Internal server error', doi: '', mode: 'test', updated: false }),
+            );
 
             render(<RegisterDoiModal {...defaultProps} />);
             await waitFor(() => {
@@ -765,13 +736,13 @@ describe('RegisterDoiModal', () => {
             expect(screen.queryByTestId('orcid-preflight-warnings')).not.toBeInTheDocument();
 
             expect(diagnostic).toHaveBeenCalledTimes(1);
-            expect(diagnostic).toHaveBeenCalledWith('DOI registration failed:', expect.objectContaining({ isAxiosError: true }));
+            expect(diagnostic).toHaveBeenCalledWith('DOI registration failed:', expect.any(ApiError));
         });
 
         it('offers a "Retry verification" button that re-runs preflight with force=false', async () => {
             const user = userEvent.setup();
 
-            const warningResponse = makeAxiosError(409, {
+            const warningResponse = makeApiError(409, {
                 error: 'orcid_validation_warning',
                 message: 'ORCID service unavailable',
                 invalid: [],
@@ -788,14 +759,12 @@ describe('RegisterDoiModal', () => {
             });
 
             // First: warning. Second (retry): success.
-            mockPost.mockRejectedValueOnce(warningResponse).mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    message: 'DOI registered successfully',
-                    doi: '10.83279/retried-doi',
-                    mode: 'test',
-                    updated: false,
-                },
+            mockApi.post.mockRejectedValueOnce(warningResponse).mockResolvedValueOnce({
+                success: true,
+                message: 'DOI registered successfully',
+                doi: '10.83279/retried-doi',
+                mode: 'test',
+                updated: false,
             });
 
             const onSuccess = vi.fn();
@@ -813,7 +782,7 @@ describe('RegisterDoiModal', () => {
 
             // Second call must use force=false (not an override).
             await waitFor(() => {
-                expect(mockPost).toHaveBeenLastCalledWith('/resources/1/publish-doi', {
+                expect(mockApi.post).toHaveBeenLastCalledWith('/resources/1/publish-doi', {
                     prefix: '10.83279',
                     force: false,
                     confirm_publication: true,
@@ -831,7 +800,7 @@ describe('RegisterDoiModal', () => {
         it('only shows the loading indicator on the clicked preflight action button', async () => {
             const user = userEvent.setup();
 
-            const warningResponse = makeAxiosError(409, {
+            const warningResponse = makeApiError(409, {
                 error: 'orcid_validation_warning',
                 message: 'ORCID service unavailable',
                 invalid: [],
@@ -849,7 +818,7 @@ describe('RegisterDoiModal', () => {
 
             // First call: warning. Second (override): pending forever so we can
             // observe the loading state while the request is in flight.
-            mockPost.mockRejectedValueOnce(warningResponse).mockImplementationOnce(() => new Promise(() => {}));
+            mockApi.post.mockRejectedValueOnce(warningResponse).mockImplementationOnce(() => new Promise(() => {}));
 
             render(<RegisterDoiModal {...defaultProps} />);
             await waitFor(() => {
@@ -874,7 +843,7 @@ describe('RegisterDoiModal', () => {
         it('keeps the Retry button mounted with a loading indicator while the retry request is in flight', async () => {
             const user = userEvent.setup();
 
-            const warningResponse = makeAxiosError(409, {
+            const warningResponse = makeApiError(409, {
                 error: 'orcid_validation_warning',
                 message: 'ORCID service unavailable',
                 invalid: [],
@@ -892,7 +861,7 @@ describe('RegisterDoiModal', () => {
 
             // First call: warning. Second (retry): pending forever so we can
             // observe the retry button's loading state while the request is in flight.
-            mockPost.mockRejectedValueOnce(warningResponse).mockImplementationOnce(() => new Promise(() => {}));
+            mockApi.post.mockRejectedValueOnce(warningResponse).mockImplementationOnce(() => new Promise(() => {}));
 
             render(<RegisterDoiModal {...defaultProps} />);
             await waitFor(() => {
@@ -914,10 +883,7 @@ describe('RegisterDoiModal', () => {
         });
     });
     it('does not report an unconfirmed publication as success', async () => {
-        mockPost.mockResolvedValue({
-            status: 202,
-            data: { success: false, doi: null, message: 'Landing page published; DOI publication not confirmed.' },
-        });
+        mockApi.post.mockResolvedValue({ success: false, doi: null, message: 'Landing page published; DOI publication not confirmed.' });
         render(<RegisterDoiModal {...defaultProps} />);
         const button = await screen.findByRole('button', { name: 'Publish DOI and landing page' });
         await waitFor(() => expect(button).toBeEnabled());
@@ -925,13 +891,13 @@ describe('RegisterDoiModal', () => {
         expect(await screen.findByText('Landing page published; DOI publication not confirmed.')).toBeVisible();
         expect(defaultProps.onSuccess).not.toHaveBeenCalled();
         expect(defaultProps.onClose).not.toHaveBeenCalled();
-        expect(mockPost).toHaveBeenCalledWith('/resources/1/publish-doi', expect.objectContaining({ confirm_publication: true, force: false }));
+        expect(mockApi.post).toHaveBeenCalledWith('/resources/1/publish-doi', expect.objectContaining({ confirm_publication: true, force: false }));
     });
 
     it('displays a persisted publication failure when the dialog is reopened', async () => {
-        mockGet.mockImplementation((url: string) =>
-            Promise.resolve({
-                data: url.endsWith('/datacite-status')
+        mockApi.get.mockImplementation((url: string) =>
+            Promise.resolve(
+                url.endsWith('/datacite-status')
                     ? {
                           state: 'missing',
                           mode: 'test',
@@ -940,20 +906,20 @@ describe('RegisterDoiModal', () => {
                           publication: { status: 'pending_reconciliation', last_error: 'Earlier response was lost.' },
                       }
                     : mockPrefixConfig,
-            }),
+            ),
         );
         render(<RegisterDoiModal {...defaultProps} />);
         expect(await screen.findByText('Earlier response was lost.')).toBeVisible();
-        expect(mockPost).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('blocks publication when the authenticated status is unavailable', async () => {
-        mockGet.mockImplementation((url: string) =>
-            url.endsWith('/datacite-status') ? Promise.reject(new Error('Unavailable')) : Promise.resolve({ data: mockPrefixConfig }),
+        mockApi.get.mockImplementation((url: string) =>
+            url.endsWith('/datacite-status') ? Promise.reject(new Error('Unavailable')) : Promise.resolve(mockPrefixConfig),
         );
         render(<RegisterDoiModal {...defaultProps} />);
         expect(await screen.findByText(/Failed to load DOI prefix configuration/)).toBeVisible();
         expect(screen.getByRole('button', { name: 'Publish DOI and landing page' })).toBeDisabled();
-        expect(mockPost).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 });
