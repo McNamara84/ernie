@@ -9,10 +9,6 @@ export const mslLaboratorySchema = z.object({
     affiliation_ror: z.string().nullable(),
 });
 
-export type MslLaboratoryFormData = z.infer<typeof mslLaboratorySchema>;
-
-export const mslLaboratoriesArraySchema = z.array(mslLaboratorySchema).default([]);
-
 export const mslLaboratoryVocabularyEntrySchema = mslLaboratorySchema.extend({
     display_name: z.string().min(1),
     affiliation_name: z.string().min(1),
