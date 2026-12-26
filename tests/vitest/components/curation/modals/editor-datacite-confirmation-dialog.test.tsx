@@ -28,6 +28,16 @@ const defaultProps = {
     onConfirm: vi.fn(),
 };
 
+function mockStatus(status: { state: string; can_publish: boolean }) {
+    mockApi.get.mockImplementation((url) =>
+        Promise.resolve(
+            url.endsWith('/datacite-status')
+                ? { mode: 'test', can_update: false, publication: null, ...status }
+                : { test: ['10.83279'], production: ['10.5880'], test_mode: true },
+        ),
+    );
+}
+
 describe('EditorDataCiteConfirmationDialog', () => {
     beforeEach(() => {
         mockApi.get.mockResolvedValue({
@@ -156,6 +166,47 @@ describe('EditorDataCiteConfirmationDialog', () => {
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} action="update" resourceId={42} doi="10.83279/preassigned" />);
 
         expect(await screen.findByRole('status')).toHaveTextContent('missing');
+        expect(screen.getByTestId('confirm-editor-datacite-action')).toBeDisabled();
+    });
+
+    it.each([
+        { state: 'unassigned', doi: '', prefix: '10.83279' },
+        { state: 'missing', doi: '10.83279/preassigned', prefix: '' },
+    ])('continues to the landing page setup for a saved resource with DataCite state $state', async ({ state, doi, prefix }) => {
+        const user = userEvent.setup();
+        const onConfirm = vi.fn();
+        mockStatus({ state, can_publish: false });
+
+        await render(<EditorDataCiteConfirmationDialog {...defaultProps} hasLandingPage={false} resourceId={42} doi={doi} onConfirm={onConfirm} />);
+
+        expect(await screen.findByRole('status')).not.toHaveTextContent('Publication is unavailable');
+        expect(screen.getByText('Landing page setup follows')).toBeInTheDocument();
+        const confirmButton = screen.getByTestId('confirm-editor-datacite-action');
+        expect(confirmButton).toBeEnabled();
+        await user.click(confirmButton);
+
+        expect(onConfirm).toHaveBeenCalledWith({ action: 'register', prefix, force: false, submittingAction: 'submit' });
+    });
+
+    it('gives a reason when the existing landing page does not allow a publication', async () => {
+        mockStatus({ state: 'unassigned', can_publish: false });
+
+        await render(<EditorDataCiteConfirmationDialog {...defaultProps} resourceId={42} />);
+
+        expect(await screen.findByRole('status')).toHaveTextContent('Publication is unavailable');
+        expect(screen.getByTestId('confirm-editor-datacite-action')).toBeDisabled();
+    });
+
+    it('keeps the action disabled without a landing page when the DataCite status cannot be loaded', async () => {
+        mockApi.get.mockImplementation((url) =>
+            url.endsWith('/datacite-status')
+                ? Promise.reject(new Error('Unavailable'))
+                : Promise.resolve({ test: ['10.83279'], production: ['10.5880'], test_mode: true }),
+        );
+
+        await render(<EditorDataCiteConfirmationDialog {...defaultProps} hasLandingPage={false} resourceId={42} />);
+
+        expect(await screen.findByText('DataCite action unavailable')).toBeInTheDocument();
         expect(screen.getByTestId('confirm-editor-datacite-action')).toBeDisabled();
     });
 

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
+import { DataCiteFormPage } from '../helpers/page-objects/DataCiteFormPage';
 import { ResourcesPage } from '../helpers/page-objects/ResourcesPage';
 
 // DOI Registration Workflow Tests
@@ -95,6 +96,45 @@ test.describe('DOI Registration Workflow', () => {
         await expect(registerDoiButton).toHaveAttribute('title', 'A landing page must be set up before registering a DOI.');
         await registerDoiButton.click();
         await expect(page.getByRole('dialog')).toHaveCount(0);
+    });
+
+    test('the editor continues to the landing page setup for a saved resource without one', async ({ context, page }) => {
+        test.setTimeout(120_000);
+        // Other workflows need this fixture without a landing page, so the setup is only opened and cancelled.
+        let publications = 0;
+        await context.route('**/resources/*/publish-doi', (route) => {
+            publications += 1;
+            return route.abort();
+        });
+        await page.goto('/resources');
+        const title = 'Playwright: Curation Resource (no landing page)';
+        const row = await findResourceByText(page, title);
+        const [editor] = await Promise.all([context.waitForEvent('page'), row.getByText(title, { exact: true }).click()]);
+        await expect(editor.getByTestId('resource-info-section')).toBeVisible({ timeout: 30_000 });
+        await expect(editor.getByTestId('editor-loading-modal')).toHaveCount(0);
+
+        // The seeded fixture has no community yet, but a publication requires one.
+        await new DataCiteFormPage(editor).selectOption(
+            editor.getByTestId('community-select'),
+            editor.getByRole('option', { name: 'DEKORP - German Continental Seismic Reflection Program', exact: true }),
+        );
+
+        await editor.getByTestId('datacite-action-button').click();
+        const dialog = editor.getByTestId('editor-datacite-confirmation-dialog');
+        await expect(dialog.getByRole('status')).toContainText('Saved DOI at DataCite: unassigned.');
+        await expect(dialog.getByText('Landing page setup follows')).toBeVisible();
+        const saved = editor.waitForResponse(
+            (response) => new URL(response.url()).pathname === '/editor/resources' && response.request().method() === 'POST',
+        );
+        await dialog.getByTestId('confirm-editor-datacite-action').click();
+        expect((await saved).ok()).toBe(true);
+
+        const setup = editor.getByRole('dialog', { name: 'Setup Landing Page' });
+        await expect(setup.getByLabel('Landing Page Template')).toBeVisible();
+        await setup.getByRole('button', { name: 'Cancel', exact: true }).click();
+        await expect(editor.getByText('DataCite registration cancelled. Your validated resource has been saved.')).toBeVisible();
+        expect(publications).toBe(0);
+        await editor.close();
     });
 
     test('displays test mode warning', async ({ page }) => {
