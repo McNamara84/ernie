@@ -7,7 +7,6 @@ import {
     advanceAccordionPreferenceDebounce,
     authorRoles,
     availableCommunities,
-    axios,
     contributorInstitutionRoles,
     contributorPersonRoles,
     createDefaultFetchResponse,
@@ -24,7 +23,7 @@ import {
     getResourceInfoSection,
     languages,
     licenses,
-    type Mock,
+    mockApi,
     mockRouterPut,
     mockSetupLandingPageModal,
     type MockSetupLandingPageModalProps,
@@ -47,14 +46,12 @@ describe('DataCiteForm', () => {
             'accepts returned citation labels without a leave warning or a second autosave after %s',
             async (mode) => {
                 vi.useFakeTimers();
-                const post = vi.mocked(axios.post).mockResolvedValue({
-                    data: {
-                        resource: { id: 42 },
-                        relatedWorkLabels: [
-                            { id: 11, citation_label: 'Generated APA citation', citation_label_hash: 'new' },
-                            { id: 12, citation_label: 'Concurrent correction', citation_label_hash: 'corrected' },
-                        ],
-                    },
+                const post = mockApi.post.mockResolvedValue({
+                    resource: { id: 42 },
+                    relatedWorkLabels: [
+                        { id: 11, citation_label: 'Generated APA citation', citation_label_hash: 'new' },
+                        { id: 12, citation_label: 'Concurrent correction', citation_label_hash: 'corrected' },
+                    ],
                 });
                 const open = vi.spyOn(window, 'open').mockReturnValue(createPreopenedPreviewWindow().previewWindow);
                 const view = await renderDataCiteForm({
@@ -109,10 +106,11 @@ describe('DataCiteForm', () => {
         it('keeps a citation edited during a draft request dirty until that edit is saved', async () => {
             vi.useFakeTimers();
             const saved = (label: string) => ({
-                data: { resource: { id: 42 }, relatedWorkLabels: [{ id: 11, citation_label: label, citation_label_hash: 'hash' }] },
+                resource: { id: 42 },
+                relatedWorkLabels: [{ id: 11, citation_label: label, citation_label_hash: 'hash' }],
             });
             const first = createDeferred<ReturnType<typeof saved>>();
-            const post = vi.mocked(axios.post).mockReturnValueOnce(first.promise).mockResolvedValue(saved('Edited while saving'));
+            const post = mockApi.post.mockReturnValueOnce(first.promise).mockResolvedValue(saved('Edited while saving'));
             const view = await renderDataCiteForm({
                 initialResourceId: '42',
                 initialTitles: [{ title: 'Concurrent edits', titleType: 'main-title' }],
@@ -143,13 +141,12 @@ describe('DataCiteForm', () => {
 
         it('drains an in-flight embargo autosave and pauses new writes until release finishes', async () => {
             vi.useFakeTimers();
-            const autosave = createDeferred<{ data: { resource: { id: number } }; status: number }>();
-            const release = createDeferred<{ data: { synchronized: boolean; message: string } }>();
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post
+            const autosave = createDeferred<{ resource: { id: number } }>();
+            const release = createDeferred<{ synchronized: boolean; message: string }>();
+            mockApi.post
                 .mockReturnValueOnce(autosave.promise)
                 .mockReturnValueOnce(release.promise)
-                .mockResolvedValue({ data: { resource: { id: 42 } }, status: 200 });
+                .mockResolvedValue({ resource: { id: 42 } });
             const view = await renderDataCiteForm({
                 initialResourceId: '42',
                 initialAccessLevel: 'embargoed',
@@ -161,34 +158,33 @@ describe('DataCiteForm', () => {
                 await act(async () => {
                     vi.advanceTimersByTime(60_000);
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
                 fireEvent.click(screen.getByRole('button', { name: 'Release data' }));
                 fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Release data' }));
                 await act(async () => {
                     vi.advanceTimersByTime(60_000);
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
                 await act(async () => {
-                    autosave.resolve({ data: { resource: { id: 42 } }, status: 200 });
+                    autosave.resolve({ resource: { id: 42 } });
                 });
-                expect(mockedAxios.post).toHaveBeenNthCalledWith(2, '/resources/42/release-data-embargo');
+                expect(mockApi.post).toHaveBeenNthCalledWith(2, '/resources/42/release-data-embargo');
                 fireEvent.change(screen.getByTestId('main-title-input'), { target: { value: 'Changed during release' } });
                 await act(async () => {
                     vi.advanceTimersByTime(60_000);
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+                expect(mockApi.post).toHaveBeenCalledTimes(2);
                 expect(screen.getByTestId('save-draft-button')).toBeDisabled();
                 await act(async () => {
-                    release.resolve({ data: { synchronized: true, message: 'Released' } });
+                    release.resolve({ synchronized: true, message: 'Released' });
                 });
                 await act(async () => {
                     vi.advanceTimersByTime(60_000);
                 });
-                expect(mockedAxios.post).toHaveBeenNthCalledWith(
+                expect(mockApi.post).toHaveBeenNthCalledWith(
                     3,
                     '/editor/resources/draft',
                     expect.objectContaining({ accessLevel: 'open', intent: 'autosave' }),
-                    expect.any(Object),
                 );
             } finally {
                 view.unmount();
@@ -207,8 +203,7 @@ describe('DataCiteForm', () => {
         });
 
         it('treats imported initial metadata as unsaved until the first successful draft save', async () => {
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Imported title', titleType: 'main-title' }],
                 hasUnpersistedPrefill: true,
@@ -222,9 +217,8 @@ describe('DataCiteForm', () => {
 
         it('keeps changes made during autosave dirty after the older request succeeds', async () => {
             vi.useFakeTimers();
-            const response = createDeferred<{ data: { resource: { id: number } }; status: number }>();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockReturnValue(response.promise);
+            const response = createDeferred<{ resource: { id: number } }>();
+            mockApi.post.mockReturnValue(response.promise);
             const view = await renderDataCiteForm();
 
             try {
@@ -233,16 +227,15 @@ describe('DataCiteForm', () => {
                     vi.advanceTimersByTime(60_000);
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     '/editor/resources/draft',
                     expect.objectContaining({ intent: 'autosave', titles: [expect.objectContaining({ title: 'First title' })] }),
-                    expect.any(Object),
                 );
                 expect(unloadIsBlocked()).toBe(true);
 
                 fireEvent.change(screen.getByTestId('main-title-input'), { target: { value: 'Newer title' } });
                 await act(async () => {
-                    response.resolve({ data: { resource: { id: 42 } }, status: 201 });
+                    response.resolve({ resource: { id: 42 } });
                 });
                 expect(window.location.search).toBe('?resourceId=42');
                 expect(unloadIsBlocked()).toBe(true);
@@ -254,8 +247,7 @@ describe('DataCiteForm', () => {
 
         it('clears the warning after a successful autosave and makes the first draft reloadable', async () => {
             vi.useFakeTimers();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
             const view = await renderDataCiteForm();
 
             try {
@@ -267,7 +259,7 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
                 expect(window.location.search).toBe('?resourceId=42');
                 expect(unloadIsBlocked()).toBe(false);
             } finally {
@@ -279,8 +271,7 @@ describe('DataCiteForm', () => {
         it('keeps the warning after autosave fails', async () => {
             vi.useFakeTimers();
             const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockRejectedValue(new Error('Network error'));
+            mockApi.post.mockRejectedValue(new Error('Network error'));
             const view = await renderDataCiteForm();
 
             try {
@@ -291,7 +282,7 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
                 expect(screen.getByTestId('draft-autosave-status')).toHaveTextContent('Autosave failed');
                 expect(unloadIsBlocked()).toBe(true);
             } finally {
@@ -304,8 +295,7 @@ describe('DataCiteForm', () => {
         it('does not treat a new draft as saved if autosave omits its resource ID', async () => {
             vi.useFakeTimers();
             const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft autosaved.' }, status: 201 });
+            mockApi.post.mockResolvedValue({ message: 'Draft autosaved.' });
             const view = await renderDataCiteForm();
 
             try {
@@ -342,8 +332,7 @@ describe('DataCiteForm', () => {
         });
 
         it('protects a retained landing-page draft even when the setup modal is closed', async () => {
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 200 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
             await renderDataCiteForm({ initialResourceId: '42', initialTitles: [{ title: 'Saved resource', titleType: 'main-title' }] });
             expect(unloadIsBlocked()).toBe(false);
 
@@ -357,8 +346,7 @@ describe('DataCiteForm', () => {
         });
 
         it('clears the landing-page warning after the setup is saved', async () => {
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 200 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
             await renderDataCiteForm({ initialResourceId: '42', initialTitles: [{ title: 'Saved resource', titleType: 'main-title' }] });
 
             await userEvent.click(screen.getByTestId('show-lp-preview-button'));
@@ -581,6 +569,17 @@ describe('DataCiteForm', () => {
             expect(within(contributorsTrigger).getByLabelText('Optional section')).toBeInTheDocument();
         });
 
+        it('reports Related Work as incomplete while an imported entry has no type', async () => {
+            await renderDataCiteForm({
+                initialRelatedWorks: [
+                    { identifier: '10.1234/typed', identifier_type: 'DOI', relation_type: 'Cites', citation_label: 'Typed' },
+                    { identifier: 'hdl:20.500.12345/abc', identifier_type: '', relation_type: 'References', citation_label: 'Untyped' },
+                ],
+            });
+            const trigger = screen.getByTestId('related-work-accordion-trigger');
+            expect(within(trigger).getByLabelText('Section incomplete or has errors')).toBeInTheDocument();
+        });
+
         it('keeps help actions outside accordion trigger buttons', async () => {
             await renderDataCiteForm();
 
@@ -627,7 +626,7 @@ describe('DataCiteForm', () => {
             expect(within(getResourceInfoSection()).getByLabelText('DOI')).toBeVisible();
             expect(getAccordionTrigger(/Authors/i)).toHaveAttribute('aria-expanded', 'false');
             expect(screen.getAllByRole('button', { name: /Expand all field groups/i }).length).toBeGreaterThan(0);
-            expect(axios.put).not.toHaveBeenCalled();
+            expect(mockApi.put).not.toHaveBeenCalled();
             expect(mockRouterPut).not.toHaveBeenCalled();
         });
 
@@ -644,7 +643,7 @@ describe('DataCiteForm', () => {
             expect(screen.queryAllByTestId('collapse-all-field-groups')).toHaveLength(0);
             expect(screen.getAllByTestId('expand-all-field-groups').length).toBeGreaterThanOrEqual(12);
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledWith('/settings/curation-accordion', {
+                expect(mockApi.put).toHaveBeenCalledWith('/settings/curation-accordion', {
                     open_items: [],
                     revision: expect.any(Number),
                 });
@@ -676,7 +675,7 @@ describe('DataCiteForm', () => {
             expect(getAccordionTrigger(/Authors/i)).toHaveAttribute('aria-expanded', 'false');
             expect(getAccordionTrigger(/Funding References/i)).toHaveAttribute('aria-expanded', 'false');
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledWith('/settings/curation-accordion', {
+                expect(mockApi.put).toHaveBeenCalledWith('/settings/curation-accordion', {
                     open_items: ['used-instruments'],
                     revision: expect.any(Number),
                 });
@@ -701,7 +700,7 @@ describe('DataCiteForm', () => {
             expect(getAccordionTrigger(/Funding References/i)).toHaveAttribute('aria-expanded', 'true');
             expect(screen.queryAllByTestId('expand-all-field-groups')).toHaveLength(0);
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledWith(
+                expect(mockApi.put).toHaveBeenCalledWith(
                     '/settings/curation-accordion',
                     expect.objectContaining({
                         open_items: expect.arrayContaining(['authors', 'funding-references']),
@@ -709,7 +708,7 @@ describe('DataCiteForm', () => {
                     }),
                 );
             });
-            const payload = vi.mocked(axios.put).mock.calls[0][1] as CurationAccordionPreferencePayload;
+            const payload = mockApi.put.mock.calls[0][1] as CurationAccordionPreferencePayload;
             expect(payload.open_items).not.toContain('resource-info');
             expect(mockRouterPut).not.toHaveBeenCalled();
         });
@@ -737,9 +736,9 @@ describe('DataCiteForm', () => {
             expect(getAccordionTrigger(/Authors/i)).toHaveAttribute('aria-expanded', 'true');
             expect(getAccordionTrigger(/Funding References/i)).toHaveAttribute('aria-expanded', 'true');
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledTimes(1);
+                expect(mockApi.put).toHaveBeenCalledTimes(1);
             });
-            const payload = vi.mocked(axios.put).mock.calls[0][1] as CurationAccordionPreferencePayload;
+            const payload = mockApi.put.mock.calls[0][1] as CurationAccordionPreferencePayload;
             expect(payload.open_items).toEqual(expect.arrayContaining(['authors', 'funding-references', 'used-instruments']));
             expect(payload.open_items).not.toContain('resource-info');
             expect(mockRouterPut).not.toHaveBeenCalled();
@@ -767,9 +766,9 @@ describe('DataCiteForm', () => {
             await user.click(screen.getAllByRole('button', { name: /Expand all field groups/i })[0]);
 
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledTimes(1);
+                expect(mockApi.put).toHaveBeenCalledTimes(1);
             });
-            const payload = vi.mocked(axios.put).mock.calls[0][1] as CurationAccordionPreferencePayload;
+            const payload = mockApi.put.mock.calls[0][1] as CurationAccordionPreferencePayload;
             expect(payload.open_items).not.toContain('msl-laboratories');
             expect(payload.open_items).not.toContain('used-instruments');
             expect(mockRouterPut).not.toHaveBeenCalled();
@@ -803,7 +802,7 @@ describe('DataCiteForm', () => {
 
             expect(getAccordionTrigger(/Authors/i)).toHaveAttribute('aria-expanded', 'false');
             expect(getResourceInfoSection()).toBeVisible();
-            const payload = vi.mocked(axios.put).mock.calls[0][1] as CurationAccordionPreferencePayload;
+            const payload = mockApi.put.mock.calls[0][1] as CurationAccordionPreferencePayload;
             expect(payload.open_items).toContain('used-instruments');
             expect(payload.open_items).not.toContain('authors');
             expect(mockRouterPut).not.toHaveBeenCalled();
@@ -817,11 +816,11 @@ describe('DataCiteForm', () => {
                 fireEvent.click(getAccordionTrigger(/Authors/i));
                 fireEvent.click(getAccordionTrigger(/Contributors/i));
 
-                expect(axios.put).not.toHaveBeenCalled();
+                expect(mockApi.put).not.toHaveBeenCalled();
                 await advanceAccordionPreferenceDebounce();
 
-                expect(axios.put).toHaveBeenCalledTimes(1);
-                const payload = vi.mocked(axios.put).mock.calls[0][1] as CurationAccordionPreferencePayload;
+                expect(mockApi.put).toHaveBeenCalledTimes(1);
+                const payload = mockApi.put.mock.calls[0][1] as CurationAccordionPreferencePayload;
                 expect(payload.open_items).not.toContain('authors');
                 expect(payload.open_items).not.toContain('contributors');
                 expect(payload.open_items).toContain('funding-references');
@@ -841,7 +840,7 @@ describe('DataCiteForm', () => {
                 expect(authors.getAttribute('aria-expanded')).not.toBe(previousState);
                 view.unmount();
                 await advanceAccordionPreferenceDebounce();
-                expect(axios.put).not.toHaveBeenCalled();
+                expect(mockApi.put).not.toHaveBeenCalled();
             } finally {
                 vi.useRealTimers();
             }
@@ -858,26 +857,24 @@ describe('DataCiteForm', () => {
             fireEvent.click(screen.getAllByRole('button', { name: /Collapse all field groups/i })[0]);
 
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledTimes(1);
+                expect(mockApi.put).toHaveBeenCalledTimes(1);
             });
-            const payload = vi.mocked(axios.put).mock.calls[0][1] as CurationAccordionPreferencePayload;
+            const payload = mockApi.put.mock.calls[0][1] as CurationAccordionPreferencePayload;
             expect(payload.revision).toBe(serverRevision + 1);
         });
 
         it('resynchronizes future preference revisions returned by the server', async () => {
             const serverRevision = 4_000_000_000_000_000;
-            vi.mocked(axios.put).mockResolvedValueOnce({
-                data: undefined,
-                status: 204,
-                statusText: 'No Content',
-                headers: { 'x-curation-accordion-revision': String(serverRevision) },
-                config: {},
-            } as Awaited<ReturnType<typeof axios.put>>);
+            mockApi.put.mockResolvedValueOnce(
+                new Response(null, { headers: { 'x-curation-accordion-revision': String(serverRevision) } }) as Awaited<
+                    ReturnType<typeof mockApi.put>
+                >,
+            );
             await renderDataCiteForm();
 
             fireEvent.click(screen.getAllByRole('button', { name: /Collapse all field groups/i })[0]);
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledTimes(1);
+                expect(mockApi.put).toHaveBeenCalledTimes(1);
             });
             await act(async () => {
                 await Promise.resolve();
@@ -885,32 +882,32 @@ describe('DataCiteForm', () => {
 
             fireEvent.click(screen.getAllByRole('button', { name: /Expand all field groups/i })[0]);
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledTimes(2);
+                expect(mockApi.put).toHaveBeenCalledTimes(2);
             });
-            const payload = vi.mocked(axios.put).mock.calls[1][1] as CurationAccordionPreferencePayload;
+            const payload = mockApi.put.mock.calls[1][1] as CurationAccordionPreferencePayload;
             expect(payload.revision).toBe(serverRevision + 1);
         });
 
         it('serializes immediate preference writes so the newest state is persisted last', async () => {
             const firstRequest = createDeferred<unknown>();
-            vi.mocked(axios.put).mockReturnValueOnce(firstRequest.promise as ReturnType<typeof axios.put>);
+            mockApi.put.mockReturnValueOnce(firstRequest.promise as ReturnType<typeof mockApi.put>);
             await renderDataCiteForm();
 
             fireEvent.click(screen.getAllByRole('button', { name: /Collapse all field groups/i })[0]);
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledTimes(1);
+                expect(mockApi.put).toHaveBeenCalledTimes(1);
             });
 
             fireEvent.click(screen.getAllByRole('button', { name: /Expand all field groups/i })[0]);
-            expect(axios.put).toHaveBeenCalledTimes(1);
+            expect(mockApi.put).toHaveBeenCalledTimes(1);
 
             firstRequest.resolve({});
 
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledTimes(2);
+                expect(mockApi.put).toHaveBeenCalledTimes(2);
             });
-            const firstPayload = vi.mocked(axios.put).mock.calls[0][1] as CurationAccordionPreferencePayload;
-            const secondPayload = vi.mocked(axios.put).mock.calls[1][1] as CurationAccordionPreferencePayload;
+            const firstPayload = mockApi.put.mock.calls[0][1] as CurationAccordionPreferencePayload;
+            const secondPayload = mockApi.put.mock.calls[1][1] as CurationAccordionPreferencePayload;
             expect(firstPayload.open_items).not.toContain('authors');
             expect(firstPayload.open_items).not.toContain('funding-references');
             expect(secondPayload.open_items).toEqual(expect.arrayContaining(['authors', 'funding-references']));
@@ -920,7 +917,7 @@ describe('DataCiteForm', () => {
 
         it('keeps the local accordion state and reports background persistence failures', async () => {
             const feedbackErrorSpy = vi.spyOn(feedback, 'error');
-            vi.mocked(axios.put).mockRejectedValueOnce(new Error('Network error'));
+            mockApi.put.mockRejectedValueOnce(new Error('Network error'));
             await renderDataCiteForm();
 
             fireEvent.click(screen.getAllByRole('button', { name: /Collapse all field groups/i })[0]);
@@ -933,7 +930,7 @@ describe('DataCiteForm', () => {
 
             fireEvent.click(screen.getAllByRole('button', { name: /Expand all field groups/i })[0]);
             await waitFor(() => {
-                expect(axios.put).toHaveBeenCalledTimes(2);
+                expect(mockApi.put).toHaveBeenCalledTimes(2);
             });
             expect(getAccordionTrigger(/Authors/i)).toHaveAttribute('aria-expanded', 'true');
             expect(mockRouterPut).not.toHaveBeenCalled();

@@ -33,6 +33,29 @@ describe('RelatedWorkItem', () => {
         expect(screen.getByTestId('identifier-type-badge')).toHaveTextContent('DOI');
     });
 
+    it('marks an imported entry without a type as incomplete and lets a curator choose it', async () => {
+        const user = userEvent.setup();
+        const item = { ...defaultItem, identifier: 'hdl:20.500.12345/abc', identifier_type: '' };
+        render(<RelatedWorkItem {...defaultProps} item={item} />);
+
+        expect(screen.getByTestId('identifier-type-badge')).toHaveTextContent('Incomplete: type missing');
+        const type = screen.getByRole('combobox', { name: 'Type' });
+        expect(type).toHaveTextContent('Choose type');
+        expect(type).toBeInvalid();
+        expect(type).toHaveAccessibleDescription(/choose the type of this identifier/i);
+
+        await user.click(type);
+        await user.click(await screen.findByRole('option', { name: 'Handle' }));
+        expect(mockOnChange).toHaveBeenCalledWith({ ...item, identifier_type: 'Handle', identifier_type_manually_selected: true });
+    });
+
+    it('does not mark typed or empty cards as incomplete', () => {
+        const { rerender } = render(<RelatedWorkItem {...defaultProps} />);
+        expect(screen.getByRole('combobox', { name: 'Type' })).toBeValid();
+        rerender(<RelatedWorkItem {...defaultProps} item={{ ...defaultItem, identifier: '', identifier_type: '' }} />);
+        expect(screen.queryByText('Incomplete: type missing')).not.toBeInTheDocument();
+    });
+
     it('gives every identifier input an index-scoped test id', () => {
         render(
             <>

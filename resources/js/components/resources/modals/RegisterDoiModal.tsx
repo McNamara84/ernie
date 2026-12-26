@@ -1,5 +1,4 @@
 import { usePage } from '@inertiajs/react';
-import axios, { isAxiosError } from 'axios';
 import { AlertCircle, AlertTriangle, CheckCircle2, GraduationCap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -13,6 +12,7 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useDataCiteAction } from '@/hooks/use-datacite-action';
+import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import {
     describeOrcidReason,
     type DoiRegistrationResponse,
@@ -96,17 +96,20 @@ export default function RegisterDoiModal({ resource, isOpen, onClose, onSuccess 
         setSubmittingAction(action);
 
         try {
-            const response = await axios.post<DoiRegistrationResponse>(`/resources/${resource.id}/publish-doi`, {
-                prefix: selectedPrefix,
-                force,
-                confirm_publication: true,
+            const result = await apiRequest<DoiRegistrationResponse>(`/resources/${resource.id}/publish-doi`, {
+                method: 'POST',
+                body: {
+                    prefix: selectedPrefix,
+                    force,
+                    confirm_publication: true,
+                },
             });
 
-            if (!response.data.success || !response.data.doi) {
-                setError(response.data.message);
+            if (!result.success || !result.doi) {
+                setError(result.message);
                 return;
             }
-            const { doi, updated, mode } = response.data;
+            const { doi, updated, mode } = result;
 
             // Show success toast
             const modeLabel = mode === 'test' ? 'Test' : 'Production';
@@ -141,8 +144,8 @@ export default function RegisterDoiModal({ resource, isOpen, onClose, onSuccess 
             // ORCID preflight (see issue #610): the backend returns 422 for
             // confirmed-invalid ORCIDs and 409 for transient failures that
             // require explicit curator confirmation.
-            if (isAxiosError(err) && err.response && isOrcidPreflightPayload(err.response.data)) {
-                const payload = err.response.data;
+            const payload = apiErrorBody<DoiRegistrationResponse>(err);
+            if (isOrcidPreflightPayload(payload)) {
                 setOrcidBlockers(Array.isArray(payload.invalid) ? payload.invalid : []);
                 setOrcidWarnings(Array.isArray(payload.warnings) ? payload.warnings : []);
                 setError(null);
@@ -153,19 +156,12 @@ export default function RegisterDoiModal({ resource, isOpen, onClose, onSuccess 
 
             console.error('DOI registration failed:', err);
 
-            let errorMessage = 'Failed to register DOI. Please try again.';
-
-            if (isAxiosError(err) && err.response?.data) {
-                const errorData = err.response.data as DoiRegistrationResponse;
-                errorMessage = errorData.message || errorMessage;
-
-                // Log detailed error in development
-                if (import.meta.env.DEV && errorData.details) {
-                    console.error('DataCite API error details:', errorData.details);
-                }
+            // Log detailed error in development
+            if (import.meta.env.DEV && payload?.details) {
+                console.error('DataCite API error details:', payload.details);
             }
 
-            setError(errorMessage);
+            setError(apiErrorMessage(err, 'Failed to register DOI. Please try again.'));
         } finally {
             setIsSubmitting(false);
             setSubmittingAction(null);

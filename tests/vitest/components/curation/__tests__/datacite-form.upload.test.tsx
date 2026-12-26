@@ -3,10 +3,10 @@ import { act, fireEvent, screen, waitFor, within } from '@tests/vitest/utils/ren
 import { describe, it } from 'vitest';
 
 import {
-    axios,
     createDefaultFetchResponse,
     createDeferred,
     createJsonResponse,
+    mockApi,
     mockRouterVisit,
     mockUsePageProps,
     renderDataCiteForm,
@@ -23,25 +23,19 @@ describe('DataCiteForm', () => {
         });
 
         it('hides the upload group after saving the first draft', async () => {
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft saved.', resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
             await renderDataCiteForm({ initialTitles: [{ title: 'New dataset', titleType: 'main-title' }] });
             expect(screen.getByTestId('editor-metadata-upload')).toBeInTheDocument();
 
             await userEvent.click(screen.getByTestId('save-draft-button'));
 
             await waitFor(() => expect(screen.queryByTestId('editor-metadata-upload')).not.toBeInTheDocument());
-            expect(mockedAxios.post).toHaveBeenCalledWith(
-                '/editor/resources/draft',
-                expect.objectContaining({ intent: 'save-draft' }),
-                expect.any(Object),
-            );
+            expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.objectContaining({ intent: 'save-draft' }));
         });
 
         it('hides the upload group when autosave creates the first draft', async () => {
             vi.useFakeTimers();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft autosaved.', resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ message: 'Draft autosaved.', resource: { id: 42 } });
             const view = await renderDataCiteForm({ initialTitles: [{ title: 'New dataset', titleType: 'main-title' }] });
 
             try {
@@ -55,11 +49,7 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                 });
 
-                expect(mockedAxios.post).toHaveBeenCalledWith(
-                    '/editor/resources/draft',
-                    expect.objectContaining({ intent: 'autosave' }),
-                    expect.any(Object),
-                );
+                expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.objectContaining({ intent: 'autosave' }));
                 expect(screen.queryByTestId('editor-metadata-upload')).not.toBeInTheDocument();
             } finally {
                 view.unmount();
@@ -69,9 +59,8 @@ describe('DataCiteForm', () => {
 
         it('blocks metadata upload while the first draft autosave is in flight', async () => {
             vi.useFakeTimers();
-            const autosaveResponse = createDeferred<{ data: { resource: { id: number } }; status: number }>();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockReturnValue(autosaveResponse.promise);
+            const autosaveResponse = createDeferred<{ resource: { id: number } }>();
+            mockApi.post.mockReturnValue(autosaveResponse.promise);
             const fetchMock = vi.fn((input: RequestInfo | URL) => createDefaultFetchResponse(input.toString()));
             global.fetch = fetchMock;
             const view = await renderDataCiteForm({ initialTitles: [{ title: 'New dataset', titleType: 'main-title' }] });
@@ -81,18 +70,14 @@ describe('DataCiteForm', () => {
                     vi.advanceTimersByTime(60_000);
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledWith(
-                    '/editor/resources/draft',
-                    expect.objectContaining({ intent: 'autosave' }),
-                    expect.any(Object),
-                );
+                expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.objectContaining({ intent: 'autosave' }));
                 const upload = screen.getByTestId('editor-metadata-file-input');
                 expect(upload).toBeDisabled();
                 fireEvent.change(upload, { target: { files: [new File(['xml'], 'import.xml')] } });
                 expect(fetchMock.mock.calls.some(([url]) => url.toString().includes('/editor/upload-'))).toBe(false);
 
                 await act(async () => {
-                    autosaveResponse.resolve({ data: { resource: { id: 42 } }, status: 201 });
+                    autosaveResponse.resolve({ resource: { id: 42 } });
                 });
                 expect(screen.queryByTestId('editor-metadata-upload')).not.toBeInTheDocument();
                 expect(fetchMock.mock.calls.some(([url]) => url.toString().includes('/editor/upload-'))).toBe(false);
@@ -108,8 +93,7 @@ describe('DataCiteForm', () => {
             global.fetch = vi.fn((input: RequestInfo | URL) =>
                 input.toString().includes('/editor/upload-') ? uploadResponse.promise : createDefaultFetchResponse(input.toString()),
             );
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ resource: { id: 42 } });
             const view = await renderDataCiteForm({ initialTitles: [{ title: 'New dataset', titleType: 'main-title' }] });
             const relatedItems = [{ related_item_type: 'JournalArticle', relation_type_slug: 'Cites', titles: [{ title: 'Imported citation' }] }];
 
@@ -119,7 +103,7 @@ describe('DataCiteForm', () => {
                     vi.advanceTimersByTime(60_000);
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).not.toHaveBeenCalled();
+                expect(mockApi.post).not.toHaveBeenCalled();
 
                 await act(async () => {
                     uploadResponse.resolve(createJsonResponse({ success: true, metadata: { relatedItems } }));
@@ -128,11 +112,7 @@ describe('DataCiteForm', () => {
                     vi.advanceTimersByTime(60_000);
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledWith(
-                    '/editor/resources/draft',
-                    expect.objectContaining({ intent: 'autosave', relatedItems }),
-                    expect.any(Object),
-                );
+                expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.objectContaining({ intent: 'autosave', relatedItems }));
                 expect(screen.queryByTestId('editor-metadata-upload')).not.toBeInTheDocument();
             } finally {
                 view.unmount();
@@ -141,8 +121,7 @@ describe('DataCiteForm', () => {
         });
 
         it('sends imported inline citations only when creating the draft', async () => {
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft saved.', resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
             const relatedItems = [{ related_item_type: 'JournalArticle', relation_type_slug: 'Cites', titles: [{ title: 'Original citation' }] }];
             await renderDataCiteForm({
                 initialTitles: [{ title: 'New dataset', titleType: 'main-title' }],
@@ -150,21 +129,20 @@ describe('DataCiteForm', () => {
             });
 
             await userEvent.click(screen.getByTestId('save-draft-button'));
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
             await waitFor(() => expect(screen.queryByTestId('editor-metadata-upload')).not.toBeInTheDocument());
-            expect(mockedAxios.post.mock.calls[0][1].relatedItems).toEqual(relatedItems);
+            expect(mockApi.post.mock.calls[0][1].relatedItems).toEqual(relatedItems);
 
             fireEvent.change(screen.getByTestId('main-title-input'), { target: { value: 'Updated dataset' } });
             await userEvent.click(screen.getByTestId('save-draft-button'));
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(2));
-            expect(mockedAxios.post.mock.calls[1][1]).toMatchObject({ resourceId: 42 });
-            expect(mockedAxios.post.mock.calls[1][1]).not.toHaveProperty('relatedItems');
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(2));
+            expect(mockApi.post.mock.calls[1][1]).toMatchObject({ resourceId: 42 });
+            expect(mockApi.post.mock.calls[1][1]).not.toHaveProperty('relatedItems');
         });
 
         it('leaves REST-managed citations out of later autosaves without an extra unchanged save', async () => {
             vi.useFakeTimers();
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft autosaved.', resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ message: 'Draft autosaved.', resource: { id: 42 } });
             const relatedItems = [{ related_item_type: 'JournalArticle', relation_type_slug: 'Cites', titles: [{ title: 'Original citation' }] }];
             const view = await renderDataCiteForm({
                 initialTitles: [{ title: 'New dataset', titleType: 'main-title' }],
@@ -180,14 +158,14 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
-                expect(mockedAxios.post.mock.calls[0][1].relatedItems).toEqual(relatedItems);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post.mock.calls[0][1].relatedItems).toEqual(relatedItems);
 
                 await act(async () => {
                     vi.advanceTimersByTime(60_000);
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(1);
+                expect(mockApi.post).toHaveBeenCalledTimes(1);
 
                 fireEvent.change(screen.getByTestId('main-title-input'), { target: { value: 'Updated dataset' } });
                 await act(async () => {
@@ -198,9 +176,9 @@ describe('DataCiteForm', () => {
                     await Promise.resolve();
                     await Promise.resolve();
                 });
-                expect(mockedAxios.post).toHaveBeenCalledTimes(2);
-                expect(mockedAxios.post.mock.calls[1][1]).toMatchObject({ intent: 'autosave', resourceId: 42 });
-                expect(mockedAxios.post.mock.calls[1][1]).not.toHaveProperty('relatedItems');
+                expect(mockApi.post).toHaveBeenCalledTimes(2);
+                expect(mockApi.post.mock.calls[1][1]).toMatchObject({ intent: 'autosave', resourceId: 42 });
+                expect(mockApi.post.mock.calls[1][1]).not.toHaveProperty('relatedItems');
             } finally {
                 view.unmount();
                 vi.useRealTimers();
@@ -217,8 +195,7 @@ describe('DataCiteForm', () => {
                 curationAccordionOpenItems: null,
                 curationAccordionRevision: null,
             });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockResolvedValue({ data: { message: 'Draft saved.', resource: { id: 42 } }, status: 201 });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
             await renderDataCiteForm({ initialTitles: [{ title: 'Entered title', titleType: 'main-title' }] });
 
             fireEvent.change(screen.getByTestId('editor-metadata-file-input'), { target: { files: [new File(['xml'], 'import.xml')] } });
@@ -229,7 +206,7 @@ describe('DataCiteForm', () => {
                 expect(screen.getByTestId('show-lp-preview-button')).toBeDisabled();
             });
             fireEvent.submit(screen.getByTestId('save-resource-button').closest('form')!);
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(mockRouterVisit).not.toHaveBeenCalled();
 
             await act(async () => {
@@ -237,8 +214,8 @@ describe('DataCiteForm', () => {
             });
             await waitFor(() => expect(screen.getByTestId('save-draft-button')).toBeEnabled());
             await userEvent.click(screen.getByTestId('save-draft-button'));
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledTimes(1));
-            expect(mockedAxios.post.mock.calls[0][1]).toMatchObject({ intent: 'save-draft', year: 2025 });
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledTimes(1));
+            expect(mockApi.post.mock.calls[0][1]).toMatchObject({ intent: 'save-draft', year: 2025 });
         });
 
         it('normalizes nullable server defaults before merging an uploaded file', async () => {
@@ -308,9 +285,8 @@ describe('DataCiteForm', () => {
             );
 
             await userEvent.click(screen.getByTestId('save-draft-button'));
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object), expect.any(Object)));
-            const payload = mockedAxios.post.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1];
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object)));
+            const payload = mockApi.post.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1];
             expect(payload).toMatchObject({ doi: '10.5880/typed', year: 2024, resourceType: 1, version: '1.0' });
             expect(payload.titles).toEqual([
                 { title: 'Typed main', titleType: 'main-title', language: null },
@@ -352,9 +328,8 @@ describe('DataCiteForm', () => {
             );
 
             await userEvent.click(screen.getByTestId('save-draft-button'));
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            await waitFor(() => expect(mockedAxios.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object), expect.any(Object)));
-            const payload = mockedAxios.post.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1];
+            await waitFor(() => expect(mockApi.post).toHaveBeenCalledWith('/editor/resources/draft', expect.any(Object)));
+            const payload = mockApi.post.mock.calls.find(([url]) => url === '/editor/resources/draft')?.[1];
             expect(payload.language).toBe('');
             expect(payload.licenses).toEqual([]);
             expect(payload.customLicenses).toEqual([]);

@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 
 import { act, fireEvent, render as rawRender, screen, waitFor } from '@testing-library/react';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
 import { normalizeTestUrl } from '@tests/vitest/utils/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,11 +14,8 @@ const render = settleRender(rawRender);
 const usePageMock = vi.fn();
 const handleXmlFilesSpy = vi.fn();
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), visit: vi.fn() }));
-const axiosGetMock = vi.hoisted(() => vi.fn());
 
-vi.mock('axios', () => ({
-    default: { get: axiosGetMock },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@inertiajs/react', () => ({
     Head: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
@@ -145,15 +143,13 @@ describe('Dashboard', () => {
             },
         });
         handleXmlFilesSpy.mockClear();
-        axiosGetMock.mockReset();
-        axiosGetMock.mockResolvedValue({
-            data: {
-                dataResourceCount: 0,
-                igsnCount: 0,
-                dataInstitutionCount: 0,
-                igsnInstitutionCount: 0,
-                draftCount: 0,
-            },
+        mockApi.get.mockReset();
+        mockApi.get.mockResolvedValue({
+            dataResourceCount: 0,
+            igsnCount: 0,
+            dataInstitutionCount: 0,
+            igsnInstitutionCount: 0,
+            draftCount: 0,
         });
     });
 
@@ -210,29 +206,27 @@ describe('Dashboard', () => {
             igsnInstitutionCount: 0,
             draftCount: 0,
         };
-        const request = Promise.withResolvers<{ data: typeof metrics }>();
-        axiosGetMock.mockReturnValueOnce(request.promise);
+        const request = Promise.withResolvers<typeof metrics>();
+        mockApi.get.mockReturnValueOnce(request.promise);
         usePageMock.mockReturnValue({ props: { auth: { user: { name: 'Jane' } } } });
         await render(<Dashboard />);
 
         expect(screen.getAllByText('…').length).toBeGreaterThanOrEqual(3);
         await act(async () => {
-            request.resolve({ data: metrics });
+            request.resolve(metrics);
         });
-        await waitFor(() => expect(axiosGetMock).toHaveBeenCalledWith('/dashboard/metrics', expect.objectContaining({ signal: expect.anything() })));
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/dashboard/metrics', expect.objectContaining({ signal: expect.anything() })));
         expect(await screen.findByText('0 institutions with registered data resources')).toBeInTheDocument();
         expect(screen.getByText('0 institutions with sample records')).toBeInTheDocument();
     });
 
     it('offers a retry when asynchronous metrics fail', async () => {
-        axiosGetMock.mockRejectedValueOnce(new Error('temporarily unavailable')).mockResolvedValueOnce({
-            data: {
-                dataResourceCount: 8,
-                igsnCount: 3,
-                dataInstitutionCount: 6,
-                igsnInstitutionCount: 2,
-                draftCount: 4,
-            },
+        mockApi.get.mockRejectedValueOnce(new Error('temporarily unavailable')).mockResolvedValueOnce({
+            dataResourceCount: 8,
+            igsnCount: 3,
+            dataInstitutionCount: 6,
+            igsnInstitutionCount: 2,
+            draftCount: 4,
         });
         usePageMock.mockReturnValue({ props: { auth: { user: { name: 'Jane' } } } });
         await render(<Dashboard />);
@@ -515,20 +509,19 @@ describe('handleXmlFiles', () => {
         const file = new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' });
         const sessionKey = 'xml_upload_test123';
         const resourceId = 123;
-        const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue({
-            ok: true,
-            json: async () => ({
+        const fetchMock = vi.spyOn(global, 'fetch').mockImplementation(async () =>
+            Response.json({
                 resourceId,
                 sessionKey,
             }),
-        } as Response);
+        );
 
         const result = await handleXmlFiles([file]);
 
         expect(fetchMock).toHaveBeenCalled();
         const [url, options] = fetchMock.mock.calls[0];
         expect(normalizeTestUrl(url as string)).toBe('/dashboard/upload-xml');
-        expect((options as RequestInit).headers).toMatchObject({ 'X-CSRF-TOKEN': 'test-token' });
+        expect(((options as RequestInit).headers as Headers).get('X-CSRF-TOKEN')).toBe('test-token');
         expect(result).toEqual({
             success: true,
             uploadKind: 'datacite',
@@ -543,25 +536,37 @@ describe('handleXmlFiles', () => {
         routerMock.get.mockReset();
     });
 
+    it('returns what a curator has to know about the related identifiers', async () => {
+        const notImported = [{ entry: 2, identifier: '', reason: 'The identifier is empty.' }];
+        using fetchMock = vi
+            .spyOn(global, 'fetch')
+            .mockResolvedValueOnce(Response.json({ resourceId: 5, relatedIdentifiersWithoutType: 1, relatedIdentifiersNotImported: notImported }))
+            .mockResolvedValueOnce(Response.json({ resourceId: 6, relatedIdentifiersWithoutType: 0, relatedIdentifiersNotImported: [] }))
+            .mockResolvedValueOnce(Response.json({ sessionKey: 'xml_1', relatedIdentifiersWithoutType: 1, relatedIdentifiersNotImported: [] }));
+        const file = new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' });
+
+        expect(await handleXmlFiles([file])).toMatchObject({ resourceId: '5', relatedIdentifierReport: { withoutType: 1, notImported } });
+        expect(await handleXmlFiles([file])).not.toHaveProperty('relatedIdentifierReport');
+        expect(await handleXmlFiles([file])).toMatchObject({ resourceId: null, relatedIdentifierReport: { withoutType: 1, notImported: [] } });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
     it('falls back to the XSRF cookie and returns a legacy session editor target when the meta token is unavailable', async () => {
         removeCsrfMeta();
         document.cookie = 'XSRF-TOKEN=cookie-token';
 
         const file = new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' });
         const sessionKey = 'xml_upload_fallback123';
-        const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue({
-            ok: true,
-            json: async () => ({ sessionKey }),
-        } as Response);
+        const fetchMock = vi.spyOn(global, 'fetch').mockImplementation(async () => Response.json({ sessionKey }));
 
         const result = await handleXmlFiles([file]);
 
         const [, options] = fetchMock.mock.calls[0];
-        const headers = (options as RequestInit).headers as Record<string, string>;
+        const headers = (options as RequestInit).headers as Headers;
         // The encrypted cookie value must NOT be sent as X-CSRF-TOKEN because
         // Laravel does not decrypt that header; only X-XSRF-TOKEN is decrypted.
-        expect(headers['X-CSRF-TOKEN']).toBeUndefined();
-        expect(headers['X-XSRF-TOKEN']).toBe('cookie-token');
+        expect(headers.has('X-CSRF-TOKEN')).toBe(false);
+        expect(headers.get('X-XSRF-TOKEN')).toBe('cookie-token');
         expect(result).toEqual({
             success: true,
             uploadKind: 'datacite',
@@ -576,25 +581,10 @@ describe('handleXmlFiles', () => {
         routerMock.get.mockReset();
     });
 
-    it('throws when csrf token is missing', async () => {
-        using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
-        removeCsrfMeta();
-        const file = new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' });
-        const fetchMock = vi.spyOn(global, 'fetch');
-
-        await expect(handleXmlFiles([file])).rejects.toThrow('CSRF token not found');
-        expect(fetchMock).not.toHaveBeenCalled();
-
-        fetchMock.mockRestore();
-
-        expect(diagnostic).toHaveBeenCalledTimes(1);
-        expect(diagnostic).toHaveBeenCalledWith('[CSRF] No CSRF token found in meta tag or cookie');
-    });
-
     it('throws server error message', async () => {
         using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
         const file = new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' });
-        const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue({ ok: false, json: async () => ({ message: 'Bad request' }) } as Response);
+        const fetchMock = vi.spyOn(global, 'fetch').mockImplementation(async () => Response.json({ message: 'Bad request' }, { status: 500 }));
 
         await expect(handleXmlFiles([file])).rejects.toThrow('Bad request');
         expect(routerMock.get).not.toHaveBeenCalled();
@@ -636,20 +626,19 @@ describe('handleJsonFiles', () => {
         const file = new File(['{"title":"Test"}'], 'metadata.json', { type: 'application/json' });
         const sessionKey = 'json_upload_test123';
         const resourceId = 456;
-        const fetchMock = vi.spyOn(global, 'fetch').mockResolvedValue({
-            ok: true,
-            json: async () => ({
+        const fetchMock = vi.spyOn(global, 'fetch').mockImplementation(async () =>
+            Response.json({
                 resourceId,
                 sessionKey,
             }),
-        } as Response);
+        );
 
         const result = await handleJsonFiles([file]);
 
         expect(fetchMock).toHaveBeenCalled();
         const [url, options] = fetchMock.mock.calls[0];
         expect(normalizeTestUrl(url as string)).toBe('/dashboard/upload-json');
-        expect((options as RequestInit).headers).toMatchObject({ 'X-CSRF-TOKEN': 'test-token' });
+        expect(((options as RequestInit).headers as Headers).get('X-CSRF-TOKEN')).toBe('test-token');
         expect(result).toEqual({
             success: true,
             uploadKind: 'datacite',

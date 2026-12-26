@@ -828,7 +828,8 @@ class EditorDataTransformer
             ->map(fn (RelatedIdentifier $relatedId): array => [
                 'id' => $relatedId->id,
                 'identifier' => $relatedId->identifier,
-                'identifier_type' => $relatedId->identifierType->slug,
+                // The editor marks an empty type as incomplete.
+                'identifier_type' => $relatedId->identifierType->slug ?? '',
                 'relation_type' => $relatedId->relationType->slug,
                 'relation_type_information' => $relatedId->relation_type_information,
                 'citation_label' => $relatedId->citation_label,

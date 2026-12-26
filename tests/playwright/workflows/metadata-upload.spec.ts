@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 import { test } from '../fixtures/authenticated';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { navigateWithTlsRetry } from '../helpers/navigation';
 import { expectRelatedWorkIdentifiers, openRelatedWorkSection, saveRelatedWorkDraft } from '../helpers/related-work-editor';
 
@@ -63,6 +64,42 @@ test.describe('XML Upload', () => {
         await expect(page.locator('#year')).toBeVisible();
         await expect(page.locator('#year')).toHaveValue('2009');
         await expect(page.getByTestId('main-title-input')).toHaveValue('Test Dataset Software');
+    });
+
+    test('keeps related identifiers without a type for the curator and names the ones it cannot import', async ({ page }) => {
+        const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<resource xmlns="http://datacite.org/schema/kernel-4">
+    <titles><title>Untyped related identifiers</title></titles>
+    <publicationYear>2026</publicationYear>
+    <relatedIdentifiers>
+        <relatedIdentifier relatedIdentifierType="" relationType="References">hdl:20.500.12345/abc</relatedIdentifier>
+        <relatedIdentifier relatedIdentifierType="Handle" relationType="">20.500.12345/no-relation</relatedIdentifier>
+    </relatedIdentifiers>
+</resource>`;
+        await page.getByTestId('unified-file-input').setInputFiles({ name: 'elmo.xml', mimeType: 'application/xml', buffer: Buffer.from(xml, 'utf-8') });
+
+        const notice = page.getByTestId('related-identifier-import-notice');
+        await expect(notice).toBeVisible({ timeout: 30000 });
+        await expect(notice).toContainText('1 related identifier was not imported');
+        await expect(notice.getByRole('listitem')).toHaveText(['Entry 2 (20.500.12345/no-relation): The relation type is missing.']);
+        await expect(notice).toContainText('1 related identifier has no recognized type.');
+
+        await page.getByRole('button', { name: /open in editor/i }).click();
+        await page.waitForURL(/\/editor\?resourceId=\d+/);
+        const section = await openRelatedWorkSection(page);
+        await expectRelatedWorkIdentifiers(section.getByTestId(/^related-work-\d+-identifier-input$/), ['hdl:20.500.12345/abc']);
+        await expect(section.getByTestId('identifier-type-badge')).toHaveText('Incomplete: type missing');
+
+        await section.getByRole('combobox', { name: 'Type', exact: true }).click();
+        await page.getByRole('option', { name: 'Handle', exact: true }).click();
+        await expect(section.getByTestId('identifier-type-badge')).toHaveText('Handle');
+        const { submitted } = await saveRelatedWorkDraft(page);
+        expect(submitted.relatedIdentifiers).toEqual([
+            expect.objectContaining({ identifier: 'hdl:20.500.12345/abc', identifierType: 'Handle', relationType: 'References' }),
+        ]);
+
+        await page.reload();
+        await expect((await openRelatedWorkSection(page)).getByTestId('identifier-type-badge')).toHaveText('Handle');
     });
 
     test('shows the upload error on the dashboard for invalid XML', async ({ page }) => {
@@ -290,7 +327,7 @@ test.describe('Editor and resource list metadata uploads', () => {
         await navigateWithTlsRetry(page, '/editor', { waitUntil: 'domcontentloaded' });
         const title = `Typed title ${Date.now()}`;
         await expect(page.getByTestId('main-title-input')).toBeVisible({ timeout: 60_000 });
-        await page.getByTestId('main-title-input').fill(title);
+        await fillEditorTitle(page.getByTestId('main-title-input'), title);
         await page.getByTestId('editor-metadata-file-input').setInputFiles(xmlFile('Different imported title'));
         await expect(page.getByTestId('editor-metadata-upload').getByRole('status')).toContainText('metadata.xml was added');
         await expect(page.getByTestId('main-title-input')).toHaveValue(title);

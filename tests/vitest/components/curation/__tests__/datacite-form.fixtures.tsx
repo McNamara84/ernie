@@ -1,12 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, render as rawRender, screen, waitFor, within } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { toast } from 'sonner';
 
 import DataCiteForm, { canAddLicense, canAddTitle, type DataCiteFormProps } from '@/components/curation/datacite-form';
 import { useRorAffiliations } from '@/hooks/use-ror-affiliations';
+import { ApiError } from '@/lib/api-client';
 import { feedback } from '@/lib/feedback';
 import type { DateType, DescriptionType, Language, License, ResourceType, Role, TitleType } from '@/types';
 import type { LandingPageConfig } from '@/types/landing-page';
@@ -63,7 +64,10 @@ vi.mock('@inertiajs/react', () => ({
     }),
 }));
 
-vi.mock('axios');
+// Uploads and the DOI check use the stubbed fetch, so that `mockApi.post` only sees what the form saves.
+vi.mock('@/lib/api-client', async (importOriginal) =>
+    (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal, /^\/editor\/upload-|^\/api\/v1\/doi\/validate$/),
+);
 vi.mock('@/components/landing-pages/modals/SetupLandingPageModal', () => ({
     hasStoredLandingPageDraft: (resourceId: number) => window.sessionStorage.getItem(`setup-landing-page-modal:draft:${resourceId}`) !== null,
     default: (props: MockSetupLandingPageModalProps) => {
@@ -392,46 +396,18 @@ beforeEach(() => {
         error: null,
     });
 
-    // Mock axios.post for form submission - return axios response format
-    // Note: Vocabularies are loaded via fetch, not axios
-    const mockedAxios = axios as unknown as {
-        get: ReturnType<typeof vi.fn>;
-        post: ReturnType<typeof vi.fn>;
-        put: ReturnType<typeof vi.fn>;
-        isAxiosError: (error: unknown) => boolean;
-    };
+    // The vocabularies have no prepared answer, so they come from the stubbed fetch below.
+    mockApi.post.mockReset().mockResolvedValue({ message: 'Success' });
+    mockApi.get.mockReset().mockImplementation((url: string) => {
+        if (url.endsWith('/datacite-status')) {
+            return Promise.resolve({ state: 'registered', mode: 'test', can_update: true, can_publish: true, publication: null });
+        }
 
-    // Axios response: { data, status, statusText, headers, config, request }
-    mockedAxios.post = vi.fn().mockResolvedValue({
-        data: { message: 'Success' },
-        status: 200,
-        statusText: 'OK',
-        headers: {},
-        config: {},
+        return url === '/api/datacite/prefixes' ? Promise.resolve({ test: ['10.83279'], production: ['10.5880'], test_mode: true }) : undefined;
     });
-    mockedAxios.get = vi.fn().mockImplementation((url: string) =>
-        Promise.resolve({
-            data: url.endsWith('/datacite-status')
-                ? { state: 'registered', mode: 'test', can_update: true, can_publish: true, publication: null }
-                : { test: ['10.83279'], production: ['10.5880'], test_mode: true },
-            status: 200,
-        }),
-    );
-    mockedAxios.put = vi.fn().mockResolvedValue({
-        data: undefined,
-        status: 204,
-        statusText: 'No Content',
-        headers: {},
-        config: {},
-    });
+    mockApi.put.mockReset().mockResolvedValue(null);
     vi.mocked(toast.error).mockClear();
 
-    // Mock axios.isAxiosError helper - check for truthy isAxiosError flag
-    mockedAxios.isAxiosError = (error: unknown) => {
-        return error !== null && typeof error === 'object' && 'isAxiosError' in error && !!(error as { isAxiosError?: boolean }).isAxiosError;
-    };
-
-    // Keep global.fetch mock for backward compatibility with other parts
     global.fetch = vi.fn((input: RequestInfo | URL) => createDefaultFetchResponse(input.toString()));
 
     document.head.innerHTML = '<meta name="csrf-token" content="test-csrf-token">';
@@ -538,49 +514,22 @@ const createPreopenedPreviewWindow = () => {
     return { close, documentClose, documentOpen, documentWrite, previewWindow };
 };
 
-const getSaveAxiosCall = () => {
-    const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-    const axiosPostMock = mockedAxios.post;
-
-    if (!axiosPostMock || !axiosPostMock.mock) {
-        return null;
-    }
-
-    // Find all POST calls to /editor/resources
-    const saveCalls = axiosPostMock.mock.calls.map((call, index) => ({ call, index })).filter(({ call }) => call[0] === '/editor/resources');
-
-    // Validate: exactly zero or one save call expected in most tests
-    if (saveCalls.length === 0) {
-        return null;
-    }
+/** The only request that saved the resource, as `[url, { body }]`, or null. */
+const getSaveRequest = () => {
+    const saveCalls = mockApi.post.mock.calls.filter(([url]) => url === '/editor/resources');
 
     if (saveCalls.length > 1) {
-        throw new Error(
-            `Expected at most one save call, but found ${saveCalls.length}. ` + `This might indicate a test issue or unintended form submissions.`,
-        );
+        throw new Error(`Expected at most one save call, but found ${saveCalls.length}. This might indicate unintended form submissions.`);
     }
 
-    // Return in fetch-compatible format: [url, options]
-    // axios.post(url, data, config) -> [url, { body, headers, method, credentials }]
-    const call = axiosPostMock.mock.calls[saveCalls[0].index];
-    const [url, data, config] = call;
-
-    return [
-        url,
-        {
-            body: JSON.stringify(data),
-            headers: config?.headers || {},
-            method: 'POST',
-            credentials: 'same-origin',
-        },
-    ];
+    return saveCalls.length === 0 ? null : ([saveCalls[0][0], { body: JSON.stringify(saveCalls[0][1]) }] as const);
 };
 
 export {
     advanceAccordionPreferenceDebounce,
+    ApiError,
     authorRoles,
     availableCommunities,
-    axios,
     canAddLicense,
     canAddTitle,
     contributorInstitutionRoles,
@@ -607,10 +556,11 @@ export {
     getAccordionTrigger,
     getAuthorScope,
     getResourceInfoSection,
-    getSaveAxiosCall,
+    getSaveRequest,
     languages,
     licenses,
     type Mock,
+    mockApi,
     mockRouterPut,
     mockRouterReplace,
     mockRouterVisit,

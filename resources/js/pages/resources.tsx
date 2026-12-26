@@ -1,6 +1,5 @@
 // organize-imports-ignore
 import { Head, router, usePage } from '@inertiajs/react';
-import axios, { isAxiosError } from 'axios';
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, Copy, ExternalLink, GripVertical, RotateCcw, Upload } from 'lucide-react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,6 +11,7 @@ import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import SetupLandingPageModal from '@/components/landing-pages/modals/SetupLandingPageModal';
+import { RelatedIdentifierImportNotice } from '@/components/related-identifier-import-notice';
 import { type ResourcesActionKey, type ResourcesActionState, ResourcesBulkActionsToolbar } from '@/components/resources/bulk-actions-toolbar';
 import RegisterDoiModal from '@/components/resources/modals/RegisterDoiModal';
 import { ReviewLinkDialog, type ReviewLinkEmailKind } from '@/components/resources/review-link-dialog';
@@ -39,12 +39,14 @@ import { type ValidationError, ValidationErrorModal } from '@/components/ui/vali
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useCitationVocabularies } from '@/hooks/use-citation-vocabularies';
 import AppLayout from '@/layouts/app-layout';
-import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
+import { ApiError, apiErrorBody, apiErrorMessage, apiRequest, isApiStatus } from '@/lib/api-client';
 import { copyStatusUrl } from '@/lib/copy-status-url';
 import { publicationNeedsAttention } from '@/lib/datacite-registration';
 import { handleXmlFiles } from '@/lib/datacite-upload';
 import { openDetachedTab } from '@/lib/detached-tab';
 import { validateDOIFormat } from '@/lib/doi-validation';
+import { downloadFile, exportValidationErrors } from '@/lib/download';
+import type { RelatedIdentifierReport } from '@/lib/related-identifier-import-report';
 import {
     clearStoredResourceCommunityFilter,
     persistResourceCommunityFilter,
@@ -260,10 +262,10 @@ interface BlockedEditorTab {
     url: string;
 }
 
-const BATCH_EXPORT_FORMAT_BY_ACTION: Record<ResourceExportAction, 'datacite-json' | 'datacite-xml' | 'jsonld'> = {
-    'export-datacite-json': 'datacite-json',
-    'export-datacite-xml': 'datacite-xml',
-    'export-jsonld': 'jsonld',
+const RESOURCE_EXPORTS: Record<ResourceExportAction, { label: string; suffix: string; batchFormat: 'datacite-json' | 'datacite-xml' | 'jsonld' }> = {
+    'export-datacite-json': { label: 'DataCite JSON', suffix: 'datacite.json', batchFormat: 'datacite-json' },
+    'export-datacite-xml': { label: 'DataCite XML', suffix: 'datacite.xml', batchFormat: 'datacite-xml' },
+    'export-jsonld': { label: 'JSON-LD', suffix: 'datacite-ld.jsonld', batchFormat: 'jsonld' },
 };
 
 const NON_PUBLISHED_DELETE_STATUSES: ResourceDeleteStatus[] = ['draft', 'curation', 'review'];
@@ -334,22 +336,18 @@ const shouldIgnoreResourceRowActivation = (event: ReactMouseEvent<HTMLTableRowEl
     return interactiveElement !== null && event.currentTarget.contains(interactiveElement);
 };
 
-const getFilenameFromContentDisposition = (contentDisposition: string | undefined, fallback: string): string => {
-    const filenameMatch = contentDisposition?.match(/filename="?([^"]+)"?/);
-
-    return filenameMatch?.[1] ?? fallback;
+const showValidationWarning = (encodedWarning: string): void => {
+    try {
+        toast.warning('XML Validation Warning', { description: atob(encodedWarning), duration: 10000 });
+    } catch (error) {
+        console.debug('Failed to decode validation warning:', error);
+        toast.error('Backend Communication Error', {
+            description: 'Failed to decode validation warning from server. The response format may be incorrect.',
+            duration: 8000,
+        });
+    }
 };
 
-const downloadBlob = (blob: Blob, filename: string): void => {
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(url);
-};
 const describeDirection = (direction: ResourceSortDirection): string => (direction === 'asc' ? 'ascending' : 'descending');
 
 const isSortState = (value: unknown): value is ResourceSortState => {
@@ -808,6 +806,7 @@ function ResourcesPage({
     nextCursorRef.current = pagination.next_cursor;
     const serverPropsRef = useRef({ initialResources, initialPagination, initialSort, initialFilters });
     const [isUploadingXml, setIsUploadingXml] = useState(false);
+    const [xmlUploadReport, setXmlUploadReport] = useState<{ editorUrl: string; filename: string; report: RelatedIdentifierReport } | null>(null);
     const xmlUploadInputRef = useRef<HTMLInputElement>(null);
     const [showDataCiteUrlUpdateModal, setShowDataCiteUrlUpdateModal] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -1002,28 +1001,26 @@ function ResourcesPage({
 
                 appendResourceFilters(params, listingContext.filters);
 
-                const response = await axios.get('/resources/load-more', { params, signal: controller.signal });
+                const { resources: incomingResources = [], pagination: nextPagination } = await apiRequest<{
+                    resources?: Resource[];
+                    pagination: Partial<PaginationInfo>;
+                }>('/resources/load-more', { params, signal: controller.signal });
 
                 if (controller.signal.aborted || serverContextRef.current !== requestContext) return;
 
-                const incomingResources = (response.data.resources || []) as Resource[];
-                setListingState((current) => mergeLoadMoreState(current, incomingResources, response.data.pagination));
+                setListingState((current) => mergeLoadMoreState(current, incomingResources, nextPagination));
             } catch (err) {
-                if (controller.signal.aborted || serverContextRef.current !== requestContext || (isAxiosError(err) && err.code === 'ERR_CANCELED'))
-                    return;
+                if (controller.signal.aborted || serverContextRef.current !== requestContext) return;
 
                 console.error('Error loading more resources:', err);
 
-                const cursorErrors: unknown = isAxiosError(err) ? err.response?.data?.errors?.cursor : undefined;
-                if (isAxiosError(err) && err.response?.status === 422 && Array.isArray(cursorErrors) && cursorErrors.length > 0) {
+                const body = apiErrorBody<{ error: string; errors: { cursor?: string[] } }>(err);
+                if (isApiStatus(err, 422) && body?.errors?.cursor?.length) {
                     setLoadError({ message: RELOAD_LIST_MESSAGE, action: 'reload' });
                 } else {
-                    const errorMessage: unknown = isAxiosError(err) ? err.response?.data?.error || err.response?.data?.message || err.message : null;
+                    const reason = err instanceof ApiError ? body?.error || err.message : null;
                     setLoadError({
-                        message:
-                            typeof errorMessage === 'string'
-                                ? `Failed to load more resources: ${errorMessage}`
-                                : 'An unexpected error occurred while loading resources.',
+                        message: reason ? `Failed to load more resources: ${reason}` : 'An unexpected error occurred while loading resources.',
                         action: 'retry',
                     });
                 }
@@ -1043,8 +1040,7 @@ function ResourcesPage({
     useEffect(() => {
         const loadFilterOptions = async () => {
             try {
-                const response = await axios.get('/resources/filter-options');
-                setFilterOptions(response.data);
+                setFilterOptions(await apiRequest<ResourceFilterOptions>('/resources/filter-options'));
             } catch (err) {
                 if (import.meta.env.DEV) {
                     console.error('Failed to load filter options:', err);
@@ -1073,9 +1069,8 @@ function ResourcesPage({
         });
         appendResourceFilters(params, initialFilters ?? {});
 
-        void axios
-            .get<ResourceCountResponse>('/resources/count', { params, signal: controller.signal })
-            .then(({ data }) => {
+        void apiRequest<ResourceCountResponse>('/resources/count', { params, signal: controller.signal })
+            .then((data) => {
                 if (controller.signal.aborted || data.filter_fingerprint !== expectedFingerprint) return;
 
                 setListingState((current) =>
@@ -1084,8 +1079,8 @@ function ResourcesPage({
                         : current,
                 );
             })
-            .catch((countError: unknown) => {
-                if (controller.signal.aborted || (isAxiosError(countError) && countError.code === 'ERR_CANCELED')) return;
+            .catch(() => {
+                if (controller.signal.aborted) return;
 
                 setListingState((current) =>
                     current.pagination.filter_fingerprint === expectedFingerprint
@@ -1198,6 +1193,10 @@ function ResourcesPage({
             if (!result?.resourceId || !result.editorUrl) {
                 throw new Error('The XML upload did not return a draft resource.');
             }
+            if (result.relatedIdentifierReport) {
+                setXmlUploadReport({ editorUrl: result.editorUrl, filename: result.filename, report: result.relatedIdentifierReport });
+                return;
+            }
             router.visit(result.editorUrl);
         } catch (error) {
             toast.error(error instanceof Error ? error.message : 'The XML upload failed.');
@@ -1267,12 +1266,12 @@ function ResourcesPage({
 
         setIsBulkRegistering(true);
         try {
-            const response = await axios.post<{
+            const updates = await apiRequest<{
                 success: Array<{ id: number; doi: string | null; updated: boolean }>;
                 failed: Array<{ id: number; doi: string | null; reason: string }>;
-            }>('/resources/batch-register', { ids: selectedResourceIds });
+            }>('/resources/batch-register', { method: 'POST', body: { ids: selectedResourceIds } });
 
-            const { success = [], failed = [] } = response.data ?? {};
+            const { success = [], failed = [] } = updates ?? {};
             if (success.length > 0) {
                 toast.success(`${success.length} ${success.length === 1 ? 'resource' : 'resources'} updated at DataCite`);
             }
@@ -1282,21 +1281,6 @@ function ResourcesPage({
             router.reload({ only: ['resources', 'pagination'] });
             setSelectedIds(new Set());
         } catch (error) {
-            if (isAxiosError(error) && error.response?.status === 207 && error.response.data) {
-                const { success = [], failed = [] } = error.response.data as {
-                    success?: Array<{ id: number; doi: string | null; updated: boolean }>;
-                    failed?: Array<{ id: number; doi: string | null; reason: string }>;
-                };
-                if (success.length > 0) {
-                    toast.success(`${success.length} ${success.length === 1 ? 'resource' : 'resources'} updated at DataCite`);
-                }
-                if (failed.length > 0) {
-                    toast.error(`${failed.length} failed: ${failed[0].reason}`);
-                }
-                router.reload({ only: ['resources', 'pagination'] });
-                setSelectedIds(new Set());
-                return;
-            }
             console.error('Metadata update failed:', error);
             toast.error('Metadata update failed');
         } finally {
@@ -1446,171 +1430,22 @@ function ResourcesPage({
         },
         [selectedDeletableDeleteResourceIds],
     );
-    const handleExportDataCiteJson = useCallback(
-        async (resource: Resource) => {
-            if (!resource.id) {
-                toast.error('Cannot export resource without ID');
-                return;
-            }
+    const handleExportResource = useCallback(
+        async (resourceId: number, action: ResourceExportAction) => {
+            const { label, suffix } = RESOURCE_EXPORTS[action];
 
             try {
-                const response = await axios.get(`/resources/${resource.id}/export-datacite-json${profileQuery}`, {
-                    responseType: 'blob',
-                });
+                const headers = await downloadFile(`/resources/${resourceId}/${action}${profileQuery}`, `resource-${resourceId}-${suffix}`);
+                const validationWarning = headers.get('x-validation-warning');
+                if (validationWarning) showValidationWarning(validationWarning);
 
-                const blob = new Blob([response.data], { type: 'application/json' });
-                const contentDisposition = response.headers['content-disposition'] as string | undefined;
-                let filename = `resource-${resource.id}-datacite.json`;
-
-                if (contentDisposition) {
-                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                    if (filenameMatch) {
-                        filename = filenameMatch[1];
-                    }
-                }
-
-                const url = window.URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                window.URL.revokeObjectURL(url);
-
-                toast.success('DataCite JSON exported successfully');
+                toast.success(validationWarning ? `${label} exported with validation warnings` : `${label} exported successfully`);
             } catch (error) {
-                console.error('Failed to export DataCite JSON:', error);
+                console.error(`Failed to export ${label}:`, error);
 
-                if (isAxiosError(error) && error.response?.status === 422 && error.response?.data) {
-                    const validationError = await parseValidationErrorFromBlob(error.response.data);
-                    if (validationError) {
-                        setExportValidation({
-                            errors: validationError.errors,
-                            resourceId: resource.id,
-                            schemaVersion: validationError.schema_version,
-                        });
-                        return;
-                    }
-                }
-
-                const errorMessage =
-                    isAxiosError(error) && error.response?.data
-                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite JSON')
-                        : 'Failed to export DataCite JSON';
-
-                toast.error(errorMessage);
-            }
-        },
-        [profileQuery],
-    );
-
-    const handleExportJsonLd = useCallback(
-        async (resource: Resource) => {
-            if (!resource.id) {
-                toast.error('Cannot export resource without ID');
-                return;
-            }
-
-            try {
-                const response = await axios.get(`/resources/${resource.id}/export-jsonld${profileQuery}`, {
-                    responseType: 'blob',
-                });
-
-                const blob = new Blob([response.data], { type: 'application/ld+json' });
-                const contentDisposition = response.headers['content-disposition'] as string | undefined;
-                let filename = `resource-${resource.id}-datacite-ld.jsonld`;
-
-                if (contentDisposition) {
-                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                    if (filenameMatch) {
-                        filename = filenameMatch[1];
-                    }
-                }
-
-                const url = window.URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                window.URL.revokeObjectURL(url);
-
-                toast.success('JSON-LD exported successfully');
-            } catch (error) {
-                console.error('Failed to export JSON-LD:', error);
-
-                const errorMessage =
-                    isAxiosError(error) && error.response?.data
-                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export JSON-LD')
-                        : 'Failed to export JSON-LD';
-
-                toast.error(errorMessage);
-            }
-        },
-        [profileQuery],
-    );
-
-    const handleExportDataCiteXml = useCallback(
-        async (resource: Resource) => {
-            if (!resource.id) {
-                toast.error('Cannot export resource without ID');
-                return;
-            }
-
-            try {
-                const response = await axios.get(`/resources/${resource.id}/export-datacite-xml${profileQuery}`, {
-                    responseType: 'blob',
-                });
-
-                const validationWarning = response.headers['x-validation-warning'];
-                if (validationWarning) {
-                    try {
-                        const warningMessage = atob(validationWarning);
-                        toast.warning('XML Validation Warning', {
-                            description: warningMessage,
-                            duration: 10000,
-                        });
-                    } catch (e) {
-                        console.debug('Failed to decode validation warning:', e);
-                        toast.error('Backend Communication Error', {
-                            description: 'Failed to decode validation warning from server. The response format may be incorrect.',
-                            duration: 8000,
-                        });
-                    }
-                }
-
-                const blob = new Blob([response.data], { type: 'application/xml' });
-                const contentDisposition = response.headers['content-disposition'] as string | undefined;
-                let filename = `resource-${resource.id}-datacite.xml`;
-
-                if (contentDisposition) {
-                    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/);
-                    if (filenameMatch) {
-                        filename = filenameMatch[1];
-                    }
-                }
-
-                const url = window.URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                window.URL.revokeObjectURL(url);
-
-                toast.success(validationWarning ? 'DataCite XML exported with validation warnings' : 'DataCite XML exported successfully');
-            } catch (error) {
-                console.error('Failed to export DataCite XML:', error);
-
-                const errorMessage =
-                    isAxiosError(error) && error.response?.data
-                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export DataCite XML')
-                        : 'Failed to export DataCite XML';
-
-                toast.error(errorMessage);
+                const validation = action === 'export-datacite-json' ? exportValidationErrors(error) : null;
+                if (validation) setExportValidation({ ...validation, resourceId });
+                else toast.error(apiErrorMessage(error, `Failed to export ${label}`));
             }
         },
         [profileQuery],
@@ -1694,28 +1529,17 @@ function ResourcesPage({
 
     const handleBatchExportSelectedResources = useCallback(
         async (action: ResourceExportAction) => {
-            const format = BATCH_EXPORT_FORMAT_BY_ACTION[action];
+            const format = RESOURCE_EXPORTS[action].batchFormat;
 
             try {
-                const response = await axios.post(
-                    '/resources/batch-export' + profileQuery,
-                    { ids: selectedResourceIds, format },
-                    { responseType: 'blob' },
-                );
-                const contentDisposition = response.headers['content-disposition'] as string | undefined;
-                const filename = getFilenameFromContentDisposition(contentDisposition, `resources-export-${format}.zip`);
-
-                downloadBlob(new Blob([response.data], { type: 'application/zip' }), filename);
+                await downloadFile(`/resources/batch-export${profileQuery}`, `resources-export-${format}.zip`, {
+                    method: 'POST',
+                    body: { ids: selectedResourceIds, format },
+                });
                 toast.success(`${selectedResourceIds.length} resources exported as ZIP.`);
             } catch (error) {
                 console.error('Failed to export resource ZIP:', error);
-
-                const errorMessage =
-                    isAxiosError(error) && error.response?.data
-                        ? await extractErrorMessageFromBlob(error.response.data, 'Failed to export resources')
-                        : 'Failed to export resources';
-
-                toast.error(errorMessage);
+                toast.error(apiErrorMessage(error, 'Failed to export resources'));
             }
         },
         [selectedResourceIds, profileQuery],
@@ -1734,19 +1558,12 @@ function ResourcesPage({
                     return;
                 }
 
-                const resource = selectedResources[0];
-                if (action === 'export-datacite-json') {
-                    await handleExportDataCiteJson(resource);
-                } else if (action === 'export-datacite-xml') {
-                    await handleExportDataCiteXml(resource);
-                } else {
-                    await handleExportJsonLd(resource);
-                }
+                await handleExportResource(selectedResources[0].id, action);
             } finally {
                 setIsBulkExporting(false);
             }
         },
-        [handleBatchExportSelectedResources, handleExportDataCiteJson, handleExportDataCiteXml, handleExportJsonLd, selectedResources],
+        [handleBatchExportSelectedResources, handleExportResource, selectedResources],
     );
 
     const formatSelectionCount = useCallback((count: number, singular: string, plural: string): string => {
@@ -2516,6 +2333,39 @@ function ResourcesPage({
                     onSuccess={handleDoiSuccess}
                 />
             )}
+
+            <Dialog
+                open={xmlUploadReport !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setXmlUploadReport(null);
+                        // The draft exists even if the curator does not open it now.
+                        router.reload({ only: ['resources'] });
+                    }
+                }}
+            >
+                {xmlUploadReport && (
+                    <DialogContent data-testid="xml-upload-report-dialog">
+                        <DialogHeader>
+                            <DialogTitle>Draft created with incomplete Related Work</DialogTitle>
+                            <DialogDescription className="break-words">
+                                {xmlUploadReport.filename} was imported as a draft. Some related identifiers need your attention.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <RelatedIdentifierImportNotice report={xmlUploadReport.report} />
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">
+                                    Back to the list
+                                </Button>
+                            </DialogClose>
+                            <Button type="button" onClick={() => router.visit(xmlUploadReport.editorUrl)}>
+                                Open in editor
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                )}
+            </Dialog>
 
             <Dialog
                 open={blockedEditorTabs.length > 0}

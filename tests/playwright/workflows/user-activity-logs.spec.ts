@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { TEST_USER_EMAIL, TEST_USER_PASSWORD } from '../constants';
+import { fillEditorTitle } from '../helpers/editor-title';
 import { navigateWithTlsRetry } from '../helpers/navigation';
 
 test('shows editor, landing-page and export activity with working dataset links', async ({ page }) => {
@@ -17,7 +18,7 @@ test('shows editor, landing-page and export activity with working dataset links'
     const title = `Playwright activity ${Date.now()}`;
     await navigateWithTlsRetry(page, '/editor', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('main-title-input')).toBeVisible({ timeout: 60_000 });
-    await page.getByTestId('main-title-input').fill(title);
+    await fillEditorTitle(page.getByTestId('main-title-input'), title);
     const createdResponse = page.waitForResponse(
         (response) => response.url().endsWith('/editor/resources/draft') && response.request().method() === 'POST',
     );

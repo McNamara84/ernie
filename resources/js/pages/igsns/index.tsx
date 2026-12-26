@@ -1,5 +1,4 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import axios, { isAxiosError } from 'axios';
 import { Braces, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, CloudUpload, FileJson, Globe, RefreshCw, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -41,7 +40,8 @@ import { type ValidationError, ValidationErrorModal } from '@/components/ui/vali
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { type IgsnListRow as Igsn, type IgsnPageUnit, type IgsnSampleRow, useIgsnHierarchy } from '@/hooks/use-igsn-hierarchy';
 import AppLayout from '@/layouts/app-layout';
-import { extractErrorMessageFromBlob, parseValidationErrorFromBlob } from '@/lib/blob-utils';
+import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { downloadFile, exportValidationErrors } from '@/lib/download';
 import {
     clearStoredIgsnCommunityFilter,
     persistIgsnCommunityFilter,
@@ -396,42 +396,15 @@ function IgsnListing({
         setExporting((previous) => new Set(previous).add(igsn.id));
 
         try {
-            const response = await axios.get<Blob>(`/igsns/${igsn.id}/export/${format}`, {
-                responseType: 'blob',
-            });
-
-            const blob = new Blob([response.data], { type: isLinkedData ? 'application/ld+json' : 'application/json' });
-            const contentDisposition = response.headers['content-disposition'] as string | undefined;
-            const filename = contentDisposition?.match(/filename="?([^"]+)"?/)?.[1] ?? `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.${format}`;
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-
-            document.body.removeChild(link);
-            window.URL.revokeObjectURL(url);
-
+            await downloadFile(`/igsns/${igsn.id}/export/${format}`, `igsn-${igsn.igsn ?? `resource-${igsn.id}`}.${format}`);
             toast.success(`${label} exported successfully`);
         } catch (error) {
             const failureMessage = `Failed to export ${label}`;
             console.error(failureMessage, error);
-            const response = isAxiosError(error) ? error.response : undefined;
-            if (response?.status === 422) {
-                const validationError = await parseValidationErrorFromBlob(response.data);
-                if (validationError) {
-                    setExportValidation({
-                        errors: validationError.errors,
-                        resourceId: igsn.id,
-                        format: isLinkedData ? 'JSON-LD' : 'JSON',
-                        schemaVersion: validationError.schema_version,
-                    });
-                    return;
-                }
-            }
 
-            toast.error(await extractErrorMessageFromBlob(response?.data, failureMessage));
+            const validation = exportValidationErrors(error);
+            if (validation) setExportValidation({ ...validation, resourceId: igsn.id, format: isLinkedData ? 'JSON-LD' : 'JSON' });
+            else toast.error(apiErrorMessage(error, failureMessage));
         } finally {
             setExporting((previous) => {
                 const next = new Set(previous);
@@ -506,9 +479,8 @@ function IgsnListing({
             params.set('community_id', String(initialFilters.community_id));
         }
 
-        void axios
-            .get<IgsnCountResponse>('/igsns/count', { params, signal: controller.signal })
-            .then(({ data }) => {
+        void apiRequest<IgsnCountResponse>('/igsns/count', { params, signal: controller.signal })
+            .then((data) => {
                 if (controller.signal.aborted || data.filter_fingerprint !== expectedFingerprint) {
                     return;
                 }
@@ -525,10 +497,8 @@ function IgsnListing({
                 );
                 setTotalCount(data.inventory_total);
             })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted || (isAxiosError(error) && error.code === 'ERR_CANCELED')) {
-                    return;
-                }
+            .catch(() => {
+                if (controller.signal.aborted) return;
 
                 setPagination((current) => (current.filter_fingerprint === expectedFingerprint ? { ...current, count_status: 'failed' } : current));
             });
@@ -775,7 +745,10 @@ function IgsnListing({
             const batch = action.type === 'batch';
             try {
                 if (!parentApproval && action.type !== 'update') {
-                    const { data } = await axios.post<{ plan: IgsnRegistrationPlan }>('/igsns/registration-plan', { ids: action.ids });
+                    const data = await apiRequest<{ plan: IgsnRegistrationPlan }>('/igsns/registration-plan', {
+                        method: 'POST',
+                        body: { ids: action.ids },
+                    });
                     if (batch && data.plan.requires_submission === false && data.plan.already_registered) {
                         toast.info(`0 to register. ${data.plan.already_registered} already registered.`);
                         setSelectedIds(new Set());
@@ -791,42 +764,45 @@ function IgsnListing({
                 const endpoint = batch
                     ? '/igsns/batch-register'
                     : `/igsns/${action.ids[0]}/${action.type === 'update' ? 'update-metadata' : 'register'}`;
-                const response = await axios.post<IgsnRegistrationResponse>(endpoint, {
-                    ...(batch ? { ids: action.ids } : {}),
-                    ...(parentApproval ? { parent_approval: parentApproval } : {}),
+                const result = await apiRequest<IgsnRegistrationResponse>(endpoint, {
+                    method: 'POST',
+                    body: {
+                        ...(batch ? { ids: action.ids } : {}),
+                        ...(parentApproval ? { parent_approval: parentApproval } : {}),
+                    },
                 });
                 setParentRegistration(null);
 
-                if (response.data.run) {
-                    const skipped = response.data.run.already_registered ?? 0;
+                if (result.run) {
+                    const skipped = result.run.already_registered ?? 0;
                     if (batch) {
                         setSelectedIds(new Set());
                         if (skipped > 0) refreshIgsnRowsRef.current();
-                        if (skipped === response.data.run.total && skipped > 0) {
+                        if (skipped === result.run.total && skipped > 0) {
                             toast.info(`0 to register. ${skipped} already registered.`);
                             return;
                         }
                     }
-                    setIgsnRegistrationRun(response.data.run);
+                    setIgsnRegistrationRun(result.run);
                     setIsIgsnRegistrationRunModalOpen(true);
                     if (batch || parentApproval) {
-                        const message = response.data.run.is_simulation
+                        const message = result.run.is_simulation
                             ? 'Preparing IGSN previews.'
-                            : `${response.data.run.total - skipped} IGSN(s) queued for DataCite registration.`;
+                            : `${result.run.total - skipped} IGSN(s) queued for DataCite registration.`;
                         toast.success(skipped ? `${message} ${skipped} already registered.` : message);
                     }
                     return;
                 }
 
-                if (response.status === 202 || response.data.success !== true) {
-                    toast.warning(response.data.message || 'DOI publication needs reconciliation. Resume registration to check the saved attempt.');
+                if (result.success !== true) {
+                    toast.warning(result.message || 'DOI publication needs reconciliation. Resume registration to check the saved attempt.');
                 } else {
-                    const { doi, mode, updated } = response.data;
+                    const { doi, mode, updated } = result;
                     toast.success(updated ? `Metadata updated at DataCite (${mode})` : `IGSN registered at DataCite (${mode}): ${doi}`);
                 }
                 refreshIgsnRowsRef.current();
             } catch (error) {
-                const data = isAxiosError<IgsnRegistrationError>(error) ? error.response?.data : undefined;
+                const data = apiErrorBody<IgsnRegistrationError>(error);
                 if (data?.plan?.approval) {
                     setParentRegistration({ plan: data.plan, action });
                 } else if (data?.errors?.parents?.length) {

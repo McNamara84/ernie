@@ -18,7 +18,7 @@ final class RelationCorrectionCandidateService
     public function snapshot(RelatedIdentifier $target): array
     {
         return ['id' => $target->id, 'resource_id' => $target->resource_id, 'identifier' => $target->identifier,
-            'identifier_type_id' => $target->identifier_type_id, 'identifier_type' => $target->identifierType->slug,
+            'identifier_type_id' => $target->identifier_type_id, 'identifier_type' => $target->identifierType?->slug,
             'relation_type_id' => $target->relation_type_id, 'relation_type' => $target->relationType->slug,
             'relation_type_name' => $target->relationType->name, 'relation_type_information' => $target->relation_type_information,
             'related_metadata_scheme' => $target->related_metadata_scheme, 'scheme_uri' => $target->scheme_uri,
@@ -36,7 +36,7 @@ final class RelationCorrectionCandidateService
     {
         $own = RelationTypeRules::doi($target->resource->doi ?? '');
         $other = RelationTypeRules::doi($target->identifier);
-        if ($own === null || $other === null || $own === $other || $target->identifierType->slug !== 'DOI') {
+        if ($own === null || $other === null || $own === $other || $target->identifierType?->slug !== 'DOI') {
             return null;
         }
         $current = $target->relationType->slug;

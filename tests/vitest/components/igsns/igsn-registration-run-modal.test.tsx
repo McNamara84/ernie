@@ -2,24 +2,18 @@ import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
 import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, render, screen, waitFor } from '@tests/vitest/utils/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type IgsnRegistrationRun, IgsnRegistrationRunModal } from '@/components/igsns/igsn-registration-run-modal';
+import { ApiError } from '@/lib/api-client';
 
-const { mockGet, mockPost, mockToastSuccess } = vi.hoisted(() => ({
-    mockGet: vi.fn(),
-    mockPost: vi.fn(),
+const { mockToastSuccess } = vi.hoisted(() => ({
     mockToastSuccess: vi.fn(),
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        get: mockGet,
-        post: mockPost,
-    },
-    isAxiosError: (error: unknown) => !!error && typeof error === 'object' && 'isAxiosError' in error,
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('sonner', () => ({
     toast: {
@@ -58,8 +52,8 @@ const emptyIssues = {
 
 describe('IgsnRegistrationRunModal', () => {
     beforeEach(() => {
-        mockGet.mockReset();
-        mockPost.mockReset();
+        mockApi.get.mockReset();
+        mockApi.post.mockReset();
         mockToastSuccess.mockReset();
     });
 
@@ -68,7 +62,7 @@ describe('IgsnRegistrationRunModal', () => {
     });
 
     it('restores a running 1000-item registration and displays its progress and DataCite mode', async () => {
-        mockGet.mockResolvedValueOnce({ data: { run: baseRun } });
+        mockApi.get.mockResolvedValueOnce({ run: baseRun });
 
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={baseRun} />);
 
@@ -76,19 +70,19 @@ describe('IgsnRegistrationRunModal', () => {
         expect(screen.getByText('DataCite Test')).toBeInTheDocument();
         expect(screen.getByText('Registering at DataCite')).toBeInTheDocument();
         expect(screen.getByText('725')).toBeInTheDocument();
-        expect(mockGet).toHaveBeenCalledWith(`/igsns/batch-register/${baseRun.id}`);
+        expect(mockApi.get).toHaveBeenCalledWith(`/igsns/batch-register/${baseRun.id}`);
     });
 
     it('counts registered selections separately and closes an all-skipped simulation without confirming a preview', async () => {
         const run = { ...baseRun, status: 'completed' as const, is_simulation: true, processed: 2, total: 2, already_registered: 2, failed: 0 };
-        mockGet.mockImplementation(async (url: string) => (url.endsWith('/items') ? { data: emptyIssues } : { data: { run } }));
+        mockApi.get.mockImplementation(async (url: string) => (url.endsWith('/items') ? emptyIssues : { run }));
         const close = vi.fn();
         render(<IgsnRegistrationRunModal open onOpenChange={close} initialRun={run} />);
         expect(await screen.findByText('Already registered')).toBeVisible();
         expect(screen.queryByText('Loading preview…')).not.toBeInTheDocument();
         await userEvent.click(screen.getByRole('button', { name: 'Close preview' }));
         expect(close).toHaveBeenCalledWith(false);
-        expect(mockPost).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('renders the exact formatted JSON, copies it and confirms the batch on Escape', async () => {
@@ -99,13 +93,13 @@ describe('IgsnRegistrationRunModal', () => {
         const payload = {
             data: { id: 'sample-B', attributes: { titles: ['<sample>', 'A "quoted" title'], value: -1.5, checked: true, missing: null } },
         };
-        mockGet.mockImplementation(async (url: string) => {
-            if (url.endsWith('/items')) return { data: { items, pagination: { last_page: 1 } } };
-            if (url.endsWith('/items/0/preview')) return { data: { payload: firstPayload } };
-            if (url.endsWith('/items/1/preview')) return { data: { payload } };
-            return { data: { run } };
+        mockApi.get.mockImplementation(async (url: string) => {
+            if (url.endsWith('/items')) return { items, pagination: { last_page: 1 } };
+            if (url.endsWith('/items/0/preview')) return { payload: firstPayload };
+            if (url.endsWith('/items/1/preview')) return { payload };
+            return { run };
         });
-        mockPost.mockResolvedValue({ data: { run: { ...run, preview_confirmed_at: '2026-11-27' } } });
+        mockApi.post.mockResolvedValue({ run: { ...run, preview_confirmed_at: '2026-11-27' } });
         const close = vi.fn();
         const refresh = vi.fn();
         render(<IgsnRegistrationRunModal open onOpenChange={close} onTerminal={refresh} initialRun={run} />);
@@ -128,13 +122,13 @@ describe('IgsnRegistrationRunModal', () => {
         const code = await screen.findByLabelText('DataCite JSON request');
         expect(code.textContent).toBe(JSON.stringify(payload, null, 2));
         expect(code.querySelectorAll('span[class]').length).toBeGreaterThan(5);
-        expect(mockGet).toHaveBeenCalledWith(expect.stringContaining('/items/1/preview'), expect.anything());
+        expect(mockApi.get).toHaveBeenCalledWith(expect.stringContaining('/items/1/preview'), expect.anything());
         await user.click(screen.getByRole('button', { name: 'Copy JSON' }));
         expect(await navigator.clipboard.readText()).toBe(code.textContent);
-        expect(mockPost).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
         await user.keyboard('{Escape}');
         await waitFor(() => expect(close).toHaveBeenCalledWith(false));
-        expect(mockPost).toHaveBeenCalledWith(`/igsns/batch-register/${run.id}/confirm-preview`, {}, expect.anything());
+        expect(mockApi.post).toHaveBeenCalledWith(`/igsns/batch-register/${run.id}/confirm-preview`);
         expect(refresh).toHaveBeenCalledOnce();
     });
 
@@ -145,10 +139,10 @@ describe('IgsnRegistrationRunModal', () => {
             { id: 1, identifier: 'sample-A', status: 'failed', operation: 'register', error_message: 'No landing page configured.' },
             { id: 2, identifier: 'sample-B', status: 'preview_ready', operation: 'update', error_message: null },
         ];
-        mockGet.mockImplementation(async (url: string) => {
-            if (url.endsWith('/items')) return { data: { items, pagination: { last_page: 1 } } };
-            if (url.endsWith('/items/2/preview')) return { data: { payload: { data: { id: 'sample-B' } } } };
-            return { data: { run } };
+        mockApi.get.mockImplementation(async (url: string) => {
+            if (url.endsWith('/items')) return { items, pagination: { last_page: 1 } };
+            if (url.endsWith('/items/2/preview')) return { payload: { id: 'sample-B' } };
+            return { run };
         });
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={run} />);
 
@@ -160,13 +154,13 @@ describe('IgsnRegistrationRunModal', () => {
         expect(samples).toHaveTextContent('sample-A (failed)');
         expect(screen.getByRole('alert')).toHaveTextContent('No landing page configured.');
         expect(screen.queryByLabelText('DataCite JSON request')).not.toBeInTheDocument();
-        expect(mockGet).not.toHaveBeenCalledWith(expect.stringContaining('/items/1/preview'), expect.anything());
+        expect(mockApi.get).not.toHaveBeenCalledWith(expect.stringContaining('/items/1/preview'), expect.anything());
     });
 
     it('keeps a finished preview open when confirmation fails and allows retry', async () => {
         const run = { ...baseRun, status: 'completed' as const, is_simulation: true, processed: 1, failed: 0, cancelled: 0 };
-        mockGet.mockImplementation(async (url: string) => (url.endsWith('/items') ? { data: emptyIssues } : { data: { run } }));
-        mockPost.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ data: { run: { ...run, preview_confirmed_at: 'now' } } });
+        mockApi.get.mockImplementation(async (url: string) => (url.endsWith('/items') ? emptyIssues : { run }));
+        mockApi.post.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ run: { ...run, preview_confirmed_at: 'now' } });
         const close = vi.fn();
         render(<IgsnRegistrationRunModal open onOpenChange={close} initialRun={run} />);
         await userEvent.click(screen.getByRole('button', { name: 'Close preview' }));
@@ -178,40 +172,40 @@ describe('IgsnRegistrationRunModal', () => {
 
     it('keeps the newly selected run when a slower response for the preceding run arrives', async () => {
         const newer = { ...baseRun, id: 'second-run' };
-        let finishEarlier: (value: { data: { run: IgsnRegistrationRun } }) => void = () => {};
-        mockGet
+        let finishEarlier: (value: { run: IgsnRegistrationRun }) => void = () => {};
+        mockApi.get
             .mockReturnValueOnce(
                 new Promise((resolve) => {
                     finishEarlier = resolve;
                 }),
             )
-            .mockResolvedValueOnce({ data: { run: newer } });
+            .mockResolvedValueOnce({ run: newer });
         const onRunChange = vi.fn();
         const props = { open: true, onOpenChange: vi.fn(), onRunChange };
         const { rerender } = render(<IgsnRegistrationRunModal {...props} initialRun={baseRun} />);
         rerender(<IgsnRegistrationRunModal {...props} initialRun={newer} />);
         await waitFor(() => expect(onRunChange).toHaveBeenCalledWith(newer));
         await act(async () => {
-            finishEarlier({ data: { run: baseRun } });
+            finishEarlier({ run: baseRun });
         });
         expect(onRunChange).toHaveBeenCalledTimes(1);
     });
 
     it('polls a non-terminal registration while the dialog is open', async () => {
         vi.useFakeTimers();
-        mockGet.mockResolvedValue({ data: { run: baseRun } });
+        mockApi.get.mockResolvedValue({ run: baseRun });
 
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={baseRun} />);
 
         await act(async () => {
             await vi.advanceTimersByTimeAsync(100);
         });
-        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
 
         await act(async () => {
             await vi.advanceTimersByTimeAsync(3000);
         });
-        expect(mockGet).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it('loads paginated issues for a paused run and resumes it', async () => {
@@ -229,28 +223,26 @@ describe('IgsnRegistrationRunModal', () => {
             paused_at: null,
             can_resume: false,
         };
-        mockGet
-            .mockResolvedValueOnce({ data: { run: pausedRun } })
+        mockApi.get
+            .mockResolvedValueOnce({ run: pausedRun })
             .mockResolvedValueOnce({
-                data: {
-                    items: [
-                        {
-                            id: 7,
-                            resource_id: 42,
-                            identifier: '10.60510/FAILED-IGSN',
-                            status: 'failed',
-                            operation: 'register',
-                            attempts: 1,
-                            last_http_status: 401,
-                            error_message: 'DataCite authentication failed.',
-                            processed_at: '2026-08-30T10:09:00+02:00',
-                        },
-                    ],
-                    pagination: { current_page: 1, last_page: 2, total: 2 },
-                },
+                items: [
+                    {
+                        id: 7,
+                        resource_id: 42,
+                        identifier: '10.60510/FAILED-IGSN',
+                        status: 'failed',
+                        operation: 'register',
+                        attempts: 1,
+                        last_http_status: 401,
+                        error_message: 'DataCite authentication failed.',
+                        processed_at: '2026-08-30T10:09:00+02:00',
+                    },
+                ],
+                pagination: { current_page: 1, last_page: 2, total: 2 },
             })
-            .mockResolvedValueOnce({ data: emptyIssues });
-        mockPost.mockResolvedValueOnce({ data: { run: resumedRun } });
+            .mockResolvedValueOnce(emptyIssues);
+        mockApi.post.mockResolvedValueOnce({ run: resumedRun });
         const user = userEvent.setup();
 
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={pausedRun} />);
@@ -260,11 +252,7 @@ describe('IgsnRegistrationRunModal', () => {
         await user.click(screen.getByRole('button', { name: /Resume/ }));
 
         await waitFor(() => {
-            expect(mockPost).toHaveBeenCalledWith(
-                `/igsns/batch-register/${baseRun.id}/resume`,
-                {},
-                expect.objectContaining({ headers: expect.any(Object) }),
-            );
+            expect(mockApi.post).toHaveBeenCalledWith(`/igsns/batch-register/${baseRun.id}/resume`);
         });
         expect(mockToastSuccess).toHaveBeenCalledWith('IGSN registration queued.');
     });
@@ -272,23 +260,18 @@ describe('IgsnRegistrationRunModal', () => {
     it('keeps the current issues visible while the next page loads', async () => {
         const pausedRun: IgsnRegistrationRun = { ...baseRun, status: 'paused', can_resume: true };
         const page = (current: number) => ({
-            data: {
-                items: [{ id: current, identifier: `ISSUE-${current}`, status: 'failed', error_message: null }],
-                pagination: { current_page: current, last_page: 2, total: 2 },
-            },
+            items: [{ id: current, identifier: `ISSUE-${current}`, status: 'failed', error_message: null }],
+            pagination: { current_page: current, last_page: 2, total: 2 },
         });
         const secondPage = Promise.withResolvers<ReturnType<typeof page>>();
-        mockGet
-            .mockResolvedValueOnce({ data: { run: pausedRun } })
-            .mockResolvedValueOnce(page(1))
-            .mockReturnValueOnce(secondPage.promise);
+        mockApi.get.mockResolvedValueOnce({ run: pausedRun }).mockResolvedValueOnce(page(1)).mockReturnValueOnce(secondPage.promise);
         const user = userEvent.setup();
 
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={pausedRun} />);
         await screen.findByText('ISSUE-1');
         await user.click(screen.getByRole('button', { name: 'Next' }));
 
-        expect(mockGet).toHaveBeenLastCalledWith(`/igsns/batch-register/${pausedRun.id}/items`, { params: { issues: 1, page: 2 } });
+        expect(mockApi.get).toHaveBeenLastCalledWith(`/igsns/batch-register/${pausedRun.id}/items`, { params: { issues: 1, page: 2 } });
         expect(screen.getByText('ISSUE-1')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
 
@@ -309,23 +292,21 @@ describe('IgsnRegistrationRunModal', () => {
             ...pausedRun,
             processed: 276,
         };
-        mockGet.mockResolvedValueOnce({ data: { run: pausedRun } }).mockResolvedValueOnce({
-            data: {
-                items: [
-                    {
-                        id: 7,
-                        resource_id: 42,
-                        identifier: '10.60510/PERSISTENT-ISSUE',
-                        status: 'failed',
-                        operation: 'register',
-                        attempts: 1,
-                        last_http_status: 401,
-                        error_message: 'DataCite authentication failed.',
-                        processed_at: '2026-08-30T10:09:00+02:00',
-                    },
-                ],
-                pagination: { current_page: 2, last_page: 3, total: 3 },
-            },
+        mockApi.get.mockResolvedValueOnce({ run: pausedRun }).mockResolvedValueOnce({
+            items: [
+                {
+                    id: 7,
+                    resource_id: 42,
+                    identifier: '10.60510/PERSISTENT-ISSUE',
+                    status: 'failed',
+                    operation: 'register',
+                    attempts: 1,
+                    last_http_status: 401,
+                    error_message: 'DataCite authentication failed.',
+                    processed_at: '2026-08-30T10:09:00+02:00',
+                },
+            ],
+            pagination: { current_page: 2, last_page: 3, total: 3 },
         });
         const onOpenChange = vi.fn();
         const { rerender } = render(<IgsnRegistrationRunModal open onOpenChange={onOpenChange} initialRun={pausedRun} />);
@@ -346,8 +327,8 @@ describe('IgsnRegistrationRunModal', () => {
             status: 'cancel_requested',
             can_cancel: false,
         };
-        mockGet.mockResolvedValueOnce({ data: { run: baseRun } });
-        mockPost.mockResolvedValueOnce({ data: { run: cancellationRequested } });
+        mockApi.get.mockResolvedValueOnce({ run: baseRun });
+        mockApi.post.mockResolvedValueOnce({ run: cancellationRequested });
         const onOpenChange = vi.fn();
         const user = userEvent.setup();
 
@@ -356,11 +337,7 @@ describe('IgsnRegistrationRunModal', () => {
         await user.click(await screen.findByRole('button', { name: 'Request cancellation' }));
 
         await waitFor(() => {
-            expect(mockPost).toHaveBeenCalledWith(
-                `/igsns/batch-register/${baseRun.id}/cancel`,
-                {},
-                expect.objectContaining({ headers: expect.any(Object) }),
-            );
+            expect(mockApi.post).toHaveBeenCalledWith(`/igsns/batch-register/${baseRun.id}/cancel`);
         });
         expect(onOpenChange).not.toHaveBeenCalled();
         expect(mockToastSuccess).toHaveBeenCalledWith('Cancellation requested.');
@@ -377,35 +354,31 @@ describe('IgsnRegistrationRunModal', () => {
             can_cancel: false,
             can_retry_failed: true,
         };
-        mockGet.mockResolvedValueOnce({ data: { run: completedRun } }).mockResolvedValueOnce({
-            data: {
-                items: [
-                    {
-                        id: 8,
-                        resource_id: 43,
-                        identifier: '10.60510/INVALID-IGSN',
-                        status: 'failed',
-                        operation: 'register',
-                        attempts: 1,
-                        last_http_status: 422,
-                        error_message: 'DataCite rejected the metadata.',
-                        processed_at: '2026-08-30T10:19:00+02:00',
-                    },
-                ],
-                pagination: { current_page: 1, last_page: 1, total: 1 },
-            },
-        });
-        mockPost.mockResolvedValueOnce({
-            data: {
-                run: {
-                    ...completedRun,
-                    status: 'queued',
-                    processed: 995,
-                    failed: 0,
-                    completed_at: null,
-                    can_cancel: true,
-                    can_retry_failed: false,
+        mockApi.get.mockResolvedValueOnce({ run: completedRun }).mockResolvedValueOnce({
+            items: [
+                {
+                    id: 8,
+                    resource_id: 43,
+                    identifier: '10.60510/INVALID-IGSN',
+                    status: 'failed',
+                    operation: 'register',
+                    attempts: 1,
+                    last_http_status: 422,
+                    error_message: 'DataCite rejected the metadata.',
+                    processed_at: '2026-08-30T10:19:00+02:00',
                 },
+            ],
+            pagination: { current_page: 1, last_page: 1, total: 1 },
+        });
+        mockApi.post.mockResolvedValueOnce({
+            run: {
+                ...completedRun,
+                status: 'queued',
+                processed: 995,
+                failed: 0,
+                completed_at: null,
+                can_cancel: true,
+                can_retry_failed: false,
             },
         });
         const onTerminal = vi.fn();
@@ -418,21 +391,14 @@ describe('IgsnRegistrationRunModal', () => {
         await user.click(screen.getByRole('button', { name: /Retry failed/ }));
 
         await waitFor(() => {
-            expect(mockPost).toHaveBeenCalledWith(
-                `/igsns/batch-register/${baseRun.id}/retry-failed`,
-                {},
-                expect.objectContaining({ headers: expect.any(Object) }),
-            );
+            expect(mockApi.post).toHaveBeenCalledWith(`/igsns/batch-register/${baseRun.id}/retry-failed`);
         });
         expect(mockToastSuccess).toHaveBeenCalledWith('IGSN registration queued.');
     });
 
     it('shows a server status error and still allows the dialog to close', async () => {
-        const requestError = Object.assign(new Error('Request failed'), {
-            isAxiosError: true,
-            response: { data: { message: 'Registration status is temporarily unavailable.' } },
-        });
-        mockGet.mockRejectedValueOnce(requestError);
+        const requestError = new ApiError('Request failed', 422, { message: 'Registration status is temporarily unavailable.' });
+        mockApi.get.mockRejectedValueOnce(requestError);
         const onOpenChange = vi.fn();
         const user = userEvent.setup();
 
@@ -445,11 +411,8 @@ describe('IgsnRegistrationRunModal', () => {
 
     it('clears a transient polling error after the next successful refresh', async () => {
         vi.useFakeTimers();
-        const requestError = Object.assign(new Error('Request failed'), {
-            isAxiosError: true,
-            response: { data: { message: 'Registration status is temporarily unavailable.' } },
-        });
-        mockGet.mockRejectedValueOnce(requestError).mockResolvedValue({ data: { run: baseRun } });
+        const requestError = new ApiError('Request failed', 422, { message: 'Registration status is temporarily unavailable.' });
+        mockApi.get.mockRejectedValueOnce(requestError).mockResolvedValue({ run: baseRun });
 
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={baseRun} />);
 

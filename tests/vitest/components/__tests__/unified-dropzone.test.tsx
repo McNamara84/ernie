@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,12 +20,6 @@ vi.mock('@/routes/dashboard', () => ({
 }));
 vi.mock('@/routes/igsns', () => ({
     index: { url: () => '/igsns' },
-}));
-
-// Mock CSRF
-const { mockBuildCsrfHeaders } = vi.hoisted(() => ({ mockBuildCsrfHeaders: vi.fn<() => Record<string, string>>() }));
-vi.mock('@/lib/csrf-token', () => ({
-    buildCsrfHeaders: mockBuildCsrfHeaders,
 }));
 
 // Mock sonner - the module exports toast as a function with methods
@@ -83,7 +77,7 @@ describe('UnifiedDropzone', () => {
         mockOnXmlUpload.mockClear();
         mockOnJsonUpload.mockClear();
         window.localStorage.clear();
-        mockBuildCsrfHeaders.mockReturnValue({ 'X-CSRF-TOKEN': 'test-token' });
+        document.head.innerHTML = '<meta name="csrf-token" content="test-token">';
         mockOnXmlUpload.mockImplementation(async (files: File[]) => ({
             success: true,
             uploadKind: 'datacite',
@@ -264,8 +258,7 @@ describe('UnifiedDropzone', () => {
     });
 
     describe('CSV import', () => {
-        it.each(['X-CSRF-TOKEN', 'X-XSRF-TOKEN'])('submits multipart CSV with %s and renders the committed result', async (csrfHeader) => {
-            mockBuildCsrfHeaders.mockReturnValue({ [csrfHeader]: 'test-token' });
+        it('submits multipart CSV and renders the committed result', async () => {
             const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(receipt()).mockResolvedValueOnce(status());
             const file = createFile('samples.csv', 'text/csv');
 
@@ -273,26 +266,12 @@ describe('UnifiedDropzone', () => {
             await userEvent.upload(screen.getByTestId('unified-file-input'), file);
 
             expect(await screen.findByTestId('dropzone-success-alert')).toHaveTextContent('samples.csv imported 3 IGSN resource(s)');
-            expect(fetchSpy).toHaveBeenNthCalledWith(
-                1,
-                '/dashboard/upload-igsn-csv',
-                expect.objectContaining({
-                    method: 'POST',
-                    headers: { [csrfHeader]: 'test-token', Accept: 'application/json' },
-                    credentials: 'same-origin',
-                }),
-            );
+            expect(fetchSpy).toHaveBeenNthCalledWith(1, '/dashboard/upload-igsn-csv', expect.objectContaining({ method: 'POST' }));
+            expect((fetchSpy.mock.calls[0][1]?.headers as Headers).get('X-CSRF-TOKEN')).toBe('test-token');
             const body = fetchSpy.mock.calls[0][1]?.body as FormData;
             expect(body.get('file')).toEqual(file);
             expect(body.get('request_id')).toMatch(/^[a-f0-9-]{36}$/);
-            expect(fetchSpy).toHaveBeenNthCalledWith(
-                2,
-                statusUrl + '?page=1',
-                expect.objectContaining({
-                    headers: { Accept: 'application/json' },
-                    credentials: 'same-origin',
-                }),
-            );
+            expect(fetchSpy).toHaveBeenNthCalledWith(2, statusUrl + '?page=1', expect.objectContaining({ method: 'GET' }));
 
             await userEvent.click(screen.getByRole('button', { name: 'View IGSNs' }));
             expect(mockVisit).toHaveBeenCalledWith('/igsns');
@@ -404,7 +383,6 @@ describe('UnifiedDropzone', () => {
                     statusUrl,
                     expect.objectContaining({
                         method: 'PATCH',
-                        headers: expect.objectContaining({ 'X-CSRF-TOKEN': 'test-token' }),
                         body: JSON.stringify({ paused }),
                     }),
                 );
@@ -551,6 +529,32 @@ describe('UnifiedDropzone', () => {
             expect(screen.getByTestId('unified-dropzone')).toBeInTheDocument();
         });
 
+        it('repeats the upload with a new token after a single HTTP 419 response', async () => {
+            const uploads: FormData[] = [];
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+                if (url === '/sanctum/csrf-cookie') {
+                    document.cookie = 'XSRF-TOKEN=new-token';
+                    return new Response(null, { status: 204 });
+                }
+                if (options?.method !== 'POST') return status();
+                uploads.push(options.body as FormData);
+                return uploads.length === 1 ? new Response('<h1>Page expired</h1>', { status: 419 }) : receipt();
+            });
+
+            try {
+                render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+                await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
+
+                expect(await screen.findByTestId('dropzone-success-alert')).toHaveTextContent('samples.csv imported 3 IGSN resource(s)');
+                expect(uploads).toHaveLength(2);
+                expect(uploads[1].get('request_id')).toBe(uploads[0].get('request_id'));
+                const headers = fetchSpy.mock.calls[2][1]?.headers as Headers;
+                expect([headers.get('X-CSRF-TOKEN'), headers.get('X-XSRF-TOKEN')]).toEqual([null, 'new-token']);
+            } finally {
+                document.cookie = 'XSRF-TOKEN=; Max-Age=0';
+            }
+        });
+
         it.each([
             { code: 401, action: 'Log in again' },
             { code: 419, action: 'Reload page' },
@@ -559,15 +563,6 @@ describe('UnifiedDropzone', () => {
             render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
             await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
             expect(await screen.findByText(action)).toBeInTheDocument();
-        });
-
-        it('asks the user to reload before sending a CSV without a CSRF token', async () => {
-            mockBuildCsrfHeaders.mockReturnValue({});
-            const fetchSpy = vi.spyOn(globalThis, 'fetch');
-            render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
-            await userEvent.upload(screen.getByTestId('unified-file-input'), createFile('samples.csv', 'text/csv'));
-            expect(await screen.findByRole('button', { name: 'Reload page' })).toBeInTheDocument();
-            expect(fetchSpy).not.toHaveBeenCalled();
         });
     });
 
@@ -598,6 +593,81 @@ describe('UnifiedDropzone', () => {
         render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
         await userEvent.upload(screen.getByTestId('unified-file-input'), new File(['<resource/>'], 'locations.xml', { type: 'application/xml' }));
         expect(await screen.findByText('2 identical location entries were merged.')).toBeInTheDocument();
+    });
+
+    it('lists every related identifier that was not imported and names the incomplete ones', async () => {
+        mockOnXmlUpload.mockResolvedValue({
+            success: true,
+            uploadKind: 'datacite',
+            filename: 'elmo.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            relatedIdentifierReport: {
+                withoutType: 2,
+                notImported: [
+                    { entry: 2, identifier: '20.500.12345/abc', reason: 'The relation type is missing.' },
+                    { entry: 5, identifier: '', reason: 'The identifier is empty.' },
+                ],
+            },
+        });
+        render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+        await userEvent.upload(screen.getByTestId('unified-file-input'), new File(['<resource/>'], 'elmo.xml', { type: 'application/xml' }));
+
+        const notice = await screen.findByTestId('related-identifier-import-notice');
+        expect(notice).toHaveTextContent('2 related identifiers were not imported');
+        expect(within(notice).getAllByRole('listitem').map((entry) => entry.textContent)).toEqual([
+            'Entry 2 (20.500.12345/abc): The relation type is missing.',
+            'Entry 5: The identifier is empty.',
+        ]);
+        expect(notice).toHaveTextContent('2 related identifiers have no recognized type.');
+        expect(mockToastSuccess).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Open in editor' })).toBeInTheDocument();
+    });
+
+    it.each([
+        {
+            case: 'only incomplete entries',
+            report: { withoutType: 1, notImported: [] },
+            shown: ['Related Work is incomplete', '1 related identifier has no recognized type.'],
+            hidden: 'not imported',
+        },
+        {
+            case: 'only entries that were not imported',
+            report: { withoutType: 0, notImported: [{ entry: 1, identifier: '', reason: 'The identifier is empty.' }] },
+            shown: ['1 related identifier was not imported', 'Entry 1: The identifier is empty.'],
+            hidden: 'no recognized type',
+        },
+    ])('mentions nothing else for $case', async ({ report, shown, hidden }) => {
+        mockOnXmlUpload.mockResolvedValue({
+            success: true,
+            uploadKind: 'datacite',
+            filename: 'elmo.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            relatedIdentifierReport: report,
+        });
+        render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+        await userEvent.upload(screen.getByTestId('unified-file-input'), new File(['<resource/>'], 'elmo.xml', { type: 'application/xml' }));
+
+        const notice = await screen.findByTestId('related-identifier-import-notice');
+        shown.forEach((text) => expect(notice).toHaveTextContent(text));
+        expect(notice).not.toHaveTextContent(hidden);
+    });
+
+    it('shows no related identifier notice after a complete import', async () => {
+        mockOnXmlUpload.mockResolvedValue({
+            success: true,
+            uploadKind: 'datacite',
+            filename: 'complete.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+        });
+        render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+        await userEvent.upload(screen.getByTestId('unified-file-input'), new File(['<resource/>'], 'complete.xml', { type: 'application/xml' }));
+
+        expect(await screen.findByTestId('dropzone-success-alert')).toBeInTheDocument();
+        expect(screen.queryByTestId('related-identifier-import-notice')).not.toBeInTheDocument();
+        expect(mockToastSuccess).toHaveBeenCalledWith('Upload finished: complete.xml', expect.anything());
     });
 
     describe('browse button', () => {

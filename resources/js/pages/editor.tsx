@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useEditorLoadTimeline } from '@/hooks/use-editor-load-timeline';
 import { useEditorSlowLoadReporter } from '@/hooks/use-editor-slow-load-reporter';
 import AppLayout from '@/layouts/app-layout';
+import { apiRequest } from '@/lib/api-client';
 import type { ContentMetadata } from '@/lib/content-metadata';
 import type { DoiPublicationSummary } from '@/lib/datacite-registration';
 import { clearEditorLoadTimeline, EDITOR_CLIENT_READY_PROGRESS, EDITOR_RESOURCE_TYPES_PROGRESS } from '@/lib/editor-load';
@@ -83,12 +84,7 @@ const CLIENT_VOCABULARY_COUNT = 8;
 const CLIENT_VOCABULARIES_MAX_PROGRESS = 99;
 
 async function fetchEditorOption<T>(url: string, onCompleted: () => void): Promise<T> {
-    const response = await fetch(url);
-    if (!response.ok) {
-        throw new Error(`Failed to load editor option: ${url}`);
-    }
-
-    const data = (await response.json()) as T;
+    const data = await apiRequest<T>(url);
     onCompleted();
 
     return data;
@@ -185,12 +181,7 @@ export default function Editor({
         // This prevents 419 errors on fresh container starts and avoids duplicate requests.
         try {
             const warmupResult: WarmupResponse<ResourceType[]> = await warmupSession<ResourceType[]>();
-            const resourceTypesData = !warmupResult.success
-                ? await fetch('/api/v1/resource-types/ernie').then((res) => {
-                      if (!res.ok) throw new Error('Failed to fetch resource types');
-                      return res.json() as Promise<ResourceType[]>;
-                  })
-                : warmupResult.data;
+            const resourceTypesData = !warmupResult.success ? await apiRequest<ResourceType[]>('/api/v1/resource-types/ernie') : warmupResult.data;
 
             if (!warmupResult.success && import.meta.env.DEV) {
                 console.warn('[Editor] Session warmup failed - CSRF errors may occur on first form submission');

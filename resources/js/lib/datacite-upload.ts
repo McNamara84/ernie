@@ -1,56 +1,21 @@
 import type { DataCiteUploadResult } from '@/components/unified-dropzone';
-import { buildCsrfHeaders } from '@/lib/csrf-token';
+import { ApiError, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { relatedIdentifierReport } from '@/lib/related-identifier-import-report';
 import { editor as editorRoute } from '@/routes';
 import { uploadJson as uploadJsonRoute, uploadXml as uploadXmlRoute } from '@/routes/dashboard';
-import type { UploadErrorResponse } from '@/types/upload';
-
-type UploadSessionResponse = {
-    deduplicatedGeoLocations?: number;
-    resourceId?: number | string | null;
-    sessionKey?: string | null;
-};
+import type { JsonUploadSuccessResponse, XmlUploadSuccessResponse } from '@/types/upload';
 
 async function uploadSessionFile(file: File, route: { url: () => string }, sessionQueryKey: string): Promise<DataCiteUploadResult> {
-    const csrfHeaders = buildCsrfHeaders();
-
-    if (!csrfHeaders['X-CSRF-TOKEN'] && !csrfHeaders['X-XSRF-TOKEN']) {
-        throw new Error('CSRF token not found. Please reload the page (Ctrl+F5) and try again.');
-    }
-
     const formData = new FormData();
     formData.append('file', file);
     const filename = file.name;
 
     try {
-        const response = await fetch(route.url(), {
-            method: 'POST',
-            body: formData,
-            headers: csrfHeaders,
-            credentials: 'same-origin',
-        });
-
-        if (!response.ok) {
-            if (response.status === 419) {
-                window.location.reload();
-                throw new Error('Session expired. Reloading page...');
-            }
-
-            let message = `Failed to upload ${filename}`;
-            try {
-                const errorData: UploadErrorResponse = await response.json();
-                if (errorData.message) {
-                    message = errorData.message;
-                }
-            } catch {
-                // A non-JSON error response may come from a proxy or server failure.
-            }
-            throw new Error(message);
-        }
-
-        const data: UploadSessionResponse = await response.json();
+        const data = await apiRequest<XmlUploadSuccessResponse | JsonUploadSuccessResponse>(route.url(), { method: 'POST', body: formData });
         const merged = data.deduplicatedGeoLocations ?? 0;
         const mergeMessage = merged > 0 ? `${merged} identical location ${merged === 1 ? 'entry was' : 'entries were'} merged.` : null;
         const resourceId = data.resourceId !== undefined && data.resourceId !== null ? String(data.resourceId).trim() : '';
+        const report = 'relatedIdentifiersWithoutType' in data ? relatedIdentifierReport(data) : null;
         const sessionKey = data.sessionKey ? String(data.sessionKey).trim() : '';
 
         if (resourceId !== '') {
@@ -62,6 +27,7 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
                 sessionKey: sessionKey || null,
                 editorUrl: editorRoute({ query: { resourceId } }).url,
                 ...(mergeMessage ? { message: mergeMessage } : {}),
+                ...(report ? { relatedIdentifierReport: report } : {}),
             };
         }
 
@@ -74,16 +40,17 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
                 sessionKey,
                 editorUrl: editorRoute({ query: { [sessionQueryKey]: sessionKey } }).url,
                 ...(mergeMessage ? { message: mergeMessage } : {}),
+                ...(report ? { relatedIdentifierReport: report } : {}),
             };
         }
 
         throw new Error('Upload completed but no editor target was returned for ' + filename + '.');
     } catch (error) {
         console.error(`${sessionQueryKey} upload failed`, error);
-        if (error instanceof Error) {
+        if (error instanceof Error && !(error instanceof ApiError)) {
             throw error;
         }
-        throw new Error(`Failed to upload ${filename}`, { cause: error });
+        throw new Error(apiErrorMessage(error, `Failed to upload ${filename}`), { cause: error });
     }
 }
 

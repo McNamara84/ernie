@@ -1,13 +1,14 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { CurationText, locationHref } from '@/components/curation-workflow/curation-text';
 import CurationPanel, { CurationContent } from '@/components/curation-workflow/CurationPanel';
+import { ApiError } from '@/lib/api-client';
 import type { CurationEvent, CurationPanelData } from '@/types/curation';
 
-vi.mock('axios', () => ({ default: { get: vi.fn(), request: vi.fn(), isAxiosError: vi.fn(() => true) } }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 function panel(overrides: Partial<CurationPanelData> = {}): CurationPanelData {
     return {
@@ -62,24 +63,27 @@ function panel(overrides: Partial<CurationPanelData> = {}): CurationPanelData {
 
 let data: CurationPanelData;
 let events: CurationEvent[];
+/** Answers every request that changes the curation. */
+const save = vi.fn();
 beforeEach(() => {
     data = panel();
     events = [];
-    vi.mocked(axios.get).mockImplementation(async (url) => ({
-        data: String(url).includes('/events')
+    mockApi.get.mockImplementation(async (url) =>
+        String(url).includes('/events')
             ? { data: events, next_cursor: null }
             : String(url).includes('/curation/users')
               ? [{ id: 2, name: 'Next Curator', email: 'next@example.org' }]
               : data,
-    }));
-    vi.mocked(axios.request).mockImplementation(async () => ({ data }));
+    );
+    save.mockImplementation(async () => data);
+    for (const method of ['post', 'put', 'patch', 'delete'] as const) mockApi[method].mockImplementation(save);
 });
 
 describe('Curation panel', () => {
     it('loads only when opened and stays disabled before the first save', async () => {
         const { rerender } = render(<CurationPanel resourceId={null} />);
         expect(screen.getByRole('button', { name: 'Curation' })).toBeDisabled();
-        expect(axios.get).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
         rerender(<CurationPanel resourceId={1} />);
         await userEvent.click(screen.getByRole('button', { name: 'Curation' }));
         expect(await screen.findByRole('checkbox', { name: 'Data received' })).toBeEnabled();
@@ -94,7 +98,7 @@ describe('Curation panel', () => {
         for (const name of ['Not applicable', 'Edit working state', 'Add data location', 'Add note', 'Hand over', 'Check all']) {
             expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
         }
-        expect(axios.request).not.toHaveBeenCalled();
+        expect(save).not.toHaveBeenCalled();
     });
 
     it('offers Check all only after curation starts', async () => {
@@ -117,8 +121,8 @@ describe('Curation panel', () => {
         };
         data.items = [open, done, exempt, { ...automatic, state: 'open' }];
         data.summary = { ...data.summary, progress: 2, manual_open: 1 };
-        let finish!: (response: { data: CurationPanelData }) => void;
-        vi.mocked(axios.request).mockImplementationOnce(
+        let finish!: (response: CurationPanelData) => void;
+        save.mockImplementationOnce(
             () =>
                 new Promise((resolve) => {
                     finish = resolve;
@@ -130,11 +134,9 @@ describe('Curation panel', () => {
         expect(button).toBeDisabled();
         expect(screen.getByRole('checkbox', { name: 'Data received' })).not.toBeChecked();
         await userEvent.click(button);
-        expect(axios.request).toHaveBeenCalledTimes(1);
-        expect(axios.request).toHaveBeenCalledWith({
-            url: '/resources/1/curation/checklist/complete-all',
-            method: 'post',
-            data: { revisions: { data_received: 2, metadata_curated: 1, authors_informed: 3 } },
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(mockApi.post).toHaveBeenCalledWith('/resources/1/curation/checklist/complete-all', {
+            revisions: { data_received: 2, metadata_curated: 1, authors_informed: 3 },
         });
 
         const saved: CurationPanelData = {
@@ -142,7 +144,7 @@ describe('Curation panel', () => {
             items: [{ ...open, state: 'done', revision: 3 }, ...data.items.slice(1)],
             summary: { ...data.summary, progress: 3, manual_open: 0 },
         };
-        await act(async () => finish({ data: saved }));
+        await act(async () => finish(saved));
         expect(await screen.findByText('3 of 13 done · Open curation')).toBeVisible();
         expect(screen.getByRole('checkbox', { name: 'Data received' })).toBeChecked();
         expect(screen.getByText('Archived').closest('p')).toHaveTextContent('Not applicable: Archived');
@@ -151,7 +153,7 @@ describe('Curation panel', () => {
     });
 
     it('reloads a conflicting checklist before retrying Check all with the current revisions', async () => {
-        vi.mocked(axios.request).mockRejectedValueOnce({ response: { status: 409 } });
+        save.mockRejectedValueOnce(new ApiError('Request failed', 409));
         render(<CurationContent resourceId={1} />);
         const button = await screen.findByRole('button', { name: 'Check all' });
         await userEvent.click(button);
@@ -161,24 +163,16 @@ describe('Curation panel', () => {
         data.items[0].revision = 4;
         await userEvent.click(screen.getByRole('button', { name: 'Reload curation' }));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-        expect(axios.request).toHaveBeenCalledTimes(1);
+        expect(save).toHaveBeenCalledTimes(1);
         await userEvent.click(button);
-        expect(axios.request).toHaveBeenLastCalledWith({
-            url: '/resources/1/curation/checklist/complete-all',
-            method: 'post',
-            data: { revisions: { data_received: 4 } },
-        });
+        expect(mockApi.post).toHaveBeenLastCalledWith('/resources/1/curation/checklist/complete-all', { revisions: { data_received: 4 } });
     });
 
     it('writes the displayed revision and keeps conflicts actionable', async () => {
-        vi.mocked(axios.request).mockRejectedValueOnce({ response: { status: 409 } });
+        save.mockRejectedValueOnce(new ApiError('Request failed', 409));
         render(<CurationContent resourceId={1} />);
         await userEvent.click(await screen.findByRole('checkbox', { name: 'Data received' }));
-        expect(axios.request).toHaveBeenCalledWith({
-            url: '/resources/1/curation/checklist/data_received',
-            method: 'patch',
-            data: { state: 'done', revision: 2 },
-        });
+        expect(mockApi.patch).toHaveBeenCalledWith('/resources/1/curation/checklist/data_received', { state: 'done', revision: 2 });
         expect(await screen.findByRole('alert')).toHaveTextContent('changed in another session');
         expect(screen.getByRole('checkbox', { name: 'Data received' })).not.toBeChecked();
         await userEvent.click(screen.getByRole('button', { name: 'Reload curation' }));
@@ -186,7 +180,7 @@ describe('Curation panel', () => {
     });
 
     it('requires a reason for not-applicable items and preserves it after a save failure', async () => {
-        vi.mocked(axios.request).mockRejectedValueOnce(new Error('Network unavailable'));
+        save.mockRejectedValueOnce(new Error('Network unavailable'));
         render(<CurationContent resourceId={1} />);
         await userEvent.click(await screen.findByRole('button', { name: 'Not applicable' }));
         expect(screen.getByRole('button', { name: 'Save reason' })).toBeDisabled();
@@ -197,8 +191,8 @@ describe('Curation panel', () => {
     });
 
     it('does not overwrite a mutation with a focus refresh', async () => {
-        let resolve!: (value: { data: CurationPanelData }) => void;
-        vi.mocked(axios.request).mockImplementationOnce(
+        let resolve!: (value: CurationPanelData) => void;
+        save.mockImplementationOnce(
             () =>
                 new Promise((done) => {
                     resolve = done;
@@ -206,19 +200,19 @@ describe('Curation panel', () => {
         );
         render(<CurationContent resourceId={1} />);
         await userEvent.click(await screen.findByRole('checkbox', { name: 'Data received' }));
-        const calls = vi.mocked(axios.get).mock.calls.length;
+        const calls = mockApi.get.mock.calls.length;
         fireEvent(window, new Event('focus'));
-        expect(axios.get).toHaveBeenCalledTimes(calls);
+        expect(mockApi.get).toHaveBeenCalledTimes(calls);
         const saved = panel();
         saved.items[0].state = 'done';
         data = saved;
-        await act(async () => resolve({ data: saved }));
+        await act(async () => resolve(saved));
         await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Data received' })).toBeChecked());
     });
 
     it('keeps a curation save when metadata autosave finishes concurrently', async () => {
-        let resolve!: (value: { data: CurationPanelData }) => void;
-        vi.mocked(axios.request).mockImplementationOnce(
+        let resolve!: (value: CurationPanelData) => void;
+        save.mockImplementationOnce(
             () =>
                 new Promise((done) => {
                     resolve = done;
@@ -229,14 +223,14 @@ describe('Curation panel', () => {
         rerender(<CurationContent resourceId={1} refreshKey />);
         data = panel();
         data.items[0].state = 'done';
-        await act(async () => resolve({ data }));
+        await act(async () => resolve(data));
         await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Data received' })).toBeChecked());
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('preserves a failed save message when an autosave refresh is pending', async () => {
         let reject!: (error: Error) => void;
-        vi.mocked(axios.request).mockImplementationOnce(
+        save.mockImplementationOnce(
             () =>
                 new Promise((_resolve, fail) => {
                     reject = fail;
@@ -251,16 +245,16 @@ describe('Curation panel', () => {
     });
 
     it('refreshes once after a save when an autosave finished in the meantime', async () => {
-        const save = Promise.withResolvers<{ data: CurationPanelData }>();
-        vi.mocked(axios.request).mockReturnValueOnce(save.promise);
+        const pendingSave = Promise.withResolvers<CurationPanelData>();
+        save.mockReturnValueOnce(pendingSave.promise);
         const { rerender } = render(<CurationContent resourceId={1} />);
         await userEvent.click(await screen.findByRole('checkbox', { name: 'Data received' }));
-        const panelRequests = () => vi.mocked(axios.get).mock.calls.filter(([url]) => url === '/resources/1/curation').length;
+        const panelRequests = () => mockApi.get.mock.calls.filter(([url]) => url === '/resources/1/curation').length;
         rerender(<CurationContent resourceId={1} refreshKey />);
         expect(panelRequests()).toBe(1);
 
         data = panel({ summary: { ...panel().summary, progress: 7 } });
-        await act(async () => save.resolve({ data: panel({ summary: { ...panel().summary, progress: 2 } }) }));
+        await act(async () => pendingSave.resolve(panel({ summary: { ...panel().summary, progress: 2 } })));
         expect(await screen.findByText(/^7 of 13 done/)).toBeVisible();
         expect(panelRequests()).toBe(2);
     });
@@ -268,7 +262,7 @@ describe('Curation panel', () => {
     it('keeps showing the checklist when a refresh on focus fails', async () => {
         render(<CurationContent resourceId={1} />);
         await screen.findByRole('checkbox', { name: 'Data received' });
-        vi.mocked(axios.get).mockRejectedValueOnce(new Error('Offline'));
+        mockApi.get.mockRejectedValueOnce(new Error('Offline'));
         fireEvent(window, new Event('focus'));
         expect(await screen.findByRole('alert')).toHaveTextContent('Could not load curation. Please retry.');
         expect(screen.getByRole('checkbox', { name: 'Data received' })).toBeEnabled();
@@ -278,8 +272,8 @@ describe('Curation panel', () => {
     });
 
     it('discards an old resource response after changing the resource', async () => {
-        let resolve!: (value: { data: CurationPanelData }) => void;
-        vi.mocked(axios.get).mockImplementationOnce(
+        let resolve!: (value: CurationPanelData) => void;
+        mockApi.get.mockImplementationOnce(
             () =>
                 new Promise((done) => {
                     resolve = done;
@@ -290,7 +284,7 @@ describe('Curation panel', () => {
         data = panel({ resource_id: 2, curators: [{ id: 1, name: 'New resource curator' }] });
         rerender(<CurationPanel resourceId={2} />);
         expect(await screen.findByText(/Lead: New resource curator/)).toBeVisible();
-        await act(async () => resolve({ data: panel() }));
+        await act(async () => resolve(panel()));
         expect(screen.getByText(/Lead: New resource curator/)).toBeVisible();
     });
 
@@ -303,10 +297,9 @@ describe('Curation panel', () => {
         await userEvent.click(screen.getByRole('combobox', { name: 'Waiting for reply from' }));
         await userEvent.click(screen.getByRole('option', { name: 'Colleague' }));
         await userEvent.click(screen.getByRole('button', { name: 'Save working state' }));
-        expect(axios.request).toHaveBeenCalledWith(
-            expect.objectContaining({
-                data: expect.objectContaining({ revision: 3, waiting_for: 'colleague', needs_help_text: 'Check coordinates' }),
-            }),
+        expect(save).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ revision: 3, waiting_for: 'colleague', needs_help_text: 'Check coordinates' }),
         );
     });
 
@@ -347,12 +340,9 @@ describe('Curation panel', () => {
             payload: {},
         });
         let newest = [note(9)];
-        vi.mocked(axios.get).mockImplementation(async (url, config) => {
-            if (!String(url).includes('/events')) return { data };
-            return {
-                data:
-                    (config?.params as { cursor?: number }).cursor === 9 ? { data: [note(4)], next_cursor: null } : { data: newest, next_cursor: 9 },
-            };
+        mockApi.get.mockImplementation(async (url, config) => {
+            if (!String(url).includes('/events')) return data;
+            return (config?.params as { cursor?: number }).cursor === 9 ? { data: [note(4)], next_cursor: null } : { data: newest, next_cursor: 9 };
         });
         render(<CurationContent resourceId={1} />);
         const history = await screen.findByRole('region', { name: 'Notes and activity' });
@@ -370,7 +360,7 @@ describe('Curation panel', () => {
         await userEvent.click(within(history).getByRole('button', { name: 'Add note' }));
         await waitFor(() => expect(entries()).toEqual(['Entry 10', 'Entry 9', 'Entry 4']));
 
-        vi.mocked(axios.get).mockRejectedValueOnce(new Error('Offline'));
+        mockApi.get.mockRejectedValueOnce(new Error('Offline'));
         await userEvent.click(within(history).getByRole('checkbox', { name: 'Notes only' }));
         expect(await within(history).findByRole('alert')).toHaveTextContent('Could not load history.');
         await userEvent.click(within(history).getByRole('button', { name: 'Retry history' }));
@@ -387,11 +377,7 @@ describe('Curation panel', () => {
         await userEvent.click(screen.getByRole('option', { name: 'Not waiting' }));
         await userEvent.click(screen.getByRole('checkbox', { name: 'Needs help' }));
         await userEvent.click(screen.getByRole('button', { name: 'Save working state' }));
-        expect(axios.request).toHaveBeenCalledWith(
-            expect.objectContaining({
-                data: expect.objectContaining({ waiting_for: null, needs_help_text: null, revision: 3 }),
-            }),
-        );
+        expect(save).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ waiting_for: null, needs_help_text: null, revision: 3 }));
     });
 
     it('selects lead and additional curators and can clear an invalid selection', async () => {
@@ -409,11 +395,7 @@ describe('Curation panel', () => {
         expect(member).not.toBeChecked();
         await userEvent.click(member);
         await userEvent.click(screen.getByRole('button', { name: 'Save responsibility' }));
-        expect(axios.request).toHaveBeenCalledWith({
-            url: '/resources/1/curation/curators',
-            method: 'put',
-            data: { lead: 2, members: [1, 2], note: '', revision: 3 },
-        });
+        expect(mockApi.put).toHaveBeenCalledWith('/resources/1/curation/curators', { lead: 2, members: [1, 2], note: '', revision: 3 });
     });
 
     it('saves the selected location type and filters history with the shared controls', async () => {
@@ -423,15 +405,15 @@ describe('Curation panel', () => {
         await userEvent.click(screen.getByRole('option', { name: 'sftp' }));
         await userEvent.type(screen.getByLabelText('Path or link'), 'sftp://example.test/data');
         await userEvent.click(screen.getByRole('button', { name: 'Save location' }));
-        expect(axios.request).toHaveBeenCalledWith({
-            url: '/resources/1/curation/locations',
-            method: 'post',
-            data: { type: 'sftp', location: 'sftp://example.test/data', revision: 0 },
+        expect(mockApi.post).toHaveBeenCalledWith('/resources/1/curation/locations', {
+            type: 'sftp',
+            location: 'sftp://example.test/data',
+            revision: 0,
         });
         await userEvent.click(screen.getByRole('checkbox', { name: 'Notes only' }));
-        await waitFor(() => expect(axios.get).toHaveBeenLastCalledWith('/resources/1/curation/events', { params: { notes_only: 1 } }));
+        await waitFor(() => expect(mockApi.get).toHaveBeenLastCalledWith('/resources/1/curation/events', { params: { notes_only: 1 } }));
         await userEvent.click(screen.getByRole('checkbox', { name: 'Notes only' }));
-        await waitFor(() => expect(axios.get).toHaveBeenLastCalledWith('/resources/1/curation/events', { params: { notes_only: 0 } }));
+        await waitFor(() => expect(mockApi.get).toHaveBeenLastCalledWith('/resources/1/curation/events', { params: { notes_only: 0 } }));
     });
 
     it('searches colleagues while typing and recovers from a failed search', async () => {
@@ -439,10 +421,10 @@ describe('Curation panel', () => {
         await userEvent.click(await screen.findByRole('button', { name: '@ Mention a colleague' }));
         await screen.findByRole('checkbox', { name: /Next Curator/ });
 
-        vi.mocked(axios.get).mockRejectedValueOnce(new Error('Offline'));
+        mockApi.get.mockRejectedValueOnce(new Error('Offline'));
         await userEvent.type(screen.getByLabelText(/Search colleagues/), 'ada');
         expect(await screen.findByRole('alert')).toHaveTextContent('Could not search colleagues. Change the search to retry.');
-        expect(axios.get).toHaveBeenLastCalledWith('/curation/users', { params: { q: 'ada', mentions: 1 }, signal: expect.any(AbortSignal) });
+        expect(mockApi.get).toHaveBeenLastCalledWith('/curation/users', { params: { q: 'ada', mentions: 1 }, signal: expect.any(AbortSignal) });
 
         await userEvent.type(screen.getByLabelText(/Search colleagues/), '{Backspace}');
         expect(await screen.findByRole('checkbox', { name: /Next Curator/ })).toBeVisible();
@@ -454,11 +436,7 @@ describe('Curation panel', () => {
         await userEvent.click(await screen.findByRole('button', { name: '@ Mention a colleague' }));
         await userEvent.click(await screen.findByRole('checkbox', { name: /Next Curator/ }));
         await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-        expect(axios.request).toHaveBeenCalledWith({
-            url: '/resources/1/curation/notes',
-            method: 'post',
-            data: { body: '@Next Curator', mentions: [2], revision: 0 },
-        });
+        expect(mockApi.post).toHaveBeenCalledWith('/resources/1/curation/notes', { body: '@Next Curator', mentions: [2], revision: 0 });
     });
 });
 

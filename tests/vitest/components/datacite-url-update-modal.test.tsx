@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
 import { installCsrfFixture } from '@tests/vitest/helpers/csrf-fixture';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { renderWithQueryClient } from '@tests/vitest/helpers/render-with-query-client';
 import { act, render, screen, waitFor } from '@tests/vitest/utils/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,19 +10,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { createQueryClient } from '@/lib/query-client';
 
-const { mockGet, mockPost, mockToastSuccess } = vi.hoisted(() => ({
-    mockGet: vi.fn(),
-    mockPost: vi.fn(),
+const { mockToastSuccess } = vi.hoisted(() => ({
     mockToastSuccess: vi.fn(),
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        get: mockGet,
-        post: mockPost,
-    },
-    isAxiosError: (error: unknown) => !!error && typeof error === 'object' && 'isAxiosError' in error,
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('sonner', () => ({
     toast: {
@@ -82,8 +75,8 @@ const preview = {
 
 describe('DataCiteUrlUpdateModal', () => {
     beforeEach(() => {
-        mockGet.mockReset();
-        mockPost.mockReset();
+        mockApi.get.mockReset();
+        mockApi.post.mockReset();
         mockToastSuccess.mockReset();
     });
 
@@ -92,8 +85,8 @@ describe('DataCiteUrlUpdateModal', () => {
     });
 
     it('loads and displays the first URL comparisons before requiring confirmation', async () => {
-        mockGet.mockResolvedValueOnce({ data: preview });
-        mockPost.mockResolvedValueOnce({ data: { run: baseRun } });
+        mockApi.get.mockResolvedValueOnce(preview);
+        mockApi.post.mockResolvedValueOnce({ run: baseRun });
         const user = userEvent.setup();
 
         render(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} />);
@@ -104,28 +97,22 @@ describe('DataCiteUrlUpdateModal', () => {
         expect(screen.getByText('DataCite Production')).toBeInTheDocument();
         expect(screen.getByText(/External landing pages are always excluded/)).toBeInTheDocument();
         expect(screen.getByTestId('datacite-url-update-confirm')).toHaveAttribute('data-slot', 'loading-button');
-        expect(mockPost).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
 
         await user.click(screen.getByTestId('datacite-url-update-confirm'));
 
         await waitFor(() => {
-            expect(mockPost).toHaveBeenCalledWith(
-                '/datacite/landing-page-url-updates',
-                { scope: 'resources' },
-                expect.objectContaining({ headers: expect.any(Object) }),
-            );
+            expect(mockApi.post).toHaveBeenCalledWith('/datacite/landing-page-url-updates', { scope: 'resources' });
         });
         expect(await screen.findByText('Updating DataCite')).toBeInTheDocument();
         expect(mockToastSuccess).toHaveBeenCalledWith('DataCite landing-page URL update started.');
     });
 
     it('disables confirmation when a preview safety check fails', async () => {
-        mockGet.mockResolvedValueOnce({
-            data: {
-                ...preview,
-                can_start: false,
-                blocking_message: 'APP_URL must be a valid absolute HTTPS URL before DataCite URLs can be updated.',
-            },
+        mockApi.get.mockResolvedValueOnce({
+            ...preview,
+            can_start: false,
+            blocking_message: 'APP_URL must be a valid absolute HTTPS URL before DataCite URLs can be updated.',
         });
 
         render(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} />);
@@ -136,9 +123,9 @@ describe('DataCiteUrlUpdateModal', () => {
     });
 
     it('keeps preview retry hidden while an existing run is loading', async () => {
-        let resolveRun: ((value: { data: { run: DataCiteUrlUpdateRun } }) => void) | undefined;
-        mockGet.mockReturnValueOnce(
-            new Promise<{ data: { run: DataCiteUrlUpdateRun } }>((resolve) => {
+        let resolveRun: ((value: { run: DataCiteUrlUpdateRun }) => void) | undefined;
+        mockApi.get.mockReturnValueOnce(
+            new Promise<{ run: DataCiteUrlUpdateRun }>((resolve) => {
                 resolveRun = resolve;
             }),
         );
@@ -147,16 +134,16 @@ describe('DataCiteUrlUpdateModal', () => {
 
         expect(screen.getByText('Loading the existing DataCite URL update...')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Retry preview' })).not.toBeInTheDocument();
-        expect(mockGet).toHaveBeenCalledWith(`/datacite/landing-page-url-updates/${baseRun.id}`);
+        expect(mockApi.get).toHaveBeenCalledWith(`/datacite/landing-page-url-updates/${baseRun.id}`);
 
-        resolveRun?.({ data: { run: baseRun } });
+        resolveRun?.({ run: baseRun });
         await waitFor(() => {
             expect(screen.queryByText('Loading the existing DataCite URL update...')).not.toBeInTheDocument();
         });
     });
 
     it('retries the existing run endpoint after its initial load fails', async () => {
-        mockGet.mockRejectedValueOnce(new Error('run unavailable')).mockResolvedValueOnce({ data: { run: baseRun } });
+        mockApi.get.mockRejectedValueOnce(new Error('run unavailable')).mockResolvedValueOnce({ run: baseRun });
         const user = userEvent.setup();
 
         render(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} initialRun={baseRun} />);
@@ -164,15 +151,15 @@ describe('DataCiteUrlUpdateModal', () => {
         await user.click(await screen.findByRole('button', { name: 'Retry run status' }));
 
         await waitFor(() => {
-            expect(mockGet).toHaveBeenCalledTimes(2);
+            expect(mockApi.get).toHaveBeenCalledTimes(2);
         });
-        expect(mockGet).toHaveBeenNthCalledWith(1, `/datacite/landing-page-url-updates/${baseRun.id}`);
-        expect(mockGet).toHaveBeenNthCalledWith(2, `/datacite/landing-page-url-updates/${baseRun.id}`);
-        expect(mockGet).not.toHaveBeenCalledWith('/datacite/landing-page-url-updates/preview', expect.anything());
+        expect(mockApi.get).toHaveBeenNthCalledWith(1, `/datacite/landing-page-url-updates/${baseRun.id}`);
+        expect(mockApi.get).toHaveBeenNthCalledWith(2, `/datacite/landing-page-url-updates/${baseRun.id}`);
+        expect(mockApi.get).not.toHaveBeenCalledWith('/datacite/landing-page-url-updates/preview', expect.anything());
     });
 
     it('retries the preview endpoint after an initial preview error', async () => {
-        mockGet.mockRejectedValueOnce(new Error('preview unavailable')).mockResolvedValueOnce({ data: preview });
+        mockApi.get.mockRejectedValueOnce(new Error('preview unavailable')).mockResolvedValueOnce(preview);
         const user = userEvent.setup();
 
         render(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} />);
@@ -180,8 +167,8 @@ describe('DataCiteUrlUpdateModal', () => {
         await user.click(await screen.findByRole('button', { name: 'Retry preview' }));
 
         expect(await screen.findByText('10.5880/example')).toBeInTheDocument();
-        expect(mockGet).toHaveBeenNthCalledWith(1, '/datacite/landing-page-url-updates/preview', { params: { scope: 'resources' } });
-        expect(mockGet).toHaveBeenNthCalledWith(2, '/datacite/landing-page-url-updates/preview', { params: { scope: 'resources' } });
+        expect(mockApi.get).toHaveBeenNthCalledWith(1, '/datacite/landing-page-url-updates/preview', { params: { scope: 'resources' } });
+        expect(mockApi.get).toHaveBeenNthCalledWith(2, '/datacite/landing-page-url-updates/preview', { params: { scope: 'resources' } });
     });
 
     it('restores a paused persistent run, lists issues, and resumes it', async () => {
@@ -202,41 +189,37 @@ describe('DataCiteUrlUpdateModal', () => {
             paused_at: null,
             can_resume: false,
         };
-        mockGet
-            .mockResolvedValueOnce({ data: { run: pausedRun } })
+        mockApi.get
+            .mockResolvedValueOnce({ run: pausedRun })
             .mockResolvedValueOnce({
-                data: {
-                    items: [
-                        {
-                            id: 7,
-                            resource_id: 42,
-                            identifier: '10.5880/problem',
-                            status: 'skipped_remote_missing',
-                            before_url: null,
-                            target_url: 'https://dataservices.gfz.de/new',
-                            error_message: 'The identifier was not found at DataCite.',
-                        },
-                    ],
-                    pagination: { current_page: 1, last_page: 2, total: 2 },
-                },
+                items: [
+                    {
+                        id: 7,
+                        resource_id: 42,
+                        identifier: '10.5880/problem',
+                        status: 'skipped_remote_missing',
+                        before_url: null,
+                        target_url: 'https://dataservices.gfz.de/new',
+                        error_message: 'The identifier was not found at DataCite.',
+                    },
+                ],
+                pagination: { current_page: 1, last_page: 2, total: 2 },
             })
             .mockResolvedValueOnce({
-                data: {
-                    items: [
-                        {
-                            id: 8,
-                            resource_id: 43,
-                            identifier: '10.5880/second-problem',
-                            status: 'failed',
-                            before_url: 'https://ernie.rz-vm499.gfz.de/old',
-                            target_url: 'https://dataservices.gfz.de/newer',
-                            error_message: 'DataCite remained unavailable.',
-                        },
-                    ],
-                    pagination: { current_page: 2, last_page: 2, total: 2 },
-                },
+                items: [
+                    {
+                        id: 8,
+                        resource_id: 43,
+                        identifier: '10.5880/second-problem',
+                        status: 'failed',
+                        before_url: 'https://ernie.rz-vm499.gfz.de/old',
+                        target_url: 'https://dataservices.gfz.de/newer',
+                        error_message: 'DataCite remained unavailable.',
+                    },
+                ],
+                pagination: { current_page: 2, last_page: 2, total: 2 },
             });
-        mockPost.mockResolvedValueOnce({ data: { run: resumedRun } });
+        mockApi.post.mockResolvedValueOnce({ run: resumedRun });
         const user = userEvent.setup();
 
         render(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} initialRun={pausedRun} />);
@@ -244,17 +227,13 @@ describe('DataCiteUrlUpdateModal', () => {
         expect(await screen.findByText('10.5880/problem')).toBeInTheDocument();
         expect(screen.getByText('10.5880/second-problem')).toBeInTheDocument();
         expect(screen.getByText('The identifier was not found at DataCite.')).toBeInTheDocument();
-        expect(mockGet).toHaveBeenCalledWith(`/datacite/landing-page-url-updates/${pausedRun.id}/items`, {
+        expect(mockApi.get).toHaveBeenCalledWith(`/datacite/landing-page-url-updates/${pausedRun.id}/items`, {
             params: { issues: 1, page: 2 },
         });
         await user.click(screen.getByRole('button', { name: /Resume/ }));
 
         await waitFor(() => {
-            expect(mockPost).toHaveBeenCalledWith(
-                `/datacite/landing-page-url-updates/${pausedRun.id}/resume`,
-                {},
-                expect.objectContaining({ headers: expect.any(Object) }),
-            );
+            expect(mockApi.post).toHaveBeenCalledWith(`/datacite/landing-page-url-updates/${pausedRun.id}/resume`);
         });
         expect(await screen.findByText('Queued')).toBeInTheDocument();
     });
@@ -262,12 +241,12 @@ describe('DataCiteUrlUpdateModal', () => {
     it('follows a running update until it ends and recovers from a failed poll', async () => {
         vi.useFakeTimers();
         const advance = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
-        mockGet
-            .mockResolvedValueOnce({ data: { run: baseRun } })
+        mockApi.get
+            .mockResolvedValueOnce({ run: baseRun })
             .mockRejectedValueOnce(new Error('offline'))
-            .mockResolvedValueOnce({ data: { run: { ...baseRun, processed: 6 } } })
-            .mockResolvedValueOnce({ data: { run: { ...baseRun, status: 'completed', processed: 12, can_cancel: false } } })
-            .mockResolvedValue({ data: { items: [], pagination: { current_page: 1, last_page: 1, total: 0 } } });
+            .mockResolvedValueOnce({ run: { ...baseRun, processed: 6 } })
+            .mockResolvedValueOnce({ run: { ...baseRun, status: 'completed', processed: 12, can_cancel: false } })
+            .mockResolvedValue({ items: [], pagination: { current_page: 1, last_page: 1, total: 0 } });
 
         render(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} initialRun={baseRun} />);
         await advance(100);
@@ -285,12 +264,12 @@ describe('DataCiteUrlUpdateModal', () => {
         expect(screen.getByText('DataCite URL update completed')).toBeInTheDocument();
         await advance(9000);
         // Four status requests and one for the issues of the completed run.
-        expect(mockGet).toHaveBeenCalledTimes(5);
+        expect(mockApi.get).toHaveBeenCalledTimes(5);
     });
 
     it('does not ask for the run again right after starting it', async () => {
-        mockGet.mockResolvedValueOnce({ data: preview });
-        mockPost.mockResolvedValueOnce({ data: { run: baseRun } });
+        mockApi.get.mockResolvedValueOnce(preview);
+        mockApi.post.mockResolvedValueOnce({ run: baseRun });
         const user = userEvent.setup();
 
         renderWithQueryClient(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} />, { client: createQueryClient() });
@@ -298,26 +277,26 @@ describe('DataCiteUrlUpdateModal', () => {
 
         expect(await screen.findByText('Updating DataCite')).toBeInTheDocument();
         expect(screen.queryByText('Loading the existing DataCite URL update...')).not.toBeInTheDocument();
-        expect(mockGet).toHaveBeenCalledTimes(1);
+        expect(mockApi.get).toHaveBeenCalledTimes(1);
     });
 
     it('never offers outdated comparisons while another run is prepared', async () => {
         const completedRun: DataCiteUrlUpdateRun = { ...baseRun, status: 'completed', processed: 12, can_cancel: false };
-        const nextPreview = Promise.withResolvers<{ data: typeof preview }>();
-        mockGet.mockResolvedValueOnce({ data: preview }).mockReturnValueOnce(nextPreview.promise);
-        mockPost.mockResolvedValueOnce({ data: { run: completedRun } });
+        const nextPreview = Promise.withResolvers<typeof preview>();
+        mockApi.get.mockResolvedValueOnce(preview).mockReturnValueOnce(nextPreview.promise);
+        mockApi.post.mockResolvedValueOnce({ run: completedRun });
         const user = userEvent.setup();
 
         renderWithQueryClient(<DataCiteUrlUpdateModal scope="resources" open onOpenChange={vi.fn()} />, { client: createQueryClient() });
         await user.click(await screen.findByTestId('datacite-url-update-confirm'));
-        mockGet.mockReset().mockReturnValueOnce(nextPreview.promise);
+        mockApi.get.mockReset().mockReturnValueOnce(nextPreview.promise);
         await user.click(await screen.findByRole('button', { name: 'Prepare another run' }));
 
         expect(screen.getByText(/Checking the first ten identifiers/)).toBeInTheDocument();
         expect(screen.queryByText('10.5880/example')).not.toBeInTheDocument();
         expect(screen.queryByTestId('datacite-url-update-confirm')).not.toBeInTheDocument();
 
-        await act(async () => nextPreview.resolve({ data: { ...preview, items: [{ ...preview.items[0], identifier: '10.5880/fresh' }] } }));
+        await act(async () => nextPreview.resolve({ ...preview, items: [{ ...preview.items[0], identifier: '10.5880/fresh' }] }));
         expect(await screen.findByText('10.5880/fresh')).toBeInTheDocument();
     });
 });

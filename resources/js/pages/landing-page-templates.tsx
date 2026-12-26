@@ -1,5 +1,4 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import axios, { isAxiosError } from 'axios';
 import { Copy, ImagePlus, LayoutTemplate, Pencil, Plus, Trash2 } from 'lucide-react';
 import { type ChangeEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -27,6 +26,7 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/app-layout';
+import { apiErrorBody, apiErrorMessage, apiRequest, isApiStatus } from '@/lib/api-client';
 import {
     IGSN_SECTION_LABELS,
     normalizeIgsnColumnOrders,
@@ -125,22 +125,21 @@ export default function LandingPageTemplatesPage() {
         if (!cloneName.trim()) return;
         setCloning(true);
         try {
-            await axios.post('/landing-pages', {
-                name: cloneName.trim(),
-                template_type: cloneType,
-                community_ids: cloneCommunityIds,
+            await apiRequest('/landing-pages', {
+                method: 'POST',
+                body: {
+                    name: cloneName.trim(),
+                    template_type: cloneType,
+                    community_ids: cloneCommunityIds,
+                },
             });
             toast.success('Template cloned successfully');
             setCloneOpen(false);
             setCloneName('');
             router.reload({ only: ['templates', 'communities'] });
         } catch (error) {
-            if (isAxiosError(error) && error.response?.data?.errors) {
-                const errors = error.response.data.errors;
-                toast.error(Object.values(errors).flat().join(', '));
-            } else {
-                toast.error('Failed to clone template');
-            }
+            const errors = apiErrorBody<{ errors: Record<string, string[]> }>(error)?.errors;
+            toast.error(errors ? Object.values(errors).flat().join(', ') : 'Failed to clone template');
         } finally {
             setCloning(false);
         }
@@ -157,7 +156,7 @@ export default function LandingPageTemplatesPage() {
 
         setDeleting(true);
         try {
-            await axios.delete(`/landing-pages/${template.id}`);
+            await apiRequest(`/landing-pages/${template.id}`, { method: 'DELETE' });
             toast.success('Template deleted successfully');
             router.reload({ only: ['templates'] });
             if (isSameDialog()) {
@@ -165,13 +164,9 @@ export default function LandingPageTemplatesPage() {
                 setDeleteTemplate(null);
             }
         } catch (error) {
-            if (isAxiosError(error) && error.response?.data?.message) {
-                toast.error(error.response.data.message);
-            } else {
-                toast.error('Failed to delete template');
-            }
+            toast.error(apiErrorMessage(error, 'Failed to delete template'));
 
-            const usageUrl: unknown = isAxiosError(error) && error.response?.status === 422 ? error.response.data?.usage_url : undefined;
+            const usageUrl = isApiStatus(error, 422) ? apiErrorBody<{ usage_url: unknown }>(error)?.usage_url : undefined;
             if (typeof usageUrl === 'string') {
                 // The counts shown when the dialog opened were stale: keep the dialog open
                 // and show what blocks the deletion, as reported by the server.
@@ -190,7 +185,7 @@ export default function LandingPageTemplatesPage() {
 
         let usage: LandingPageTemplateUsage | null;
         try {
-            usage = (await axios.get<LandingPageTemplateUsage>(usageUrl)).data;
+            usage = await apiRequest<LandingPageTemplateUsage>(usageUrl);
         } catch {
             usage = null;
         }
@@ -223,17 +218,11 @@ export default function LandingPageTemplatesPage() {
         try {
             const formData = new FormData();
             formData.append('logo', file);
-            await axios.post(`/landing-pages/${logoTargetId}/logo`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-            });
+            await apiRequest(`/landing-pages/${logoTargetId}/logo`, { method: 'POST', body: formData });
             toast.success('Logo uploaded successfully');
             router.reload({ only: ['templates'] });
         } catch (error) {
-            if (isAxiosError(error) && error.response?.data?.errors?.logo) {
-                toast.error(error.response.data.errors.logo[0]);
-            } else {
-                toast.error('Failed to upload logo');
-            }
+            toast.error(apiErrorBody<{ errors: { logo?: string[] } }>(error)?.errors?.logo?.[0] ?? 'Failed to upload logo');
         } finally {
             setUploadingLogo(null);
             setLogoTargetId(null);
@@ -242,7 +231,7 @@ export default function LandingPageTemplatesPage() {
 
     const handleDeleteLogo = async (templateId: number) => {
         try {
-            await axios.delete(`/landing-pages/${templateId}/logo`);
+            await apiRequest(`/landing-pages/${templateId}/logo`, { method: 'DELETE' });
             toast.success('Logo removed');
             router.reload({ only: ['templates'] });
         } catch {

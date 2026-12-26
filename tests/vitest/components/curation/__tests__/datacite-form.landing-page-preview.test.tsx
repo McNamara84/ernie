@@ -3,10 +3,10 @@ import { act, screen, waitFor } from '@tests/vitest/utils/render';
 import { describe, it } from 'vitest';
 
 import {
-    axios,
+    ApiError,
     createDeferred,
     createPreopenedPreviewWindow,
-    type Mock,
+    mockApi,
     mockRouterReplace,
     mockRouterVisit,
     mockSetupLandingPageModal,
@@ -33,14 +33,7 @@ describe('DataCiteForm', () => {
         it('shows guided date validation feedback when landing page preview is clicked with invalid dates', { timeout: 30000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const openSpy = vi.spyOn(window, 'open').mockImplementation(() => window);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 42 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Invalid Preview Date Dataset', titleType: 'main-title' }],
@@ -52,7 +45,7 @@ describe('DataCiteForm', () => {
 
             await user.click(previewButton);
 
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(openSpy).not.toHaveBeenCalled();
             expect(await screen.findByText('Please resolve the date validation issues before opening the landing page preview.')).toBeInTheDocument();
         });
@@ -61,14 +54,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const { documentWrite, previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(previewWindow);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 42 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42 } });
 
             await renderDataCiteForm({
                 initialResourceId: '42',
@@ -90,10 +76,9 @@ describe('DataCiteForm', () => {
             expect(documentWrite).toHaveBeenCalledWith(expect.stringContaining('content="no-referrer"'));
             expect(previewWindow.opener).toBeNull();
             await waitFor(() => {
-                expect(mockedAxios.post).toHaveBeenCalledWith(
+                expect(mockApi.post).toHaveBeenCalledWith(
                     '/editor/resources/draft',
                     expect.objectContaining({ resourceId: 42, intent: 'landing-page-preview' }),
-                    expect.objectContaining({ headers: expect.objectContaining({ Accept: 'application/json' }) }),
                 );
             });
             await waitFor(() => {
@@ -107,14 +92,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const { previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(previewWindow);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 43 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 43 } });
 
             await renderDataCiteForm({
                 initialResourceId: '43',
@@ -135,7 +113,7 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByTestId('show-lp-preview-button'));
 
             expect(openSpy).toHaveBeenCalledWith('https://example.test/published-resource', '_blank', 'noopener,noreferrer');
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(screen.queryByTestId('save-draft-button')).not.toBeInTheDocument();
             expect(openSpy).toHaveBeenCalledTimes(1);
             expect(mockRouterVisit).not.toHaveBeenCalled();
@@ -145,14 +123,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
             const { toast } = await import('sonner');
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 43 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 43 } });
 
             await renderDataCiteForm({
                 initialResourceId: '43',
@@ -170,21 +141,14 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByTestId('show-lp-preview-button'));
 
             expect(openSpy).toHaveBeenCalledWith('https://example.test/published-resource', '_blank', 'noopener,noreferrer');
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(toast.error).toHaveBeenCalledWith('Your browser blocked the landing page tab. Please allow pop-ups for ERNIE and try again.');
         });
 
         it('opens the setup landing page modal after draft saving when no landing page exists', { timeout: 30000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const openSpy = vi.spyOn(window, 'open').mockImplementation(() => window);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 99 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 99 } });
 
             await renderDataCiteForm({
                 resourceTypes: [
@@ -218,14 +182,7 @@ describe('DataCiteForm', () => {
 
         it('closes the setup landing page modal from the editor flow', { timeout: 30000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 98 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 98 } });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Close Setup Dataset', titleType: 'main-title' }],
@@ -250,14 +207,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const { previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockImplementation(() => window);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 100 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 100 } });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'New LP Dataset', titleType: 'main-title' }],
@@ -297,14 +247,7 @@ describe('DataCiteForm', () => {
             async (isTombstone) => {
                 const user = userEvent.setup({ pointerEventsCheck: 0 });
                 const { previewWindow } = createPreopenedPreviewWindow();
-                const mockedAxios = axios as unknown as { post: Mock };
-                mockedAxios.post.mockResolvedValue({
-                    data: { message: 'Draft saved.', resource: { id: 42, publicStatus: 'review', canEditDoi: true } },
-                    status: 200,
-                    statusText: 'OK',
-                    headers: {},
-                    config: {},
-                });
+                mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 42, publicStatus: 'review', canEditDoi: true } });
 
                 await renderDataCiteForm({
                     initialResourceId: '42',
@@ -347,15 +290,8 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const { previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(previewWindow);
-            const draftSave = createDeferred<{
-                data: { message: string; resource: { id: number } };
-                status: number;
-                statusText: string;
-                headers: Record<string, never>;
-                config: Record<string, never>;
-            }>();
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockReturnValue(draftSave.promise);
+            const draftSave = createDeferred<{ message: string; resource: { id: number } }>();
+            mockApi.post.mockReturnValue(draftSave.promise);
 
             await renderDataCiteForm({
                 initialResourceId: '102',
@@ -396,13 +332,7 @@ describe('DataCiteForm', () => {
             expect(saveButton.parentElement).not.toHaveAttribute('tabindex');
 
             await act(async () => {
-                draftSave.resolve({
-                    data: { message: 'Draft saved.', resource: { id: 102 } },
-                    status: 200,
-                    statusText: 'OK',
-                    headers: {},
-                    config: {},
-                });
+                draftSave.resolve({ message: 'Draft saved.', resource: { id: 102 } });
             });
 
             await waitFor(() => {
@@ -415,14 +345,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const { previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(previewWindow);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.' },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.' });
 
             await renderDataCiteForm({
                 initialResourceId: '44',
@@ -440,7 +363,7 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByTestId('show-lp-preview-button'));
 
             expect(openSpy).toHaveBeenCalledWith('https://external.example.org/dataset', '_blank', 'noopener,noreferrer');
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
         });
 
         it('shows an error instead of opening a draft landing page without a preview URL', { timeout: 30000 }, async () => {
@@ -448,14 +371,7 @@ describe('DataCiteForm', () => {
             const { close, previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(previewWindow);
             const { toast } = await import('sonner');
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 45 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 45 } });
 
             await renderDataCiteForm({
                 initialResourceId: '45',
@@ -485,14 +401,7 @@ describe('DataCiteForm', () => {
             const { close, previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(previewWindow);
             const { toast } = await import('sonner');
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 46 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 46 } });
 
             await renderDataCiteForm({
                 initialResourceId: '46',
@@ -514,7 +423,7 @@ describe('DataCiteForm', () => {
                 expect(toast.error).toHaveBeenCalledWith('Unable to open landing page. The public or external URL is missing.');
             });
             expect(close).not.toHaveBeenCalled();
-            expect(mockedAxios.post).not.toHaveBeenCalled();
+            expect(mockApi.post).not.toHaveBeenCalled();
             expect(previewWindow.location.href).toBe('about:blank');
         });
 
@@ -522,11 +431,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const { close, previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(previewWindow);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockRejectedValue({
-                isAxiosError: true,
-                response: { status: 419, data: {} },
-            });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 419, {}));
 
             await renderDataCiteForm({
                 initialResourceId: '47',
@@ -553,14 +458,7 @@ describe('DataCiteForm', () => {
         it('shows an error when draft saving succeeds without any resource ID', { timeout: 30000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const openSpy = vi.spyOn(window, 'open').mockImplementation(() => window);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved without resource.' },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved without resource.' });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Missing Resource ID Dataset', titleType: 'main-title' }],
@@ -575,11 +473,7 @@ describe('DataCiteForm', () => {
 
         it('keeps the user in the editor when the preview draft save hits an expired session', { timeout: 30000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockRejectedValue({
-                isAxiosError: true,
-                response: { status: 419, data: {} },
-            });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 419, {}));
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Expired Session Dataset', titleType: 'main-title' }],
@@ -594,14 +488,7 @@ describe('DataCiteForm', () => {
 
         it('shows backend messages when preview draft saving fails without field errors', { timeout: 30000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockRejectedValue({
-                isAxiosError: true,
-                response: {
-                    status: 500,
-                    data: { message: 'Preview draft generation is temporarily unavailable.' },
-                },
-            });
+            mockApi.post.mockRejectedValue(new ApiError('Request failed', 500, { message: 'Preview draft generation is temporarily unavailable.' }));
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Backend Message Dataset', titleType: 'main-title' }],
@@ -615,19 +502,14 @@ describe('DataCiteForm', () => {
 
         it('shows mapped backend validation errors when preview draft saving fails with field errors', { timeout: 30000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockRejectedValue({
-                isAxiosError: true,
-                response: {
-                    status: 422,
-                    data: {
-                        message: 'Preview draft validation failed.',
-                        errors: {
-                            titles: ['A landing page preview title is required.'],
-                        },
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    message: 'Preview draft validation failed.',
+                    errors: {
+                        titles: ['A landing page preview title is required.'],
                     },
-                },
-            });
+                }),
+            );
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Validation Error Dataset', titleType: 'main-title' }],
@@ -640,11 +522,10 @@ describe('DataCiteForm', () => {
             expect(mockRouterVisit).not.toHaveBeenCalled();
         });
 
-        it('shows a network error when preview draft saving fails without an axios response', { timeout: 30000 }, async () => {
+        it('shows a network error when preview draft saving fails without a response', { timeout: 30000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockRejectedValue(new Error('Network Error'));
+            mockApi.post.mockRejectedValue(new Error('Network Error'));
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Network Error Dataset', titleType: 'main-title' }],
@@ -663,14 +544,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             const { close, previewWindow } = createPreopenedPreviewWindow();
             const openSpy = vi.spyOn(window, 'open').mockImplementation(() => window);
-            const mockedAxios = axios as unknown as { post: Mock };
-            mockedAxios.post.mockResolvedValue({
-                data: { message: 'Draft saved.', resource: { id: 101 } },
-                status: 200,
-                statusText: 'OK',
-                headers: {},
-                config: {},
-            });
+            mockApi.post.mockResolvedValue({ message: 'Draft saved.', resource: { id: 101 } });
 
             await renderDataCiteForm({
                 initialTitles: [{ title: 'Setup Removed Dataset', titleType: 'main-title' }],

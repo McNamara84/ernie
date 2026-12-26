@@ -1,9 +1,9 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
 import { render as rawRender, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EditorDataCiteConfirmationDialog } from '@/components/curation/modals/editor-datacite-confirmation-dialog';
@@ -12,7 +12,7 @@ vi.mock('@/components/user-feedback-dialog', () => ({ ResourceFeedbackButton: ()
 
 const render = settleRender(rawRender);
 
-vi.mock('axios');
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 const defaultProps = {
     open: true,
@@ -30,12 +30,10 @@ const defaultProps = {
 
 describe('EditorDataCiteConfirmationDialog', () => {
     beforeEach(() => {
-        vi.mocked(axios.get).mockResolvedValue({
-            data: {
-                test: ['10.83279'],
-                production: ['10.5880'],
-                test_mode: true,
-            },
+        mockApi.get.mockResolvedValue({
+            test: ['10.83279'],
+            production: ['10.5880'],
+            test_mode: true,
         });
     });
 
@@ -77,7 +75,7 @@ describe('EditorDataCiteConfirmationDialog', () => {
     it('blocks an existing DOI update when its environment cannot be loaded', async () => {
         const user = userEvent.setup();
         const onConfirm = vi.fn();
-        vi.mocked(axios.get).mockRejectedValueOnce(new Error('Configuration unavailable'));
+        mockApi.get.mockRejectedValueOnce(new Error('Configuration unavailable'));
 
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} action="update" doi="10.5880/existing" onConfirm={onConfirm} />);
 
@@ -92,7 +90,7 @@ describe('EditorDataCiteConfirmationDialog', () => {
     });
 
     it('keeps a prefix configuration failure blocking for a new DOI registration', async () => {
-        vi.mocked(axios.get).mockRejectedValueOnce(new Error('Configuration unavailable'));
+        mockApi.get.mockRejectedValueOnce(new Error('Configuration unavailable'));
 
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} />);
 
@@ -125,15 +123,17 @@ describe('EditorDataCiteConfirmationDialog', () => {
     it.each(['missing', 'draft'])('offers explicit publication for an existing DOI with DataCite state %s', async (state) => {
         const user = userEvent.setup();
         const onConfirm = vi.fn();
-        vi.mocked(axios.get).mockImplementation((url) =>
-            Promise.resolve({
-                data: url.endsWith('/datacite-status')
+        mockApi.get.mockImplementation((url) =>
+            Promise.resolve(
+                url.endsWith('/datacite-status')
                     ? { state, mode: 'test', can_update: false, can_publish: true, publication: null }
                     : { test: ['10.83279'], production: ['10.5880'], test_mode: true },
-            }),
+            ),
         );
 
-        await render(<EditorDataCiteConfirmationDialog {...defaultProps} action="update" resourceId={42} doi="10.83279/preassigned" onConfirm={onConfirm} />);
+        await render(
+            <EditorDataCiteConfirmationDialog {...defaultProps} action="update" resourceId={42} doi="10.83279/preassigned" onConfirm={onConfirm} />,
+        );
 
         const confirmButton = await screen.findByRole('button', { name: 'Publish DOI and landing page' });
         expect(screen.getByRole('heading', { name: 'Confirm DOI and landing page publication' })).toBeVisible();
@@ -145,12 +145,12 @@ describe('EditorDataCiteConfirmationDialog', () => {
     });
 
     it('keeps the action disabled when the DOI is missing and publication is unavailable', async () => {
-        vi.mocked(axios.get).mockImplementation((url) =>
-            Promise.resolve({
-                data: url.endsWith('/datacite-status')
+        mockApi.get.mockImplementation((url) =>
+            Promise.resolve(
+                url.endsWith('/datacite-status')
                     ? { state: 'missing', mode: 'test', can_update: false, can_publish: false, publication: null }
                     : { test: ['10.83279'], production: ['10.5880'], test_mode: true },
-            }),
+            ),
         );
 
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} action="update" resourceId={42} doi="10.83279/preassigned" />);
@@ -161,6 +161,6 @@ describe('EditorDataCiteConfirmationDialog', () => {
 
     it('does not load remote state until an explicit action opens', async () => {
         await render(<EditorDataCiteConfirmationDialog {...defaultProps} open={false} resourceId={42} doi="10.83279/preassigned" />);
-        expect(axios.get).not.toHaveBeenCalled();
+        expect(mockApi.get).not.toHaveBeenCalled();
     });
 });

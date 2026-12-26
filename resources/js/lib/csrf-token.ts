@@ -1,6 +1,4 @@
-import type { AxiosHeaderValue } from 'axios';
-
-const CSRF_META_SELECTOR = 'meta[name="csrf-token"]';
+const CSRF_META_SELECTOR = 'meta[name="csrf-token"]:not([data-outdated])';
 const XSRF_COOKIE_NAME = 'XSRF-TOKEN';
 
 const isBrowser = () => typeof document !== 'undefined';
@@ -63,20 +61,6 @@ export const getMetaCsrfToken = (): string | null => {
 
 export const getXsrfTokenFromCookie = (): string | null => readCookie(XSRF_COOKIE_NAME);
 
-export const getCsrfToken = (): string | null => {
-    return getMetaCsrfToken() ?? getXsrfTokenFromCookie();
-};
-
-export const ensureCsrfToken = (): string => {
-    const token = getCsrfToken();
-
-    if (!token) {
-        throw new Error('CSRF token not found');
-    }
-
-    return token;
-};
-
 /**
  * Builds CSRF headers for outgoing requests.
  *
@@ -121,38 +105,20 @@ export const buildCsrfHeaders = (): Record<string, string> => {
 };
 
 /**
- * Syncs the XSRF-TOKEN cookie to the axios default `X-XSRF-TOKEN` header.
+ * Use only the cookie token from now on.
  *
- * **Important:** The XSRF-TOKEN cookie is **encrypted** by Laravel's
- * `EncryptCookies` middleware. Laravel's `PreventRequestForgery` middleware only
- * decrypts values received via the `X-XSRF-TOKEN` header. The `X-CSRF-TOKEN`
- * header and the `<meta name="csrf-token">` tag must contain the
- * **unencrypted** session token (rendered server-side) and must NOT be
- * overwritten with the encrypted cookie value.
+ * The cookie follows the session, but the meta tag keeps the token from when the page was
+ * loaded. Laravel reads `X-CSRF-TOKEN` first, so after a refresh an outdated meta token
+ * would still cause a 419 CSRF mismatch.
  *
- * This function intentionally does NOT touch `X-CSRF-TOKEN` or the meta tag.
- *
- * @param axiosDefaultHeaders - The axios default headers object (i.e., `axios.defaults.headers.common`)
- * @returns The cookie token if sync was successful, null otherwise
+ * @returns whether there is a cookie token to use
  */
-export const syncXsrfTokenToAxios = (axiosDefaultHeaders: Record<string, AxiosHeaderValue | undefined>): string | null => {
-    const token = getXsrfTokenFromCookie();
-
-    if (!token) {
-        if (import.meta.env.DEV) {
-            console.warn('[CSRF] No token in cookie to sync');
-        }
-        return null;
+export const preferCookieCsrfToken = (): boolean => {
+    if (!getXsrfTokenFromCookie()) {
+        return false;
     }
 
-    // Only update X-XSRF-TOKEN (Laravel decrypts this header automatically).
-    // Do NOT set X-CSRF-TOKEN or the meta tag here – the cookie value is
-    // encrypted and would cause a 419 CSRF mismatch if sent as X-CSRF-TOKEN.
-    axiosDefaultHeaders['X-XSRF-TOKEN'] = token;
+    document.querySelector(CSRF_META_SELECTOR)?.setAttribute('data-outdated', '');
 
-    if (import.meta.env.DEV) {
-        console.debug('[CSRF] X-XSRF-TOKEN header synced from cookie');
-    }
-
-    return token;
+    return true;
 };

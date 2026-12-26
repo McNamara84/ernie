@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 
 final class CurationService
 {
-    public const RELATIONS = ['resourceType', 'igsnMetadata', 'landingPage', 'titles.titleType', 'creators.creatorable', 'rights', 'descriptions.descriptionType', 'dates.dateType', 'curationState', 'checklistItems', 'curators', 'registrationEvidence', 'reviewDispatches'];
+    public const RELATIONS = ['resourceType', 'igsnMetadata', 'landingPage', 'titles.titleType', 'creators.creatorable', 'rights', 'descriptions.descriptionType', 'dates.dateType', 'incompleteRelatedIdentifiers', 'curationState', 'checklistItems', 'curators', 'registrationEvidence', 'reviewDispatches'];
 
     public function available(): bool
     {

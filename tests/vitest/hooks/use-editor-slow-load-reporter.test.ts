@@ -1,17 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useEditorSlowLoadReporter } from '@/hooks/use-editor-slow-load-reporter';
 import { clearEditorLoadTimeline, hasReportedSlowEditorLoad } from '@/lib/editor-load';
 import type { EditorClientLoadStage } from '@/types/editor-load';
 
-const { axiosPostMock } = vi.hoisted(() => ({ axiosPostMock: vi.fn() }));
-
-vi.mock('axios', () => ({
-    default: {
-        post: axiosPostMock,
-    },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 const context = {
     token: '55555555-5555-4555-8555-555555555555',
@@ -28,7 +23,7 @@ interface ReporterProps {
 
 describe('useEditorSlowLoadReporter', () => {
     beforeEach(() => {
-        axiosPostMock.mockReset();
+        mockApi.post.mockReset();
         clearEditorLoadTimeline(context.token);
     });
 
@@ -40,7 +35,7 @@ describe('useEditorSlowLoadReporter', () => {
     it('reports the latest real phase once when twelve seconds are reached', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-08-19T10:00:00Z'));
-        axiosPostMock.mockResolvedValue({});
+        mockApi.post.mockResolvedValue({});
 
         const { rerender, unmount } = renderHook(
             ({ active, stage, progress }: ReporterProps) => useEditorSlowLoadReporter(context, active, stage, progress),
@@ -50,13 +45,13 @@ describe('useEditorSlowLoadReporter', () => {
         );
 
         act(() => vi.advanceTimersByTime(11_999));
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
 
         rerender({ active: true, stage: 'client_vocabularies', progress: 90 });
         await act(async () => vi.advanceTimersByTimeAsync(1));
 
-        expect(axiosPostMock).toHaveBeenCalledOnce();
-        expect(axiosPostMock).toHaveBeenCalledWith(`/editor/resource-loads/${context.token}/slow`, {
+        expect(mockApi.post).toHaveBeenCalledOnce();
+        expect(mockApi.post).toHaveBeenCalledWith(`/editor/resource-loads/${context.token}/slow`, {
             stage: 'client_vocabularies',
             progress: 90,
         });
@@ -64,7 +59,7 @@ describe('useEditorSlowLoadReporter', () => {
         unmount();
         renderHook(() => useEditorSlowLoadReporter(context, true, 'client_ready', 100));
         await act(async () => vi.advanceTimersByTimeAsync(1_000));
-        expect(axiosPostMock).toHaveBeenCalledOnce();
+        expect(mockApi.post).toHaveBeenCalledOnce();
     });
 
     it('does not report after loading has completed', () => {
@@ -73,61 +68,61 @@ describe('useEditorSlowLoadReporter', () => {
         renderHook(() => useEditorSlowLoadReporter(context, false, 'client_ready', 100));
         act(() => vi.advanceTimersByTime(20_000));
 
-        expect(axiosPostMock).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('marks the load as reported only after a retry is acknowledged', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-08-19T10:00:00Z'));
-        axiosPostMock.mockRejectedValueOnce(new Error('temporary outage')).mockResolvedValueOnce({});
+        mockApi.post.mockRejectedValueOnce(new Error('temporary outage')).mockResolvedValueOnce({});
 
         const { unmount } = renderHook(() => useEditorSlowLoadReporter(context, true, 'client_vocabularies', 90));
 
         await act(async () => vi.advanceTimersByTimeAsync(12_000));
-        expect(axiosPostMock).toHaveBeenCalledOnce();
+        expect(mockApi.post).toHaveBeenCalledOnce();
         expect(hasReportedSlowEditorLoad(context.token)).toBe(false);
 
         await act(async () => vi.advanceTimersByTimeAsync(999));
-        expect(axiosPostMock).toHaveBeenCalledOnce();
+        expect(mockApi.post).toHaveBeenCalledOnce();
 
         await act(async () => vi.advanceTimersByTimeAsync(1));
-        expect(axiosPostMock).toHaveBeenCalledTimes(2);
+        expect(mockApi.post).toHaveBeenCalledTimes(2);
         expect(hasReportedSlowEditorLoad(context.token)).toBe(true);
 
         unmount();
         renderHook(() => useEditorSlowLoadReporter(context, true, 'client_ready', 100));
         await act(async () => vi.advanceTimersByTimeAsync(1_000));
-        expect(axiosPostMock).toHaveBeenCalledTimes(2);
+        expect(mockApi.post).toHaveBeenCalledTimes(2);
     });
 
     it('stops retrying after three failed attempts', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-08-19T10:00:00Z'));
-        axiosPostMock.mockRejectedValue(new Error('persistent outage'));
+        mockApi.post.mockRejectedValue(new Error('persistent outage'));
 
         renderHook(() => useEditorSlowLoadReporter(context, true, 'client_vocabularies', 90));
 
         await act(async () => vi.advanceTimersByTimeAsync(14_000));
-        expect(axiosPostMock).toHaveBeenCalledTimes(3);
+        expect(mockApi.post).toHaveBeenCalledTimes(3);
 
         await act(async () => vi.advanceTimersByTimeAsync(10_000));
-        expect(axiosPostMock).toHaveBeenCalledTimes(3);
+        expect(mockApi.post).toHaveBeenCalledTimes(3);
     });
 
     it('cancels a pending retry when loading is no longer active', async () => {
         vi.useFakeTimers();
         vi.setSystemTime(new Date('2026-08-19T10:00:00Z'));
-        axiosPostMock.mockRejectedValue(new Error('temporary outage'));
+        mockApi.post.mockRejectedValue(new Error('temporary outage'));
 
         const { rerender } = renderHook(({ active }: { active: boolean }) => useEditorSlowLoadReporter(context, active, 'client_vocabularies', 90), {
             initialProps: { active: true },
         });
 
         await act(async () => vi.advanceTimersByTimeAsync(12_000));
-        expect(axiosPostMock).toHaveBeenCalledOnce();
+        expect(mockApi.post).toHaveBeenCalledOnce();
 
         rerender({ active: false });
         await act(async () => vi.advanceTimersByTimeAsync(2_000));
-        expect(axiosPostMock).toHaveBeenCalledOnce();
+        expect(mockApi.post).toHaveBeenCalledOnce();
     });
 });

@@ -1,16 +1,17 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
 import { act, fireEvent, render as rawRender, screen, waitFor, within } from '@tests/vitest/utils/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api-client';
 import ResourcesPage, { appendUniqueResources, mergeLoadMorePagination, mergeLoadMoreState } from '@/pages/resources';
 
 const render = settleRender(rawRender);
 
 const routerMock = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn(), reload: vi.fn(), visit: vi.fn() }));
-const axiosGetMock = vi.hoisted(() => vi.fn());
 const handleXmlFilesMock = vi.hoisted(() => vi.fn());
 const editorRouteMock = vi.hoisted(() =>
     vi.fn(({ query }: { query?: Record<string, string | number> } = {}) => ({
@@ -48,11 +49,7 @@ vi.mock('@inertiajs/react', () => ({
     }),
 }));
 
-vi.mock('axios', () => ({
-    default: { get: axiosGetMock },
-    get: axiosGetMock,
-    isAxiosError: (err: unknown) => Boolean(err && typeof err === 'object' && 'isAxiosError' in err),
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@/lib/datacite-upload', () => ({ handleXmlFiles: handleXmlFilesMock }));
 
@@ -156,9 +153,9 @@ describe('ResourcesPage', () => {
         routerMock.delete.mockClear();
         routerMock.reload.mockClear();
         routerMock.visit.mockClear();
-        axiosGetMock.mockReset();
+        mockApi.get.mockReset();
         handleXmlFilesMock.mockReset();
-        axiosGetMock.mockResolvedValue({ data: {} });
+        mockApi.get.mockResolvedValue({});
         localStorage.clear();
         window.history.replaceState({}, '', '/resources');
         editorRouteMock.mockClear();
@@ -204,7 +201,7 @@ describe('ResourcesPage', () => {
             sort: { key: 'updated_at', direction: 'desc' },
             filters: {},
         };
-        const loadMoreCalls = () => axiosGetMock.mock.calls.filter(([url]) => url === '/resources/load-more');
+        const loadMoreCalls = () => mockApi.get.mock.calls.filter(([url]) => url === '/resources/load-more');
         const intersect = async () => {
             await act(async () => {
                 intersectionCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
@@ -233,14 +230,14 @@ describe('ResourcesPage', () => {
 
         it.each(['cursor', 'network'])('pauses automatic requests after a %s error', async (kind) => {
             const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-            axiosGetMock.mockImplementation((url: string) =>
+            mockApi.get.mockImplementation((url: string) =>
                 url === '/resources/load-more'
-                    ? Promise.reject({
-                          isAxiosError: true,
-                          message: 'Request failed',
-                          response: kind === 'cursor' ? { status: 422, data: { errors: { cursor: ['Invalid cursor'] } } } : undefined,
-                      })
-                    : Promise.resolve({ data: { communities: [] } }),
+                    ? Promise.reject(
+                          kind === 'cursor'
+                              ? new ApiError('Request failed', 422, { errors: { cursor: ['Invalid cursor'] } })
+                              : new TypeError('Failed to fetch'),
+                      )
+                    : Promise.resolve({ communities: [] }),
             );
             try {
                 await render(<ResourcesPage {...listProps} />);
@@ -321,7 +318,7 @@ describe('ResourcesPage', () => {
 
         it('combines saved sorting and community into one visit and pauses while validating the community', async () => {
             let resolveOptions!: (data: unknown) => void;
-            axiosGetMock.mockImplementation(
+            mockApi.get.mockImplementation(
                 () =>
                     new Promise((resolve) => {
                         resolveOptions = resolve;
@@ -334,7 +331,7 @@ describe('ResourcesPage', () => {
             expect(loadMoreCalls()).toHaveLength(0);
             expect(routerMock.visit).not.toHaveBeenCalled();
             expect(localStorage.getItem('resources.sort-preference')).toBe('{"key":"id","direction":"desc"}');
-            await act(async () => resolveOptions({ data: { communities: [{ id: 7, name: 'GFZ' }] } }));
+            await act(async () => resolveOptions({ communities: [{ id: 7, name: 'GFZ' }] }));
             expect(routerMock.visit).toHaveBeenCalledTimes(1);
             expect(routerMock.visit).toHaveBeenCalledWith(
                 '/resources?sort_key=id&sort_direction=desc&per_page=50&community_id=7',
@@ -346,7 +343,7 @@ describe('ResourcesPage', () => {
 
         it('restores sorting even when community options fail', async () => {
             const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-            axiosGetMock.mockRejectedValue(new Error('Options unavailable'));
+            mockApi.get.mockRejectedValue(new Error('Options unavailable'));
             localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'desc' }));
             localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
             try {
@@ -360,7 +357,7 @@ describe('ResourcesPage', () => {
 
         it('does not let late filter options override a user navigation', async () => {
             let resolveOptions!: (data: unknown) => void;
-            axiosGetMock.mockImplementation(
+            mockApi.get.mockImplementation(
                 () =>
                     new Promise((resolve) => {
                         resolveOptions = resolve;
@@ -370,7 +367,7 @@ describe('ResourcesPage', () => {
             localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
             await render(<ResourcesPage {...listProps} />);
             fireEvent.click(screen.getByTestId('select-without-community'));
-            await act(async () => resolveOptions({ data: { communities: [{ id: 7, name: 'GFZ' }] } }));
+            await act(async () => resolveOptions({ communities: [{ id: 7, name: 'GFZ' }] }));
             expect(routerMock.visit).toHaveBeenCalledTimes(1);
             expect(routerMock.visit).toHaveBeenCalledWith(
                 '/resources?sort_key=updated_at&sort_direction=desc&per_page=50&without_community=1',
@@ -406,10 +403,10 @@ describe('ResourcesPage', () => {
             const log = vi.spyOn(console, 'error').mockImplementation(() => {});
             let attempt = 0;
             let resolveRetry!: (data: unknown) => void;
-            axiosGetMock.mockImplementation((url: string) => {
-                if (url !== '/resources/load-more') return Promise.resolve({ data: {} });
+            mockApi.get.mockImplementation((url: string) => {
+                if (url !== '/resources/load-more') return Promise.resolve({});
                 attempt++;
-                if (attempt < 3) return Promise.reject({ isAxiosError: true, message: 'Offline' });
+                if (attempt < 3) return Promise.reject(new TypeError('Offline'));
                 return new Promise((resolve) => {
                     resolveRetry = resolve;
                 });
@@ -426,10 +423,8 @@ describe('ResourcesPage', () => {
                 expect(loadMoreCalls().every(([, options]) => options.params.get('cursor') === 'server-cursor')).toBe(true);
                 await act(async () =>
                     resolveRetry({
-                        data: {
-                            resources: [{ id: 52, title: 'Next row', publicstatus: 'draft' }],
-                            pagination: { has_more: true, next_cursor: 'next-cursor' },
-                        },
+                        resources: [{ id: 52, title: 'Next row', publicstatus: 'draft' }],
+                        pagination: { has_more: true, next_cursor: 'next-cursor' },
                     }),
                 );
                 expect(screen.getByText('Next row')).toBeInTheDocument();
@@ -445,10 +440,10 @@ describe('ResourcesPage', () => {
 
         it('reloads an invalid cursor with its filters and replaces the list only on success', async () => {
             const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-            axiosGetMock.mockImplementation((url: string) =>
+            mockApi.get.mockImplementation((url: string) =>
                 url === '/resources/load-more'
-                    ? Promise.reject({ isAxiosError: true, response: { status: 422, data: { errors: { cursor: ['Expired'] } } } })
-                    : Promise.resolve({ data: {} }),
+                    ? Promise.reject(new ApiError('Request failed', 422, { errors: { cursor: ['Expired'] } }))
+                    : Promise.resolve({}),
             );
             try {
                 const props = {
@@ -499,14 +494,12 @@ describe('ResourcesPage', () => {
         });
 
         it.each([
-            { isAxiosError: true, response: { status: 422, data: { message: 'Invalid filters', errors: { search: ['Too long'] } } } },
-            { isAxiosError: true, response: { status: 422, data: { errors: { cursor: [] } } }, message: 'Invalid request' },
+            new ApiError('Request failed', 422, { message: 'Invalid filters', errors: { search: ['Too long'] } }),
+            new ApiError('Invalid request', 422, { errors: { cursor: [] } }),
             new Error('Unexpected failure'),
         ])('does not classify other errors as cursor errors: %j', async (error) => {
             const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-            axiosGetMock.mockImplementation((url: string) =>
-                url === '/resources/load-more' ? Promise.reject(error) : Promise.resolve({ data: {} }),
-            );
+            mockApi.get.mockImplementation((url: string) => (url === '/resources/load-more' ? Promise.reject(error) : Promise.resolve({})));
             try {
                 await render(<ResourcesPage {...listProps} />);
                 await intersect();
@@ -528,12 +521,12 @@ describe('ResourcesPage', () => {
 
         it.each(['sort', 'filter', 'history'])('discards old responses and observer callbacks across a %s change', async (change) => {
             let resolveOld!: (data: unknown) => void;
-            axiosGetMock.mockImplementation((url: string) =>
+            mockApi.get.mockImplementation((url: string) =>
                 url === '/resources/load-more'
                     ? new Promise((resolve) => {
                           resolveOld = resolve;
                       })
-                    : Promise.resolve({ data: {} }),
+                    : Promise.resolve({}),
             );
             const { rerender } = await render(<ResourcesPage {...listProps} />);
             await intersect();
@@ -555,10 +548,8 @@ describe('ResourcesPage', () => {
             await act(async () => {
                 oldCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
                 resolveOld({
-                    data: {
-                        resources: [{ id: 88, title: 'Stale response', publicstatus: 'draft' }],
-                        pagination: { has_more: false, next_cursor: null },
-                    },
+                    resources: [{ id: 88, title: 'Stale response', publicstatus: 'draft' }],
+                    pagination: { has_more: false, next_cursor: null },
                 });
             });
             expect(loadMoreCalls()).toHaveLength(1);
@@ -591,16 +582,15 @@ describe('ResourcesPage', () => {
             expect(loadMoreCalls()).toHaveLength(0);
         });
         it('ignores a queued observer callback from the previous cursor slice', async () => {
-            axiosGetMock.mockImplementation((url: string) =>
-                Promise.resolve({
-                    data:
-                        url === '/resources/load-more'
-                            ? {
-                                  resources: [{ id: 52, title: 'Next row', publicstatus: 'draft' }],
-                                  pagination: { has_more: true, next_cursor: 'next-cursor' },
-                              }
-                            : {},
-                }),
+            mockApi.get.mockImplementation((url: string) =>
+                Promise.resolve(
+                    url === '/resources/load-more'
+                        ? {
+                              resources: [{ id: 52, title: 'Next row', publicstatus: 'draft' }],
+                              pagination: { has_more: true, next_cursor: 'next-cursor' },
+                          }
+                        : {},
+                ),
             );
             await render(<ResourcesPage {...listProps} />);
             const oldCallback = intersectionCallback;
@@ -614,12 +604,12 @@ describe('ResourcesPage', () => {
 
         it('aborts an in-flight cursor request on unmount without reporting an error', async () => {
             let rejectOld!: (error: unknown) => void;
-            axiosGetMock.mockImplementation((url: string) =>
+            mockApi.get.mockImplementation((url: string) =>
                 url === '/resources/load-more'
                     ? new Promise((_resolve, reject) => {
                           rejectOld = reject;
                       })
-                    : Promise.resolve({ data: {} }),
+                    : Promise.resolve({}),
             );
             const { unmount } = await render(<ResourcesPage {...listProps} />);
             await intersect();
@@ -631,7 +621,7 @@ describe('ResourcesPage', () => {
         });
 
         it('restores both sorting and the without-community preference without waiting for options', async () => {
-            axiosGetMock.mockImplementation(() => new Promise(() => {}));
+            mockApi.get.mockImplementation(() => new Promise(() => {}));
             localStorage.setItem('resources.sort-preference', JSON.stringify({ key: 'id', direction: 'desc' }));
             localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'without_community' }));
             await render(<ResourcesPage {...listProps} />);
@@ -661,6 +651,66 @@ describe('ResourcesPage', () => {
 
         await waitFor(() => expect(handleXmlFilesMock).toHaveBeenCalledWith([file]));
         await waitFor(() => expect(routerMock.visit).toHaveBeenCalledWith('/editor?resourceId=42'));
+    });
+
+    it('shows incomplete related identifiers before the uploaded draft opens', async () => {
+        handleXmlFilesMock.mockResolvedValue({
+            filename: 'elmo.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            relatedIdentifierReport: {
+                withoutType: 1,
+                notImported: [{ entry: 3, identifier: '10.5880/unknown', reason: 'The relation type "Invents" is not supported.' }],
+            },
+        });
+        await render(
+            <ResourcesPage
+                resources={[]}
+                pagination={{ per_page: 25, total: 0, from: null, to: null, has_more: false }}
+                sort={{ key: 'id', direction: 'desc' }}
+                canCreateResource
+            />,
+        );
+        fireEvent.change(screen.getByTestId('resources-xml-upload-input'), {
+            target: { files: [new File(['<resource/>'], 'elmo.xml', { type: 'application/xml' })] },
+        });
+
+        const dialog = await screen.findByTestId('xml-upload-report-dialog');
+        expect(dialog).toHaveTextContent('1 related identifier was not imported');
+        expect(dialog).toHaveTextContent('Entry 3 (10.5880/unknown): The relation type "Invents" is not supported.');
+        expect(dialog).toHaveTextContent('1 related identifier has no recognized type.');
+        expect(routerMock.visit).not.toHaveBeenCalledWith('/editor?resourceId=42');
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Open in editor' }));
+        expect(routerMock.visit).toHaveBeenCalledWith('/editor?resourceId=42');
+    });
+
+    it('returns to a refreshed list when the curator does not open the incomplete draft', async () => {
+        handleXmlFilesMock.mockResolvedValue({
+            filename: 'elmo.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            relatedIdentifierReport: { withoutType: 1, notImported: [] },
+        });
+        await render(
+            <ResourcesPage
+                resources={[]}
+                pagination={{ per_page: 25, total: 0, from: null, to: null, has_more: false }}
+                sort={{ key: 'id', direction: 'desc' }}
+                canCreateResource
+            />,
+        );
+        fireEvent.change(screen.getByTestId('resources-xml-upload-input'), {
+            target: { files: [new File(['<resource/>'], 'elmo.xml', { type: 'application/xml' })] },
+        });
+        const dialog = await screen.findByTestId('xml-upload-report-dialog');
+        routerMock.reload.mockClear();
+
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the list' }));
+
+        await waitFor(() => expect(screen.queryByTestId('xml-upload-report-dialog')).not.toBeInTheDocument());
+        expect(routerMock.reload).toHaveBeenCalledWith({ only: ['resources'] });
+        expect(routerMock.visit).not.toHaveBeenCalledWith('/editor?resourceId=42');
     });
 
     it('keeps the list open when XML upload fails or returns no draft', async () => {
@@ -755,10 +805,10 @@ describe('ResourcesPage', () => {
     });
 
     it('does not overwrite newer resources when an in-flight load-more response resolves', async () => {
-        let resolveLoadMore: ((value: { data: { resources: unknown[]; pagination: Record<string, unknown> } }) => void) | undefined;
-        axiosGetMock.mockImplementation((url: string) => {
+        let resolveLoadMore: ((value: { resources: unknown[]; pagination: Record<string, unknown> }) => void) | undefined;
+        mockApi.get.mockImplementation((url: string) => {
             if (url === '/resources/filter-options') {
-                return Promise.resolve({ data: { communities: [] } });
+                return Promise.resolve({ communities: [] });
             }
 
             if (url === '/resources/load-more') {
@@ -767,7 +817,7 @@ describe('ResourcesPage', () => {
                 });
             }
 
-            return Promise.resolve({ data: {} });
+            return Promise.resolve({});
         });
 
         const firstResource = { id: 1, title: 'First resource', publicstatus: 'draft' } as never;
@@ -795,7 +845,7 @@ describe('ResourcesPage', () => {
         act(() => {
             intersectionCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
         });
-        await waitFor(() => expect(axiosGetMock).toHaveBeenCalledWith('/resources/load-more', expect.anything()));
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/resources/load-more', expect.anything()));
 
         rerender(
             <ResourcesPage
@@ -817,10 +867,8 @@ describe('ResourcesPage', () => {
 
         await act(async () => {
             resolveLoadMore?.({
-                data: {
-                    resources: [{ id: 2, title: 'Loaded resource', publicstatus: 'draft' }],
-                    pagination: { per_page: 2, has_more: false, next_cursor: null },
-                },
+                resources: [{ id: 2, title: 'Loaded resource', publicstatus: 'draft' }],
+                pagination: { per_page: 2, has_more: false, next_cursor: null },
             });
         });
 
@@ -830,10 +878,8 @@ describe('ResourcesPage', () => {
     });
 
     it('loads the exact count asynchronously and accepts only the matching fingerprint', async () => {
-        const count = Promise.withResolvers<{ data: { filter_fingerprint: string; total: number; count_status: string } }>();
-        axiosGetMock
-            .mockResolvedValueOnce({ data: { communities: [] } })
-            .mockReturnValueOnce(count.promise);
+        const count = Promise.withResolvers<{ filter_fingerprint: string; total: number; count_status: string }>();
+        mockApi.get.mockResolvedValueOnce({ communities: [] }).mockReturnValueOnce(count.promise);
 
         await render(
             <ResourcesPage
@@ -855,7 +901,9 @@ describe('ResourcesPage', () => {
         );
 
         expect(screen.getByTestId('resource-total-count')).toHaveTextContent('pending');
-        await act(async () => { count.resolve({ data: { filter_fingerprint: 'matching', total: 42, count_status: 'ready' } }); });
+        await act(async () => {
+            count.resolve({ filter_fingerprint: 'matching', total: 42, count_status: 'ready' });
+        });
         await waitFor(() => expect(screen.getByTestId('resource-total-count')).toHaveTextContent('42'));
         expect(screen.getByTestId('resource-count-status')).toHaveTextContent('ready');
     });
@@ -884,13 +932,13 @@ describe('ResourcesPage', () => {
 
         beforeEach(() => {
             requests = [];
-            axiosGetMock.mockImplementation((url: string, config: { signal: AbortSignal; params: URLSearchParams }) => {
-                if (url !== '/resources/count') return Promise.resolve({ data: { communities: [] } });
+            mockApi.get.mockImplementation((url: string, config: { signal: AbortSignal; params: URLSearchParams }) => {
+                if (url !== '/resources/count') return Promise.resolve({ communities: [] });
 
                 return new Promise((resolve, reject) => {
                     requests.push({
                         ...config,
-                        resolve: (total) => resolve({ data: { filter_fingerprint: 'matching', total, count_status: 'ready' } }),
+                        resolve: (total) => resolve({ filter_fingerprint: 'matching', total, count_status: 'ready' }),
                         reject,
                     });
                 });
@@ -964,15 +1012,14 @@ describe('ResourcesPage', () => {
 
     it('preserves a contact selection through counts, cursor loading, sorting and additional filters', async () => {
         const contact = 'a'.repeat(64);
-        axiosGetMock.mockImplementation((url: string) =>
-            Promise.resolve({
-                data:
-                    url === '/resources/count'
-                        ? { filter_fingerprint: 'contact-filter', total: 2, count_status: 'ready' }
-                        : url === '/resources/load-more'
-                          ? { resources: [], pagination: { has_more: false, next_cursor: null } }
-                          : { communities: [] },
-            }),
+        mockApi.get.mockImplementation((url: string) =>
+            Promise.resolve(
+                url === '/resources/count'
+                    ? { filter_fingerprint: 'contact-filter', total: 2, count_status: 'ready' }
+                    : url === '/resources/load-more'
+                      ? { resources: [], pagination: { has_more: false, next_cursor: null } }
+                      : { communities: [] },
+            ),
         );
         window.history.replaceState({}, '', `/resources?contact=${contact}`);
         localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ type: 'community', communityId: 7 }));
@@ -993,10 +1040,10 @@ describe('ResourcesPage', () => {
                 filters={{ contact }}
             />,
         );
-        await waitFor(() => expect(axiosGetMock.mock.calls.find(([url]) => url === '/resources/count')?.[1].params.get('contact')).toBe(contact));
+        await waitFor(() => expect(mockApi.get.mock.calls.find(([url]) => url === '/resources/count')?.[1].params.get('contact')).toBe(contact));
         await waitFor(() => expect(intersectionCallback).not.toBeNull());
         act(() => intersectionCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
-        await waitFor(() => expect(axiosGetMock.mock.calls.find(([url]) => url === '/resources/load-more')?.[1].params.get('contact')).toBe(contact));
+        await waitFor(() => expect(mockApi.get.mock.calls.find(([url]) => url === '/resources/load-more')?.[1].params.get('contact')).toBe(contact));
         expect(routerMock.visit).not.toHaveBeenCalled();
         fireEvent.click(screen.getByTestId('select-community'));
         expect(new URL(routerMock.visit.mock.calls.at(-1)![0], 'https://example.test').searchParams.get('contact')).toBe(contact);
@@ -1005,20 +1052,20 @@ describe('ResourcesPage', () => {
     });
 
     it('serializes the without SPDX license filter for navigation, counts, and cursor requests', async () => {
-        axiosGetMock.mockImplementation((url: string) => {
+        mockApi.get.mockImplementation((url: string) => {
             if (url === '/resources/filter-options') {
-                return Promise.resolve({ data: { communities: [] } });
+                return Promise.resolve({ communities: [] });
             }
 
             if (url === '/resources/count') {
-                return Promise.resolve({ data: { filter_fingerprint: 'spdx-filter', total: 2, count_status: 'ready' } });
+                return Promise.resolve({ filter_fingerprint: 'spdx-filter', total: 2, count_status: 'ready' });
             }
 
             if (url === '/resources/load-more') {
-                return Promise.resolve({ data: { resources: [], pagination: { has_more: false, next_cursor: null } } });
+                return Promise.resolve({ resources: [], pagination: { has_more: false, next_cursor: null } });
             }
 
-            return Promise.resolve({ data: {} });
+            return Promise.resolve({});
         });
 
         const props = {
@@ -1040,7 +1087,7 @@ describe('ResourcesPage', () => {
         await render(<ResourcesPage {...props} />);
 
         await waitFor(() => {
-            const countCall = axiosGetMock.mock.calls.find(([url]) => url === '/resources/count');
+            const countCall = mockApi.get.mock.calls.find(([url]) => url === '/resources/count');
             expect(countCall?.[1].params.get('without_spdx_license')).toBe('1');
         });
 
@@ -1049,11 +1096,11 @@ describe('ResourcesPage', () => {
             intersectionCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
         });
         await waitFor(() => {
-            const loadMoreCall = axiosGetMock.mock.calls.find(([url]) => url === '/resources/load-more');
+            const loadMoreCall = mockApi.get.mock.calls.find(([url]) => url === '/resources/load-more');
             expect(loadMoreCall?.[1].params.get('without_spdx_license')).toBe('1');
             expect(loadMoreCall?.[1].params.get('cursor')).toBe('spdx-cursor');
         });
-        expect(axiosGetMock.mock.calls.filter(([url]) => url === '/resources/count')).toHaveLength(1);
+        expect(mockApi.get.mock.calls.filter(([url]) => url === '/resources/count')).toHaveLength(1);
 
         fireEvent.click(screen.getByTestId('select-without-spdx-license'));
         expect(routerMock.visit).toHaveBeenCalledWith(
@@ -1076,9 +1123,9 @@ describe('ResourcesPage', () => {
     });
 
     it('ignores a stale asynchronous count response', async () => {
-        axiosGetMock
-            .mockResolvedValueOnce({ data: { communities: [] } })
-            .mockResolvedValueOnce({ data: { filter_fingerprint: 'stale', total: 999, count_status: 'ready' } });
+        mockApi.get
+            .mockResolvedValueOnce({ communities: [] })
+            .mockResolvedValueOnce({ filter_fingerprint: 'stale', total: 999, count_status: 'ready' });
 
         await render(
             <ResourcesPage
@@ -1099,19 +1146,19 @@ describe('ResourcesPage', () => {
             />,
         );
 
-        await waitFor(() => expect(axiosGetMock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
         expect(screen.getByTestId('resource-total-count')).toHaveTextContent('pending');
         expect(screen.getByTestId('resource-count-status')).toHaveTextContent('pending');
     });
 
     it('clears the loading state when a filter change aborts an in-flight cursor request', async () => {
-        axiosGetMock.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
+        mockApi.get.mockImplementation((url: string, config?: { signal?: AbortSignal }) => {
             if (url !== '/resources/load-more') {
-                return Promise.resolve({ data: { communities: [] } });
+                return Promise.resolve({ communities: [] });
             }
 
             return new Promise((_resolve, reject) => {
-                config?.signal?.addEventListener('abort', () => reject({ isAxiosError: true, code: 'ERR_CANCELED' }), { once: true });
+                config?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
             });
         });
 
@@ -1175,8 +1222,12 @@ describe('ResourcesPage', () => {
 
         it('restores a valid stored community only on a clean resources URL', async () => {
             localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
-            axiosGetMock.mockResolvedValueOnce({
-                data: { communities: [{ id: 7, name: 'GFZ' }], resource_types: [], curators: [], statuses: [], year_range: {} },
+            mockApi.get.mockResolvedValueOnce({
+                communities: [{ id: 7, name: 'GFZ' }],
+                resource_types: [],
+                curators: [],
+                statuses: [],
+                year_range: {},
             });
 
             await render(<ResourcesPage {...listProps} />);
@@ -1195,7 +1246,7 @@ describe('ResourcesPage', () => {
 
         it('restores the stored without-community selection', async () => {
             localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'without_community' }));
-            axiosGetMock.mockResolvedValueOnce({ data: { communities: [] } });
+            mockApi.get.mockResolvedValueOnce({ communities: [] });
 
             await render(<ResourcesPage {...listProps} />);
 
@@ -1212,11 +1263,11 @@ describe('ResourcesPage', () => {
 
         it('discards a stored community that no longer exists', async () => {
             localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 99 }));
-            axiosGetMock.mockResolvedValueOnce({ data: { communities: [{ id: 7, name: 'GFZ' }] } });
+            mockApi.get.mockResolvedValueOnce({ communities: [{ id: 7, name: 'GFZ' }] });
 
             await render(<ResourcesPage {...listProps} />);
 
-            await waitFor(() => expect(axiosGetMock).toHaveBeenCalledWith('/resources/filter-options'));
+            await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/resources/filter-options'));
             await waitFor(() => expect(localStorage.getItem('ernie.resources.community-filter.v1')).toBeNull());
             expect(routerMock.visit).not.toHaveBeenCalled();
         });
@@ -1224,11 +1275,11 @@ describe('ResourcesPage', () => {
         it('does not restore over an explicit filtered URL', async () => {
             window.history.replaceState({}, '', '/resources?search=volcano');
             localStorage.setItem('ernie.resources.community-filter.v1', JSON.stringify({ version: 1, type: 'community', communityId: 7 }));
-            axiosGetMock.mockResolvedValueOnce({ data: { communities: [{ id: 7, name: 'GFZ' }] } });
+            mockApi.get.mockResolvedValueOnce({ communities: [{ id: 7, name: 'GFZ' }] });
 
             await render(<ResourcesPage {...listProps} filters={{ search: 'volcano' }} />);
 
-            await waitFor(() => expect(axiosGetMock).toHaveBeenCalledWith('/resources/filter-options'));
+            await waitFor(() => expect(mockApi.get).toHaveBeenCalledWith('/resources/filter-options'));
             expect(routerMock.visit).not.toHaveBeenCalled();
             expect(screen.getByTestId('resource-filter-state')).toHaveTextContent('"search":"volcano"');
         });

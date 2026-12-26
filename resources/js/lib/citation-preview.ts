@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiFetch, toApiError } from '@/lib/api-client';
 
 function waitForRetry(seconds: number, signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -25,12 +25,13 @@ export async function postCitationPreviewPage<T>(
     setWaitingForLimit: (waiting: boolean) => void,
 ): Promise<T> {
     while (true) {
-        const { data, status, headers } = await axios.post<T>(url, body, { signal, validateStatus: (status) => status === 200 || status === 429 });
-        if (status !== 429) return data;
+        const response = await apiFetch(url, { method: 'POST', body, signal });
+        if (response.ok) return (await response.json()) as T;
+        if (response.status !== 429) throw await toApiError(response);
 
-        const retryAfter = headers['retry-after'];
+        const retryAfter = response.headers.get('retry-after') ?? '';
         const seconds = Number(retryAfter);
-        if (!/^\d+$/.test(String(retryAfter)) || !Number.isSafeInteger(seconds) || seconds * 1000 > 2 ** 31 - 1) {
+        if (!/^\d+$/.test(retryAfter) || !Number.isSafeInteger(seconds) || seconds * 1000 > 2 ** 31 - 1) {
             throw new Error('Invalid Retry-After for citation preview.');
         }
         signal.throwIfAborted();

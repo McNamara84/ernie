@@ -1,6 +1,5 @@
 import { Head } from '@inertiajs/react';
 import { useQueries } from '@tanstack/react-query';
-import axios, { isAxiosError } from 'axios';
 import { AlertTriangle, Database, Download, Play } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -12,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
+import { apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { type BreadcrumbItem } from '@/types';
 
@@ -95,18 +95,6 @@ function formatBytes(value: number | null): string {
     return `${amount.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
 }
 
-function axiosMessage(error: unknown): string {
-    if (isAxiosError(error)) {
-        const data = error.response?.data as { message?: unknown } | undefined;
-
-        if (typeof data?.message === 'string') {
-            return data.message;
-        }
-    }
-
-    return 'The database dump could not be started.';
-}
-
 export default function DatabasePage({ targets: initialTargets }: DatabasePageProps) {
     // The newest export known per target: from the page load, or from starting a dump here.
     const [knownTargets, setKnownTargets] = useState(initialTargets);
@@ -116,7 +104,7 @@ export default function DatabasePage({ targets: initialTargets }: DatabasePagePr
     const exportQueries = useQueries({
         queries: knownTargets.map(({ key, latestExport }) => ({
             queryKey: queryKeys.databaseDumps.status(key, latestExport?.id),
-            queryFn: async () => (await axios.get<{ export: DatabaseDumpExport }>(`/database/dumps/${latestExport?.id}/status`)).data.export,
+            queryFn: async () => (await apiRequest<{ export: DatabaseDumpExport }>(`/database/dumps/${latestExport?.id}/status`)).export,
             initialData: latestExport ?? undefined,
             enabled: isInProgress(latestExport),
             refetchInterval: ({ state }: { state: { data?: DatabaseDumpExport } }) => (isInProgress(state.data) ? STATUS_POLL_INTERVAL_MS : false),
@@ -133,13 +121,13 @@ export default function DatabasePage({ targets: initialTargets }: DatabasePagePr
         setBusyTarget(targetKey);
 
         try {
-            const { data } = await axios.post<{ export: DatabaseDumpExport }>(`/database/${targetKey}/dumps`);
+            const data = await apiRequest<{ export: DatabaseDumpExport }>(`/database/${targetKey}/dumps`, { method: 'POST' });
             setKnownTargets((current) =>
                 current.map((target) => (target.key === data.export.targetKey ? { ...target, latestExport: data.export } : target)),
             );
             toast.success('Database dump queued');
         } catch (error) {
-            toast.error(axiosMessage(error));
+            toast.error(apiErrorMessage(error, 'The database dump could not be started.'));
         } finally {
             setBusyTarget(null);
         }

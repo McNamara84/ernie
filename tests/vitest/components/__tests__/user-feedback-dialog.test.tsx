@@ -1,16 +1,18 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SidebarProvider } from '@/components/ui/sidebar';
+import { ApiError } from '@/lib/api-client';
 import type { FeedbackTechnicalSnapshot } from '@/types/feedback';
 
 const mocks = vi.hoisted(() => ({
     createPreview: vi.fn((file: File) => `blob:feedback/${file.name}`),
-    post: vi.fn(),
+
     revokePreview: vi.fn(),
     snapshot: vi.fn(),
     toastSuccess: vi.fn(),
@@ -31,12 +33,7 @@ vi.mock('@inertiajs/react', () => ({
     }),
 }));
 
-vi.mock('axios', () => ({
-    default: {
-        isAxiosError: (error: unknown) => typeof error === 'object' && error !== null && 'isAxiosError' in error,
-        post: mocks.post,
-    },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('sonner', () => ({
     toast: { success: mocks.toastSuccess },
@@ -105,7 +102,7 @@ describe('UserFeedbackDialog', () => {
             },
         );
         mocks.snapshot.mockReturnValue(structuredClone(technicalSnapshot));
-        mocks.post.mockResolvedValue({ data: { message: 'Feedback submitted.', feedback_id: 'feedback-id' } });
+        mockApi.post.mockResolvedValue({ message: 'Feedback submitted.', feedback_id: 'feedback-id' });
     });
 
     afterEach(() => vi.unstubAllGlobals());
@@ -158,7 +155,7 @@ describe('UserFeedbackDialog', () => {
 
         changeResource(52);
         await user.click(screen.getByRole('button', { name: 'Send feedback' }));
-        expect(mocks.post).toHaveBeenLastCalledWith('/feedback', expect.objectContaining({ page: { ...technicalSnapshot.page, resource_id: 41 } }));
+        expect(mockApi.post).toHaveBeenLastCalledWith('/feedback', expect.objectContaining({ page: { ...technicalSnapshot.page, resource_id: 41 } }));
 
         await user.click(screen.getByRole('button', { name: 'Give feedback' }));
         await user.click(screen.getByRole('button', { name: /technical details included/i }));
@@ -181,7 +178,7 @@ describe('UserFeedbackDialog', () => {
 
         await user.click(screen.getByRole('button', { name: 'Send feedback' }));
 
-        const [endpoint, body] = mocks.post.mock.lastCall as [string, FormData];
+        const [endpoint, body] = mockApi.post.mock.lastCall as [string, FormData];
         expect(endpoint).toBe('/feedback');
         expect(body).toBeInstanceOf(FormData);
         expect(JSON.parse(String(body.get('feedback')))).toEqual({
@@ -260,7 +257,7 @@ describe('UserFeedbackDialog', () => {
         { status: 422, data: { errors: { 'screenshots.0': ['The screenshot is not an image.'] } }, message: 'The screenshot is not an image.' },
         { status: 413, data: {}, message: 'The upload is too large. Remove a screenshot and try again.' },
     ])('keeps attachments for correction after an upload error ($status)', async ({ status, data, message }) => {
-        mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status, data } });
+        mockApi.post.mockRejectedValueOnce(new ApiError('Request failed', status, data));
         renderDialog();
         const { user } = await openDialog();
         await completeValidForm(user);
@@ -276,7 +273,7 @@ describe('UserFeedbackDialog', () => {
         expect(screen.getByText('error.png')).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Remove screenshot 1, error.png' }));
         await user.click(screen.getByRole('button', { name: 'Send feedback' }));
-        expect(mocks.post).toHaveBeenLastCalledWith('/feedback', expect.objectContaining({ category: 'idea' }));
+        expect(mockApi.post).toHaveBeenLastCalledWith('/feedback', expect.objectContaining({ category: 'idea' }));
     });
 
     it('returns to the resource dialog without submitting its surrounding form', async () => {
@@ -299,7 +296,7 @@ describe('UserFeedbackDialog', () => {
         await user.click(screen.getByRole('button', { name: 'Send feedback' }));
 
         expect(submitParent).not.toHaveBeenCalled();
-        expect(mocks.post).toHaveBeenCalledWith('/feedback', expect.objectContaining({ page: { ...technicalSnapshot.page, resource_id: 42 } }));
+        expect(mockApi.post).toHaveBeenCalledWith('/feedback', expect.objectContaining({ page: { ...technicalSnapshot.page, resource_id: 42 } }));
         expect(screen.getByRole('dialog')).toHaveAccessibleName('Update metadata');
         expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Unsaved title');
         await waitFor(() => expect(trigger).toHaveFocus());
@@ -318,7 +315,7 @@ describe('UserFeedbackDialog', () => {
         await user.click(screen.getByRole('radio', { name: /problem/i }));
         await user.click(screen.getByRole('button', { name: /send feedback/i }));
         await waitFor(() => expect(screen.getByRole('textbox', { name: /your feedback/i })).toHaveFocus());
-        expect(mocks.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('updates the character count and rejects more than 5,000 characters', async () => {
@@ -332,7 +329,7 @@ describe('UserFeedbackDialog', () => {
 
         expect(screen.getByText('5,001 / 5,000')).toBeInTheDocument();
         expect(screen.getByText('Feedback must not exceed 5,000 characters.')).toBeInTheDocument();
-        expect(mocks.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 
     it('retains the unsent in-memory draft when closed and refreshes only the technical snapshot', async () => {
@@ -352,7 +349,7 @@ describe('UserFeedbackDialog', () => {
 
     it('submits the visible snapshot once, disables dismissal while pending, then clears the form', async () => {
         let resolveRequest: ((value: unknown) => void) | undefined;
-        mocks.post.mockImplementationOnce(() => new Promise((resolve) => (resolveRequest = resolve)));
+        mockApi.post.mockImplementationOnce(() => new Promise((resolve) => (resolveRequest = resolve)));
         renderDialog();
         const { user } = await openDialog();
         await completeValidForm(user);
@@ -361,14 +358,14 @@ describe('UserFeedbackDialog', () => {
         expect(screen.getByRole('button', { name: /sending/i })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
         await user.click(screen.getByRole('button', { name: /sending/i }));
-        expect(mocks.post).toHaveBeenCalledOnce();
-        expect(mocks.post).toHaveBeenCalledWith('/feedback', {
+        expect(mockApi.post).toHaveBeenCalledOnce();
+        expect(mockApi.post).toHaveBeenCalledWith('/feedback', {
             category: 'idea',
             message: 'Please keep the new resource filters after navigating back.',
             ...technicalSnapshot,
         });
 
-        await act(async () => resolveRequest?.({ data: { feedback_id: 'feedback-id' } }));
+        await act(async () => resolveRequest?.({ feedback_id: 'feedback-id' }));
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         expect(mocks.toastSuccess).toHaveBeenCalledWith('Thanks — your feedback has been submitted.');
 
@@ -378,13 +375,12 @@ describe('UserFeedbackDialog', () => {
     });
 
     it('keeps the draft and focuses a server-invalid field', async () => {
-        mocks.post.mockRejectedValueOnce({
-            isAxiosError: true,
-            response: {
-                status: 422,
-                data: { message: 'The given data was invalid.', errors: { message: ['The feedback message contains invalid content.'] } },
-            },
-        });
+        mockApi.post.mockRejectedValueOnce(
+            new ApiError('Request failed', 422, {
+                message: 'The given data was invalid.',
+                errors: { message: ['The feedback message contains invalid content.'] },
+            }),
+        );
         renderDialog();
         const { user } = await openDialog();
         await completeValidForm(user);
@@ -406,7 +402,7 @@ describe('UserFeedbackDialog', () => {
         ],
         [undefined, undefined, 'Feedback could not be submitted. Check your connection and try again.'],
     ])('keeps the form open after a %s submission failure', async (status, data, expected) => {
-        mocks.post.mockRejectedValueOnce(status ? { isAxiosError: true, response: { status, data } } : new TypeError('Network error'));
+        mockApi.post.mockRejectedValueOnce(status ? new ApiError('Request failed', status, data) : new TypeError('Network error'));
         renderDialog();
         const { user } = await openDialog();
         await completeValidForm(user);

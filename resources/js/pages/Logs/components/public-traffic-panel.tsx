@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import { Clock3, RefreshCw, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { useState } from 'react';
 
@@ -10,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { apiRequest } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
@@ -260,7 +260,7 @@ export default function PublicTrafficPanel({ refreshKey = 0 }: PublicTrafficPane
         refetch,
     } = useQuery({
         queryKey: queryKeys.logs.publicTraffic(period, refreshKey),
-        queryFn: async ({ signal }) => (await axios.get<PublicTrafficResponse>('/logs/public-traffic', { params: { period }, signal })).data,
+        queryFn: ({ signal }) => apiRequest<PublicTrafficResponse>('/logs/public-traffic', { params: { period }, signal }),
         placeholderData: keepPreviousData,
         staleTime: 0,
     });

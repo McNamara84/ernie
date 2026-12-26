@@ -1991,10 +1991,15 @@ class ResourceStorageService
                     ? trim($relatedIdentifier['citationLabel'])
                     : null;
 
+                // Drafts keep imported entries without a type until a curator chooses one.
+                $identifierType = trim((string) ($relatedIdentifier['identifierType'] ?? ''));
+                $identifierTypeId = $identifierType === '' ? null : ($relatedIdTypeLookup[$identifierType]
+                    ?? throw ValidationException::withMessages(["relatedIdentifiers.{$index}.identifierType" => '[Related Work] Related identifier #'.($index + 1).' has an unknown type.']));
+
                 $existingRelatedIdentifier = $this->existingRelatedIdentifierForUpdate($relatedIdentifier, $existingRelatedIdentifiersById);
                 $parts = $relatedIdentifier['citationLabelParts'] ?? null;
                 $sameTarget = $existingRelatedIdentifier !== null && $existingRelatedIdentifier->identifier === trim($relatedIdentifier['identifier'])
-                    && $existingRelatedIdentifier->identifier_type_id === ($relatedIdTypeLookup[$relatedIdentifier['identifierType']] ?? null);
+                    && $existingRelatedIdentifier->identifier_type_id === $identifierTypeId;
                 if ($sameTarget) {
                     $current = $existingRelatedIdentifier->citation_label;
                     $original = $relatedIdentifier['originalCitationLabelHash'] ?? null;
@@ -2010,10 +2015,10 @@ class ResourceStorageService
                     }
                 }
                 $attributes = [
-                    'identifier' => $relatedIdentifier['identifierType'] === 'SWHID'
+                    'identifier' => $identifierType === 'SWHID'
                         ? Swhid::normalize($relatedIdentifier['identifier'])
                         : trim($relatedIdentifier['identifier']),
-                    'identifier_type_id' => $relatedIdTypeLookup[$relatedIdentifier['identifierType']] ?? null,
+                    'identifier_type_id' => $identifierTypeId,
                     'relation_type_id' => $relationTypeLookup[$relatedIdentifier['relationType']] ?? null,
                     'relation_type_information' => isset($relatedIdentifier['relationTypeInformation']) && trim($relatedIdentifier['relationTypeInformation']) !== '' ? trim($relatedIdentifier['relationTypeInformation']) : null,
                     'citation_label' => $citationLabel,

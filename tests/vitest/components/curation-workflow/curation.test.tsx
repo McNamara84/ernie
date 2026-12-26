@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/react';
 import { act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import type { AnchorHTMLAttributes, ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 
@@ -16,7 +16,7 @@ vi.mock('@inertiajs/react', () => ({
     usePage: () => ({ props: { auth: { user: { id: 2, name: 'Lead Curator', email: 'curator@example.test' } } } }),
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
-vi.mock('axios', () => ({ default: { get: vi.fn() } }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 const row: CurationRow = {
     id: 9,
@@ -173,15 +173,13 @@ it('supports keyboard selection and toggling with the shared controls', async ()
 });
 
 it('loads expanded details on demand and safely displays internal paths and notes', async () => {
-    vi.mocked(axios.get).mockResolvedValue({
-        data: {
-            items: [{ key: 'authors_approved', label: 'Authors approved', state: 'open' }],
-            latest_note: '<b>Review needed</b>',
-            locations: [{ id: 1, type: 'other', location: 'javascript:alert(1)' }],
-        },
+    mockApi.get.mockResolvedValue({
+        items: [{ key: 'authors_approved', label: 'Authors approved', state: 'open' }],
+        latest_note: '<b>Review needed</b>',
+        locations: [{ id: 1, type: 'other', location: 'javascript:alert(1)' }],
     });
     render(<CurationOverview {...props} />);
-    expect(axios.get).not.toHaveBeenCalled();
+    expect(mockApi.get).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Give feedback' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(await screen.findByText('Authors approved')).toBeVisible();

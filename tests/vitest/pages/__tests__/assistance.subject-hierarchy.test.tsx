@@ -1,7 +1,7 @@
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor } from '@tests/vitest/utils/render';
-import axios from 'axios';
-import { type AnchorHTMLAttributes,type ReactNode, useState } from 'react';
+import { type AnchorHTMLAttributes, type ReactNode, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SubjectHierarchyCorrectionCard } from '@/components/assistance/subject-hierarchy-correction-card';
@@ -20,7 +20,7 @@ vi.mock('@inertiajs/react', () => ({
     router: { reload: vi.fn(), get: vi.fn() },
 }));
 vi.mock('@/layouts/app-layout', () => ({ default: ({ children }: { children?: ReactNode }) => <div>{children}</div> }));
-vi.mock('axios', () => ({ default: { post: vi.fn(), get: vi.fn(), isAxiosError: vi.fn(() => false) } }));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 
 const manifest: AssistantManifest = {
@@ -89,7 +89,7 @@ function renderPage(item: BaseSuggestionItem, grouped = false) {
 }
 
 beforeEach(() => {
-    vi.mocked(axios.post).mockResolvedValue({ data: { success: true, message: 'Saved.', results: [], follow_ups: [], failure_count: 0 } });
+    mockApi.post.mockResolvedValue({ success: true, message: 'Saved.', results: [], follow_ups: [], failure_count: 0 });
 });
 
 describe('subject hierarchy selection', () => {
@@ -161,7 +161,7 @@ describe('single and batch review actions', () => {
         await user.click(screen.getByRole('checkbox', { name: 'Choose Root > Beta' }));
         await user.click(screen.getByRole('button', { name: 'Accept' }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith('/assistance/subject-hierarchy-correction/11/accept', {
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/subject-hierarchy-correction/11/accept', {
                 selected_leaf_ids: ['beta'],
                 subject_hierarchy_fingerprint: fingerprint,
             }),
@@ -172,17 +172,17 @@ describe('single and batch review actions', () => {
         const user = userEvent.setup();
         renderPage(suggestion());
         await user.click(screen.getByRole('button', { name: 'Decline' }));
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Keep with reason' })).toBeDisabled();
         await user.type(screen.getByRole('textbox', { name: 'Reason for retaining broader terms' }), '   ');
         expect(screen.getByRole('button', { name: 'Keep with reason' })).toBeDisabled();
         await user.click(screen.getByRole('button', { name: 'Cancel' }));
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Decline' }));
         await user.type(screen.getByRole('textbox', { name: 'Reason for retaining broader terms' }), ' Scope describes this resource. ');
         await user.click(screen.getByRole('button', { name: 'Keep with reason' }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith('/assistance/subject-hierarchy-correction/11/decline', {
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/subject-hierarchy-correction/11/decline', {
                 reason: 'Scope describes this resource.',
             }),
         );
@@ -200,7 +200,7 @@ describe('single and batch review actions', () => {
         expect(screen.getByRole('checkbox', { name: 'Choose Root > Beta' })).toBeChecked();
         await user.click(screen.getByRole('button', { name: 'Accept' }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith('/assistance/suggestions/batch/accept', {
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/suggestions/batch/accept', {
                 resource_id: 10,
                 suggestions: [
                     { assistant_id: manifest.id, suggestion_id: 11, selected_leaf_ids: ['beta'], subject_hierarchy_fingerprint: fingerprint },
@@ -214,11 +214,11 @@ describe('single and batch review actions', () => {
         renderPage(suggestion(), true);
         await user.click(screen.getByRole('checkbox', { name: 'Select Subject Hierarchy Correction: Review Root' }));
         await user.click(screen.getByRole('button', { name: 'Decline' }));
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
         await user.type(screen.getByRole('textbox', { name: 'Reason for retaining broader terms' }), 'The broader scope is correct.');
         await user.click(screen.getByRole('button', { name: 'Keep with reason' }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith('/assistance/suggestions/batch/decline', {
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/suggestions/batch/decline', {
                 resource_id: 10,
                 reason: 'The broader scope is correct.',
                 suggestions: [{ assistant_id: manifest.id, suggestion_id: 11 }],

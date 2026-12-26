@@ -4,6 +4,8 @@
  * Provides methods to interact with the ORCID backend API
  */
 
+import { apiFetch } from '@/lib/api-client';
+
 /**
  * ORCID Person Data from API
  */
@@ -75,12 +77,7 @@ export class OrcidService {
         error?: string;
     }> {
         try {
-            const response = await fetch(`/api/v1/orcid/${encodeURIComponent(orcid)}`, {
-                method: 'GET',
-                headers: {
-                    Accept: 'application/json',
-                },
-            });
+            const response = await apiFetch(`/api/v1/orcid/${encodeURIComponent(orcid)}`);
 
             if (!response.ok) {
                 const errorData = await response.json().catch(() => null);
@@ -124,12 +121,7 @@ export class OrcidService {
         error?: string;
     }> {
         try {
-            const response = await fetch(`/api/v1/orcid/validate/${encodeURIComponent(orcid)}`, {
-                method: 'GET',
-                headers: {
-                    Accept: 'application/json',
-                },
-            });
+            const response = await apiFetch(`/api/v1/orcid/validate/${encodeURIComponent(orcid)}`);
 
             if (!response.ok) {
                 return {
@@ -180,13 +172,7 @@ export class OrcidService {
             });
             if (options.mode) params.set('mode', options.mode);
 
-            const response = await fetch(`/api/v1/orcid/search?${params.toString()}`, {
-                method: 'GET',
-                signal: options.signal,
-                headers: {
-                    Accept: 'application/json',
-                },
-            });
+            const response = await apiFetch(`/api/v1/orcid/search?${params.toString()}`, { signal: options.signal });
 
             if (!response.ok) {
                 const errorData = await response.json().catch(() => null);

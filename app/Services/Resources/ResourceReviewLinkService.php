@@ -42,6 +42,7 @@ final readonly class ResourceReviewLinkService
         'rights',
         'dates.dateType',
         'descriptions.descriptionType',
+        'incompleteRelatedIdentifiers',
         'contributors.contributorable',
         'contributors.contributorTypes',
     ];

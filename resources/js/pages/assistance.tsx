@@ -1,6 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { useQueryClient } from '@tanstack/react-query';
-import axios from 'axios';
 import { AlertTriangle, Building2, Check, Plus, RefreshCw, User, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -22,6 +21,7 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Spinner } from '@/components/ui/spinner';
 import { AssistanceRequestError, useAssistanceSummary } from '@/hooks/use-assistance-review';
 import AppLayout from '@/layouts/app-layout';
+import { apiErrorBody, apiErrorMessage, apiRequest, isApiStatus } from '@/lib/api-client';
 import { awardUriInput, isAwardUriReady } from '@/lib/funding-award-uri';
 import { queryKeys } from '@/lib/query-keys';
 import { relationCorrectionInput } from '@/lib/relation-type-correction';
@@ -1767,12 +1767,12 @@ export default function AssistancePage({
             patch(id, { isChecking: true, progress: manifest.statusLabels.checking ?? 'Starting...', jobId: null });
 
             try {
-                const { data } = await axios.post<{ jobId: string }>(`/assistance/check/${id}`);
+                const data = await apiRequest<{ jobId: string }>(`/assistance/check/${id}`, { method: 'POST' });
                 patch(id, { jobId: data.jobId });
             } catch (error) {
                 patch(id, IDLE_CHECK);
-                if (axios.isAxiosError(error) && error.response?.status === 409) {
-                    toast.warning(error.response.data?.error ?? manifest.statusLabels.already_running ?? 'Already running.');
+                if (isApiStatus(error, 409)) {
+                    toast.warning(apiErrorBody<{ error: string }>(error)?.error ?? manifest.statusLabels.already_running ?? 'Already running.');
                 } else {
                     toast.error(`Failed to start ${manifest.name}.`);
                 }
@@ -1789,7 +1789,7 @@ export default function AssistancePage({
         }
 
         try {
-            const { data } = await axios.post<Record<string, string>>('/assistance/check-all');
+            const data = await apiRequest<Record<string, string>>('/assistance/check-all', { method: 'POST' });
 
             for (const m of manifests) {
                 const jobIdKey = `${m.id}JobId`;
@@ -1808,8 +1808,8 @@ export default function AssistancePage({
             for (const m of manifests) {
                 patch(m.id, IDLE_CHECK);
             }
-            if (axios.isAxiosError(error) && error.response?.status === 409) {
-                const responseData = error.response.data as Record<string, string> | undefined;
+            if (isApiStatus(error, 409)) {
+                const responseData = apiErrorBody<Record<string, string>>(error);
                 // Show per-assistant error messages if available
                 let shownPerAssistant = false;
                 if (responseData) {
@@ -1838,8 +1838,7 @@ export default function AssistancePage({
 
             try {
                 const url = `/assistance/${manifest.routePrefix}/${suggestionId}/accept`;
-                const response = Object.keys(input).length > 0 ? await axios.post<AcceptResponse>(url, input) : await axios.post<AcceptResponse>(url);
-                const { data } = response;
+                const data = await apiRequest<AcceptResponse>(url, { method: 'POST', body: input });
 
                 if (data.datacite_sync?.attempted && !data.datacite_sync.success) {
                     toast.warning(data.message, {
@@ -1848,18 +1847,13 @@ export default function AssistancePage({
                             ? {
                                   label: 'Retry sync',
                                   onClick: () => {
-                                      void axios
-                                          .post<{ success: boolean; message: string }>(data.datacite_sync_retry_url as string)
-                                          .then(({ data: retryResult }) =>
+                                      void apiRequest<{ success: boolean; message: string }>(data.datacite_sync_retry_url as string, {
+                                          method: 'POST',
+                                      })
+                                          .then((retryResult) =>
                                               retryResult.success ? toast.success(retryResult.message) : toast.warning(retryResult.message),
                                           )
-                                          .catch((error: unknown) => {
-                                              const message =
-                                                  axios.isAxiosError(error) && typeof error.response?.data?.message === 'string'
-                                                      ? error.response.data.message
-                                                      : 'DataCite synchronization retry failed.';
-                                              toast.error(message);
-                                          });
+                                          .catch((error: unknown) => toast.error(apiErrorMessage(error, 'DataCite synchronization retry failed.')));
                                   },
                               }
                             : undefined,
@@ -1892,8 +1886,11 @@ export default function AssistancePage({
         setIsAcceptingRorBulkMatch(true);
 
         try {
-            const { data } = await axios.post<BulkRorAffiliationAcceptResponse>('/assistance/rors/bulk-affiliation-accept', {
-                bulk_token: pendingRorBulkMatch.bulk_token,
+            const data = await apiRequest<BulkRorAffiliationAcceptResponse>('/assistance/rors/bulk-affiliation-accept', {
+                method: 'POST',
+                body: {
+                    bulk_token: pendingRorBulkMatch.bulk_token,
+                },
             });
 
             if (data.success) {
@@ -1905,15 +1902,15 @@ export default function AssistancePage({
             setRorBulkMatchQueue((current) => current.slice(1));
             if (rorBulkMatchQueue.length <= 1) reloadAssistanceSections();
         } catch (error) {
-            const isAxiosBulkAcceptError = axios.isAxiosError(error);
+            const message = apiErrorMessage(error, '');
 
-            if (isAxiosBulkAcceptError && typeof error.response?.data?.message === 'string') {
-                toast.warning(error.response.data.message);
+            if (message) {
+                toast.warning(message);
             } else {
                 toast.error('Failed to accept matching ROR suggestions.');
             }
 
-            if (isAxiosBulkAcceptError && error.response?.status === 422) {
+            if (isApiStatus(error, 422)) {
                 setRorBulkMatchQueue((current) => current.slice(1));
                 reloadAssistanceSections();
             }
@@ -1940,7 +1937,7 @@ export default function AssistancePage({
             try {
                 const url = `/assistance/${manifest.routePrefix}/${suggestionId}/decline`;
                 const body = { ...input, ...(reason ? { reason } : {}) };
-                const { data } = Object.keys(body).length ? await axios.post<DeclineResponse>(url, body) : await axios.post<DeclineResponse>(url);
+                const data = await apiRequest<DeclineResponse>(url, { method: 'POST', body });
 
                 if (data.success) {
                     toast.info(data.message);

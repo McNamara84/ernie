@@ -1,11 +1,12 @@
 import { router } from '@inertiajs/react';
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { render, screen, waitFor, within } from '@tests/vitest/utils/render';
-import axios from 'axios';
 import { toast } from 'sonner';
 import type { Mock } from 'vitest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api-client';
 import type {
     AssistanceResourceGroup,
     BaseSuggestionItem,
@@ -40,18 +41,8 @@ vi.mock('sonner', () => ({
     toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
 }));
 
-vi.mock('axios', () => {
-    const post = vi.fn();
-    const get = vi.fn();
-    const isAxiosError = vi.fn((value: unknown): value is { isAxiosError: true } => {
-        return typeof value === 'object' && value !== null && (value as { isAxiosError?: boolean }).isAxiosError === true;
-    });
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
-    return { default: { post, get, isAxiosError }, post, get, isAxiosError };
-});
-
-const mockedAxiosPost = axios.post as Mock;
-const mockedAxiosGet = axios.get as Mock;
 const mockedRouterGet = router.get as Mock;
 const mockedRouterReload = router.reload as Mock;
 const mockedToastInfo = toast.info as Mock;
@@ -89,8 +80,8 @@ const BULK_TOKEN_EXPIRED = '00000000-0000-4000-8000-000000000959';
 const BULK_TOKEN_DECLINE = '00000000-0000-4000-8000-000000000956';
 
 beforeEach(() => {
-    mockedAxiosPost.mockReset();
-    mockedAxiosGet.mockReset();
+    mockApi.post.mockReset();
+    mockApi.get.mockReset();
     mockedRouterGet.mockReset();
     mockedRouterReload.mockReset();
     mockedToastInfo.mockReset();
@@ -527,12 +518,12 @@ describe('Assistance resource filters', () => {
             to: null,
             links: [],
         };
-        mockedAxiosGet.mockImplementation((url: string) => {
+        mockApi.get.mockImplementation((url: string) => {
             if (url === '/assistance/data/summary') {
-                return Promise.resolve({ data: { pendingCounts: { [SIZE_FORMAT_ASSISTANT_ID]: 0 }, communityOptions: [] } });
+                return Promise.resolve({ pendingCounts: { [SIZE_FORMAT_ASSISTANT_ID]: 0 }, communityOptions: [] });
             }
 
-            return Promise.resolve({ data: emptyPage });
+            return Promise.resolve(emptyPage);
         });
 
         render(
@@ -543,8 +534,11 @@ describe('Assistance resource filters', () => {
         );
 
         expect(await screen.findByText('No pending suggestions')).toBeInTheDocument();
-        expect(mockedAxiosGet).toHaveBeenCalledWith('/assistance/data/summary', expect.objectContaining({ signal: expect.any(AbortSignal) }));
-        expect(mockedAxiosGet).toHaveBeenCalledWith('/assistance/data/all', expect.objectContaining({ params: { page: 1, per_page: 50 } }));
+        expect(mockApi.get).toHaveBeenCalledWith('/assistance/data/summary', expect.objectContaining({ signal: expect.any(AbortSignal) }));
+        expect(mockApi.get).toHaveBeenCalledWith(
+            '/assistance/data/all',
+            expect.objectContaining({ params: expect.objectContaining({ page: 1, per_page: 50 }) }),
+        );
     });
 
     it('applies a normalized DOI while resetting pagination and preserving unrelated query parameters', async () => {
@@ -1232,9 +1226,9 @@ describe('SpdxRightsSuggestionCard - SPDX preview', () => {
         const suggestion = makeSpdxRightsSuggestion({ id: 42 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
-            .mockResolvedValueOnce({ data: { success: true, message: 'SPDX suggestion accepted.' } })
-            .mockResolvedValueOnce({ data: { success: true, message: 'Suggestion declined.' } });
+        mockApi.post
+            .mockResolvedValueOnce({ success: true, message: 'SPDX suggestion accepted.' })
+            .mockResolvedValueOnce({ success: true, message: 'Suggestion declined.' });
 
         render(
             <AssistancePage
@@ -1246,14 +1240,14 @@ describe('SpdxRightsSuggestionCard - SPDX preview', () => {
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(1, '/assistance/spdx-rights/42/accept');
+            expect(mockApi.post).toHaveBeenNthCalledWith(1, '/assistance/spdx-rights/42/accept', {});
             expect(screen.getByRole('button', { name: 'Accept' })).not.toBeDisabled();
         });
 
         await user.click(screen.getByRole('button', { name: 'Decline' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/spdx-rights/42/decline');
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/spdx-rights/42/decline', {});
             expect(mockedToastInfo).toHaveBeenCalledWith('Suggestion declined.');
         });
     });
@@ -1262,7 +1256,7 @@ describe('SpdxRightsSuggestionCard - SPDX preview', () => {
         const suggestion = makeSpdxRightsSuggestion({ id: 43 });
         const user = userEvent.setup();
 
-        mockedAxiosPost.mockResolvedValueOnce({ data: { success: false, message: 'Suggestion not found.' } });
+        mockApi.post.mockResolvedValueOnce({ success: false, message: 'Suggestion not found.' });
 
         render(
             <AssistancePage
@@ -1421,7 +1415,7 @@ describe('SizeFormatSuggestionCard - size and format preview', () => {
             },
         });
         const user = userEvent.setup();
-        mockedAxiosPost.mockResolvedValueOnce({ data: { success: true, message: 'Size applied.' } });
+        mockApi.post.mockResolvedValueOnce({ success: true, message: 'Size applied.' });
 
         render(
             <AssistancePage
@@ -1441,7 +1435,7 @@ describe('SizeFormatSuggestionCard - size and format preview', () => {
         await user.click(acceptButton);
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenCalledWith('/assistance/size-format/78/accept', { size_conflict_resolution: 'replace' });
+            expect(mockApi.post).toHaveBeenCalledWith('/assistance/size-format/78/accept', { size_conflict_resolution: 'replace' });
         });
     });
 
@@ -1478,9 +1472,9 @@ describe('SizeFormatSuggestionCard - size and format preview', () => {
         const suggestion = makeSizeFormatSuggestion({ id: 77 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
-            .mockResolvedValueOnce({ data: { success: true, message: 'Format applied.' } })
-            .mockResolvedValueOnce({ data: { success: true, message: 'Suggestion declined.' } });
+        mockApi.post
+            .mockResolvedValueOnce({ success: true, message: 'Format applied.' })
+            .mockResolvedValueOnce({ success: true, message: 'Suggestion declined.' });
 
         render(
             <AssistancePage
@@ -1492,13 +1486,13 @@ describe('SizeFormatSuggestionCard - size and format preview', () => {
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(1, '/assistance/size-format/77/accept');
+            expect(mockApi.post).toHaveBeenNthCalledWith(1, '/assistance/size-format/77/accept', {});
         });
 
         await user.click(screen.getByRole('button', { name: 'Decline' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/size-format/77/decline');
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/size-format/77/decline', {});
         });
     });
 
@@ -1506,26 +1500,18 @@ describe('SizeFormatSuggestionCard - size and format preview', () => {
         const suggestion = makeSizeFormatSuggestion({ id: 79 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
+        mockApi.post
             .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    message: 'Format applied locally.',
-                    datacite_sync: {
-                        attempted: true,
-                        success: false,
-                        errorMessage: 'Initial synchronization failed.',
-                    },
-                    datacite_sync_retry_url: '/assistance/resources/10/datacite-sync/retry',
+                success: true,
+                message: 'Format applied locally.',
+                datacite_sync: {
+                    attempted: true,
+                    success: false,
+                    errorMessage: 'Initial synchronization failed.',
                 },
+                datacite_sync_retry_url: '/assistance/resources/10/datacite-sync/retry',
             })
-            .mockRejectedValueOnce({
-                isAxiosError: true,
-                response: {
-                    status: 502,
-                    data: { message: 'DataCite rejected the retry with a validation error.' },
-                },
-            });
+            .mockRejectedValueOnce(new ApiError('Request failed', 502, { message: 'DataCite rejected the retry with a validation error.' }));
 
         render(
             <AssistancePage
@@ -1541,7 +1527,7 @@ describe('SizeFormatSuggestionCard - size and format preview', () => {
         retryAction.onClick();
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/resources/10/datacite-sync/retry');
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/resources/10/datacite-sync/retry');
             expect(mockedToastError).toHaveBeenCalledWith('DataCite rejected the retry with a validation error.');
         });
     });
@@ -1697,9 +1683,9 @@ describe('CrossrefFunderRorSuggestionCard - identifier normalization preview', (
         const suggestion = makeCrossrefFunderRorSuggestion({ id: 860 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
-            .mockResolvedValueOnce({ data: { success: true, message: 'Funding reference identifier normalized to ROR.' } })
-            .mockResolvedValueOnce({ data: { success: true, message: 'Suggestion declined.' } });
+        mockApi.post
+            .mockResolvedValueOnce({ success: true, message: 'Funding reference identifier normalized to ROR.' })
+            .mockResolvedValueOnce({ success: true, message: 'Suggestion declined.' });
 
         render(
             <AssistancePage
@@ -1711,13 +1697,13 @@ describe('CrossrefFunderRorSuggestionCard - identifier normalization preview', (
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(1, '/assistance/crossref-funder-rors/860/accept');
+            expect(mockApi.post).toHaveBeenNthCalledWith(1, '/assistance/crossref-funder-rors/860/accept', {});
         });
 
         await user.click(screen.getByRole('button', { name: 'Decline' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/crossref-funder-rors/860/decline');
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/crossref-funder-rors/860/decline', {});
         });
     });
 });
@@ -1768,9 +1754,9 @@ describe('SubjectMetadataEnrichmentCard - DataCite Subject preview', () => {
         const suggestion = makeSubjectMetadataEnrichmentSuggestion({ id: 914 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
-            .mockResolvedValueOnce({ data: { success: true, message: 'Subject metadata enrichment applied.' } })
-            .mockResolvedValueOnce({ data: { success: true, message: 'Suggestion declined.' } });
+        mockApi.post
+            .mockResolvedValueOnce({ success: true, message: 'Subject metadata enrichment applied.' })
+            .mockResolvedValueOnce({ success: true, message: 'Suggestion declined.' });
 
         render(
             <AssistancePage
@@ -1782,13 +1768,13 @@ describe('SubjectMetadataEnrichmentCard - DataCite Subject preview', () => {
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(1, '/assistance/subject-metadata-enrichment/914/accept');
+            expect(mockApi.post).toHaveBeenNthCalledWith(1, '/assistance/subject-metadata-enrichment/914/accept', {});
         });
 
         await user.click(screen.getByRole('button', { name: 'Decline' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/subject-metadata-enrichment/914/decline');
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/subject-metadata-enrichment/914/decline', {});
         });
     });
 });
@@ -1990,13 +1976,11 @@ describe('RorSuggestionCard – ROR link', () => {
         const suggestion = makeRorSuggestion({ id: 954 });
         const user = userEvent.setup();
 
-        mockedAxiosPost.mockResolvedValueOnce({
-            data: {
-                success: true,
-                message: 'ROR-ID accepted. No resources required DataCite sync.',
-                replaced_identifier: null,
-                synced_dois: [],
-            },
+        mockApi.post.mockResolvedValueOnce({
+            success: true,
+            message: 'ROR-ID accepted. No resources required DataCite sync.',
+            replaced_identifier: null,
+            synced_dois: [],
         });
 
         render(
@@ -2009,7 +1993,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(1, '/assistance/rors/954/accept');
+            expect(mockApi.post).toHaveBeenNthCalledWith(1, '/assistance/rors/954/accept', {});
             expect(mockedRouterReload).toHaveBeenCalledWith({
                 only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
@@ -2021,29 +2005,25 @@ describe('RorSuggestionCard – ROR link', () => {
         const suggestion = makeRorSuggestion({ id: 955 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
+        mockApi.post
             .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    message: 'ROR-ID accepted. No resources required DataCite sync.',
-                    bulk_affiliation_match: {
-                        available: true,
-                        count: 2,
-                        bulk_token: BULK_TOKEN_MATCH,
-                        creator_name: 'Doe, Jane',
-                        affiliation: 'GFZ Potsdam',
-                        suggested_ror_id: 'https://ror.org/04t3en479',
-                    },
+                success: true,
+                message: 'ROR-ID accepted. No resources required DataCite sync.',
+                bulk_affiliation_match: {
+                    available: true,
+                    count: 2,
+                    bulk_token: BULK_TOKEN_MATCH,
+                    creator_name: 'Doe, Jane',
+                    affiliation: 'GFZ Potsdam',
+                    suggested_ror_id: 'https://ror.org/04t3en479',
                 },
             })
             .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    accepted_count: 2,
-                    skipped_count: 0,
-                    synced_dois: [],
-                    message: 'ROR-ID accepted for 2 further creator affiliations.',
-                },
+                success: true,
+                accepted_count: 2,
+                skipped_count: 0,
+                synced_dois: [],
+                message: 'ROR-ID accepted for 2 further creator affiliations.',
             });
 
         render(
@@ -2056,7 +2036,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await user.click(screen.getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(1, '/assistance/rors/955/accept');
+            expect(mockApi.post).toHaveBeenNthCalledWith(1, '/assistance/rors/955/accept', {});
         });
 
         const dialog = await screen.findByRole('dialog');
@@ -2068,7 +2048,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/rors/bulk-affiliation-accept', {
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/rors/bulk-affiliation-accept', {
                 bulk_token: BULK_TOKEN_MATCH,
             });
             expect(mockedRouterReload).toHaveBeenCalledWith({
@@ -2081,18 +2061,16 @@ describe('RorSuggestionCard – ROR link', () => {
         const suggestion = makeRorSuggestion({ id: 958 });
         const user = userEvent.setup();
 
-        mockedAxiosPost.mockResolvedValueOnce({
-            data: {
-                success: true,
-                message: 'ROR-ID accepted. No resources required DataCite sync.',
-                bulk_affiliation_match: {
-                    available: true,
-                    count: 1,
-                    bulk_token: BULK_TOKEN_SINGULAR,
-                    creator_name: 'Doe, Jane',
-                    affiliation: 'GFZ Potsdam',
-                    suggested_ror_id: 'https://ror.org/04t3en479',
-                },
+        mockApi.post.mockResolvedValueOnce({
+            success: true,
+            message: 'ROR-ID accepted. No resources required DataCite sync.',
+            bulk_affiliation_match: {
+                available: true,
+                count: 1,
+                bulk_token: BULK_TOKEN_SINGULAR,
+                creator_name: 'Doe, Jane',
+                affiliation: 'GFZ Potsdam',
+                suggested_ror_id: 'https://ror.org/04t3en479',
             },
         });
 
@@ -2115,38 +2093,30 @@ describe('RorSuggestionCard – ROR link', () => {
         const suggestion = makeRorSuggestion({ id: 957 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
+        mockApi.post
             .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    message: 'ROR-ID accepted. No resources required DataCite sync.',
-                    bulk_affiliation_match: {
-                        available: true,
-                        count: 1,
-                        bulk_token: BULK_TOKEN_RETRY,
-                        creator_name: 'Doe, Jane',
-                        affiliation: 'GFZ Potsdam',
-                        suggested_ror_id: 'https://ror.org/04t3en479',
-                    },
+                success: true,
+                message: 'ROR-ID accepted. No resources required DataCite sync.',
+                bulk_affiliation_match: {
+                    available: true,
+                    count: 1,
+                    bulk_token: BULK_TOKEN_RETRY,
+                    creator_name: 'Doe, Jane',
+                    affiliation: 'GFZ Potsdam',
+                    suggested_ror_id: 'https://ror.org/04t3en479',
                 },
             })
-            .mockRejectedValueOnce({
-                isAxiosError: true,
-                response: {
-                    status: 500,
-                    data: {
-                        message: 'DataCite sync failed. Please try again.',
-                    },
-                },
-            })
+            .mockRejectedValueOnce(
+                new ApiError('Request failed', 500, {
+                    message: 'DataCite sync failed. Please try again.',
+                }),
+            )
             .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    accepted_count: 0,
-                    skipped_count: 0,
-                    synced_dois: ['10.5880/test.2024.002'],
-                    message: 'ROR-ID acceptance was already applied for 1 further creator affiliation. DataCite sync has been retried.',
-                },
+                success: true,
+                accepted_count: 0,
+                skipped_count: 0,
+                synced_dois: ['10.5880/test.2024.002'],
+                message: 'ROR-ID acceptance was already applied for 1 further creator affiliation. DataCite sync has been retried.',
             });
 
         render(
@@ -2162,7 +2132,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/rors/bulk-affiliation-accept', {
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/rors/bulk-affiliation-accept', {
                 bulk_token: BULK_TOKEN_RETRY,
             });
             expect(mockedToastWarning).toHaveBeenCalledWith('DataCite sync failed. Please try again.');
@@ -2177,7 +2147,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(3, '/assistance/rors/bulk-affiliation-accept', {
+            expect(mockApi.post).toHaveBeenNthCalledWith(3, '/assistance/rors/bulk-affiliation-accept', {
                 bulk_token: BULK_TOKEN_RETRY,
             });
             expect(mockedRouterReload).toHaveBeenCalledWith({
@@ -2191,30 +2161,24 @@ describe('RorSuggestionCard – ROR link', () => {
         const suggestion = makeRorSuggestion({ id: 959 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
+        mockApi.post
             .mockResolvedValueOnce({
-                data: {
-                    success: true,
-                    message: 'ROR-ID accepted. No resources required DataCite sync.',
-                    bulk_affiliation_match: {
-                        available: true,
-                        count: 1,
-                        bulk_token: BULK_TOKEN_EXPIRED,
-                        creator_name: 'Doe, Jane',
-                        affiliation: 'GFZ Potsdam',
-                        suggested_ror_id: 'https://ror.org/04t3en479',
-                    },
+                success: true,
+                message: 'ROR-ID accepted. No resources required DataCite sync.',
+                bulk_affiliation_match: {
+                    available: true,
+                    count: 1,
+                    bulk_token: BULK_TOKEN_EXPIRED,
+                    creator_name: 'Doe, Jane',
+                    affiliation: 'GFZ Potsdam',
+                    suggested_ror_id: 'https://ror.org/04t3en479',
                 },
             })
-            .mockRejectedValueOnce({
-                isAxiosError: true,
-                response: {
-                    status: 422,
-                    data: {
-                        message: 'Bulk ROR acceptance token is invalid or has expired.',
-                    },
-                },
-            });
+            .mockRejectedValueOnce(
+                new ApiError('Request failed', 422, {
+                    message: 'Bulk ROR acceptance token is invalid or has expired.',
+                }),
+            );
 
         render(
             <AssistancePage
@@ -2229,7 +2193,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Accept' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/rors/bulk-affiliation-accept', {
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/rors/bulk-affiliation-accept', {
                 bulk_token: BULK_TOKEN_EXPIRED,
             });
             expect(mockedToastWarning).toHaveBeenCalledWith('Bulk ROR acceptance token is invalid or has expired.');
@@ -2244,18 +2208,16 @@ describe('RorSuggestionCard – ROR link', () => {
         const suggestion = makeRorSuggestion({ id: 956 });
         const user = userEvent.setup();
 
-        mockedAxiosPost.mockResolvedValueOnce({
-            data: {
-                success: true,
-                message: 'ROR-ID accepted. No resources required DataCite sync.',
-                bulk_affiliation_match: {
-                    available: true,
-                    count: 1,
-                    bulk_token: BULK_TOKEN_DECLINE,
-                    creator_name: 'Doe, Jane',
-                    affiliation: 'GFZ Potsdam',
-                    suggested_ror_id: 'https://ror.org/04t3en479',
-                },
+        mockApi.post.mockResolvedValueOnce({
+            success: true,
+            message: 'ROR-ID accepted. No resources required DataCite sync.',
+            bulk_affiliation_match: {
+                available: true,
+                count: 1,
+                bulk_token: BULK_TOKEN_DECLINE,
+                creator_name: 'Doe, Jane',
+                affiliation: 'GFZ Potsdam',
+                suggested_ror_id: 'https://ror.org/04t3en479',
             },
         });
 
@@ -2272,7 +2234,7 @@ describe('RorSuggestionCard – ROR link', () => {
         await user.click(within(dialog).getByRole('button', { name: 'Decline' }));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenCalledTimes(1);
+            expect(mockApi.post).toHaveBeenCalledTimes(1);
             expect(mockedRouterReload).toHaveBeenCalledWith({
                 only: ['sections', 'communityOptions', 'relationTypes', 'pendingAssistanceTotalCount'],
             });
@@ -2313,47 +2275,45 @@ describe('RorSuggestionCard – ROR link', () => {
             to: 1,
             links: [],
         };
-        mockedAxiosPost.mockResolvedValueOnce({
-            data: {
-                success: true,
-                action: 'accept',
-                resource_id: ror.resource_id,
-                resource_label: ror.resource_doi,
-                processed_count: 1,
-                success_count: 1,
-                failure_count: 0,
-                message: 'Accepted.',
-                synced_dois: [],
-                results: [
-                    {
-                        assistant_id: manifest.id,
-                        assistant_name: manifest.name,
-                        suggestion_id: ror.id,
-                        label: ror.suggested_name,
-                        success: true,
-                        message: 'Accepted.',
-                        synced_dois: [],
-                    },
-                ],
-                follow_ups: [
-                    {
-                        available: true,
-                        count: 1,
-                        bulk_token: 'first',
-                        creator_name: 'Doe, Jane',
-                        affiliation: 'GFZ',
-                        suggested_ror_id: ror.suggested_ror_id,
-                    },
-                    {
-                        available: true,
-                        count: 2,
-                        bulk_token: 'second',
-                        creator_name: 'Roe, Jane',
-                        affiliation: 'AWI',
-                        suggested_ror_id: ror.suggested_ror_id,
-                    },
-                ],
-            },
+        mockApi.post.mockResolvedValueOnce({
+            success: true,
+            action: 'accept',
+            resource_id: ror.resource_id,
+            resource_label: ror.resource_doi,
+            processed_count: 1,
+            success_count: 1,
+            failure_count: 0,
+            message: 'Accepted.',
+            synced_dois: [],
+            results: [
+                {
+                    assistant_id: manifest.id,
+                    assistant_name: manifest.name,
+                    suggestion_id: ror.id,
+                    label: ror.suggested_name,
+                    success: true,
+                    message: 'Accepted.',
+                    synced_dois: [],
+                },
+            ],
+            follow_ups: [
+                {
+                    available: true,
+                    count: 1,
+                    bulk_token: 'first',
+                    creator_name: 'Doe, Jane',
+                    affiliation: 'GFZ',
+                    suggested_ror_id: ror.suggested_ror_id,
+                },
+                {
+                    available: true,
+                    count: 2,
+                    bulk_token: 'second',
+                    creator_name: 'Roe, Jane',
+                    affiliation: 'AWI',
+                    suggested_ror_id: ror.suggested_ror_id,
+                },
+            ],
         });
         const user = userEvent.setup();
 
@@ -2412,9 +2372,9 @@ describe('DescriptionSegmentationSuggestionCard - description split preview', ()
         const suggestion = makeDescriptionSegmentationSuggestion({ id: 916 });
         const user = userEvent.setup();
 
-        mockedAxiosPost
-            .mockResolvedValueOnce({ data: { success: true, message: 'Description segmentation applied.' } })
-            .mockResolvedValueOnce({ data: { success: true, message: 'Suggestion declined.' } });
+        mockApi.post
+            .mockResolvedValueOnce({ success: true, message: 'Description segmentation applied.' })
+            .mockResolvedValueOnce({ success: true, message: 'Suggestion declined.' });
 
         render(
             <AssistancePage
@@ -2432,14 +2392,14 @@ describe('DescriptionSegmentationSuggestionCard - description split preview', ()
         await user.click(screen.getByTestId('description-segmentation-accept-916'));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(1, '/assistance/description-segmentation/916/accept');
+            expect(mockApi.post).toHaveBeenNthCalledWith(1, '/assistance/description-segmentation/916/accept', {});
             expect(screen.getByTestId('description-segmentation-accept-916')).not.toBeDisabled();
         });
 
         await user.click(screen.getByTestId('description-segmentation-decline-916'));
 
         await waitFor(() => {
-            expect(mockedAxiosPost).toHaveBeenNthCalledWith(2, '/assistance/description-segmentation/916/decline');
+            expect(mockApi.post).toHaveBeenNthCalledWith(2, '/assistance/description-segmentation/916/decline', {});
         });
     });
 });

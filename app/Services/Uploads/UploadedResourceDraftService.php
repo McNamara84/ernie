@@ -408,7 +408,8 @@ final class UploadedResourceDraftService
             $identifierType = $this->stringOrNull($item['identifierType'] ?? $item['identifier_type'] ?? null);
             $relationType = $this->stringOrNull($item['relationType'] ?? $item['relation_type'] ?? null);
 
-            if ($identifier === null || $identifierType === null || $relationType === null) {
+            // An entry without a type is stored as incomplete until a curator chooses one.
+            if ($identifier === null || $relationType === null) {
                 continue;
             }
 

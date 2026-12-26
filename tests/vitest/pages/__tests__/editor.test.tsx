@@ -55,26 +55,25 @@ vi.mock('@/components/curation/datacite-form', () => ({
 
 describe('Editor page', () => {
     beforeEach(() => {
+        document.head.innerHTML = '<meta name="csrf-token" content="test-csrf-token">';
         vi.mocked(warmupSession).mockResolvedValue({ success: true, data: resourceTypes });
         renderForm.mockClear();
         vi.stubGlobal(
             'fetch',
             vi.fn((url: RequestInfo) =>
-                Promise.resolve({
-                    ok: true,
-                    json: () =>
-                        Promise.resolve(
-                            url.toString().includes('resource-types')
-                                ? resourceTypes
-                                : url.toString().includes('title-types')
-                                  ? titleTypes
-                                  : url.toString().includes('date-types')
-                                    ? dateTypes
-                                    : url.toString().includes('licenses')
-                                      ? licenses
-                                      : languages,
-                        ),
-                }),
+                Promise.resolve(
+                    Response.json(
+                        url.toString().includes('resource-types')
+                            ? resourceTypes
+                            : url.toString().includes('title-types')
+                              ? titleTypes
+                              : url.toString().includes('date-types')
+                                ? dateTypes
+                                : url.toString().includes('licenses')
+                                  ? licenses
+                                  : languages,
+                    ),
+                ),
             ),
         );
     });
@@ -114,9 +113,7 @@ describe('Editor page', () => {
     it('shows loading state when only one type set has loaded', async () => {
         const unresolved = new Promise<Response>(() => {});
         vi.mocked(fetch).mockImplementation((url) =>
-            url.toString().includes('resource-types')
-                ? Promise.resolve({ ok: true, json: () => Promise.resolve(resourceTypes) } as Response)
-                : unresolved,
+            url.toString().includes('resource-types') ? Promise.resolve(Response.json(resourceTypes)) : unresolved,
         );
         await render(<Editor googleMapsApiKey="test-api-key" />);
         expect(screen.getByRole('status').textContent).toMatch(
@@ -132,21 +129,19 @@ describe('Editor page', () => {
             if (failResourceTypes && url.toString().includes('resource-types')) {
                 return Promise.reject(new Error('network down'));
             }
-            return Promise.resolve({
-                ok: true,
-                json: () =>
-                    Promise.resolve(
-                        url.toString().includes('resource-types')
-                            ? resourceTypes
-                            : url.toString().includes('title-types')
-                              ? titleTypes
-                              : url.toString().includes('date-types')
-                                ? dateTypes
-                                : url.toString().includes('licenses')
-                                  ? licenses
-                                  : languages,
-                    ),
-            });
+            return Promise.resolve(
+                Response.json(
+                    url.toString().includes('resource-types')
+                        ? resourceTypes
+                        : url.toString().includes('title-types')
+                          ? titleTypes
+                          : url.toString().includes('date-types')
+                            ? dateTypes
+                            : url.toString().includes('licenses')
+                              ? licenses
+                              : languages,
+                ),
+            );
         });
         vi.stubGlobal('fetch', fetchMock);
 
@@ -169,7 +164,7 @@ describe('Editor page', () => {
         const vocabularyResolvers: Array<(response: Response) => void> = [];
         vi.mocked(fetch).mockImplementation((url) => {
             if (url.toString().includes('resource-types')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve(resourceTypes) } as Response);
+                return Promise.resolve(Response.json(resourceTypes));
             }
 
             return new Promise<Response>((resolve) => vocabularyResolvers.push(resolve));
@@ -195,12 +190,12 @@ describe('Editor page', () => {
         expect(screen.getByTestId('editor-loading-percentage')).toHaveTextContent('78%');
 
         await act(async () => {
-            vocabularyResolvers[0]({ ok: true, json: () => Promise.resolve([]) } as Response);
+            vocabularyResolvers[0](Response.json([]));
         });
         await waitFor(() => expect(screen.getByTestId('editor-loading-percentage')).toHaveTextContent('81%'));
 
         await act(async () => {
-            vocabularyResolvers.slice(1).forEach((resolve) => resolve({ ok: true, json: () => Promise.resolve([]) } as Response));
+            vocabularyResolvers.slice(1).forEach((resolve) => resolve(Response.json([])));
         });
 
         await waitFor(() => expect(screen.getByTestId('datacite-form')).toBeInTheDocument());
@@ -211,7 +206,7 @@ describe('Editor page', () => {
         using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(fetch).mockImplementation((url) => {
             if (url.toString().includes('resource-types')) {
-                return Promise.resolve({ ok: true, json: () => Promise.resolve(resourceTypes) } as Response);
+                return Promise.resolve(Response.json(resourceTypes));
             }
 
             return Promise.reject(new Error('vocabulary unavailable'));

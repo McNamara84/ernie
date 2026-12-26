@@ -15,6 +15,8 @@ use Saloon\XmlWrangler\XmlReader;
  * document and separates legacy Handles and explicitly typed or locally known
  * instrument DOIs with relationType="IsCollectedBy" into the editor's
  * "Used Instruments" form section.
+ *
+ * @phpstan-import-type NotImportedRelatedIdentifier from OriginalDataCiteRelatedIdentifierExtractionService
  */
 final readonly class RelatedWorkAndInstrumentSectionParser
 {
@@ -29,11 +31,13 @@ final readonly class RelatedWorkAndInstrumentSectionParser
      * @return array{
      *     relatedWorks: array<int, array{identifier: string, identifier_type: string, relation_type: string, relation_type_information: string|null, citation_label: string|null, citation_proof?: string|null, position: int}>,
      *     instruments: array<int, array{pid: string, pidType: string, name: string}>,
+     *     notImported: list<NotImportedRelatedIdentifier>,
      * }
      */
     public function parse(XmlReader $reader, string $filename): array
     {
-        $relatedIdentifiers = $this->relatedIdentifierExtractor->extractFromReader($reader, $filename);
+        ['relatedIdentifiers' => $relatedIdentifiers, 'notImported' => $notImported] =
+            $this->relatedIdentifierExtractor->extractFromReader($reader, $filename);
 
         $relatedWorks = [];
         $instruments = [];
@@ -70,6 +74,7 @@ final readonly class RelatedWorkAndInstrumentSectionParser
         return [
             'relatedWorks' => $relatedWorks,
             'instruments' => $this->instrumentResolver->resolve($instruments),
+            'notImported' => $notImported,
         ];
     }
 }

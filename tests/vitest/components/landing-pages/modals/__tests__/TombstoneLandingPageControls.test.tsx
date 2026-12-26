@@ -2,16 +2,13 @@ import '@testing-library/jest-dom/vitest';
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios from 'axios';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openLandingPagePreviewPlaceholder } from '@/components/landing-pages/landing-page-preview-window';
 import TombstoneLandingPageControls, { type TombstoneState } from '@/components/landing-pages/modals/TombstoneLandingPageControls';
 
-vi.mock('axios', () => ({
-    isAxiosError: vi.fn(() => false),
-    default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), isAxiosError: vi.fn(() => false) },
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 const previewWindow = vi.hoisted(() => ({ location: { href: '' }, close: vi.fn() }));
 vi.mock('@/components/landing-pages/landing-page-preview-window', () => ({ openLandingPagePreviewPlaceholder: vi.fn(() => previewWindow) }));
 
@@ -39,7 +36,7 @@ const active: TombstoneState = {
 };
 
 function setup(state: TombstoneState = initial, status: 'eligible' | 'ineligible' | 'unavailable' = 'eligible') {
-    vi.mocked(axios.get).mockResolvedValue({ data: { tombstone: state, activation_eligibility: { status, reason: null } } });
+    mockApi.get.mockResolvedValue({ tombstone: state, activation_eligibility: { status, reason: null } });
     const callbacks = { onSaved: vi.fn(), onDirtyChange: vi.fn(), onBusyChange: vi.fn() };
     const view = render(<TombstoneLandingPageControls resourceId={42} revision={state.revision} {...callbacks} />);
     return { ...callbacks, ...view };
@@ -60,10 +57,10 @@ describe('Tombstone controls', () => {
         expect(activate).toBeDisabled();
         fireEvent.click(screen.getByRole('checkbox', { name: /I confirm that this resource is unavailable/ }));
         expect(activate).toBeEnabled();
-        vi.mocked(axios.post).mockResolvedValue({ data: { tombstone: active, landing_page: { id: 9, is_tombstone: true } } });
+        mockApi.post.mockResolvedValue({ tombstone: active, landing_page: { id: 9, is_tombstone: true } });
         fireEvent.click(activate);
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith(
+            expect(mockApi.post).toHaveBeenCalledWith(
                 '/resources/42/landing-page/tombstone',
                 expect.objectContaining({ reason: 'data_lost', statement: 'The data were lost.', revision: 0, confirmed: true }),
             ),
@@ -99,10 +96,10 @@ describe('Tombstone controls', () => {
 
     it('shows remote failures separately and retries the saved revision', async () => {
         setup({ ...active, sync: { status: 'failed', attempts: 5, last_error: 'DataCite request failed (HTTP 503).' } });
-        vi.mocked(axios.post).mockResolvedValue({ data: { tombstone: active } });
+        mockApi.post.mockResolvedValue({ tombstone: active });
         fireEvent.click(await screen.findByRole('button', { name: 'Retry DataCite sync' }));
         await waitFor(() =>
-            expect(axios.post).toHaveBeenCalledWith('/resources/42/landing-page/tombstone/retry-sync', expect.objectContaining({ revision: 1 })),
+            expect(mockApi.post).toHaveBeenCalledWith('/resources/42/landing-page/tombstone/retry-sync', expect.objectContaining({ revision: 1 })),
         );
         expect(screen.getByText(/This resource is Dead/)).toBeInTheDocument();
     });
@@ -113,19 +110,20 @@ describe('Tombstone controls', () => {
         expect(restore).toBeDisabled();
         expect(screen.getByText(/previous external configuration/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole('checkbox', { name: /I confirm that this resource is available again/ }));
-        vi.mocked(axios.delete).mockResolvedValue({ data: { tombstone: initial, landing_page: { id: 9, is_tombstone: false } } });
+        mockApi.delete.mockResolvedValue({ tombstone: initial, landing_page: { id: 9, is_tombstone: false } });
         fireEvent.click(restore);
         await waitFor(() =>
-            expect(axios.delete).toHaveBeenCalledWith('/resources/42/landing-page/tombstone', {
-                data: expect.objectContaining({ revision: 1, confirmed: true }),
-            }),
+            expect(mockApi.delete).toHaveBeenCalledWith(
+                '/resources/42/landing-page/tombstone',
+                expect.objectContaining({ revision: 1, confirmed: true }),
+            ),
         );
     });
 
     it('reports save conflicts without claiming success or discarding the explanation', async () => {
         const callbacks = setup(active);
         fireEvent.change(await screen.findByLabelText('Public explanation'), { target: { value: 'A more detailed explanation.' } });
-        vi.mocked(axios.patch).mockRejectedValue(new Error('Conflict'));
+        mockApi.patch.mockRejectedValue(new Error('Conflict'));
         fireEvent.click(screen.getByRole('button', { name: 'Save tombstone explanation' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('could not be saved');
         expect(screen.getByLabelText('Public explanation')).toHaveValue('A more detailed explanation.');
@@ -136,10 +134,10 @@ describe('Tombstone controls', () => {
         setup();
         fireEvent.click(await screen.findByRole('button', { name: 'Tombstone page' }));
         fireEvent.change(await screen.findByLabelText('Public explanation'), { target: { value: 'Preview explanation.' } });
-        vi.mocked(axios.post).mockResolvedValue({ data: { preview_url: '/resources/42/landing-page/preview' } });
+        mockApi.post.mockResolvedValue({ preview_url: '/resources/42/landing-page/preview' });
         fireEvent.click(screen.getByRole('button', { name: 'Preview tombstone page' }));
         await waitFor(() => expect(previewWindow.location.href).toBe('/resources/42/landing-page/preview'));
-        expect(axios.post).toHaveBeenCalledWith(
+        expect(mockApi.post).toHaveBeenCalledWith(
             '/resources/42/landing-page/preview',
             expect.objectContaining({ is_tombstone: true, tombstone_statement: 'Preview explanation.' }),
         );
@@ -147,7 +145,7 @@ describe('Tombstone controls', () => {
 
     it('does not allow activation without an existing DOI', async () => {
         setup(initial, 'ineligible');
-        await waitFor(() => expect(axios.get).toHaveBeenCalled());
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalled());
         expect(screen.queryByRole('button', { name: 'Tombstone page' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Activate tombstone page' })).not.toBeInTheDocument();
     });
@@ -162,7 +160,7 @@ describe('Tombstone recovery and polling', () => {
         fireEvent.change(screen.getByLabelText('Public explanation'), { target: { value: 'Unsaved correction.' } });
         const key = 'setup-landing-page-modal:tombstone:42:1';
         const draft = sessionStorage.getItem(key);
-        vi.mocked(axios.post).mockResolvedValue({ data: { tombstone: active } });
+        mockApi.post.mockResolvedValue({ tombstone: active });
         fireEvent.click(screen.getByRole('button', { name: 'Retry DataCite sync' }));
         await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('DataCite sync: pending.'));
         expect(screen.getByRole('combobox', { name: 'Reason' })).toHaveTextContent('Resource retracted');
@@ -178,12 +176,13 @@ describe('Tombstone recovery and polling', () => {
         expect(publish).toBeChecked();
         fireEvent.click(publish);
         fireEvent.click(screen.getByRole('checkbox', { name: /I confirm that this resource is available again/ }));
-        vi.mocked(axios.delete).mockResolvedValue({ data: { tombstone: initial } });
+        mockApi.delete.mockResolvedValue({ tombstone: initial });
         fireEvent.click(screen.getByRole('button', { name: 'Restore landing page' }));
         await waitFor(() =>
-            expect(axios.delete).toHaveBeenCalledWith('/resources/42/landing-page/tombstone', {
-                data: expect.objectContaining({ revision: 1, confirmed: true, restore_published: false }),
-            }),
+            expect(mockApi.delete).toHaveBeenCalledWith(
+                '/resources/42/landing-page/tombstone',
+                expect.objectContaining({ revision: 1, confirmed: true, restore_published: false }),
+            ),
         );
     });
 
@@ -195,9 +194,7 @@ describe('Tombstone recovery and polling', () => {
                 await Promise.resolve();
             });
             fireEvent.change(screen.getByLabelText('Public explanation'), { target: { value: 'Unsaved correction.' } });
-            vi.mocked(axios.get).mockResolvedValue({
-                data: { tombstone: { ...active, sync: { status: 'succeeded', attempts: 1, last_error: null } } },
-            });
+            mockApi.get.mockResolvedValue({ tombstone: { ...active, sync: { status: 'succeeded', attempts: 1, last_error: null } } });
             await act(async () => {
                 await vi.advanceTimersByTimeAsync(5000);
             });
@@ -218,8 +215,9 @@ describe('Tombstone recovery and polling', () => {
     it('keeps a successful server change successful when browser storage is unavailable', async () => {
         const callbacks = setup(active);
         fireEvent.change(await screen.findByLabelText('Public explanation'), { target: { value: 'Saved correction.' } });
-        vi.mocked(axios.patch).mockResolvedValue({
-            data: { tombstone: { ...active, revision: 2, statement: 'Saved correction.' }, landing_page: { id: 9, tombstone_revision: 2 } },
+        mockApi.patch.mockResolvedValue({
+            tombstone: { ...active, revision: 2, statement: 'Saved correction.' },
+            landing_page: { id: 9, tombstone_revision: 2 },
         });
         const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
             throw new Error('Storage is unavailable');
@@ -240,7 +238,7 @@ describe('Tombstone recovery and polling', () => {
         vi.mocked(openLandingPagePreviewPlaceholder).mockReturnValueOnce(null);
         fireEvent.click(screen.getByRole('button', { name: 'Preview tombstone page' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('Allow popups');
-        expect(axios.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
     });
 });
 
@@ -260,10 +258,10 @@ describe('Registration eligibility and disclosure', () => {
     });
 
     it('hides the option while registration is being checked', async () => {
-        vi.mocked(axios.get).mockReturnValue(new Promise(() => {}));
+        mockApi.get.mockReturnValue(new Promise(() => {}));
         render(<TombstoneLandingPageControls resourceId={42} revision={0} onSaved={vi.fn()} onDirtyChange={vi.fn()} onBusyChange={vi.fn()} />);
         expect(screen.queryByRole('button', { name: 'Tombstone page' })).not.toBeInTheDocument();
-        expect(axios.get).toHaveBeenCalledWith(
+        expect(mockApi.get).toHaveBeenCalledWith(
             '/resources/42/landing-page/tombstone',
             expect.objectContaining({ params: { include_eligibility: 1 } }),
         );
@@ -273,33 +271,34 @@ describe('Registration eligibility and disclosure', () => {
         setup(initial, 'unavailable');
         const retry = await screen.findByRole('button', { name: 'Retry registration check' });
         expect(screen.queryByRole('button', { name: 'Tombstone page' })).not.toBeInTheDocument();
-        vi.mocked(axios.get).mockResolvedValue({ data: { tombstone: initial, activation_eligibility: { status: 'eligible', reason: null } } });
+        mockApi.get.mockResolvedValue({ tombstone: initial, activation_eligibility: { status: 'eligible', reason: null } });
         fireEvent.click(retry);
         expect(await screen.findByRole('button', { name: 'Tombstone page' })).toHaveAttribute('aria-expanded', 'false');
-        expect(axios.get).toHaveBeenCalledTimes(2);
+        expect(mockApi.get).toHaveBeenCalledTimes(2);
     });
 
     it.each([false, true])('keeps repeated registration retries available after network failures (active tombstone: %s)', async (isActive) => {
         setup(isActive ? { ...active, sync: null } : initial, 'unavailable');
         const retry = await screen.findByRole('button', { name: 'Retry registration check' });
-        vi.mocked(axios.get).mockRejectedValue(new Error('Offline'));
+        mockApi.get.mockRejectedValue(new Error('Offline'));
 
         fireEvent.click(retry);
         expect(await screen.findByRole('alert')).toHaveTextContent('Unable to verify DOI registration');
         expect(screen.queryByRole('button', { name: 'Activate tombstone page' })).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: 'Retry registration check' }));
-        await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(3));
         expect(await screen.findByRole('alert')).toHaveTextContent('Unable to verify DOI registration');
         if (isActive) {
             expect(screen.getByLabelText('Public explanation')).toHaveValue(active.statement);
             expect(screen.getByRole('button', { name: 'Restore landing page' })).toBeInTheDocument();
         }
 
-        vi.mocked(axios.get).mockResolvedValue({
-            data: { tombstone: isActive ? { ...active, sync: null } : initial, activation_eligibility: { status: 'eligible', reason: null } },
+        mockApi.get.mockResolvedValue({
+            tombstone: isActive ? { ...active, sync: null } : initial,
+            activation_eligibility: { status: 'eligible', reason: null },
         });
         fireEvent.click(screen.getByRole('button', { name: 'Retry registration check' }));
-        await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(4));
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(4));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
         expect(screen.getByRole('button', { name: 'Tombstone page' })).toHaveAttribute('aria-expanded', String(isActive));
         expect(screen.queryByRole('button', { name: 'Retry registration check' })).not.toBeInTheDocument();
@@ -307,12 +306,10 @@ describe('Registration eligibility and disclosure', () => {
 
     it('retries failed state requests and never displays activation without a verified result', async () => {
         const callbacks = { onSaved: vi.fn(), onDirtyChange: vi.fn(), onBusyChange: vi.fn() };
-        vi.mocked(axios.get).mockRejectedValue(new Error('Offline'));
+        mockApi.get.mockRejectedValue(new Error('Offline'));
         render(<TombstoneLandingPageControls resourceId={42} revision={0} {...callbacks} />);
         expect(await screen.findByRole('alert')).toHaveTextContent('Unable to verify DOI registration');
-        vi.mocked(axios.get).mockResolvedValue({
-            data: { tombstone: initial, activation_eligibility: { status: 'ineligible', reason: 'not_registered' } },
-        });
+        mockApi.get.mockResolvedValue({ tombstone: initial, activation_eligibility: { status: 'ineligible', reason: 'not_registered' } });
         fireEvent.click(screen.getByRole('button', { name: 'Retry registration check' }));
         await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
         expect(screen.queryByRole('button', { name: 'Tombstone page' })).not.toBeInTheDocument();
@@ -342,11 +339,11 @@ describe('Registration eligibility and disclosure', () => {
                 await vi.advanceTimersByTimeAsync(5000);
             });
             expect(screen.getByRole('button', { name: 'Tombstone page' })).toHaveAttribute('aria-expanded', 'false');
-            expect(axios.get).toHaveBeenLastCalledWith(
+            expect(mockApi.get).toHaveBeenLastCalledWith(
                 '/resources/42/landing-page/tombstone',
                 expect.objectContaining({ signal: expect.any(AbortSignal) }),
             );
-            expect(vi.mocked(axios.get).mock.calls.at(-1)?.[1]).not.toHaveProperty('params');
+            expect(mockApi.get.mock.calls.at(-1)?.[1]).not.toHaveProperty('params');
         } finally {
             vi.useRealTimers();
         }
@@ -357,18 +354,16 @@ describe('Registration eligibility and disclosure', () => {
         const oldRequest = new Promise((resolve) => {
             resolveOld = resolve;
         });
-        vi.mocked(axios.get)
-            .mockReturnValueOnce(oldRequest as ReturnType<typeof axios.get>)
-            .mockResolvedValue({
-                data: { tombstone: initial, activation_eligibility: { status: 'ineligible', reason: 'not_registered' } },
-            });
+        mockApi.get
+            .mockReturnValueOnce(oldRequest as ReturnType<typeof mockApi.get>)
+            .mockResolvedValue({ tombstone: initial, activation_eligibility: { status: 'ineligible', reason: 'not_registered' } });
         const callbacks = { onSaved: vi.fn(), onDirtyChange: vi.fn(), onBusyChange: vi.fn() };
         const { rerender, unmount } = render(<TombstoneLandingPageControls resourceId={42} revision={0} {...callbacks} />);
-        const signal = vi.mocked(axios.get).mock.calls[0][1]?.signal;
+        const signal = mockApi.get.mock.calls[0][1]?.signal;
         rerender(<TombstoneLandingPageControls resourceId={43} revision={0} {...callbacks} />);
         expect(signal?.aborted).toBe(true);
         await act(async () => {
-            resolveOld({ data: { tombstone: active, activation_eligibility: { status: 'eligible', reason: null } } });
+            resolveOld({ tombstone: active, activation_eligibility: { status: 'eligible', reason: null } });
         });
         expect(screen.queryByRole('button', { name: 'Tombstone page' })).not.toBeInTheDocument();
         unmount();
@@ -380,14 +375,14 @@ describe('Registration eligibility and disclosure', () => {
         fireEvent.click(await screen.findByRole('button', { name: 'Tombstone page' }));
         fireEvent.change(screen.getByLabelText('Public explanation'), { target: { value: 'Unavailable.' } });
         fireEvent.click(screen.getByRole('checkbox', { name: /I confirm that this resource is unavailable/ }));
-        vi.mocked(axios.post).mockResolvedValue({ data: { tombstone: active } });
+        mockApi.post.mockResolvedValue({ tombstone: active });
         fireEvent.click(screen.getByRole('button', { name: 'Activate tombstone page' }));
         expect(await screen.findByRole('button', { name: 'Restore landing page' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Tombstone page' })).toHaveAttribute('aria-expanded', 'true');
         fireEvent.click(screen.getByRole('checkbox', { name: /I confirm that this resource is available again/ }));
-        vi.mocked(axios.delete).mockResolvedValue({ data: { tombstone: initial } });
+        mockApi.delete.mockResolvedValue({ tombstone: initial });
         fireEvent.click(screen.getByRole('button', { name: 'Restore landing page' }));
-        await waitFor(() => expect(axios.get).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.getByRole('button', { name: 'Tombstone page' })).toHaveAttribute('aria-expanded', 'false'));
     });
 });
@@ -397,15 +392,15 @@ describe('Late mutations and preview failures', () => {
         const callbacks = setup(active);
         fireEvent.change(await screen.findByLabelText('Public explanation'), { target: { value: 'Delayed save.' } });
         let finish!: (value: unknown) => void;
-        vi.mocked(axios.patch).mockReturnValue(
+        mockApi.patch.mockReturnValue(
             new Promise((resolve) => {
                 finish = resolve;
-            }) as ReturnType<typeof axios.patch>,
+            }) as ReturnType<typeof mockApi.patch>,
         );
         fireEvent.click(screen.getByRole('button', { name: 'Save tombstone explanation' }));
         callbacks.unmount();
         await act(async () => {
-            finish({ data: { tombstone: active, landing_page: { id: 9 } } });
+            finish({ tombstone: active, landing_page: { id: 9 } });
         });
         expect(callbacks.onSaved).not.toHaveBeenCalled();
         expect(callbacks.onBusyChange).toHaveBeenLastCalledWith(false);
@@ -415,15 +410,15 @@ describe('Late mutations and preview failures', () => {
         const callbacks = setup(active);
         await screen.findByLabelText('Public explanation');
         let finish!: (value: unknown) => void;
-        vi.mocked(axios.post).mockReturnValue(
+        mockApi.post.mockReturnValue(
             new Promise((resolve) => {
                 finish = resolve;
-            }) as ReturnType<typeof axios.post>,
+            }) as ReturnType<typeof mockApi.post>,
         );
         fireEvent.click(screen.getByRole('button', { name: 'Preview tombstone page' }));
         callbacks.unmount();
         await act(async () => {
-            finish({ data: { preview_url: '/late-preview' } });
+            finish({ preview_url: '/late-preview' });
         });
         expect(previewWindow.close).toHaveBeenCalled();
         expect(previewWindow.location.href).not.toBe('/late-preview');
@@ -432,7 +427,7 @@ describe('Late mutations and preview failures', () => {
     it('retains the explanation and closes the popup when preview creation fails', async () => {
         setup(active);
         await screen.findByLabelText('Public explanation');
-        vi.mocked(axios.post).mockRejectedValue(new Error('Offline'));
+        mockApi.post.mockRejectedValue(new Error('Offline'));
         fireEvent.click(screen.getByRole('button', { name: 'Preview tombstone page' }));
         expect(await screen.findByRole('alert')).toHaveTextContent('preview could not be opened');
         expect(screen.getByLabelText('Public explanation')).toHaveValue(active.statement);

@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import axios, { isAxiosError } from 'axios';
 import { AlertTriangle, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -11,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
-import { buildCsrfHeaders } from '@/lib/csrf-token';
+import { apiErrorBody, apiErrorMessage, apiRequest, isApiStatus } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 
 export interface IgsnRegistrationRun {
@@ -88,18 +87,9 @@ const statusLabels: Record<IgsnRegistrationRun['status'], string> = {
 };
 
 function responseError(error: unknown, fallback: string): string {
-    if (!isAxiosError(error)) return fallback;
+    const errors = Object.values(apiErrorBody<{ errors: Record<string, string[]> }>(error)?.errors ?? {});
 
-    const data = error.response?.data;
-    if (typeof data?.message === 'string') return data.message;
-    if (data?.errors && typeof data.errors === 'object') {
-        const first = Object.values(data.errors)
-            .flat()
-            .find((value): value is string => typeof value === 'string');
-        if (first) return first;
-    }
-
-    return fallback;
+    return apiErrorMessage(error, errors.flat()[0] ?? fallback);
 }
 
 export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRunChange, onTerminal }: IgsnRegistrationRunModalProps) {
@@ -134,7 +124,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
 
     const runQuery = useQuery({
         queryKey: queryKeys.igsnRegistration.run(initialRunId),
-        queryFn: async () => (await axios.get<{ run: IgsnRegistrationRun }>(`/igsns/batch-register/${initialRunId}`)).data.run,
+        queryFn: async () => (await apiRequest<{ run: IgsnRegistrationRun }>(`/igsns/batch-register/${initialRunId}`)).run,
         enabled: open && initialRunId !== null,
         // The page may have loaded a while ago, so its state is shown but counts as outdated.
         initialData: initialRun ?? undefined,
@@ -158,8 +148,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
     const showsIssues = run !== null && !run.is_simulation && hasStopped(run);
     const issuesQuery = useQuery({
         queryKey: queryKeys.igsnRegistration.issues(initialRunId, issuePage),
-        queryFn: async () =>
-            (await axios.get<ItemsResponse>(`/igsns/batch-register/${initialRunId}/items`, { params: { issues: 1, page: issuePage } })).data,
+        queryFn: () => apiRequest<ItemsResponse>(`/igsns/batch-register/${initialRunId}/items`, { params: { issues: 1, page: issuePage } }),
         enabled: open && showsIssues && isRunLoaded,
         placeholderData: keepPreviousData,
         staleTime: 0,
@@ -185,12 +174,8 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
         setIsActing(true);
         setActionError(null);
         try {
-            const response = await axios.post<{ run: IgsnRegistrationRun }>(
-                `/igsns/batch-register/${run.id}/${action}`,
-                {},
-                { headers: buildCsrfHeaders() },
-            );
-            acceptRun(response.data.run);
+            const { run: nextRun } = await apiRequest<{ run: IgsnRegistrationRun }>(`/igsns/batch-register/${run.id}/${action}`, { method: 'POST' });
+            acceptRun(nextRun);
             setIssuePage(1);
             toast.success(action === 'cancel' ? 'Cancellation requested.' : 'IGSN registration queued.');
         } catch (requestError) {
@@ -211,11 +196,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
             setIsActing(true);
             setActionError(null);
             try {
-                const { data } = await axios.post<{ run: IgsnRegistrationRun }>(
-                    `/igsns/batch-register/${run.id}/confirm-preview`,
-                    {},
-                    { headers: buildCsrfHeaders() },
-                );
+                const data = await apiRequest<{ run: IgsnRegistrationRun }>(`/igsns/batch-register/${run.id}/confirm-preview`, { method: 'POST' });
                 acceptRun(data.run);
                 onTerminal?.();
                 if (data.run.failed > run.failed) {
@@ -224,7 +205,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                 }
             } catch (requestError) {
                 const message = responseError(requestError, 'The simulation could not be saved. Close the dialog to try again.');
-                if (isAxiosError(requestError) && requestError.response?.status === 409) {
+                if (isApiStatus(requestError, 409)) {
                     toast.warning(message);
                     onTerminal?.();
                     onOpenChange(false);

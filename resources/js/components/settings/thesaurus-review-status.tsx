@@ -1,7 +1,7 @@
-import axios, { isAxiosError } from 'axios';
 import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { apiErrorBody, apiRequest, isApiStatus } from '@/lib/api-client';
 import type { ThesaurusReviewReminder } from '@/types/thesaurus-review';
 
 type CompletionResponse = { thesaurusReviewReminder: ThesaurusReviewReminder; message?: string };
@@ -26,11 +26,12 @@ export function ThesaurusReviewStatus({ reminder }: { reminder: ThesaurusReviewR
         setError(null);
 
         try {
-            const { data } = await axios.post<CompletionResponse>('/thesauri/review-completion', { period: status.period });
+            const data = await apiRequest<CompletionResponse>('/thesauri/review-completion', { method: 'POST', body: { period: status.period } });
             setResponseStatus(data.thesaurusReviewReminder);
         } catch (failure) {
-            if (isAxiosError<CompletionResponse>(failure) && failure.response?.status === 409 && failure.response.data.thesaurusReviewReminder) {
-                setResponseStatus(failure.response.data.thesaurusReviewReminder);
+            const currentStatus = apiErrorBody<CompletionResponse>(failure)?.thesaurusReviewReminder;
+            if (isApiStatus(failure, 409) && currentStatus) {
+                setResponseStatus(currentStatus);
                 setError('The quarter has changed. Please review the current quarter before confirming again.');
             } else {
                 setError('Could not complete the review. Please try again.');

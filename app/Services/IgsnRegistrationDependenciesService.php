@@ -240,7 +240,7 @@ final class IgsnRegistrationDependenciesService
     {
         $declared = [];
         foreach ($sample->relatedIdentifiers as $relation) {
-            if ($relation->identifierType->slug === 'IGSN' && $relation->relationType->slug === 'IsPartOf') {
+            if ($relation->identifierType?->slug === 'IGSN' && $relation->relationType->slug === 'IsPartOf') {
                 $identifier = IgsnIdentifier::parentDeclaration($relation->identifier);
                 if ($identifier !== null) {
                     $declared[] = $identifier;

@@ -22,7 +22,7 @@ const setting: PidSettingData = {
 };
 const excluded = [{ id: '44jr3-qtj89', reasonCode: 'unregistered_handle' }];
 const props = { onActiveChange: vi.fn(), onElmoActiveChange: vi.fn() };
-const jsonResponse = (data: unknown) => ({ ok: true, json: async () => data });
+const jsonResponse = (data: unknown) => Response.json(data);
 
 afterEach(() => {
     vi.unstubAllGlobals();

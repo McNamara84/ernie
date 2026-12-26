@@ -154,7 +154,7 @@ class Iso19115JsonExporter
         }
         $sources = [];
         foreach ($resource->relatedIdentifiers as $related) {
-            if ($related->relationType->slug === 'IsDerivedFrom' && trim($related->identifier) !== '') {
+            if ($related->identifierType !== null && $related->relationType->slug === 'IsDerivedFrom' && trim($related->identifier) !== '') {
                 $sources[] = ['sourceCitation' => [
                     'title' => $this->text($related->citation_label) ?: trim($related->identifier),
                     'identifier' => [['code' => trim($related->identifier), 'codeSpace' => $related->identifierType->name]],
@@ -351,7 +351,7 @@ class Iso19115JsonExporter
         }
         $documentation = [];
         foreach ($resource->relatedIdentifiers as $related) {
-            if (! in_array($related->relationType->slug, ['IsDocumentedBy', 'IsDescribedBy'], true)) {
+            if ($related->identifierType === null || ! in_array($related->relationType->slug, ['IsDocumentedBy', 'IsDescribedBy'], true)) {
                 continue;
             }
             $value = trim($related->identifier);

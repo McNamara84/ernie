@@ -1,12 +1,15 @@
 import '@testing-library/jest-dom/vitest';
 
 import userEvent from '@testing-library/user-event';
+import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { settleRender } from '@tests/vitest/helpers/settled-render';
 import { act, fireEvent, render as rawRender, screen, waitFor, within } from '@tests/vitest/utils/render';
 import type React from 'react';
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EDITOR_SETTINGS_SECTION_ORDER } from '@/components/settings/editor-settings-section';
+import { ApiError } from '@/lib/api-client';
 import EditorSettings from '@/pages/data-editor-settings';
 
 const render = settleRender(rawRender);
@@ -18,16 +21,7 @@ const formHarness = vi.hoisted(() => ({
     post: vi.fn(),
 }));
 
-const axiosMocks = vi.hoisted(() => ({
-    post: vi.fn(),
-    patch: vi.fn(),
-    delete: vi.fn(),
-}));
-
-vi.mock('axios', () => ({
-    default: axiosMocks,
-    isAxiosError: (error: unknown) => typeof error === 'object' && error !== null && 'response' in error,
-}));
+vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@inertiajs/react', async () => {
     const ReactModule = await import('react');
@@ -320,9 +314,9 @@ describe('EditorSettings accordion page', () => {
         formHarness.replaceData = null;
         formHarness.succeed = null;
         formHarness.post.mockReset();
-        axiosMocks.post.mockReset();
-        axiosMocks.patch.mockReset();
-        axiosMocks.delete.mockReset();
+        mockApi.post.mockReset();
+        mockApi.patch.mockReset();
+        mockApi.delete.mockReset();
     });
 
     it('renders all sections in the agreed full-width order and collapses them initially', async () => {
@@ -439,7 +433,7 @@ describe('EditorSettings accordion page', () => {
         settingsTriggers().forEach((trigger) => expect(trigger).toHaveAttribute('aria-expanded', 'false'));
         expectBulkActions(true, false);
         expect(formHarness.post).not.toHaveBeenCalled();
-        expect(axiosMocks.post).not.toHaveBeenCalled();
+        expect(mockApi.post).not.toHaveBeenCalled();
         expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
         expect(screen.getByTestId('settings-save-status')).toHaveTextContent('No unsaved changes');
     });
@@ -763,11 +757,9 @@ describe('EditorSettings accordion page', () => {
 
     it('updates the immediately saved Domain summary without dirtying the global form', async () => {
         const user = userEvent.setup();
-        axiosMocks.post.mockResolvedValue({
-            data: {
-                domain: { id: 9, domain: 'https://example.org/' },
-                message: 'Domain added',
-            },
+        mockApi.post.mockResolvedValue({
+            domain: { id: 9, domain: 'https://example.org/' },
+            message: 'Domain added',
         });
         await renderSettings();
 
@@ -780,10 +772,96 @@ describe('EditorSettings accordion page', () => {
         expect(screen.getByTestId('settings-save-status')).toHaveTextContent('No unsaved changes');
     });
 
+    const immediatelySavedLists = [
+        {
+            section: 'landing-page-domains',
+            heading: /^Landing Page Domains/,
+            placeholder: 'https://example.org/',
+            url: '/api/landing-page-domains',
+            field: 'domain',
+            label: 'domain',
+            existing: { landingPageDomains: [{ id: 8, domain: 'https://zulu.example/' }] },
+            existingName: 'https://zulu.example/',
+            created: { domain: { id: 9, domain: 'https://alpha.example/' } },
+            createdName: 'https://alpha.example/',
+        },
+        {
+            section: 'communities',
+            heading: /^Communities/,
+            placeholder: 'Community name',
+            url: '/api/communities',
+            field: 'name',
+            label: 'community',
+            existing: { communities: [{ id: 8, name: 'Zulu', resources_count: 0 }] },
+            existingName: 'Zulu',
+            created: { community: { id: 9, name: 'Alpha', resources_count: 0 } },
+            createdName: 'Alpha',
+        },
+    ];
+
+    it.each(immediatelySavedLists)(
+        'adds a $label in alphabetical order and deletes one after confirmation',
+        async ({ section: value, heading, placeholder, url, field, label, existing, existingName, created, createdName }) => {
+            const user = userEvent.setup();
+            const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+            mockApi.post.mockResolvedValue({ ...created, message: 'Added.' });
+            mockApi.delete.mockResolvedValue({ message: 'Deleted.' });
+            await renderSettings(existing);
+            await user.click(sectionTrigger(heading));
+
+            await user.type(screen.getByPlaceholderText(placeholder), ` ${createdName} {Enter}`);
+
+            await waitFor(() => expect(within(section(value)).getAllByRole('row')[1]).toHaveTextContent(createdName));
+            expect(mockApi.post).toHaveBeenCalledWith(url, { [field]: createdName });
+            expect(screen.getByPlaceholderText(placeholder)).toHaveValue('');
+            expect(within(section(value)).getAllByRole('row')[2]).toHaveTextContent(existingName);
+
+            const deleteExisting = within(section(value)).getAllByRole('button', { name: `Delete ${label}` })[1];
+            await user.click(deleteExisting);
+            expect(mockApi.delete).not.toHaveBeenCalled();
+            await user.click(deleteExisting);
+
+            await waitFor(() => expect(within(section(value)).queryByText(existingName)).not.toBeInTheDocument());
+            expect(mockApi.delete).toHaveBeenCalledWith(`${url}/8`);
+            expect(confirm).toHaveBeenCalledTimes(2);
+            confirm.mockRestore();
+        },
+    );
+
+    it.each(immediatelySavedLists)(
+        'explains why a $label could not be added or deleted',
+        async ({ section: value, heading, placeholder, field, label, existing, existingName, createdName }) => {
+            const user = userEvent.setup();
+            const showError = vi.spyOn(toast, 'error');
+            const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+            mockApi.post
+                .mockRejectedValueOnce(new ApiError('Invalid', 422, { message: 'Invalid', errors: { [field]: ['Already in use.'] } }))
+                .mockRejectedValueOnce(new ApiError('Not allowed.', 403, { message: 'Not allowed.' }))
+                .mockRejectedValueOnce(new ApiError('Request failed', 500, null));
+            mockApi.delete.mockRejectedValueOnce(new ApiError('Still in use.', 422, { message: 'Still in use.' }));
+            await renderSettings(existing);
+            await user.click(sectionTrigger(heading));
+            await user.type(screen.getByPlaceholderText(placeholder), createdName);
+
+            for (const message of ['Already in use.', 'Not allowed.', `Failed to add ${label}`]) {
+                await user.click(within(section(value)).getByRole('button', { name: 'Add' }));
+                await waitFor(() => expect(showError).toHaveBeenLastCalledWith(message));
+            }
+            expect(screen.getByPlaceholderText(placeholder)).toHaveValue(createdName);
+
+            await user.click(within(section(value)).getByRole('button', { name: `Delete ${label}` }));
+            await waitFor(() => expect(showError).toHaveBeenLastCalledWith('Still in use.'));
+            expect(within(section(value)).getByText(existingName)).toBeInTheDocument();
+            confirm.mockRestore();
+            showError.mockRestore();
+        },
+    );
+
     it('renames an assigned community immediately and retains its count and global save state', async () => {
         const user = userEvent.setup();
-        axiosMocks.patch.mockResolvedValue({
-            data: { community: { id: 8, name: 'Alpha renamed', resources_count: 3 }, message: 'Community renamed successfully.' },
+        mockApi.patch.mockResolvedValue({
+            community: { id: 8, name: 'Alpha renamed', resources_count: 3 },
+            message: 'Community renamed successfully.',
         });
         await renderSettings({
             communities: [
@@ -801,7 +879,7 @@ describe('EditorSettings accordion page', () => {
         await user.type(input, ' Alpha renamed ');
         await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
 
-        await waitFor(() => expect(axiosMocks.patch).toHaveBeenCalledWith('/api/communities/8', { name: 'Alpha renamed' }));
+        await waitFor(() => expect(mockApi.patch).toHaveBeenCalledWith('/api/communities/8', { name: 'Alpha renamed' }));
         await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Alpha renamed' })).toBeInTheDocument());
         const rows = within(section('communities')).getAllByRole('row');
         expect(rows[1]).toHaveTextContent('Alpha renamed3');
@@ -818,12 +896,12 @@ describe('EditorSettings accordion page', () => {
         await user.click(within(section('communities')).getByRole('button', { name: 'Cancel' }));
 
         expect(screen.getByRole('button', { name: 'Rename Original' })).toBeInTheDocument();
-        expect(axiosMocks.patch).not.toHaveBeenCalled();
+        expect(mockApi.patch).not.toHaveBeenCalled();
     });
 
     it('keeps the rename draft and shows a name conflict returned by the API', async () => {
         const user = userEvent.setup();
-        axiosMocks.patch.mockRejectedValue({ response: { data: { errors: { name: ['This community name is already in use.'] } } } });
+        mockApi.patch.mockRejectedValue(new ApiError('Request failed', 422, { errors: { name: ['This community name is already in use.'] } }));
         await renderSettings({ communities: [{ id: 8, name: 'Original', resources_count: 1 }] });
         await user.click(sectionTrigger(/^Communities/));
         await user.click(screen.getByRole('button', { name: 'Rename Original' }));
@@ -856,15 +934,13 @@ describe('EditorSettings accordion page', () => {
         await user.click(within(section('communities')).getByRole('button', { name: 'Save' }));
         expect(screen.getByText('Community names must be at most 255 characters.')).toBeVisible();
         expect(input).toHaveAccessibleDescription('Community names must be at most 255 characters.');
-        expect(axiosMocks.patch).not.toHaveBeenCalled();
+        expect(mockApi.patch).not.toHaveBeenCalled();
     });
 
     it('uses the loading button state while a community rename is pending', async () => {
         const user = userEvent.setup();
-        let resolveRename: (value: {
-            data: { community: { id: number; name: string; resources_count: number }; message: string };
-        }) => void = () => {};
-        axiosMocks.patch.mockImplementation(
+        let resolveRename: (value: { community: { id: number; name: string; resources_count: number }; message: string }) => void = () => {};
+        mockApi.patch.mockImplementation(
             () =>
                 new Promise((resolve) => {
                     resolveRename = resolve;
@@ -881,7 +957,7 @@ describe('EditorSettings accordion page', () => {
         expect(save).toBeDisabled();
         expect(save).toHaveAttribute('data-slot', 'loading-button');
 
-        resolveRename({ data: { community: { id: 8, name: 'Original renamed', resources_count: 1 }, message: 'Community renamed successfully.' } });
+        resolveRename({ community: { id: 8, name: 'Original renamed', resources_count: 1 }, message: 'Community renamed successfully.' });
         await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Original renamed' })).toBeInTheDocument());
     });
 

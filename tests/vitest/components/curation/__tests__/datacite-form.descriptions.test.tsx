@@ -3,9 +3,9 @@ import { act, fireEvent, screen, waitFor, within } from '@tests/vitest/utils/ren
 import { describe, it } from 'vitest';
 
 import {
+    ApiError,
     authorRoles,
     availableCommunities,
-    axios,
     contributorInstitutionRoles,
     contributorPersonRoles,
     DataCiteForm,
@@ -14,9 +14,10 @@ import {
     fillRequiredAuthor,
     fillRequiredContributor,
     getAccordionTrigger,
-    getSaveAxiosCall,
+    getSaveRequest,
     languages,
     licenses,
+    mockApi,
     pasteText,
     render,
     resourceTypes,
@@ -154,19 +155,14 @@ describe('DataCiteForm', () => {
 
         it('maps backend description indexes after empty UI entries are omitted from the payload', async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockRejectedValue({
-                response: {
-                    status: 422,
-                    data: {
-                        message: 'Validation failed.',
-                        errors: {
-                            'descriptions.0.description': ['Backend rejected the submitted Abstract.'],
-                        },
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    message: 'Validation failed.',
+                    errors: {
+                        'descriptions.0.description': ['Backend rejected the submitted Abstract.'],
                     },
-                },
-                isAxiosError: true,
-            });
+                }),
+            );
 
             await render(
                 <DataCiteForm
@@ -209,24 +205,19 @@ describe('DataCiteForm', () => {
                 ).toBeInTheDocument();
             });
             expect(methodsTextarea).toHaveAttribute('aria-invalid', 'false');
-            expect(mockedAxios.post.mock.calls[0][1].descriptions).toEqual([expect.objectContaining({ descriptionType: 'Abstract' })]);
+            expect(mockApi.post.mock.calls[0][1].descriptions).toEqual([expect.objectContaining({ descriptionType: 'Abstract' })]);
         });
 
         it('maps backend errors inline for non-Abstract description entries', async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
-            const mockedAxios = axios as unknown as { post: ReturnType<typeof vi.fn> };
-            mockedAxios.post.mockRejectedValue({
-                response: {
-                    status: 422,
-                    data: {
-                        message: 'Validation failed.',
-                        errors: {
-                            'descriptions.1.description': ['Backend rejected the submitted Methods description.'],
-                        },
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    message: 'Validation failed.',
+                    errors: {
+                        'descriptions.1.description': ['Backend rejected the submitted Methods description.'],
                     },
-                },
-                isAxiosError: true,
-            });
+                }),
+            );
 
             await render(
                 <DataCiteForm
@@ -340,10 +331,10 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
             await waitFor(() => {
-                expect(getSaveAxiosCall()).toBeDefined();
+                expect(getSaveRequest()).toBeDefined();
             });
 
-            const saveCall = getSaveAxiosCall();
+            const saveCall = getSaveRequest();
             const body = JSON.parse((saveCall![1] as RequestInit).body as string);
 
             expect(screen.queryByText(/Abstract must be at least/i)).not.toBeInTheDocument();
@@ -431,14 +422,14 @@ describe('DataCiteForm', () => {
             await waitFor(() => {
                 expect(screen.getByRole('button', { name: /Abstract must not exceed 17500 characters \(current: 17501\)/i })).toBeInTheDocument();
             });
-            expect(getSaveAxiosCall()).toBeNull();
+            expect(getSaveRequest()).toBeNull();
         });
 
         it('includes descriptions in the payload when submitting', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
             const responseData = { message: 'Success', resource: { id: 1 } };
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({ data: responseData, status: 200 });
+            mockApi.post.mockResolvedValue(responseData);
 
             await render(
                 <DataCiteForm
@@ -499,11 +490,11 @@ describe('DataCiteForm', () => {
             await user.click(saveButton);
 
             await waitFor(() => {
-                expect(axios.post).toHaveBeenCalled();
+                expect(mockApi.post).toHaveBeenCalled();
             });
 
             // Get the save operation fetch call
-            const fetchCall = getSaveAxiosCall();
+            const fetchCall = getSaveRequest();
             expect(fetchCall).toBeDefined();
             const requestBody = JSON.parse(fetchCall![1].body);
 
@@ -546,7 +537,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
             const responseData = { message: 'Success', resource: { id: 1 } };
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({ data: responseData, status: 200 });
+            mockApi.post.mockResolvedValue(responseData);
 
             await render(
                 <DataCiteForm
@@ -581,11 +572,11 @@ describe('DataCiteForm', () => {
             await user.click(saveButton);
 
             await waitFor(() => {
-                expect(axios.post).toHaveBeenCalled();
+                expect(mockApi.post).toHaveBeenCalled();
             });
 
             // Get the save operation fetch call
-            const fetchCall = getSaveAxiosCall();
+            const fetchCall = getSaveRequest();
             expect(fetchCall).toBeDefined();
             const requestBody = JSON.parse(fetchCall![1].body);
 
@@ -602,7 +593,7 @@ describe('DataCiteForm', () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
             const responseData = { message: 'Success', resource: { id: 1 } };
-            (axios as unknown as { post: ReturnType<typeof vi.fn> }).post.mockResolvedValue({ data: responseData, status: 200 });
+            mockApi.post.mockResolvedValue(responseData);
 
             await render(
                 <DataCiteForm
@@ -637,11 +628,11 @@ describe('DataCiteForm', () => {
             await user.click(saveButton);
 
             await waitFor(() => {
-                expect(axios.post).toHaveBeenCalled();
+                expect(mockApi.post).toHaveBeenCalled();
             });
 
             // Get the save operation fetch call
-            const fetchCall = getSaveAxiosCall();
+            const fetchCall = getSaveRequest();
             expect(fetchCall).toBeDefined();
             const requestBody = JSON.parse(fetchCall![1].body);
 

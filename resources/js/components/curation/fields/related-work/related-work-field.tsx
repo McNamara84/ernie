@@ -5,6 +5,7 @@ import { resolve as resolveCitationLabel } from '@/actions/App/Http/Controllers/
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { apiFetch } from '@/lib/api-client';
 import { normalizeDOI, validateDOIFormat, validateIdentifierFormat } from '@/lib/doi-validation';
 import { getSwhidComparisonKey, normalizeSwhid } from '@/lib/swhid';
 import type { IdentifierType, RelatedIdentifier, RelationType } from '@/types';
@@ -187,19 +188,7 @@ export default function RelatedWorkField({
 
         setCitationResolutionState(lookupKey, { status: 'resolving' });
 
-        const request = fetch(
-            resolveCitationLabel.url({
-                query: {
-                    identifier: normalizedIdentifier,
-                    identifierType,
-                },
-            }),
-            {
-                headers: {
-                    Accept: 'application/json',
-                },
-            },
-        )
+        const request = apiFetch(resolveCitationLabel.url({ query: { identifier: normalizedIdentifier, identifierType } }))
             .then(async (response): Promise<CitationLookupResult> => {
                 if (response.status === 404) {
                     return { citation: null, cacheable: true };
@@ -483,7 +472,9 @@ export default function RelatedWorkField({
         if (identifierChanged && previousItem.identifier.trim() === '' && previousItem.citation_label?.trim()) {
             enteringIdentifierForLabel.current = clientId;
         }
-        const clearCitationLabel = identifierChanged && enteringIdentifierForLabel.current !== clientId;
+        // Choosing the missing type of an imported entry does not change its target.
+        const missingTypeChosen = previousItem.identifier_type === '' && previousItem.identifier === updatedItem.identifier;
+        const clearCitationLabel = identifierChanged && !missingTypeChosen && enteringIdentifierForLabel.current !== clientId;
         const clearLabelTargets =
             identifierChanged ||
             previousItem.relation_type !== updatedItem.relation_type ||
