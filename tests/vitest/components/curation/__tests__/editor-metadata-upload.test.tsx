@@ -82,6 +82,37 @@ describe('EditorMetadataUpload', () => {
         expect(screen.getByRole('status')).toHaveTextContent('Existing entries were kept');
     });
 
+    it('names related identifiers that are incomplete or were not imported', async () => {
+        const metadata = { relatedWorks: [{ identifier: 'hdl:20.500.12345/abc', identifier_type: '', relation_type: 'References' }] };
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValueOnce(
+                    Response.json({
+                        success: true,
+                        metadata,
+                        relatedIdentifiersWithoutType: 1,
+                        relatedIdentifiersNotImported: [{ entry: 2, identifier: '', reason: 'The identifier is empty.' }],
+                    }),
+                )
+                .mockResolvedValueOnce(Response.json({ success: true, metadata: {}, relatedIdentifiersWithoutType: 0, relatedIdentifiersNotImported: [] })),
+        );
+        render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
+        const input = screen.getByTestId('editor-metadata-file-input');
+
+        fireEvent.change(input, { target: { files: [new File(['test'], 'elmo.xml')] } });
+        const notice = await screen.findByTestId('related-identifier-import-notice');
+        expect(notice).toHaveTextContent('1 related identifier was not imported');
+        expect(notice).toHaveTextContent('Entry 2: The identifier is empty.');
+        expect(notice).toHaveTextContent('Choose its type under Related Work.');
+        expect(onImported).toHaveBeenCalledWith(metadata);
+
+        fireEvent.change(input, { target: { files: [new File(['test'], 'complete.xml')] } });
+        await waitFor(() => expect(onImported).toHaveBeenCalledTimes(2));
+        expect(screen.queryByTestId('related-identifier-import-notice')).not.toBeInTheDocument();
+    });
+
     it('can be collapsed and reopened using its keyboard-accessible heading button', async () => {
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
         const toggle = screen.getByRole('button', { name: /upload datacite metadata/i });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Services\Xml\OriginalDataCiteRelatedIdentifierExtractionService;
 use Illuminate\Support\Facades\Log;
+use Saloon\XmlWrangler\XmlReader;
 
 covers(OriginalDataCiteRelatedIdentifierExtractionService::class);
 
@@ -73,7 +74,7 @@ XML;
     ]);
 });
 
-it('skips invalid entries and fails open for malformed XML', function (): void {
+it('skips unusable entries and fails open for malformed XML', function (): void {
     Log::spy();
 
     $xml = <<<'XML'
@@ -86,18 +87,50 @@ it('skips invalid entries and fails open for malformed XML', function (): void {
 </resource>
 XML;
 
-    expect($this->service->extract($xml, 'upload.xml'))->toBe([[
-        'relatedIdentifier' => 'https://example.org/valid',
-        'relatedIdentifierType' => 'URL',
-        'relationType' => 'References',
-    ]])->and($this->service->extract('<resource><broken>', 'upload.xml'))->toBe([]);
+    expect($this->service->extract($xml, 'upload.xml'))->toBe([
+        [
+            'relatedIdentifier' => '10.5880/unsupported',
+            'relatedIdentifierType' => '',
+            'relationType' => 'Cites',
+        ],
+        [
+            'relatedIdentifier' => 'https://example.org/valid',
+            'relatedIdentifierType' => 'URL',
+            'relationType' => 'References',
+        ],
+    ])->and($this->service->extract('<resource><broken>', 'upload.xml'))->toBe([]);
 
     Log::shouldHaveReceived('warning')
         ->withArgs(fn (string $message, array $context): bool => $message === 'Skipping invalid XML related identifier.'
             && $context['context'] === 'upload.xml')
-        ->twice();
+        ->once();
     Log::shouldHaveReceived('warning')
         ->withArgs(fn (string $message, array $context): bool => $message === 'Could not read XML related identifiers.'
             && $context['context'] === 'upload.xml')
         ->once();
+});
+
+it('reports every entry that cannot be imported with its position and reason', function (): void {
+    $xml = <<<'XML'
+<resource xmlns="http://datacite.org/schema/kernel-4">
+  <relatedIdentifiers>
+    <relatedIdentifier relatedIdentifierType="DOI" relationType="Cites"> </relatedIdentifier>
+    <relatedIdentifier relatedIdentifierType="" relationType="References">hdl:20.500.12345/abc</relatedIdentifier>
+    <relatedIdentifier relatedIdentifierType="DOI" relationType="">10.5880/no-relation</relatedIdentifier>
+    <relatedIdentifier relatedIdentifierType="DOI" relationType="Invents">10.5880/unknown-relation</relatedIdentifier>
+  </relatedIdentifiers>
+</resource>
+XML;
+
+    $result = $this->service->extractFromReader(XmlReader::fromString($xml), 'upload.xml');
+
+    expect($result['relatedIdentifiers'])->toBe([[
+        'relatedIdentifier' => 'hdl:20.500.12345/abc',
+        'relatedIdentifierType' => '',
+        'relationType' => 'References',
+    ]])->and($result['notImported'])->toBe([
+        ['entry' => 1, 'identifier' => '', 'reason' => 'The identifier is empty.'],
+        ['entry' => 3, 'identifier' => '10.5880/no-relation', 'reason' => 'The relation type is missing.'],
+        ['entry' => 4, 'identifier' => '10.5880/unknown-relation', 'reason' => 'The relation type "Invents" is not supported.'],
+    ]);
 });

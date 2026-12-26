@@ -83,7 +83,7 @@ final readonly class DataCiteXmlImportParser
         )));
         $titles = $this->titleParser->parse($reader);
 
-        ['relatedWorks' => $relatedWorks, 'instruments' => $instruments] =
+        ['relatedWorks' => $relatedWorks, 'instruments' => $instruments, 'notImported' => $relatedIdentifiersNotImported] =
             $this->relatedWorkAndInstrumentParser->parse($reader, $filename);
 
         $fundingReferences = $this->fundingReferenceParser->parse($reader);
@@ -114,6 +114,7 @@ final readonly class DataCiteXmlImportParser
             relatedItems: $relatedItems,
             formats: $contentMetadata['formats'],
             sizes: $contentMetadata['sizes'],
+            relatedIdentifiersNotImported: $relatedIdentifiersNotImported,
         );
     }
 }

@@ -8,6 +8,8 @@ use App\Services\Imports\Subjects\SubjectImportResult;
 
 /**
  * Result of parsing a DataCite XML upload into the editor session payload.
+ *
+ * @phpstan-import-type NotImportedRelatedIdentifier from OriginalDataCiteRelatedIdentifierExtractionService
  */
 final readonly class DataCiteXmlImportResult
 {
@@ -29,6 +31,7 @@ final readonly class DataCiteXmlImportResult
      * @param  array<int, array<string, mixed>>  $relatedItems
      * @param  list<array<string, mixed>>  $formats
      * @param  list<array<string, mixed>>  $sizes
+     * @param  list<NotImportedRelatedIdentifier>  $relatedIdentifiersNotImported
      */
     public function __construct(
         public ?string $doi,
@@ -53,7 +56,24 @@ final readonly class DataCiteXmlImportResult
         public array $relatedItems,
         public array $formats = [],
         public array $sizes = [],
+        public array $relatedIdentifiersNotImported = [],
     ) {}
+
+    /**
+     * Tell the curator which related identifiers need attention after the import.
+     *
+     * @return array{relatedIdentifiersWithoutType: int, relatedIdentifiersNotImported: list<NotImportedRelatedIdentifier>}
+     */
+    public function relatedIdentifierReport(): array
+    {
+        return [
+            'relatedIdentifiersWithoutType' => count(array_filter(
+                $this->relatedWorks,
+                static fn (array $relatedWork): bool => $relatedWork['identifier_type'] === '',
+            )),
+            'relatedIdentifiersNotImported' => $this->relatedIdentifiersNotImported,
+        ];
+    }
 
     /**
      * @return array<string, mixed>

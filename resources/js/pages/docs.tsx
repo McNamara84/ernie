@@ -1814,6 +1814,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     Locations with different descriptions, time coverage, elevation, or location details remain separate. Review the
                                     retained locations in the editor before publishing.
                                 </p>
+                                <p>
+                                    Related identifiers without a type are imported and marked as incomplete. Choose their type under{' '}
+                                    <strong>Related Work</strong>. If a related identifier in an XML file cannot be imported, because the identifier
+                                    is empty or the relation type is missing or unknown, the import hub lists the entry with the reason.
+                                </p>
                             </WorkflowSteps.Step>
                         </WorkflowSteps>
 
@@ -2712,6 +2717,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 </p>
                             </WorkflowSteps.Step>
                         </WorkflowSteps>
+
+                        <h4>Imported Entries without a Type</h4>
+                        <p>
+                            XML files, for example from ELMO, can contain related identifiers without a type or with a type ERNIE does not know. These
+                            entries are imported and marked with <em>Incomplete: type missing</em>. Choose the type in the card. Until then, the
+                            resource stays a draft, <strong>Validate</strong> and DOI registration are blocked, and the entry is left out of exports
+                            and the landing page.
+                        </p>
 
                         <h4>Check Digits</h4>
                         <p>

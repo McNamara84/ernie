@@ -582,6 +582,20 @@ describe('RelatedWorkField', () => {
         expect(screen.getByTestId('item-0')).toBeInTheDocument();
     });
 
+    it('keeps the curated label when the missing type of an imported entry is chosen', async () => {
+        const user = userEvent.setup();
+        render(
+            <StatefulField
+                initialItems={[{ identifier: 'https://example.org/untyped', identifier_type: '', relation_type: 'Cites', citation_label: 'Curated label' }]}
+            />,
+        );
+
+        await user.click(screen.getByTestId('set-url-0'));
+
+        expect(screen.getByTestId('identifier-type-0')).toHaveTextContent('URL');
+        expect(screen.getByLabelText('Citation label 1')).toHaveValue('Curated label');
+    });
+
     it('clears stale resolved data when the identifier type changes', async () => {
         const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
