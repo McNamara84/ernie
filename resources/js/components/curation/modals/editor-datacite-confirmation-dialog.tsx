@@ -69,13 +69,16 @@ export function EditorDataCiteConfirmationDialog({
     const canPublishUnregisteredDoi =
         hasExistingDoi && actionStatus?.can_publish && (actionStatus.state === 'missing' || actionStatus.state === 'draft');
     const isUpdate = action === 'update' && !canPublishUnregisteredDoi;
+    // Without a landing page, confirming only saves the record and opens the setup. The server
+    // offers the publication once that setup has succeeded, so its answer does not apply yet.
+    const canPublish = !hasLandingPage || actionStatus?.can_publish;
     const primaryLabel = isUpdate ? 'Update DataCite metadata' : 'Publish DOI and landing page';
 
     const canSubmit =
         !isSubmitting &&
         !isLoadingConfig &&
         !configurationError &&
-        (!resourceId || (isUpdate ? actionStatus?.can_update : actionStatus?.can_publish)) &&
+        (!resourceId || (isUpdate ? actionStatus?.can_update : canPublish)) &&
         orcidBlockers.length === 0 &&
         (hasExistingDoi || selectedPrefix !== '');
 
@@ -110,6 +113,9 @@ export function EditorDataCiteConfirmationDialog({
                         <p role="status">
                             Saved DOI at DataCite: {actionStatus.state}. Environment: {actionStatus.mode}.
                             {isUpdate && !actionStatus.can_update && ' Metadata updates require a registered DOI and a published landing page.'}
+                            {!isUpdate &&
+                                !canPublish &&
+                                ' Publication is unavailable because the landing page was removed or is a tombstone page. Reload the editor to see its current state.'}
                         </p>
                     )}
                     {title && (
