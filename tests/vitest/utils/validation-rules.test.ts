@@ -5,6 +5,7 @@ import {
     validateDate,
     validateDOIFormat,
     validateEmail,
+    validateLandingPageDOI,
     validateORCID,
     validateRequired,
     validateTextLength,
@@ -61,6 +62,39 @@ describe('Validation Rules Utilities', () => {
             const result = validateDOIFormat('  10.1234/example  ');
             expect(result.isValid).toBe(true);
             expect(result.normalizedDOI).toBe('10.1234/example');
+        });
+    });
+
+    describe('validateLandingPageDOI', () => {
+        it.each([
+            '10.83279/manual-test-20261225-cl(s);2:3',
+            "10.5880/a~!$&'()*+,;=:@[]b",
+            '10.5880/test.data/subset',
+            '10.5880.12/test',
+            'https://doi.org/10.5880/GFZ.1.2.2024.001',
+        ])('accepts %s', (doi) => {
+            expect(validateLandingPageDOI(doi).isValid).toBe(true);
+        });
+
+        it.each([
+            '10.5880/a?b',
+            '10.5880/a#b',
+            '10.5880/a%b',
+            '10.5880/a\\b',
+            '10.5880/a<b>c',
+            '10.5880/größe',
+            '10.5880/a//b',
+            '10.5880/a/',
+            '10.5880/.a',
+            '10.5880/a./b',
+        ])('explains why %s cannot have a landing page', (doi) => {
+            const result = validateLandingPageDOI(doi);
+            expect(result.isValid).toBe(false);
+            expect(result.error).toContain('cannot provide a landing page');
+        });
+
+        it.each(['10.5880/with space', 'not-a-doi'])('reports %s as an invalid format', (doi) => {
+            expect(validateLandingPageDOI(doi).error).toContain('Invalid DOI format');
         });
     });
 

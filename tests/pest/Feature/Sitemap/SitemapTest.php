@@ -170,6 +170,15 @@ describe('landing page sitemap files', function (): void {
             ]]);
     });
 
+    it('lists a DOI with special characters under the address that ERNIE serves', function (): void {
+        $page = sitemapLandingPage('10.5880/a[1]&(s);2:3');
+        $locs = sitemapLocs($this->get('/sitemaps/doi-1.xml')->assertOk());
+
+        expect($locs)->toBe([rtrim((string) config('app.url'), '/').$page->getPublicPath()])
+            ->and($locs[0])->toContain('/10.5880/a%5B1%5D&(s);2:3/');
+        $this->get($page->getPublicPath())->assertOk();
+    });
+
     it('separates IGSN landing pages from DOI landing pages', function (): void {
         $dataset = sitemapLandingPage('10.5880/gfz.2026.001');
         $sample = sitemapLandingPage('10.60510/ICDP5054EHW1001', igsn: true);

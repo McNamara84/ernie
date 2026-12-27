@@ -111,6 +111,66 @@ describe('DOI-based Landing Page URLs', function () {
     });
 });
 
+describe('DOIs with characters beyond letters, digits, dots and hyphens', function () {
+    beforeEach(function () {
+        $this->publish = function (string $doi): LandingPage {
+            $this->resource->update(['doi' => $doi]);
+
+            return LandingPage::factory()->published()->create([
+                'resource_id' => $this->resource->id,
+                'doi_prefix' => $doi,
+                'slug' => 'special-doi',
+                'template' => 'default_gfz',
+            ]);
+        };
+    });
+
+    test('serves the public link of the landing page', function (string $doi) {
+        $landingPage = ($this->publish)($doi);
+
+        $this->get($landingPage->public_url)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('LandingPages/default_gfz')
+                ->where('landingPage.id', $landingPage->id)
+            );
+        $this->get($landingPage->public_url.'/jsonld')->assertOk();
+        $this->get($landingPage->public_url.'/metadata/datacite.json')->assertOk();
+        // 422 for the empty form: the contact route found the landing page.
+        $this->postJson($landingPage->contact_url)->assertUnprocessable();
+    })->with([
+        'reported DOI' => '10.83279/manual-test-20261225-cl(s);2:3',
+        'square brackets' => '10.83279/a[1]b',
+        'all other URL path characters' => "10.83279/a~!$&'()*+,;=:@b",
+        'several segments' => '10.83279/a(1)/b;2/c:3',
+        'subdivided registrant code' => '10.83279.12/test',
+    ]);
+
+    test('percent-encodes only characters that a URL path cannot contain', function () {
+        expect(($this->publish)('10.83279/a[1](s);2:3')->getPublicPath())
+            ->toBe('/10.83279/a%5B1%5D(s);2:3/special-doi');
+    });
+
+    test('is linked from the data portal with an address that works', function () {
+        ($this->publish)('10.83279/manual-test-20261225-cl(s);2:3');
+
+        $this->get('/doi-search')->assertOk()->assertInertia(function ($page) {
+            $url = collect($page->toArray()['props']['resources'])->firstWhere('id', $this->resource->id)['landingPageUrl'] ?? null;
+
+            expect($url)->toBeString();
+            $this->get($url)->assertOk();
+        });
+    });
+
+    test('is still served when the routes are cached', function () {
+        $landingPage = ($this->publish)('10.83279/manual-test-20261225-cl(s);2:3');
+        $router = app('router');
+        $router->setCompiledRoutes($router->getRoutes()->compile());
+
+        $this->get($landingPage->public_url)->assertOk();
+    });
+});
+
 describe('Draft-based Landing Page URLs', function () {
     beforeEach(function () {
         // Create a resource without DOI

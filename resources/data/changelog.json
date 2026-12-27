@@ -18,6 +18,10 @@
         ],
         "fixes": [
             {
+                "title": "Landing pages of DOIs with special characters",
+                "description": "Landing pages of Resources whose DOI contains characters such as brackets, semicolons or colons no longer return an error page. The Data Editor now rejects DOIs that cannot have a landing page, for example with spaces."
+            },
+            {
                 "title": "Publish a DOI before the landing page exists",
                 "description": "Publish DOI and landing page in the Data Editor stayed disabled for saved Resources without a landing page. You can now confirm it, and the landing page setup opens next."
             },

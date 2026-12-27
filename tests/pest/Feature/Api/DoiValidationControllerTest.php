@@ -326,6 +326,7 @@ describe('DoiValidationController - Error Handling', function () {
 
         // Mock the DoiSuggestionService to throw RuntimeException
         $mockService = Mockery::mock(DoiSuggestionService::class);
+        $mockService->shouldReceive('normalizeDoi')->andReturnArg(0);
         $mockService->shouldReceive('isValidDoiFormat')->andReturn(true);
         $mockService->shouldReceive('getResourceByDoi')->andReturn([
             'id' => $resource->id,

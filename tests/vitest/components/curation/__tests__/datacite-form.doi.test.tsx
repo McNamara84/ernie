@@ -49,6 +49,27 @@ describe('DataCiteForm', () => {
         expect(screen.getByLabelText('DOI')).toHaveValue('10.1234/abc');
     });
 
+    it.each([
+        ['10.5880/cl(s);2:3', false],
+        ['10.5880/cl?2', true],
+    ])('checks on leaving the field whether %s can have a landing page', async (doi, rejected) => {
+        const user = userEvent.setup();
+        await renderDataCiteForm();
+
+        const doiInput = screen.getByLabelText('DOI');
+        await user.type(doiInput, doi);
+        expect(doiInput).toHaveValue(doi);
+        await user.tab();
+
+        if (rejected) {
+            expect(await screen.findByText(/cannot provide a landing page/)).toBeInTheDocument();
+            expect(doiInput).toHaveAttribute('aria-invalid', 'true');
+        } else {
+            expect(screen.queryByText(/cannot provide a landing page/)).not.toBeInTheDocument();
+            expect(doiInput).not.toHaveAttribute('aria-invalid', 'true');
+        }
+    });
+
     describe('saved DOI editing', () => {
         it.each(['draft', 'curation', 'review'] as const)('keeps an authorized DOI editable in %s status', async (publicStatus) => {
             const user = userEvent.setup();
