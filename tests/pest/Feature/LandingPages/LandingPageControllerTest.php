@@ -145,6 +145,36 @@ describe('Landing Page Creation', function () {
             ->published_at->not->toBeNull();
     });
 
+    test('does not publish a landing page for a DOI that it could not serve', function () {
+        $this->resource->update(['doi' => '10.83279/with space']);
+        $payload = ['template' => 'default_gfz', 'status' => 'published'];
+
+        $this->postJson("/resources/{$this->resource->id}/landing-page", $payload)
+            ->assertUnprocessable()
+            ->assertJson(['error' => 'unservable_doi']);
+        expect($this->resource->landingPage()->exists())->toBeFalse();
+
+        $this->postJson("/resources/{$this->resource->id}/landing-page", ['template' => 'default_gfz', 'status' => 'draft'])->assertCreated();
+        $this->putJson("/resources/{$this->resource->id}/landing-page", $payload)
+            ->assertUnprocessable()
+            ->assertJson(['error' => 'unservable_doi']);
+        expect($this->resource->landingPage()->sole()->is_published)->toBeFalse();
+
+        $this->resource->update(['doi' => '10.83279/cl(s);2:3']);
+        $this->putJson("/resources/{$this->resource->id}/landing-page", $payload)->assertOk();
+    });
+
+    test('publishes an external landing page for a DOI that ERNIE itself could not serve', function () {
+        $this->resource->update(['doi' => '10.83279/with space']);
+
+        $this->postJson("/resources/{$this->resource->id}/landing-page", [
+            'template' => 'external',
+            'external_domain_id' => LandingPageDomain::factory()->withDomain('https://data.gfz.de/')->create()->id,
+            'external_path' => 'dataset/42',
+            'status' => 'published',
+        ])->assertCreated();
+    });
+
     test('cannot create duplicate landing page', function () {
         LandingPage::factory()->create([
             'resource_id' => $this->resource->id,

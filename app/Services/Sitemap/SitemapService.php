@@ -290,14 +290,14 @@ final class SitemapService
         }
 
         return [
-            'loc' => $this->absoluteUrl("/{$doi}/{$slug}"),
+            'loc' => $this->absoluteUrl('/'.LandingPageDoiPrefix::toPath($doi)."/{$slug}"),
             'lastmod' => $this->formatLastmod(is_string($row->lastmod ?? null) ? $row->lastmod : null),
         ];
     }
 
     /**
-     * Size of the entry as XMLWriter writes it. The validated address contains
-     * no characters that XML escapes, so the size is exact.
+     * Size of the entry as XMLWriter writes it. An ampersand is the only character
+     * of a validated address that XML escapes, so the size is exact.
      *
      * @param  SitemapEntry  $entry
      */

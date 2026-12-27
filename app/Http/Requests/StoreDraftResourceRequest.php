@@ -17,6 +17,7 @@ use App\Models\RelatedIdentifier;
 use App\Models\ResourceCreator;
 use App\Models\TitleType;
 use App\Rules\EditorDate;
+use App\Rules\LandingPageDoi;
 use App\Rules\SafeUrl;
 use App\Rules\TemporalCoverageDate;
 use App\Rules\TemporalCoverageTimezone;
@@ -78,6 +79,7 @@ class StoreDraftResourceRequest extends FormRequest
                 'nullable',
                 'string',
                 'max:255',
+                new LandingPageDoi($this->input('resourceId')),
                 Rule::unique('resources', 'doi')
                     ->ignore($this->input('resourceId')),
             ],
