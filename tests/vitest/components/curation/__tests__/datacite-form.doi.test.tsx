@@ -168,6 +168,16 @@ describe('DataCiteForm', () => {
         it('does nothing on confirmation cancel, then saves, sets up a landing page, registers, and celebrates', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
+            // The server offers no publication as long as the saved resource has no landing page.
+            mockApi.get.mockImplementation((url: string) => {
+                if (url.endsWith('/datacite-status')) {
+                    return Promise.resolve({ state: 'unassigned', mode: 'test', can_update: false, can_publish: false, publication: null });
+                }
+
+                return url === '/api/datacite/prefixes'
+                    ? Promise.resolve({ test: ['10.83279'], production: ['10.5880'], test_mode: true })
+                    : undefined;
+            });
             mockApi.post.mockImplementation((url: string) => {
                 if (url === '/editor/resources') {
                     return Promise.resolve({ message: 'Validated', resource: { id: 42, publicStatus: 'review' } });
