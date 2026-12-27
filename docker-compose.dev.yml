@@ -329,7 +329,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.fuji
-    image: ernie-fuji-dev:4.0.1
+    image: ernie-fuji-dev:4.1.0
     container_name: ernie-fuji-dev
     restart: unless-stopped
     profiles:
@@ -339,7 +339,6 @@ services:
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
       - FUJI_PASSWORD=${FUJI_PASSWORD:-change-me}
-      - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}
     networks:
       - ernie-dev-network
     healthcheck:

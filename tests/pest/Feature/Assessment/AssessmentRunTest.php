@@ -573,7 +573,7 @@ test('an older full run cannot replace a publication refresh started later in th
             'status' => ResourceAssessment::STATUS_COMPLETED,
             'total_score' => 82,
             'assessed_identifier' => $resource->doi,
-            'payload' => ['software_version' => '4.0.1'],
+            'payload' => ['software_version' => '4.1.0'],
             'assessed_at' => now()->startOfSecond(),
             'assessment_started_at' => now(),
         ]);
@@ -614,7 +614,7 @@ test('a full run supersedes an earlier failed refresh within the same stored sec
     $fuji = $this->mock(FujiAssessmentService::class);
     $fuji->shouldReceive('assessIdentifier')->once()->with((string) $resource->doi, true)->andReturn([
         'score' => 82.0,
-        'payload' => ['software_version' => '4.0.1'],
+        'payload' => ['software_version' => '4.1.0'],
         'resolvedUrl' => $resource->landingPage->public_url,
         'normalizedIdentifier' => $resource->doi,
     ]);
@@ -654,7 +654,7 @@ test('a full run does not clear a newer publication refresh generation', functio
 
         return [
             'score' => 82.0,
-            'payload' => ['software_version' => '4.0.1'],
+            'payload' => ['software_version' => '4.1.0'],
             'resolvedUrl' => null,
             'normalizedIdentifier' => $resource->doi,
         ];
@@ -761,6 +761,49 @@ test('a transient F-UJI failure locks the run and schedules the pending item for
         ->and(ResourceAssessment::query()->where('resource_id', $resource->id)->exists())->toBeFalse();
 });
 
+test('an incomplete F-UJI assessment is repeated instead of storing its score', function (): void {
+    $this->freezeSecond();
+    $resource = Resource::factory()->withDoi('10.5880/assessment.incomplete')->create();
+    [$run, $item] = queuedAssessmentItem($resource);
+    Http::fakeSequence('https://fuji.test/*')
+        ->push([...successfulFujiAssessment(40), 'assessment_status' => ['status' => 'incomplete']])
+        ->push([...successfulFujiAssessment(80), 'assessment_status' => ['status' => 'complete']]);
+
+    handleAssessmentItem(new AssessResourceRunItemJob($item->id));
+
+    $item->refresh();
+    expect($item->status)->toBe(AssessmentRunItemStatus::PENDING)
+        ->and($item->attempts)->toBe(1)
+        ->and($item->failure_type)->toBeNull()
+        ->and($item->available_at?->equalTo(now()->addSecond()))->toBeTrue()
+        ->and($run->fresh()->processed)->toBe(0)
+        ->and(ResourceAssessment::query()->where('resource_id', $resource->id)->exists())->toBeFalse();
+
+    $item->update(['status' => AssessmentRunItemStatus::QUEUED]);
+    handleAssessmentItem(new AssessResourceRunItemJob($item->id));
+
+    expect($item->fresh()->status)->toBe(AssessmentRunItemStatus::ASSESSED)
+        ->and($run->fresh()->assessed)->toBe(1)
+        ->and(ResourceAssessment::query()->where('resource_id', $resource->id)->value('total_score'))->toBe('80.00');
+});
+
+test('the last attempt stores its score even if F-UJI reports it as incomplete', function (): void {
+    $resource = Resource::factory()->withDoi('10.5880/assessment.still-incomplete')->create();
+    [$run, $item] = queuedAssessmentItem($resource);
+    $item->update(['attempts' => 2]);
+    Http::fake(['https://fuji.test/*' => Http::response([
+        ...successfulFujiAssessment(40),
+        'assessment_status' => ['status' => 'incomplete'],
+    ])]);
+
+    handleAssessmentItem(new AssessResourceRunItemJob($item->id));
+
+    expect($item->fresh()->status)->toBe(AssessmentRunItemStatus::ASSESSED)
+        ->and($item->fresh()->attempts)->toBe(3)
+        ->and($run->fresh()->assessed)->toBe(1)
+        ->and(ResourceAssessment::query()->where('resource_id', $resource->id)->value('total_score'))->toBe('40.00');
+});
+
 test('a rate-limit response honors Retry-After and imposes a shared cooldown', function (): void {
     $resource = Resource::factory()->withDoi('10.5880/assessment.rate-limit')->create();
     [, $item] = queuedAssessmentItem($resource);
@@ -804,7 +847,7 @@ test('an older terminal failure does not replace a newer completed assessment', 
             'status' => ResourceAssessment::STATUS_COMPLETED,
             'total_score' => 82,
             'assessed_identifier' => $resource->doi,
-            'payload' => ['software_version' => '4.0.1'],
+            'payload' => ['software_version' => '4.1.0'],
             'assessed_at' => now()->startOfSecond(),
             'assessment_started_at' => now(),
         ]);

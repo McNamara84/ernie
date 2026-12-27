@@ -6,7 +6,6 @@ import os
 import ssl
 import subprocess
 import sys
-import tempfile
 import time
 from contextlib import closing
 from http.client import HTTPConnection
@@ -113,23 +112,19 @@ dataset_url = "https://example.test/dataset?id=123#data"
 if uriunsplit(urisplit(dataset_url)) != dataset_url:
     raise RuntimeError("F-UJI URI handling changed the dataset URL")
 
-with tempfile.TemporaryDirectory(prefix="fuji-runtime-") as log_directory:
-    os.environ["TIKA_LOG_PATH"] = log_directory
-    for module in ("fuji_server.controllers.fair_object_controller", "setuptools", "tika.parser"):
-        importlib.import_module(module)
+importlib.import_module("fuji_server.controllers.fair_object_controller")
 
-    subprocess.run(["java", "-version"], check=True)
-    for family in ("Bitstream Charter", "Courier 10 Pitch"):
-        match = subprocess.check_output(["fc-match", "--format=%{family}", family], text=True)
-        if match != family:
-            raise RuntimeError(f"Fontconfig resolved {family} to {match}")
+for family in ("Bitstream Charter", "Courier 10 Pitch"):
+    match = subprocess.check_output(["fc-match", "--format=%{family}", family], text=True)
+    if match != family:
+        raise RuntimeError(f"Fontconfig resolved {family} to {match}")
 
-    with sync_playwright() as playwright:
-        with playwright.chromium.launch() as browser:
-            page = browser.new_page()
-            page.set_content("<title>F-UJI runtime check</title>")
-            if page.title() != "F-UJI runtime check":
-                raise RuntimeError("Chromium could not render the runtime check page")
+with sync_playwright() as playwright:
+    with playwright.chromium.launch() as browser:
+        page = browser.new_page()
+        page.set_content("<title>F-UJI runtime check</title>")
+        if page.title() != "F-UJI runtime check":
+            raise RuntimeError("Chromium could not render the runtime check page")
 
 print("Disabled F-UJI serves its health check. Enabled F-UJI rejects blank credentials.")
 print("Metadata extraction, dependencies and Chromium work without pip or ensurepip.")
