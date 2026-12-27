@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\LandingPage;
+use App\Support\LandingPageDoiPrefix;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -25,17 +26,6 @@ use Illuminate\Console\Command;
                             {--strict : Exit with error code if any invalid DOIs are found (for CI/deployment)}')]
 class ValidateLandingPageDois extends Command
 {
-    /**
-     * DOI format pattern matching LandingPagePublicController::validateDoiPrefixFormat()
-     *
-     * Format: 10.N+/suffix where:
-     * - 10. is the DOI prefix
-     * - N+ is the registrant code (one or more digits)
-     * - / separates prefix from suffix
-     * - suffix is any non-empty string
-     */
-    private const DOI_PATTERN = '/^10\.\d+\/.+$/';
-
     /**
      * Execute the console command.
      */
@@ -62,8 +52,8 @@ class ValidateLandingPageDois extends Command
             /** @var string $doiPrefix */
             $doiPrefix = $landingPage->doi_prefix;
 
-            if (preg_match(self::DOI_PATTERN, $doiPrefix) === 1) {
-                continue; // Valid DOI format
+            if (LandingPageDoiPrefix::isValid($doiPrefix)) {
+                continue; // Served by the landing page controller
             }
 
             $invalidCount++;
@@ -144,14 +134,14 @@ class ValidateLandingPageDois extends Command
 
         // Common issue: Extra spaces
         $trimmed = trim($doi);
-        if ($trimmed !== $doi && preg_match(self::DOI_PATTERN, $trimmed) === 1) {
+        if ($trimmed !== $doi && LandingPageDoiPrefix::isValid($trimmed)) {
             return $trimmed;
         }
 
         // Common issue: URL instead of DOI
         if (str_starts_with($doi, 'https://doi.org/')) {
             $extracted = substr($doi, strlen('https://doi.org/'));
-            if (preg_match(self::DOI_PATTERN, $extracted) === 1) {
+            if (LandingPageDoiPrefix::isValid($extracted)) {
                 return $extracted;
             }
         }

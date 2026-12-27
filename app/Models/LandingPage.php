@@ -8,6 +8,7 @@ use App\Enums\TombstoneReason;
 use App\Services\SlugGeneratorService;
 use App\Services\Usage\CounterTrackingStateService;
 use App\Support\IgsnIdentifier;
+use App\Support\LandingPageDoiPrefix;
 use Database\Factories\LandingPageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -455,14 +456,15 @@ class LandingPage extends Model
      * - Internal URL construction where the host is provided separately
      * - Consistency between different environments (local, Docker, CI)
      *
-     * Format: /{DOI}/{SLUG} or /draft-{ID}/{SLUG}
+     * Format: /{DOI}/{SLUG} or /draft-{ID}/{SLUG}. Characters of the DOI that a URL
+     * path cannot contain are percent-encoded.
      *
      * @see getPublicUrlAttribute() for absolute URL with host
      */
     public function getPublicPath(): string
     {
         if ($this->doi_prefix !== null) {
-            return "/{$this->doi_prefix}/{$this->slug}";
+            return '/'.LandingPageDoiPrefix::toPath($this->doi_prefix)."/{$this->slug}";
         }
 
         return "/draft-{$this->resource_id}/{$this->slug}";

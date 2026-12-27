@@ -54,6 +54,19 @@ describe('invalid DOI detection', function () {
             ->assertExitCode(Command::FAILURE);
     });
 
+    it('reports a DOI that the landing page address does not support', function () {
+        foreach (['10.5880/with space', '10.5880/cl(s);2:3'] as $doi) {
+            LandingPage::factory()->create([
+                'resource_id' => Resource::factory()->create(['doi' => $doi])->id,
+                'doi_prefix' => $doi,
+            ]);
+        }
+
+        $this->artisan('landing-pages:validate-dois')
+            ->expectsOutputToContain('Found 1 landing page(s)')
+            ->assertExitCode(Command::FAILURE);
+    });
+
     it('detects missing 10. prefix', function () {
         $resource = Resource::factory()->create(['doi' => '5880/test']);
         LandingPage::factory()->create([

@@ -78,7 +78,7 @@ import type { LandingPageConfig } from '@/types/landing-page';
 import type { SelectedKeyword, VocabularyKeyword } from '@/types/vocabulary';
 import { getVocabularyTypeFromScheme } from '@/types/vocabulary';
 import {
-    validateDOIFormat,
+    validateLandingPageDOI,
     validateRequired,
     validateTextLength,
     validateTitleUniqueness,
@@ -852,7 +852,7 @@ export default function DataCiteForm({
                     if (!value || String(value).trim() === '') {
                         return null; // DOI is optional at this stage
                     }
-                    const result = validateDOIFormat(String(value));
+                    const result = validateLandingPageDOI(String(value));
                     if (!result.isValid) {
                         return { severity: 'error', message: result.error! };
                     }
