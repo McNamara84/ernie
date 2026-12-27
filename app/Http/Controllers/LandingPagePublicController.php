@@ -67,18 +67,11 @@ class LandingPagePublicController extends Controller
      * - No leading/trailing dots in path segments
      * - No empty segments between slashes
      *
-     * Format: 10.NNNN/suffix where suffix contains valid DOI characters.
+     * Format: 10.NNNN/suffix with the characters listed in LandingPageDoiPrefix.
      * Does NOT validate that the DOI actually exists - only format sanity.
      *
-     * Pattern breakdown (segment-by-segment validation):
-     * - ^10\.[0-9]+\/ : Must start with '10.' followed by digits and a slash
-     * - [a-zA-Z0-9_-] : Each segment must start with an alphanumeric, underscore, or hyphen
-     * - [a-zA-Z0-9._-]* : Segment can contain alphanumerics, dots, underscores, hyphens
-     * - (\/ ... )* : Optional additional path segments following same rules
-     * - $ : Must match to end of string
-     *
      * Valid examples: 10.5880/test.data/subset, 10.5880/GFZ.1.2.2024.001
-     * Invalid examples: 10.5880//test, 10.5880/./test, 10.5880/.test, 10.5880/test.
+     * Invalid examples: 10.5880//test, 10.5880/./test, 10.5880/.test
      */
     private const DOI_PREFIX_PATTERN = LandingPageDoiPrefix::PATTERN;
 

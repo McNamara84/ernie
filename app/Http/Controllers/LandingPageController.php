@@ -11,6 +11,7 @@ use App\Models\LandingPage;
 use App\Models\LandingPageLink;
 use App\Models\LandingPageTemplate;
 use App\Models\Resource;
+use App\Rules\LandingPageDoi;
 use App\Services\EmbargoService;
 use App\Services\LandingPageCreationService;
 use App\Services\LandingPageDownloadAvailabilityService;
@@ -19,6 +20,7 @@ use App\Services\LandingPageLinkSyncService;
 use App\Services\LandingPageTemplateResolverService;
 use App\Services\Resources\ResourceReviewStatusService;
 use App\Services\UserActivityService;
+use App\Support\LandingPageDoiPrefix;
 use App\Support\Traits\ChecksCacheTagging;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -82,6 +84,18 @@ class LandingPageController extends Controller
 
             return $link;
         }, $links);
+    }
+
+    /** Imports can store DOIs that the Data Editor rejects. Their public landing page would answer with 404. */
+    private static function unservableDoiError(Resource $resource, string $template): ?JsonResponse
+    {
+        $doi = $resource->doiForLandingPage();
+
+        if ($template === 'external' || $doi === null || LandingPageDoiPrefix::isValid($doi)) {
+            return null;
+        }
+
+        return response()->json(['message' => LandingPageDoi::UNSERVABLE_MESSAGE, 'error' => 'unservable_doi'], 422);
     }
 
     /**
@@ -280,6 +294,9 @@ class LandingPageController extends Controller
         if ($template === 'external') {
             $attributes['external_domain_id'] = $validated['external_domain_id'];
             $attributes['external_path'] = $validated['external_path'];
+        }
+        if ($attributes['is_published'] && ($doiError = self::unservableDoiError($resource, $template))) {
+            return $doiError;
         }
         $links = self::templateSupportsLinks($template) ? self::normalizeContentDescriptorLinks($validated['links'] ?? []) : [];
 
@@ -485,6 +502,10 @@ class LandingPageController extends Controller
             }
 
             $becamePublished = $requestedStatus !== null && $requestedStatus && ! $currentlyPublished;
+
+            if ($becamePublished && ($doiError = self::unservableDoiError($lockedResource, $effectiveTemplate))) {
+                return $doiError;
+            }
 
             $downloadAvailability = app(LandingPageDownloadAvailabilityService::class);
             $downloadAvailability->normalizeEmptySuppression($lockedLandingPage);

@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ValidateDoiRequest;
+use App\Rules\LandingPageDoi;
 use App\Services\DoiSuggestionService;
 use Illuminate\Http\JsonResponse;
 
@@ -31,12 +32,13 @@ class DoiValidationController extends Controller
         $doi = $request->getDoi();
         $excludeResourceId = $request->getExcludeResourceId();
 
-        // Validate DOI format
-        if (! $this->doiSuggestionService->isValidDoiFormat($doi)) {
+        // Validate DOI format, including the characters that a landing page address supports
+        $formatError = LandingPageDoi::error($doi);
+        if ($formatError !== null) {
             return response()->json([
                 'is_valid_format' => false,
                 'exists' => false,
-                'error' => 'Invalid DOI format. Expected format: 10.XXXX/suffix',
+                'error' => $formatError,
             ], 422);
         }
 
