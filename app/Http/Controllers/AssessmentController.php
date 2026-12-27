@@ -358,7 +358,7 @@ class AssessmentController extends Controller
             return 'failed';
         }
 
-        return $requiresReassessment || ($assessment?->payload['software_version'] ?? null) !== '4.0.1'
+        return $requiresReassessment || ($assessment?->payload['software_version'] ?? null) !== '4.1.0'
             ? 'stale'
             : 'current';
     }

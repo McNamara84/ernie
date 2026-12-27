@@ -366,29 +366,35 @@ The relevant settings are documented in `.env.docker.example`. Keep these relati
 - `FUJI_ASSESSMENT_QUEUE_CONNECTION` must use a persistent driver; `sync` and `null` are rejected.
 - Every web and assessment-worker process must use the same Redis cache so request limiting and start locks are shared.
 
-The default HTTP timeout is 300 seconds. A cURL 28 response timeout that consumes this full window becomes a service error after one attempt instead of blocking the worker for three identical attempts. Short DNS/connect failures and retryable HTTP responses remain bounded by `FUJI_ASSESSMENT_MAX_ATTEMPTS`. The run UI reports service errors separately and can retry only those items after a run completes.
+The default HTTP timeout is 300 seconds. A cURL 28 response timeout that consumes this full window becomes a service error after one attempt instead of blocking the worker for three identical attempts. Short DNS/connect failures and retryable HTTP responses remain bounded by `FUJI_ASSESSMENT_MAX_ATTEMPTS`. The same limit applies when F-UJI reports an assessment as `incomplete` because a page was rate-limited or timed out. The last attempt then stores its score. The run UI reports service errors separately and can retry only those items after a run completes.
 
-The local assessment profile and the release workflow build the Ubuntu 26.04 runtime in `Dockerfile.fuji`. It runs the pinned F-UJI 4.0.1 application with CPython 3.13, OpenJDK 21 and the Chromium revision required by Playwright. Stage and Production use the published image digest.
+The local assessment profile and the release workflow build the Ubuntu 26.04 runtime in `Dockerfile.fuji`. It runs the pinned F-UJI 4.1.0 application with CPython 3.13 and the Chromium revision required by Playwright. Stage and Production use the published image digest.
 
 Assessment requests send `use_headless: true` by default. F-UJI can then render reachable landing pages that appear to rely on JavaScript. For an HTTP-only comparison, set `FUJI_USE_HEADLESS=false` in the stack environment and recreate the app and queue workers. Each run records its rendering mode. After an upgrade or configuration change, an active run with a different mode pauses at dispatch. Resuming a resource run adopts the current settings for the remaining items.
 
-The image reads `FUJI_USERNAME` and `FUJI_PASSWORD` at startup and creates the
-Tika log directory from `TIKA_LOG_PATH` (default `/tmp/tika`). When rolling back
+The image reads `FUJI_USERNAME` and `FUJI_PASSWORD` at startup. When rolling back
 to an image built before this startup change, restore its matching Compose file
 so it supplies the credentials.
 
-The build applies `docker/fuji/requirements.txt` to the upstream Python packages
-and verifies them with `pip check`. The runtime includes their distribution
-metadata and console scripts. When updating CPython or the Apache Tika server,
-update the version and upstream checksum together in `Dockerfile.fuji`. The
-Java server is bundled so F-UJI can parse documents offline on its first request.
-Tika 4 ships as a ZIP with a launcher and library directory. The image verifies
-the archive before unpacking it. The launcher in `docker/fuji/tika-java.sh`
-loads `tika-config.json` so Tika returns the `X-TIKA:content` field that
-F-UJI's Python client expects. CI checks the extracted text, both F-UJI modes,
-CA trust, metadata extraction and Chromium. Trivy scans the bundled Java libraries.
+Upstream has not published a container image for F-UJI 4.1.0. The build therefore
+takes the source from the commit of the release tag. `docker/fuji/requirements.txt`
+lists every Python dependency, and `pip check` fails if one is missing or
+incompatible. The runtime includes their distribution metadata and console scripts.
+When updating CPython, update the version and upstream checksum together in
+`Dockerfile.fuji`.
 
-F-UJI 4.0.1 restricts pandas, Levenshtein, lxml, the Python Tika client,
+F-UJI 4.1.0 identifies data files with S-UJI instead of Apache Tika, so the image
+no longer contains Java. S-UJI needs the DROID signatures of the UK National
+Archives and Tika's MIME type list. The build adds fixed versions with their
+checksums, and `S_UJI_NO_DOWNLOAD` keeps the running container from fetching others.
+CI checks file identification without network access, both F-UJI modes, CA trust,
+metadata extraction and Chromium.
+
+When updating F-UJI, also change the version in
+`AssessmentController::assessmentState()`. It marks scores of other versions as
+outdated until the next assessment run replaces them.
+
+F-UJI 4.1.0 restricts pandas, Levenshtein, lxml, S-UJI,
 Uvicorn and python-dateutil to specific release lines. Newer releases require an upstream
 compatibility update. The image build keeps these constraints and fails if the
 installed Python packages become inconsistent.
@@ -1555,6 +1561,18 @@ npm run check:backend:isolated -- --cleanup
 ```
 
 ### Dependency update evidence
+
+#### 27 December 2026
+
+F-UJI is updated to [4.1.0](https://github.com/pangaea-data-publisher/fuji/releases/tag/v4.1.0).
+Upstream's image build for this release failed, so `Dockerfile.fuji` builds it from
+the commit of the release tag. S-UJI 1.1.0 replaces the Tika client, the Tika
+server and OpenJDK 21. RapidFuzz 4 is still excluded.
+
+Carbon 3.17.0 fixes two advisories about slow parsing of long date and duration
+strings ([GHSA-5cvh-686p-h46c](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-5cvh-686p-h46c),
+[GHSA-3hfg-7jjg-93f8](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-3hfg-7jjg-93f8)).
+Run `npm run composer:app -- install` afterwards.
 
 #### 23 December 2026
 
