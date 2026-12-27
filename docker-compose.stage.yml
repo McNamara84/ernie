@@ -267,7 +267,6 @@ services:
       - FUJI_ENABLED=${FUJI_ENABLED:-false}
       - FUJI_USERNAME=${FUJI_USERNAME:-ernie}
       - FUJI_PASSWORD=${FUJI_PASSWORD:-}
-      - TIKA_LOG_PATH=${TIKA_LOG_PATH:-/tmp/tika}
     networks:
       - backend-v2
     healthcheck:

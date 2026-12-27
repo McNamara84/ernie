@@ -82,6 +82,7 @@ final class AssessResourceRunItemJob implements ShouldQueue
 
         $item->increment('attempts');
         $item->refresh();
+        $canRetry = $item->attempts < max(1, (int) config('fuji.assessment.max_attempts', 3));
         $started = microtime(true);
         $assessedAt = now();
         // Observe a failed publication refresh before the F-UJI request. Its
@@ -99,7 +100,7 @@ final class AssessResourceRunItemJob implements ShouldQueue
                 $limiter->imposeCooldown($exception->retryAfterSeconds ?? 60);
             }
 
-            if ($exception->retryable && $item->attempts < max(1, (int) config('fuji.assessment.max_attempts', 3))) {
+            if ($exception->retryable && $canRetry) {
                 $delay = $this->retryDelay($item->attempts, $exception->retryAfterSeconds);
                 $this->defer($item, $delay, $exception);
                 $this->logDeferred($run, $item, $delay, 'retryable_fuji_failure', $exception->httpStatus, $exception);
@@ -127,6 +128,17 @@ final class AssessResourceRunItemJob implements ShouldQueue
                 $this->logFinished($run, $item, $item->status->value, $started, $exception);
             }
             $runs->dispatch($run);
+
+            return;
+        }
+
+        // F-UJI could not load some pages, for example after a rate limit or a timeout, so the
+        // score may be too low. Repeat the assessment, but keep the result of the last attempt.
+        if ($canRetry && data_get($result['payload'], 'assessment_status.status') === 'incomplete') {
+            $delay = $this->retryDelay($item->attempts, null);
+            $this->defer($item, $delay);
+            $this->logDeferred($run, $item, $delay, 'incomplete_fuji_assessment', 200);
+            $runs->dispatch($run, $delay);
 
             return;
         }
