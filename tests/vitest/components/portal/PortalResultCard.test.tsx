@@ -68,15 +68,16 @@ describe('PortalResultCard', () => {
             expect(screen.getByRole('button', { name: /show citation and abstract/i })).toBeInTheDocument();
         });
 
-        it('keeps the title flexible, metadata fixed, and info action non-shrinking', () => {
+        it('shortens the title and always shows author and year next to a non-shrinking info action', () => {
             renderCard(
                 createMockResource({
                     title: 'A very long dataset title that must truncate before pushing fixed metadata out of a narrow result panel',
                 }),
             );
 
-            expect(screen.getByTestId('portal-result-title')).toHaveClass('min-w-0', 'flex-1', 'truncate');
-            expect(screen.getByTestId('portal-result-meta')).toHaveClass('shrink-0');
+            expect(screen.getByTestId('portal-result-title')).toHaveClass('min-w-0', 'line-clamp-2');
+            expect(within(screen.getByTestId('portal-result-meta')).getByText('Smith')).not.toHaveClass('hidden');
+            expect(within(screen.getByTestId('portal-result-meta')).getByText('2024')).toHaveClass('shrink-0');
             expect(screen.getByRole('button', { name: /show citation and abstract/i })).toHaveClass('shrink-0');
         });
 
