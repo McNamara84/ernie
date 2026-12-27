@@ -167,25 +167,32 @@ export function PortalResultCard({ resource, basePath }: PortalResultCardProps) 
 
     const rowContent = (
         <>
-            <Badge variant={getTypeBadgeVariant(resource.isIgsn)} className="shrink-0 text-xs">
-                {resource.isIgsn ? 'IGSN' : resource.resourceType}
-            </Badge>
+            <div className="flex min-w-0 items-center gap-3 @3xl:shrink-0">
+                <Badge variant={getTypeBadgeVariant(resource.isIgsn)} className="shrink-0 text-xs">
+                    {resource.isIgsn ? 'IGSN' : resource.resourceType}
+                </Badge>
 
-            {resource.doi && (
-                <span className="hidden shrink-0 font-mono text-xs text-muted-foreground sm:block sm:max-w-[180px] sm:truncate">{resource.doi}</span>
-            )}
+                {resource.doi && (
+                    <span className="hidden min-w-0 truncate font-mono text-xs text-muted-foreground sm:block @3xl:max-w-[180px]">
+                        {resource.doi}
+                    </span>
+                )}
+            </div>
 
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <div className="flex min-w-0 items-center gap-3">
+            <div className="flex min-w-0 flex-col gap-0.5 @3xl:flex-1">
+                <div className="flex min-w-0 flex-col gap-0.5 @3xl:flex-row @3xl:items-center @3xl:gap-3">
                     <span
                         data-testid="portal-result-title"
-                        className={cn('min-w-0 flex-1 truncate text-sm font-medium', hasLandingPage && 'group-hover:text-primary')}
+                        className={cn(
+                            'line-clamp-2 min-w-0 text-sm font-medium wrap-anywhere @3xl:line-clamp-1 @3xl:flex-1',
+                            hasLandingPage && 'group-hover:text-primary',
+                        )}
                     >
                         {resource.title}
                     </span>
 
-                    <div data-testid="portal-result-meta" className="flex shrink-0 items-center gap-2">
-                        <span className="hidden max-w-[220px] truncate text-sm text-muted-foreground md:block">{authors}</span>
+                    <div data-testid="portal-result-meta" className="flex min-w-0 items-center gap-2 @3xl:shrink-0">
+                        <span className="min-w-0 truncate text-sm text-muted-foreground @3xl:max-w-[140px] @4xl:max-w-[220px]">{authors}</span>
                         {resource.year && <span className="shrink-0 text-sm text-muted-foreground">{resource.year}</span>}
                     </div>
                 </div>
@@ -201,7 +208,8 @@ export function PortalResultCard({ resource, basePath }: PortalResultCardProps) 
             <div
                 data-slot="portal-result-card"
                 className={cn(
-                    'group flex min-w-0 items-center gap-1 rounded-md border bg-card p-1.5 transition-all duration-200',
+                    // The card can be narrow in a wide window, next to the filters and the map. So it adapts to its own width.
+                    'group @container flex min-w-0 items-center gap-1 rounded-md border bg-card p-1.5 transition-all duration-200',
                     hasLandingPage && 'hover:border-primary hover:bg-accent/50',
                 )}
             >
@@ -223,12 +231,12 @@ export function PortalResultCard({ resource, basePath }: PortalResultCardProps) 
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={[`View ${resource.title}`, searchMatchLabel, 'opens in new tab'].filter(Boolean).join('. ')}
-                        className="flex min-w-0 flex-1 items-center gap-3 self-stretch rounded-sm px-1.5 py-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
+                        className="flex min-w-0 flex-1 flex-col justify-center gap-1 self-stretch rounded-sm px-1.5 py-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none @3xl:flex-row @3xl:items-center @3xl:justify-start @3xl:gap-3"
                     >
                         {rowContent}
                     </a>
                 ) : (
-                    <div className="flex min-w-0 flex-1 items-center gap-3 px-1.5 py-0.5">{rowContent}</div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1 px-1.5 py-0.5 @3xl:flex-row @3xl:items-center @3xl:gap-3">{rowContent}</div>
                 )}
             </div>
 

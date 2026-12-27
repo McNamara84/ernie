@@ -23,6 +23,7 @@ export default defineProject({
             'vitest-browser-react/pure',
             'cmdk',
             'radix-ui',
+            'react-resizable-panels',
             '@tanstack/react-query',
             '@dnd-kit/core',
             '@dnd-kit/sortable',

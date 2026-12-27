@@ -131,8 +131,8 @@ export function PortalResultList({
         <div className="flex min-h-0 flex-1 flex-col" data-testid="portal-results-list" aria-busy={isLoading}>
             {resultsHeader}
 
-            {/* Results List */}
-            <ScrollArea className="min-h-0 flex-1" scrollRegion>
+            {/* Results List. Radix lays the scroll content out as a table, which grows with the longest title instead of shortening it. */}
+            <ScrollArea className="min-h-0 flex-1 [&>[data-slot=scroll-area-viewport]>div]:block!" scrollRegion>
                 <div className={`flex flex-col gap-2 p-4 transition-opacity ${isLoading ? 'opacity-70' : 'opacity-100'}`}>
                     {resources.map((resource) => (
                         <PortalResultCard key={resource.id} resource={resource} basePath={basePath} />
@@ -142,14 +142,15 @@ export function PortalResultList({
 
             {/* Pagination */}
             {showPagination && (
-                <div className="flex shrink-0 items-center justify-center gap-2 border-t px-4 py-3">
+                <div className="@container flex shrink-0 flex-wrap items-center justify-center gap-2 border-t px-4 py-3">
                     <Button variant="outline" size="sm" onClick={() => onPageChange(current_page - 1)} disabled={current_page === 1 || isLoading}>
                         <ChevronLeft className="mr-1 h-4 w-4" />
                         Previous
                     </Button>
 
+                    {/* A narrow list has no room for the page numbers between the buttons. Above them, they do not move the buttons when the total arrives. */}
                     {last_page !== null && (
-                        <div className="flex items-center gap-1">
+                        <div className="order-first flex w-full flex-wrap items-center justify-center gap-1 @xl:order-none @xl:w-auto">
                             {generatePageNumbers(current_page, last_page).map((page, index) =>
                                 page === '...' ? (
                                     <span key={`ellipsis-${index}`} className="px-2 text-muted-foreground">
@@ -163,7 +164,7 @@ export function PortalResultList({
                                         size="sm"
                                         onClick={() => onPageChange(page as number)}
                                         disabled={isLoading}
-                                        className="min-w-[2.5rem]"
+                                        className="min-w-[2.5rem] px-2"
                                     >
                                         {page}
                                     </Button>
