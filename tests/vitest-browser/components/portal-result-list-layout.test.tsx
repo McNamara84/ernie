@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 
 import Portal from '@/pages/portal';
 import type { PortalContext, PortalPageProps, PortalResource } from '@/types/portal';
@@ -151,9 +151,13 @@ test.each([
     { width: 375, lastPage: 2500 },
     { width: 1280, lastPage: 40 },
     { width: 1280, lastPage: 2500 },
+    { width: 1400, lastPage: 2500 },
 ])('keeps the pagination of $lastPage pages inside the list at $width px', async ({ width, lastPage }) => {
     const props = pageProps(PORTALS[1]);
     const current = lastPage / 2;
+    // Browsers show a system font until the app font is cached. Take a wide one, so the result does not depend on the machine.
+    document.documentElement.style.setProperty('--font-sans', "Verdana, 'DejaVu Sans', sans-serif");
+    onTestFinished(() => void document.documentElement.style.removeProperty('--font-sans'));
     await page.viewport(width, 900);
     await render(
         <Portal {...props} pagination={{ ...props.pagination, current_page: current, last_page: lastPage, total: lastPage * 20, has_more: true }} />,

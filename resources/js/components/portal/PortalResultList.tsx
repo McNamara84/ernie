@@ -150,7 +150,7 @@ export function PortalResultList({
 
                     {/* A narrow list has no room for the page numbers between the buttons. Above them, they do not move the buttons when the total arrives. */}
                     {last_page !== null && (
-                        <div className="order-first flex w-full flex-wrap items-center justify-center gap-1 @lg:order-none @lg:w-auto">
+                        <div className="order-first flex w-full flex-wrap items-center justify-center gap-1 @xl:order-none @xl:w-auto">
                             {generatePageNumbers(current_page, last_page).map((page, index) =>
                                 page === '...' ? (
                                     <span key={`ellipsis-${index}`} className="px-2 text-muted-foreground">
