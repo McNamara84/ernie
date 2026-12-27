@@ -1569,6 +1569,11 @@ Upstream's image build for this release failed, so `Dockerfile.fuji` builds it f
 the commit of the release tag. S-UJI 1.1.0 replaces the Tika client, the Tika
 server and OpenJDK 21. RapidFuzz 4 is still excluded.
 
+Carbon 3.17.0 fixes two advisories about slow parsing of long date and duration
+strings ([GHSA-5cvh-686p-h46c](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-5cvh-686p-h46c),
+[GHSA-3hfg-7jjg-93f8](https://github.com/CarbonPHP/carbon/security/advisories/GHSA-3hfg-7jjg-93f8)).
+Run `npm run composer:app -- install` afterwards.
+
 #### 23 December 2026
 
 ERNIE now runs on PHP [8.6.1](https://www.php.net/releases/8_6_1.php).
