@@ -27,7 +27,7 @@ above for initial key creation and preserving the key across deployments.
    the merged commit. The security gate builds and scans all five runtime images.
    HIGH and CRITICAL findings block validation, including those awaiting a fix.
    Runtime checks cover reuse of a MySQL data volume, database dumps and restores,
-   Redis startup, the proxy boundary, Chromium and offline document parsing with Tika.
+   Redis startup, the proxy boundary, Chromium and offline file identification in F-UJI.
 3. `Publish Validated Images` verifies that all six workflows succeeded for the
    exact current `dev` commit, then builds and pushes the images under
    traceable `sha-<full-commit-sha>` tags.
@@ -53,7 +53,7 @@ The published images are:
 
 - `ghcr.io/mcnamara84/ernie-app:sha-<full-commit-sha>`
 - `ghcr.io/mcnamara84/ernie-nginx:sha-<full-commit-sha>`
-- `ghcr.io/mcnamara84/ernie-fuji:sha-<full-commit-sha>` (F-UJI 4.0.1 with Chromium)
+- `ghcr.io/mcnamara84/ernie-fuji:sha-<full-commit-sha>` (F-UJI 4.1.0 with Chromium)
 - `ghcr.io/mcnamara84/ernie-db:sha-<full-commit-sha>` (MySQL 9.7 with runtime security updates)
 - `ghcr.io/mcnamara84/ernie-redis:sha-<full-commit-sha>` (Redis with Alpine package updates)
 

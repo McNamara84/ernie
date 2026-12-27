@@ -265,7 +265,7 @@ dataset('base FAIR tip catalog', [
             fairCatalogExpectedRule(
                 'resource-registered-vocabularies',
                 'curator',
-                ['FsF-I2-01M-2'],
+                ['FsF-I2-01M-1', 'FsF-I2-01M-2'],
                 'cumulative',
                 false,
                 20,
@@ -536,7 +536,7 @@ dataset('base FAIR tip catalog', [
             fairCatalogExpectedRule(
                 'igsn-registered-vocabulary-export',
                 'administrator',
-                ['FsF-I2-01M-2'],
+                ['FsF-I2-01M-1', 'FsF-I2-01M-2'],
                 'cumulative',
                 false,
                 20,

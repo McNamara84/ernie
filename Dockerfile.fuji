@@ -1,16 +1,33 @@
-ARG TIKA_VERSION=4.3.0
 ARG SYSTEM_PACKAGES_REFRESH=2026-12-23
 
-FROM ghcr.io/pangaea-data-publisher/fuji:4.0.1@sha256:2108f2e2f52fed4cc0f58f22d47644c5d015c5c66f3886e2440e216c533e6a9a AS fuji-upstream
+# Upstream has not published an image for F-UJI 4.1.0. Follow its Dockerfile with the commit of tag v4.1.0.
+FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS fuji-upstream
+ADD https://github.com/pangaea-data-publisher/fuji.git#cd29a5211359737cbafbcbc0d641eedcfc0f34ed /tmp/fuji
+WORKDIR /usr/src/app
+# F-UJI listens on localhost by default, which other containers cannot reach.
+RUN cp -r /tmp/fuji/README.md /tmp/fuji/LICENSE /tmp/fuji/pyproject.toml /tmp/fuji/fuji_server . \
+    && sed -i 's/^service_host = localhost$/service_host = 0.0.0.0/' fuji_server/config/server.ini \
+    && grep -qx 'service_host = 0.0.0.0' fuji_server/config/server.ini
 
 FROM fuji-upstream AS fuji-input
 ARG SYSTEM_PACKAGES_REFRESH
-COPY docker/fuji/requirements.txt /tmp/fuji-runtime-updates.txt
+COPY docker/fuji/requirements.txt /tmp/requirements.txt
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && apt-get update && apt-get install -y --no-install-recommends xfonts-scalable \
-    && python3 -m pip install --no-cache-dir --upgrade --requirement /tmp/fuji-runtime-updates.txt \
+    && echo 'hatchling==1.33.0' > /tmp/build-constraints.txt \
+    && python3 -m pip install --no-cache-dir --no-deps --requirement /tmp/requirements.txt \
+    && python3 -m pip install --no-cache-dir --no-deps --build-constraint /tmp/build-constraints.txt /usr/src/app \
     && python3 -m pip check && python3 -m pip uninstall --yes pip \
     && rm -rf /var/lib/apt/lists/*
+
+# S-UJI identifies data files with these signatures. It otherwise downloads the latest ones on first use.
+FROM scratch AS signatures
+ADD --chmod=644 --checksum=sha256:c7c328dd0e131947667e9b94294c5d47e0b6ec8ec3040b7fd542ac605ecc6ec5 \
+    https://pronom.nationalarchives.gov.uk/signatures/DROID_SignatureFile_V125.xml /droid/
+ADD --chmod=644 --checksum=sha256:4917911c9b576fca31ecea818e1d58e770063ad1b6335124890908780dd1b8df \
+    https://pronom.nationalarchives.gov.uk/container-signatures/container-signature-20260907.xml /droid/
+ADD --chmod=644 --checksum=sha256:e40d6beb68d66805b620eeee304cc687788d087b8e0e18df11f1161f0bb07643 \
+    https://raw.githubusercontent.com/apache/tika/4.3.0/tika-core/src/main/resources/org/apache/tika/mime/tika-mimetypes.xml /tika/
 
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS ubuntu
 
@@ -26,7 +43,7 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
-# F-UJI 4.0.1 requires CPython 3.13. Ubuntu 26.04 ships 3.14.
+# F-UJI 4.1.0 requires CPython 3.13. Ubuntu 26.04 ships 3.14.
 FROM ubuntu AS python-build
 ARG PYTHON_VERSION=3.13.18
 ARG PYTHON_SHA256=abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68
@@ -40,25 +57,6 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && make -j"$(nproc)" && make install \
     && rm -rf /usr/local/lib/python3.13/ensurepip /usr/local/lib/python3.13/test \
     && ldconfig && python3 --version
-
-# F-UJI calls tika.parser.from_buffer. Its Python client otherwise fetches a Java server on first use.
-FROM python-build AS tika
-ARG TIKA_VERSION
-ARG TIKA_SHA512=352e8e0cb3bd4f42dcc1e85ac09438f28c4ef1939c411bff9d752f5f776fa3568396f419c5c0f31ed2f82c72087947c7859377b3e2c304e038ae9aeaf87b87af
-WORKDIR /opt/tika
-RUN set -eu; \
-    server="tika-server-standard-${TIKA_VERSION}"; \
-    if ! curl -fsSL --retry 5 --connect-timeout 15 --max-time 120 \
-        "https://downloads.apache.org/tika/${TIKA_VERSION}/$server.zip" -o /tmp/tika.zip; then \
-        curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
-            "https://archive.apache.org/dist/tika/${TIKA_VERSION}/$server.zip" -o /tmp/tika.zip; \
-    fi; \
-    echo "${TIKA_SHA512}  /tmp/tika.zip" | sha512sum -c -; \
-    python3 -m zipfile -e /tmp/tika.zip .; \
-    rm /tmp/tika.zip; \
-    ln -s "$server.jar" tika-server.jar; \
-    # The Python client also expects a local MD5 file containing exactly the hex digits.
-    md5sum tika-server.jar | cut -d' ' -f1 | tr -d '\n' > tika-server.jar.md5
 
 FROM fuji-input AS wheel-scripts
 RUN mkdir /wheel-bin && python3 - <<'PY'
@@ -77,8 +75,7 @@ FROM ubuntu AS fuji
 RUN rm -f /usr/bin/pebble \
     && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         ca-certificates libatomic1 libbz2-1.0 libexpat1 libffi8 libgdbm-compat4t64 libgdbm6t64 liblzma5 \
-        libncursesw6 libreadline8t64 libsqlite3-0 libssl3t64 libtinfo6 libuuid1 netbase openjdk-21-jre-headless \
-        tzdata zlib1g \
+        libncursesw6 libreadline8t64 libsqlite3-0 libssl3t64 libtinfo6 libuuid1 netbase tzdata zlib1g \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=python-build /usr/local /usr/local
 # Preserve the upstream application's wheel metadata for dependency and vulnerability checks.
@@ -96,12 +93,8 @@ RUN ldconfig && python3 -m playwright install --with-deps chromium \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 COPY --from=wheel-scripts /wheel-bin/ /usr/local/bin/
 RUN playwright --version && uvicorn --version
-COPY --from=tika /opt/tika /opt/tika
-COPY docker/fuji/tika-config.json /opt/tika/
-COPY --chmod=755 docker/fuji/tika-java.sh /usr/local/bin/tika-java
-ARG TIKA_VERSION
-ENV TIKA_VERSION=${TIKA_VERSION} TIKA_PATH=/opt/tika TIKA_SERVER_JAR=file:///opt/tika/tika-server-standard-${TIKA_VERSION}.jar \
-    TIKA_JAVA=/usr/local/bin/tika-java TIKA_STARTUP_MAX_RETRY=12
+COPY --from=signatures / /usr/local/lib/python3.13/site-packages/s_uji/signatures/
+ENV S_UJI_NO_DOWNLOAD=1
 EXPOSE 1071
 ENTRYPOINT ["python3"]
 CMD ["/usr/local/bin/start-fuji.py"]

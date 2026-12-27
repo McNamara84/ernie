@@ -31,6 +31,8 @@ final class RefreshPublishedResourceAssessmentJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    private const MAX_SERVICE_ATTEMPTS = 3;
+
     public int $tries = 1;
 
     public int $timeout;
@@ -126,7 +128,7 @@ final class RefreshPublishedResourceAssessmentJob implements ShouldQueue
                 $generation,
                 $claimToken,
                 $exception->retryAfterSeconds ?? 60,
-                $exception->retryable ? 3 : 1,
+                $exception->retryable ? self::MAX_SERVICE_ATTEMPTS : 1,
                 $exception->getMessage(),
                 'service_attempts',
             );
@@ -138,7 +140,15 @@ final class RefreshPublishedResourceAssessmentJob implements ShouldQueue
                 'exception' => $exception::class,
                 'message' => $exception->getMessage(),
             ]);
-            $this->retryOrFail($generation, $claimToken, 60, 3, 'An unexpected assessment error occurred.', 'service_attempts');
+            $this->retryOrFail($generation, $claimToken, 60, self::MAX_SERVICE_ATTEMPTS, 'An unexpected assessment error occurred.', 'service_attempts');
+
+            return;
+        }
+
+        // The score may be too low. Repeat the assessment, but keep the result of the last attempt.
+        if (data_get($result['payload'], 'assessment_status.status') === 'incomplete'
+            && ResourceAssessmentRefresh::query()->whereKey($this->resourceId)->value('service_attempts') < self::MAX_SERVICE_ATTEMPTS) {
+            $this->defer($generation, $claimToken, 60, 'F-UJI could not load every page of the resource.');
 
             return;
         }
