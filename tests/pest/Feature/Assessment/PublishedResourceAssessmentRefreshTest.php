@@ -504,6 +504,23 @@ it('keeps the last completed result when F-UJI rejects the automatic reassessmen
         ->and($assessment->fresh()->payload['software_version'])->toBe('4.0.0');
 });
 
+it('retries an unexpected assessment error and keeps the previous score', function (): void {
+    [$resource, $page, $assessment] = assessedDraftResource();
+    $refresh = publishAssessedPage($page);
+    Http::fake(['doi.org/*' => Http::response('', 302, ['Location' => $page->public_url])]);
+
+    /** @var FujiAssessmentService&MockInterface $fuji */
+    $fuji = $this->mock(FujiAssessmentService::class);
+    $fuji->shouldReceive('assessIdentifier')->once()->andThrow(new RuntimeException('Unexpected failure.'));
+
+    runRefresh($resource->id, $fuji);
+
+    expect($refresh->fresh()->status)->toBe(ResourceAssessmentRefresh::PENDING)
+        ->and($refresh->fresh()->service_attempts)->toBe(1)
+        ->and($refresh->fresh()->last_error)->toBe('An unexpected assessment error occurred.')
+        ->and((float) $assessment->fresh()->total_score)->toBe(40.0);
+});
+
 it('limits retryable service errors separately from DOI propagation retries', function (): void {
     [$resource, $page, $assessment] = assessedDraftResource();
     $refresh = publishAssessedPage($page);
