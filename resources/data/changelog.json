@@ -18,6 +18,10 @@
         ],
         "fixes": [
             {
+                "title": "Long titles in the search portals",
+                "description": "Long titles no longer push author and year out of the result lists of the Data Portal and the IGSN Portal. They are shortened, and phones now show the authors too. The page buttons below the list also fit on phones."
+            },
+            {
                 "title": "Landing pages of DOIs with special characters",
                 "description": "Landing pages of Resources whose DOI contains characters such as brackets, semicolons or colons no longer return an error page. The Data Editor now rejects DOIs that cannot have a landing page, for example with spaces."
             },
