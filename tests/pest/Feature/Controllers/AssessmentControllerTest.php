@@ -128,7 +128,7 @@ describe('index', function () {
             'assessed_at' => now()->subDay(),
             'payload' => [
                 ...assessmentControllerFujiPayload(['F' => 0]),
-                'software_version' => '4.0.1',
+                'software_version' => '4.1.0',
                 'resolved_url' => 'https://example.org/old',
                 'harvested_metadata' => [['method' => 'json_in_html', 'format' => 'json-ld', 'schema' => 'http://schema.org', 'url' => 'https://example.org/old']],
             ],
@@ -140,7 +140,7 @@ describe('index', function () {
             ->assertOk()
             ->assertInertia(fn ($inertia) => $inertia
                 ->where('resourcesNeedingAttention.0.assessmentState', 'provisional')
-                ->where('resourcesNeedingAttention.0.diagnostics.softwareVersion', '4.0.1')
+                ->where('resourcesNeedingAttention.0.diagnostics.softwareVersion', '4.1.0')
                 ->where('resourcesNeedingAttention.0.diagnostics.metadataSources.0.source', 'json_in_html')
             );
 
@@ -181,7 +181,7 @@ describe('index', function () {
             ->assertOk()
             ->assertInertia(fn ($inertia) => $inertia->where('resourcesNeedingAttention.0.assessmentState', 'stale'));
 
-        $assessment->forceFill(['payload' => [...$assessment->payload, 'software_version' => '4.0.1']])->save();
+        $assessment->forceFill(['payload' => [...$assessment->payload, 'software_version' => '4.1.0']])->save();
         $this->actingAs($admin)->get('/assessment?include_draft_review_resources=1')
             ->assertOk()
             ->assertInertia(fn ($inertia) => $inertia->where('resourcesNeedingAttention.0.assessmentState', 'current'));
@@ -197,7 +197,7 @@ describe('index', function () {
             'total_score' => 40,
             'assessed_identifier' => $resource->doi,
             'assessed_at' => now(),
-            'payload' => ['software_version' => '4.0.1', 'results' => 'invalid'],
+            'payload' => ['software_version' => '4.1.0', 'results' => 'invalid'],
         ]);
 
         $this->actingAs(User::factory()->admin()->create())
@@ -205,7 +205,7 @@ describe('index', function () {
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('resourcesNeedingAttention.0.assessmentState', 'provisional')
-                ->where('resourcesNeedingAttention.0.diagnostics.softwareVersion', '4.0.1')
+                ->where('resourcesNeedingAttention.0.diagnostics.softwareVersion', '4.1.0')
                 ->where('resourcesNeedingAttention.0.diagnostics.f4Status', null)
                 ->where('resourcesNeedingAttention.0.diagnostics.metadataSources', []));
     });

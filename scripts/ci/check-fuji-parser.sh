@@ -24,15 +24,31 @@ print("Enabled F-UJI serves its API documentation.")
 PY
 
 docker exec -i "$service" python3 - <<'PY'
-import os
-from urllib.request import urlopen
-from tika import parser
+import io
+import zipfile
 
-result = parser.from_buffer(b"ERNIE offline document parser")
-if result.get("status") != 200 or "ERNIE offline document parser" not in (result.get("content") or ""):
-    raise RuntimeError("F-UJI's document parser failed to extract text offline")
-with urlopen("http://127.0.0.1:9998/version", timeout=5) as response:
-    if response.read().decode().strip() != "Apache Tika " + os.environ["TIKA_VERSION"]:
-        raise RuntimeError("The running Tika server does not match the pinned release")
-print("The bundled Java server parsed a document without network access.")
+from fuji_server.helper.mime_helper import identify_content_types
+from s_uji import SignatureUpdater
+
+if SignatureUpdater.missing():
+    raise RuntimeError(f"The image lacks signature files: {SignatureUpdater.missing()}")
+
+document = io.BytesIO()
+with zipfile.ZipFile(document, "w") as archive:
+    archive.writestr(
+        "[Content_Types].xml",
+        '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Override PartName="/word/document.xml" ContentType='
+        '"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    )
+    archive.writestr("word/document.xml", "<document/>")
+samples = {
+    "application/pdf": b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": document.getvalue(),
+}
+for expected, content in samples.items():
+    detected = identify_content_types(content)
+    if not detected or detected[0] != expected:
+        raise RuntimeError(f"F-UJI identified {detected} instead of {expected}")
+print("F-UJI identified data files with its bundled signatures and without network access.")
 PY
