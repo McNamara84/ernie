@@ -87,6 +87,7 @@ use App\Http\Middleware\NormalizeCommunityFilters;
 use App\Http\Middleware\PrioritizeInteractiveApiRequests;
 use App\Models\Resource;
 use App\Models\User;
+use App\Support\LandingPageDoiPrefix;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
@@ -244,11 +245,9 @@ Route::get('landing-page-downloads/{landingPage}/links/{landingPageLink}', [Land
     ->whereNumber(['landingPage', 'landingPageLink']);
 
 // Landing Pages with DOI (e.g., /10.5880/test.001/my-dataset-title)
-// DOI prefix format: 10.NNNN/suffix where suffix contains valid DOI characters.
-// The regex pattern '10\.[0-9]+/[a-zA-Z0-9._/-]+' is intentionally permissive to
-// accommodate various DOI suffix formats used by different registrants.
-// Valid DOI suffixes can contain alphanumerics, dots, underscores, hyphens, and slashes.
-// Example valid DOIs: 10.5880/GFZ.1.2.2024.001, 10.14470/test-dataset, 10.5880/igets.bu.l1.001
+// LandingPageDoiPrefix defines which DOIs ERNIE serves. The DOI validation of the
+// Data Editor uses the same definition, so every accepted DOI matches these routes.
+// Example valid DOIs: 10.5880/GFZ.1.2.2024.001, 10.14470/test-dataset, 10.1029/2000JB(s);2:3
 //
 // Multi-segment DOI handling: Since the pattern allows '/' in the suffix, a DOI like
 // "10.5880/test/with/slashes" is valid. Laravel's route matching is greedy for the
@@ -283,7 +282,7 @@ Route::get('schemas/igsn/2.0/{path}', [IgsnCoreSchemaController::class, 'current
 Route::prefix('{doiPrefix}/{slug}/metadata')
     ->middleware('throttle:public-landing-jsonld')
     ->where([
-        'doiPrefix' => '10\.[0-9]+/[a-zA-Z0-9._/-]+',
+        'doiPrefix' => LandingPageDoiPrefix::ROUTE_PATTERN,
         'slug' => '[a-z0-9-]+',
     ])
     ->group(function (): void {
@@ -309,18 +308,18 @@ Route::prefix('{doiPrefix}/{slug}/metadata')
 Route::get('{doiPrefix}/{slug}/jsonld', [LandingPagePublicController::class, 'exportJsonLd'])
     ->middleware('throttle:public-landing-jsonld')
     ->name('landing-page.export-jsonld')
-    ->where('doiPrefix', '10\.[0-9]+/[a-zA-Z0-9._/-]+')
+    ->where('doiPrefix', LandingPageDoiPrefix::ROUTE_PATTERN)
     ->where('slug', '[a-z0-9-]+');
 
 Route::get('{doiPrefix}/{slug}', [LandingPagePublicController::class, 'show'])
     ->middleware('throttle:public-landing-page')
     ->name('landing-page.show')
-    ->where('doiPrefix', '10\.[0-9]+/[a-zA-Z0-9._/-]+')
+    ->where('doiPrefix', LandingPageDoiPrefix::ROUTE_PATTERN)
     ->where('slug', '[a-z0-9-]+');
 
 Route::post('{doiPrefix}/{slug}/contact', [ContactMessageController::class, 'store'])
     ->name('landing-page.contact')
-    ->where('doiPrefix', '10\.[0-9]+/[a-zA-Z0-9._/-]+')
+    ->where('doiPrefix', LandingPageDoiPrefix::ROUTE_PATTERN)
     ->where('slug', '[a-z0-9-]+')
     ->middleware('throttle:10,1');
 

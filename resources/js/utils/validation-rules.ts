@@ -58,6 +58,26 @@ export function validateDOIFormat(doi: string): DOIValidationResult {
     };
 }
 
+/** Mirrors App\Support\LandingPageDoiPrefix, which defines the DOIs that landing page addresses support. */
+const LANDING_PAGE_DOI = /^10\.\d+(?:\.\d+)*(?:\/[-\w~!$&'()*+,;=:@[\]][-\w~!$&'()*+,;=:@[\].]*)+$/;
+
+/**
+ * Validates the DOI of a Resource itself. Unlike the DOI of a related work, it
+ * becomes part of the public landing page address.
+ */
+export function validateLandingPageDOI(doi: string): DOIValidationResult {
+    const result = validateDOIFormat(doi);
+
+    if (result.normalizedDOI && (result.normalizedDOI.includes('./') || !LANDING_PAGE_DOI.test(result.normalizedDOI))) {
+        return {
+            isValid: false,
+            error: "ERNIE cannot provide a landing page for this DOI. After the prefix, use only letters without accents, digits and - . _ ~ ! $ & ' ( ) * + , ; = : @ [ ] /. Empty parts between slashes and dots next to a slash are not possible.",
+        };
+    }
+
+    return result;
+}
+
 /**
  * Check DOI registration status via DataCite API
  */

@@ -49,6 +49,27 @@ describe('DataCiteForm', () => {
         expect(screen.getByLabelText('DOI')).toHaveValue('10.1234/abc');
     });
 
+    it.each([
+        ['10.5880/cl(s);2:3', false],
+        ['10.5880/cl?2', true],
+    ])('checks on leaving the field whether %s can have a landing page', async (doi, rejected) => {
+        const user = userEvent.setup();
+        await renderDataCiteForm();
+
+        const doiInput = screen.getByLabelText('DOI');
+        await user.type(doiInput, doi);
+        expect(doiInput).toHaveValue(doi);
+        await user.tab();
+
+        if (rejected) {
+            expect(await screen.findByText(/cannot provide a landing page/)).toBeInTheDocument();
+            expect(doiInput).toHaveAttribute('aria-invalid', 'true');
+        } else {
+            expect(screen.queryByText(/cannot provide a landing page/)).not.toBeInTheDocument();
+            expect(doiInput).not.toHaveAttribute('aria-invalid', 'true');
+        }
+    });
+
     describe('saved DOI editing', () => {
         it.each(['draft', 'curation', 'review'] as const)('keeps an authorized DOI editable in %s status', async (publicStatus) => {
             const user = userEvent.setup();
@@ -168,6 +189,16 @@ describe('DataCiteForm', () => {
         it('does nothing on confirmation cancel, then saves, sets up a landing page, registers, and celebrates', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
+            // The server offers no publication as long as the saved resource has no landing page.
+            mockApi.get.mockImplementation((url: string) => {
+                if (url.endsWith('/datacite-status')) {
+                    return Promise.resolve({ state: 'unassigned', mode: 'test', can_update: false, can_publish: false, publication: null });
+                }
+
+                return url === '/api/datacite/prefixes'
+                    ? Promise.resolve({ test: ['10.83279'], production: ['10.5880'], test_mode: true })
+                    : undefined;
+            });
             mockApi.post.mockImplementation((url: string) => {
                 if (url === '/editor/resources') {
                     return Promise.resolve({ message: 'Validated', resource: { id: 42, publicStatus: 'review' } });
