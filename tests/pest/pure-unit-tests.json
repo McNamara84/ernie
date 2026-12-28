@@ -11,6 +11,7 @@
   "Unit/Support/FeedbackDiagnosticSanitizerTest.php",
   "Unit/Support/FunderIdentifierTypeDetectorTest.php",
   "Unit/Support/GcmdUriHelperTest.php",
+  "Unit/Support/IdentifierSearchQueryTest.php",
   "Unit/Support/Identifiers/IdentifierChecksumTest.php",
   "Unit/Support/Identifiers/IdentifierCoreTest.php",
   "Unit/Support/LanguageTagTest.php",
