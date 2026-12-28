@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\PortalScope;
 use App\Models\AlternateIdentifier;
 use App\Services\Resources\ResourcePartySearchMatchService;
+use App\Support\IdentifierSearchQuery;
 use App\Support\PortalIgsnSearchPattern;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -35,9 +36,9 @@ final class PortalPayloadService
             : null;
 
         $resourceModels = new Collection($paginator->items());
-        $query = is_string($filters['query']) ? $filters['query'] : null;
+        $query = is_string($filters['query']) ? IdentifierSearchQuery::withoutPrefix($filters['query']) : null;
         $igsnPattern = $scope === PortalScope::IGSN && $query !== null
-            ? new PortalIgsnSearchPattern(trim($query))
+            ? new PortalIgsnSearchPattern($query)
             : null;
         $matchesByResource = $igsnPattern?->isMatchAll() === true
             ? []

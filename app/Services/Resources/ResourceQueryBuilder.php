@@ -9,6 +9,7 @@ use App\Models\Resource;
 use App\Services\ContactPersons\ContactPersonFilterService;
 use App\Services\ListingCountService;
 use App\Services\ResourceCacheService;
+use App\Support\IdentifierSearchQuery;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Cursor;
@@ -203,9 +204,9 @@ final readonly class ResourceQueryBuilder
         }
 
         if (! empty($filters['search'])) {
-            $search = (string) $filters['search'];
+            $search = IdentifierSearchQuery::withoutPrefix((string) $filters['search']);
             $queryTerms = $this->partySearchNormalizer->queryTerms($search);
-            $literalPattern = $this->partySearchNormalizer->likePattern(mb_strtolower(trim($search)));
+            $literalPattern = $this->partySearchNormalizer->likePattern(mb_strtolower($search));
 
             $query->where(function (Builder $searchQuery) use ($literalPattern, $queryTerms): void {
                 $searchQuery->whereRaw("listing.search_text LIKE ? ESCAPE '!'", [$literalPattern]);

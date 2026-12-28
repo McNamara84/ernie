@@ -288,6 +288,30 @@ describe('Portal Search', function () {
             ->assertJsonPath('total', 1);
     });
 
+    it('finds a DOI that is entered as a link or with a label', function (string $query) {
+        $resource = createPublishedResource($this->datasetType, 'Test Dataset');
+        $resource->update(['doi' => '10.83279/Test.2026.001']);
+        createPublishedResource($this->datasetType, 'Other Dataset');
+
+        $this->get(route('portal.doi', ['q' => $query]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.query', $query)
+                ->has('resources', 1)
+                ->where('resources.0.id', $resource->id)
+            );
+
+        $this->getJson(route('portal.doi.count', ['q' => $query]))
+            ->assertOk()
+            ->assertJsonPath('total', 1);
+    })->with([
+        'https://doi.org/10.83279/test.2026.001',
+        'http://dx.doi.org/10.83279/test.2026.001',
+        'https://doi.org/10.83279%2Ftest.2026.001',
+        'doi:10.83279/test.2026.001',
+        'DOI: 10.83279/test.2026.001',
+    ]);
+
     it('returns empty results for non-matching search', function () {
         createPublishedResource($this->datasetType, 'Real Dataset');
 
