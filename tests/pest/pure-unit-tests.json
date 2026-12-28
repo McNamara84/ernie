@@ -19,6 +19,7 @@
   "Unit/Support/OrcidNormalizerTest.php",
   "Unit/Support/SwhidTest.php",
   "Unit/Support/PortalIgsnSearchPatternTest.php",
+  "Unit/Support/SearchQueryTermsTest.php",
   "Unit/Support/SubjectBreadcrumbPathTest.php",
   "Unit/Support/UploadErrorTest.php",
   "Unit/Support/UriHelperTest.php",

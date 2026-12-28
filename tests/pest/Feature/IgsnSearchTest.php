@@ -245,6 +245,42 @@ describe('IGSN Search', function () {
             ->assertInertia(fn ($page) => $page->has('igsns', 0));
     });
 
+    it('finds samples that contain all words in any order, distance and field', function (string $search) {
+        createSearchableIgsn('10.60510/GFABC0001', 'Rock from Ornavasso');
+        createSearchableIgsn('10.60510/GFABC0002', 'Rock from Potsdam');
+        createSearchableIgsn('10.60510/GFOTHER0003', 'Marble of Ornavasso');
+        $this->actingAs($this->user);
+
+        foreach (['list', 'hierarchy'] as $view) {
+            $this->get('/igsns?'.http_build_query(['view' => $view, 'search' => $search]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->has('igsns', 1)
+                    ->where('igsns.0.igsn', '10.60510/GFABC0001')
+                    ->where('search', $search)
+                );
+        }
+
+        $this->getJson('/igsns/count?'.http_build_query(['search' => $search]))
+            ->assertOk()
+            ->assertJsonPath('filtered_total', 1);
+    })->with([
+        'distance' => 'Rock Ornavasso',
+        'order' => 'ornavasso ROCK',
+        'phrase' => '"Rock from Ornavasso"',
+        'phrase and word' => 'Ornavasso "Rock from"',
+        'title and part of the IGSN' => 'Ornavasso GFABC',
+        'title and IGSN link' => 'Rock https://igsn.org/GFABC0001',
+    ]);
+
+    it('finds a quoted phrase only if its words are next to each other', function () {
+        createSearchableIgsn('IGSN-001', 'Rock from Ornavasso');
+
+        $this->actingAs($this->user)->get('/igsns?'.http_build_query(['search' => '"Rock Ornavasso"']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('igsns', 0));
+    });
+
     it('passes search prop back to frontend', function () {
         createSearchableIgsn('IGSN-001', 'Test Sample');
 

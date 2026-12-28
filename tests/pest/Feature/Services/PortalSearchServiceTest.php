@@ -256,6 +256,44 @@ describe('full-text search', function () {
         expect($results->total())->toBe(1);
     });
 
+    it('finds resources that contain all words in any order and distance', function (string $query) {
+        $resource = createPublishedResourceForSearch('Duplicate check of a gravity dataset', $this->titleType);
+        createPublishedResourceForSearch('Duplicate check of a gravity model', $this->titleType);
+        createPublishedResourceForSearch('Gravity dataset', $this->titleType);
+
+        expect(collect($this->service->search(['query' => $query])->items())->pluck('id')->all())
+            ->toBe([$resource->id])
+            ->and($this->service->count(['query' => $query]))->toBe(1);
+    })->with([
+        'duplicate dataset',
+        'dataset duplicate',
+        'dataset  gravity Duplicate',
+        '"gravity dataset" duplicate',
+        '“check of a gravity dataset”',
+    ]);
+
+    it('finds a quoted phrase only if its words are next to each other', function () {
+        createPublishedResourceForSearch('Duplicate check of a gravity dataset', $this->titleType);
+
+        expect($this->service->search(['query' => '"duplicate dataset"'])->total())->toBe(0)
+            ->and($this->service->search(['query' => '"dataset gravity"'])->total())->toBe(0);
+    });
+
+    it('finds words that occur in different fields', function () {
+        $resource = createPublishedResourceForSearch('Gravity field of the Alps', $this->titleType);
+        $resource->update(['doi' => '10.5880/words.2026.001']);
+        createPublishedResourceForSearch('Gravity field of the Andes', $this->titleType);
+        Subject::factory()->create(['resource_id' => $resource->id, 'value' => 'Geodesy']);
+        ResourceCreator::factory()->forPerson(Person::factory()->create([
+            'given_name' => 'Ada', 'family_name' => 'Lovelace',
+        ]))->create(['resource_id' => $resource->id]);
+
+        foreach (['Lovelace gravity', 'geodesy Ada Alps', 'gravity https://doi.org/10.5880/words.2026.001'] as $query) {
+            expect($this->service->search(['query' => $query])->total())->toBe(1);
+        }
+        expect($this->service->search(['query' => 'Lovelace Andes'])->total())->toBe(0);
+    });
+
     it('returns all resources when query is empty', function () {
         createPublishedResourceForSearch('Paper A', $this->titleType);
         createPublishedResourceForSearch('Paper B', $this->titleType);

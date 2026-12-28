@@ -8,8 +8,11 @@ use App\Models\ContributorType;
 use App\Models\Institution;
 use App\Models\Person;
 use App\Models\Resource;
+use App\Models\Title;
 use App\Services\Creators\ResourceCreatorNameResolverService;
 use App\Services\LandingPagePersonIdentityResolverService;
+use App\Support\SearchQueryTerms;
+use Closure;
 use Illuminate\Database\Eloquent\Collection;
 
 final readonly class ResourcePartySearchMatchService
@@ -46,6 +49,9 @@ final readonly class ResourcePartySearchMatchService
     }
 
     /**
+     * A party that contains all search terms explains the result best. Without such
+     * a party, those are returned that contain a term missing in the DOI and titles.
+     *
      * @param  Collection<int, Resource>  $resources
      * @return array<int, list<array{display_value:string, matched_field:'name'|'email', roles:list<string>}>>
      */
@@ -55,8 +61,8 @@ final readonly class ResourcePartySearchMatchService
         bool $includeEmailMatches,
         bool $allowWildcard,
     ): array {
-        $query = trim((string) $query);
-        if ($query === '' || $resources->isEmpty()) {
+        $terms = SearchQueryTerms::parse((string) $query);
+        if ($terms === [] || $resources->isEmpty()) {
             return [];
         }
 
@@ -72,17 +78,47 @@ final readonly class ResourcePartySearchMatchService
 
         $matches = [];
         foreach ($resources as $resource) {
-            $matches[$resource->id] = $this->resourceMatches($resource, $query, $includeEmailMatches, $allowWildcard);
+            $identityGroups = $this->identityResolver->resolve($resource);
+            $matches[$resource->id] = $this->resourceMatches(
+                $resource,
+                $identityGroups,
+                static fn (Closure $containsTerm): bool => array_all($terms, $containsTerm),
+                $includeEmailMatches,
+                $allowWildcard,
+            );
+            if ($matches[$resource->id] !== [] || count($terms) === 1) {
+                continue;
+            }
+
+            $otherTerms = SearchQueryTerms::missingIn(
+                $terms,
+                [(string) $resource->doi, ...$resource->titles->map(static fn (Title $title): string => $title->value)->all()],
+                $allowWildcard,
+            );
+            $matches[$resource->id] = $this->resourceMatches(
+                $resource,
+                $identityGroups,
+                static fn (Closure $containsTerm): bool => array_any($otherTerms, $containsTerm),
+                $includeEmailMatches,
+                $allowWildcard,
+            );
         }
 
         return $matches;
     }
 
-    /** @return list<array{display_value:string, matched_field:'name'|'email', roles:list<string>}> */
-    private function resourceMatches(Resource $resource, string $query, bool $includeEmailMatches, bool $allowWildcard): array
-    {
-        $identityGroups = $this->identityResolver->resolve($resource);
-
+    /**
+     * @param  array{creators: array<int, string>, contributors: array<int, string>}  $identityGroups
+     * @param  Closure(Closure(string): bool): bool  $matches
+     * @return list<array{display_value:string, matched_field:'name'|'email', roles:list<string>}>
+     */
+    private function resourceMatches(
+        Resource $resource,
+        array $identityGroups,
+        Closure $matches,
+        bool $includeEmailMatches,
+        bool $allowWildcard,
+    ): array {
         /**
          * @var array<string, array{
          *     display_value:string,
@@ -109,13 +145,13 @@ final readonly class ResourcePartySearchMatchService
             if ($party !== null) {
                 if ($party instanceof Person) {
                     $resolvedName = $this->creatorNameResolver->resolve($creator, $party);
-                    $this->addResolvedPersonMatch($groups[$groupKey], $resolvedName, $query, $allowWildcard);
+                    $this->addResolvedPersonMatch($groups[$groupKey], $resolvedName, $matches, $allowWildcard);
                 } else {
-                    $this->addPartyMatch($groups[$groupKey], $party, $query, $allowWildcard);
+                    $this->addPartyMatch($groups[$groupKey], $party, $matches, $allowWildcard);
                 }
             }
             if ($includeEmailMatches) {
-                $this->addEmailMatch($groups[$groupKey], $creator->email, $query);
+                $this->addEmailMatch($groups[$groupKey], $creator->email, $matches);
             }
         }
 
@@ -140,16 +176,16 @@ final readonly class ResourcePartySearchMatchService
             }
 
             if ($party !== null) {
-                $this->addPartyMatch($groups[$groupKey], $party, $query, $allowWildcard);
+                $this->addPartyMatch($groups[$groupKey], $party, $matches, $allowWildcard);
             }
             if ($includeEmailMatches) {
-                $this->addEmailMatch($groups[$groupKey], $contributor->email, $query);
+                $this->addEmailMatch($groups[$groupKey], $contributor->email, $matches);
             }
         }
 
         uasort($groups, static fn (array $left, array $right): int => $left['sort'] <=> $right['sort']);
 
-        $matches = [];
+        $resourceMatches = [];
         foreach ($groups as $group) {
             if (! $group['name_matched'] && $group['matched_email'] === null) {
                 continue;
@@ -169,7 +205,7 @@ final readonly class ResourcePartySearchMatchService
                 : (string) $group['matched_email'];
 
             if ($displayValue !== '') {
-                $matches[] = [
+                $resourceMatches[] = [
                     'display_value' => $displayValue,
                     'matched_field' => $matchedField,
                     'roles' => $roles,
@@ -177,7 +213,7 @@ final readonly class ResourcePartySearchMatchService
             }
         }
 
-        return $matches;
+        return $resourceMatches;
     }
 
     /**
@@ -197,15 +233,18 @@ final readonly class ResourcePartySearchMatchService
 
     /**
      * @param  array{display_value:string, name_matched:bool, matched_email:?string, roles:array<string, bool>, sort:list<int>}  $group
+     * @param  Closure(Closure(string): bool): bool  $matches
      */
-    private function addPartyMatch(array &$group, Person|Institution $party, string $query, bool $allowWildcard): void
+    private function addPartyMatch(array &$group, Person|Institution $party, Closure $matches, bool $allowWildcard): void
     {
         $displayName = $party instanceof Person ? $party->full_name : $party->name;
         if ($group['display_value'] === '') {
             $group['display_value'] = $displayName;
         }
 
-        if (! $group['name_matched'] && $this->normalizer->partyMatches($party, $query, $allowWildcard)) {
+        if (! $group['name_matched'] && $matches(
+            fn (string $term): bool => $this->normalizer->partyMatches($party, $term, $allowWildcard),
+        )) {
             $group['name_matched'] = true;
             $group['display_value'] = $displayName;
         }
@@ -214,20 +253,21 @@ final readonly class ResourcePartySearchMatchService
     /**
      * @param  array{display_value:string, name_matched:bool, matched_email:?string, roles:array<string, bool>, sort:list<int>}  $group
      * @param  array{name:string, given_name:string|null, family_name:string|null, source:'snapshot'|'person'}  $resolvedName
+     * @param  Closure(Closure(string): bool): bool  $matches
      */
-    private function addResolvedPersonMatch(array &$group, array $resolvedName, string $query, bool $allowWildcard): void
+    private function addResolvedPersonMatch(array &$group, array $resolvedName, Closure $matches, bool $allowWildcard): void
     {
         if ($group['display_value'] === '') {
             $group['display_value'] = $resolvedName['name'];
         }
 
-        if (! $group['name_matched'] && $this->normalizer->personNameMatches(
+        if (! $group['name_matched'] && $matches(fn (string $term): bool => $this->normalizer->personNameMatches(
             $resolvedName['given_name'],
             $resolvedName['family_name'],
             $resolvedName['name'],
-            $query,
+            $term,
             $allowWildcard,
-        )) {
+        ))) {
             $group['name_matched'] = true;
             $group['display_value'] = $resolvedName['name'];
         }
@@ -235,10 +275,13 @@ final readonly class ResourcePartySearchMatchService
 
     /**
      * @param  array{display_value:string, name_matched:bool, matched_email:?string, roles:array<string, bool>, sort:list<int>}  $group
+     * @param  Closure(Closure(string): bool): bool  $matches
      */
-    private function addEmailMatch(array &$group, ?string $email, string $query): void
+    private function addEmailMatch(array &$group, ?string $email, Closure $matches): void
     {
-        if ($group['matched_email'] === null && $this->normalizer->emailMatches($email, $query)) {
+        if ($group['matched_email'] === null && $matches(
+            fn (string $term): bool => $this->normalizer->emailMatches($email, $term),
+        )) {
             $group['matched_email'] = trim((string) $email);
         }
     }
