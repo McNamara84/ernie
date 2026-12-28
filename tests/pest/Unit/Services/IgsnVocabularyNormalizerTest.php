@@ -363,6 +363,46 @@ it('canonicalizes every ICDP classification without changing its value', functio
     ['VOLCANIC ROCKS', 'volcanic rocks'],
 ]);
 
+it('accepts a dash between the levels of a rock classification', function (string $raw, string $canonical): void {
+    expect((new IgsnVocabularyNormalizerService)->normalizeClassifications('Rock', [$raw]))
+        ->toBe([$canonical]);
+})->with([
+    ['Metamorphic-Granulite', 'Metamorphic>Granulite'],
+    ['metamorphic-granulite', 'Metamorphic>Granulite'],
+    ['Metamorphic - Granulite', 'Metamorphic>Granulite'],
+    ['Metamorphic – Granulite', 'Metamorphic>Granulite'],
+    ['Metamorphic > Granulite', 'Metamorphic>Granulite'],
+    ['Metamorphic-Calc-Silicate', 'Metamorphic>Calc-Silicate'],
+    ['Metamorphic>Calc-Silicate', 'Metamorphic>Calc-Silicate'],
+    ['Igneous-Plutonic-Mafic', 'Igneous>Plutonic>Mafic'],
+    ['Igneous>Plutonic-Mafic', 'Igneous>Plutonic>Mafic'],
+    ['Xenolithic-Metamorphic-Meta-Carbonate', 'Xenolithic>Metamorphic>Meta-Carbonate'],
+    ['Sedimentary-Glacial&Paleosol', 'Sedimentary>Glacial&Paleosol'],
+]);
+
+it('finds every multi-level rock classification by its spelling with hyphens', function (): void {
+    $vocabulary = new IgsnClassificationVocabularyService;
+    $multiLevel = array_values(array_filter(
+        $vocabulary->values(IgsnClassificationType::ROCK),
+        static fn (string $value): bool => str_contains($value, '>'),
+    ));
+
+    expect($multiLevel)->not->toBeEmpty()
+        ->and(array_map(
+            static fn (string $value): ?string => $vocabulary->find(IgsnClassificationType::ROCK, str_replace('>', '-', $value)),
+            $multiLevel,
+        ))->toBe($multiLevel);
+});
+
+it('does not guess a classification from a dash alone', function (IgsnClassificationType $type, string $raw): void {
+    expect((new IgsnClassificationVocabularyService)->find($type, $raw))->toBeNull();
+})->with([
+    'unknown second level' => [IgsnClassificationType::ROCK, 'Metamorphic-Granite'],
+    'missing second level' => [IgsnClassificationType::ROCK, 'Metamorphic-'],
+    'second level only' => [IgsnClassificationType::ROCK, 'Granulite'],
+    'mineral name without levels' => [IgsnClassificationType::MINERAL, 'Ferro>axinite'],
+]);
+
 it('rejects a classification outside the material-specific vocabulary', function (): void {
     (new IgsnVocabularyNormalizerService)->normalizeClassifications('Rock', ['Quartz']);
 })->throws(InvalidArgumentException::class, 'Unsupported IGSN rock classification: Quartz');

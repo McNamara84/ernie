@@ -352,6 +352,46 @@ CSV);
     expect(Resource::whereIn('doi', ['IMPORT.VALID', 'IMPORT.INVALID'])->exists())->toBeFalse();
 });
 
+it('imports rock classifications with hyphens between the levels', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|material|classification
+IMPORT.HYPHEN|Core|Rock|Metamorphic-Granulite
+IMPORT.CANONICAL|Core|Rock|Metamorphic>Calc-Silicate
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')
+        ->assertJsonPath('created', 2)
+        ->assertJsonPath('errors', []);
+
+    $classification = Resource::where('doi', 'IMPORT.HYPHEN')->sole()->igsnClassifications()->sole();
+    expect($classification->value)->toBe('Metamorphic>Granulite')
+        ->and($classification->classification_type?->value)->toBe('rock')
+        ->and(Resource::where('doi', 'IMPORT.CANONICAL')->sole()->igsnClassifications()->sole()->value)->toBe('Metamorphic>Calc-Silicate');
+});
+
+it('lists every row whose classification cannot be converted', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|material|classification
+IMPORT.FIRST|Core|Rock|Metamorphic-Granite
+IMPORT.HYPHEN|Core|Rock|Metamorphic-Granulite
+IMPORT.SECOND|Core|Rock|Igneous-Granulite
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+
+    $run = $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'failed')
+        ->assertJsonPath('created', 0);
+    expect(array_column($run->json('errors'), 'message', 'row'))->toBe([
+        2 => 'Unsupported IGSN rock classification: Metamorphic-Granite',
+        4 => 'Unsupported IGSN rock classification: Igneous-Granulite',
+    ]);
+});
+
 it('returns the same run for an idempotent retry and rejects conflicting contents', function (): void {
     $requestId = (string) Str::uuid();
     $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile(), 'request_id' => $requestId])->assertAccepted();

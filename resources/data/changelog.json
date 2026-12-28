@@ -18,6 +18,10 @@
         ],
         "fixes": [
             {
+                "title": "Rock classifications with hyphens in IGSN CSV files",
+                "description": "The IGSN CSV import no longer rejects a file because its rock classifications have a hyphen between the levels. Metamorphic-Granulite, for example, is saved as Metamorphic>Granulite."
+            },
+            {
                 "title": "Search for several words",
                 "description": "The Data Portal, the IGSN Portal, the Resources list and the IGSNs List now find entries that contain all the words you enter, in any order and also in different fields such as title and author. To find an exact phrase, put it in quotation marks."
             },
