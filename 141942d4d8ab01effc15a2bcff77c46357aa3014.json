@@ -1,0 +1,14 @@
+{
+  "schema": 2,
+  "repository": "McNamara84/ernie",
+  "branch": "main",
+  "sha": "141942d4d8ab01effc15a2bcff77c46357aa3014",
+  "version": "1.3.3",
+  "images": {
+    "app": "ghcr.io/mcnamara84/ernie-app@sha256:e03b47b5bc36e116265d8a9897b61745486600124e001a1910960289923e0a43",
+    "nginx": "ghcr.io/mcnamara84/ernie-nginx@sha256:8bb16bb9d86d1dc10ce7fab267e49ac6b73e2044098136b76041fa3b2333a395",
+    "fuji": "ghcr.io/mcnamara84/ernie-fuji@sha256:6a24ca7f0a9c736a735fc08fd7bd345c8e92839fcd82ff2f217a6b40d404d34f",
+    "db": "ghcr.io/mcnamara84/ernie-db@sha256:5b4fe2ab69c73b3fbc3bfd6cc3aafe64163a1c17e6524788a8b1c9ba71119e53",
+    "redis": "ghcr.io/mcnamara84/ernie-redis@sha256:0a45aededc0bd1113bf0c504bf6dcc6c3a97ccea2baa46abb80ca34317493d9d"
+  }
+}
