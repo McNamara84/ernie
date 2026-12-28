@@ -429,6 +429,23 @@ CSV);
             ]);
     });
 
+    it('normalizes hyphens between classification levels while retaining the original subject text', function (string $material): void {
+        $result = $this->parser->parse("igsn|name|material|classification\nSYNTH.HYPHEN|Sample|{$material}|Metamorphic-Granulite; Metamorphic>Granulite");
+
+        expect($result['errors'])->toBeEmpty()
+            ->and($result['rows'][0]['_normalized_classifications'])->toBe([
+                ['value' => 'Metamorphic>Granulite', 'taxon_reference' => null, 'classification_type' => 'rock'],
+            ])
+            ->and(array_column($result['rows'][0]['_datacite_csv_metadata']['subjects'], 'subject'))->toBe([
+                ...explode('; ', $material),
+                'Metamorphic-Granulite',
+                'Metamorphic>Granulite',
+            ]);
+    })->with([
+        'one controlled material' => ['Rock'],
+        'two controlled materials' => ['Rock; Mineral'],
+    ]);
+
     it('keeps one canonical material for equivalent tokens and distinct subjects for distinct URIs', function (): void {
         $http = 'http://vocabulary.odm2.org/medium/soil/';
         $https = 'https://vocabulary.odm2.org/medium/soil/';

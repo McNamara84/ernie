@@ -28,6 +28,7 @@ use App\Support\LegacyMslScheme;
 use App\Support\PortalCacheNamespace;
 use App\Support\PortalIgsnSearchPattern;
 use App\Support\PortalSubjectNormalizer;
+use App\Support\SearchQueryTerms;
 use App\Support\Traits\ChecksCacheTagging;
 use Closure;
 use Illuminate\Contracts\Pagination\Paginator;
@@ -575,6 +576,9 @@ class PortalSearchService
     /**
      * Apply full-text search across multiple fields.
      *
+     * All words and quoted phrases have to occur, but each of them can occur in
+     * a different field.
+     *
      * @param  Builder<Resource>  $query
      */
     private function applySearchQuery(
@@ -587,20 +591,40 @@ class PortalSearchService
             return;
         }
 
-        $searchQuery = IdentifierSearchQuery::withoutPrefix($searchQuery);
+        $terms = SearchQueryTerms::parse($searchQuery);
         if ($isIgsn) {
-            $this->applyIgsnSearchQuery($query, $searchQuery);
+            foreach ($terms as $term) {
+                $this->applyIgsnSearchTerm($query, $term);
+            }
 
             return;
         }
 
-        $searchTerm = '%'.$searchQuery.'%';
-        $identifierVariants = IdentifierSearchQuery::identityVariants($searchQuery);
+        $identifier = IdentifierSearchQuery::withoutPrefix($searchQuery);
+
+        $query->where(function (Builder $q) use ($identifier, $includePartyNameSearch, $terms): void {
+            $q->where(function (Builder $termsQuery) use ($includePartyNameSearch, $terms): void {
+                foreach ($terms as $term) {
+                    $this->applySearchTerm($termsQuery, $term, $includePartyNameSearch);
+                }
+            });
+
+            // Identifiers are compared as a whole, and a local sample name can contain spaces.
+            if ($terms !== [$identifier]) {
+                $this->orWhereIdentifier($q, $identifier);
+            }
+        });
+    }
+
+    /** @param Builder<Resource> $query */
+    private function applySearchTerm(Builder $query, string $term, bool $includePartyNameSearch): void
+    {
+        $searchTerm = '%'.$term.'%';
         $partyQueryTerms = $includePartyNameSearch
-            ? $this->partySearchNormalizer->queryTerms($searchQuery)
+            ? $this->partySearchNormalizer->queryTerms($term)
             : [];
 
-        $query->where(function (Builder $q) use ($identifierVariants, $partyQueryTerms, $searchTerm): void {
+        $query->where(function (Builder $q) use ($partyQueryTerms, $searchTerm, $term): void {
             // Search in DOI
             $q->where('doi', 'like', $searchTerm)
                 // Search in titles
@@ -675,38 +699,44 @@ class PortalSearchService
                 });
             }
 
-            if ($identifierVariants !== []) {
-                // Alternate identifiers are aliases of the resource itself.
-                $q->orWhereHas('alternateIdentifiers', function (Builder $alternateQuery) use ($identifierVariants): void {
-                    $alternateQuery->whereIn(DB::raw('LOWER(value)'), $identifierVariants);
-                })
-                    // Related identifiers participate in identity lookup only when
-                    // DataCite explicitly marks them as IsIdenticalTo. Citations and
-                    // other related works must not make a resource discoverable as
-                    // though the foreign identifier belonged to it.
-                    ->orWhereHas('relatedIdentifiers', function (Builder $relatedQuery) use ($identifierVariants): void {
-                        $relatedQuery
-                            ->whereIn(DB::raw('LOWER(identifier)'), $identifierVariants)
-                            ->whereHas('relationType', fn (Builder $relationQuery) => $relationQuery->where('slug', 'IsIdenticalTo'));
-                    });
-            }
+            $this->orWhereIdentifier($q, $term);
         });
     }
 
     /** @param Builder<Resource> $query */
-    private function applyIgsnSearchQuery(Builder $query, string $searchQuery): void
+    private function orWhereIdentifier(Builder $query, string $identifier): void
     {
-        $searchPattern = new PortalIgsnSearchPattern($searchQuery);
+        $identifierVariants = IdentifierSearchQuery::identityVariants($identifier);
+
+        // Alternate identifiers are aliases of the resource itself.
+        $query->orWhereHas('alternateIdentifiers', function (Builder $alternateQuery) use ($identifierVariants): void {
+            $alternateQuery->whereIn(DB::raw('LOWER(value)'), $identifierVariants);
+        })
+            // Related identifiers participate in identity lookup only when
+            // DataCite explicitly marks them as IsIdenticalTo. Citations and
+            // other related works must not make a resource discoverable as
+            // though the foreign identifier belonged to it.
+            ->orWhereHas('relatedIdentifiers', function (Builder $relatedQuery) use ($identifierVariants): void {
+                $relatedQuery
+                    ->whereIn(DB::raw('LOWER(identifier)'), $identifierVariants)
+                    ->whereHas('relationType', fn (Builder $relationQuery) => $relationQuery->where('slug', 'IsIdenticalTo'));
+            });
+    }
+
+    /** @param Builder<Resource> $query */
+    private function applyIgsnSearchTerm(Builder $query, string $term): void
+    {
+        $searchPattern = new PortalIgsnSearchPattern($term);
         if ($searchPattern->isMatchAll()) {
             return;
         }
 
         $pattern = $searchPattern->likePattern();
         $namePatterns = array_values(array_unique(array_map(
-            static fn (string $term): string => (new PortalIgsnSearchPattern($term))->likePattern(),
-            $this->partySearchNormalizer->queryTerms($searchQuery),
+            static fn (string $nameTerm): string => (new PortalIgsnSearchPattern($nameTerm))->likePattern(),
+            $this->partySearchNormalizer->queryTerms($term),
         )));
-        $identifierVariants = IdentifierSearchQuery::identityVariants($searchQuery, allowWildcard: true);
+        $identifierVariants = IdentifierSearchQuery::identityVariants($term, allowWildcard: true);
         $identifierPatterns = array_map(
             static fn (string $variant): string => (new PortalIgsnSearchPattern($variant))->likePattern(),
             $identifierVariants,
