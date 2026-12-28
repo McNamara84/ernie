@@ -76,6 +76,22 @@ it('finds creator and contributor names in normalized partial forms', function (
             ]]));
 })->with(['Hans', 'HansPeter', 'peter', 'PETER HANS', 'Hans, Peter']);
 
+it('finds a DOI that is entered as a link or with a label', function (string $search): void {
+    ['resource' => $resource] = createResourcePartySearchFixture();
+
+    get(route('resources', ['search' => $search]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('resources', 1)
+            ->where('resources.0.id', $resource->id));
+})->with([
+    'https://doi.org/10.5880/party-search-target',
+    'http://dx.doi.org/10.5880/PARTY-search-target',
+    'https://doi.org/10.5880%2Fparty-search-target',
+    'doi:10.5880/party-search-target',
+    'DOI: 10.5880/party-search-target',
+]);
+
 it('indexes and displays the resource-specific creator name instead of the shared person spelling', function (): void {
     $resource = Resource::factory()->create();
     $person = Person::factory()->create(['given_name' => 'Philipp', 'family_name' => 'Sommer']);
