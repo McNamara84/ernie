@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use DateTimeImmutable;
+use Throwable;
+
 /**
  * Normalizes DataCite/RKMS-ISO8601 date strings without inventing precision.
  */
@@ -79,6 +82,28 @@ final readonly class DataCiteDateNormalizer
         }
 
         return self::lowerBound($startDate) > self::upperBound($endDate);
+    }
+
+    /**
+     * Compare a period whose values are dates, dates with a time or one of each.
+     *
+     * Two dates with a time are compared as instants. If one value has no time,
+     * only the calendar dates count. Invalid values are never reversed.
+     */
+    public static function isPeriodReversed(string $startDate, string $endDate): bool
+    {
+        if (self::isDateOnly($startDate) || self::isDateOnly($endDate)) {
+            $start = self::normalize($startDate);
+            $end = self::normalize($endDate);
+
+            return $start !== null && $end !== null && self::isRangeReversed($start, $end);
+        }
+
+        try {
+            return new DateTimeImmutable($endDate) < new DateTimeImmutable($startDate);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private static function lowerBound(string $date): string

@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Services\Igsn\IgsnDescriptionNormalizerService;
 use App\Services\Igsn\IgsnVocabularyNormalizerService;
 use App\Services\Igsn\WfoTaxonLookupService;
+use App\Support\DataCiteDateNormalizer;
 use App\Support\FunderIdentifierTypeDetector;
 use App\Support\IgsnCsvDataCiteMapping;
 use App\Support\IgsnIdentifier;
@@ -25,7 +26,8 @@ use stdClass;
  *
  * @phpstan-import-type DescriptionGroups from IgsnDescriptionNormalizerService
  *
- * @phpstan-type ParsedRow array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>}
+ * @phpstan-type RowError array{row: int, message: string, field?: string, igsn?: string}
+ * @phpstan-type ParsedRow array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<RowError>}
  * @phpstan-type DescriptionColumns array{general: list<int>, numbered: array<int, list<int>>}
  * @phpstan-type DescriptionMetadata array{description_groups?: DescriptionGroups, material_descriptions?: list<string>, datacite_descriptions?: list<string>, grouped_description_indices?: list<int>, core_section_csv?: true}
  */
@@ -61,6 +63,14 @@ class IgsnCsvParserService
     ];
 
     /**
+     * Highest absolute value in degrees.
+     */
+    private const COORDINATE_LIMITS = [
+        'latitude' => 90,
+        'longitude' => 180,
+    ];
+
+    /**
      * Fields that contain multiple values separated by semicolon and space.
      */
     private const SEMICOLON_MULTI_VALUE_FIELDS = [
@@ -84,7 +94,7 @@ class IgsnCsvParserService
      * Parse CSV content and return structured data.
      *
      * @param  string  $csvContent  Raw CSV file content
-     * @return array{rows: list<array<string, mixed>>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>, headers: list<string>}
+     * @return array{rows: list<array<string, mixed>>, warnings: list<array{row: int, field: string, message: string}>, errors: list<RowError>, headers: list<string>}
      */
     public function parse(string $csvContent): array
     {
@@ -114,7 +124,7 @@ class IgsnCsvParserService
     /**
      * Read one physical CSV line at a time and provide a byte offset for resuming.
      *
-     * @return Generator<int, array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<array{row: int, message: string}>, next_offset: int|null}, mixed, list<string>>
+     * @return Generator<int, array{data: array<string, mixed>, warnings: list<array{row: int, field: string, message: string}>, errors: list<RowError>, next_offset: int|null}, mixed, list<string>>
      */
     public function parseRows(
         string|SplFileObject $csvContent,
@@ -227,6 +237,9 @@ class IgsnCsvParserService
             return ['data' => [], 'warnings' => [], 'errors' => $errors];
         }
 
+        $collectionDate = $this->collectionDateAttributes($data);
+        $errors = $this->valueErrors($data, $collectionDate, $rowNumber);
+
         // Check recommended fields
         foreach (self::RECOMMENDED_FIELDS as $field) {
             if ($field === 'collection_start_date' && ($data['collection_end_date'] ?? '') !== '') {
@@ -258,11 +271,11 @@ class IgsnCsvParserService
                 $parsedData = $this->vocabularyNormalizer->normalizeImportData($parsedData, $taxa);
             }
         } catch (\InvalidArgumentException $exception) {
-            return [
-                'data' => [],
-                'warnings' => $warnings,
-                'errors' => [['row' => $rowNumber, 'message' => $exception->getMessage()]],
-            ];
+            $errors[] = ['row' => $rowNumber, 'message' => $exception->getMessage()];
+        }
+
+        if ($errors !== []) {
+            return ['data' => [], 'warnings' => $warnings, 'errors' => $errors];
         }
 
         foreach ($parsedData['_normalized_classifications'] as $entry) {
@@ -287,10 +300,10 @@ class IgsnCsvParserService
         $parsedData['_creator'] = $this->parseCreator($data);
         $parsedData['_geo_location'] = $this->parseGeoLocation($data);
         $parsedData['_sizes'] = $this->parseSizes($parsedData);
-        $parsedData['_collection_date'] = $this->collectionDateAttributes($data);
+        $parsedData['_collection_date'] = $collectionDate;
         $parsedData['_row_number'] = $rowNumber;
 
-        if ($parsedData['_collection_date'] === null && (($data['collection_start_date'] ?? '') !== '' || ($data['collection_end_date'] ?? '') !== '')) {
+        if ($collectionDate === null && (($data['collection_start_date'] ?? '') !== '' || ($data['collection_end_date'] ?? '') !== '')) {
             $warnings[] = [
                 'row' => $rowNumber,
                 'field' => 'collection_date',
@@ -313,6 +326,48 @@ class IgsnCsvParserService
         }
 
         return ['data' => $parsedData, 'warnings' => $warnings, 'errors' => []];
+    }
+
+    /**
+     * Reject values that no sample can have. A parent that is missing in ERNIE
+     * is no error, because it may be imported later.
+     *
+     * @param  array<string, string>  $data
+     * @param  array{date_value: ?string, start_date: ?string, end_date: ?string}|null  $collectionDate
+     * @return list<RowError>
+     */
+    private function valueErrors(array $data, ?array $collectionDate, int $rowNumber): array
+    {
+        $messages = [];
+        if (! IgsnIdentifier::isRegistrable($data['igsn'])) {
+            $messages['igsn'] = 'The value in column igsn is not a valid IGSN. Use letters without accents, digits, dots, hyphens and underscores, or a DOI such as 10.60510/ABC123.';
+        }
+
+        foreach (self::COORDINATE_LIMITS as $field => $limit) {
+            $value = $data[$field] ?? '';
+            if (is_numeric($value) && abs((float) $value) > $limit) {
+                $messages[$field] = "The value {$value} in column {$field} must be between -{$limit} and {$limit}.";
+            }
+        }
+
+        $minimum = $data['depth_min'] ?? '';
+        $maximum = $data['depth_max'] ?? '';
+        if (is_numeric($minimum) && is_numeric($maximum) && (float) $minimum > (float) $maximum) {
+            $messages['depth_max'] = "The value {$maximum} in column depth_max must not be lower than {$minimum} in column depth_min.";
+        }
+
+        $start = $collectionDate['start_date'] ?? null;
+        $end = $collectionDate['end_date'] ?? null;
+        if ($start !== null && $end !== null && DataCiteDateNormalizer::isPeriodReversed($start, $end)) {
+            $messages['collection_end_date'] = "The value {$data['collection_end_date']} in column collection_end_date must not be before {$data['collection_start_date']} in column collection_start_date.";
+        }
+
+        $errors = [];
+        foreach ($messages as $field => $message) {
+            $errors[] = ['row' => $rowNumber, 'message' => $message, 'field' => $field, 'igsn' => Str::substr($data['igsn'], 0, 255)];
+        }
+
+        return $errors;
     }
 
     /**

@@ -14,9 +14,12 @@ use App\Models\Resource;
 use App\Models\User;
 use App\Services\IgsnCsvParserService;
 use App\Services\IgsnStorageService;
+use App\Services\Resources\IgsnHierarchyReferenceService;
 use App\Services\UserActivityService;
 use App\Support\IgsnCsvDataCiteMapping;
+use App\Support\IgsnIdentifier;
 use App\Support\UploadError;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -322,6 +325,7 @@ final class IgsnCsvImportService
             ->orderBy('row_number')->limit(self::WRITE_BATCH_SIZE)->get();
         $lastRow = $rows->last()->row_number ?? throw new RuntimeException('No prepared IGSN rows remain after the write cursor.');
         $payloads = $rows->map(static fn (IgsnCsvImportRow $row): array => $row->payload ?? throw new RuntimeException('The prepared IGSN row is missing.'));
+        $parentWarnings = $this->missingParentWarnings($run, $rows);
         $result = $this->storage->storeFromCsv(array_values($payloads->all()), $run->filename, $run->user_id, $run->id);
         $errors = array_column($result['errors'], null, 'row');
         $warningsByRow = [];
@@ -339,7 +343,7 @@ final class IgsnCsvImportService
                     'errors' => [UploadError::fromLegacyError($errors[$number], UploadErrorCode::STORAGE_ERROR)->toArray()],
                 ]);
             } else {
-                $warnings = [...($row->warnings ?? []), ...($warningsByRow[$number] ?? [])];
+                $warnings = [...($row->warnings ?? []), ...($parentWarnings[$number] ?? []), ...($warningsByRow[$number] ?? [])];
                 if ($warnings === []) {
                     $completed[] = $row->id;
                 } else {
@@ -367,6 +371,57 @@ final class IgsnCsvImportService
                 : null;
             $this->finish($run, $error);
         }
+    }
+
+    /**
+     * Parents may follow in a later file, so a missing one never rejects a sample.
+     * Samples of earlier batches are already stored, all others are still staged.
+     *
+     * @param  Collection<int, IgsnCsvImportRow>  $rows
+     * @return array<int, list<array{row: int, field: string, message: string}>>
+     */
+    private function missingParentWarnings(IgsnCsvImport $run, Collection $rows): array
+    {
+        $parents = [];
+        $candidates = [];
+        foreach ($rows as $row) {
+            $value = $row->payload['parent_igsn'] ?? null;
+            $parent = is_string($value) ? IgsnIdentifier::parentDeclaration($value) : null;
+            if ($parent === null) {
+                continue;
+            }
+            $key = IgsnHierarchyReferenceService::identifierKey($parent);
+            $parents[$row->row_number] = [$parent, $key];
+            if ($key !== null) {
+                // A sample is stored under its DOI or its bare handle. The database ignores the case.
+                array_push($candidates, $key, IgsnIdentifier::handleFromDoi($key) ?? $key);
+            }
+        }
+        if ($parents === []) {
+            return [];
+        }
+
+        $candidates = array_values(array_unique($candidates));
+        $known = [];
+        foreach ([
+            ...Resource::query()->whereIn('doi', $candidates)->whereHas('igsnMetadata')->pluck('doi'),
+            ...$run->rows()->whereIn('igsn', $candidates)->whereNull('errors')->pluck('igsn'),
+        ] as $identifier) {
+            $known[IgsnHierarchyReferenceService::identifierKey((string) $identifier) ?? ''] = true;
+        }
+
+        $warnings = [];
+        foreach ($parents as $number => [$parent, $key]) {
+            if ($key === null || ! isset($known[$key])) {
+                $warnings[$number] = [[
+                    'row' => $number,
+                    'field' => 'parent_igsn',
+                    'message' => "Parent IGSN '{$parent}' is neither in ERNIE nor in this file. Check it, or import the parent later.",
+                ]];
+            }
+        }
+
+        return $warnings;
     }
 
     private function continue(IgsnCsvImport $run, int $delay = 0): void

@@ -1779,6 +1779,17 @@ describe('Docs page', () => {
         expect(levelsHelp).toHaveTextContent('saves Metamorphic-Granulite as Metamorphic>Granulite');
     });
 
+    it('explains which values the IGSN CSV import rejects and that a missing parent is only a warning', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openPhysicalSamplesTab(user);
+
+        expect(screen.getByText(/Coordinates in decimal degrees/i)).toHaveTextContent('from -90 to 90 and from -180 to 180');
+        expect(screen.getByText(/The maximum depth must not be lower than the minimum depth/i)).toBeInTheDocument();
+        expect(screen.getByText(/neither in ERNIE nor in the file/i)).toHaveTextContent('the sample is still imported and the Import Hub shows a warning');
+        expect(screen.getByText(/reversed depth or date range/i)).toHaveTextContent('lists every affected row with its column');
+    });
+
     it('shows IGSN administration for admins', async () => {
         const adminPage = renderDocsPage('admin');
         await openPhysicalSamplesTab(adminPage.user);
