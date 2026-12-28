@@ -18,6 +18,10 @@
         ],
         "fixes": [
             {
+                "title": "Search for several words",
+                "description": "The Data Portal, the IGSN Portal, the Resources list and the IGSNs List now find entries that contain all the words you enter, in any order and also in different fields such as title and author. To find an exact phrase, put it in quotation marks."
+            },
+            {
                 "title": "Search for a DOI or IGSN link",
                 "description": "The Data Portal, the IGSN Portal, the Resources list and the IGSNs List now find a DOI or IGSN that you enter as a link or with doi: or igsn: in front. Samples are also found by their full IGSN DOI before they are registered."
             },

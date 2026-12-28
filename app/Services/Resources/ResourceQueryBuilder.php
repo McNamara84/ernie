@@ -9,7 +9,7 @@ use App\Models\Resource;
 use App\Services\ContactPersons\ContactPersonFilterService;
 use App\Services\ListingCountService;
 use App\Services\ResourceCacheService;
-use App\Support\IdentifierSearchQuery;
+use App\Support\SearchQueryTerms;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\Cursor;
@@ -204,20 +204,9 @@ final readonly class ResourceQueryBuilder
         }
 
         if (! empty($filters['search'])) {
-            $search = IdentifierSearchQuery::withoutPrefix((string) $filters['search']);
-            $queryTerms = $this->partySearchNormalizer->queryTerms($search);
-            $literalPattern = $this->partySearchNormalizer->likePattern(mb_strtolower($search));
-
-            $query->where(function (Builder $searchQuery) use ($literalPattern, $queryTerms): void {
-                $searchQuery->whereRaw("listing.search_text LIKE ? ESCAPE '!'", [$literalPattern]);
-
-                foreach ($queryTerms as $term) {
-                    $searchQuery->orWhereRaw(
-                        "listing.party_search_text LIKE ? ESCAPE '!'",
-                        [$this->partySearchNormalizer->likePattern($term)],
-                    );
-                }
-            });
+            foreach (SearchQueryTerms::parse((string) $filters['search']) as $searchTerm) {
+                $this->applySearchTerm($query, $searchTerm);
+            }
         }
 
         if (! empty($filters['created_from'])) {
@@ -235,6 +224,24 @@ final readonly class ResourceQueryBuilder
         if (! empty($filters['updated_to'])) {
             $query->whereDate('resources.updated_at', '<=', $filters['updated_to']);
         }
+    }
+
+    /** @param Builder<Resource> $query */
+    private function applySearchTerm(Builder $query, string $searchTerm): void
+    {
+        $query->where(function (Builder $searchQuery) use ($searchTerm): void {
+            $searchQuery->whereRaw(
+                "listing.search_text LIKE ? ESCAPE '!'",
+                [$this->partySearchNormalizer->likePattern(mb_strtolower($searchTerm))],
+            );
+
+            foreach ($this->partySearchNormalizer->queryTerms($searchTerm) as $partyTerm) {
+                $searchQuery->orWhereRaw(
+                    "listing.party_search_text LIKE ? ESCAPE '!'",
+                    [$this->partySearchNormalizer->likePattern($partyTerm)],
+                );
+            }
+        });
     }
 
     /** @param Builder<Resource> $query */

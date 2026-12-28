@@ -1637,6 +1637,9 @@ describe('Docs page', () => {
         expect(screen.getByText(/Choose a suggestion to add it as an exact keyword chip/i)).toBeInTheDocument();
         const menuHelp = screen.getByText(/the suggestions menu closes when no keywords match or you have already selected every match/i);
         expect(menuHelp).toHaveTextContent('press Enter to search for the text you typed, even when the menu is closed');
+        const severalWordsHelp = screen.getByText(/if you enter several words, both portals find the records that contain all of them/i);
+        expect(severalWordsHelp).toHaveTextContent('put them in quotation marks, for example "Rock from Ornavasso"');
+        expect(severalWordsHelp).toHaveTextContent('The search fields of the Resources List and the IGSNs List');
         expect(
             screen.getByText(/normal text search also finds Authors, Contributors, and Contact Persons by person or institution name/i),
         ).toBeInTheDocument();
