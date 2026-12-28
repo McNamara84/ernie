@@ -1769,6 +1769,16 @@ describe('Docs page', () => {
         expect(screen.getByText(/shown only when the corresponding metadata contains a complete, valid email address/i)).toBeInTheDocument();
     });
 
+    it('explains the separators between the levels of a rock classification in an IGSN CSV', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openPhysicalSamplesTab(user);
+
+        const levelsHelp = screen.getByText(/ERNIE also accepts a hyphen between the levels/i);
+        expect(levelsHelp).toHaveTextContent('such as Metamorphic>Granulite');
+        expect(levelsHelp).toHaveTextContent('saves Metamorphic-Granulite as Metamorphic>Granulite');
+    });
+
     it('shows IGSN administration for admins', async () => {
         const adminPage = renderDocsPage('admin');
         await openPhysicalSamplesTab(adminPage.user);

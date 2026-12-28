@@ -37,7 +37,7 @@ class IgsnClassificationVocabularyService
 
     public function find(IgsnClassificationType $type, string $value): ?string
     {
-        return $this->lookup($type)[self::key($value)] ?? null;
+        return $this->lookup($type)[self::key($value)] ?? $this->findByLevels($type, $value);
     }
 
     public function uniqueTypeFor(string $value): ?IgsnClassificationType
@@ -54,6 +54,26 @@ class IgsnClassificationVocabularyService
     public function values(IgsnClassificationType $type): array
     {
         return array_values($this->lookup($type));
+    }
+
+    /**
+     * Some sources write a dash instead of ">" between the levels. Names can contain
+     * hyphens themselves, such as "Metamorphic>Calc-Silicate", so compare against the
+     * vocabulary instead of replacing characters, and only accept a single match.
+     */
+    private function findByLevels(IgsnClassificationType $type, string $value): ?string
+    {
+        $key = self::levelKey($value);
+        if (! str_contains($key, '>')) {
+            return null;
+        }
+
+        $matches = array_values(array_filter(
+            $this->lookup($type),
+            static fn (string $canonical): bool => str_contains($canonical, '>') && self::levelKey($canonical) === $key,
+        ));
+
+        return count($matches) === 1 ? $matches[0] : null;
     }
 
     /** @return array<string, string> */
@@ -108,5 +128,12 @@ class IgsnClassificationVocabularyService
     private static function key(string $value): string
     {
         return mb_strtolower(self::clean($value));
+    }
+
+    private static function levelKey(string $value): string
+    {
+        $key = self::key($value);
+
+        return preg_replace('/\s*[\p{Pd}>]\s*/u', '>', $key) ?? $key;
     }
 }

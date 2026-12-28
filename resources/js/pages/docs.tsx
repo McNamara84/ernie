@@ -4521,6 +4521,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <code>classification</code> – Material classification. For <code>Biology</code>, ERNIE also accepts published plant
                                 names, synonyms and genus identifications such as <code>Alnus sp.</code> from the World Flora Online Plant List. When
                                 a name matches several taxa, the Import Hub flags the row for review.
+                                <p>
+                                    Rock classifications have levels, such as <code>Metamorphic&gt;Granulite</code>. ERNIE also accepts a hyphen
+                                    between the levels. It saves <code>Metamorphic-Granulite</code> as <code>Metamorphic&gt;Granulite</code>, but the
+                                    DataCite subject keeps the spelling from the file.
+                                </p>
                             </li>
                             <li>
                                 <code>sample_purpose</code> – Text describing the purpose of the sample.
