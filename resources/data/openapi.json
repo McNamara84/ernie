@@ -2236,7 +2236,7 @@
                         "name": "q",
                         "in": "query",
                         "required": false,
-                        "description": "Portal full-text search term.",
+                        "description": "Portal full-text search terms. All words have to occur in the record, in any order. Quotation marks search for an exact phrase.",
                         "schema": {
                             "type": "string",
                             "maxLength": 500
@@ -2634,7 +2634,7 @@
                         "name": "q",
                         "in": "query",
                         "required": false,
-                        "description": "Portal full-text search term.",
+                        "description": "Portal full-text search terms. All words have to occur in the record, in any order. Quotation marks search for an exact phrase.",
                         "schema": {
                             "type": "string",
                             "maxLength": 500
@@ -3211,7 +3211,7 @@
                         "name": "q",
                         "in": "query",
                         "required": false,
-                        "description": "Portal full-text search term.",
+                        "description": "Portal full-text search terms. All words have to occur in the record, in any order. Quotation marks search for an exact phrase.",
                         "schema": {
                             "type": "string",
                             "maxLength": 500
@@ -3675,7 +3675,7 @@
                         "name": "q",
                         "in": "query",
                         "required": false,
-                        "description": "Portal full-text search term.",
+                        "description": "Portal full-text search terms. All words have to occur in the record, in any order. Quotation marks search for an exact phrase.",
                         "schema": {
                             "type": "string",
                             "maxLength": 500

@@ -3180,6 +3180,13 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             runs a full-text search.
                         </p>
                         <p>
+                            If you enter several words, both portals find the records that contain all of them. The order of the words and the
+                            distance between them do not matter, and the words can occur in different fields, such as the title and an author name. To
+                            find words only as an exact phrase, put them in quotation marks, for example <code>&quot;Rock from Ornavasso&quot;</code>.
+                            The search fields of the <strong>Resources List</strong> and the <strong>IGSNs List</strong> treat words and quotation
+                            marks in the same way.
+                        </p>
+                        <p>
                             In both the DOI Data Portal and the IGSN Portal, normal text search also finds Authors, Contributors, and Contact Persons
                             by person or institution name. Name matching is case-insensitive and accepts partial names, given-name/family-name order
                             in either direction, and compact forms without spaces or punctuation. For example, <code>Hans Peter</code>,{' '}
@@ -4514,6 +4521,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <code>classification</code> – Material classification. For <code>Biology</code>, ERNIE also accepts published plant
                                 names, synonyms and genus identifications such as <code>Alnus sp.</code> from the World Flora Online Plant List. When
                                 a name matches several taxa, the Import Hub flags the row for review.
+                                <p>
+                                    Rock classifications have levels, such as <code>Metamorphic&gt;Granulite</code>. ERNIE also accepts a hyphen
+                                    between the levels. It saves <code>Metamorphic-Granulite</code> as <code>Metamorphic&gt;Granulite</code>, but the
+                                    DataCite subject keeps the spelling from the file.
+                                </p>
                             </li>
                             <li>
                                 <code>sample_purpose</code> – Text describing the purpose of the sample.
