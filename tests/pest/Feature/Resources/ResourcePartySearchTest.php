@@ -151,6 +151,28 @@ it('returns separate stable matches for different identities and supports instit
             ->where('resources.0.search_matches.1.roles', ['contributor']));
 });
 
+it('names an institution that is an author', function (string $search): void {
+    $resource = Resource::factory()->create();
+    Title::factory()->create(['resource_id' => $resource->id, 'value' => 'Tide gauge record']);
+    ResourceCreator::factory()
+        ->forInstitution(Institution::factory()->create(['name' => 'Northern Sea Observatory']))
+        ->create(['resource_id' => $resource->id]);
+    app(ResourceListingProjectionRefreshService::class)->flushPending();
+
+    get(route('resources', ['search' => $search]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('resources', 1)
+            ->where('resources.0.search_matches', [[
+                'display_value' => 'Northern Sea Observatory',
+                'matched_field' => 'name',
+                'roles' => ['author'],
+            ]]));
+})->with([
+    'words of the name' => 'Observatory northern',
+    'name and title' => 'gauge Observatory',
+]);
+
 it('derives each compact role-label combination from the matching identity', function (
     bool $hasCreator,
     bool $creatorIsContact,
