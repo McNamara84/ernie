@@ -104,6 +104,29 @@ class GemetVocabularyParser
     }
 
     /**
+     * Check whether any concept below the Groups has an ID outside the concept/ namespace.
+     *
+     * Files from before the namespace correction in GemetApiService
+     * contain group/ IDs for all concepts.
+     *
+     * @param  array<int, array<string, mixed>>  $data
+     */
+    public function hasInvalidConceptIds(array $data): bool
+    {
+        foreach ($data as $superGroup) {
+            foreach ($superGroup['children'] ?? [] as $group) {
+                foreach ($group['children'] ?? [] as $concept) {
+                    if (! str_starts_with((string) ($concept['id'] ?? ''), self::SCHEME_URI)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Build vocabulary nodes from concept entities.
      *
      * @param  array<int, array{uri: string, label: string, definition: string}>  $concepts

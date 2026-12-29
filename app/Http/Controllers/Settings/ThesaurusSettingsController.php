@@ -93,6 +93,10 @@ class ThesaurusSettingsController extends Controller
                 $response['remoteSha'] = $comparison['remoteSha'] ?? null;
             }
 
+            if ($type === ThesaurusSetting::TYPE_GEMET) {
+                $response['reason'] = $comparison['updateReason'] ?? null;
+            }
+
             return response()->json($response);
         } catch (\RuntimeException $e) {
             return response()->json([
