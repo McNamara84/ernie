@@ -112,7 +112,7 @@ describe('Assessment FAIR opportunity integration', () => {
         const entry: AssessmentEntry = {
             ...resourceEntry,
             diagnostics: {
-                softwareVersion: '4.1.0',
+                softwareVersion: '4.1.1',
                 metricVersion: '0.8',
                 resolvedUrl: 'https://dataservices.gfz.de/example',
                 f4Status: 'fail',
@@ -125,7 +125,7 @@ describe('Assessment FAIR opportunity integration', () => {
 
         view.rerender(<AssessmentTable {...props} showImprovementActorLabels />);
         await userEvent.setup().click(screen.getByText('F-UJI details'));
-        expect(screen.getByText(/Software: 4.1.0; metrics: 0.8/)).toBeVisible();
+        expect(screen.getByText(/Software: 4.1.1; metrics: 0.8/)).toBeVisible();
         expect(screen.getByText(/F4 searchable metadata: fail/)).toBeVisible();
         expect(screen.getByText(/embedded · jsonld · schema.org/)).toBeVisible();
     });

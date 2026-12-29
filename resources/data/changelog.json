@@ -12,8 +12,8 @@
                 "description": "Admins can open the new Background jobs tab under Logs to see which jobs and scheduled tasks are running, how far they are, and which ones finished or failed in the last 30 days. Many jobs can be cancelled there, and failed ones can be retried."
             },
             {
-                "title": "FAIR assessments with F-UJI 4.1.0",
-                "description": "F-UJI 4.1.0 recognizes more controlled vocabularies, for example GCMD, so scores can differ from earlier assessments. If a page could not be loaded during an assessment, ERNIE repeats it."
+                "title": "FAIR assessments with F-UJI 4.1.1",
+                "description": "F-UJI 4.1.1 recognizes more controlled vocabularies, for example GCMD, so scores can differ from earlier assessments. If a page could not be loaded during an assessment, ERNIE repeats it."
             }
         ],
         "fixes": [

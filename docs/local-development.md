@@ -368,7 +368,7 @@ The relevant settings are documented in `.env.docker.example`. Keep these relati
 
 The default HTTP timeout is 300 seconds. A cURL 28 response timeout that consumes this full window becomes a service error after one attempt instead of blocking the worker for three identical attempts. Short DNS/connect failures and retryable HTTP responses remain bounded by `FUJI_ASSESSMENT_MAX_ATTEMPTS`. The same limit applies when F-UJI reports an assessment as `incomplete` because a page was rate-limited or timed out. The last attempt then stores its score. The run UI reports service errors separately and can retry only those items after a run completes.
 
-The local assessment profile and the release workflow build the Ubuntu 26.04 runtime in `Dockerfile.fuji`. It runs the pinned F-UJI 4.1.0 application with CPython 3.13 and the Chromium revision required by Playwright. Stage and Production use the published image digest.
+The local assessment profile and the release workflow build the Ubuntu 26.04 runtime in `Dockerfile.fuji`. It runs the pinned F-UJI 4.1.1 application with CPython 3.13 and the Chromium revision required by Playwright. Stage and Production use the published image digest.
 
 Assessment requests send `use_headless: true` by default. F-UJI can then render reachable landing pages that appear to rely on JavaScript. For an HTTP-only comparison, set `FUJI_USE_HEADLESS=false` in the stack environment and recreate the app and queue workers. Each run records its rendering mode. After an upgrade or configuration change, an active run with a different mode pauses at dispatch. Resuming a resource run adopts the current settings for the remaining items.
 
@@ -376,14 +376,20 @@ The image reads `FUJI_USERNAME` and `FUJI_PASSWORD` at startup. When rolling bac
 to an image built before this startup change, restore its matching Compose file
 so it supplies the credentials.
 
-Upstream has not published a container image for F-UJI 4.1.0. The build therefore
-takes the source from the commit of the release tag. `docker/fuji/requirements.txt`
-lists every Python dependency, and `pip check` fails if one is missing or
-incompatible. The runtime includes their distribution metadata and console scripts.
-When updating CPython, update the version and upstream checksum together in
-`Dockerfile.fuji`.
+The build takes F-UJI and its Python packages from the official
+`ghcr.io/pangaea-data-publisher/fuji` image, pinned by digest, and runs them on
+Ubuntu. The official image cannot run directly yet. Its Debian packages have HIGH and
+CRITICAL findings without a fix, which the release scan blocks. It also accepts a
+public default login and downloads its file signatures at startup. Repeat the scan
+with each F-UJI release to see whether this still applies.
 
-F-UJI 4.1.0 identifies data files with S-UJI instead of Apache Tika, so the image
+`pip check` fails the build if a Python package is missing or incompatible. If the
+scan reports one of them before upstream publishes a new image, update that package
+in the `fuji-input` stage. The runtime includes the distribution metadata and console
+scripts of all packages. When updating CPython, update the version and upstream
+checksum together in `Dockerfile.fuji`.
+
+F-UJI 4.1.1 identifies data files with S-UJI instead of Apache Tika, so the image
 no longer contains Java. S-UJI needs the DROID signatures of the UK National
 Archives and Tika's MIME type list. The build adds fixed versions with their
 checksums, and `S_UJI_NO_DOWNLOAD` keeps the running container from fetching others.
@@ -394,7 +400,7 @@ When updating F-UJI, also change the version in
 `AssessmentController::assessmentState()`. It marks scores of other versions as
 outdated until the next assessment run replaces them.
 
-F-UJI 4.1.0 restricts pandas, Levenshtein, lxml, S-UJI,
+F-UJI 4.1.1 restricts pandas, Levenshtein, lxml, S-UJI,
 Uvicorn and python-dateutil to specific release lines. Newer releases require an upstream
 compatibility update. The image build keeps these constraints and fails if the
 installed Python packages become inconsistent.
@@ -1561,6 +1567,17 @@ npm run check:backend:isolated -- --cleanup
 ```
 
 ### Dependency update evidence
+
+#### 29 December 2026
+
+F-UJI is updated to [4.1.1](https://github.com/pangaea-data-publisher/fuji/releases/tag/v4.1.1).
+Scores for controlled vocabularies (FsF-I2-01M) can differ from 4.1.0 for unchanged
+metadata. Existing scores are marked as outdated until the next assessment run.
+
+Upstream publishes an image again, so `Dockerfile.fuji` takes F-UJI and its Python
+packages from it. The source build and `docker/fuji/requirements.txt` are removed.
+The runtime remains the Ubuntu image. On 29 December, Trivy 0.77.0 reported 111 HIGH
+and CRITICAL findings in the official Debian image, 106 of them without a fix.
 
 #### 27 December 2026
 
