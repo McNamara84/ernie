@@ -703,6 +703,42 @@ describe('DataCiteForm', () => {
         expect(screen.getByRole('combobox', { name: /Title Type/ })).toHaveTextContent('Main Title');
     });
 
+    it('asks to shorten imported titles that are too long as soon as the editor opens', async () => {
+        const importedTitle = 'x'.repeat(466);
+        await render(
+            <DataCiteForm
+                resourceTypes={resourceTypes}
+                titleTypes={titleTypes}
+                dateTypes={dateTypes}
+                licenses={licenses}
+                languages={languages}
+                contributorPersonRoles={contributorPersonRoles}
+                contributorInstitutionRoles={contributorInstitutionRoles}
+                authorRoles={authorRoles}
+                initialTitles={[
+                    { title: importedTitle, titleType: 'main-title' },
+                    { title: 'y'.repeat(255), titleType: 'subtitle' },
+                    { title: 'z'.repeat(256), titleType: 'alternative-title' },
+                ]}
+                descriptionTypes={descriptionTypes}
+                googleMapsApiKey="test-api-key"
+            />,
+        );
+        const [mainTitle, subtitle, alternativeTitle] = screen.getAllByRole('textbox', { name: /Title/ });
+
+        expect(mainTitle).toHaveValue(importedTitle);
+        expect(mainTitle).toHaveAccessibleDescription('Title must not exceed 255 characters (current: 466)');
+        expect(subtitle).toHaveAttribute('aria-invalid', 'false');
+        expect(alternativeTitle).toHaveAccessibleDescription('Title must not exceed 255 characters (current: 256)');
+
+        // The same rule applies while typing, so the message appears once and disappears again.
+        fireEvent.blur(mainTitle);
+        expect(await screen.findAllByText('Title must not exceed 255 characters (current: 466)')).toHaveLength(1);
+        fireEvent.change(mainTitle, { target: { value: 'x'.repeat(255) } });
+        await waitFor(() => expect(screen.queryByText(/current: 466/)).not.toBeInTheDocument());
+        expect(mainTitle).toHaveAttribute('aria-invalid', 'false');
+    });
+
     it('allows title rows beyond the former configured limit', async () => {
         await render(
             <DataCiteForm

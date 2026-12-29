@@ -964,6 +964,17 @@ describe('Docs page', () => {
         },
     );
 
+    it('explains what happens to long titles', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openDatasetsTab(user);
+
+        expect(screen.getByText(/A title can have up to 255 characters/i)).toHaveTextContent('Longer titles from imported files are kept');
+        expect(screen.getByText(/Titles with more than 1,000 characters are shortened/i)).toHaveTextContent(
+            'the import hub shows a warning with the original title',
+        );
+    });
+
     it('explains which impossible values Validate rejects', async () => {
         const { user } = renderDocsPage('beginner');
 

@@ -42,6 +42,9 @@ class Title extends Model
     /** @use HasFactory<Factory<static>> */
     use HasFactory;
 
+    /** Longest title that the database stores, in characters. The editor accepts fewer characters. */
+    public const MAX_LENGTH = 1000;
+
     /** @return BelongsTo<Resource, static> */
     public function resource(): BelongsTo
     {

@@ -146,6 +146,7 @@ import {
 } from './utils/form-helpers';
 import { resolveInitialLanguageCode } from './utils/language-resolver';
 import { hasAuthorName, makeAuthorFromContributor } from './utils/make-author';
+import { titleLengthError } from './utils/title-rules';
 
 // Re-export types for backward compatibility with existing imports
 export type { DataCiteFormProps, EditorLandingPageSummary, InitialAuthor, InitialContributor, RawRightsInput } from './types/datacite-form-types';
@@ -963,19 +964,9 @@ export default function DataCiteForm({
                     }
                 }
 
-                // If title is provided (for any type), validate length
-                if (titleValue.trim() !== '') {
-                    const lengthResult = validateTextLength(titleValue, {
-                        min: 1,
-                        max: 325,
-                        fieldName: 'Title',
-                    });
-                    if (!lengthResult.isValid) {
-                        return {
-                            severity: lengthResult.warning ? 'warning' : 'error',
-                            message: lengthResult.error || lengthResult.warning!,
-                        };
-                    }
+                const lengthError = titleLengthError(titleValue);
+                if (lengthError) {
+                    return { severity: 'error', message: lengthError };
                 }
 
                 // Check uniqueness across all titles
@@ -1882,7 +1873,8 @@ export default function DataCiteForm({
         const hasVersionError = versionMessages.some((msg) => msg.severity === 'error');
 
         const allRequiredPresent = hasMainTitle && hasYear && hasResourceType && hasAccessLevel && hasCommunity;
-        const hasErrors = hasDoiError || hasYearError || hasVersionError;
+        const hasTitleError = titles.some((entry) => titleLengthError(entry.title) !== null);
+        const hasErrors = hasDoiError || hasYearError || hasVersionError || hasTitleError;
 
         if (!allRequiredPresent || hasErrors) {
             return 'invalid';

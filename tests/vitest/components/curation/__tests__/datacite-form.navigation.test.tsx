@@ -547,6 +547,22 @@ describe('DataCiteForm', () => {
             expect(within(resourceSection).getByLabelText('Language of Data', { exact: false })).toHaveTextContent('Select language');
         });
 
+        it('reports Resource Information as incomplete while a title is too long', async () => {
+            await renderDataCiteForm({
+                initialYear: '2024',
+                initialResourceType: '1',
+                initialTitles: [{ title: 'x'.repeat(256), titleType: 'main-title' }],
+                availableCommunities,
+                initialCommunityId: 1,
+            });
+
+            const resourceSection = getResourceInfoSection();
+            expect(within(resourceSection).getByLabelText('Section incomplete or has errors')).toBeInTheDocument();
+
+            fireEvent.change(within(resourceSection).getByTestId('main-title-input'), { target: { value: 'x'.repeat(255) } });
+            expect(await within(resourceSection).findByLabelText('Section complete')).toBeInTheDocument();
+        });
+
         it('keeps counters and status indicators in accordion triggers without duplicate content headings', async () => {
             await renderDataCiteForm();
 
