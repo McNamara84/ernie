@@ -44,6 +44,23 @@ describe('EditorMetadataUpload', () => {
         expect(onImported).not.toHaveBeenCalled();
     });
 
+    it('shows no notice about titles when the separate draft contains them completely', async () => {
+        const user = userEvent.setup();
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValueOnce(Response.json({ profileDraft: true }, { status: 409 }))
+                .mockResolvedValueOnce(Response.json({ success: true, resourceId: 38 })),
+        );
+        render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
+        fireEvent.change(screen.getByTestId('editor-metadata-file-input'), { target: { files: [new File(['test'], 'record.xml')] } });
+        await user.click(await screen.findByRole('button', { name: 'Import as a separate draft' }));
+
+        expect(await screen.findByRole('link', { name: 'Open imported draft' })).toHaveAttribute('href', '/editor?resourceId=38');
+        expect(screen.queryByTestId('shortened-titles-notice')).not.toBeInTheDocument();
+    });
+
     it('can return to the default profile with the keyboard', async () => {
         const user = userEvent.setup();
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);

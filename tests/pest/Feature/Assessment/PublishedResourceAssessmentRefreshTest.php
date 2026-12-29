@@ -206,7 +206,7 @@ it('waits for the DOI redirect and then replaces the previous score once', funct
     $fuji = $this->mock(FujiAssessmentService::class);
     $fuji->shouldReceive('assessIdentifier')->once()->with((string) $resource->doi)->andReturn([
         'score' => 68.5,
-        'payload' => ['software_version' => '4.1.0', 'summary' => ['score_percent' => ['FAIR' => 68.5]]],
+        'payload' => ['software_version' => '4.1.1', 'summary' => ['score_percent' => ['FAIR' => 68.5]]],
         'resolvedUrl' => $page->public_url,
         'normalizedIdentifier' => $resource->doi,
     ]);
@@ -221,7 +221,7 @@ it('waits for the DOI redirect and then replaces the previous score once', funct
 
     expect($refresh->fresh()->status)->toBe(ResourceAssessmentRefresh::COMPLETED)
         ->and((float) $assessment->fresh()->total_score)->toBe(68.5)
-        ->and($assessment->fresh()->payload['software_version'])->toBe('4.1.0');
+        ->and($assessment->fresh()->payload['software_version'])->toBe('4.1.1');
 });
 
 it('locks the resource before the refresh row when storing a successful result', function (): void {
@@ -248,7 +248,7 @@ it('locks the resource before the refresh row when storing a successful result',
 
         return [
             'score' => 68.5,
-            'payload' => ['software_version' => '4.1.0'],
+            'payload' => ['software_version' => '4.1.1'],
             'resolvedUrl' => $page->public_url,
             'normalizedIdentifier' => $resource->doi,
         ];
@@ -279,7 +279,7 @@ it('does not trust a newer full assessment before checking the published DOI tar
     $fuji = $this->mock(FujiAssessmentService::class);
     $fuji->shouldReceive('assessIdentifier')->once()->andReturn([
         'score' => 73.0,
-        'payload' => ['software_version' => '4.1.0', 'resolved_url' => $page->public_url],
+        'payload' => ['software_version' => '4.1.1', 'resolved_url' => $page->public_url],
         'resolvedUrl' => $page->public_url,
         'normalizedIdentifier' => $resource->doi,
     ]);
@@ -321,7 +321,7 @@ it('retries if a newer terminal full assessment finishes during the targeted F-U
 
         return [
             'score' => 74.0,
-            'payload' => ['software_version' => '4.1.0', 'resolved_url' => $page->public_url],
+            'payload' => ['software_version' => '4.1.1', 'resolved_url' => $page->public_url],
             'resolvedUrl' => $page->public_url,
             'normalizedIdentifier' => $resource->doi,
         ];
@@ -415,7 +415,7 @@ it('keeps the previous assessment until F-UJI resolves the published landing pag
         ],
         [
             'score' => 72.0,
-            'payload' => ['software_version' => '4.1.0'],
+            'payload' => ['software_version' => '4.1.1'],
             'resolvedUrl' => $page->public_url,
             'normalizedIdentifier' => $resource->doi,
         ],
@@ -435,7 +435,7 @@ it('keeps the previous assessment until F-UJI resolves the published landing pag
     expect($refresh->fresh()->status)->toBe(ResourceAssessmentRefresh::COMPLETED)
         ->and($refresh->fresh()->last_error)->toBeNull()
         ->and((float) $assessment->fresh()->total_score)->toBe(72.0)
-        ->and($assessment->fresh()->payload['software_version'])->toBe('4.1.0');
+        ->and($assessment->fresh()->payload['software_version'])->toBe('4.1.1');
 })->with([
     'different URL' => 'https://example.org/another-page',
     'missing URL' => null,
@@ -477,7 +477,7 @@ it('reassesses when a full run and publication share the same stored second', fu
     $fuji = $this->mock(FujiAssessmentService::class);
     $fuji->shouldReceive('assessIdentifier')->once()->andReturn([
         'score' => 71.0,
-        'payload' => ['software_version' => '4.1.0'],
+        'payload' => ['software_version' => '4.1.1'],
         'resolvedUrl' => $page->public_url,
         'normalizedIdentifier' => $resource->doi,
     ]);
@@ -554,7 +554,7 @@ it('repeats an incomplete reassessment and stores the result of the last attempt
     $fuji = $this->mock(FujiAssessmentService::class);
     $fuji->shouldReceive('assessIdentifier')->times(3)->andReturn([
         'score' => 55.0,
-        'payload' => ['software_version' => '4.1.0', 'assessment_status' => ['status' => 'incomplete']],
+        'payload' => ['software_version' => '4.1.1', 'assessment_status' => ['status' => 'incomplete']],
         'resolvedUrl' => $page->public_url,
         'normalizedIdentifier' => $resource->doi,
     ]);
@@ -630,7 +630,7 @@ it('does not defer a targeted request for an unrelated active run', function (As
     $fuji = $this->mock(FujiAssessmentService::class);
     $fuji->shouldReceive('assessIdentifier')->once()->with((string) $resource->doi)->andReturn([
         'score' => 70.0,
-        'payload' => ['software_version' => '4.1.0'],
+        'payload' => ['software_version' => '4.1.1'],
         'resolvedUrl' => $page->public_url,
         'normalizedIdentifier' => $resource->doi,
     ]);
@@ -659,7 +659,7 @@ it('continues a targeted refresh while a full run is paused', function (): void 
     $fuji = $this->mock(FujiAssessmentService::class);
     $fuji->shouldReceive('assessIdentifier')->once()->andReturn([
         'score' => 70.0,
-        'payload' => ['software_version' => '4.1.0'],
+        'payload' => ['software_version' => '4.1.1'],
         'resolvedUrl' => $page->public_url,
         'normalizedIdentifier' => $resource->doi,
     ]);
