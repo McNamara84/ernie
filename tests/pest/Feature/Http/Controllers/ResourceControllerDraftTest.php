@@ -10,10 +10,12 @@ use App\Http\Controllers\ResourceController;
 use App\Models\Community;
 use App\Models\ContributorType;
 use App\Models\DescriptionType;
+use App\Models\IdentifierType;
 use App\Models\Institution;
 use App\Models\LandingPage;
 use App\Models\Language;
 use App\Models\Person;
+use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\Right;
@@ -378,6 +380,27 @@ describe('Draft save', function () {
         $resource = Resource::latest()->first();
         expect($resource->publication_year)->toBe(2025)
             ->and($resource->creators)->toHaveCount(1);
+    });
+
+    it('keeps values that only Validate rejects', function () {
+        IdentifierType::firstOrCreate(['slug' => 'DOI'], ['name' => 'DOI', 'is_active' => true]);
+        RelationType::firstOrCreate(['slug' => 'Cites'], ['name' => 'Cites', 'is_active' => true]);
+        $payload = [
+            'year' => 2999,
+            'titles' => [
+                ['title' => 'Unfinished Draft', 'titleType' => 'main-title'],
+            ],
+            'spatialTemporalCoverages' => [
+                ['type' => 'box', 'latMin' => '50', 'latMax' => '40', 'lonMin' => '10', 'lonMax' => '20'],
+            ],
+            'relatedIdentifiers' => [
+                ['identifier' => 'notadoi', 'identifierType' => 'DOI', 'relationType' => 'Cites', 'citationLabel' => 'Example'],
+            ],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources/draft', [...$payload, 'intent' => 'save-draft'])
+            ->assertCreated();
     });
 
     it('distinguishes an omitted access level from an explicit null on draft updates', function () {

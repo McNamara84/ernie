@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -23,6 +23,8 @@ interface CoverageEntryProps {
     onBatchChange: (updates: Partial<SpatialTemporalCoverageEntry>) => void;
     onRemove: () => void;
     initiallyExpanded?: boolean;
+    /** The entry expands whenever a validation reports a new error for it. */
+    validationError?: object;
 }
 
 /**
@@ -124,8 +126,13 @@ export default function CoverageEntry({
     onBatchChange,
     onRemove,
     initiallyExpanded = false,
+    validationError,
 }: CoverageEntryProps) {
     const [isExpanded, setIsExpanded] = useState(initiallyExpanded);
+
+    useEffect(() => {
+        if (validationError) setIsExpanded(true);
+    }, [validationError]);
 
     const handleTypeChange = (newType: CoverageType) => {
         // Clear inappropriate data when switching types
@@ -169,7 +176,7 @@ export default function CoverageEntry({
     };
 
     return (
-        <Card className="w-full min-w-0">
+        <Card className="w-full min-w-0" data-testid={`coverage-entry-${index}`}>
             <CardHeader className="cursor-pointer transition-colors hover:bg-muted/50" onClick={() => setIsExpanded(!isExpanded)}>
                 <div className="flex min-w-0 items-center justify-between">
                     <div className="min-w-0 flex-1">

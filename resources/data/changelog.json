@@ -18,6 +18,14 @@
         ],
         "fixes": [
             {
+                "title": "Impossible values in the Data Editor",
+                "description": "Validate now rejects a publication year before 1900 or after next year, a minimum latitude greater than the maximum latitude, and Related Work of type DOI that is not a DOI. With Embargoed access, the year can be as late as the year of the Available date. ERNIE jumps to the first affected field, and a click on any other error leads to its field."
+            },
+            {
+                "title": "Impossible values in IGSN CSV files",
+                "description": "The IGSN CSV import now rejects files with invalid IGSNs, coordinates outside the valid range, or depth and date ranges that end before they start. The Import Hub lists every affected row with its column. Samples whose parent IGSN is missing are still imported, now with a warning."
+            },
+            {
                 "title": "Rock classifications with hyphens in IGSN CSV files",
                 "description": "The IGSN CSV import no longer rejects a file because its rock classifications have a hyphen between the levels. Metamorphic-Granulite, for example, is saved as Metamorphic>Granulite."
             },
