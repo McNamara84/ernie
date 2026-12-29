@@ -685,6 +685,32 @@ describe('ResourcesPage', () => {
         expect(routerMock.visit).toHaveBeenCalledWith('/editor?resourceId=42');
     });
 
+    it('shows the original of a shortened title before the uploaded draft opens', async () => {
+        handleXmlFilesMock.mockResolvedValue({
+            filename: 'long.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            shortenedTitles: ['The original title'],
+        });
+        await render(
+            <ResourcesPage
+                resources={[]}
+                pagination={{ per_page: 25, total: 0, from: null, to: null, has_more: false }}
+                sort={{ key: 'id', direction: 'desc' }}
+                canCreateResource
+            />,
+        );
+        fireEvent.change(screen.getByTestId('resources-xml-upload-input'), {
+            target: { files: [new File(['<resource/>'], 'long.xml', { type: 'application/xml' })] },
+        });
+
+        const dialog = await screen.findByTestId('xml-upload-report-dialog');
+        expect(dialog).toHaveTextContent('1 title was shortened');
+        expect(dialog).toHaveTextContent('The original title');
+        expect(within(dialog).queryByTestId('related-identifier-import-notice')).not.toBeInTheDocument();
+        expect(routerMock.visit).not.toHaveBeenCalledWith('/editor?resourceId=42');
+    });
+
     it('returns to a refreshed list when the curator does not open the incomplete draft', async () => {
         handleXmlFilesMock.mockResolvedValue({
             filename: 'elmo.xml',
