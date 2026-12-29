@@ -276,6 +276,41 @@ describe('mapBackendErrors', () => {
         expect(mapped.map((error) => error.fieldSelector)).toEqual([null, null]);
     });
 
+    it('targets the coordinate and date fields of the affected coverage entry', () => {
+        const mapped = mapBackendErrors({
+            'spatialTemporalCoverages.1.latMax': ['[Spatial & Temporal Coverage] Reversed latitudes.'],
+            'spatialTemporalCoverages.1.endDate': ['[Spatial & Temporal Coverage] Reversed dates.'],
+            'spatialTemporalCoverages.1.type': ['[Spatial & Temporal Coverage] Invalid type.'],
+        });
+
+        // A collapsed entry renders no fields, so its expand button is the target then.
+        const expandButton = '[data-testid="coverage-entry-1"] [aria-label="Expand entry"]';
+        expect(mapped.map((error) => error.fieldSelector)).toEqual([
+            `[data-testid="coverage-entry-1"] #lat-max, ${expandButton}`,
+            `[data-testid="coverage-entry-1"] #end-date, ${expandButton}`,
+            null,
+        ]);
+    });
+
+    it('targets the related work card at its displayed position', () => {
+        const mapped = mapBackendErrors(
+            {
+                'relatedIdentifiers.0.identifier': ['[Related Work] Not a DOI.'],
+                'relatedIdentifiers.1.identifierType': ['[Related Work] Type missing.'],
+                'relatedIdentifiers.1.citationLabel': ['[Related Work] Label too long.'],
+                'relatedIdentifiers.2.identifier': ['[Related Work] Card is no longer present.'],
+            },
+            { relatedWorkPositions: [2, 0] },
+        );
+
+        expect(mapped.map((error) => error.fieldSelector)).toEqual([
+            '#related-work-2-identifier',
+            '#related-work-0-identifier-type',
+            null,
+            null,
+        ]);
+    });
+
     it('handles multiple messages for same key', () => {
         const errors: Record<string, string[]> = {
             year: [

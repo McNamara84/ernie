@@ -302,24 +302,46 @@ describe('date period validation', function () {
 // =========================================================================
 
 describe('year validation', function () {
-    it('rejects year below 1000', function () {
+    it('rejects a year outside the possible range', function (int $year) {
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
-        $data['year'] = 999;
+        $data['year'] = $year;
+        $latest = now()->year + 1;
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/editor/resources', $data);
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonValidationErrors(['year' => "[Resource Information] Publication Year must be between 1900 and {$latest}."]);
+    })->with([
+        '1800' => 1800,
+        'the year before the first possible one' => 1899,
+        'the year after next' => fn () => now()->year + 2,
+        '2999' => 2999,
+    ]);
 
-        $response->assertJsonValidationErrors(['year']);
-    });
-
-    it('rejects year above 9999', function () {
+    it('accepts the first and the last possible year', function (int $year) {
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
-        $data['year'] = 10000;
+        $data['year'] = $year;
 
-        $response = $this->actingAs($this->user)
-            ->postJson('/editor/resources', $data);
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonMissingValidationErrors(['year']);
+    })->with([
+        '1900' => 1900,
+        'next year' => fn () => now()->year + 1,
+    ]);
 
-        $response->assertJsonValidationErrors(['year']);
+    it('accepts a later year only up to the end of an embargo', function () {
+        $embargoEnd = now()->year + 4;
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['accessLevel'] = 'embargoed';
+        $data['dates'] = [['dateType' => 'available', 'startDate' => "{$embargoEnd}-06-30", 'endDate' => '']];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', [...$data, 'year' => $embargoEnd])
+            ->assertJsonMissingValidationErrors(['year']);
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', [...$data, 'year' => $embargoEnd + 1])
+            ->assertJsonValidationErrors(['year']);
     });
 
     it('rejects non-integer year', function () {
@@ -610,6 +632,45 @@ describe('spatial temporal coverage validation', function () {
         $response->assertJsonValidationErrors(['spatialTemporalCoverages.0.lonMin']);
     });
 
+    it('rejects a bounding box whose minimum latitude is greater than its maximum latitude', function () {
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['spatialTemporalCoverages'] = [
+            ['type' => 'box', 'latMin' => '9', 'latMax' => '10', 'lonMin' => '10', 'lonMax' => '20'],
+            ['type' => 'box', 'latMin' => '50', 'latMax' => '40', 'lonMin' => '10', 'lonMax' => '20'],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonMissingValidationErrors(['spatialTemporalCoverages.0.latMax'])
+            ->assertJsonValidationErrors([
+                'spatialTemporalCoverages.1.latMax' => '[Spatial & Temporal Coverage] Coverage #2: The minimum latitude must not be greater than the maximum latitude.',
+            ]);
+    });
+
+    it('reports a latitude outside the valid range without comparing it', function () {
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['spatialTemporalCoverages'] = [
+            ['type' => 'box', 'latMin' => '95', 'latMax' => '40', 'lonMin' => '10', 'lonMax' => '20'],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonValidationErrors(['spatialTemporalCoverages.0.latMin'])
+            ->assertJsonMissingValidationErrors(['spatialTemporalCoverages.0.latMax']);
+    });
+
+    it('accepts bounding boxes across the antimeridian and along one latitude', function () {
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['spatialTemporalCoverages'] = [
+            ['type' => 'box', 'latMin' => '-20', 'latMax' => '-10', 'lonMin' => '170', 'lonMax' => '-170'],
+            ['type' => 'box', 'latMin' => '50', 'latMax' => '50', 'lonMin' => '10', 'lonMax' => '20'],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertCreated();
+    });
+
     it('validates coverage type values at rule level', function () {
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
         $data['spatialTemporalCoverages'] = [
@@ -788,6 +849,64 @@ describe('related identifiers validation', function () {
             'relatedIdentifiers.0.relationType',
             'relatedIdentifiers.0.citationLabel',
         ]);
+    });
+
+    it('ignores related identifiers without an identifier and requires a type for the others', function () {
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['relatedIdentifiers'] = [
+            'not an entry',
+            ['identifierType' => 'DOI', 'relationType' => 'Cites'],
+            ['identifier' => null, 'identifierType' => 'DOI', 'relationType' => 'Cites'],
+            ['identifier' => 'notadoi', 'relationType' => 'Cites', 'citationLabel' => 'Example'],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonValidationErrors(['relatedIdentifiers.0.identifierType' => 'must have a type'])
+            ->assertJsonMissingValidationErrors(['relatedIdentifiers.0.identifier', 'relatedIdentifiers.1.identifier']);
+    });
+
+    it('rejects a related identifier of type DOI that is not a DOI', function (string $identifier) {
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['relatedIdentifiers'] = [
+            ['identifier' => '10.1234/test', 'identifierType' => 'DOI', 'relationType' => 'Cites', 'citationLabel' => 'Example'],
+            ['identifier' => $identifier, 'identifierType' => 'DOI', 'relationType' => 'Cites', 'citationLabel' => 'Example'],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonMissingValidationErrors(['relatedIdentifiers.0.identifier'])
+            ->assertJsonValidationErrors([
+                'relatedIdentifiers.1.identifier' => "[Related Work] \"{$identifier}\" is not a valid DOI.",
+            ]);
+    })->with(['notadoi', '10.1234/with space', '10.12/test', 'https://example.org/10.1234/test']);
+
+    it('accepts every DOI notation that the editor accepts', function (string $identifier) {
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['relatedIdentifiers'] = [
+            ['identifier' => $identifier, 'identifierType' => 'DOI', 'relationType' => 'Cites', 'citationLabel' => 'Example'],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonMissingValidationErrors(['relatedIdentifiers.0.identifier']);
+    })->with([
+        'https://doi.org/10.1234/test',
+        'http://dx.doi.org/10.1234/test',
+        'doi:10.1234/test',
+        'DOI: 10.1234/test',
+        '10.1002/(SICI)1097-0258(19980815/30)17:15/16<1661::AID-SIM968>3.0.CO;2-2',
+    ]);
+
+    it('does not check other identifier types for the DOI format', function () {
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['relatedIdentifiers'] = [
+            ['identifier' => 'https://example.org/notadoi', 'identifierType' => 'URL', 'relationType' => 'Cites', 'citationLabel' => 'Example'],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonMissingValidationErrors(['relatedIdentifiers.0.identifier']);
     });
 
     it('rejects related identifier citation labels that exceed the text-safe maximum', function () {

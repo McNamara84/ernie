@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { isCompleteCoverageDate } from '@/lib/temporal-coverage';
 
+import type { MappedError } from '../../utils/error-field-mapper';
 import CoverageEntry from './CoverageEntry';
 import type { SpatialTemporalCoverageEntry } from './types';
 
@@ -12,6 +13,8 @@ interface SpatialTemporalCoverageFieldProps {
     coverages: SpatialTemporalCoverageEntry[];
     apiKey: string;
     onChange: (coverages: SpatialTemporalCoverageEntry[]) => void;
+    /** Errors of the last validation, in all sections of the editor. */
+    validationErrors?: MappedError[];
 }
 
 /**
@@ -100,7 +103,7 @@ export const canAddCoverage = (coverages: SpatialTemporalCoverageEntry[]): boole
 /**
  * Main component for managing spatial and temporal coverage entries
  */
-export default function SpatialTemporalCoverageField({ coverages, apiKey, onChange }: SpatialTemporalCoverageFieldProps) {
+export default function SpatialTemporalCoverageField({ coverages, apiKey, onChange, validationErrors }: SpatialTemporalCoverageFieldProps) {
     const [expandedCoverageIds, setExpandedCoverageIds] = useState<Set<string>>(() => new Set());
 
     // Normalize coverages on mount if they don't have type field
@@ -170,6 +173,7 @@ export default function SpatialTemporalCoverageField({ coverages, apiKey, onChan
                         onBatchChange={(updates) => handleEntryBatchChange(index, updates)}
                         onRemove={() => handleRemoveCoverage(index)}
                         initiallyExpanded={expandedCoverageIds.has(coverage.id)}
+                        validationError={validationErrors?.find((error) => error.backendKey.startsWith(`spatialTemporalCoverages.${index}.`))}
                     />
                 ))
             ) : (

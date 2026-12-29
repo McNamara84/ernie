@@ -1912,7 +1912,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     <li>
                                         <strong>"Validate"</strong> – Validate and save the complete dataset locally without contacting DataCite or
                                         leaving the editor. All mandatory fields (title, year, resource type, community, license, authors, abstract)
-                                        must be filled. Language of Data is optional.
+                                        must be filled. Language of Data is optional. The year must be between 1900 and next year. With Embargoed
+                                        access, it can be as late as the year of the Available date.
                                     </li>
                                     <li>
                                         <strong>"Register"</strong> – Validate the complete dataset, ask for explicit confirmation, save it, and
@@ -2524,7 +2525,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>You can also enter coordinates manually:</p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Latitude/Longitude in decimal degrees</li>
-                            <li>North/South/East/West bounds for bounding boxes</li>
+                            <li>
+                                North/South/East/West bounds for bounding boxes. <strong>Validate</strong> rejects a minimum latitude that is greater
+                                than the maximum latitude.
+                            </li>
                         </ul>
 
                         <p>
@@ -2691,6 +2695,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     Use the link icon beside a DOI, URL, Handle or valid SWHID to open its destination in a new tab. When you leave
                                     the identifier field, ERNIE normalizes DOI input and tries to fill an empty Citation Label for DOI and URL
                                     identifiers. You can continue editing while the lookup runs.
+                                </p>
+                                <p>
+                                    <strong>Validate</strong> rejects entries of type DOI that are not a DOI, for example from a CSV import. Correct
+                                    the identifier or choose another type.
                                 </p>
                                 <p>
                                     Software Heritage identifiers (SWHIDs) and supported archive URLs are also detected and normalized when you leave

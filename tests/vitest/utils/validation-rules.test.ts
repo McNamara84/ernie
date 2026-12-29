@@ -172,6 +172,16 @@ describe('Validation Rules Utilities', () => {
             expect(result.isValid).toBe(false);
         });
 
+        it('accepts later years up to the given latest year', () => {
+            const embargoEnd = new Date().getFullYear() + 4;
+
+            expect(validateYear(embargoEnd, embargoEnd).isValid).toBe(true);
+            expect(validateYear(embargoEnd + 1, embargoEnd)).toEqual({
+                isValid: false,
+                error: `Year must be between 1900 and ${embargoEnd}`,
+            });
+        });
+
         it('accepts year as string', () => {
             const result = validateYear('2020');
             expect(result.isValid).toBe(true);

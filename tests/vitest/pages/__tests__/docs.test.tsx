@@ -964,6 +964,19 @@ describe('Docs page', () => {
         },
     );
 
+    it('explains which impossible values Validate rejects', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openDatasetsTab(user);
+
+        const yearHelp = screen.getByText(/The year must be between 1900 and next year/i);
+        expect(yearHelp).toHaveTextContent('With Embargoed access, it can be as late as the year of the Available date');
+        expect(screen.getByText(/bounds for bounding boxes/i)).toHaveTextContent(
+            'Validate rejects a minimum latitude that is greater than the maximum latitude',
+        );
+        expect(screen.getByText(/entries of type DOI that are not a DOI/i)).toHaveTextContent('Correct the identifier or choose another type');
+    });
+
     it('documents forthcoming publications and independent version notices for dataset users', async () => {
         const { user } = renderDocsPage('beginner');
 
