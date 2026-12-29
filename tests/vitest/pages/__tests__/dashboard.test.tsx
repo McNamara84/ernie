@@ -551,6 +551,19 @@ describe('handleXmlFiles', () => {
         expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
+    it('returns the original titles that the import had to shorten', async () => {
+        using fetchMock = vi
+            .spyOn(global, 'fetch')
+            .mockResolvedValueOnce(Response.json({ resourceId: 5, shortenedTitles: ['The original title'] }))
+            .mockResolvedValueOnce(Response.json({ resourceId: 6, shortenedTitles: [] }));
+
+        expect(await handleXmlFiles([new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' })])).toMatchObject({
+            shortenedTitles: ['The original title'],
+        });
+        expect(await handleJsonFiles([new File(['{}'], 'test.json', { type: 'application/json' })])).not.toHaveProperty('shortenedTitles');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
     it('falls back to the XSRF cookie and returns a legacy session editor target when the meta token is unavailable', async () => {
         removeCsrfMeta();
         document.cookie = 'XSRF-TOKEN=cookie-token';

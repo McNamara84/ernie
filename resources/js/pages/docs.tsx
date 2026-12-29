@@ -1819,6 +1819,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     <strong>Related Work</strong>. If a related identifier in an XML file cannot be imported, because the identifier
                                     is empty or the relation type is missing or unknown, the import hub lists the entry with the reason.
                                 </p>
+                                <p>
+                                    Titles with more than 1,000 characters are shortened to fit into the draft. In that case, the import hub shows a
+                                    warning with the original title.
+                                </p>
                             </WorkflowSteps.Step>
                         </WorkflowSteps>
 
@@ -2160,6 +2164,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             Titles are edited in the <strong>Resource Information</strong> section of the Data Editor. Every resource requires at
                             least one title. Additional titles can be added as needed.
+                        </p>
+                        <p>
+                            A title can have up to 255 characters. Longer titles from imported files are kept, and the Data Editor asks you to shorten
+                            them before you can save.
                         </p>
 
                         <h4>Title Types</h4>
