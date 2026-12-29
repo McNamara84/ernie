@@ -1,22 +1,13 @@
 ARG SYSTEM_PACKAGES_REFRESH=2026-12-23
 
-# Upstream has not published an image for F-UJI 4.1.0. Follow its Dockerfile with the commit of tag v4.1.0.
-FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS fuji-upstream
-ADD https://github.com/pangaea-data-publisher/fuji.git#cd29a5211359737cbafbcbc0d641eedcfc0f34ed /tmp/fuji
-WORKDIR /usr/src/app
-# F-UJI listens on localhost by default, which other containers cannot reach.
-RUN cp -r /tmp/fuji/README.md /tmp/fuji/LICENSE /tmp/fuji/pyproject.toml /tmp/fuji/fuji_server . \
-    && sed -i 's/^service_host = localhost$/service_host = 0.0.0.0/' fuji_server/config/server.ini \
-    && grep -qx 'service_host = 0.0.0.0' fuji_server/config/server.ini
+# The official image cannot run as is: Debian has no fixes for its HIGH and CRITICAL findings yet.
+# Take F-UJI and its Python packages from it and run them on Ubuntu.
+FROM ghcr.io/pangaea-data-publisher/fuji:4.1.1@sha256:e15ec770b852db271fe0be05dbcd15244c1502d50343110d6166a9514360b9c5 AS fuji-upstream
 
 FROM fuji-upstream AS fuji-input
 ARG SYSTEM_PACKAGES_REFRESH
-COPY docker/fuji/requirements.txt /tmp/requirements.txt
 RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && apt-get update && apt-get install -y --no-install-recommends xfonts-scalable \
-    && echo 'hatchling==1.33.0' > /tmp/build-constraints.txt \
-    && python3 -m pip install --no-cache-dir --no-deps --requirement /tmp/requirements.txt \
-    && python3 -m pip install --no-cache-dir --no-deps --build-constraint /tmp/build-constraints.txt /usr/src/app \
     && python3 -m pip check && python3 -m pip uninstall --yes pip \
     && rm -rf /var/lib/apt/lists/*
 
@@ -43,7 +34,7 @@ RUN echo "System package refresh: ${SYSTEM_PACKAGES_REFRESH}" \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
-# F-UJI 4.1.0 requires CPython 3.13. Ubuntu 26.04 ships 3.14.
+# F-UJI 4.1.1 requires CPython 3.13. Ubuntu 26.04 ships 3.14.
 FROM ubuntu AS python-build
 ARG PYTHON_VERSION=3.13.18
 ARG PYTHON_SHA256=abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68

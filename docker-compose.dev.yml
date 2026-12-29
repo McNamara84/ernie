@@ -329,7 +329,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.fuji
-    image: ernie-fuji-dev:4.1.0
+    image: ernie-fuji-dev:4.1.1
     container_name: ernie-fuji-dev
     restart: unless-stopped
     profiles:
