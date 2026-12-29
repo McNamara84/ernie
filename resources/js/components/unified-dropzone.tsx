@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { IgsnCsvImportProgress } from '@/components/igsns/igsn-csv-import-progress';
 import { RelatedIdentifierImportNotice } from '@/components/related-identifier-import-notice';
+import { ShortenedTitlesNotice } from '@/components/shortened-titles-notice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -24,6 +25,8 @@ export type DataCiteUploadResult = {
     editorUrl: string;
     message?: string;
     relatedIdentifierReport?: RelatedIdentifierReport;
+    /** Original titles that were too long to be stored completely */
+    shortenedTitles?: string[];
 };
 
 type UnifiedDropzoneProps = {
@@ -91,8 +94,8 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload, userId }: UnifiedDr
                 setUploadProgress(100);
                 setSuccessResult(result);
                 setUploadState('success');
-                // A success toast would contradict the notice about incomplete entries.
-                if (!result.relatedIdentifierReport) {
+                // A success toast would contradict the notices about incomplete entries.
+                if (!result.relatedIdentifierReport && !result.shortenedTitles) {
                     feedback.uploadSucceeded(file.name, 'Draft metadata is ready to review from the upload panel.');
                 }
             } catch (err) {
@@ -120,7 +123,9 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload, userId }: UnifiedDr
                 setUploadProgress(100);
                 setSuccessResult(result);
                 setUploadState('success');
-                feedback.uploadSucceeded(file.name, 'Draft metadata is ready to review from the upload panel.');
+                if (!result.shortenedTitles) {
+                    feedback.uploadSucceeded(file.name, 'Draft metadata is ready to review from the upload panel.');
+                }
             } catch (err) {
                 setUploadState('error');
                 const errorMessage = err instanceof Error ? err.message : 'Upload failed';
@@ -239,6 +244,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload, userId }: UnifiedDr
                     </AlertDescription>
                 </Alert>
                 {successResult.relatedIdentifierReport && <RelatedIdentifierImportNotice report={successResult.relatedIdentifierReport} />}
+                {successResult.shortenedTitles && <ShortenedTitlesNotice titles={successResult.shortenedTitles} />}
 
                 <div className="flex flex-wrap justify-center gap-2">
                     <Button type="button" onClick={() => router.visit(successResult.editorUrl)}>

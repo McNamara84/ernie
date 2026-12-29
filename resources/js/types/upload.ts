@@ -69,10 +69,18 @@ export interface RelatedIdentifierImportReport {
 }
 
 /**
+ * Titles that were too long to be stored completely after an XML or JSON upload.
+ */
+export interface ShortenedTitleReport {
+    /** The original titles of the file */
+    shortenedTitles?: string[];
+}
+
+/**
  * Success response from XML upload endpoint.
  * New responses include a persisted draft resource ID; sessionKey remains as fallback.
  */
-export interface XmlUploadSuccessResponse extends RelatedIdentifierImportReport {
+export interface XmlUploadSuccessResponse extends RelatedIdentifierImportReport, ShortenedTitleReport {
     deduplicatedGeoLocations?: number;
     success?: true;
     /** Persisted draft resource ID for editor navigation */
@@ -100,7 +108,7 @@ export interface CsvUploadSuccessResponse {
  * Success response from JSON upload endpoint.
  * Same structure as XML upload: persisted draft ID plus session fallback.
  */
-export interface JsonUploadSuccessResponse {
+export interface JsonUploadSuccessResponse extends ShortenedTitleReport {
     deduplicatedGeoLocations?: number;
     success?: true;
     /** Persisted draft resource ID for editor navigation */
