@@ -1218,16 +1218,14 @@ class StoreResourceRequest extends FormRequest
                     return;
                 }
                 foreach ($identifiers as $index => $identifier) {
-                    if (! is_array($identifier) || ! is_string($identifier['identifier'] ?? null)) {
-                        continue;
-                    }
-                    if (($identifier['identifierType'] ?? null) === 'DOI' && ! $this->isDoi($identifier['identifier'])) {
+                    /** @var array{identifier: string, identifierType: string} $identifier prepareForValidation() always sets both. */
+                    if ($identifier['identifierType'] === 'DOI' && ! $this->isDoi($identifier['identifier'])) {
                         $validator->errors()->add(
                             "relatedIdentifiers.{$index}.identifier",
                             '[Related Work] "'.Str::limit($identifier['identifier'], 100).'" is not a valid DOI. Use the format 10.xxxx/xxxxx or choose another type.',
                         );
                     }
-                    if (($identifier['identifierType'] ?? null) !== 'SWHID') {
+                    if ($identifier['identifierType'] !== 'SWHID') {
                         continue;
                     }
                     $result = Swhid::validate($identifier['identifier']);

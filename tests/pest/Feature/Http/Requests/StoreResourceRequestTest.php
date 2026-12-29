@@ -851,6 +851,21 @@ describe('related identifiers validation', function () {
         ]);
     });
 
+    it('ignores related identifiers without an identifier and requires a type for the others', function () {
+        $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
+        $data['relatedIdentifiers'] = [
+            'not an entry',
+            ['identifierType' => 'DOI', 'relationType' => 'Cites'],
+            ['identifier' => null, 'identifierType' => 'DOI', 'relationType' => 'Cites'],
+            ['identifier' => 'notadoi', 'relationType' => 'Cites', 'citationLabel' => 'Example'],
+        ];
+
+        $this->actingAs($this->user)
+            ->postJson('/editor/resources', $data)
+            ->assertJsonValidationErrors(['relatedIdentifiers.0.identifierType' => 'must have a type'])
+            ->assertJsonMissingValidationErrors(['relatedIdentifiers.0.identifier', 'relatedIdentifiers.1.identifier']);
+    });
+
     it('rejects a related identifier of type DOI that is not a DOI', function (string $identifier) {
         $data = validResourcePayload($this->resourceType->id, $this->right->identifier);
         $data['relatedIdentifiers'] = [
