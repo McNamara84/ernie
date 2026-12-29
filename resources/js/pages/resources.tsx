@@ -17,6 +17,7 @@ import RegisterDoiModal from '@/components/resources/modals/RegisterDoiModal';
 import { ReviewLinkDialog, type ReviewLinkEmailKind } from '@/components/resources/review-link-dialog';
 import { WorkflowStatusBadge } from '@/components/resources/workflow-status-badge';
 import { ResourcesFilters } from '@/components/resources-filters';
+import { ShortenedTitlesNotice } from '@/components/shortened-titles-notice';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
     AlertDialog,
@@ -36,6 +37,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { type ValidationError, ValidationErrorModal } from '@/components/ui/validation-error-modal';
+import type { DataCiteUploadResult } from '@/components/unified-dropzone';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useCitationVocabularies } from '@/hooks/use-citation-vocabularies';
 import AppLayout from '@/layouts/app-layout';
@@ -46,7 +48,6 @@ import { handleXmlFiles } from '@/lib/datacite-upload';
 import { openDetachedTab } from '@/lib/detached-tab';
 import { validateDOIFormat } from '@/lib/doi-validation';
 import { downloadFile, exportValidationErrors } from '@/lib/download';
-import type { RelatedIdentifierReport } from '@/lib/related-identifier-import-report';
 import {
     clearStoredResourceCommunityFilter,
     persistResourceCommunityFilter,
@@ -806,7 +807,7 @@ function ResourcesPage({
     nextCursorRef.current = pagination.next_cursor;
     const serverPropsRef = useRef({ initialResources, initialPagination, initialSort, initialFilters });
     const [isUploadingXml, setIsUploadingXml] = useState(false);
-    const [xmlUploadReport, setXmlUploadReport] = useState<{ editorUrl: string; filename: string; report: RelatedIdentifierReport } | null>(null);
+    const [xmlUploadReport, setXmlUploadReport] = useState<DataCiteUploadResult | null>(null);
     const xmlUploadInputRef = useRef<HTMLInputElement>(null);
     const [showDataCiteUrlUpdateModal, setShowDataCiteUrlUpdateModal] = useState(false);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -1193,8 +1194,8 @@ function ResourcesPage({
             if (!result?.resourceId || !result.editorUrl) {
                 throw new Error('The XML upload did not return a draft resource.');
             }
-            if (result.relatedIdentifierReport) {
-                setXmlUploadReport({ editorUrl: result.editorUrl, filename: result.filename, report: result.relatedIdentifierReport });
+            if (result.relatedIdentifierReport || result.shortenedTitles) {
+                setXmlUploadReport(result);
                 return;
             }
             router.visit(result.editorUrl);
@@ -2347,12 +2348,15 @@ function ResourcesPage({
                 {xmlUploadReport && (
                     <DialogContent data-testid="xml-upload-report-dialog">
                         <DialogHeader>
-                            <DialogTitle>Draft created with incomplete Related Work</DialogTitle>
+                            <DialogTitle>Draft created with incomplete metadata</DialogTitle>
                             <DialogDescription className="break-words">
-                                {xmlUploadReport.filename} was imported as a draft. Some related identifiers need your attention.
+                                {xmlUploadReport.filename} was imported as a draft. Some entries need your attention.
                             </DialogDescription>
                         </DialogHeader>
-                        <RelatedIdentifierImportNotice report={xmlUploadReport.report} />
+                        {xmlUploadReport.relatedIdentifierReport && (
+                            <RelatedIdentifierImportNotice report={xmlUploadReport.relatedIdentifierReport} />
+                        )}
+                        {xmlUploadReport.shortenedTitles && <ShortenedTitlesNotice titles={xmlUploadReport.shortenedTitles} />}
                         <DialogFooter>
                             <DialogClose asChild>
                                 <Button type="button" variant="outline">

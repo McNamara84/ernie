@@ -18,6 +18,10 @@
         ],
         "fixes": [
             {
+                "title": "Long titles in uploaded files",
+                "description": "XML and JSON uploads no longer cut titles to 255 characters without notice. The complete title is imported, and the Data Editor asks you to shorten it. If a title has more than 1,000 characters, the Import Hub shows a warning with the original title."
+            },
+            {
                 "title": "Impossible values in the Data Editor",
                 "description": "Validate now rejects a publication year before 1900 or after next year, a minimum latitude greater than the maximum latitude, and Related Work of type DOI that is not a DOI. With Embargoed access, the year can be as late as the year of the Available date. ERNIE jumps to the first affected field, and a click on any other error leads to its field."
             },

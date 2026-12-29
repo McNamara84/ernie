@@ -11,6 +11,7 @@ use App\Models\IdentifierType;
 use App\Models\RelationType;
 use App\Models\Resource;
 use App\Models\Right;
+use App\Models\Title;
 use App\Models\TitleType;
 use App\Services\DoiSuggestionService;
 use App\Services\Imports\Subjects\SubjectImportNormalizer;
@@ -76,6 +77,27 @@ final class UploadedResourceDraftService
     }
 
     /**
+     * The original wording of the titles that storeFromPayload() has to shorten.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    public function shortenedTitles(array $payload): array
+    {
+        $shortened = [];
+
+        foreach ($this->arrayList($payload['titles'] ?? []) as $title) {
+            $value = is_array($title) ? $this->titleText($title) : null;
+
+            if ($value !== null && mb_strlen($value) > Title::MAX_LENGTH) {
+                $shortened[] = $value;
+            }
+        }
+
+        return $shortened;
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
@@ -133,7 +155,7 @@ final class UploadedResourceDraftService
                 continue;
             }
 
-            $value = $this->stringOrNull($title['title'] ?? $title['value'] ?? null);
+            $value = $this->titleText($title);
             if ($value === null) {
                 continue;
             }
@@ -144,7 +166,7 @@ final class UploadedResourceDraftService
             }
 
             $normalized[] = [
-                'title' => $this->limit($value),
+                'title' => $this->limitTitle($value),
                 'titleType' => $titleType,
                 'language' => $this->stringOrNull($title['language'] ?? null),
                 'position' => $index,
@@ -175,7 +197,15 @@ final class UploadedResourceDraftService
         $title = preg_replace('/\s+/', ' ', $title) ?? $title;
         $title = trim($title);
 
-        return $this->limit($title === '' ? 'Untitled upload' : $title);
+        return $this->limitTitle($title === '' ? 'Untitled upload' : $title);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $title
+     */
+    private function titleText(array $title): ?string
+    {
+        return $this->stringOrNull($title['title'] ?? $title['value'] ?? null);
     }
 
     /**
@@ -500,9 +530,9 @@ final class UploadedResourceDraftService
         return $value === '' ? null : $value;
     }
 
-    private function limit(string $value): string
+    private function limitTitle(string $title): string
     {
-        return Str::limit($value, 255, '');
+        return rtrim(mb_substr($title, 0, Title::MAX_LENGTH));
     }
 
     private function throwDuplicateDoiExceptionIfUniqueDoiViolation(QueryException $exception, mixed $doi): void

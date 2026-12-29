@@ -183,6 +183,7 @@ class UploadXmlController extends Controller
             'success' => true,
             'resourceId' => $resource->id,
             'deduplicatedGeoLocations' => $geoReport->removedCount,
+            'shortenedTitles' => $this->uploadedResourceDraftService->shortenedTitles($sessionPayload),
             ...$result->relatedIdentifierReport(),
             'sessionKey' => $sessionKey,
         ]);

@@ -17,6 +17,11 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
         const resourceId = data.resourceId !== undefined && data.resourceId !== null ? String(data.resourceId).trim() : '';
         const report = 'relatedIdentifiersWithoutType' in data ? relatedIdentifierReport(data) : null;
         const sessionKey = data.sessionKey ? String(data.sessionKey).trim() : '';
+        const notices = {
+            ...(mergeMessage ? { message: mergeMessage } : {}),
+            ...(report ? { relatedIdentifierReport: report } : {}),
+            ...(data.shortenedTitles?.length ? { shortenedTitles: data.shortenedTitles } : {}),
+        };
 
         if (resourceId !== '') {
             return {
@@ -26,8 +31,7 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
                 resourceId,
                 sessionKey: sessionKey || null,
                 editorUrl: editorRoute({ query: { resourceId } }).url,
-                ...(mergeMessage ? { message: mergeMessage } : {}),
-                ...(report ? { relatedIdentifierReport: report } : {}),
+                ...notices,
             };
         }
 
@@ -39,8 +43,7 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
                 resourceId: null,
                 sessionKey,
                 editorUrl: editorRoute({ query: { [sessionQueryKey]: sessionKey } }).url,
-                ...(mergeMessage ? { message: mergeMessage } : {}),
-                ...(report ? { relatedIdentifierReport: report } : {}),
+                ...notices,
             };
         }
 
