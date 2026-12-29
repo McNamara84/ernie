@@ -887,6 +887,57 @@ describe('DataCiteForm', () => {
             expect(mockRouterVisit).not.toHaveBeenCalled();
         });
 
+        it('opens the affected coverage entry and focuses the reported field', { timeout: 60000 }, async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            const coverage = { type: 'box' as const, lonMin: '10', lonMax: '20', startDate: '', endDate: '', startTime: '', endTime: '', timezone: '', description: '' };
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    message: 'Validation failed',
+                    errors: { 'spatialTemporalCoverages.1.latMax': ['[Spatial & Temporal Coverage] Reversed latitudes.'] },
+                }),
+            );
+            await renderFormWithDefaults({
+                initialAuthors: [{ type: 'person', lastName: 'Doe' }],
+                initialDescriptions: [{ type: 'Abstract', description: 'An abstract.' }],
+                initialSpatialTemporalCoverages: [
+                    { ...coverage, id: 'valid-box', latMin: '30', latMax: '40' },
+                    { ...coverage, id: 'reversed-box', latMin: '50', latMax: '40' },
+                ],
+            });
+
+            await user.click(screen.getByRole('button', { name: /^validate$/i }));
+
+            expect(await screen.findByRole('button', { name: 'Reversed latitudes.' })).toBeInTheDocument();
+            const entry = await screen.findByTestId('coverage-entry-1');
+            await waitFor(() => expect(entry.querySelector('#lat-max')).toHaveFocus());
+            expect(within(screen.getByTestId('coverage-entry-0')).getByRole('button', { name: 'Expand entry' })).toBeInTheDocument();
+        });
+
+        it('focuses the reported related work although the cards are sorted and an empty card is not submitted', { timeout: 60000 }, async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            mockApi.post.mockRejectedValue(
+                new ApiError('Request failed', 422, {
+                    message: 'Validation failed',
+                    errors: { 'relatedIdentifiers.1.identifier': ['[Related Work] "notadoi" is not a valid DOI.'] },
+                }),
+            );
+            await renderFormWithDefaults({
+                initialResourceId: '42',
+                initialAuthors: [{ type: 'person', lastName: 'Doe' }],
+                initialDescriptions: [{ type: 'Abstract', description: 'An abstract.' }],
+                initialRelatedWorks: [
+                    { identifier: '', identifier_type: 'DOI', relation_type: 'Cites', citation_label: 'Empty card' },
+                    { identifier: 'ark:/z', identifier_type: 'ARK', relation_type: 'Cites', citation_label: 'Zulu' },
+                    { identifier: 'notadoi', identifier_type: 'DOI', relation_type: 'Cites', citation_label: 'Alpha' },
+                ],
+            });
+
+            await user.click(screen.getByRole('button', { name: /^validate$/i }));
+
+            expect(await screen.findByRole('button', { name: '"notadoi" is not a valid DOI.' })).toBeInTheDocument();
+            await waitFor(() => expect(screen.getByDisplayValue('notadoi')).toHaveFocus());
+        });
+
         it('does not redirect on network error', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
             vi.spyOn(console, 'error').mockImplementation(() => {});

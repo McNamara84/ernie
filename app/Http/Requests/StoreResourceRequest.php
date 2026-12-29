@@ -81,7 +81,7 @@ class StoreResourceRequest extends FormRequest
                 Rule::unique('resources', 'doi')
                     ->ignore($this->input('resourceId')),
             ],
-            'year' => ['required', 'integer', 'between:1000,9999'],
+            'year' => ['required', 'integer', 'between:1900,'.$this->latestPublicationYear()],
             'resourceType' => ['required', 'integer', Rule::exists('resource_types', 'id')],
             'accessLevel' => ['required', Rule::enum(AccessLevel::class)],
             'version' => ['nullable', 'string', 'max:50'],
@@ -1218,7 +1218,16 @@ class StoreResourceRequest extends FormRequest
                     return;
                 }
                 foreach ($identifiers as $index => $identifier) {
-                    if (! is_array($identifier) || ($identifier['identifierType'] ?? null) !== 'SWHID' || ! is_string($identifier['identifier'] ?? null)) {
+                    if (! is_array($identifier) || ! is_string($identifier['identifier'] ?? null)) {
+                        continue;
+                    }
+                    if (($identifier['identifierType'] ?? null) === 'DOI' && ! $this->isDoi($identifier['identifier'])) {
+                        $validator->errors()->add(
+                            "relatedIdentifiers.{$index}.identifier",
+                            '[Related Work] "'.Str::limit($identifier['identifier'], 100).'" is not a valid DOI. Use the format 10.xxxx/xxxxx or choose another type.',
+                        );
+                    }
+                    if (($identifier['identifierType'] ?? null) !== 'SWHID') {
                         continue;
                     }
                     $result = Swhid::validate($identifier['identifier']);
@@ -1504,10 +1513,61 @@ class StoreResourceRequest extends FormRequest
                         }
                     }
 
+                    $this->validateLatitudeOrder($validator, $coverage, $index);
                     $this->validateTemporalCoverage($validator, $coverage, $index);
                 }
             },
         ];
+    }
+
+    /**
+     * Next year at the latest. Data under embargo is published when the embargo
+     * ends, which can be later.
+     */
+    private function latestPublicationYear(): int
+    {
+        $latestYear = now()->year + 1;
+        $dates = $this->input('dates');
+
+        foreach (is_array($dates) ? $dates : [] as $date) {
+            if (is_array($date) && is_string($date['dateType'] ?? null) && is_string($date['startDate'] ?? null)
+                && Str::kebab($date['dateType']) === 'available') {
+                $latestYear = max($latestYear, (int) substr($date['startDate'], 0, 4));
+            }
+        }
+
+        return $latestYear;
+    }
+
+    /** Accepts the same notations as validateDOIFormat() in resources/js/lib/doi-validation.ts. */
+    private function isDoi(string $identifier): bool
+    {
+        return app(DoiSuggestionService::class)->isValidDoiFormat(preg_replace('/^doi:\s*/i', '', $identifier) ?? $identifier);
+    }
+
+    /**
+     * Longitudes are not compared, because the west of a box across the
+     * antimeridian is greater than its east.
+     *
+     * @param  array<string, mixed>  $coverage
+     */
+    private function validateLatitudeOrder(Validator $validator, array $coverage, int $index): void
+    {
+        $path = "spatialTemporalCoverages.$index";
+        $minimum = $coverage['latMin'] ?? null;
+        $maximum = $coverage['latMax'] ?? null;
+
+        if (($coverage['type'] ?? null) !== 'box' || ! is_numeric($minimum) || ! is_numeric($maximum)
+            || $validator->errors()->hasAny(["$path.latMin", "$path.latMax"])) {
+            return;
+        }
+
+        if ((float) $minimum > (float) $maximum) {
+            $validator->errors()->add(
+                "$path.latMax",
+                '[Spatial & Temporal Coverage] Coverage #'.($index + 1).': The minimum latitude must not be greater than the maximum latitude.',
+            );
+        }
     }
 
     private function normalizeRelatedIdentifierId(mixed $id): mixed
