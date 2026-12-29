@@ -202,6 +202,34 @@ describe('DataCiteForm', () => {
         expect(year).toHaveValue(2024);
     });
 
+    it('accepts a publication year up to the end of the embargo', async () => {
+        const embargoEnd = new Date().getFullYear() + 4;
+        await render(
+            <DataCiteForm
+                resourceTypes={resourceTypes}
+                titleTypes={titleTypes}
+                dateTypes={dateTypes}
+                licenses={licenses}
+                languages={languages}
+                contributorPersonRoles={contributorPersonRoles}
+                contributorInstitutionRoles={contributorInstitutionRoles}
+                authorRoles={authorRoles}
+                initialDates={[{ dateType: 'available', startDate: `${embargoEnd}-06-30`, endDate: '' }]}
+                descriptionTypes={descriptionTypes}
+                googleMapsApiKey="test-api-key"
+            />,
+        );
+        const year = screen.getByRole('spinbutton', { name: /^Year/ });
+
+        fireEvent.change(year, { target: { value: String(embargoEnd + 1) } });
+        fireEvent.blur(year);
+        expect(await screen.findByText(`Year must be between 1900 and ${embargoEnd}`)).toBeVisible();
+
+        fireEvent.change(year, { target: { value: String(embargoEnd) } });
+        fireEvent.blur(year);
+        await waitFor(() => expect(screen.queryByText(/^Year must be between /)).not.toBeInTheDocument());
+    });
+
     it('prefills Version when initialVersion is provided', async () => {
         await render(
             <DataCiteForm

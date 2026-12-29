@@ -194,6 +194,93 @@ describe('IGSN Search', function () {
         );
     });
 
+    it('finds a sample by every form of its IGSN', function (string $storedIgsn, string $search) {
+        createSearchableIgsn($storedIgsn);
+        createSearchableIgsn('10.60510/GFOTHER0002');
+        $this->actingAs($this->user);
+
+        foreach (['list', 'hierarchy'] as $view) {
+            $this->get('/igsns?'.http_build_query(['view' => $view, 'search' => $search]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->has('igsns', 1)
+                    ->where('igsns.0.igsn', $storedIgsn)
+                    ->where('search', $search)
+                );
+        }
+
+        $this->getJson('/igsns/count?'.http_build_query(['search' => $search]))
+            ->assertOk()
+            ->assertJsonPath('filtered_total', 1);
+    })->with([
+        'registered' => '10.60510/GFABC0001',
+        'not registered yet' => 'GFABC0001',
+    ])->with([
+        'GFABC0001',
+        'igsn:GFABC0001',
+        '10.60510/GFABC0001',
+        'doi:10.60510/gfabc0001',
+        'https://doi.org/10.60510/GFABC0001',
+        'http://dx.doi.org/10.60510/GFABC0001',
+        'https://igsn.org/GFABC0001',
+        'https://igsn.org/10.60510/GFABC0001',
+        'https://hdl.handle.net/10273/GFABC0001',
+    ]);
+
+    it('compares a full IGSN DOI with the start of an unregistered IGSN', function () {
+        createSearchableIgsn('ABC_0001');
+        createSearchableIgsn('XABC_0001');
+        createSearchableIgsn('ABC-0001');
+        createSearchableIgsn('10.12345/ABC_0001');
+
+        $this->actingAs($this->user)->get('/igsns?'.http_build_query(['search' => '10.60510/ABC_0001']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('igsns', 1)
+                ->where('igsns.0.igsn', 'ABC_0001')
+            );
+
+        $this->get('/igsns?'.http_build_query(['search' => '10.60510/1']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('igsns', 0));
+    });
+
+    it('finds samples that contain all words in any order, distance and field', function (string $search) {
+        createSearchableIgsn('10.60510/GFABC0001', 'Rock from Ornavasso');
+        createSearchableIgsn('10.60510/GFABC0002', 'Rock from Potsdam');
+        createSearchableIgsn('10.60510/GFOTHER0003', 'Marble of Ornavasso');
+        $this->actingAs($this->user);
+
+        foreach (['list', 'hierarchy'] as $view) {
+            $this->get('/igsns?'.http_build_query(['view' => $view, 'search' => $search]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->has('igsns', 1)
+                    ->where('igsns.0.igsn', '10.60510/GFABC0001')
+                    ->where('search', $search)
+                );
+        }
+
+        $this->getJson('/igsns/count?'.http_build_query(['search' => $search]))
+            ->assertOk()
+            ->assertJsonPath('filtered_total', 1);
+    })->with([
+        'distance' => 'Rock Ornavasso',
+        'order' => 'ornavasso ROCK',
+        'phrase' => '"Rock from Ornavasso"',
+        'phrase and word' => 'Ornavasso "Rock from"',
+        'title and part of the IGSN' => 'Ornavasso GFABC',
+        'title and IGSN link' => 'Rock https://igsn.org/GFABC0001',
+    ]);
+
+    it('finds a quoted phrase only if its words are next to each other', function () {
+        createSearchableIgsn('IGSN-001', 'Rock from Ornavasso');
+
+        $this->actingAs($this->user)->get('/igsns?'.http_build_query(['search' => '"Rock Ornavasso"']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('igsns', 0));
+    });
+
     it('passes search prop back to frontend', function () {
         createSearchableIgsn('IGSN-001', 'Test Sample');
 

@@ -23,10 +23,12 @@ use App\Services\Igsn\IgsnMaterialHierarchyService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use App\Services\Resources\ResourcePartySearchNormalizerService;
 use App\Support\CommunityNames;
+use App\Support\IdentifierSearchQuery;
 use App\Support\LegacyMslScheme;
 use App\Support\PortalCacheNamespace;
 use App\Support\PortalIgsnSearchPattern;
 use App\Support\PortalSubjectNormalizer;
+use App\Support\SearchQueryTerms;
 use App\Support\Traits\ChecksCacheTagging;
 use Closure;
 use Illuminate\Contracts\Pagination\Paginator;
@@ -574,6 +576,9 @@ class PortalSearchService
     /**
      * Apply full-text search across multiple fields.
      *
+     * All words and quoted phrases have to occur, but each of them can occur in
+     * a different field.
+     *
      * @param  Builder<Resource>  $query
      */
     private function applySearchQuery(
@@ -586,20 +591,40 @@ class PortalSearchService
             return;
         }
 
-        $trimmedQuery = trim($searchQuery);
+        $terms = SearchQueryTerms::parse($searchQuery);
         if ($isIgsn) {
-            $this->applyIgsnSearchQuery($query, $trimmedQuery);
+            foreach ($terms as $term) {
+                $this->applyIgsnSearchTerm($query, $term);
+            }
 
             return;
         }
 
-        $searchTerm = '%'.$trimmedQuery.'%';
-        $identifierVariants = $this->identifierSearchVariants($trimmedQuery);
+        $identifier = IdentifierSearchQuery::withoutPrefix($searchQuery);
+
+        $query->where(function (Builder $q) use ($identifier, $includePartyNameSearch, $terms): void {
+            $q->where(function (Builder $termsQuery) use ($includePartyNameSearch, $terms): void {
+                foreach ($terms as $term) {
+                    $this->applySearchTerm($termsQuery, $term, $includePartyNameSearch);
+                }
+            });
+
+            // Identifiers are compared as a whole, and a local sample name can contain spaces.
+            if ($terms !== [$identifier]) {
+                $this->orWhereIdentifier($q, $identifier);
+            }
+        });
+    }
+
+    /** @param Builder<Resource> $query */
+    private function applySearchTerm(Builder $query, string $term, bool $includePartyNameSearch): void
+    {
+        $searchTerm = '%'.$term.'%';
         $partyQueryTerms = $includePartyNameSearch
-            ? $this->partySearchNormalizer->queryTerms($trimmedQuery)
+            ? $this->partySearchNormalizer->queryTerms($term)
             : [];
 
-        $query->where(function (Builder $q) use ($identifierVariants, $partyQueryTerms, $searchTerm): void {
+        $query->where(function (Builder $q) use ($partyQueryTerms, $searchTerm, $term): void {
             // Search in DOI
             $q->where('doi', 'like', $searchTerm)
                 // Search in titles
@@ -674,43 +699,50 @@ class PortalSearchService
                 });
             }
 
-            if ($identifierVariants !== []) {
-                // Alternate identifiers are aliases of the resource itself.
-                $q->orWhereHas('alternateIdentifiers', function (Builder $alternateQuery) use ($identifierVariants): void {
-                    $alternateQuery->whereIn(DB::raw('LOWER(value)'), $identifierVariants);
-                })
-                    // Related identifiers participate in identity lookup only when
-                    // DataCite explicitly marks them as IsIdenticalTo. Citations and
-                    // other related works must not make a resource discoverable as
-                    // though the foreign identifier belonged to it.
-                    ->orWhereHas('relatedIdentifiers', function (Builder $relatedQuery) use ($identifierVariants): void {
-                        $relatedQuery
-                            ->whereIn(DB::raw('LOWER(identifier)'), $identifierVariants)
-                            ->whereHas('relationType', fn (Builder $relationQuery) => $relationQuery->where('slug', 'IsIdenticalTo'));
-                    });
-            }
+            $this->orWhereIdentifier($q, $term);
         });
     }
 
     /** @param Builder<Resource> $query */
-    private function applyIgsnSearchQuery(Builder $query, string $searchQuery): void
+    private function orWhereIdentifier(Builder $query, string $identifier): void
     {
-        $searchPattern = new PortalIgsnSearchPattern($searchQuery);
+        $identifierVariants = IdentifierSearchQuery::identityVariants($identifier);
+
+        // Alternate identifiers are aliases of the resource itself.
+        $query->orWhereHas('alternateIdentifiers', function (Builder $alternateQuery) use ($identifierVariants): void {
+            $alternateQuery->whereIn(DB::raw('LOWER(value)'), $identifierVariants);
+        })
+            // Related identifiers participate in identity lookup only when
+            // DataCite explicitly marks them as IsIdenticalTo. Citations and
+            // other related works must not make a resource discoverable as
+            // though the foreign identifier belonged to it.
+            ->orWhereHas('relatedIdentifiers', function (Builder $relatedQuery) use ($identifierVariants): void {
+                $relatedQuery
+                    ->whereIn(DB::raw('LOWER(identifier)'), $identifierVariants)
+                    ->whereHas('relationType', fn (Builder $relationQuery) => $relationQuery->where('slug', 'IsIdenticalTo'));
+            });
+    }
+
+    /** @param Builder<Resource> $query */
+    private function applyIgsnSearchTerm(Builder $query, string $term): void
+    {
+        $searchPattern = new PortalIgsnSearchPattern($term);
         if ($searchPattern->isMatchAll()) {
             return;
         }
 
         $pattern = $searchPattern->likePattern();
         $namePatterns = array_values(array_unique(array_map(
-            static fn (string $term): string => (new PortalIgsnSearchPattern($term))->likePattern(),
-            $this->partySearchNormalizer->queryTerms($searchQuery),
+            static fn (string $nameTerm): string => (new PortalIgsnSearchPattern($nameTerm))->likePattern(),
+            $this->partySearchNormalizer->queryTerms($term),
         )));
-        $identifierPatterns = array_values(array_unique(array_map(
-            static fn (string $term): string => (new PortalIgsnSearchPattern($term))->likePattern(),
-            $this->identifierSearchVariants($searchQuery, allowWildcard: true),
-        )));
+        $identifierVariants = IdentifierSearchQuery::identityVariants($term, allowWildcard: true);
+        $identifierPatterns = array_map(
+            static fn (string $variant): string => (new PortalIgsnSearchPattern($variant))->likePattern(),
+            $identifierVariants,
+        );
 
-        $query->where(function (Builder $resourceQuery) use ($pattern, $namePatterns, $identifierPatterns): void {
+        $query->where(function (Builder $resourceQuery) use ($pattern, $namePatterns, $identifierVariants, $identifierPatterns): void {
             $resourceQuery->whereRaw("LOWER(resources.doi) LIKE ? ESCAPE '!'", [$pattern])
                 ->orWhereHas('titles', static fn (Builder $titleQuery): Builder => $titleQuery
                     ->whereRaw("LOWER(value) LIKE ? ESCAPE '!'", [$pattern]))
@@ -730,6 +762,21 @@ class PortalSearchService
                             }
                         });
                 });
+            }
+
+            foreach ($identifierVariants as $index => $variant) {
+                $identifierPattern = $identifierPatterns[$index];
+                if (str_contains($variant, '/')) {
+                    $resourceQuery->orWhereRaw("LOWER(resources.doi) LIKE ? ESCAPE '!'", [$identifierPattern]);
+
+                    continue;
+                }
+
+                // Until a sample is registered, it can be stored under its bare IGSN.
+                // Compare from the start, as a complete DOI does after its slash.
+                $resourceQuery->orWhere(static fn (Builder $bareIgsnQuery): Builder => $bareIgsnQuery
+                    ->where('resources.doi', 'not like', '%/%')
+                    ->whereRaw("LOWER(resources.doi) LIKE ? ESCAPE '!'", [substr($identifierPattern, 1)]));
             }
 
             if ($identifierPatterns !== []) {
@@ -764,59 +811,6 @@ class PortalSearchService
             'resource_listing_projections',
             'party_name_search_text',
         );
-    }
-
-    /**
-     * Produce identity aliases for common IGSN representations.
-     *
-     * @return list<string> Lower-case variants suitable for exact or wildcard comparisons.
-     */
-    private function identifierSearchVariants(string $query, bool $allowWildcard = false): array
-    {
-        $identifier = preg_replace(
-            '#^https?://(?:(?:www\.)?igsn\.org|hdl\.handle\.net|(?:dx\.)?doi\.org)/?#i',
-            '',
-            trim($query),
-        );
-
-        if (! is_string($identifier)) {
-            return [];
-        }
-
-        $identifier = preg_replace('/^doi:\s*/i', '', $identifier);
-
-        if (! is_string($identifier) || $identifier === '') {
-            return [];
-        }
-
-        $variants = [$identifier];
-
-        // Whitespace cannot occur in an IGSN alias, but it is valid in an
-        // exact alternate identifier such as a local sample name.
-        if (preg_match('/\s/', $identifier) === 1) {
-            return array_map(strtolower(...), $variants);
-        }
-
-        $suffixPattern = $allowWildcard
-            ? '[A-Za-z0-9*][A-Za-z0-9._*-]*'
-            : '[A-Za-z0-9][A-Za-z0-9._-]*';
-
-        if (preg_match('#^10273/('.$suffixPattern.')$#i', $identifier, $matches) === 1) {
-            if (str_replace('*', '', $matches[1]) !== '') {
-                $variants[] = $matches[1];
-            }
-            $variants[] = '10.60510/'.$matches[1];
-        } elseif (preg_match('#^10\.60510/('.$suffixPattern.')$#i', $identifier, $matches) === 1) {
-            if (str_replace('*', '', $matches[1]) !== '') {
-                $variants[] = $matches[1];
-            }
-            $variants[] = '10273/'.$matches[1];
-        } elseif (preg_match('/^(?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{4,}$/', $identifier) === 1) {
-            $variants[] = '10273/'.$identifier;
-            $variants[] = '10.60510/'.$identifier;
-        }
-
-        return array_values(array_unique(array_map(strtolower(...), $variants)));
     }
 
     /**

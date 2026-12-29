@@ -121,6 +121,23 @@ describe('CoverageEntry', () => {
             expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
         });
 
+        test('expands for each new validation error and can be collapsed in between', async () => {
+            const user = userEvent.setup();
+            const props = { ...defaultProps, initiallyExpanded: false };
+            const { rerender } = render(<CoverageEntry {...props} />);
+            expect(screen.getByRole('button', { name: 'Expand entry' })).toBeInTheDocument();
+
+            const validationError = { message: 'Reversed latitudes' };
+            rerender(<CoverageEntry {...props} validationError={validationError} />);
+            await user.click(screen.getByRole('button', { name: 'Collapse entry' }));
+
+            rerender(<CoverageEntry {...props} validationError={validationError} />);
+            expect(screen.getByRole('button', { name: 'Expand entry' })).toBeInTheDocument();
+
+            rerender(<CoverageEntry {...props} validationError={{ ...validationError }} />);
+            expect(screen.getByRole('button', { name: 'Collapse entry' })).toBeInTheDocument();
+        });
+
         test('keeps long descriptions shrinkable and preserves the full value when expanded', async () => {
             const user = userEvent.setup();
             const description =

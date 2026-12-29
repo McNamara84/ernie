@@ -37,6 +37,8 @@ export interface ErrorFieldMappingContext {
     descriptionIds?: readonly string[];
     /** Date rows in submitted order; empty editor rows are omitted from the payload. */
     dateEntries?: readonly { id: string; isRange: boolean }[];
+    /** Displayed card position of each related work in submitted order; cards are sorted and empty ones are omitted from the payload. */
+    relatedWorkPositions?: readonly number[];
 }
 
 /**
@@ -83,6 +85,26 @@ const SIMPLE_FIELD_MAP: Record<string, string> = {
     language: '#language',
     community_id: '#community',
     communities: '#community',
+};
+
+/** Element IDs of the coverage fields. They repeat in every expanded coverage entry. */
+const COVERAGE_FIELD_IDS: Record<string, string> = {
+    latMin: 'lat-min',
+    latMax: 'lat-max',
+    lonMin: 'lon-min',
+    lonMax: 'lon-max',
+    startDate: 'start-date',
+    startTime: 'start-time',
+    endDate: 'end-date',
+    endTime: 'end-time',
+    timezone: 'timezone',
+};
+
+/** Suffixes of the element IDs in a related work card. */
+const RELATED_WORK_FIELD_IDS: Record<string, string> = {
+    identifier: 'identifier',
+    identifierType: 'identifier-type',
+    relationType: 'relation-type',
 };
 
 /**
@@ -228,11 +250,22 @@ function resolveFieldSelector(backendKey: string, context: ErrorFieldMappingCont
 
                 return fieldName ? `[id="${entry.id}-${fieldName}"]` : null;
             }
+            case 'spatialTemporalCoverages': {
+                const fieldId = COVERAGE_FIELD_IDS[subfield];
+                const entrySelector = `[data-testid="coverage-entry-${index}"]`;
+
+                // A collapsed entry renders no fields, so only its expand button matches then.
+                return fieldId ? `${entrySelector} #${fieldId}, ${entrySelector} [aria-label="Expand entry"]` : null;
+            }
+            case 'relatedIdentifiers': {
+                const fieldId = RELATED_WORK_FIELD_IDS[subfield];
+                const position = context.relatedWorkPositions?.[Number(index)];
+
+                return fieldId && position !== undefined ? `#related-work-${position}-${fieldId}` : null;
+            }
             // The following field components do not have stable data-testid attributes yet.
             // Return null to fall back to opening the correct accordion section.
             case 'fundingReferences':
-            case 'relatedIdentifiers':
-            case 'spatialTemporalCoverages':
             case 'instruments':
                 return null;
             default:

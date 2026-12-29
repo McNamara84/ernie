@@ -964,6 +964,19 @@ describe('Docs page', () => {
         },
     );
 
+    it('explains which impossible values Validate rejects', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openDatasetsTab(user);
+
+        const yearHelp = screen.getByText(/The year must be between 1900 and next year/i);
+        expect(yearHelp).toHaveTextContent('With Embargoed access, it can be as late as the year of the Available date');
+        expect(screen.getByText(/bounds for bounding boxes/i)).toHaveTextContent(
+            'Validate rejects a minimum latitude that is greater than the maximum latitude',
+        );
+        expect(screen.getByText(/entries of type DOI that are not a DOI/i)).toHaveTextContent('Correct the identifier or choose another type');
+    });
+
     it('documents forthcoming publications and independent version notices for dataset users', async () => {
         const { user } = renderDocsPage('beginner');
 
@@ -1637,6 +1650,9 @@ describe('Docs page', () => {
         expect(screen.getByText(/Choose a suggestion to add it as an exact keyword chip/i)).toBeInTheDocument();
         const menuHelp = screen.getByText(/the suggestions menu closes when no keywords match or you have already selected every match/i);
         expect(menuHelp).toHaveTextContent('press Enter to search for the text you typed, even when the menu is closed');
+        const severalWordsHelp = screen.getByText(/if you enter several words, both portals find the records that contain all of them/i);
+        expect(severalWordsHelp).toHaveTextContent('put them in quotation marks, for example "Rock from Ornavasso"');
+        expect(severalWordsHelp).toHaveTextContent('The search fields of the Resources List and the IGSNs List');
         expect(
             screen.getByText(/normal text search also finds Authors, Contributors, and Contact Persons by person or institution name/i),
         ).toBeInTheDocument();
@@ -1764,6 +1780,27 @@ describe('Docs page', () => {
         expect(screen.getByText(/Contact original repository/)).toBeInTheDocument();
         expect(screen.getByText(/keeps the repository email address on the server and never exposes it/i)).toBeInTheDocument();
         expect(screen.getByText(/shown only when the corresponding metadata contains a complete, valid email address/i)).toBeInTheDocument();
+    });
+
+    it('explains the separators between the levels of a rock classification in an IGSN CSV', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openPhysicalSamplesTab(user);
+
+        const levelsHelp = screen.getByText(/ERNIE also accepts a hyphen between the levels/i);
+        expect(levelsHelp).toHaveTextContent('such as Metamorphic>Granulite');
+        expect(levelsHelp).toHaveTextContent('saves Metamorphic-Granulite as Metamorphic>Granulite');
+    });
+
+    it('explains which values the IGSN CSV import rejects and that a missing parent is only a warning', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openPhysicalSamplesTab(user);
+
+        expect(screen.getByText(/Coordinates in decimal degrees/i)).toHaveTextContent('from -90 to 90 and from -180 to 180');
+        expect(screen.getByText(/The maximum depth must not be lower than the minimum depth/i)).toBeInTheDocument();
+        expect(screen.getByText(/neither in ERNIE nor in the file/i)).toHaveTextContent('the sample is still imported and the Import Hub shows a warning');
+        expect(screen.getByText(/reversed depth or date range/i)).toHaveTextContent('lists every affected row with its column');
     });
 
     it('shows IGSN administration for admins', async () => {

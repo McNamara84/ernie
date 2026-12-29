@@ -76,6 +76,22 @@ it('finds creator and contributor names in normalized partial forms', function (
             ]]));
 })->with(['Hans', 'HansPeter', 'peter', 'PETER HANS', 'Hans, Peter']);
 
+it('finds a DOI that is entered as a link or with a label', function (string $search): void {
+    ['resource' => $resource] = createResourcePartySearchFixture();
+
+    get(route('resources', ['search' => $search]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('resources', 1)
+            ->where('resources.0.id', $resource->id));
+})->with([
+    'https://doi.org/10.5880/party-search-target',
+    'http://dx.doi.org/10.5880/PARTY-search-target',
+    'https://doi.org/10.5880%2Fparty-search-target',
+    'doi:10.5880/party-search-target',
+    'DOI: 10.5880/party-search-target',
+]);
+
 it('indexes and displays the resource-specific creator name instead of the shared person spelling', function (): void {
     $resource = Resource::factory()->create();
     $person = Person::factory()->create(['given_name' => 'Philipp', 'family_name' => 'Sommer']);
@@ -135,6 +151,28 @@ it('returns separate stable matches for different identities and supports instit
             ->where('resources.0.search_matches.1.roles', ['contributor']));
 });
 
+it('names an institution that is an author', function (string $search): void {
+    $resource = Resource::factory()->create();
+    Title::factory()->create(['resource_id' => $resource->id, 'value' => 'Tide gauge record']);
+    ResourceCreator::factory()
+        ->forInstitution(Institution::factory()->create(['name' => 'Northern Sea Observatory']))
+        ->create(['resource_id' => $resource->id]);
+    app(ResourceListingProjectionRefreshService::class)->flushPending();
+
+    get(route('resources', ['search' => $search]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('resources', 1)
+            ->where('resources.0.search_matches', [[
+                'display_value' => 'Northern Sea Observatory',
+                'matched_field' => 'name',
+                'roles' => ['author'],
+            ]]));
+})->with([
+    'words of the name' => 'Observatory northern',
+    'name and title' => 'gauge Observatory',
+]);
+
 it('derives each compact role-label combination from the matching identity', function (
     bool $hasCreator,
     bool $creatorIsContact,
@@ -185,6 +223,40 @@ it('keeps title and DOI matches while returning no party annotation', function (
             ->where('resources.0.id', $resource->id)
             ->where('resources.0.search_matches', []));
 })->with(['ocean record', 'party-search-target']);
+
+it('finds resources that contain all words in any order, distance and field', function (string $search, array $matchingNames): void {
+    ['resource' => $resource] = createResourcePartySearchFixture();
+    $other = Resource::factory()->create(['doi' => '10.5880/other-ocean']);
+    Title::factory()->create(['resource_id' => $other->id, 'value' => 'Another ocean record']);
+    app(ResourceListingProjectionRefreshService::class)->flushPending();
+
+    get(route('resources', ['search' => $search]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('resources', 1)
+            ->where('resources.0.id', $resource->id)
+            ->where('resources.0.search_matches', fn ($matches): bool => $matches->pluck('display_value')->all() === $matchingNames));
+
+    getJson(route('resources.count', ['search' => $search]))
+        ->assertOk()
+        ->assertJsonPath('total', 1);
+})->with([
+    'distance' => ['unrelated record', []],
+    'order' => ['record unrelated', []],
+    'phrase' => ['"unrelated ocean"', []],
+    'phrase and word' => ['record "Unrelated ocean"', []],
+    'title and name' => ['ocean Hans', ['Hans, Peter']],
+    'title and email' => ['ocean hans@peter', ['Hans@Peter.Egal']],
+    'title and DOI link' => ['ocean https://doi.org/10.5880/party-search-target', []],
+]);
+
+it('finds a quoted phrase only if its words are next to each other', function (): void {
+    createResourcePartySearchFixture();
+
+    get(route('resources', ['search' => '"unrelated record"']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('resources', 0));
+});
 
 it('does not add typo tolerance and treats SQL wildcard characters literally', function (): void {
     createResourcePartySearchFixture();

@@ -27,6 +27,7 @@ use App\Services\PortalSearchService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
 
@@ -286,6 +287,129 @@ it('keeps wildcard-only identity suffixes within the requested namespace aliases
     expect(collect(igsnNameSearchIds('10273/*'))->sort()->values()->all())->toBe($expected)
         ->and(collect(igsnNameSearchIds('10.60510/**'))->sort()->values()->all())->toBe($expected);
 });
+
+it('finds a sample by every form of its IGSN', function (string $storedIgsn, string $query): void {
+    $sample = createIgsnNameSearchResource($this->igsnType, $this->mainTitleType);
+    $sample->update(['doi' => $storedIgsn]);
+    createIgsnNameSearchResource($this->igsnType, $this->mainTitleType)->update(['doi' => '10.60510/GFOTHER0002']);
+
+    expect(igsnNameSearchIds($query))->toBe([$sample->id]);
+})->with([
+    'registered' => '10.60510/GFABC0001',
+    'not registered yet' => 'GFABC0001',
+])->with([
+    'GFABC0001',
+    'igsn:GFABC0001',
+    'IGSN: gfabc0001',
+    '10.60510/GFABC0001',
+    '10.60510/GFABC*1',
+    'doi:10.60510/GFABC0001',
+    'https://doi.org/10.60510/GFABC0001',
+    'http://dx.doi.org/10.60510/gfabc0001',
+    'https://igsn.org/GFABC0001',
+    'http://www.igsn.org/GFABC0001',
+    'https://igsn.org/10.60510/GFABC0001',
+    'https://hdl.handle.net/10273/GFABC0001',
+]);
+
+it('compares a full IGSN DOI with the start of an unregistered IGSN', function (): void {
+    $sample = createIgsnNameSearchResource($this->igsnType, $this->mainTitleType);
+    $sample->update(['doi' => 'ABC0001']);
+    createIgsnNameSearchResource($this->igsnType, $this->mainTitleType)->update(['doi' => 'XABC0001']);
+    createIgsnNameSearchResource($this->igsnType, $this->mainTitleType)->update(['doi' => '10.83279/ABC0001']);
+
+    expect(igsnNameSearchIds('10.60510/ABC0001'))->toBe([$sample->id])
+        ->and(igsnNameSearchIds('10.60510/1'))->toBe([]);
+});
+
+it('names the matching local sample when the search has an IGSN prefix', function (): void {
+    $sample = createIgsnNameSearchResource($this->igsnType, $this->mainTitleType);
+    AlternateIdentifier::query()->create([
+        'resource_id' => $sample->id,
+        'type' => 'Local sample name',
+        'value' => 'LOCAL-7002',
+        'position' => 0,
+    ]);
+
+    $this->withoutVite()->get(route('portal.igsn', ['q' => 'igsn:LOCAL-7002']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('resources', 1)
+            ->where('resources.0.sampleNameMatches.0.display_value', 'LOCAL-7002'));
+});
+
+it('finds samples that contain all words in any order and distance', function (string $query): void {
+    $sample = createIgsnNameSearchResource($this->igsnType, $this->mainTitleType, 'Rock from Ornavasso');
+    createIgsnNameSearchResource($this->igsnType, $this->mainTitleType, 'Rock from Potsdam');
+    createIgsnNameSearchResource($this->igsnType, $this->mainTitleType, 'Marble of Ornavasso');
+
+    expect(igsnNameSearchIds($query))->toBe([$sample->id]);
+})->with([
+    'Ornavasso Rock',
+    'rock ORNAVASSO',
+    'Orna*so * Rock',
+    '"Rock from" Ornavasso',
+    '"Rock from Ornavasso"',
+    '"Rock*Ornavasso"',
+]);
+
+it('finds a quoted phrase only if its words are next to each other', function (): void {
+    createIgsnNameSearchResource($this->igsnType, $this->mainTitleType, 'Rock from Ornavasso');
+
+    expect(igsnNameSearchIds('"Ornavasso Rock"'))->toBe([])
+        ->and(igsnNameSearchIds('"Rock Ornavasso"'))->toBe([]);
+});
+
+it('finds words that occur in different fields of a sample', function (): void {
+    $sample = createIgsnNameSearchResource($this->igsnType, $this->mainTitleType, 'Rock from Ornavasso');
+    $sample->update(['doi' => '10.60510/GFABC0001']);
+    createIgsnNameSearchResource($this->igsnType, $this->mainTitleType, 'Rock from Ornavasso');
+    AlternateIdentifier::query()->create([
+        'resource_id' => $sample->id,
+        'type' => 'Local sample name',
+        'value' => 'Marble 12',
+        'position' => 0,
+    ]);
+    ResourceContributor::factory()->forPerson(Person::factory()->create([
+        'given_name' => 'Ada', 'family_name' => 'Lovelace',
+    ]))->create(['resource_id' => $sample->id]);
+
+    expect(igsnNameSearchIds('rock Lovelace'))->toBe([$sample->id])
+        ->and(igsnNameSearchIds('Ornavasso marble'))->toBe([$sample->id])
+        ->and(igsnNameSearchIds('Rock igsn:GFABC0001'))->toBe([$sample->id])
+        ->and(igsnNameSearchIds('Potsdam Lovelace'))->toBe([]);
+});
+
+it('names the people and sample names that match words outside the title', function (string $query, array $names, array $sampleNames): void {
+    $sample = createIgsnNameSearchResource($this->igsnType, $this->mainTitleType, 'Rock from Ornavasso');
+    foreach (['Marble 12', 'Rock 7'] as $position => $value) {
+        AlternateIdentifier::query()->create([
+            'resource_id' => $sample->id,
+            'type' => 'Local sample name',
+            'value' => $value,
+            'position' => $position,
+        ]);
+    }
+    foreach ([['Ada', 'Lovelace'], ['Ada', 'Fromm']] as $position => [$givenName, $familyName]) {
+        ResourceCreator::factory()->forPerson(Person::factory()->create([
+            'given_name' => $givenName, 'family_name' => $familyName,
+        ]))->create(['resource_id' => $sample->id, 'position' => $position]);
+    }
+
+    $this->withoutVite()->get(route('portal.igsn', ['q' => $query]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('resources', 1)
+            ->where('resources.0.searchMatches', fn ($matches): bool => $matches->pluck('display_value')->all() === $names)
+            ->where('resources.0.sampleNameMatches', fn ($matches): bool => $matches->pluck('display_value')->all() === $sampleNames));
+})->with([
+    'only words of the title' => ['Rock from Ornavasso', [], []],
+    'name and title' => ['Lovelace from Rock', ['Lovelace, Ada'], []],
+    'full name' => ['Ada Lovelace', ['Lovelace, Ada'], []],
+    'two names' => ['Lovelace Fromm', ['Lovelace, Ada', 'Fromm, Ada'], []],
+    'sample name and title' => ['Ornavasso marble', [], ['Marble 12']],
+    'full sample name' => ['7 rock', [], ['Rock 7']],
+]);
 
 it('refreshes and removes separate name terms when resource parties change', function (): void {
     $resource = createIgsnNameSearchResource($this->igsnType, $this->mainTitleType);

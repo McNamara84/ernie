@@ -109,7 +109,8 @@ CSV);
 
     nextIgsnCsvImportJob()->fire();
     $this->getJson($url)->assertOk()->assertJsonPath('status', 'completed')
-        ->assertJsonPath('created', 1)->assertJsonPath('processed', 1)->assertJsonPath('errors', [])->assertJsonPath('warnings', []);
+        ->assertJsonPath('created', 1)->assertJsonPath('processed', 1)->assertJsonPath('errors', [])
+        ->assertJsonCount(1, 'warnings')->assertJsonPath('warnings.0.field', 'parent_igsn');
     Storage::disk('local')->assertMissing($run->filePath());
 
     $expectedWorks = [
@@ -350,6 +351,105 @@ CSV);
         ->assertJsonPath('errors.0.row', 3)
         ->assertJsonPath('errors.0.message', 'Unsupported IGSN classification for Rock, Mineral: bogus term');
     expect(Resource::whereIn('doi', ['IMPORT.VALID', 'IMPORT.INVALID'])->exists())->toBeFalse();
+});
+
+it('imports rock classifications with hyphens between the levels', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|material|classification
+IMPORT.HYPHEN|Core|Rock|Metamorphic-Granulite
+IMPORT.CANONICAL|Core|Rock|Metamorphic>Calc-Silicate
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')
+        ->assertJsonPath('created', 2)
+        ->assertJsonPath('errors', []);
+
+    $classification = Resource::where('doi', 'IMPORT.HYPHEN')->sole()->igsnClassifications()->sole();
+    expect($classification->value)->toBe('Metamorphic>Granulite')
+        ->and($classification->classification_type?->value)->toBe('rock')
+        ->and(Resource::where('doi', 'IMPORT.CANONICAL')->sole()->igsnClassifications()->sole()->value)->toBe('Metamorphic>Calc-Silicate');
+});
+
+it('lists every row whose classification cannot be converted', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|material|classification
+IMPORT.FIRST|Core|Rock|Metamorphic-Granite
+IMPORT.HYPHEN|Core|Rock|Metamorphic-Granulite
+IMPORT.SECOND|Core|Rock|Igneous-Granulite
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+
+    $run = $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'failed')
+        ->assertJsonPath('created', 0);
+    expect(array_column($run->json('errors'), 'message', 'row'))->toBe([
+        2 => 'Unsupported IGSN rock classification: Metamorphic-Granite',
+        4 => 'Unsupported IGSN rock classification: Igneous-Granulite',
+    ]);
+});
+
+it('rejects impossible values with their row and column before storing any samples', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|latitude|longitude|depth_min|depth_max|collection_start_date|collection_end_date
+IMPORT.VALID|Core|52.38|13.06|10|50|2024-05-01|2024-05-02
+IMPORT.LATITUDE|Core|95|13.06||||
+IMPORT.LONGITUDE|Core|52.38|-180.5||||
+IMPORT.DEPTH|Core|||50|10||
+IMPORT.DATE|Core|||||2024-05-02|2024-05-01
+MTCL bad igsn!|Core||||||
+CSV);
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => $file])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+
+    $run = $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'failed')
+        ->assertJsonPath('created', 0);
+    expect(array_map(fn (array $error): array => [$error['row'], $error['field'], $error['identifier']], $run->json('errors')))->toBe([
+        [3, 'latitude', 'IMPORT.LATITUDE'],
+        [4, 'longitude', 'IMPORT.LONGITUDE'],
+        [5, 'depth_max', 'IMPORT.DEPTH'],
+        [6, 'collection_end_date', 'IMPORT.DATE'],
+        [7, 'igsn', 'MTCL bad igsn!'],
+    ])->and($run->json('errors.0.message'))->toBe('The value 95 in column latitude must be between -90 and 90.')
+        ->and(Resource::query()->exists())->toBeFalse();
+});
+
+it('imports samples with a missing parent and warns only about parents that are neither stored nor in the file', function (): void {
+    config(['datacite.production.igsn_prefix' => '10.60510']);
+    $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile("igsn|name\nSTORED.PARENT|Hole")])->assertAccepted();
+    nextIgsnCsvImportJob()->fire();
+    nextIgsnCsvImportJob()->fire();
+
+    $rows = [
+        'CHILD.STORED|Core|https://doi.org/10.60510/stored.parent',
+        'CHILD.BEFORE|Core|10.60510/file.last',
+        'FILE.FIRST|Hole|N/A',
+        'CHILD.MISSING|Core|MISSING.PARENT',
+        // Two write batches, so that each parent is stored in a different one than its child.
+        ...array_map(fn (int $number): string => "FILLER.{$number}|Core|", range(1, 20)),
+        'CHILD.AFTER|Core|file.first',
+        'CHILD.INVALID|Core|not an igsn!',
+        'FILE.LAST|Hole|',
+    ];
+    $receipt = $this->postJson('/dashboard/upload-igsn-csv', ['file' => igsnCsvImportFile("igsn|name|parent_igsn\n".implode("\n", $rows))])->assertAccepted();
+    foreach (range(1, 3) as $ignored) {
+        nextIgsnCsvImportJob()->fire();
+    }
+
+    $this->getJson($receipt->json('status_url'))->assertOk()
+        ->assertJsonPath('status', 'completed')
+        ->assertJsonPath('created', count($rows))
+        ->assertJsonPath('errors', [])
+        ->assertJsonPath('warnings', [
+            ['row' => 5, 'field' => 'parent_igsn', 'message' => "Parent IGSN 'MISSING.PARENT' is neither in ERNIE nor in this file. Check it, or import the parent later."],
+            ['row' => 27, 'field' => 'parent_igsn', 'message' => "Parent IGSN 'not an igsn!' is neither in ERNIE nor in this file. Check it, or import the parent later."],
+        ]);
+    expect(Resource::where('doi', 'CHILD.MISSING')->sole()->relatedIdentifiers()->sole()->identifier)->toBe('MISSING.PARENT');
 });
 
 it('returns the same run for an idempotent retry and rejects conflicting contents', function (): void {

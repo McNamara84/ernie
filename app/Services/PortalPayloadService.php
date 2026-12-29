@@ -6,8 +6,10 @@ namespace App\Services;
 
 use App\Enums\PortalScope;
 use App\Models\AlternateIdentifier;
+use App\Models\Title;
 use App\Services\Resources\ResourcePartySearchMatchService;
 use App\Support\PortalIgsnSearchPattern;
+use App\Support\SearchQueryTerms;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
@@ -35,19 +37,17 @@ final class PortalPayloadService
             : null;
 
         $resourceModels = new Collection($paginator->items());
-        $query = is_string($filters['query']) ? $filters['query'] : null;
-        $igsnPattern = $scope === PortalScope::IGSN && $query !== null
-            ? new PortalIgsnSearchPattern(trim($query))
-            : null;
-        $matchesByResource = $igsnPattern?->isMatchAll() === true
-            ? []
-            : $this->partySearchMatchService->resolveNames(
-                $resourceModels,
-                $query,
-                allowWildcard: $scope === PortalScope::IGSN,
-            );
-        $sampleNameMatches = $igsnPattern !== null && ! $igsnPattern->isMatchAll()
-            ? $this->sampleNameMatches($resourceModels, $igsnPattern)
+        $query = is_string($filters['query']) ? $filters['query'] : '';
+        if ($scope === PortalScope::IGSN && (new PortalIgsnSearchPattern($query))->isMatchAll()) {
+            $query = '';
+        }
+        $matchesByResource = $this->partySearchMatchService->resolveNames(
+            $resourceModels,
+            $query,
+            allowWildcard: $scope === PortalScope::IGSN,
+        );
+        $sampleNameMatches = $scope === PortalScope::IGSN
+            ? $this->sampleNameMatches($resourceModels, SearchQueryTerms::parse($query))
             : [];
 
         $resources = $resourceModels
@@ -93,40 +93,64 @@ final class PortalPayloadService
     }
 
     /**
+     * Follows the rule for parties: names with all terms, or else names with a term
+     * that is missing in the DOI and titles.
+     *
      * @param  Collection<int, \App\Models\Resource>  $resources
+     * @param  list<string>  $terms
      * @return array<int, list<array{label: string, display_value: string}>>
      */
-    private function sampleNameMatches(Collection $resources, PortalIgsnSearchPattern $pattern): array
+    private function sampleNameMatches(Collection $resources, array $terms): array
     {
-        if ($resources->isEmpty()) {
+        if ($resources->isEmpty() || $terms === []) {
             return [];
         }
 
         $matches = [];
-        $seen = [];
-        $identifiers = AlternateIdentifier::query()
+        $identifiersByResource = AlternateIdentifier::query()
             ->whereIn('resource_id', $resources->modelKeys())
             ->whereIn('type', ['Local accession number', 'Local sample name'])
             ->orderBy('resource_id')
             ->orderBy('position')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->unique(static fn (AlternateIdentifier $identifier): string => implode("\0", [
+                $identifier->resource_id,
+                $identifier->type,
+                mb_strtolower($identifier->value),
+            ]))
+            ->groupBy('resource_id');
 
-        foreach ($identifiers as $identifier) {
-            if (! $pattern->matches($identifier->value)) {
+        foreach ($resources as $resource) {
+            $identifiers = $identifiersByResource->get($resource->id);
+            if ($identifiers === null) {
                 continue;
             }
 
-            $key = $identifier->type."\0".mb_strtolower($identifier->value);
-            if (isset($seen[$identifier->resource_id][$key])) {
-                continue;
+            $matching = $identifiers->filter(static fn (AlternateIdentifier $identifier): bool => SearchQueryTerms::missingIn(
+                $terms,
+                [$identifier->value],
+                allowWildcard: true,
+            ) === []);
+            if ($matching->isEmpty()) {
+                $otherTerms = SearchQueryTerms::missingIn(
+                    $terms,
+                    [(string) $resource->doi, ...$resource->titles->map(static fn (Title $title): string => $title->value)->all()],
+                    allowWildcard: true,
+                );
+                $matching = $identifiers->filter(static fn (AlternateIdentifier $identifier): bool => SearchQueryTerms::missingIn(
+                    $otherTerms,
+                    [$identifier->value],
+                    allowWildcard: true,
+                ) !== $otherTerms);
             }
 
-            $seen[$identifier->resource_id][$key] = true;
-            $matches[$identifier->resource_id][] = [
-                'label' => $identifier->type,
-                'display_value' => $identifier->value,
-            ];
+            foreach ($matching as $identifier) {
+                $matches[$resource->id][] = [
+                    'label' => $identifier->type,
+                    'display_value' => $identifier->value,
+                ];
+            }
         }
 
         return $matches;

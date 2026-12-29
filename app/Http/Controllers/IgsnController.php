@@ -49,6 +49,8 @@ use App\Services\Resources\IgsnListingHierarchyIndexService;
 use App\Services\Resources\IgsnListingHierarchyQueryService;
 use App\Services\Resources\IgsnListingQueryService;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
+use App\Support\IdentifierSearchQuery;
+use App\Support\SearchQueryTerms;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Client\RequestException;
@@ -1132,26 +1134,44 @@ class IgsnController extends Controller
     /**
      * Apply text search filter to the query.
      *
-     * Searches in the DOI field (where IGSN is stored) and in title values.
+     * All words and quoted phrases have to occur in the DOI field (where IGSN is stored)
+     * or in title values.
      *
      * @param  Builder<Resource>  $query
      */
     private function applySearch(Builder $query, string $search): void
     {
-        if ($search === '') {
-            return;
+        foreach (SearchQueryTerms::parse($search) as $term) {
+            $this->applySearchTerm($query, $term);
         }
+    }
 
+    /**
+     * A complete IGSN DOI also finds samples that are stored under their bare IGSN.
+     *
+     * @param  Builder<Resource>  $query
+     */
+    private function applySearchTerm(Builder $query, string $term): void
+    {
         // Escape SQL LIKE meta-characters so %, _ and \ in user input are treated literally.
         // Use an explicit ESCAPE clause so this works on both MySQL and SQLite.
-        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
-        $pattern = "%{$escaped}%";
+        $escape = static fn (string $value): string => str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
+        $pattern = "%{$escape($term)}%";
 
-        $query->where(function (Builder $q) use ($pattern): void {
+        $query->where(function (Builder $q) use ($term, $escape, $pattern): void {
             $q->whereRaw('doi like ? escape ?', [$pattern, '\\'])
                 ->orWhereHas('titles', function (Builder $titleQuery) use ($pattern): void {
                     $titleQuery->whereRaw('value like ? escape ?', [$pattern, '\\']);
                 });
+
+            foreach (IdentifierSearchQuery::identityVariants($term) as $variant) {
+                $q->orWhere(static function (Builder $igsnQuery) use ($variant, $escape): void {
+                    $igsnQuery->whereRaw('doi like ? escape ?', [$escape($variant).'%', '\\']);
+                    if (! str_contains($variant, '/')) {
+                        $igsnQuery->where('doi', 'not like', '%/%');
+                    }
+                });
+            }
         });
     }
 

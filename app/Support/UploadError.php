@@ -90,13 +90,14 @@ final readonly class UploadError
     /**
      * Convert legacy error format to UploadError.
      *
-     * @param  array{row?: int, igsn?: string, message?: string}  $legacyError
+     * @param  array{row?: int, field?: string, igsn?: string, message?: string}  $legacyError
      */
     public static function fromLegacyError(array $legacyError, UploadErrorCode $code): self
     {
         return new self(
             code: $code,
             customMessage: $legacyError['message'] ?? null,
+            field: $legacyError['field'] ?? null,
             row: $legacyError['row'] ?? null,
             identifier: $legacyError['igsn'] ?? null,
         );

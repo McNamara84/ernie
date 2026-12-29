@@ -69,7 +69,7 @@ final class IgsnHierarchyReferenceService
                     if ($value === null) {
                         continue;
                     }
-                    $key = $this->identifierKey($value, $relation->type === 'DOI');
+                    $key = self::identifierKey($value, $relation->type === 'DOI');
                     if ($relation->kind === 'IsPartOf' && $relation->type === 'IGSN') {
                         // An invalid or conflicting parent must not silently select a fallback.
                         $parents[$key ?? 'invalid:'.$value] = $key;
@@ -79,7 +79,7 @@ final class IgsnHierarchyReferenceService
                 }
 
                 $legacy = is_string($row->legacy_parent) ? IgsnIdentifier::parentDeclaration($row->legacy_parent) : null;
-                if ($legacy !== null && ($key = $this->identifierKey($legacy)) !== null) {
+                if ($legacy !== null && ($key = self::identifierKey($legacy)) !== null) {
                     $targets['legacy'][$key] = true;
                 }
                 foreach ($targets as $kind => $keys) {
@@ -89,7 +89,7 @@ final class IgsnHierarchyReferenceService
                 }
                 $sources[$id] = [
                     'resource_id' => $id,
-                    'identifier_key' => $this->identifierKey((string) $row->doi),
+                    'identifier_key' => self::identifierKey((string) $row->doi),
                     'declared_parent_id' => $row->parent_resource_id === null ? null : (int) $row->parent_resource_id,
                     'declared_parent_key' => count($parents) === 1 ? reset($parents) : null,
                     'has_parent_declaration' => $row->parent_resource_id !== null || $parents !== [],
@@ -101,7 +101,8 @@ final class IgsnHierarchyReferenceService
         return [$sources, $references];
     }
 
-    private function identifierKey(string $identifier, bool $doiOnly = false): ?string
+    /** Two identifiers with the same key name the same sample. */
+    public static function identifierKey(string $identifier, bool $doiOnly = false): ?string
     {
         $value = IgsnIdentifier::completeDoi($identifier);
         if (! $doiOnly) {
