@@ -18,6 +18,10 @@
         ],
         "fixes": [
             {
+                "title": "Impossible values in IGSN CSV files",
+                "description": "The IGSN CSV import now rejects files with invalid IGSNs, coordinates outside the valid range, or depth and date ranges that end before they start. The Import Hub lists every affected row with its column. Samples whose parent IGSN is missing are still imported, now with a warning."
+            },
+            {
                 "title": "Rock classifications with hyphens in IGSN CSV files",
                 "description": "The IGSN CSV import no longer rejects a file because its rock classifications have a hyphen between the levels. Metamorphic-Granulite, for example, is saved as Metamorphic>Granulite."
             },

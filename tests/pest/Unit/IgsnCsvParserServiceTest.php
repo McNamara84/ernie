@@ -1918,6 +1918,60 @@ CSV;
     });
 });
 
+describe('Value checks', function (): void {
+    it('accepts coordinates on their limits and ranges without a reversal', function (string $header, string $values): void {
+        $result = $this->parser->parse("igsn|name|{$header}\nTEST|Core|{$values}");
+
+        expect($result['errors'])->toBe([])->and($result['rows'])->toHaveCount(1);
+    })->with([
+        'upper coordinate limits' => ['latitude|longitude', '90|180'],
+        'lower coordinate limits' => ['latitude|longitude', '-90.0|-180'],
+        'equal depths' => ['depth_min|depth_max', '10|10.0'],
+        'heights as negative depths' => ['depth_min|depth_max', '-5|2'],
+        'only a minimum depth' => ['depth_min|depth_max', '50|'],
+        'depths compared as numbers' => ['depth_min|depth_max', '9|10'],
+        'the same day' => ['collection_start_date|collection_end_date', '2024-05-01|2024-05-01'],
+        'end with reduced precision' => ['collection_start_date|collection_end_date', '2024-05-17|2024-05'],
+        'date after a time on the same day' => ['collection_start_date|collection_end_date', '2024-05-17T18:00Z|2024-05-17'],
+        'later instant with an earlier local time' => ['collection_start_date|collection_end_date', '2024-05-17T10:00+02:00|2024-05-17T09:00+00:00'],
+        'only an end date' => ['collection_start_date|collection_end_date', '|2024-05-01'],
+    ]);
+
+    it('rejects values outside their range and reversed ranges', function (string $header, string $values, string $field, string $message): void {
+        $result = $this->parser->parse("igsn|name|{$header}\nTEST|Core|{$values}");
+
+        expect($result['rows'])->toBe([])
+            ->and($result['errors'])->toBe([['row' => 2, 'message' => $message, 'field' => $field, 'igsn' => 'TEST']]);
+    })->with([
+        'latitude above the limit' => ['latitude|longitude', '90.0001|13', 'latitude', 'The value 90.0001 in column latitude must be between -90 and 90.'],
+        'latitude below the limit' => ['latitude|longitude', '-95|13', 'latitude', 'The value -95 in column latitude must be between -90 and 90.'],
+        'longitude above the limit' => ['latitude|longitude', '52|181', 'longitude', 'The value 181 in column longitude must be between -180 and 180.'],
+        'infinite longitude' => ['latitude|longitude', '52|1e999', 'longitude', 'The value 1e999 in column longitude must be between -180 and 180.'],
+        'depth' => ['depth_min|depth_max', '50|10', 'depth_max', 'The value 10 in column depth_max must not be lower than 50 in column depth_min.'],
+        'dates' => ['collection_start_date|collection_end_date', '2024-05-02|2024-05-01', 'collection_end_date', 'The value 2024-05-01 in column collection_end_date must not be before 2024-05-02 in column collection_start_date.'],
+        'dates with reduced precision' => ['collection_start_date|collection_end_date', '2024-05-02|2023', 'collection_end_date', 'The value 2023 in column collection_end_date must not be before 2024-05-02 in column collection_start_date.'],
+        'times on the same day' => ['collection_start_date|collection_end_date', '2024-05-17T10:00Z|2024-05-17T11:00+02:00', 'collection_end_date', 'The value 2024-05-17T11:00+02:00 in column collection_end_date must not be before 2024-05-17T10:00Z in column collection_start_date.'],
+    ]);
+
+    it('lists every problem of a row, also next to an unsupported classification', function (): void {
+        $result = $this->parser->parse("igsn|name|material|classification|latitude|depth_min|depth_max\nBAD IGSN|Core|Rock|bogus term|95|50|10");
+
+        expect($result['rows'])->toBe([])
+            ->and(array_column($result['errors'], 'field'))->toBe(['igsn', 'latitude', 'depth_max'])
+            ->and($result['errors'])->toHaveCount(4)
+            ->and($result['errors'][3]['message'])->toContain('bogus term');
+    });
+
+    it('names the column and the accepted forms for an invalid IGSN', function (): void {
+        expect($this->parser->parse("igsn|name\nMTCL bad igsn!|Core")['errors'])->toBe([[
+            'row' => 2,
+            'message' => 'The value in column igsn is not a valid IGSN. Use letters without accents, digits, dots, hyphens and underscores, or a DOI such as 10.60510/ABC123.',
+            'field' => 'igsn',
+            'igsn' => 'MTCL bad igsn!',
+        ]]);
+    });
+});
+
 describe('Error Handling', function () {
     it('returns error for empty CSV', function () {
         $result = $this->parser->parse('');
