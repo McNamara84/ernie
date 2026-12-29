@@ -80,6 +80,17 @@ class IgsnIdentifier
         return self::normalizeInputToDoi($identifier, $prefix) ?? $identifier;
     }
 
+    /**
+     * Whether ERNIE can register a sample under this identifier and serve its
+     * landing page. Accepts a bare sample handle or a DOI, but no links.
+     */
+    public static function isRegistrable(string $identifier): bool
+    {
+        $doi = self::forRegistration($identifier);
+
+        return self::completeDoi($doi) === $doi && LandingPageDoiPrefix::isValid($doi);
+    }
+
     public static function normalizeDoi(string $doi, ?string $prefix = null): ?string
     {
         return self::normalizeInputToDoi($doi, $prefix);

@@ -908,7 +908,9 @@ export default function DataCiteForm({
                     return { severity: 'error', message: requiredResult.error! };
                 }
 
-                const yearResult = validateYear(String(value));
+                // Data under embargo is published when the embargo ends, which can be later than next year.
+                const available = dates.find((date) => isAvailableDateType(date.dateType))?.startDate ?? '';
+                const yearResult = validateYear(String(value), parseInt(available, 10) || 0);
                 if (!yearResult.isValid) {
                     return { severity: 'error', message: yearResult.error! };
                 }
@@ -3042,6 +3044,9 @@ export default function DataCiteForm({
                     id: entry.id,
                     isRange: isDateRangeCapable(entry.dateType) && entry.dateMode === 'range',
                 })),
+                relatedWorkPositions: relatedWorkEntries
+                    .filter(({ data }) => data.identifier.trim() !== '')
+                    .map(({ clientId }) => displayedRelatedWorkEntries.findIndex((entry) => entry.clientId === clientId)),
             });
             for (const error of mapped) {
                 error.fieldSelector = fieldSelectors[error.backendKey] ?? error.fieldSelector;
@@ -3071,7 +3076,7 @@ export default function DataCiteForm({
 
             setErrorMessage(headerMessage);
         },
-        [dates, descriptionEntryIds, scrollToError, setFieldErrors, updateOpenAccordionItems],
+        [dates, descriptionEntryIds, displayedRelatedWorkEntries, relatedWorkEntries, scrollToError, setFieldErrors, updateOpenAccordionItems],
     );
 
     const communityErrorMessage = useMemo(() => {
@@ -4384,6 +4389,7 @@ export default function DataCiteForm({
                             coverages={spatialTemporalCoverages}
                             apiKey={googleMapsApiKey}
                             onChange={setSpatialTemporalCoverages}
+                            validationErrors={mappedValidationErrors}
                         />
                     </AccordionContent>
                 </AccordionItem>

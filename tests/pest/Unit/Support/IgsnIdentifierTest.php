@@ -41,4 +41,24 @@ describe('IgsnIdentifier', function (): void {
             ->and(IgsnIdentifier::isValidHandle('-ABC'))->toBeFalse()
             ->and(IgsnIdentifier::isValidHandle(str_repeat('A', 201)))->toBeFalse();
     });
+
+    it('accepts only identifiers that ERNIE can register and serve', function (string $identifier, bool $accepted): void {
+        expect(IgsnIdentifier::isRegistrable($identifier))->toBe($accepted);
+    })->with([
+        'handle' => ['ICDP5052EUYY001', true],
+        'handle with punctuation' => ['ABC-001.2_3', true],
+        'DOI with the IGSN prefix' => ['10.60510/ICDP5052EUYY001', true],
+        'DOI with another prefix' => ['10.58052/IGSN.1234', true],
+        'DOI with special characters' => ['10.60510/core;(1)', true],
+        'spaces and an exclamation mark' => ['MTCL bad igsn!', false],
+        'accented letters' => ['KÖLN001', false],
+        'DOI with a space' => ['10.60510/bad igsn', false],
+        'DOI without a suffix' => ['10.60510', false],
+        'DOI with a malformed prefix' => ['10.1/ABC', false],
+        'DOI with an empty segment' => ['10.60510/ABC//1', false],
+        'link' => ['https://doi.org/10.60510/ICDP5052EUYY001', false],
+        'legacy Handle' => ['10273/ICDP5052EUYY001', false],
+        'too long' => [str_repeat('A', 201), false],
+        'empty' => ['', false],
+    ]);
 });

@@ -1912,7 +1912,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     <li>
                                         <strong>"Validate"</strong> – Validate and save the complete dataset locally without contacting DataCite or
                                         leaving the editor. All mandatory fields (title, year, resource type, community, license, authors, abstract)
-                                        must be filled. Language of Data is optional.
+                                        must be filled. Language of Data is optional. The year must be between 1900 and next year. With Embargoed
+                                        access, it can be as late as the year of the Available date.
                                     </li>
                                     <li>
                                         <strong>"Register"</strong> – Validate the complete dataset, ask for explicit confirmation, save it, and
@@ -2524,7 +2525,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>You can also enter coordinates manually:</p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Latitude/Longitude in decimal degrees</li>
-                            <li>North/South/East/West bounds for bounding boxes</li>
+                            <li>
+                                North/South/East/West bounds for bounding boxes. <strong>Validate</strong> rejects a minimum latitude that is greater
+                                than the maximum latitude.
+                            </li>
                         </ul>
 
                         <p>
@@ -2691,6 +2695,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     Use the link icon beside a DOI, URL, Handle or valid SWHID to open its destination in a new tab. When you leave
                                     the identifier field, ERNIE normalizes DOI input and tries to fill an empty Citation Label for DOI and URL
                                     identifiers. You can continue editing while the lookup runs.
+                                </p>
+                                <p>
+                                    <strong>Validate</strong> rejects entries of type DOI that are not a DOI, for example from a CSV import. Correct
+                                    the identifier or choose another type.
                                 </p>
                                 <p>
                                     Software Heritage identifiers (SWHIDs) and supported archive URLs are also detected and normalized when you leave
@@ -4499,7 +4507,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Required Columns</h4>
                         <ul className="list-inside list-disc space-y-1">
                             <li>
-                                <code>igsn</code> – Unique IGSN identifier
+                                <code>igsn</code> – Unique IGSN identifier. Use letters without accents, digits, dots, hyphens and underscores, or a
+                                complete DOI such as <code>10.60510/ABC123</code> without <code>https://doi.org/</code>.
                             </li>
                             <li>
                                 <code>name</code> – Sample name
@@ -4532,10 +4541,15 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </li>
                             <li>
                                 <code>collection_end_date</code> records a single collection date when supplied alone. Fill both date fields for an
-                                interval and supply only <code>collection_start_date</code> for an ongoing collection.
+                                interval and supply only <code>collection_start_date</code> for an ongoing collection. The end date must not be before
+                                the start date.
                             </li>
                             <li>
-                                <code>latitude</code> / <code>longitude</code>
+                                <code>latitude</code> / <code>longitude</code> – Coordinates in decimal degrees, from -90 to 90 and from -180 to 180.
+                            </li>
+                            <li>
+                                <code>depth_min</code> / <code>depth_max</code> – Depth range. The maximum depth must not be lower than the minimum
+                                depth.
                             </li>
                             <li>
                                 <code>collector</code> – Name of the person or organization that collected the sample. Supply <code>givenName</code>{' '}
@@ -4543,7 +4557,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 exporting Core XML.
                             </li>
                             <li>
-                                <code>parent_igsn</code> – Identifier of the parent sample. Use the complete DOI when it is available.
+                                <code>parent_igsn</code> – Identifier of the parent sample. Use the complete DOI when it is available. If the parent
+                                is neither in ERNIE nor in the file, the sample is still imported and the Import Hub shows a warning.
                             </li>
                         </ul>
 
@@ -4628,6 +4643,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <p>
                                     Drop your CSV file into the Import Hub. ERNIE detects the file type and validates the entire file before saving
                                     any samples. Once the upload finishes, the import continues even if you leave the Dashboard.
+                                </p>
+                                <p>
+                                    If a row contains an invalid IGSN, a coordinate outside its range or a reversed depth or date range, ERNIE imports
+                                    none of the samples and lists every affected row with its column. Correct the file and upload it again.
                                 </p>
                                 <p>
                                     The Dashboard shows how many rows ERNIE has processed. Once enough rows have been saved, it also shows rows per

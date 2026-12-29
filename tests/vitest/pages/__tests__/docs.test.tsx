@@ -964,6 +964,19 @@ describe('Docs page', () => {
         },
     );
 
+    it('explains which impossible values Validate rejects', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openDatasetsTab(user);
+
+        const yearHelp = screen.getByText(/The year must be between 1900 and next year/i);
+        expect(yearHelp).toHaveTextContent('With Embargoed access, it can be as late as the year of the Available date');
+        expect(screen.getByText(/bounds for bounding boxes/i)).toHaveTextContent(
+            'Validate rejects a minimum latitude that is greater than the maximum latitude',
+        );
+        expect(screen.getByText(/entries of type DOI that are not a DOI/i)).toHaveTextContent('Correct the identifier or choose another type');
+    });
+
     it('documents forthcoming publications and independent version notices for dataset users', async () => {
         const { user } = renderDocsPage('beginner');
 
@@ -1777,6 +1790,17 @@ describe('Docs page', () => {
         const levelsHelp = screen.getByText(/ERNIE also accepts a hyphen between the levels/i);
         expect(levelsHelp).toHaveTextContent('such as Metamorphic>Granulite');
         expect(levelsHelp).toHaveTextContent('saves Metamorphic-Granulite as Metamorphic>Granulite');
+    });
+
+    it('explains which values the IGSN CSV import rejects and that a missing parent is only a warning', async () => {
+        const { user } = renderDocsPage('beginner');
+
+        await openPhysicalSamplesTab(user);
+
+        expect(screen.getByText(/Coordinates in decimal degrees/i)).toHaveTextContent('from -90 to 90 and from -180 to 180');
+        expect(screen.getByText(/The maximum depth must not be lower than the minimum depth/i)).toBeInTheDocument();
+        expect(screen.getByText(/neither in ERNIE nor in the file/i)).toHaveTextContent('the sample is still imported and the Import Hub shows a warning');
+        expect(screen.getByText(/reversed depth or date range/i)).toHaveTextContent('lists every affected row with its column');
     });
 
     it('shows IGSN administration for admins', async () => {

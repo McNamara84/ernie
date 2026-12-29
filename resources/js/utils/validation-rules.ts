@@ -114,9 +114,13 @@ export async function checkDOIRegistration(doi: string): Promise<{
 
 /**
  * Year Validation
- * Valid range: 1900 to current year + 1
+ * Valid range: 1900 to current year + 1, or to a later latest year.
+ * StoreResourceRequest applies the same range on the server.
  */
-export function validateYear(year: string | number): {
+export function validateYear(
+    year: string | number,
+    latestYear = 0,
+): {
     isValid: boolean;
     error?: string;
 } {
@@ -128,7 +132,7 @@ export function validateYear(year: string | number): {
 
     const currentYear = new Date().getFullYear();
     const minYear = 1900;
-    const maxYear = currentYear + 1;
+    const maxYear = Math.max(currentYear + 1, latestYear);
 
     if (yearNum < minYear || yearNum > maxYear) {
         return {
