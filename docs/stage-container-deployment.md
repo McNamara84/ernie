@@ -53,7 +53,7 @@ The published images are:
 
 - `ghcr.io/mcnamara84/ernie-app:sha-<full-commit-sha>`
 - `ghcr.io/mcnamara84/ernie-nginx:sha-<full-commit-sha>`
-- `ghcr.io/mcnamara84/ernie-fuji:sha-<full-commit-sha>` (F-UJI 4.1.0 with Chromium)
+- `ghcr.io/mcnamara84/ernie-fuji:sha-<full-commit-sha>` (F-UJI 4.1.1 with Chromium)
 - `ghcr.io/mcnamara84/ernie-db:sha-<full-commit-sha>` (MySQL 9.7 with runtime security updates)
 - `ghcr.io/mcnamara84/ernie-redis:sha-<full-commit-sha>` (Redis with Alpine package updates)
 
