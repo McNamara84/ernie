@@ -179,9 +179,7 @@ class DataCiteJsonExporter
                 $titleData['titleType'] = $this->convertTitleType($slug);
             }
 
-            $lang = LanguageTag::validOrNull($title->language)
-            ?? LanguageTag::validOrNull($resource->language?->code)
-            ?? ($resource->igsnMetadata ? 'en' : null);
+            $lang = $this->titleLanguage($title, $resource);
             if ($lang !== null) {
                 $titleData['lang'] = $lang;
             }

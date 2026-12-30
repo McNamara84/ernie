@@ -15,6 +15,7 @@ use App\Models\ResourceContributor;
 use App\Models\ResourceCreator;
 use App\Models\ResourceDate;
 use App\Models\Subject;
+use App\Models\Title;
 use App\Services\DataCite\Mapping\DataCiteDescriptionMappingService;
 use App\Services\DataCite\Mapping\DataCiteFundingReferenceMappingService;
 use App\Services\DataCite\Mapping\DataCitePartyMappingService;
@@ -22,6 +23,7 @@ use App\Services\DescriptionFormattingService;
 use App\Support\IgsnCsvDataCiteMapping;
 use App\Support\LanguageTag;
 use App\Support\SubjectBreadcrumbPath;
+use Illuminate\Support\Str;
 
 /**
  * Shared helper methods for DataCite XML and JSON exporters.
@@ -31,6 +33,21 @@ use App\Support\SubjectBreadcrumbPath;
  */
 trait DataCiteExporterHelpers
 {
+    /**
+     * Fallback order: valid Title.language, Resource.language, then English for IGSN exports.
+     * A translated title is in another language than the resource, so it stays without a language.
+     */
+    protected function titleLanguage(Title $title, Resource $resource): ?string
+    {
+        $language = LanguageTag::validOrNull($title->language);
+        if ($language !== null || Str::kebab((string) $title->titleType?->slug) === 'translated-title') {
+            return $language;
+        }
+
+        return LanguageTag::validOrNull($resource->language?->code)
+            ?? ($resource->igsnMetadata ? 'en' : null);
+    }
+
     /** @return list<array{subject: string, lang: string, subjectScheme?: string, schemeUri?: string, valueUri?: string, classificationCode?: string}> */
     protected function dataCiteSubjects(Resource $resource): array
     {
