@@ -34,7 +34,7 @@ final class GemetConceptHierarchyParser
                 $concepts[$member['uri']] = ['id' => $member['uri'], 'text' => $member['label'], 'description' => $member['definition'], 'broaderIds' => []];
             }
         }
-        $seen = [];
+        $hasRelations = false;
         foreach ($relations ?: [] as $relation) {
             $attributes = $relation->attributes('http://www.w3.org/1999/02/22-rdf-syntax-ns#');
             $id = $this->absolute((string) ($attributes['about'] ?? ''));
@@ -44,7 +44,7 @@ final class GemetConceptHierarchyParser
             if (! isset($concepts[$id])) {
                 throw new RuntimeException('GEMET relations reference a concept missing from the local labels.');
             }
-            $seen[$id] = true;
+            $hasRelations = true;
             foreach ($relation->children('http://www.w3.org/2004/02/skos/core#')->broader as $broader) {
                 $parentAttributes = $broader->attributes('http://www.w3.org/1999/02/22-rdf-syntax-ns#');
                 $parent = $this->absolute((string) ($parentAttributes['resource'] ?? ''));
@@ -62,8 +62,19 @@ final class GemetConceptHierarchyParser
                 $concepts[$child]['broaderIds'][] = $id;
             }
         }
-        if (count($seen) !== count($concepts) || $concepts === []) {
+        // The export omits concepts without relations, so they are kept as top concepts.
+        if (! $hasRelations) {
             throw new RuntimeException('The GEMET concept relation export is incomplete.');
+        }
+
+        // GEMET contains pairs that list each other as broader, for example "emission" and
+        // "atmospheric emission". Their direction is unknown, so these relations are ignored.
+        $broaderIds = array_column($concepts, 'broaderIds', 'id');
+        foreach ($broaderIds as $id => $parents) {
+            $concepts[$id]['broaderIds'] = array_values(array_filter(
+                $parents,
+                fn (string $parent): bool => ! in_array($id, $broaderIds[$parent], true),
+            ));
         }
 
         return array_values($concepts);

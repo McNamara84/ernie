@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CacheKey;
+use App\Jobs\HydrateCitationLabelsJob;
 use App\Models\DismissedRelation;
 use App\Models\IdentifierType;
 use App\Models\RelatedIdentifier;
@@ -363,6 +364,7 @@ class RelationDiscoveryService
 
             // Delete the suggestion
             $suggestion->delete();
+            HydrateCitationLabelsJob::schedule($resource->id);
         });
 
         // Invalidate sidebar badge cache

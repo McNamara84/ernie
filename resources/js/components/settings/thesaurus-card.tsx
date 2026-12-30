@@ -27,6 +27,7 @@ export interface ThesaurusData {
     conceptCount: number;
     lastUpdated: string | null;
     sourceSha?: string | null;
+    hasInvalidIds?: boolean;
 }
 
 interface UpdateCheckResult {
@@ -41,7 +42,7 @@ interface UpdateCheckResult {
     remoteSha?: string | null;
 }
 
-type PublishedThesaurusStatus = Pick<ThesaurusData, 'exists' | 'conceptCount' | 'lastUpdated' | 'version' | 'sourceSha'>;
+type PublishedThesaurusStatus = Pick<ThesaurusData, 'exists' | 'conceptCount' | 'lastUpdated' | 'version' | 'sourceSha' | 'hasInvalidIds'>;
 
 interface ThesaurusRowProps {
     thesaurus: ThesaurusData;
@@ -83,7 +84,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
 
     useEffect(() => {
         setPublished(null);
-    }, [thesaurus.exists, thesaurus.conceptCount, thesaurus.lastUpdated, thesaurus.version, thesaurus.sourceSha]);
+    }, [thesaurus.exists, thesaurus.conceptCount, thesaurus.lastUpdated, thesaurus.version, thesaurus.sourceSha, thesaurus.hasInvalidIds]);
 
     const checkForUpdates = useCallback(async () => {
         setCheckStatus('loading');
@@ -176,6 +177,12 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                             <Badge variant="outline" className="text-amber-600">
                                 <AlertCircle className="mr-1 h-3 w-3" />
                                 Not yet downloaded
+                            </Badge>
+                        )}
+                        {localStatus.hasInvalidIds && (
+                            <Badge variant="outline" className="text-amber-600">
+                                <AlertCircle className="mr-1 h-3 w-3" />
+                                Wrong concept IDs
                             </Badge>
                         )}
                         {localStatus.version && (
@@ -337,7 +344,14 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                                     : 'bg-green-50 text-green-700 dark:bg-green-950/50 dark:text-green-400'
                             }`}
                         >
-                            {updateInfo.updateAvailable ? (
+                            {updateInfo.reason === 'invalid_concept_ids' ? (
+                                <>
+                                    <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                                    <span>
+                                        The local file of {thesaurus.displayName} contains wrong concept IDs. Would you like to update the thesaurus?
+                                    </span>
+                                </>
+                            ) : updateInfo.updateAvailable ? (
                                 <>
                                     <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                                     <span>

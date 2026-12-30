@@ -186,3 +186,34 @@ describe('fetchGroupToSuperGroupMapping', function (): void {
         $service->fetchGroupToSuperGroupMapping($groups);
     })->throws(RuntimeException::class);
 });
+
+describe('group members', function (): void {
+    // The API builds member URIs from the namespace of the requested group.
+    $member = fn (int $code, string $label): array => [
+        'uri' => 'http://www.eionet.europa.eu/gemet/group/'.$code,
+        'thesaurus' => 'http://www.eionet.europa.eu/gemet/group/',
+        'preferredLabel' => ['string' => $label, 'language' => 'en'],
+    ];
+    $group = 'http://www.eionet.europa.eu/gemet/group/4630';
+
+    test('converts member URIs to concept URIs', function (array $response, array $expected) use ($group): void {
+        Http::fake(['*' => Http::response($response)]);
+        $service = new GemetApiService;
+
+        expect(array_column($service->fetchConceptsForGroup($group), 'uri'))->toBe($expected)
+            ->and(array_column($service->fetchAllConceptsByGroupConcurrently([['uri' => $group]])[$group], 'uri'))->toBe($expected);
+    })->with([
+        'several members' => [
+            [$member(4724, 'lead compound'), $member(4725, 'lead contamination')],
+            ['http://www.eionet.europa.eu/gemet/concept/4724', 'http://www.eionet.europa.eu/gemet/concept/4725'],
+        ],
+        'a single member as object' => [
+            $member(4724, 'lead compound'),
+            ['http://www.eionet.europa.eu/gemet/concept/4724'],
+        ],
+        'a member that is already a concept URI' => [
+            [['uri' => 'http://www.eionet.europa.eu/gemet/concept/4724']],
+            ['http://www.eionet.europa.eu/gemet/concept/4724'],
+        ],
+    ]);
+});

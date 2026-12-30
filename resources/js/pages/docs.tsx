@@ -875,10 +875,10 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                         <h4>Backfill Related Work Citation Labels</h4>
                         <DocsCodeBlock code="php artisan related-identifiers:hydrate-citation-labels" />
                         <p className="text-sm text-muted-foreground">
-                            Run this once after deploying the citation-label update to an existing installation. It hydrates missing citation labels
-                            for already stored DOI- and URL-based related identifiers without overwriting labels that were curated manually. DOI
-                            labels use the configured DOI metadata providers. DOI resolver URLs are supported; other URLs remain without an automatic
-                            label when no citation has been supplied. Existing and manually curated labels are preserved.
+                            ERNIE runs this command every night at 04:30 UTC. Run it yourself if you do not want to wait. It hydrates missing citation
+                            labels for already stored DOI- and URL-based related identifiers without overwriting labels that were curated manually.
+                            DOI labels use the configured DOI metadata providers. DOI resolver URLs are supported; other URLs remain without an
+                            automatic label when no citation has been supplied. Existing and manually curated labels are preserved.
                         </p>
                         <DocsCodeBlock code="php artisan related-identifiers:hydrate-citation-labels --limit=500" />
                         <DocsCodeBlock code="php artisan related-identifiers:hydrate-citation-labels --limit=500 --after-id=12345" />
@@ -2799,7 +2799,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             When you leave a DOI or DOI resolver URL field, ERNIE looks up the work. Journal articles, conference contributions and
                             preprints receive APA 7 citations. The editor and clipboard use plain text. Landing pages display the italics for the
                             work’s publication type. A manually entered label takes precedence. You can also save an identifier when metadata is
-                            unavailable.
+                            unavailable. ERNIE then looks up the missing citation again in the background and once every night.
                         </p>
                         <p>
                             To update previously published labels, select rows in Resources or IGSNs and choose{' '}

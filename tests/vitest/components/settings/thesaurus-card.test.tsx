@@ -488,6 +488,51 @@ describe('ThesaurusCard', () => {
             expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual(['/thesauri/gemet/check', '/thesauri/gemet/check']);
         });
 
+        it('marks a vocabulary file with wrong IDs and explains the update although the counts match', async () => {
+            const user = userEvent.setup();
+            const gemet: ThesaurusData = {
+                type: 'gemet',
+                displayName: 'GEMET Thesaurus',
+                isActive: true,
+                isElmoActive: false,
+                exists: true,
+                conceptCount: 5669,
+                lastUpdated: '2026-05-13T00:00:00Z',
+                hasInvalidIds: true,
+            };
+            vi.mocked(fetch).mockResolvedValueOnce(
+                Response.json({
+                    localCount: 5669,
+                    remoteCount: 5669,
+                    updateAvailable: true,
+                    lastUpdated: '2026-05-13T00:00:00Z',
+                    reason: 'invalid_concept_ids',
+                }),
+            );
+
+            const { rerender } = render(
+                <ThesaurusCard thesauri={[gemet]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />,
+            );
+            expect(screen.getByText('Wrong concept IDs')).toBeInTheDocument();
+
+            await user.click(screen.getByRole('button', { name: /check for updates/i }));
+
+            expect(
+                await screen.findByText('The local file of GEMET Thesaurus contains wrong concept IDs. Would you like to update the thesaurus?'),
+            ).toBeInTheDocument();
+            expect(screen.queryByText(/but GEMET Thesaurus contains/)).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /update now/i })).toBeEnabled();
+
+            rerender(
+                <ThesaurusCard
+                    thesauri={[{ ...gemet, hasInvalidIds: false }]}
+                    onActiveChange={mockOnActiveChange}
+                    onElmoActiveChange={mockOnElmoActiveChange}
+                />,
+            );
+            expect(screen.queryByText('Wrong concept IDs')).not.toBeInTheDocument();
+        });
+
         it('displays correct display name for each thesaurus type in update message', async () => {
             const user = userEvent.setup();
             const scienceThesauri: ThesaurusData[] = [

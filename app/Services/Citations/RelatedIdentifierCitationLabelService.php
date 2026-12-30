@@ -9,9 +9,11 @@ use Illuminate\Support\Facades\Log;
 
 class RelatedIdentifierCitationLabelService
 {
-    public const DEFAULT_AGGREGATE_TIMEOUT_SECONDS = 2.0;
+    // The user waits for these lookups. HydrateCitationLabelsJob repeats those that take longer.
+    public const DEFAULT_AGGREGATE_TIMEOUT_SECONDS = 5.0;
 
-    public const DEFAULT_PER_REQUEST_TIMEOUT_SECONDS = 0.75;
+    // Crossref usually answers after 0.5 to 1 second, DataCite after 0.2 to 0.6 seconds.
+    public const DEFAULT_PER_REQUEST_TIMEOUT_SECONDS = 3.0;
 
     private const MIN_REQUEST_TIMEOUT_SECONDS = 0.1;
 

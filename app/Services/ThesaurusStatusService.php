@@ -9,6 +9,7 @@ use App\Models\ThesaurusSetting;
 use App\Support\AnalyticalMethodsVocabularyParser;
 use App\Support\ChronostratVocabularyParser;
 use App\Support\GcmdVocabularyParser;
+use App\Support\GemetVocabularyParser;
 use App\Support\Traits\ChecksCacheTagging;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -39,7 +40,8 @@ class ThesaurusStatusService
      *     conceptCount: int,
      *     lastUpdated: string|null,
      *     version?: string|null,
-     *     sourceSha?: string|null
+     *     sourceSha?: string|null,
+     *     hasInvalidIds?: bool
      * }
      */
     public function getLocalStatus(ThesaurusSetting $thesaurus): array
@@ -111,10 +113,13 @@ class ThesaurusStatusService
             'lastUpdated' => $thesaurus->type === ThesaurusSetting::TYPE_MSL_KEYWORDS
                 ? ($lastUpdated ?? date(DATE_ATOM, Storage::lastModified($filePath)))
                 : $lastUpdated,
+            ...($thesaurus->type === ThesaurusSetting::TYPE_GEMET
+                ? ['hasInvalidIds' => (new GemetVocabularyParser)->hasInvalidConceptIds($concepts)]
+                : []),
         ];
     }
 
-    /** @return array{exists: bool, conceptCount: int, lastUpdated: ?string, version: ?string, sourceSha: ?string} */
+    /** @return array{exists: bool, conceptCount: int, lastUpdated: ?string, version: ?string, sourceSha: ?string, hasInvalidIds?: bool} */
     public function getSettingsStatus(ThesaurusSetting $thesaurus): array
     {
         $local = $this->getLocalStatus($thesaurus);
@@ -244,6 +249,7 @@ class ThesaurusStatusService
      * than the local count. This indicates new concepts have been added to the
      * NASA GCMD thesaurus. We don't trigger updates when remote < local because
      * concept deletions in NASA's vocabulary are rare and may indicate API issues.
+     * A local file with wrong concept IDs always needs an update, whatever the counts.
      *
      * @return array{
      *     localCount: int,
@@ -271,12 +277,14 @@ class ThesaurusStatusService
 
         $localStatus = $this->getLocalStatus($thesaurus);
         $remoteCount = $this->getRemoteConceptCount($thesaurus);
+        $hasInvalidIds = $localStatus['hasInvalidIds'] ?? false;
 
         return [
             'localCount' => $localStatus['conceptCount'],
             'remoteCount' => $remoteCount,
-            'updateAvailable' => $remoteCount > $localStatus['conceptCount'],
+            'updateAvailable' => $hasInvalidIds || $remoteCount > $localStatus['conceptCount'],
             'lastUpdated' => $localStatus['lastUpdated'],
+            ...($hasInvalidIds ? ['updateReason' => 'invalid_concept_ids'] : []),
         ];
     }
 
