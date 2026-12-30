@@ -2514,6 +2514,33 @@ describe('detectIdentifierType', () => {
             });
         });
 
+        describe('Handle with several prefix segments or the hdl: label', () => {
+            it.each([
+                '20.500.12345/abc',
+                '20.500.11850/123456',
+                'hdl:20.500.12345/abc',
+                'https://vm11.pid.gwdg.de:8445/objects/20.500.12345/abc',
+                'HDL:20.500.12345/abc',
+                'hdl:2142/103380',
+                'hdl://20.500.12345/abc',
+            ])('detects %s', (value) => {
+                expect(detectIdentifierType(value)).toBe('Handle');
+            });
+
+            it.each([
+                ['10.1234.5/example', 'DOI'],
+                ['PMID:12082125', 'PMID'],
+                ['IGSN:AU1234567', 'IGSN'],
+                ['IGSN:10.60510/GF1211S-47', 'IGSN'],
+                ['IGSN:GFABC-0001', 'IGSN'],
+                ['swh:1:rev:0123456789abcdef0123456789abcdef01234567', 'SWHID'],
+                ['urn:nbn:de:101:1-201102033592', 'URN'],
+                ['RRID:AB_90755', 'RRID'],
+            ])('keeps %s as %s', (value, type) => {
+                expect(detectIdentifierType(value)).toBe(type);
+            });
+        });
+
         describe('Handle with URN format', () => {
             it('detects URN format: urn:handle:2142/103380', () => {
                 expect(detectIdentifierType('urn:handle:2142/103380')).toBe('Handle');
