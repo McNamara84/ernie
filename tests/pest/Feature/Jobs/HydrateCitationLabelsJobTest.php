@@ -20,9 +20,11 @@ use Database\Seeders\IdentifierTypeSeeder;
 use Database\Seeders\RelationTypeSeeder;
 use Database\Seeders\ResourceTypeSeeder;
 use Database\Seeders\TitleTypeSeeder;
+use Illuminate\Http\Client\Events\RequestSending;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -172,6 +174,22 @@ it('keeps a label that a curator entered in the meantime', function (): void {
         ->and(nextCitationLookupIn())->toBeNull();
     Http::assertNothingSent();
 });
+
+it('does not store a citation for an entry that is edited while the lookup is running', function (Closure $edit, ?string $label): void {
+    $relatedWork = unlabelledRelatedWork();
+    $this->agencyAnswers = true;
+    Event::listen(RequestSending::class, fn () => RelatedIdentifier::query()->whereKey($relatedWork->id)->get()->each($edit));
+    $hydration = app(CitationLabelHydrationService::class);
+
+    $result = $hydration->hydrate($hydration->pending($relatedWork->resource_id));
+
+    expect($result)->toBe(['updated' => 0, 'unresolved' => 0])
+        ->and($relatedWork->fresh()?->citation_label)->toBe($label);
+})->with([
+    'label entered' => [fn (RelatedIdentifier $row) => $row->update(['citation_label' => 'Label from the curator']), 'Label from the curator'],
+    'identifier changed' => [fn (RelatedIdentifier $row) => $row->update(['identifier' => '10.5880/another.dataset']), null],
+    'entry removed' => [fn (RelatedIdentifier $row) => $row->delete(), null],
+]);
 
 it('does not queue a lookup when nothing can be looked up', function (string $identifier, string $type, ?string $label): void {
     Queue::fake();
