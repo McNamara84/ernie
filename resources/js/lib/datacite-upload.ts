@@ -21,6 +21,7 @@ async function uploadSessionFile(file: File, route: { url: () => string }, sessi
             ...(mergeMessage ? { message: mergeMessage } : {}),
             ...(report ? { relatedIdentifierReport: report } : {}),
             ...(data.shortenedTitles?.length ? { shortenedTitles: data.shortenedTitles } : {}),
+            ...(data.missingMainTitle ? { missingMainTitle: true } : {}),
         };
 
         if (resourceId !== '') {

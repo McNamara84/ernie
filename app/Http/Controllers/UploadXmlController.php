@@ -104,6 +104,13 @@ class UploadXmlController extends Controller
             );
         }
 
+        if (! $this->importParser->hasDataCiteResource($contents)) {
+            $message = 'The file contains no DataCite metadata. The element "resource" is missing.';
+            $this->uploadLogService->logFailure('xml', $filename, UploadError::withMessage(UploadErrorCode::INVALID_XML_STRUCTURE, $message));
+
+            return $this->errorResponse(UploadErrorCode::INVALID_XML_STRUCTURE, $filename, $message);
+        }
+
         $sessionPayload = $result->toSessionPayload();
         if ($profile) {
             $year = XmlElementHelpers::firstStringFromQuery($reader->xpathValue('/*/*[local-name()="publicationYear"]'));
@@ -184,6 +191,7 @@ class UploadXmlController extends Controller
             'resourceId' => $resource->id,
             'deduplicatedGeoLocations' => $geoReport->removedCount,
             'shortenedTitles' => $this->uploadedResourceDraftService->shortenedTitles($sessionPayload),
+            'missingMainTitle' => $this->uploadedResourceDraftService->missingMainTitle($sessionPayload),
             ...$result->relatedIdentifierReport(),
             'sessionKey' => $sessionKey,
         ]);

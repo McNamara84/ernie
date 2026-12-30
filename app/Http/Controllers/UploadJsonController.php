@@ -372,6 +372,7 @@ class UploadJsonController extends Controller
             'resourceId' => $resource->id,
             'deduplicatedGeoLocations' => $geoReport->removedCount,
             'shortenedTitles' => $this->uploadedResourceDraftService->shortenedTitles($sessionPayload),
+            'missingMainTitle' => $this->uploadedResourceDraftService->missingMainTitle($sessionPayload),
             'sessionKey' => $sessionKey,
         ]);
     }

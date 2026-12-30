@@ -25,7 +25,7 @@ describe('EditorMetadataUpload', () => {
         const user = userEvent.setup();
         const fetchMock = vi.fn()
             .mockResolvedValueOnce(Response.json({ profileDraft: true, message: 'Preserve the complete XML.' }, { status: 409 }))
-            .mockResolvedValueOnce(Response.json({ success: true, resourceId: 37, shortenedTitles: ['The original title'] }));
+            .mockResolvedValueOnce(Response.json({ success: true, resourceId: 37, shortenedTitles: ['The original title'], missingMainTitle: true }));
         vi.stubGlobal('fetch', fetchMock);
         render(<EditorMetadataUpload onImported={onImported} onImportingChange={onImportingChange} />);
         const profile = screen.getByRole('combobox', { name: 'DataCite profile' });
@@ -41,6 +41,7 @@ describe('EditorMetadataUpload', () => {
         await user.click(save);
         expect(await screen.findByRole('link', { name: 'Open imported draft' })).toHaveAttribute('href', '/editor?resourceId=37');
         expect(screen.getByTestId('shortened-titles-notice')).toHaveTextContent('The original title');
+        expect(screen.getByTestId('missing-title-notice')).toBeInTheDocument();
         expect(onImported).not.toHaveBeenCalled();
     });
 
