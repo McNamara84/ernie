@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\PortalCacheArea;
+use App\Jobs\HydrateCitationLabelsJob;
 use App\Models\ContributorType;
 use App\Models\DateType;
 use App\Models\DescriptionType;
@@ -228,6 +229,7 @@ class ResourceStorageService
             ]);
             $geoLocationChanges = $this->storeGeoLocations($resource, $data, $isUpdate);
             $this->storeRelatedIdentifiers($resource, $data, $isUpdate);
+            HydrateCitationLabelsJob::schedule($resource->id);
             $this->storeRelatedItems($resource, $data, $isUpdate);
             $this->storeFundingReferences($resource, $data, $isUpdate);
             $this->storeInstruments($resource, $data, $isUpdate);
