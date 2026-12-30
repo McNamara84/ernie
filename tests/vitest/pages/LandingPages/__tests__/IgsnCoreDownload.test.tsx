@@ -23,11 +23,29 @@ afterEach(() => {
 });
 
 describe('IGSN Core metadata download', () => {
-    it('shows why a public sample cannot offer Core or DataCite downloads before DOI assignment', () => {
+    it('tells visitors that a sample without a DOI is not registered yet', () => {
         render(<DownloadMetadataSection resourceId={1} supportsIgsnCore igsnCoreMissingFields={['identifier', 'publication_year']} />);
-        expect(screen.getByText('A DOI must be assigned first. Add a valid publication year.')).toBeVisible();
+        expect(screen.getByText('This sample is not registered yet.')).toBeVisible();
+        expect(screen.queryByText(/A DOI must be assigned first|Add a valid publication year/)).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'JSON' })).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' })).not.toBeInTheDocument();
+    });
+
+    it.each(['publication_year', 'collector_type', 'name', 'publisher', 'creators'])(
+        'shows visitors no curation instruction for a registered sample with an incomplete %s',
+        (field) => {
+            render(<DownloadMetadataSection resourceId={1} supportsIgsnCore igsnCoreMissingFields={[field]} />);
+            expect(screen.getByText('This sample cannot be exported as IGSN Core yet. Required metadata is missing or unsupported.')).toBeVisible();
+        },
+    );
+
+    it('shows visitors no curation instruction when a public download is incomplete', async () => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"fields":["publication_year"]}', { status: 422 })));
+        render(<DownloadMetadataSection resourceId={1} metadataLinks={[link]} />);
+        await userEvent.click(action());
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('This sample cannot be exported as IGSN Core yet. Required metadata is missing or unsupported.');
+        expect(alert).not.toHaveTextContent('Add a valid publication year.');
     });
 
     it('shows an actionable collector message when an internal preview is incomplete', async () => {
