@@ -624,33 +624,33 @@ class PortalSearchService
     /** @param Builder<Resource> $query */
     private function applySearchTerm(Builder $query, string $term, bool $includePartyNameSearch): void
     {
-        $searchTerm = '%'.$term.'%';
+        $pattern = $this->partySearchNormalizer->likePattern($term);
         $partyQueryTerms = $includePartyNameSearch
             ? $this->partySearchNormalizer->queryTerms($term)
             : [];
 
-        $query->where(function (Builder $q) use ($partyQueryTerms, $searchTerm, $term): void {
+        $query->where(function (Builder $q) use ($partyQueryTerms, $pattern, $term): void {
             // Search in DOI
-            $q->where('doi', 'like', $searchTerm)
+            $q->whereRaw("resources.doi LIKE ? ESCAPE '!'", [$pattern])
                 // Search in titles
-                ->orWhereHas('titles', function (Builder $titleQuery) use ($searchTerm): void {
-                    $titleQuery->where('value', 'like', $searchTerm);
+                ->orWhereHas('titles', function (Builder $titleQuery) use ($pattern): void {
+                    $titleQuery->whereRaw("value LIKE ? ESCAPE '!'", [$pattern]);
                 })
                 // Search in descriptions
-                ->orWhereHas('descriptions', function (Builder $descQuery) use ($searchTerm): void {
-                    $descQuery->where('value', 'like', $searchTerm);
+                ->orWhereHas('descriptions', function (Builder $descQuery) use ($pattern): void {
+                    $descQuery->whereRaw("value LIKE ? ESCAPE '!'", [$pattern]);
                 })
                 // Search in creator names (persons)
-                ->orWhereHas('creators', function (Builder $creatorQuery) use ($searchTerm): void {
-                    $creatorQuery->where(function (Builder $nameQuery) use ($searchTerm): void {
+                ->orWhereHas('creators', function (Builder $creatorQuery) use ($pattern): void {
+                    $creatorQuery->where(function (Builder $nameQuery) use ($pattern): void {
                         $nameQuery
-                            ->where(function (Builder $snapshotQuery) use ($searchTerm): void {
-                                $snapshotQuery->where('name_snapshot', 'like', $searchTerm)
-                                    ->orWhere('given_name_snapshot', 'like', $searchTerm)
-                                    ->orWhere('family_name_snapshot', 'like', $searchTerm);
+                            ->where(function (Builder $snapshotQuery) use ($pattern): void {
+                                $snapshotQuery->whereRaw("name_snapshot LIKE ? ESCAPE '!'", [$pattern])
+                                    ->orWhereRaw("given_name_snapshot LIKE ? ESCAPE '!'", [$pattern])
+                                    ->orWhereRaw("family_name_snapshot LIKE ? ESCAPE '!'", [$pattern]);
                             })
                             ->whereHasMorph('creatorable', [Person::class])
-                            ->orWhere(function (Builder $personFallbackQuery) use ($searchTerm): void {
+                            ->orWhere(function (Builder $personFallbackQuery) use ($pattern): void {
                                 $personFallbackQuery
                                     ->whereNull('name_snapshot')
                                     ->whereNull('given_name_snapshot')
@@ -658,27 +658,27 @@ class PortalSearchService
                                     ->whereHasMorph(
                                         'creatorable',
                                         [Person::class],
-                                        function (Builder $personQuery) use ($searchTerm): void {
-                                            $personQuery->where('family_name', 'like', $searchTerm)
-                                                ->orWhere('given_name', 'like', $searchTerm);
+                                        function (Builder $personQuery) use ($pattern): void {
+                                            $personQuery->whereRaw("family_name LIKE ? ESCAPE '!'", [$pattern])
+                                                ->orWhereRaw("given_name LIKE ? ESCAPE '!'", [$pattern]);
                                         },
                                     );
                             });
                     });
                 })
                 // Search in creator names (institutions)
-                ->orWhereHas('creators', function (Builder $creatorQuery) use ($searchTerm): void {
+                ->orWhereHas('creators', function (Builder $creatorQuery) use ($pattern): void {
                     $creatorQuery->whereHasMorph(
                         'creatorable',
                         [Institution::class],
-                        function (Builder $instQuery) use ($searchTerm): void {
-                            $instQuery->where('name', 'like', $searchTerm);
+                        function (Builder $instQuery) use ($pattern): void {
+                            $instQuery->whereRaw("name LIKE ? ESCAPE '!'", [$pattern]);
                         }
                     );
                 })
                 // Search in subjects/keywords
-                ->orWhereHas('subjects', function (Builder $subjectQuery) use ($searchTerm): void {
-                    $subjectQuery->where('value', 'like', $searchTerm);
+                ->orWhereHas('subjects', function (Builder $subjectQuery) use ($pattern): void {
+                    $subjectQuery->whereRaw("value LIKE ? ESCAPE '!'", [$pattern]);
                 });
 
             if ($partyQueryTerms !== []) {
