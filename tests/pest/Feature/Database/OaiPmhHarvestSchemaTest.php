@@ -7,6 +7,7 @@ use App\Models\OaiPmhResumptionToken;
 use App\Services\OaiPmh\OaiPmhHarvestService;
 use App\Services\OaiPmh\OaiPmhResumptionTokenService;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -31,6 +32,30 @@ it('rolls back snapshot storage without losing existing resumption tokens', func
     }
     expect(Schema::hasTable('oai_pmh_harvests'))->toBeTrue()
         ->and($token->fresh()->harvest_id)->toBeNull();
+});
+
+it('keeps token date ranges and removes only tokens that a rollback cannot store', function () {
+    $tokens = array_map(fn (array $range): OaiPmhResumptionToken => app(OaiPmhResumptionTokenService::class)->create(
+        'ListRecords', 'oai_dc', null, $range[0] === null ? null : Carbon::parse($range[0]), $range[1] === null ? null : Carbon::parse($range[1]), 1, 3,
+    ), [
+        'usual' => ['2026-01-01 00:00:00', '2026-12-31 23:59:59'],
+        'unbounded' => [null, null],
+        'early' => ['1900-01-01 00:00:00', '2026-12-31 23:59:59'],
+        'late' => ['2026-01-01 00:00:00', '2100-01-01 23:59:59'],
+    ]);
+    $stored = fn (string $name): array => (array) DB::table('oai_pmh_resumption_tokens')->where('id', $tokens[$name]->id)->first(['from_date', 'until_date']);
+    expect($stored('early')['from_date'])->toBe('1900-01-01 00:00:00')
+        ->and($stored('late')['until_date'])->toBe('2100-01-01 23:59:59');
+    /** @var Migration $migration */
+    $migration = require database_path('migrations/2026_12_30_000001_widen_oai_pmh_resumption_token_dates.php');
+    $migration->down();
+    try {
+        expect(OaiPmhResumptionToken::orderBy('id')->pluck('id')->all())->toBe([$tokens['usual']->id, $tokens['unbounded']->id]);
+    } finally {
+        $migration->up();
+    }
+    expect($stored('usual'))->toBe(['from_date' => '2026-01-01 00:00:00', 'until_date' => '2026-12-31 23:59:59'])
+        ->and($stored('unbounded'))->toBe(['from_date' => null, 'until_date' => null]);
 });
 
 it('indexes harvest expiration and cascades tokens when a snapshot is removed', function () {
