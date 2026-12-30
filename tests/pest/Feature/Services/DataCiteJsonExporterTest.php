@@ -213,6 +213,22 @@ describe('DataCiteJsonExporter - Titles', function () {
 
         expect($titles[0])->toHaveKey('titleType', 'AlternativeTitle');
     });
+
+    test('exports the DataCite title type for every stored slug', function (string $slug, string $expected) {
+        $titleType = TitleType::firstOrCreate(['slug' => $slug], ['name' => $slug]);
+        $title = Title::factory()->create(['title_type_id' => $titleType->id]);
+
+        $titles = $this->exporter->export($title->resource)['data']['attributes']['titles'];
+
+        expect($titles[0]['titleType'])->toBe($expected);
+    })->with([
+        ['Subtitle', 'Subtitle'],
+        ['AlternativeTitle', 'AlternativeTitle'],
+        ['TranslatedTitle', 'TranslatedTitle'],
+        ['Other', 'Other'],
+        ['translated-title', 'TranslatedTitle'],
+        ['UnknownType', 'Other'],
+    ]);
 });
 
 describe('DataCiteJsonExporter - Creators', function () {

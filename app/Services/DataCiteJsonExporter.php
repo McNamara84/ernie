@@ -23,6 +23,7 @@ use App\Services\Spdx\SpdxLicenseLookup;
 use App\Services\Traits\DataCiteExporterHelpers;
 use App\Support\LanguageTag;
 use App\Support\OrcidNormalizer;
+use Illuminate\Support\Str;
 
 /**
  * Service for exporting Resource data to DataCite JSON format (v4.7)
@@ -193,18 +194,15 @@ class DataCiteJsonExporter
     }
 
     /**
-     * Convert title type slug to DataCite format
+     * Convert title type slug to DataCite format.
+     *
+     * Slugs are DataCite names such as "AlternativeTitle"; "alternative-title" is accepted too.
      */
     private function convertTitleType(string $slug): string
     {
-        $mapping = [
-            'subtitle' => 'Subtitle',
-            'alternative-title' => 'AlternativeTitle',
-            'translated-title' => 'TranslatedTitle',
-            'other' => 'Other',
-        ];
+        $type = Str::studly($slug);
 
-        return $mapping[$slug] ?? 'Other';
+        return in_array($type, ['Subtitle', 'AlternativeTitle', 'TranslatedTitle'], true) ? $type : 'Other';
     }
 
     /**
