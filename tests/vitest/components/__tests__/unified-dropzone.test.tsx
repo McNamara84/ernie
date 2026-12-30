@@ -679,6 +679,26 @@ describe('UnifiedDropzone', () => {
         expect(screen.getByRole('button', { name: 'Open in editor' })).toBeInTheDocument();
     });
 
+    it.each([
+        { kind: 'XML', upload: mockOnXmlUpload, file: new File(['<resource/>'], 'EMPTY.xml', { type: 'application/xml' }) },
+        { kind: 'JSON', upload: mockOnJsonUpload, file: new File(['{}'], 'EMPTY.json', { type: 'application/json' }) },
+    ])('reports a missing main title of $kind files', async ({ upload, file }) => {
+        upload.mockResolvedValue({
+            success: true,
+            uploadKind: 'datacite',
+            filename: file.name,
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            missingMainTitle: true,
+        });
+        render(<UnifiedDropzone onXmlUpload={mockOnXmlUpload} onJsonUpload={mockOnJsonUpload} />);
+        await userEvent.upload(screen.getByTestId('unified-file-input'), file);
+
+        expect(await screen.findByTestId('missing-title-notice')).toHaveTextContent('The main title is missing');
+        expect(mockToastSuccess).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Open in editor' })).toBeInTheDocument();
+    });
+
     it('shows no related identifier notice after a complete import', async () => {
         mockOnXmlUpload.mockResolvedValue({
             success: true,
@@ -693,6 +713,7 @@ describe('UnifiedDropzone', () => {
         expect(await screen.findByTestId('dropzone-success-alert')).toBeInTheDocument();
         expect(screen.queryByTestId('related-identifier-import-notice')).not.toBeInTheDocument();
         expect(screen.queryByTestId('shortened-titles-notice')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('missing-title-notice')).not.toBeInTheDocument();
         expect(mockToastSuccess).toHaveBeenCalledWith('Upload finished: complete.xml', expect.anything());
     });
 

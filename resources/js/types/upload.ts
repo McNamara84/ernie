@@ -77,10 +77,17 @@ export interface ShortenedTitleReport {
 }
 
 /**
+ * Set when the draft of an XML or JSON upload has no main title.
+ */
+export interface MissingTitleReport {
+    missingMainTitle?: boolean;
+}
+
+/**
  * Success response from XML upload endpoint.
  * New responses include a persisted draft resource ID; sessionKey remains as fallback.
  */
-export interface XmlUploadSuccessResponse extends RelatedIdentifierImportReport, ShortenedTitleReport {
+export interface XmlUploadSuccessResponse extends RelatedIdentifierImportReport, ShortenedTitleReport, MissingTitleReport {
     deduplicatedGeoLocations?: number;
     success?: true;
     /** Persisted draft resource ID for editor navigation */
@@ -108,7 +115,7 @@ export interface CsvUploadSuccessResponse {
  * Success response from JSON upload endpoint.
  * Same structure as XML upload: persisted draft ID plus session fallback.
  */
-export interface JsonUploadSuccessResponse extends ShortenedTitleReport {
+export interface JsonUploadSuccessResponse extends ShortenedTitleReport, MissingTitleReport {
     deduplicatedGeoLocations?: number;
     success?: true;
     /** Persisted draft resource ID for editor navigation */

@@ -30,6 +30,10 @@
                 "description": "XML and JSON uploads no longer cut titles to 255 characters without notice. The complete title is imported, and the Data Editor asks you to shorten it. If a title has more than 1,000 characters, the Import Hub shows a warning with the original title."
             },
             {
+                "title": "Clear message for broken XML files",
+                "description": "If an XML file is not well-formed, for example because a closing tag is missing, the Import Hub now names the line and the problem. The message no longer contains a path on the server."
+            },
+            {
                 "title": "Impossible values in the Data Editor",
                 "description": "Validate now rejects a publication year before 1900 or after next year, a minimum latitude greater than the maximum latitude, and Related Work of type DOI that is not a DOI. With Embargoed access, the year can be as late as the year of the Available date. ERNIE jumps to the first affected field, and a click on any other error leads to its field."
             },
@@ -76,6 +80,26 @@
             {
                 "title": "Very early and very late dates in OAI-PMH requests",
                 "description": "OAI-PMH requests with a from date of 1970-01-01 or earlier, or an until date of 2038-01-19 or later, returned an error page if the result had more than one page. They now return all pages."
+            },
+            {
+                "title": "Recognize Handles, PMIDs and RRIDs",
+                "description": "Related Work in the Data Editor now recognizes Handles such as 20.500.12345/abc and hdl:20.500.12345/abc, and links to them correctly. IGSNs with igsn: in front are recognized too if they contain hyphens or a DOI. The patterns for ELMO no longer take identifiers such as PMID:12082125 for an RRID."
+            },
+            {
+                "title": "Link to the parent sample on landing pages",
+                "description": "On landing pages of samples from an IGSN CSV file, the Parent IGSN was shown without a link. It now links to the landing page of the parent sample."
+            },
+            {
+                "title": "Landing pages of samples that are not registered yet",
+                "description": "Under Download Metadata, visitors saw instructions for curators, for example to assign a DOI. They now see that the sample is not registered yet or that its metadata is incomplete. The registration preview still tells you what to correct."
+            },
+            {
+                "title": "Files without DataCite metadata",
+                "description": "The Import Hub accepted any XML file and created a Resource from it. It now rejects XML files without the DataCite element resource. If an XML or JSON file has no main title, ERNIE no longer uses the file name. The title stays empty and the Import Hub reports it as missing."
+            },
+            {
+                "title": "Location and contributor roles in IGSN CSV files",
+                "description": "Landing pages of samples from an IGSN CSV file showed N/A for country, province, county and city although the file contained them. New imports now save and show these values. Contributor roles that DataCite does not know, for example SiteManager, are still saved as Other, but the Import Hub now shows a warning with the original role."
             }
         ]
     },

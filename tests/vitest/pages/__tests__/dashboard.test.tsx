@@ -565,6 +565,17 @@ describe('handleXmlFiles', () => {
         expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
+    it('returns that the main title is missing', async () => {
+        using fetchMock = vi
+            .spyOn(global, 'fetch')
+            .mockResolvedValueOnce(Response.json({ resourceId: 5, missingMainTitle: true }))
+            .mockResolvedValueOnce(Response.json({ resourceId: 6, missingMainTitle: false }));
+
+        expect(await handleXmlFiles([new File(['<resource/>'], 'EMPTY.xml', { type: 'text/xml' })])).toMatchObject({ missingMainTitle: true });
+        expect(await handleJsonFiles([new File(['{}'], 'test.json', { type: 'application/json' })])).not.toHaveProperty('missingMainTitle');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
     it('returns the original titles that the import had to shorten', async () => {
         using fetchMock = vi
             .spyOn(global, 'fetch')

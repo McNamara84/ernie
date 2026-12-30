@@ -711,6 +711,29 @@ describe('ResourcesPage', () => {
         expect(routerMock.visit).not.toHaveBeenCalledWith('/editor?resourceId=42');
     });
 
+    it('reports a missing main title before the uploaded draft opens', async () => {
+        handleXmlFilesMock.mockResolvedValue({
+            filename: 'EMPTY.xml',
+            resourceId: '42',
+            editorUrl: '/editor?resourceId=42',
+            missingMainTitle: true,
+        });
+        await render(
+            <ResourcesPage
+                resources={[]}
+                pagination={{ per_page: 25, total: 0, from: null, to: null, has_more: false }}
+                sort={{ key: 'id', direction: 'desc' }}
+                canCreateResource
+            />,
+        );
+        fireEvent.change(screen.getByTestId('resources-xml-upload-input'), {
+            target: { files: [new File(['<resource/>'], 'EMPTY.xml', { type: 'application/xml' })] },
+        });
+
+        expect(await screen.findByTestId('xml-upload-report-dialog')).toHaveTextContent('The main title is missing');
+        expect(routerMock.visit).not.toHaveBeenCalledWith('/editor?resourceId=42');
+    });
+
     it('returns to a refreshed list when the curator does not open the incomplete draft', async () => {
         handleXmlFilesMock.mockResolvedValue({
             filename: 'elmo.xml',

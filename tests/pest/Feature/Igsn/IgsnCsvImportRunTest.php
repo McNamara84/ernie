@@ -14,7 +14,9 @@ use App\Models\Resource;
 use App\Models\User;
 use App\Services\DataCiteJsonExporter;
 use App\Services\Igsn\IgsnCsvImportService;
+use App\Services\LandingPageResourceTransformer;
 use App\Support\IgsnCsvDataCiteMapping;
+use Database\Seeders\ContributorTypeSeeder;
 use Database\Seeders\DateTypeSeeder;
 use Database\Seeders\IdentifierTypeSeeder;
 use Database\Seeders\RelationTypeSeeder;
@@ -450,6 +452,45 @@ it('imports samples with a missing parent and warns only about parents that are 
             ['row' => 27, 'field' => 'parent_igsn', 'message' => "Parent IGSN 'not an igsn!' is neither in ERNIE nor in this file. Check it, or import the parent later."],
         ]);
     expect(Resource::where('doi', 'CHILD.MISSING')->sole()->relatedIdentifiers()->sole()->identifier)->toBe('MISSING.PARENT');
+});
+
+it('shows the location columns of a CSV file on the landing page', function (): void {
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|locality|country|province|county|city
+IMPORT.CORE|Core|Megolo|Italy|Piemonte|Ossola|Verbania
+IMPORT.COUNTY|County only||||Ossola|
+IMPORT.SITE|Site only|Megolo||||
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 3);
+
+    $location = fn (string $igsn): array => app(LandingPageResourceTransformer::class)
+        ->transform(Resource::where('doi', $igsn)->sole())['geo_locations'][0];
+
+    expect($location('IMPORT.CORE'))->toMatchArray([
+        'place' => 'Megolo, Verbania, Piemonte, Italy',
+        'country' => 'Italy', 'province' => 'Piemonte', 'county' => 'Ossola', 'city' => 'Verbania',
+    ])->and($location('IMPORT.COUNTY'))->toMatchArray(['place' => null, 'country' => null, 'county' => 'Ossola'])
+        ->and($location('IMPORT.SITE'))->toMatchArray([
+            'place' => 'Megolo', 'country' => null, 'province' => null, 'county' => null, 'city' => null,
+        ]);
+});
+
+it('saves contributors with an unknown role as Other and warns about the original role', function (): void {
+    $this->seed(ContributorTypeSeeder::class);
+    $file = igsnCsvImportFile(<<<'CSV'
+igsn|name|contributor|contributorType
+IMPORT.CORE|Core|Greenwood, Andrew; Venier, Marco; Zanetti, Alberto|Project Leader; SiteManager;
+CSV);
+    uploadIgsnCsvAndReadResult($this, ['file' => $file])->assertOk()->assertJsonPath('created', 1)
+        ->assertJsonPath('warnings', [[
+            'row' => 2,
+            'field' => 'contributorType',
+            'message' => "Role 'SiteManager' of contributor 'Venier, Marco' is unknown and was saved as 'Other'.",
+        ]]);
+
+    $roles = Resource::where('doi', 'IMPORT.CORE')->sole()->contributors()->orderBy('position')->get()
+        ->map(fn ($contributor): array => $contributor->contributorTypes->pluck('slug')->all());
+    expect($roles->all())->toBe([['ProjectLeader'], ['Other'], ['Other']]);
 });
 
 it('returns the same run for an idempotent retry and rejects conflicting contents', function (): void {
