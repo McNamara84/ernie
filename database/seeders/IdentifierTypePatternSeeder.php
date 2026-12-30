@@ -213,19 +213,21 @@ class IdentifierTypePatternSeeder extends Seeder
             ],
         ];
 
-        /** @var array<string, list<array{type: string, previous: string, pattern: string, priority: int}>> $htmlCorrections */
-        $htmlCorrections = require database_path('data/identifier-patterns/2026-10-16-html-patterns.php');
+        // Apply the follow-up snapshots in order without changing the historical ones.
+        foreach (['2026-10-16-html-patterns.php', '2026-12-30-handle-pmid-rrid.php'] as $snapshot) {
+            /** @var array<string, list<array{type: string, previous: string, pattern: string, priority: int}>> $followUp */
+            $followUp = require database_path('data/identifier-patterns/'.$snapshot);
 
-        // Apply the follow-up snapshot without changing the historical one.
-        foreach ($htmlCorrections as $slug => $replacements) {
-            foreach ($replacements as $replacement) {
-                foreach ($patterns[$slug] as $index => $pattern) {
-                    if ($pattern['type'] === $replacement['type'] && $pattern['pattern'] === $replacement['previous']) {
-                        $patterns[$slug][$index] = [
-                            'type' => $replacement['type'],
-                            'pattern' => $replacement['pattern'],
-                            'priority' => $replacement['priority'],
-                        ];
+            foreach ($followUp as $slug => $replacements) {
+                foreach ($replacements as $replacement) {
+                    foreach ($patterns[$slug] as $index => $pattern) {
+                        if ($pattern['type'] === $replacement['type'] && $pattern['pattern'] === $replacement['previous']) {
+                            $patterns[$slug][$index] = [
+                                'type' => $replacement['type'],
+                                'pattern' => $replacement['pattern'],
+                                'priority' => $replacement['priority'],
+                            ];
+                        }
                     }
                 }
             }

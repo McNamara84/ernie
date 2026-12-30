@@ -105,6 +105,10 @@ describe('doi-validation', () => {
             expect(result.isValid).toBe(true);
         });
 
+        it.each(['hdl:20.500.12345/abc', 'HDL:20.500.12345/abc', '20.500.12345/abc'])('validates %s', (value) => {
+            expect(validateHandleFormat(value).isValid).toBe(true);
+        });
+
         it('validates hdl:// protocol', () => {
             const result = validateHandleFormat('hdl://10273/ICDP5054EHW1001');
             expect(result.isValid).toBe(true);

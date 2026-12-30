@@ -76,6 +76,10 @@
             {
                 "title": "Very early and very late dates in OAI-PMH requests",
                 "description": "OAI-PMH requests with a from date of 1970-01-01 or earlier, or an until date of 2038-01-19 or later, returned an error page if the result had more than one page. They now return all pages."
+            },
+            {
+                "title": "Recognize Handles, PMIDs and RRIDs",
+                "description": "Related Work in the Data Editor now recognizes Handles such as 20.500.12345/abc and hdl:20.500.12345/abc, and links to them correctly. IGSNs with igsn: in front are recognized too if they contain hyphens or a DOI. The patterns for ELMO no longer take identifiers such as PMID:12082125 for an RRID."
             }
         ]
     },
