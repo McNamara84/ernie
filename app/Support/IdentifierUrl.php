@@ -63,7 +63,7 @@ final class IdentifierUrl
 
         return match ($type) {
             'URL' => self::http($id),
-            'Handle' => ($handle = preg_replace('~^https?://hdl\.handle\.net/?~i', '', $id)) !== '' ? 'https://hdl.handle.net/'.$handle : null,
+            'Handle' => ($handle = preg_replace('~^(?:https?://hdl\.handle\.net/?|hdl:(?://)?)~i', '', $id)) !== '' ? 'https://hdl.handle.net/'.$handle : null,
             'arXiv' => 'https://arxiv.org/abs/'.$id,
             'ISBN' => 'https://search.worldcat.org/isbn/'.$id,
             'ISSN' => 'https://portal.issn.org/resource/ISSN/'.$id,

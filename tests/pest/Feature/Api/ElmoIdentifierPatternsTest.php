@@ -64,6 +64,28 @@ it('ranks specific namespaces above DOI and ISBN above EAN13 without narrowing v
     }
 });
 
+it('recognizes Handle, PMID, IGSN, SWHID and URN without a competing RRID match', function (string $input, string $expected): void {
+    $types = collect($this->getJson('/api/v1/identifier-types/elmo', ['X-API-Key' => 'test-api-key'])->assertOk()->json())->keyBy('slug');
+    $matches = fn (string $pattern): bool => preg_match('~'.str_replace('~', '\\~', $pattern).'~i', $input) === 1;
+
+    $validating = $types->filter(fn (array $type): bool => $matches($type['pattern']))->keys()->all();
+    $detected = $types->map(fn (array $type): int => collect($type['patterns']['detection'])
+        ->filter(fn (array $pattern): bool => $matches($pattern['pattern']))->max('priority') ?? -1)
+        ->filter(fn (int $priority): bool => $priority >= 0);
+
+    expect($validating)->toBe([$expected])
+        ->and($detected->filter(fn (int $priority): bool => $priority === $detected->max())->keys()->all())->toBe([$expected]);
+})->with([
+    ['20.500.12345/abc', 'Handle'],
+    ['hdl:20.500.12345/abc', 'Handle'],
+    ['hdl://20.500.12345/abc', 'Handle'],
+    ['PMID:12082125', 'PMID'],
+    ['IGSN:AU1234567', 'IGSN'],
+    ['swh:1:rev:0123456789abcdef0123456789abcdef01234567', 'SWHID'],
+    ['urn:nbn:de:101:1-201102033592', 'URN'],
+    ['RRID:AB_90755', 'RRID'],
+]);
+
 it('does not detect incomplete labels or unrelated pages as a specific identifier', function (string $slug, string $input): void {
     $type = collect($this->getJson('/api/v1/identifier-types/elmo', ['X-API-Key' => 'test-api-key'])->assertOk()->json())->firstWhere('slug', $slug);
 
@@ -75,6 +97,7 @@ it('does not detect incomplete labels or unrelated pages as a specific identifie
     ['RAiD', 'https://raid.org/about'], ['RAiD', 'https://raid.org/'],
     ['ISBN', 'ISBN:'], ['ISBN', 'urn:isbn:'], ['EAN13', 'urn:ean13:'],
     ['IGSN', '10.273/ABC123'], ['IGSN', 'https://igsn.org/10.273/ABC123'],
+    ['Handle', 'hdl:'], ['Handle', '20.500.12345'], ['PMID', 'PMID:'], ['RRID', 'RRID:'],
     ['DOI', 'doi:'], ['DOI', '10.1234'],
 ]);
 

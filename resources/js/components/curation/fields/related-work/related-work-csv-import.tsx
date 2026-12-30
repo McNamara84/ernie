@@ -112,7 +112,7 @@ interface ChecksumWarning {
 function detectIdentifierType(identifier: string): IdentifierType {
     if (isSwhidCandidate(identifier)) return 'SWHID';
     if (DOI_URL.test(identifier) || /^10\.\d{4,}\/\S+/.test(identifier)) return 'DOI';
-    if (/^\d+\/\d+/.test(identifier)) return 'Handle';
+    if (/^(?:hdl:(?:\/\/)?)?\d+(?:\.\w+)*\/\S+$/i.test(identifier)) return 'Handle';
 
     return 'URL';
 }

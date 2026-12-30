@@ -413,7 +413,7 @@ export default function DataCiteForm({
         const defaultSecondaryType = titleTypes.find((t) => t.slug !== MAIN_TITLE_SLUG)?.slug ?? MAIN_TITLE_SLUG;
         let mainTitleAssigned = false;
 
-        return initialTitles.map((t, index) => {
+        const entries = initialTitles.map((t, index) => {
             const normalized = normalizeTitleTypeSlug(t.titleType);
             const wantsMainTitle = normalized === MAIN_TITLE_SLUG || (!normalized && index === 0);
 
@@ -436,6 +436,9 @@ export default function DataCiteForm({
                 language: t.language ?? null,
             };
         });
+
+        // An uploaded file can have other titles only. Show the required main title as an empty field.
+        return mainTitleAssigned ? entries : [{ id: crypto.randomUUID(), title: '', titleType: MAIN_TITLE_SLUG }, ...entries];
     });
 
     const resourceTypeLicenses = useResourceTypeLicenses(licenses, form.resourceType);
