@@ -114,3 +114,23 @@ describe('countConcepts', function () {
         expect($this->parser->countConcepts([]))->toBe(0);
     });
 });
+
+describe('hasInvalidConceptIds', function () {
+    $tree = fn (array $concept): array => [[
+        'id' => 'http://www.eionet.europa.eu/gemet/supergroup/4044',
+        'children' => [[
+            'id' => 'http://www.eionet.europa.eu/gemet/group/4630',
+            'children' => [['id' => 'http://www.eionet.europa.eu/gemet/concept/1'], $concept],
+        ]],
+    ]];
+
+    it('checks the namespace of the concepts below the groups', function (array $data, bool $expected) {
+        expect($this->parser->hasInvalidConceptIds($data))->toBe($expected);
+    })->with([
+        'concept ID' => [$tree(['id' => 'http://www.eionet.europa.eu/gemet/concept/4724']), false],
+        'group ID' => [$tree(['id' => 'http://www.eionet.europa.eu/gemet/group/4724']), true],
+        'missing ID' => [$tree(['text' => 'lead compound']), true],
+        'groups without concepts' => [[['id' => 'http://www.eionet.europa.eu/gemet/supergroup/4044', 'children' => [['id' => 'http://www.eionet.europa.eu/gemet/group/4630']]]], false],
+        'empty vocabulary' => [[], false],
+    ]);
+});

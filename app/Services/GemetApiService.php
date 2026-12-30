@@ -29,6 +29,8 @@ class GemetApiService
 
     private const GROUP_URI = 'http://www.eionet.europa.eu/gemet/group/';
 
+    private const CONCEPT_URI = 'http://www.eionet.europa.eu/gemet/concept/';
+
     private const RELATION_BROADER = 'http://www.w3.org/2004/02/skos/core#broader';
 
     private const RELATION_GROUP_MEMBER = 'http://www.eionet.europa.eu/gemet/2004/06/gemet-schema.rdf#groupMember';
@@ -348,12 +350,9 @@ class GemetApiService
                 $firstParent = array_is_list($data) ? $data[0] : $data;
                 $parentUri = $firstParent['uri'] ?? null;
                 if (is_string($parentUri) && $parentUri !== '') {
-                    // The GEMET API returns broader relations with the group/
-                    // URI prefix even when the target is a SuperGroup.
-                    // Normalize to the supergroup/ namespace so the hierarchy
-                    // builder can match Groups to their parent SuperGroups.
-                    $parentUri = $this->normalizeSuperGroupUri($parentUri);
-                    $mapping[$group['uri']] = $parentUri;
+                    // The hierarchy builder matches Groups to their parent
+                    // SuperGroups by URI.
+                    $mapping[$group['uri']] = $this->replaceGroupNamespace($parentUri, self::SUPERGROUP_URI);
                 }
             }
         }
@@ -392,7 +391,7 @@ class GemetApiService
             throw new RuntimeException("Unexpected GEMET API response format for group members: {$groupUri}");
         }
 
-        return $this->parseEntities($data);
+        return $this->parseGroupMembers($data);
     }
 
     /**
@@ -463,7 +462,7 @@ class GemetApiService
                 throw new RuntimeException("Unexpected GEMET API response format for group members: {$groupUri}");
             }
 
-            $conceptsByGroup[$groupUri] = $this->parseEntities($data);
+            $conceptsByGroup[$groupUri] = $this->parseGroupMembers($data);
         }
 
         return $conceptsByGroup;
@@ -573,19 +572,32 @@ class GemetApiService
     }
 
     /**
-     * Normalize a group/ URI to a supergroup/ URI.
+     * Parse the members of a Group, which are always concepts.
      *
-     * The GEMET REST API returns broader relations with the group/ namespace
-     * even when the referenced entity is actually a SuperGroup. This method
-     * replaces the group/ prefix with supergroup/ so the URIs can be matched
-     * against the SuperGroup URIs returned by getTopmostConcepts.
+     * @param  array<int|string, mixed>  $data
+     * @return array<int, array{uri: string, label: string, definition: string}>
      */
-    private function normalizeSuperGroupUri(string $uri): string
+    private function parseGroupMembers(array $data): array
     {
-        if (str_starts_with($uri, self::GROUP_URI)) {
-            return self::SUPERGROUP_URI.substr($uri, strlen(self::GROUP_URI));
-        }
+        return array_map(
+            fn (array $entity): array => [...$entity, 'uri' => $this->replaceGroupNamespace($entity['uri'], self::CONCEPT_URI)],
+            $this->parseEntities($data),
+        );
+    }
 
-        return $uri;
+    /**
+     * Replace the group/ namespace of a URI returned by getRelatedConcepts.
+     *
+     * The GEMET REST API builds the URIs of related entities from the namespace
+     * of the requested entity, not from their own. For a Group, it therefore
+     * returns its SuperGroup and its concepts as group/ URIs. The codes are correct.
+     *
+     * @see https://github.com/eea/gemet/blob/master/gemet/thesaurus/api.py
+     */
+    private function replaceGroupNamespace(string $uri, string $namespace): string
+    {
+        return str_starts_with($uri, self::GROUP_URI)
+            ? $namespace.substr($uri, strlen(self::GROUP_URI))
+            : $uri;
     }
 }

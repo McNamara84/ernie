@@ -36,16 +36,24 @@ function fakeGemetApiResponses(): void
         'preferredLabel' => ['string' => 'THE ENVIRONMENT, MAN AND NATURE', 'language' => 'en'],
     ];
 
+    // The API builds member URIs from the namespace of the requested group,
+    // so concepts arrive with the group/ prefix as well.
     $groupMembers = [
         [
-            'uri' => 'http://www.eionet.europa.eu/gemet/concept/100',
+            'uri' => 'http://www.eionet.europa.eu/gemet/group/100',
             'preferredLabel' => ['string' => 'air pollution', 'language' => 'en'],
             'definition' => ['string' => 'Concept definition', 'language' => 'en'],
         ],
         [
-            'uri' => 'http://www.eionet.europa.eu/gemet/concept/101',
+            'uri' => 'http://www.eionet.europa.eu/gemet/group/101',
             'preferredLabel' => ['string' => 'climate change', 'language' => 'en'],
             'definition' => ['string' => 'Another concept', 'language' => 'en'],
+        ],
+        [
+            // Not part of the RDF export, which lists only concepts with relations.
+            'uri' => 'http://www.eionet.europa.eu/gemet/group/102',
+            'preferredLabel' => ['string' => 'crop residue', 'language' => 'en'],
+            'definition' => ['string' => 'Concept without relations', 'language' => 'en'],
         ],
     ];
 
@@ -81,10 +89,11 @@ it('successfully fetches and saves GEMET thesaurus', function (): void {
     Storage::fake('local');
     fakeGemetApiResponses();
 
-    Artisan::call('get-gemet-thesaurus');
+    $exitCode = Artisan::call('get-gemet-thesaurus');
     $output = Artisan::output();
 
-    expect($output)
+    expect($exitCode)->toBe(0)
+        ->and($output)
         ->toContain('Fetching GEMET Thesaurus from EEA API')
         ->toContain('Fetched 1 super groups')
         ->toContain('Fetched 1 groups')
@@ -105,9 +114,33 @@ it('builds correct hierarchy with concepts nested under groups and supergroups',
         ->and($json['data'][0]['text'])->toBe('THE ENVIRONMENT, MAN AND NATURE')
         ->and($json['data'][0]['children'])->toHaveCount(1)
         ->and($json['data'][0]['children'][0]['text'])->toBe('ATMOSPHERE')
-        ->and($json['data'][0]['children'][0]['children'])->toHaveCount(2)
+        ->and($json['data'][0]['children'][0]['children'])->toHaveCount(3)
         ->and($json['data'][0]['children'][0]['children'][0]['text'])->toBe('air pollution')
         ->and($json['data'][0]['children'][0]['children'][1]['text'])->toBe('climate change');
+});
+
+it('stores concept URIs for concepts and keeps the URIs of groups and supergroups', function (): void {
+    Storage::fake('local');
+    fakeGemetApiResponses();
+
+    Artisan::call('get-gemet-thesaurus');
+
+    $superGroup = json_decode(Storage::get('gemet-thesaurus.json'), true)['data'][0];
+    $hierarchy = json_decode(Storage::get('subject-hierarchies/gemet-thesaurus.json'), true);
+    $concepts = [
+        'http://www.eionet.europa.eu/gemet/concept/100',
+        'http://www.eionet.europa.eu/gemet/concept/101',
+        'http://www.eionet.europa.eu/gemet/concept/102',
+    ];
+
+    expect($superGroup['id'])->toBe('http://www.eionet.europa.eu/gemet/supergroup/1234')
+        ->and($superGroup['children'][0]['id'])->toBe('http://www.eionet.europa.eu/gemet/group/5678')
+        ->and(array_column($superGroup['children'][0]['children'], 'id'))->toBe($concepts)
+        ->and(array_column($hierarchy['concepts'], 'id'))->toBe([
+            ...$concepts,
+            'http://www.eionet.europa.eu/gemet/group/5678',
+            'http://www.eionet.europa.eu/gemet/supergroup/1234',
+        ]);
 });
 
 it('fails when SuperGroups API request fails', function (): void {

@@ -354,6 +354,7 @@ describe('Jobs that cannot be controlled', function (): void {
         ['embargo_access_sync', 'changes records at DataCite'],
         ['tombstone_sync', 'changes records at DataCite'],
         ['published_assessment_refresh', 'repeats this assessment by itself'],
+        ['citation_label_lookup', 'repeats this lookup by itself'],
         ['resource_assessments', 'Assessment page'],
         ['other', 'cannot be cancelled or retried here'],
     ]);

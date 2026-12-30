@@ -130,6 +130,41 @@ test('DCAT preview opens and closes its dialog using the keyboard', async ({ pag
     }
 });
 
+// The logo stands before the buttons in the same row. Deliver it between
+// pressing and releasing the mouse, as a slow network does.
+for (const { colorScheme, file } of [
+    { colorScheme: 'light', file: 'datacite-logo.png' },
+    { colorScheme: 'dark', file: 'datacite-logo-light.svg' },
+] as const) {
+    test(`a late DataCite logo does not move the metadata buttons in ${colorScheme} mode`, async ({ page }) => {
+        let deliverLogo = () => {};
+        const delivery = new Promise<void>((resolve) => {
+            deliverLogo = resolve;
+        });
+        await page.route(`**/images/${file}`, async (route) => {
+            await delivery;
+            await route.continue();
+        });
+        await page.emulateMedia({ colorScheme });
+        await openPage(page, true);
+        const logo = page.getByRole('img', { name: 'DataCite', exact: true });
+        await expect(logo).toHaveJSProperty('complete', false);
+
+        const button = page.getByTitle('Download as DataCite XML');
+        await button.hover();
+        const before = await button.boundingBox();
+        await page.mouse.down();
+        deliverLogo();
+        await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+        const after = await button.boundingBox();
+        await page.mouse.up();
+
+        expect(after!.x).toBeCloseTo(before!.x, 0);
+        expect(after!.y).toBeCloseTo(before!.y, 0);
+        await expect(page.getByRole('dialog', { name: 'Metadata download unavailable' })).toBeVisible();
+    });
+}
+
 for (const igsn of [false, true]) {
     test(`does not offer DCAT for ${igsn ? 'IGSNs' : 'unavailable resources'}`, async ({ page }) => {
         await openPage(page, false, false, igsn);

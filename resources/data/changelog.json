@@ -18,6 +18,14 @@
         ],
         "fixes": [
             {
+                "title": "Citations of journal articles in Related Work",
+                "description": "Landing pages often showed only the DOI of a journal article instead of its citation, because ERNIE stopped waiting for Crossref too early. ERNIE now waits longer. If a service is still too slow, ERNIE tries again in the background and once every night, also for Resources that are already saved."
+            },
+            {
+                "title": "Concept IDs of GEMET keywords",
+                "description": "GEMET keywords were exported with the ID of a group instead of the concept, for example as valueURI in DataCite XML, and updates of the GEMET Thesaurus failed. After an update, new keywords get the correct ID. The Editor Settings mark a file with wrong concept IDs, and Check for Updates offers to update it. Keywords that are already saved keep their old ID until you select them again."
+            },
+            {
                 "title": "Long titles in uploaded files",
                 "description": "XML and JSON uploads no longer cut titles to 255 characters without notice. The complete title is imported, and the Data Editor asks you to shorten it. If a title has more than 1,000 characters, the Import Hub shows a warning with the original title."
             },

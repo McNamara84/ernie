@@ -106,7 +106,15 @@ export function DownloadMetadataSection({
             </h3>
             {showDataCite && (
                 <div className="flex flex-wrap items-center gap-4">
-                    <DarkModeImage lightSrc="/images/datacite-logo.png" darkSrc="/images/datacite-logo-light.svg" alt="DataCite" className="h-8" />
+                    {/* Without its size, a late logo moves the buttons and a click on them can get lost. */}
+                    <DarkModeImage
+                        lightSrc="/images/datacite-logo.png"
+                        darkSrc="/images/datacite-logo-light.svg"
+                        alt="DataCite"
+                        className="h-8 w-auto"
+                        lightSize={{ width: 905, height: 543 }}
+                        darkSize={{ width: 500, height: 130 }}
+                    />
 
                     <MetadataDownloadAction
                         href={urlFor('datacite-xml', `/resources/${resourceId}/export-datacite-xml`)}

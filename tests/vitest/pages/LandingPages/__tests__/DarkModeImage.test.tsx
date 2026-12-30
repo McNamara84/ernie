@@ -35,4 +35,22 @@ describe('DarkModeImage', () => {
         const img = screen.getByAltText('Test');
         expect(img).toHaveClass('h-12');
     });
+
+    it('gives each variant its own size', () => {
+        const { container } = render(
+            <DarkModeImage
+                lightSrc="/light.png"
+                darkSrc="/dark.png"
+                alt="Test"
+                lightSize={{ width: 905, height: 543 }}
+                darkSize={{ width: 500, height: 130 }}
+            />,
+        );
+        const img = screen.getByAltText('Test');
+        expect(img).toHaveAttribute('width', '905');
+        expect(img).toHaveAttribute('height', '543');
+        const source = container.querySelector('source');
+        expect(source).toHaveAttribute('width', '500');
+        expect(source).toHaveAttribute('height', '130');
+    });
 });

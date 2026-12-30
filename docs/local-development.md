@@ -1078,6 +1078,18 @@ Docker Desktop can fail to sync the file back to the host even when it exists in
 docker compose --env-file .env.docker -f docker-compose.dev.yml exec vite sh -c 'echo "https://ernie.localhost:3333" > /var/www/html/public/hot'
 ```
 
+### GEMET vocabulary contains wrong concept IDs
+
+The GEMET REST API builds the URIs returned by `getRelatedConcepts` from the
+namespace of the requested entity. The concepts of a group therefore arrive as
+`gemet/group/<code>`. `GemetApiService` converts them to `gemet/concept/<code>`.
+
+Files downloaded before this correction contain group IDs for all concepts. The
+number of entries is the same, so **Editor Settings / Thesauri** checks the IDs
+separately and shows **Wrong concept IDs**, even while GEMET is unavailable.
+**Check for Updates** then offers an update. Updating the vocabulary does not
+change keywords that are already stored in Resources.
+
 ### GEMET update checks time out
 
 The GEMET check in **Editor Settings / Thesauri** uses at most four concurrent
@@ -1308,7 +1320,7 @@ A new uncertain DataCite create retains the existing registration marker and add
 
 The Subject Hierarchy Correction assistant reads version 1 caches under `storage/app/private/subject-hierarchies/`. Each cache preserves all source parent relations and is bound by SHA-256 to the corresponding editor vocabulary JSON. Existing editor caches alone are insufficient. Update the enabled vocabularies through Editor Settings or their existing artisan commands (`get-gcmd-science-keywords`, `get-gcmd-platforms`, `get-gcmd-instruments`, `get-msl-keywords`, `get-gemet-thesaurus`, `get-chronostrat-timescale`, `get-analytical-methods`, `get-euroscivoc`, `get-cgi-simple-lithology`). For Docker development use `npm run artisan -- <command>`.
 
-GEMET updates additionally download the official EEA SKOS concept relation export. Navigation groups are recorded as non-indexable hints and do not supply concept hierarchy edges. Invalid graphs, missing parents and incomplete exports fail the update before publication. Discovery and acceptance never fetch vocabulary data remotely; unavailable or mismatched caches are reported in the check result and cannot be used for corrections.
+GEMET updates additionally download the official EEA SKOS concept relation export. Navigation groups are recorded as non-indexable hints and do not supply concept hierarchy edges. Invalid graphs, missing parents and exports without any concept relation fail the update before publication. The export omits concepts without relations, so these become top concepts. Relations between two GEMET concepts that list each other as broader are ignored, because their direction is unknown. Discovery and acceptance never fetch vocabulary data remotely; unavailable or mismatched caches are reported in the check result and cannot be used for corrections.
 
 Rebuild the assistant manifest and route caches using the deployment's normal cache procedure after adding the module. Vocabulary updates do not change resource subjects. Admins and Group Leaders must confirm the terms that describe each resource. Retaining the broader concept when every terminal descendant is chosen is an ERNIE curation rule; it is not a general thesaurus requirement. A reasoned decline supports broader scopes that should remain unchanged. Registered resources use the existing DataCite synchronization and retry flow after a confirmed correction.
 

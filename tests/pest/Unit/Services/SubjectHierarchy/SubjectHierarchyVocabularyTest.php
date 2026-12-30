@@ -395,6 +395,43 @@ it('reads real GEMET concept relations with relative RDF identities instead of g
         ->toBe(['http://www.eionet.europa.eu/gemet/concept/101']);
 });
 
+it('keeps GEMET concepts without relations although the RDF export omits them', function (): void {
+    $uri = 'http://www.eionet.europa.eu/gemet/concept/';
+    $groups = ['group' => [
+        ['uri' => $uri.'100', 'label' => 'Air', 'definition' => ''],
+        ['uri' => $uri.'101', 'label' => 'Pollution', 'definition' => ''],
+        ['uri' => $uri.'15108', 'label' => 'crop residue', 'definition' => ''],
+    ]];
+    $rdf = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:skos="http://www.w3.org/2004/02/skos/core#">
+        <skos:Concept rdf:about="concept/101"><skos:broader rdf:resource="concept/100" /></skos:Concept>
+        <skos:Concept rdf:about="concept/100"><skos:narrower rdf:resource="concept/101" /></skos:Concept></rdf:RDF>';
+
+    expect(array_column((new GemetConceptHierarchyParser)->concepts($rdf, $groups), 'broaderIds', 'id'))->toBe([
+        $uri.'100' => [],
+        $uri.'101' => [$uri.'100', $uri.'100'],
+        $uri.'15108' => [],
+    ]);
+});
+
+it('ignores GEMET relations between two concepts that list each other as broader', function (): void {
+    $uri = 'http://www.eionet.europa.eu/gemet/concept/';
+    $groups = ['group' => [
+        ['uri' => $uri.'6445', 'label' => 'pollution', 'definition' => ''],
+        ['uri' => $uri.'2663', 'label' => 'emission', 'definition' => ''],
+        ['uri' => $uri.'625', 'label' => 'atmospheric emission', 'definition' => ''],
+    ]];
+    // Contradiction in GEMET 4.1.2: 625 is both narrower and broader than 2663.
+    $rdf = '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:skos="http://www.w3.org/2004/02/skos/core#">
+        <skos:Concept rdf:about="concept/2663"><skos:narrower rdf:resource="concept/625" /><skos:broader rdf:resource="concept/625" /><skos:broader rdf:resource="concept/6445" /></skos:Concept>
+        <skos:Concept rdf:about="concept/625"><skos:broader rdf:resource="concept/2663" /></skos:Concept></rdf:RDF>';
+
+    expect(array_column((new GemetConceptHierarchyParser)->concepts($rdf, $groups), 'broaderIds', 'id'))->toBe([
+        $uri.'6445' => [],
+        $uri.'2663' => [$uri.'6445'],
+        $uri.'625' => [],
+    ]);
+});
+
 it('rejects malformed or incomplete GEMET exports', function (string $rdf): void {
     $groups = ['group' => [['uri' => 'http://www.eionet.europa.eu/gemet/concept/100', 'label' => 'Air', 'definition' => '']]];
     expect(fn () => (new GemetConceptHierarchyParser)->concepts($rdf, $groups))->toThrow(RuntimeException::class);
