@@ -194,3 +194,41 @@ it('rejects unauthorized GEMET checks before making external requests', function
     $this->postJson('/thesauri/gemet/check')->assertStatus($role === null ? 401 : 403);
     Http::assertNothingSent();
 })->with([null, UserRole::CURATOR]);
+
+/** Same number of nodes as the remote fixture with one group: only the concept ID can differ. */
+function storeGemetVocabulary(string $conceptUri): void
+{
+    Storage::put('gemet-thesaurus.json', json_encode(['lastUpdated' => '2026-05-13T00:00:00Z', 'data' => [[
+        'id' => 'http://www.eionet.europa.eu/gemet/supergroup/1',
+        'children' => [['id' => Gemet::GROUP.'96', 'children' => [['id' => $conceptUri, 'children' => []]]]],
+    ]]], JSON_THROW_ON_ERROR));
+}
+
+it('offers an update for a vocabulary file with wrong concept IDs although the counts match', function (string $conceptUri, bool $invalid): void {
+    storeGemetVocabulary($conceptUri);
+    Http::fake(fn (Request $request) => Gemet::response($request, groups: 1));
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->postJson('/thesauri/gemet/check')
+        ->assertOk()
+        ->assertJson([
+            'localCount' => 3, 'remoteCount' => 3, 'updateAvailable' => $invalid,
+            'reason' => $invalid ? 'invalid_concept_ids' : null,
+        ]);
+})->with([
+    'group ID instead of concept ID' => [Gemet::GROUP.'4724', true],
+    'concept ID' => ['http://www.eionet.europa.eu/gemet/concept/4724', false],
+]);
+
+it('reports wrong concept IDs in the settings status without contacting GEMET', function (string $conceptUri, bool $invalid): void {
+    storeGemetVocabulary($conceptUri);
+    Http::fake();
+
+    $gemet = ThesaurusSetting::where('type', ThesaurusSetting::TYPE_GEMET)->firstOrFail();
+
+    expect(app(ThesaurusStatusService::class)->getSettingsStatus($gemet)['hasInvalidIds'])->toBe($invalid);
+    Http::assertNothingSent();
+})->with([
+    'group ID instead of concept ID' => [Gemet::GROUP.'4724', true],
+    'concept ID' => ['http://www.eionet.europa.eu/gemet/concept/4724', false],
+]);
