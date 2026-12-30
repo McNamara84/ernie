@@ -68,13 +68,7 @@ final class PortalResourceDependencyObserver
             $model instanceof ResourceContributorTypePivot => [
                 PortalCacheArea::PAGE,
             ],
-            $model instanceof GeoLocation => [
-                PortalCacheArea::PAGE,
-                PortalCacheArea::COUNT,
-                PortalCacheArea::IGSN_FACETS,
-                PortalCacheArea::MAP_PAYLOAD,
-                PortalCacheArea::MAP_EXTENT,
-            ],
+            $model instanceof GeoLocation,
             $model instanceof ResourceDate => [
                 PortalCacheArea::PAGE,
                 PortalCacheArea::COUNT,

@@ -53,12 +53,13 @@ it('invalidates map result and extent caches when a resource party changes', fun
     $this->observer->saved($party);
 })->with([ResourceCreator::class, ResourceContributor::class]);
 
-it('invalidates map caches for geolocation changes', function (): void {
+it('invalidates map caches and the temporal range for geolocation changes', function (): void {
     $location = new GeoLocation(['resource_id' => 42]);
 
     $this->invalidation->shouldReceive('scheduleForResourceId')->once()->with(42, [
         PortalCacheArea::PAGE,
         PortalCacheArea::COUNT,
+        PortalCacheArea::TEMPORAL_RANGE,
         PortalCacheArea::IGSN_FACETS,
         PortalCacheArea::MAP_PAYLOAD,
         PortalCacheArea::MAP_EXTENT,
