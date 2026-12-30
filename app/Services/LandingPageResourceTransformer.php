@@ -619,8 +619,7 @@ final class LandingPageResourceTransformer
         if ($resource->relationLoaded('igsnMetadata') && $resource->igsnMetadata !== null) {
             /** @var IgsnMetadata $meta */
             $meta = $resource->igsnMetadata;
-            $parent = $meta->parentResource;
-            $parentLandingPage = $parent?->landingPage;
+            $parentLandingPage = $relationships['landingPage'];
             $descriptionJson = $meta->description_json ?? [];
             $storedOperator = is_string($meta->operator) ? trim($meta->operator) : '';
             $operators = ($resource->relationLoaded('igsnOperators')

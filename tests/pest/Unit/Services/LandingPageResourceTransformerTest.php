@@ -1841,3 +1841,38 @@ test('exposes the complete persisted IGSN sample family in the frontend contract
             'landing_page' => null,
         ]);
 });
+
+test('links the declared parent of a CSV sample only while its landing page is published', function (bool $published): void {
+    $type = ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object']);
+    $parent = Resource::factory()->create(['resource_type_id' => $type->id, 'doi' => '10.60510/declared-parent']);
+    $child = Resource::factory()->create(['resource_type_id' => $type->id, 'doi' => '10.60510/declared-child']);
+    foreach ([$parent, $child] as $sample) {
+        IgsnMetadata::query()->create([
+            'resource_id' => $sample->id,
+            'sample_type' => 'Core',
+            'upload_status' => IgsnMetadata::STATUS_REGISTERED,
+            'csv_filename' => 'samples.csv',
+        ]);
+    }
+    // The CSV import stores the parent as a declaration without parent_resource_id.
+    $child->relatedIdentifiers()->create([
+        'identifier' => 'DECLARED-PARENT',
+        'identifier_type_id' => IdentifierType::firstOrCreate(['slug' => 'IGSN'], ['name' => 'IGSN'])->id,
+        'relation_type_id' => RelationType::firstOrCreate(['slug' => 'IsPartOf'], ['name' => 'Is Part Of'])->id,
+    ]);
+    $page = LandingPage::factory()->create([
+        'resource_id' => $parent->id,
+        'doi_prefix' => $parent->doi,
+        'slug' => 'declared-parent',
+        'is_published' => $published,
+    ]);
+
+    $transformer = new LandingPageResourceTransformer;
+    $data = $transformer->transform($child->fresh($transformer->requiredRelations()));
+
+    expect($data['igsn_metadata']['parent'])->toBe($published ? [
+        'igsn' => 'DECLARED-PARENT',
+        'doi' => '10.60510/declared-parent',
+        'landing_page' => ['public_url' => $page->fresh()->public_url],
+    ] : null);
+})->with([true, false]);
