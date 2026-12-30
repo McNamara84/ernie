@@ -3268,6 +3268,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             resource counts directly, or narrow the list with the inline search. When the result set refreshes, the current results
                             stay visible until the new response arrives.
                         </p>
+                        <p>
+                            In the temporal range filter, <strong>Coverage</strong> uses the periods from{' '}
+                            <strong>Spatial and Temporal Coverage</strong>. It is available as soon as a published record has such a period.
+                        </p>
 
                         <h4>Choosing Results per Page</h4>
                         <p>

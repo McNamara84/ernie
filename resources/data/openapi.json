@@ -2339,7 +2339,7 @@
                     {
                         "name": "date_type",
                         "in": "query",
-                        "description": "Date field used by the optional temporal filter.",
+                        "description": "Date field used by the optional temporal filter. Coverage also uses the periods from Spatial and Temporal Coverage.",
                         "schema": {
                             "type": "string",
                             "enum": ["Created", "Collected", "Coverage"]
@@ -2351,7 +2351,8 @@
                         "description": "Inclusive first year of the optional temporal filter.",
                         "schema": {
                             "type": "integer",
-                            "minimum": 1900,
+                            "minimum": 1,
+                            "maximum": 9999,
                             "example": 2000
                         }
                     },
@@ -2361,7 +2362,8 @@
                         "description": "Inclusive last year of the optional temporal filter.",
                         "schema": {
                             "type": "integer",
-                            "minimum": 1900,
+                            "minimum": 1,
+                            "maximum": 9999,
                             "example": 2026
                         }
                     },
@@ -2858,7 +2860,7 @@
                         "name": "date_type",
                         "in": "query",
                         "required": false,
-                        "description": "Date field used by the optional temporal filter.",
+                        "description": "Date field used by the optional temporal filter. Coverage also uses the periods from Spatial and Temporal Coverage.",
                         "schema": {
                             "type": "string",
                             "enum": ["Created", "Collected", "Coverage"]
@@ -2871,7 +2873,8 @@
                         "description": "Inclusive first year of the optional temporal filter.",
                         "schema": {
                             "type": "integer",
-                            "minimum": 1900,
+                            "minimum": 1,
+                            "maximum": 9999,
                             "example": 2000
                         }
                     },
@@ -2882,7 +2885,8 @@
                         "description": "Inclusive last year of the optional temporal filter.",
                         "schema": {
                             "type": "integer",
-                            "minimum": 1900,
+                            "minimum": 1,
+                            "maximum": 9999,
                             "example": 2026
                         }
                     },
@@ -3435,7 +3439,7 @@
                         "name": "date_type",
                         "in": "query",
                         "required": false,
-                        "description": "Date field used by the optional temporal filter.",
+                        "description": "Date field used by the optional temporal filter. Coverage also uses the periods from Spatial and Temporal Coverage.",
                         "schema": {
                             "type": "string",
                             "enum": ["Created", "Collected", "Coverage"]
@@ -3448,7 +3452,8 @@
                         "description": "Inclusive first year of the optional temporal filter.",
                         "schema": {
                             "type": "integer",
-                            "minimum": 1900,
+                            "minimum": 1,
+                            "maximum": 9999,
                             "example": 2000
                         }
                     },
@@ -3459,7 +3464,8 @@
                         "description": "Inclusive last year of the optional temporal filter.",
                         "schema": {
                             "type": "integer",
-                            "minimum": 1900,
+                            "minimum": 1,
+                            "maximum": 9999,
                             "example": 2026
                         }
                     },
@@ -3899,7 +3905,7 @@
                         "name": "date_type",
                         "in": "query",
                         "required": false,
-                        "description": "Date field used by the optional temporal filter.",
+                        "description": "Date field used by the optional temporal filter. Coverage also uses the periods from Spatial and Temporal Coverage.",
                         "schema": {
                             "type": "string",
                             "enum": ["Created", "Collected", "Coverage"]
@@ -3912,7 +3918,8 @@
                         "description": "Inclusive first year of the optional temporal filter.",
                         "schema": {
                             "type": "integer",
-                            "minimum": 1900,
+                            "minimum": 1,
+                            "maximum": 9999,
                             "example": 2000
                         }
                     },
@@ -3923,7 +3930,8 @@
                         "description": "Inclusive last year of the optional temporal filter.",
                         "schema": {
                             "type": "integer",
-                            "minimum": 1900,
+                            "minimum": 1,
+                            "maximum": 9999,
                             "example": 2026
                         }
                     },
