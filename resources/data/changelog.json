@@ -68,6 +68,10 @@
             {
                 "title": "Emails after a server interruption",
                 "description": "Embargo and curation emails could be delayed by up to a day after the server was interrupted. They now resume after about ten minutes."
+            },
+            {
+                "title": "Impossible dates in OAI-PMH requests",
+                "description": "OAI-PMH requests with a from or until date that does not exist, for example 2026-13-45, no longer return an error page but the error code badArgument. Dates such as 2026-02-30, which ERNIE read as a different day, are now rejected too."
             }
         ]
     },
