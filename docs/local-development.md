@@ -368,7 +368,7 @@ The relevant settings are documented in `.env.docker.example`. Keep these relati
 
 The default HTTP timeout is 300 seconds. A cURL 28 response timeout that consumes this full window becomes a service error after one attempt instead of blocking the worker for three identical attempts. Short DNS/connect failures and retryable HTTP responses remain bounded by `FUJI_ASSESSMENT_MAX_ATTEMPTS`. The same limit applies when F-UJI reports an assessment as `incomplete` because a page was rate-limited or timed out. The last attempt then stores its score. The run UI reports service errors separately and can retry only those items after a run completes.
 
-The local assessment profile and the release workflow build the Ubuntu 26.04 runtime in `Dockerfile.fuji`. It runs the pinned F-UJI 4.1.0 application with CPython 3.13 and the Chromium revision required by Playwright. Stage and Production use the published image digest.
+The local assessment profile and the release workflow build the Ubuntu 26.04 runtime in `Dockerfile.fuji`. It runs the pinned F-UJI 4.1.1 application with CPython 3.13 and the Chromium revision required by Playwright. Stage and Production use the published image digest.
 
 Assessment requests send `use_headless: true` by default. F-UJI can then render reachable landing pages that appear to rely on JavaScript. For an HTTP-only comparison, set `FUJI_USE_HEADLESS=false` in the stack environment and recreate the app and queue workers. Each run records its rendering mode. After an upgrade or configuration change, an active run with a different mode pauses at dispatch. Resuming a resource run adopts the current settings for the remaining items.
 
@@ -376,14 +376,20 @@ The image reads `FUJI_USERNAME` and `FUJI_PASSWORD` at startup. When rolling bac
 to an image built before this startup change, restore its matching Compose file
 so it supplies the credentials.
 
-Upstream has not published a container image for F-UJI 4.1.0. The build therefore
-takes the source from the commit of the release tag. `docker/fuji/requirements.txt`
-lists every Python dependency, and `pip check` fails if one is missing or
-incompatible. The runtime includes their distribution metadata and console scripts.
-When updating CPython, update the version and upstream checksum together in
-`Dockerfile.fuji`.
+The build takes F-UJI and its Python packages from the official
+`ghcr.io/pangaea-data-publisher/fuji` image, pinned by digest, and runs them on
+Ubuntu. The official image cannot run directly yet. Its Debian packages have HIGH and
+CRITICAL findings without a fix, which the release scan blocks. It also accepts a
+public default login and downloads its file signatures at startup. Repeat the scan
+with each F-UJI release to see whether this still applies.
 
-F-UJI 4.1.0 identifies data files with S-UJI instead of Apache Tika, so the image
+`pip check` fails the build if a Python package is missing or incompatible. If the
+scan reports one of them before upstream publishes a new image, update that package
+in the `fuji-input` stage. The runtime includes the distribution metadata and console
+scripts of all packages. When updating CPython, update the version and upstream
+checksum together in `Dockerfile.fuji`.
+
+F-UJI 4.1.1 identifies data files with S-UJI instead of Apache Tika, so the image
 no longer contains Java. S-UJI needs the DROID signatures of the UK National
 Archives and Tika's MIME type list. The build adds fixed versions with their
 checksums, and `S_UJI_NO_DOWNLOAD` keeps the running container from fetching others.
@@ -394,7 +400,7 @@ When updating F-UJI, also change the version in
 `AssessmentController::assessmentState()`. It marks scores of other versions as
 outdated until the next assessment run replaces them.
 
-F-UJI 4.1.0 restricts pandas, Levenshtein, lxml, S-UJI,
+F-UJI 4.1.1 restricts pandas, Levenshtein, lxml, S-UJI,
 Uvicorn and python-dateutil to specific release lines. Newer releases require an upstream
 compatibility update. The image build keeps these constraints and fails if the
 installed Python packages become inconsistent.
@@ -1072,6 +1078,18 @@ Docker Desktop can fail to sync the file back to the host even when it exists in
 docker compose --env-file .env.docker -f docker-compose.dev.yml exec vite sh -c 'echo "https://ernie.localhost:3333" > /var/www/html/public/hot'
 ```
 
+### GEMET vocabulary contains wrong concept IDs
+
+The GEMET REST API builds the URIs returned by `getRelatedConcepts` from the
+namespace of the requested entity. The concepts of a group therefore arrive as
+`gemet/group/<code>`. `GemetApiService` converts them to `gemet/concept/<code>`.
+
+Files downloaded before this correction contain group IDs for all concepts. The
+number of entries is the same, so **Editor Settings / Thesauri** checks the IDs
+separately and shows **Wrong concept IDs**, even while GEMET is unavailable.
+**Check for Updates** then offers an update. Updating the vocabulary does not
+change keywords that are already stored in Resources.
+
 ### GEMET update checks time out
 
 The GEMET check in **Editor Settings / Thesauri** uses at most four concurrent
@@ -1302,7 +1320,7 @@ A new uncertain DataCite create retains the existing registration marker and add
 
 The Subject Hierarchy Correction assistant reads version 1 caches under `storage/app/private/subject-hierarchies/`. Each cache preserves all source parent relations and is bound by SHA-256 to the corresponding editor vocabulary JSON. Existing editor caches alone are insufficient. Update the enabled vocabularies through Editor Settings or their existing artisan commands (`get-gcmd-science-keywords`, `get-gcmd-platforms`, `get-gcmd-instruments`, `get-msl-keywords`, `get-gemet-thesaurus`, `get-chronostrat-timescale`, `get-analytical-methods`, `get-euroscivoc`, `get-cgi-simple-lithology`). For Docker development use `npm run artisan -- <command>`.
 
-GEMET updates additionally download the official EEA SKOS concept relation export. Navigation groups are recorded as non-indexable hints and do not supply concept hierarchy edges. Invalid graphs, missing parents and incomplete exports fail the update before publication. Discovery and acceptance never fetch vocabulary data remotely; unavailable or mismatched caches are reported in the check result and cannot be used for corrections.
+GEMET updates additionally download the official EEA SKOS concept relation export. Navigation groups are recorded as non-indexable hints and do not supply concept hierarchy edges. Invalid graphs, missing parents and exports without any concept relation fail the update before publication. The export omits concepts without relations, so these become top concepts. Relations between two GEMET concepts that list each other as broader are ignored, because their direction is unknown. Discovery and acceptance never fetch vocabulary data remotely; unavailable or mismatched caches are reported in the check result and cannot be used for corrections.
 
 Rebuild the assistant manifest and route caches using the deployment's normal cache procedure after adding the module. Vocabulary updates do not change resource subjects. Admins and Group Leaders must confirm the terms that describe each resource. Retaining the broader concept when every terminal descendant is chosen is an ERNIE curation rule; it is not a general thesaurus requirement. A reasoned decline supports broader scopes that should remain unchanged. Registered resources use the existing DataCite synchronization and retry flow after a confirmed correction.
 
@@ -1561,6 +1579,17 @@ npm run check:backend:isolated -- --cleanup
 ```
 
 ### Dependency update evidence
+
+#### 29 December 2026
+
+F-UJI is updated to [4.1.1](https://github.com/pangaea-data-publisher/fuji/releases/tag/v4.1.1).
+Scores for controlled vocabularies (FsF-I2-01M) can differ from 4.1.0 for unchanged
+metadata. Existing scores are marked as outdated until the next assessment run.
+
+Upstream publishes an image again, so `Dockerfile.fuji` takes F-UJI and its Python
+packages from it. The source build and `docker/fuji/requirements.txt` are removed.
+The runtime remains the Ubuntu image. On 29 December, Trivy 0.77.0 reported 111 HIGH
+and CRITICAL findings in the official Debian image, 106 of them without a fix.
 
 #### 27 December 2026
 

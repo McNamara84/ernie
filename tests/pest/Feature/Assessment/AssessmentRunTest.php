@@ -573,7 +573,7 @@ test('an older full run cannot replace a publication refresh started later in th
             'status' => ResourceAssessment::STATUS_COMPLETED,
             'total_score' => 82,
             'assessed_identifier' => $resource->doi,
-            'payload' => ['software_version' => '4.1.0'],
+            'payload' => ['software_version' => '4.1.1'],
             'assessed_at' => now()->startOfSecond(),
             'assessment_started_at' => now(),
         ]);
@@ -614,7 +614,7 @@ test('a full run supersedes an earlier failed refresh within the same stored sec
     $fuji = $this->mock(FujiAssessmentService::class);
     $fuji->shouldReceive('assessIdentifier')->once()->with((string) $resource->doi, true)->andReturn([
         'score' => 82.0,
-        'payload' => ['software_version' => '4.1.0'],
+        'payload' => ['software_version' => '4.1.1'],
         'resolvedUrl' => $resource->landingPage->public_url,
         'normalizedIdentifier' => $resource->doi,
     ]);
@@ -654,7 +654,7 @@ test('a full run does not clear a newer publication refresh generation', functio
 
         return [
             'score' => 82.0,
-            'payload' => ['software_version' => '4.1.0'],
+            'payload' => ['software_version' => '4.1.1'],
             'resolvedUrl' => null,
             'normalizedIdentifier' => $resource->doi,
         ];
@@ -847,7 +847,7 @@ test('an older terminal failure does not replace a newer completed assessment', 
             'status' => ResourceAssessment::STATUS_COMPLETED,
             'total_score' => 82,
             'assessed_identifier' => $resource->doi,
-            'payload' => ['software_version' => '4.1.0'],
+            'payload' => ['software_version' => '4.1.1'],
             'assessed_at' => now()->startOfSecond(),
             'assessment_started_at' => now(),
         ]);

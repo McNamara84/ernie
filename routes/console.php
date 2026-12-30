@@ -85,6 +85,12 @@ Schedule::call(function () {
     ->name('discover-relations')
     ->withoutOverlapping();
 
+// Look up citations that the metadata services have not delivered so far
+Schedule::command('related-identifiers:hydrate-citation-labels')
+    ->dailyAt('04:30')
+    ->runInBackground()
+    ->withoutOverlapping(360);
+
 // Purge expired OAI-PMH resumption tokens daily at 03:00 UTC
 Schedule::command('oaipmh:purge-tokens')
     ->dailyAt('03:00')

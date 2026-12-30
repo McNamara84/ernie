@@ -551,6 +551,20 @@ describe('handleXmlFiles', () => {
         expect(fetchMock).toHaveBeenCalledTimes(3);
     });
 
+    it('returns how many identical locations were merged', async () => {
+        using fetchMock = vi
+            .spyOn(global, 'fetch')
+            .mockResolvedValueOnce(Response.json({ resourceId: 5, deduplicatedGeoLocations: 1 }))
+            .mockResolvedValueOnce(Response.json({ resourceId: 6, deduplicatedGeoLocations: 2 }))
+            .mockResolvedValueOnce(Response.json({ resourceId: 7, deduplicatedGeoLocations: 0 }));
+        const file = new File(['<xml></xml>'], 'test.xml', { type: 'text/xml' });
+
+        expect(await handleXmlFiles([file])).toMatchObject({ message: '1 identical location entry was merged.' });
+        expect(await handleXmlFiles([file])).toMatchObject({ message: '2 identical location entries were merged.' });
+        expect(await handleXmlFiles([file])).not.toHaveProperty('message');
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
     it('returns the original titles that the import had to shorten', async () => {
         using fetchMock = vi
             .spyOn(global, 'fetch')
