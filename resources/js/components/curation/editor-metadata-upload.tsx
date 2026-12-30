@@ -2,6 +2,7 @@ import { AlertCircle, CheckCircle2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
+import { MissingTitleNotice } from '@/components/missing-title-notice';
 import { RelatedIdentifierImportNotice } from '@/components/related-identifier-import-notice';
 import { ShortenedTitlesNotice } from '@/components/shortened-titles-notice';
 import { Button } from '@/components/ui/button';
@@ -9,7 +10,7 @@ import { apiFetch } from '@/lib/api-client';
 import type { ImportedMetadata } from '@/lib/imported-metadata';
 import { type RelatedIdentifierReport, relatedIdentifierReport } from '@/lib/related-identifier-import-report';
 import { editor as editorRoute } from '@/routes';
-import type { RelatedIdentifierImportReport, ShortenedTitleReport } from '@/types/upload';
+import type { MissingTitleReport, RelatedIdentifierImportReport, ShortenedTitleReport } from '@/types/upload';
 
 interface EditorMetadataUploadProps {
     onImported: (metadata: ImportedMetadata) => void;
@@ -28,6 +29,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
     const [status, setStatus] = useState<UploadStatus>(null);
     const [report, setReport] = useState<RelatedIdentifierReport | null>(null);
     const [shortenedTitles, setShortenedTitles] = useState<string[]>([]);
+    const [missingMainTitle, setMissingMainTitle] = useState(false);
     const [profileFile, setProfileFile] = useState<File | null>(null);
     const [draftUrl, setDraftUrl] = useState<string | null>(null);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -55,6 +57,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
         setStatus(null);
         setReport(null);
         setShortenedTitles([]);
+        setMissingMainTitle(false);
         setProfileFile(null);
         setDraftUrl(null);
         try {
@@ -71,7 +74,8 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
                       profileDraft?: boolean;
                       resourceId?: number;
                   } & RelatedIdentifierImportReport &
-                      ShortenedTitleReport)
+                      ShortenedTitleReport &
+                      MissingTitleReport)
                 | null;
             if (response.status === 409 && result?.profileDraft) {
                 setProfileFile(file);
@@ -81,6 +85,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
             if (separateDraft && response.ok && result?.resourceId) {
                 setDraftUrl(editorRoute({ query: { resourceId: result.resourceId } }).url);
                 setShortenedTitles(result.shortenedTitles ?? []);
+                setMissingMainTitle(result.missingMainTitle === true);
                 setStatus({ kind: 'success', message: 'The complete DataCite document was saved as a separate draft.' });
                 return;
             }
@@ -173,6 +178,7 @@ export function EditorMetadataUpload({ onImported, onImportingChange, disabled =
                             {status.message}
                         </p>
                     )}
+                    {missingMainTitle && <MissingTitleNotice />}
                     {report && <RelatedIdentifierImportNotice report={report} />}
                     {shortenedTitles.length > 0 && <ShortenedTitlesNotice titles={shortenedTitles} />}
                     {profileFile && (

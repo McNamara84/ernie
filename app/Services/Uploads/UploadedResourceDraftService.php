@@ -37,7 +37,7 @@ final class UploadedResourceDraftService
      */
     public function storeFromPayload(array $payload, string $filename, ?int $userId, ?GeoLocationWriteReport $geoReport = null): Resource
     {
-        $storagePayload = $this->buildStoragePayload($payload, $filename);
+        $storagePayload = $this->buildStoragePayload($payload);
         $this->ensureControlledVocabularyRows($storagePayload);
 
         $doi = $storagePayload['doi'] ?? null;
@@ -98,10 +98,26 @@ final class UploadedResourceDraftService
     }
 
     /**
+     * Whether storeFromPayload() creates a draft without a main title.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function missingMainTitle(array $payload): bool
+    {
+        foreach ($this->titleList($payload['titles'] ?? []) as $title) {
+            if (Str::kebab($title['titleType']) === 'main-title') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    private function buildStoragePayload(array $payload, string $filename): array
+    private function buildStoragePayload(array $payload): array
     {
         return [
             'resourceId' => null,
@@ -110,7 +126,7 @@ final class UploadedResourceDraftService
             'resourceType' => $payload['resourceType'] ?? null,
             'version' => $this->stringOrNull($payload['version'] ?? null),
             'language' => $this->stringOrNull($payload['language'] ?? null),
-            'titles' => $this->titleList($payload['titles'] ?? [], $filename),
+            'titles' => $this->titleList($payload['titles'] ?? []),
             'licenses' => $this->knownLicenseIdentifiers($payload['licenses'] ?? []),
             'rawRights' => $this->arrayList($payload['rawRights'] ?? []),
             'authors' => $this->positionedList($payload['authors'] ?? []),
@@ -143,12 +159,11 @@ final class UploadedResourceDraftService
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * @return list<array{title: string, titleType: string, language: string|null, position: int}>
      */
-    private function titleList(mixed $titles, string $filename): array
+    private function titleList(mixed $titles): array
     {
         $normalized = [];
-        $hasMainTitle = false;
 
         foreach ($this->arrayList($titles) as $index => $title) {
             if (! is_array($title)) {
@@ -161,9 +176,6 @@ final class UploadedResourceDraftService
             }
 
             $titleType = $this->stringOrNull($title['titleType'] ?? $title['type'] ?? null) ?? 'main-title';
-            if (Str::kebab($titleType) === 'main-title') {
-                $hasMainTitle = true;
-            }
 
             $normalized[] = [
                 'title' => $this->limitTitle($value),
@@ -173,31 +185,7 @@ final class UploadedResourceDraftService
             ];
         }
 
-        if (! $hasMainTitle) {
-            array_unshift($normalized, [
-                'title' => $this->fallbackTitle($filename),
-                'titleType' => 'main-title',
-                'language' => null,
-                'position' => 0,
-            ]);
-
-            foreach ($normalized as $index => &$title) {
-                $title['position'] = $index;
-            }
-            unset($title);
-        }
-
         return $normalized;
-    }
-
-    private function fallbackTitle(string $filename): string
-    {
-        $title = pathinfo($filename, PATHINFO_FILENAME);
-        $title = preg_replace('/[_\-.]+/', ' ', $title) ?? $title;
-        $title = preg_replace('/\s+/', ' ', $title) ?? $title;
-        $title = trim($title);
-
-        return $this->limitTitle($title === '' ? 'Untitled upload' : $title);
     }
 
     /**

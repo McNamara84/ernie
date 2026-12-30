@@ -11,6 +11,7 @@ import { DataCiteProfileSelect } from '@/components/datacite-profile-select';
 import { DataCiteUrlUpdateModal, type DataCiteUrlUpdateRun } from '@/components/datacite-url-update-modal';
 import { DataCiteIcon } from '@/components/icons/datacite-icon';
 import SetupLandingPageModal from '@/components/landing-pages/modals/SetupLandingPageModal';
+import { MissingTitleNotice } from '@/components/missing-title-notice';
 import { RelatedIdentifierImportNotice } from '@/components/related-identifier-import-notice';
 import { type ResourcesActionKey, type ResourcesActionState, ResourcesBulkActionsToolbar } from '@/components/resources/bulk-actions-toolbar';
 import RegisterDoiModal from '@/components/resources/modals/RegisterDoiModal';
@@ -1194,7 +1195,7 @@ function ResourcesPage({
             if (!result?.resourceId || !result.editorUrl) {
                 throw new Error('The XML upload did not return a draft resource.');
             }
-            if (result.relatedIdentifierReport || result.shortenedTitles) {
+            if (result.relatedIdentifierReport || result.shortenedTitles || result.missingMainTitle) {
                 setXmlUploadReport(result);
                 return;
             }
@@ -2353,6 +2354,7 @@ function ResourcesPage({
                                 {xmlUploadReport.filename} was imported as a draft. Some entries need your attention.
                             </DialogDescription>
                         </DialogHeader>
+                        {xmlUploadReport.missingMainTitle && <MissingTitleNotice />}
                         {xmlUploadReport.relatedIdentifierReport && (
                             <RelatedIdentifierImportNotice report={xmlUploadReport.relatedIdentifierReport} />
                         )}

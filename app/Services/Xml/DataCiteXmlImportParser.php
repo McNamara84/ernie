@@ -19,6 +19,8 @@ use App\Services\Xml\Sections\RelatedWorkAndInstrumentSectionParser;
 use App\Services\Xml\Sections\RightsSectionParser;
 use App\Services\Xml\Sections\SubjectSectionParser;
 use App\Services\Xml\Sections\TitleSectionParser;
+use DOMDocument;
+use DOMXPath;
 use Saloon\XmlWrangler\XmlReader;
 
 /**
@@ -45,6 +47,24 @@ final readonly class DataCiteXmlImportParser
         private RelatedItemSectionParser $relatedItemParser,
         private RelatedWorkAndInstrumentSectionParser $relatedWorkAndInstrumentParser,
     ) {}
+
+    /**
+     * Files from ELMO wrap the `resource` element in an envelope, and some files omit the
+     * namespace. IGSN metadata also has a `resource` element, but in another namespace.
+     * XmlReader drops namespaces, so this reads the original document.
+     */
+    public function hasDataCiteResource(string $xmlContents): bool
+    {
+        $document = new DOMDocument;
+        $previousLibxmlSetting = libxml_use_internal_errors(true);
+        $loaded = $document->loadXML($xmlContents, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previousLibxmlSetting);
+
+        return $loaded && (new DOMXPath($document))->evaluate(
+            'boolean(//*[local-name()="resource" and (namespace-uri()="" or contains(namespace-uri(), "datacite.org/schema/"))])',
+        ) === true;
+    }
 
     public function parse(XmlReader $reader, string $filename, ?string $xmlContents = null): DataCiteXmlImportResult
     {

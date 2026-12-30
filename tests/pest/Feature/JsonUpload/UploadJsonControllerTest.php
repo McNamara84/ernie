@@ -35,7 +35,7 @@ describe('JSON Upload - DataCite JSON format', function () {
         expect($resource->titles->pluck('value')->all())->toContain('Test Dataset');
     });
 
-    test('uses the uploaded JSON filename as fallback when no Main Title exists', function () {
+    test('leaves the main title empty when a JSON file has only a subtitle', function () {
         $this->actingAs(User::factory()->create());
 
         $json = dataCiteJson(minimalAttributes([
@@ -51,7 +51,7 @@ describe('JSON Upload - DataCite JSON format', function () {
             ->assertJsonStructure(['resourceId', 'sessionKey']);
 
         $resource = Resource::with('titles')->findOrFail($response->json('resourceId'));
-        expect($resource->titles->pluck('value')->all())->toContain('subtitle only');
+        expect($resource->titles->pluck('value')->all())->toBe(['Only Subtitle']);
     });
 
     test('blocks JSON upload when the DOI already exists', function () {

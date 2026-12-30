@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, ExternalLink, FileSpreadsheet, FileText, Upl
 import { useCallback, useRef, useState } from 'react';
 
 import { IgsnCsvImportProgress } from '@/components/igsns/igsn-csv-import-progress';
+import { MissingTitleNotice } from '@/components/missing-title-notice';
 import { RelatedIdentifierImportNotice } from '@/components/related-identifier-import-notice';
 import { ShortenedTitlesNotice } from '@/components/shortened-titles-notice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -27,6 +28,8 @@ export type DataCiteUploadResult = {
     relatedIdentifierReport?: RelatedIdentifierReport;
     /** Original titles that were too long to be stored completely */
     shortenedTitles?: string[];
+    /** The file has no main title */
+    missingMainTitle?: boolean;
 };
 
 type UnifiedDropzoneProps = {
@@ -95,7 +98,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload, userId }: UnifiedDr
                 setSuccessResult(result);
                 setUploadState('success');
                 // A success toast would contradict the notices about incomplete entries.
-                if (!result.relatedIdentifierReport && !result.shortenedTitles) {
+                if (!result.relatedIdentifierReport && !result.shortenedTitles && !result.missingMainTitle) {
                     feedback.uploadSucceeded(file.name, 'Draft metadata is ready to review from the upload panel.');
                 }
             } catch (err) {
@@ -123,7 +126,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload, userId }: UnifiedDr
                 setUploadProgress(100);
                 setSuccessResult(result);
                 setUploadState('success');
-                if (!result.shortenedTitles) {
+                if (!result.shortenedTitles && !result.missingMainTitle) {
                     feedback.uploadSucceeded(file.name, 'Draft metadata is ready to review from the upload panel.');
                 }
             } catch (err) {
@@ -243,6 +246,7 @@ export function UnifiedDropzone({ onXmlUpload, onJsonUpload, userId }: UnifiedDr
                         {successResult.message && <p className="mt-2">{successResult.message}</p>}
                     </AlertDescription>
                 </Alert>
+                {successResult.missingMainTitle && <MissingTitleNotice />}
                 {successResult.relatedIdentifierReport && <RelatedIdentifierImportNotice report={successResult.relatedIdentifierReport} />}
                 {successResult.shortenedTitles && <ShortenedTitlesNotice titles={successResult.shortenedTitles} />}
 
