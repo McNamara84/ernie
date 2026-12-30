@@ -80,6 +80,10 @@
             {
                 "title": "Recognize Handles, PMIDs and RRIDs",
                 "description": "Related Work in the Data Editor now recognizes Handles such as 20.500.12345/abc and hdl:20.500.12345/abc, and links to them correctly. IGSNs with igsn: in front are recognized too if they contain hyphens or a DOI. The patterns for ELMO no longer take identifiers such as PMID:12082125 for an RRID."
+            },
+            {
+                "title": "Link to the parent sample on landing pages",
+                "description": "On landing pages of samples from an IGSN CSV file, the Parent IGSN was shown without a link. It now links to the landing page of the parent sample."
             }
         ]
     },
