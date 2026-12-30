@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Concerns;
 
+use App\Services\PortalFilterService;
 use Closure;
 use Illuminate\Validation\Validator;
 
@@ -29,6 +30,7 @@ trait HasPortalMapRequestRules
         };
 
         $maxZoom = max(1, (int) config('portal_map.max_zoom', 18));
+        $yearRule = 'between:'.PortalFilterService::MIN_TEMPORAL_YEAR.','.PortalFilterService::MAX_TEMPORAL_YEAR;
 
         return [
             'viewport' => ['required', 'array'],
@@ -57,8 +59,8 @@ trait HasPortalMapRequestRules
             'community' => ['sometimes', 'array', 'max:20'],
             'community.*' => ['string', 'max:255'],
             'date_type' => ['nullable', 'string', 'in:Created,Collected,Coverage'],
-            'year_from' => ['nullable', 'integer', 'between:1900,'.((int) date('Y') + 1)],
-            'year_to' => ['nullable', 'integer', 'between:1900,'.((int) date('Y') + 1)],
+            'year_from' => ['nullable', 'integer', $yearRule],
+            'year_to' => ['nullable', 'integer', $yearRule],
         ];
     }
 

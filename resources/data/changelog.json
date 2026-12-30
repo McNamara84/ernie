@@ -94,6 +94,10 @@
                 "description": "Under Download Metadata, visitors saw instructions for curators, for example to assign a DOI. They now see that the sample is not registered yet or that its metadata is incomplete. The registration preview still tells you what to correct."
             },
             {
+                "title": "Time filter in the search portals",
+                "description": "The time filter of the Data Portal and the IGSN Portal ignored periods from Spatial and Temporal Coverage. Select Coverage in the filter to find these entries, also for periods before 1900 or in the future."
+            },
+            {
                 "title": "Files without DataCite metadata",
                 "description": "The Import Hub accepted any XML file and created a Resource from it. It now rejects XML files without the DataCite element resource. If an XML or JSON file has no main title, ERNIE no longer uses the file name. The title stays empty and the Import Hub reports it as missing."
             },
