@@ -72,6 +72,10 @@
             {
                 "title": "Impossible dates in OAI-PMH requests",
                 "description": "OAI-PMH requests with a from or until date that does not exist, for example 2026-13-45, no longer return an error page but the error code badArgument. Dates such as 2026-02-30, which ERNIE read as a different day, are now rejected too."
+            },
+            {
+                "title": "Very early and very late dates in OAI-PMH requests",
+                "description": "OAI-PMH requests with a from date of 1970-01-01 or earlier, or an until date of 2038-01-19 or later, returned an error page if the result had more than one page. They now return all pages."
             }
         ]
     },

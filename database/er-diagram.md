@@ -1804,8 +1804,8 @@ erDiagram
         varchar verb
         varchar metadata_prefix "nullable"
         varchar set_spec "nullable"
-        timestamp from_date "nullable"
-        timestamp until_date "nullable"
+        datetime from_date "nullable, UTC"
+        datetime until_date "nullable, UTC"
         bigint_unsigned cursor
         bigint_unsigned complete_list_size
         bigint harvest_id FK "nullable; cascade on delete"
