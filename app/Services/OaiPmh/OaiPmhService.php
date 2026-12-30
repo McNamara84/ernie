@@ -424,7 +424,7 @@ class OaiPmhService
             if ($fromStr !== null) {
                 [$from, $fromGranularity] = $this->parseOaiDate($fromStr);
                 if ($from === null) {
-                    return $this->errorResponse('badArgument', 'Invalid from date format', $verb, $requestAttrs);
+                    return $this->errorResponse('badArgument', 'Invalid from date: use an existing date as YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ', $verb, $requestAttrs);
                 }
                 $requestAttrs['from'] = $fromStr;
             }
@@ -432,7 +432,7 @@ class OaiPmhService
             if ($untilStr !== null) {
                 [$until, $untilGranularity] = $this->parseOaiDate($untilStr, isUntil: true);
                 if ($until === null) {
-                    return $this->errorResponse('badArgument', 'Invalid until date format', $verb, $requestAttrs);
+                    return $this->errorResponse('badArgument', 'Invalid until date: use an existing date as YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ', $verb, $requestAttrs);
                 }
                 $requestAttrs['until'] = $untilStr;
             }
@@ -987,7 +987,8 @@ class OaiPmhService
     /**
      * Parse an OAI-PMH date string (YYYY-MM-DD or YYYY-MM-DDThh:mm:ssZ).
      *
-     * Returns [Carbon, granularity] or [null, null] if the format is invalid.
+     * Returns [Carbon, granularity] or [null, null] if the format is invalid
+     * or the date does not exist.
      * When $isUntil is true and the granularity is date-only, the time is set
      * to end-of-day (23:59:59) to make the range inclusive per OAI-PMH spec.
      *
@@ -995,8 +996,15 @@ class OaiPmhService
      */
     private function parseOaiDate(string $dateStr, bool $isUntil = false): array
     {
+        // Carbon throws for some impossible dates (2026-13-45) and silently moves
+        // others to a different day (2026-02-30), so check the calendar first.
+        if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $dateStr, $parts)
+            || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+            return [null, null];
+        }
+
         // Full datetime: YYYY-MM-DDThh:mm:ssZ
-        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/', $dateStr)) {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d:[0-5]\dZ$/', $dateStr)) {
             return [Carbon::parse($dateStr)->utc(), 'datetime'];
         }
 

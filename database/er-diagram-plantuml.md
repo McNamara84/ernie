@@ -1954,8 +1954,8 @@ entity oai_pmh_resumption_tokens {
     * verb : VARCHAR
     metadata_prefix : VARCHAR
     set_spec : VARCHAR
-    from_date : TIMESTAMP
-    until_date : TIMESTAMP
+    from_date : DATETIME //nullable, UTC//
+    until_date : DATETIME //nullable, UTC//
     * cursor : BIGINT UNSIGNED
     * complete_list_size : BIGINT UNSIGNED
     harvest_id : BIGINT <<FK>> <<nullable>>
