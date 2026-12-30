@@ -58,6 +58,7 @@ it('decides for every scheduled task whether it is recorded', function (): void 
         'oaipmh:purge-tokens',
         'prune-igsn-csv-import-files',
         'public-traffic:prune',
+        'related-identifiers:hydrate-citation-labels',
         'rights:update-usage-count',
         'spdx:sync-licenses',
         'system-metrics:prune',

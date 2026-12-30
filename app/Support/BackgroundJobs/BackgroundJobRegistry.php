@@ -15,6 +15,7 @@ use App\Jobs\DiscoverRelationsJob;
 use App\Jobs\DiscoverRorsJob;
 use App\Jobs\DispatchAssessmentRunItemsJob;
 use App\Jobs\DispatchUserFeedbackEmails;
+use App\Jobs\HydrateCitationLabelsJob;
 use App\Jobs\PrepareAssessmentRunSnapshotJob;
 use App\Jobs\ProcessDataCiteUrlUpdateRunJob;
 use App\Jobs\ProcessIgsnCsvImport;
@@ -75,6 +76,7 @@ final class BackgroundJobRegistry
         VerifyIgsnPublicationJob::class => ['igsn_publication_check', 'IGSN publication check', BackgroundJobKind::AGGREGATE],
         RefreshResourceListingProjectionsForDependencyJob::class => ['resource_listing_refresh', 'Resource list refresh', BackgroundJobKind::AGGREGATE],
         RefreshPublishedResourceAssessmentJob::class => ['published_assessment_refresh', 'Published resource assessment', BackgroundJobKind::AGGREGATE],
+        HydrateCitationLabelsJob::class => ['citation_label_lookup', 'Citation lookup', BackgroundJobKind::AGGREGATE],
     ];
 
     /**
@@ -95,6 +97,7 @@ final class BackgroundJobRegistry
         'cleanup-feedback-screenshots' => ['feedback_screenshot_cleanup', 'Feedback screenshot cleanup'],
         'prune-igsn-csv-import-files' => ['igsn_csv_file_cleanup', 'IGSN CSV file cleanup'],
         'system-metrics:prune' => ['system_metrics_cleanup', 'Server metrics cleanup'],
+        'related-identifiers:hydrate-citation-labels' => ['missing_citation_lookup', 'Lookup of missing citations'],
         'public-traffic:prune' => ['public_traffic_cleanup', 'Public traffic cleanup'],
         'background-jobs:prune' => ['background_job_cleanup', 'Background job history cleanup'],
     ];
@@ -211,6 +214,7 @@ final class BackgroundJobRegistry
             ),
             'resource_assessments' => new BackgroundJobControls(note: 'Use the Assessment page to assess the resources again.'),
             'published_assessment_refresh' => new BackgroundJobControls(note: 'ERNIE repeats this assessment by itself.'),
+            'citation_label_lookup' => new BackgroundJobControls(note: 'ERNIE repeats this lookup by itself.'),
             'igsn_csv_import' => new BackgroundJobControls(note: 'An import cannot be cancelled or retried here. Open the IGSN page for its result.'),
             'igsn_landing_page_setup' => new BackgroundJobControls(
                 note: 'A setup cannot be cancelled or retried here. Use the IGSN page to set up missing landing pages again.',

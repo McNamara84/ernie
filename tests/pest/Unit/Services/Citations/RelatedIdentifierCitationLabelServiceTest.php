@@ -121,7 +121,7 @@ it('resolves within the remaining best-effort budget', function () {
         ->once()
         ->with(
             '10.1234/budget',
-            Mockery::on(fn (float $timeout): bool => $timeout > 0.1 && $timeout <= 0.75),
+            Mockery::on(fn (float $timeout): bool => $timeout > 0.1 && $timeout <= 1),
             false,
         )
         ->andReturn(['title' => 'Budget']);
@@ -130,6 +130,25 @@ it('resolves within the remaining best-effort budget', function () {
     $service = relatedIdentifierCitationLabelService($dataCite);
 
     expect($service->resolveBestEffort('10.1234/budget', 'DOI', microtime(true) + 1))->toBe('Budget citation');
+});
+
+it('gives every DOI enough time for a slow registration agency', function () {
+    $timeouts = [];
+    $dataCite = Mockery::mock(DataCiteApiService::class)->makePartial();
+    $dataCite->shouldReceive('getMetadata')->twice()
+        ->andReturnUsing(function (string $doi, float $timeout) use (&$timeouts): null {
+            $timeouts[] = $timeout;
+
+            return null;
+        });
+
+    relatedIdentifierCitationLabelService($dataCite)->resolveBestEffortBatch([
+        ['relatedIdentifier' => '10.1029/2019gc008515', 'relatedIdentifierType' => 'DOI'],
+        ['relatedIdentifier' => '10.1093/gji/ggv305', 'relatedIdentifierType' => 'DOI'],
+    ], microtime(true) + RelatedIdentifierCitationLabelService::DEFAULT_AGGREGATE_TIMEOUT_SECONDS);
+
+    // Crossref usually needs 0.5 to 1 second, plus the way from the server.
+    expect($timeouts)->each->toBe(3.0);
 });
 
 it('skips best-effort resolution when too little aggregate budget remains', function () {
@@ -152,7 +171,7 @@ it('deduplicates DOI lookups within a shared budget while retaining manual label
     $dataCite->shouldReceive('normalizeDoi')->with('https://doi.org/10.1234/example')->andReturn('10.1234/example');
     $dataCite->shouldReceive('normalizeDoi')->with('https://example.org/page')->andReturn('https://example.org/page');
     $dataCite->shouldReceive('getMetadata')->once()
-        ->with('10.1234/example', Mockery::on(fn (float $timeout): bool => $timeout > 0 && $timeout <= 0.75), false)
+        ->with('10.1234/example', Mockery::on(fn (float $timeout): bool => $timeout > 0 && $timeout <= 2), false)
         ->andReturn(['title' => 'Example']);
     $dataCite->shouldReceive('buildCitationFromMetadata')->once()->andReturn('Resolved citation');
 

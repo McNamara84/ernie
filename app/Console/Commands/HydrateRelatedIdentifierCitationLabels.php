@@ -6,15 +6,10 @@ namespace App\Console\Commands;
 
 use App\Models\IdentifierType;
 use App\Models\RelatedIdentifier;
-use App\Models\Resource;
-use App\Services\BotProtection\LandingPageRenderDataCacheService;
-use App\Services\Citations\RelatedIdentifierCitationLabelService;
-use App\Services\OaiPmh\OaiPmhDatestampService;
-use App\Services\Resources\ResourceListingProjectionRefreshService;
+use App\Services\Citations\CitationLabelHydrationService;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 #[Description('Hydrate missing citation labels for existing DOI and URL related identifiers.')]
 #[Signature('related-identifiers:hydrate-citation-labels
@@ -23,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 class HydrateRelatedIdentifierCitationLabels extends Command
 {
     public function __construct(
-        private readonly RelatedIdentifierCitationLabelService $citationLabelService,
+        private readonly CitationLabelHydrationService $hydration,
     ) {
         parent::__construct();
     }
@@ -42,16 +37,7 @@ class HydrateRelatedIdentifierCitationLabels extends Command
 
         $afterId = max(0, (int) $this->option('after-id'));
 
-        $baseQuery = RelatedIdentifier::query()
-            ->with('identifierType')
-            ->whereIn('identifier_type_id', $identifierTypeIds->values()->all())
-            ->where(function ($query): void {
-                $query->whereNull('citation_label')
-                    ->orWhere('citation_label', '');
-            })
-            ->whereNotNull('identifier')
-            ->where('identifier', '!=', '')
-            ->where('id', '>', $afterId);
+        $baseQuery = $this->hydration->missing()->where('id', '>', $afterId);
 
         $limit = max(0, (int) $this->option('limit'));
 
@@ -84,53 +70,11 @@ class HydrateRelatedIdentifierCitationLabels extends Command
         $this->info("Hydrating missing citation labels for {$total} DOI or URL related identifier(s)...");
 
         $query->orderBy('id')->chunkById(100, function ($relatedIdentifiers) use (&$lastProcessedId, &$processed, &$unresolved, &$updated): void {
-            $storagePayload = [];
-
-            foreach ($relatedIdentifiers as $index => $relatedIdentifier) {
-                $processed++;
-                $lastProcessedId = max($lastProcessedId, (int) $relatedIdentifier->getKey());
-                $storagePayload[$index] = [
-                    'identifier' => $relatedIdentifier->identifier,
-                    'identifierType' => $relatedIdentifier->identifierType?->slug,
-                ];
-            }
-
-            $resolvedPayload = $this->citationLabelService
-                ->resolveExhaustiveForStorage($storagePayload);
-
-            foreach ($relatedIdentifiers as $index => $relatedIdentifier) {
-                $citationLabel = isset($resolvedPayload[$index]['citationLabel'])
-                    ? trim((string) $resolvedPayload[$index]['citationLabel'])
-                    : '';
-
-                if ($citationLabel === '') {
-                    $unresolved++;
-
-                    continue;
-                }
-
-                $updated += DB::transaction(function () use ($relatedIdentifier, $resolvedPayload, $index, $citationLabel): int {
-                    $resource = Resource::query()->lockForUpdate()->find($relatedIdentifier->resource_id);
-                    $current = RelatedIdentifier::query()->lockForUpdate()->find($relatedIdentifier->id);
-                    if ($resource === null || $current === null || $current->resource_id !== $resource->id || $current->identifier !== $relatedIdentifier->identifier
-                        || $current->identifier_type_id !== $relatedIdentifier->identifier_type_id || trim((string) $current->citation_label) !== '') {
-                        return 0;
-                    }
-
-                    $current->update([
-                        'citation_label' => $citationLabel,
-                        'citation_label_parts' => $resolvedPayload[$index]['citationLabelParts'] ?? null,
-                    ]);
-
-                    app(OaiPmhDatestampService::class)->touchResource($resource->id);
-                    app(ResourceListingProjectionRefreshService::class)->schedule($resource->id);
-                    if (($page = $resource->landingPage) !== null) {
-                        DB::afterCommit(fn () => app(LandingPageRenderDataCacheService::class)->forgetById($page->id));
-                    }
-
-                    return 1;
-                });
-            }
+            $processed += $relatedIdentifiers->count();
+            $lastProcessedId = (int) $relatedIdentifiers->max('id');
+            $result = $this->hydration->hydrate($relatedIdentifiers);
+            $updated += $result['updated'];
+            $unresolved += $result['unresolved'];
         });
 
         $this->info("Processed {$processed} missing DOI or URL related identifier(s).");
