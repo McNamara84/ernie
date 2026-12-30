@@ -721,6 +721,21 @@ it('rejects continued date-bounded harvests after a record moves beyond until', 
     $this->get(oaiDcatQuery('ListRecords', ['resumptionToken' => $token]))->assertSee('code="badResumptionToken"', false);
 })->with(DcatApFormat::cases());
 
+it('continues harvests whose date range exceeds the MySQL TIMESTAMP limits', function (array $range) {
+    config(['oaipmh.page_size' => 1]);
+    $resources = [oaiDcatResource(), oaiDcatResource()];
+    $first = oaiDcatXPath($this->get(oaiDcatQuery('ListIdentifiers', ['metadataPrefix' => 'dcat_ap', ...$range]))->assertOk()->getContent());
+    $token = $first->evaluate('string(//oai:resumptionToken)');
+    expect($token)->not->toBe('');
+    $second = oaiDcatXPath($this->get(oaiDcatQuery('ListIdentifiers', ['resumptionToken' => $token]))->assertOk()->getContent());
+    foreach ([$first, $second] as $index => $page) {
+        expect($page->evaluate('string(//oai:header/oai:identifier)'))->toBe(config('oaipmh.identifier_prefix').':'.$resources[$index]->doi);
+    }
+})->with([
+    'from 1900' => [['from' => '1900-01-01']],
+    'until 2100' => [['until' => '2100-01-01']],
+]);
+
 it('eager loads metadata without adding a query for every harvested resource', function (DcatApFormat $profile) {
     config(['dcatap.enabled' => $profile === DcatApFormat::Eu, 'dcatap.epos.enabled' => $profile === DcatApFormat::Epos]);
     for ($index = 0; $index < 10; $index++) {

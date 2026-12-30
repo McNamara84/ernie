@@ -389,6 +389,41 @@ test('invalid date format returns badArgument', function () {
     expect((string) $xml->error['code'])->toBe('badArgument');
 });
 
+test('well-formed dates that do not exist return badArgument', function (string $argument, string $date) {
+    createOaiPmhResource(['doi' => '10.5880/impossible-date.2026.001']);
+
+    $response = $this->get("/oai-pmh?verb=ListIdentifiers&metadataPrefix=oai_dc&{$argument}={$date}")
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/xml; charset=utf-8');
+
+    $xml = simplexml_load_string($response->getContent());
+
+    expect((string) $xml->error['code'])->toBe('badArgument')
+        ->and((string) $xml->error)->toContain("Invalid {$argument} date")
+        ->and($xml->request[$argument])->toBeNull();
+})->with(['from', 'until'])->with([
+    'month and day out of range' => '2026-13-45',
+    'month zero' => '2026-00-10',
+    'day zero' => '2026-01-00',
+    'February 30' => '2026-02-30',
+    'leap day in a common year' => '2025-02-29',
+    'year zero' => '0000-01-01',
+    'impossible day with a time' => '2026-02-30T12:00:00Z',
+    'hour 24' => '2026-01-01T24:00:00Z',
+    'hour out of range' => '2026-01-01T25:00:00Z',
+    'minute out of range' => '2026-01-01T12:60:00Z',
+    'second out of range' => '2026-01-01T12:00:60Z',
+]);
+
+test('dates at the calendar limits are accepted', function (string $from) {
+    createOaiPmhResource(['doi' => '10.5880/calendar-limit.2026.001']);
+
+    $response = $this->get("/oai-pmh?verb=ListIdentifiers&metadataPrefix=oai_dc&from={$from}")->assertOk();
+
+    expect($response->getContent())->toContain('10.5880/calendar-limit.2026.001')
+        ->not->toContain('<error');
+})->with(['2024-02-29', '2024-12-31', '2024-02-29T00:00:00Z', '2024-12-31T23:59:59Z']);
+
 // ===================================================================
 // POST Support
 // ===================================================================
