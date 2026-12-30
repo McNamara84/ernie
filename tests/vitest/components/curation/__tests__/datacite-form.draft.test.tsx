@@ -32,6 +32,27 @@ import {
 } from './datacite-form.fixtures';
 
 describe('DataCiteForm', () => {
+    it('shows the missing main title of an uploaded file as an empty field', async () => {
+        await render(
+            <DataCiteForm
+                resourceTypes={resourceTypes}
+                titleTypes={titleTypes}
+                dateTypes={dateTypes}
+                licenses={licenses}
+                languages={languages}
+                contributorPersonRoles={contributorPersonRoles}
+                contributorInstitutionRoles={contributorInstitutionRoles}
+                authorRoles={authorRoles}
+                initialTitles={[{ title: 'Only a subtitle', titleType: 'subtitle' }]}
+                descriptionTypes={descriptionTypes}
+                googleMapsApiKey="test-api-key"
+            />,
+        );
+
+        expect(screen.getByTestId('main-title-input')).toHaveValue('');
+        expect(screen.getByDisplayValue('Only a subtitle')).toBeInTheDocument();
+    });
+
     it('submits data and stays in the editor after local validation', { timeout: 60000 }, async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
 

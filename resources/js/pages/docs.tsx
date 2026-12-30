@@ -1810,6 +1810,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     ready to review the pre-populated metadata.
                                 </p>
                                 <p>
+                                    If the file has no main title, the title stays empty and the import hub reports it as missing. XML files without a
+                                    DataCite <code>resource</code> element are rejected.
+                                </p>
+                                <p>
                                     If the file contains identical location entries, ERNIE keeps one entry and shows how many duplicates were merged.
                                     Locations with different descriptions, time coverage, elevation, or location details remain separate. Review the
                                     retained locations in the editor before publishing.

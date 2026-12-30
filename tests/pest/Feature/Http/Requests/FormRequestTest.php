@@ -269,13 +269,12 @@ describe('UploadXmlRequest', function () {
     beforeEach(fn () => $this->user = User::factory()->create());
 
     it('accepts valid XML file upload', function () {
-        $file = UploadedFile::fake()->createWithContent('test.xml', '<?xml version="1.0"?><root/>');
+        $file = UploadedFile::fake()->createWithContent('test.xml', '<?xml version="1.0"?><resource/>');
 
         $response = $this->actingAs($this->user)
             ->postJson('/dashboard/upload-xml', ['file' => $file]);
 
-        // Should not fail on file validation (may fail on XML content parsing)
-        $response->assertJsonMissingValidationErrors(['file']);
+        $response->assertOk();
     });
 
     it('rejects upload without file', function () {
