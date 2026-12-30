@@ -127,6 +127,29 @@ class GemetVocabularyParser
     }
 
     /**
+     * Move the concepts below the Groups from the group/ to the concept/ namespace.
+     *
+     * @param  array<int, array<string, mixed>>  $data
+     * @return array<int, array<string, mixed>>
+     */
+    public function correctConceptIds(array $data): array
+    {
+        foreach ($data as $i => $superGroup) {
+            foreach ($superGroup['children'] ?? [] as $j => $group) {
+                foreach ($group['children'] ?? [] as $k => $concept) {
+                    $data[$i]['children'][$j]['children'][$k]['id'] = str_replace(
+                        'http://www.eionet.europa.eu/gemet/group/',
+                        self::SCHEME_URI,
+                        (string) ($concept['id'] ?? ''),
+                    );
+                }
+            }
+        }
+
+        return $data;
+    }
+
+    /**
      * Build vocabulary nodes from concept entities.
      *
      * @param  array<int, array{uri: string, label: string, definition: string}>  $concepts

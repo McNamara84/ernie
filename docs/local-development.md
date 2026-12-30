@@ -1090,6 +1090,35 @@ separately and shows **Wrong concept IDs**, even while GEMET is unavailable.
 **Check for Updates** then offers an update. Updating the vocabulary does not
 change keywords that are already stored in Resources.
 
+`gemet:repair-concept-ids` corrects the vocabulary file and the stored keywords
+without contacting GEMET. It changes nothing without `--apply`. Review the CSV
+report first:
+
+```bash
+npm run artisan -- gemet:repair-concept-ids --report=storage/app/gemet-concept-ids-dry-run.csv
+```
+
+After taking the normal database backup, apply the repair:
+
+```bash
+npm run artisan -- gemet:repair-concept-ids --apply --report=storage/app/gemet-concept-ids-applied.csv
+```
+
+A keyword is corrected only if the vocabulary file lists its number as a concept
+with the same label. Everything else is reported as `skipped`, for example a
+keyword that is a real GEMET group, or a Resource with a pending embargo
+registration. A nonzero exit code indicates processing errors. The command can be
+repeated at any time.
+
+- The command does not update DataCite. Use the DOIs in the report to publish the
+  corrected metadata through the existing metadata synchronization.
+- Files that were exported with group IDs still contain them. Run the command
+  again after importing such files.
+- If a Resource already contained the correct concept as well, the repair creates
+  an exact duplicate. Remove it with `subjects:deduplicate`.
+- The Subject Hierarchy Correction assistant still needs one update of the
+  vocabulary from GEMET, because the repair cannot add the concept relations.
+
 ### GEMET update checks time out
 
 The GEMET check in **Editor Settings / Thesauri** uses at most four concurrent

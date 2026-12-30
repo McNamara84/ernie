@@ -134,3 +134,23 @@ describe('hasInvalidConceptIds', function () {
         'empty vocabulary' => [[], false],
     ]);
 });
+
+it('corrects only the IDs of the concepts below the groups', function (): void {
+    $tree = static fn (string $first, string $second): array => [[
+        'id' => 'http://www.eionet.europa.eu/gemet/supergroup/4044',
+        'text' => 'SOCIAL ASPECTS',
+        'children' => [[
+            'id' => 'http://www.eionet.europa.eu/gemet/group/4630',
+            'text' => 'LEGISLATION',
+            'children' => [['id' => $first, 'text' => 'law'], ['id' => $second, 'text' => 'decree']],
+        ]],
+    ]];
+
+    expect((new GemetVocabularyParser)->correctConceptIds($tree(
+        'http://www.eionet.europa.eu/gemet/group/4724',
+        'http://www.eionet.europa.eu/gemet/concept/1',
+    )))->toBe($tree(
+        'http://www.eionet.europa.eu/gemet/concept/4724',
+        'http://www.eionet.europa.eu/gemet/concept/1',
+    ));
+});

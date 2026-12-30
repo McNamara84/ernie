@@ -19,7 +19,7 @@
         "fixes": [
             {
                 "title": "Concept IDs of GEMET keywords",
-                "description": "GEMET keywords were exported with the ID of a group instead of the concept, for example as valueURI in DataCite XML, and updates of the GEMET Thesaurus failed. After an update, new keywords get the correct ID. The Editor Settings mark a file with wrong concept IDs, and Check for Updates offers to update it. Keywords that are already saved keep their old ID until you select them again."
+                "description": "GEMET keywords were exported with the ID of a group instead of the concept, for example as valueURI in DataCite XML, and updates of the GEMET Thesaurus failed. After an update, new keywords get the correct ID. The Editor Settings mark a file with wrong concept IDs, and Check for Updates offers to update it. Keywords that are already saved keep their old ID until an administrator runs the new repair command gemet:repair-concept-ids."
             },
             {
                 "title": "Long titles in uploaded files",

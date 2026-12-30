@@ -89,6 +89,19 @@ final class SubjectHierarchyCacheService
     }
 
     /**
+     * Rewrite only the editor payload. A hierarchy that belongs to the previous
+     * payload is reported as outdated until the vocabulary is updated.
+     *
+     * @param  Closure(string): string  $rewrite
+     */
+    public function rewriteSource(string $file, Closure $rewrite): void
+    {
+        $this->withSnapshotLock($file, LOCK_EX, function () use ($file, $rewrite): void {
+            $this->replaceSnapshot([$file => $rewrite((string) Storage::get($file))]);
+        });
+    }
+
+    /**
      * @return list<string>
      */
     public function uris(mixed $values): array

@@ -164,7 +164,7 @@ final readonly class SubjectEquivalentCleanupService
         return $results;
     }
 
-    private function refreshCaches(int $resourceId): void
+    public function refreshCaches(int $resourceId): void
     {
         CacheKey::ASSISTANCE_TOTAL_PENDING_COUNT->forget();
         CacheKey::ASSISTANCE_COMMUNITY_OPTIONS->forget();
