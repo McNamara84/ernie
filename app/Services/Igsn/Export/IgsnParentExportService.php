@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Igsn\Export;
 
 use App\Models\IgsnMetadata;
+use App\Models\LandingPage;
 use App\Models\RelatedIdentifier;
 use App\Models\Resource;
 use App\Support\IgsnIdentifier;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Collection as BaseCollection;
 
-/** @phpstan-type Relationships array{parent: ?array{identifier: string, type: 'DOI'|'IGSN', core: string}, related: Collection<int, RelatedIdentifier>, needsReview: bool} */
+/** @phpstan-type Relationships array{parent: ?array{identifier: string, type: 'DOI'|'IGSN', core: string}, landingPage: ?LandingPage, related: Collection<int, RelatedIdentifier>, needsReview: bool} */
 final class IgsnParentExportService
 {
     /**
@@ -28,7 +29,7 @@ final class IgsnParentExportService
     {
         $related = $sample->relatedIdentifiers->reject(fn (RelatedIdentifier $relation): bool => $relation->isIncomplete());
         if (! $resolveIgsnParent || $sample->igsnMetadata === null) {
-            return ['parent' => null, 'related' => $related, 'needsReview' => false];
+            return ['parent' => null, 'landingPage' => null, 'related' => $related, 'needsReview' => false];
         }
 
         $identifiers = $this->declarations($sample);
@@ -55,6 +56,8 @@ final class IgsnParentExportService
 
         return [
             'parent' => $reference,
+            // Also set if the parent is only declared, as in every CSV import.
+            'landingPage' => $reference === null ? null : $page,
             'related' => $related->reject(function (RelatedIdentifier $relation) use ($keys, $reference): bool {
                 if ($this->isParentDeclaration($relation)) {
                     return true;

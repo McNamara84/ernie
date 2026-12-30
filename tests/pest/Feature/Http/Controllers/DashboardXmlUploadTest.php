@@ -42,7 +42,7 @@ XML;
         ->and($resource->titles->pluck('value')->all())->toContain('Test Dataset');
 });
 
-it('uses the uploaded XML filename as fallback when no Main Title exists', function () {
+it('leaves the title empty and reports it when an XML file has no Main Title', function () {
     $xmlContent = <<<'XML'
 <?xml version="1.0" encoding="UTF-8"?>
 <resource xmlns="http://datacite.org/schema/kernel-4">
@@ -61,10 +61,11 @@ XML;
     ]);
 
     $response->assertOk()
-        ->assertJsonStructure(['resourceId', 'sessionKey']);
+        ->assertJsonStructure(['resourceId', 'sessionKey'])
+        ->assertJsonPath('missingMainTitle', true);
 
     $resource = Resource::with('titles')->findOrFail($response->json('resourceId'));
-    expect($resource->titles->pluck('value')->all())->toContain('fallback dataset');
+    expect($resource->titles)->toBeEmpty();
 });
 
 it('blocks XML upload when the DOI already exists', function () {

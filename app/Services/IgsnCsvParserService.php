@@ -665,7 +665,7 @@ class IgsnCsvParserService
      * Parse geo location data from CSV row.
      *
      * @param  array<string, string>  $data
-     * @return array{latitude: float|null, longitude: float|null, elevation: float|null, elevationUnit: string|null, place: string|null, locationType: string|null, locationDescription: string|null}
+     * @return array{latitude: float|null, longitude: float|null, elevation: float|null, elevationUnit: string|null, place: string|null, country: string|null, province: string|null, county: string|null, city: string|null, locationType: string|null, locationDescription: string|null}
      */
     public function parseGeoLocation(array $data): array
     {
@@ -685,6 +685,10 @@ class IgsnCsvParserService
             'elevation' => $this->parseFloat($data['elevation'] ?? ''),
             'elevationUnit' => ! empty($elevationUnit) ? $elevationUnit : null,
             'place' => count($placeParts) > 0 ? implode(', ', $placeParts) : null,
+            'country' => ($data['country'] ?? '') !== '' ? $data['country'] : null,
+            'province' => ($data['province'] ?? '') !== '' ? $data['province'] : null,
+            'county' => ($data['county'] ?? '') !== '' ? $data['county'] : null,
+            'city' => ($data['city'] ?? '') !== '' ? $data['city'] : null,
             'locationType' => ($data['primary_location_type'] ?? '') !== '' ? $data['primary_location_type'] : null,
             'locationDescription' => ($data['location_description'] ?? '') !== '' ? $data['location_description'] : null,
         ];

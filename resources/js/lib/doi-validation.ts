@@ -95,7 +95,7 @@ export function validateURLFormat(url: string): ValidationResult {
  * Also accepts:
  * - Handle URLs (https://hdl.handle.net/prefix/suffix)
  * - Handle API URLs (https://hdl.handle.net/api/handles/prefix/suffix)
- * - hdl:// protocol (hdl://prefix/suffix)
+ * - hdl: label or hdl:// protocol (hdl:prefix/suffix, hdl://prefix/suffix)
  * - URN format (urn:handle:prefix/suffix)
  * - Custom resolvers (e.g., https://vm11.pid.gwdg.de:8445/objects/prefix/suffix)
  *
@@ -115,9 +115,9 @@ export function validateHandleFormat(handle: string): ValidationResult {
     if (handleUrlMatch) {
         handleToValidate = handleUrlMatch[1];
     }
-    // 2. hdl:// protocol
-    else if (trimmed.toLowerCase().startsWith('hdl://')) {
-        handleToValidate = trimmed.slice(6); // Remove 'hdl://'
+    // 2. hdl: label or hdl:// protocol
+    else if (/^hdl:/i.test(trimmed)) {
+        handleToValidate = trimmed.replace(/^hdl:(?:\/\/)?/i, '');
     }
     // 3. urn:handle: format
     else if (trimmed.toLowerCase().startsWith('urn:handle:')) {

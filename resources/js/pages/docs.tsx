@@ -1810,6 +1810,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     ready to review the pre-populated metadata.
                                 </p>
                                 <p>
+                                    If the file has no main title, the title stays empty and the import hub reports it as missing. XML files without a
+                                    DataCite <code>resource</code> element are rejected.
+                                </p>
+                                <p>
                                     If the file contains identical location entries, ERNIE keeps one entry and shows how many duplicates were merged.
                                     Locations with different descriptions, time coverage, elevation, or location details remain separate. Review the
                                     retained locations in the editor before publishing.
@@ -4556,6 +4560,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <code>latitude</code> / <code>longitude</code> – Coordinates in decimal degrees, from -90 to 90 and from -180 to 180.
                             </li>
                             <li>
+                                <code>country</code>, <code>province</code>, <code>county</code> and <code>city</code> – Shown as separate location
+                                fields on the landing page.
+                            </li>
+                            <li>
                                 <code>depth_min</code> / <code>depth_max</code> – Depth range. The maximum depth must not be lower than the minimum
                                 depth.
                             </li>
@@ -4563,6 +4571,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 <code>collector</code> – Name of the person or organization that collected the sample. Supply <code>givenName</code>{' '}
                                 and <code>familyName</code> if known. Curators can review an unresolved collector type in the IGSN list before
                                 exporting Core XML.
+                            </li>
+                            <li>
+                                <code>contributor</code> / <code>contributorType</code> – Names and their DataCite roles, such as{' '}
+                                <code>ProjectLeader</code>. ERNIE saves an unknown role as <code>Other</code>, and the Import Hub shows a warning with
+                                the original role.
                             </li>
                             <li>
                                 <code>parent_igsn</code> – Identifier of the parent sample. Use the complete DOI when it is available. If the parent

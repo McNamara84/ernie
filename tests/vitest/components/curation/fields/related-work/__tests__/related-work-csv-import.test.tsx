@@ -169,6 +169,18 @@ describe('RelatedWorkCsvImport', () => {
         vi.restoreAllMocks();
     });
 
+    it.each(['20.500.12345/abc', 'hdl:20.500.12345/abc', '2142/103380'])('detects %s as Handle', async (identifier) => {
+        renderComponent();
+        await userEvent.upload(
+            document.getElementById('csv-upload') as HTMLInputElement,
+            new File([`identifier,relation_type\n${identifier},Cites`], 'related-works.csv', { type: 'text/csv' }),
+        );
+        await waitFor(() => expect(getImportButton()).toBeEnabled());
+        await userEvent.click(getImportButton());
+
+        expect(onImport).toHaveBeenLastCalledWith([expect.objectContaining({ identifier, identifierType: 'Handle' })]);
+    });
+
     it('reports an oversized Unicode label at its CSV row', async () => {
         const csv = 'identifier;relation_type;label\n10.1234/abc;Cites;' + '🌍'.repeat(65536);
         const file = new File([csv], 'example.csv', { type: 'text/csv' });

@@ -18,6 +18,7 @@ use App\Support\DataCite\Profile\ProfileCodec;
 use App\Support\GeoLocations\GeoLocationWriteReport;
 use App\Support\UploadError;
 use App\Support\Xml\XmlElementHelpers;
+use App\Support\Xml\XmlSyntaxProblem;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -74,10 +75,10 @@ class UploadXmlController extends Controller
             $reader = XmlReader::fromString($contents);
             $result = $this->importParser->parse($reader, $filename, $contents);
         } catch (XmlReaderException|XmlRuntimeException $e) {
-            $error = UploadError::withMessage(
-                UploadErrorCode::XML_PARSE_ERROR,
-                'The XML file could not be parsed: '.$e->getMessage()
-            );
+            // The exception message contains a server path, so it only goes to the log.
+            $problem = XmlSyntaxProblem::describe($contents);
+            $message = UploadErrorCode::XML_PARSE_ERROR->message().($problem === null ? '' : ' '.$problem);
+            $error = UploadError::withMessage(UploadErrorCode::XML_PARSE_ERROR, $message);
             $this->uploadLogService->logFailure('xml', $filename, $error, [
                 'exception' => $e->getMessage(),
             ]);
@@ -85,7 +86,7 @@ class UploadXmlController extends Controller
             return $this->errorResponse(
                 UploadErrorCode::XML_PARSE_ERROR,
                 $filename,
-                'The XML file could not be parsed: '.$e->getMessage()
+                $message,
             );
         } catch (\Throwable $e) {
             $error = UploadError::withMessage(
@@ -102,6 +103,13 @@ class UploadXmlController extends Controller
                 $filename,
                 'An unexpected error occurred while parsing the XML file.'
             );
+        }
+
+        if (! $this->importParser->hasDataCiteResource($contents)) {
+            $message = 'The file contains no DataCite metadata. The element "resource" is missing.';
+            $this->uploadLogService->logFailure('xml', $filename, UploadError::withMessage(UploadErrorCode::INVALID_XML_STRUCTURE, $message));
+
+            return $this->errorResponse(UploadErrorCode::INVALID_XML_STRUCTURE, $filename, $message);
         }
 
         $sessionPayload = $result->toSessionPayload();
@@ -184,6 +192,7 @@ class UploadXmlController extends Controller
             'resourceId' => $resource->id,
             'deduplicatedGeoLocations' => $geoReport->removedCount,
             'shortenedTitles' => $this->uploadedResourceDraftService->shortenedTitles($sessionPayload),
+            'missingMainTitle' => $this->uploadedResourceDraftService->missingMainTitle($sessionPayload),
             ...$result->relatedIdentifierReport(),
             'sessionKey' => $sessionKey,
         ]);

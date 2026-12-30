@@ -176,7 +176,7 @@ class IgsnStorageService
         $this->collectors->import($resource, $metadata, $data['_creator'] ?? []);
 
         // Create contributors
-        $this->createContributors($resource, $data);
+        $warnings = $this->createContributors($resource, $data);
 
         // Create geo location
         $this->createGeoLocation($resource, $data);
@@ -185,7 +185,7 @@ class IgsnStorageService
         $this->createCollectionDate($resource, $data);
 
         // Create related identifiers
-        $warnings = $this->createRelatedIdentifiers($resource, $data);
+        array_push($warnings, ...$this->createRelatedIdentifiers($resource, $data));
 
         // Create funding references
         $this->createFundingReferences($resource, $data);
@@ -360,14 +360,26 @@ class IgsnStorageService
      * Create contributors from parsed data.
      *
      * @param  array<string, mixed>  $data
+     * @return list<array{row: int, field: string, message: string}>
      */
-    private function createContributors(Resource $resource, array $data): void
+    private function createContributors(Resource $resource, array $data): array
     {
         $contributors = $data['_contributors'] ?? [];
+        $warnings = [];
 
         foreach ($contributors as $index => $contributor) {
             $this->createContributor($resource, $contributor, $index);
+            $type = strtolower($contributor['type']);
+            if ($type !== 'other' && ! isset($this->contributorTypeIds[$type])) {
+                $warnings[] = [
+                    'row' => (int) ($data['_row_number'] ?? 0),
+                    'field' => 'contributorType',
+                    'message' => "Role '{$contributor['type']}' of contributor '{$contributor['name']}' is unknown and was saved as 'Other'.",
+                ];
+            }
         }
+
+        return $warnings;
     }
 
     /**
@@ -493,7 +505,7 @@ class IgsnStorageService
 
         // Only create if we have some data
         if (! isset($geo['latitude']) && ! isset($geo['longitude'])
-            && ! isset($geo['place']) && ! isset($geo['locationType']) && ! isset($geo['locationDescription'])) {
+            && ! isset($geo['place']) && ! isset($geo['county']) && ! isset($geo['locationType']) && ! isset($geo['locationDescription'])) {
             return;
         }
 
@@ -504,6 +516,10 @@ class IgsnStorageService
             'elevation' => $geo['elevation'] ?? null,
             'elevation_unit' => $geo['elevationUnit'] ?? null,
             'place' => $geo['place'] ?? null,
+            'country' => $geo['country'] ?? null,
+            'province' => $geo['province'] ?? null,
+            'county' => $geo['county'] ?? null,
+            'city' => $geo['city'] ?? null,
             'location_type' => $geo['locationType'] ?? null,
             'location_description' => $geo['locationDescription'] ?? null,
         ]);

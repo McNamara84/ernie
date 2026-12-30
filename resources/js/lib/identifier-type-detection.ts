@@ -9,17 +9,17 @@ const IGSN_DOI_URL = /^https?:\/\/(?:doi\.org|dx\.doi\.org)\/10\.(?:60516|58052|
 const IGSN_LEGACY_URL = /^https?:\/\/igsn\.org\/10\.273\/\S+/i;
 const IGSN_DOI_BARE = /^10\.(?:60516|58052|60510|58108|58095)\/\S+$/;
 const IGSN_LEGACY_BARE = /^10\.273\/\S+$/;
-const IGSN_PREFIX = /^igsn:?\s*[A-Za-z0-9]+$/i;
+const IGSN_PREFIX = /^igsn:?\s*(?:[A-Za-z0-9][A-Za-z0-9._-]*|10\.\d{4,}(?:\.\d+)*\/\S+)$/i;
 const IGSN_URN = /^urn:igsn:[A-Za-z0-9]+$/i;
 const IGSN_BARE_CODE = /^(?:AU|SSH|BGR[A-Z]?|ICDP|CSR[A-Z]?|GFZ|MBCR|ARDC)[A-Z0-9]{2,12}$/i;
 
 // Handle patterns
 const HANDLE_WDCC = /^10\.1594\/\S+$/;
 const HANDLE_HDL_URL = /^https?:\/\/hdl\.handle\.net\/(?:api\/handles\/)?\S+/i;
-const HANDLE_HDL_PROTOCOL = /^hdl:\/\/\S+/i;
+const HANDLE_HDL_LABEL = /^hdl:\S+/i;
 const HANDLE_URN = /^urn:handle:\S+/i;
-const HANDLE_CUSTOM_RESOLVER = /^https?:\/\/[^/]+\/objects\/\d+(?:\.\w+)?\/\S+/i;
-const HANDLE_BARE = /^\d+(?:\.\w+)?\/\S+$/;
+const HANDLE_CUSTOM_RESOLVER = /^https?:\/\/[^/]+\/objects\/\d+(?:\.\w+)*\/\S+/i;
+const HANDLE_BARE = /^\d+(?:\.\w+)*\/\S+$/;
 
 // DOI patterns
 const DOI_INVALID_SPACES = /^10\.\d+\s+\S/;
@@ -254,8 +254,8 @@ export function detectIdentifierType(value: string): IdentifierType {
     // DOI prefix
     if (firstChar === 'd' && DOI_PREFIX.test(trimmed)) return 'DOI';
 
-    // Handle hdl: protocol
-    if (firstChar === 'h' && HANDLE_HDL_PROTOCOL.test(trimmed)) return 'Handle';
+    // Handle hdl: label or hdl:// protocol
+    if (firstChar === 'h' && HANDLE_HDL_LABEL.test(trimmed)) return 'Handle';
 
     // IGSN prefix
     if (firstChar === 'i' && IGSN_PREFIX.test(trimmed)) return 'IGSN';

@@ -111,9 +111,9 @@ function stripRaidPrefix(value: string): string {
         .replace(/^doi:\s*/i, '');
 }
 
-/** Strips the Handle resolver URL prefix, returning the bare handle. */
+/** Strips the Handle resolver URL or the hdl: label, returning the bare handle. */
 function stripHandlePrefix(value: string): string {
-    return value.replace(/^https?:\/\/hdl\.handle\.net\/?/i, '');
+    return value.replace(/^(?:https?:\/\/hdl\.handle\.net\/?|hdl:(?:\/\/)?)/i, '');
 }
 
 /**

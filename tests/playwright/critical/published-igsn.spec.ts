@@ -49,7 +49,7 @@ test('shows DataCite downloads on a resource page without the format guide or IG
     await expect(page.getByText('IGSN Core 2.0 XML', { exact: true })).toHaveCount(0);
 });
 
-test('shows Core validation errors without navigation or a download', async ({ page }) => {
+test('shows visitors a neutral Core validation error without navigation or a download', async ({ page }) => {
     await new LandingPage(page).goto('playwright-legacy-igsn');
     await page.route('**/metadata/igsn-core-2.0.xml', (route) =>
         route.fulfill({
@@ -59,7 +59,7 @@ test('shows Core validation errors without navigation or a download', async ({ p
         }),
     );
     await page.getByRole('button', { name: 'Download IGSN Core 2.0 metadata as XML' }).click();
-    await expect(page.getByRole('alert')).toContainText('Add a valid publication year.');
+    await expect(page.getByRole('alert')).toHaveText('This sample cannot be exported as IGSN Core yet. Required metadata is missing or unsupported.');
     await expect(page).toHaveURL(/playwright-legacy-igsn$/);
 });
 
