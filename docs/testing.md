@@ -669,6 +669,9 @@ Let the movement finish before the next action instead:
   moved the controls below it by up to 600 pixels. `vite.config.ts` now builds
   the font with the app, `@fonts` preloads it, and `font-display: optional`
   never swaps a font on a page that is already on screen.
+- Give an image its `width` and `height` if controls follow it in the same row.
+  Otherwise, it takes no space until it has loaded and then moves them. The late
+  DataCite logo moved the metadata buttons of a landing page by 53 pixels.
 - Wait for animations that move a control, not only for its visibility. On
   Leaflet maps, `expectMapSettled()` in `landing-page-geolocation.spec.ts` waits
   until zooming and popup panning have finished. Where a page honours reduced
