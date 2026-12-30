@@ -90,6 +90,10 @@
                 "description": "On landing pages of samples from an IGSN CSV file, the Parent IGSN was shown without a link. It now links to the landing page of the parent sample."
             },
             {
+                "title": "Landing pages of samples that are not registered yet",
+                "description": "Under Download Metadata, visitors saw instructions for curators, for example to assign a DOI. They now see that the sample is not registered yet or that its metadata is incomplete. The registration preview still tells you what to correct."
+            },
+            {
                 "title": "Files without DataCite metadata",
                 "description": "The Import Hub accepted any XML file and created a Resource from it. It now rejects XML files without the DataCite element resource. If an XML or JSON file has no main title, ERNIE no longer uses the file name. The title stays empty and the Import Hub reports it as missing."
             },

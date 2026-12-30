@@ -6,14 +6,14 @@ import { apiFetch } from '@/lib/api-client';
 
 const schemaUnavailableMessage = 'The IGSN Core 2.0 schema is unavailable for this export.';
 
-const fieldMessages: Record<string, string> = {
+// Instructions for curators. Only the registration preview may show them.
+const curationMessages: Record<string, string> = {
     identifier: 'A DOI must be assigned first.',
     publication_year: 'Add a valid publication year.',
     collector_type: 'The collector type requires review.',
     name: 'Add a sample name.',
     publisher: 'Check the publisher metadata.',
     creators: 'Check the creator metadata.',
-    schema_unavailable: schemaUnavailableMessage,
 };
 
 const incompleteMessage = 'This sample cannot be exported as IGSN Core yet. Required metadata is missing or unsupported.';
@@ -31,22 +31,30 @@ const downloadStatusMessages = new Map([
     [429, 'Too many download requests. Wait a moment and try again.'],
 ]);
 
+/** Explains to visitors of a public landing page why there is no IGSN Core file. */
 export function igsnCoreUnavailableMessage(fields: string[]): string {
     if (fields.includes('export')) return 'The server could not check the metadata required for IGSN Core.';
+    if (fields.includes('schema_unavailable')) return schemaUnavailableMessage;
+    if (fields.includes('identifier')) return 'This sample is not registered yet.';
+    return incompleteMessage;
+}
+
+function curationMessage(fields: string[]): string {
     return (
         fields
-            .map((field) => fieldMessages[field])
+            .map((field) => curationMessages[field])
             .filter(Boolean)
-            .join(' ') || incompleteMessage
+            .join(' ') || igsnCoreUnavailableMessage(fields)
     );
 }
 
-async function downloadErrorMessage(response: Response): Promise<string> {
+async function downloadErrorMessage(response: Response, preview: boolean): Promise<string> {
     if (response.ok) return 'The server returned an unexpected content type for IGSN Core XML.';
 
     if (response.status === 422) {
         const body = await response.json().catch(() => undefined);
-        return igsnCoreUnavailableMessage(Array.isArray(body?.fields) ? body.fields : []);
+        const fields = Array.isArray(body?.fields) ? body.fields : [];
+        return preview ? curationMessage(fields) : igsnCoreUnavailableMessage(fields);
     }
     if (response.status === 500) {
         const body = await response.json().catch(() => undefined);
@@ -71,7 +79,7 @@ export function IgsnCoreDownload({ url, preview = false }: { url: string; previe
         try {
             const response = await apiFetch(url, { headers: { Accept: 'application/xml' }, signal: controller.signal });
             if (!response.ok || !response.headers.get('content-type')?.startsWith('application/xml')) {
-                const message = await downloadErrorMessage(response);
+                const message = await downloadErrorMessage(response, preview);
                 if (!controller.signal.aborted) setError(message);
                 return;
             }
