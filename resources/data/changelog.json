@@ -124,6 +124,10 @@
             {
                 "title": "Location and contributor roles in IGSN CSV files",
                 "description": "Landing pages of samples from an IGSN CSV file showed N/A for country, province, county and city although the file contained them. New imports now save and show these values. Contributor roles that DataCite does not know, for example SiteManager, are still saved as Other, but the Import Hub now shows a warning with the original role."
+            },
+            {
+                "title": "Rejected links in Setup Landing Page",
+                "description": "If a Download URL or an Additional Link did not start with http or https, for example an FTP link, the error disappeared after a few seconds. The message now names the field and stays there until you correct the link."
             }
         ]
     },

@@ -32,6 +32,15 @@ class StoreLandingPagePreviewRequest extends FormRequest
         ];
     }
 
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'ftp_url' => 'Download URL',
+            'links.*.url' => 'Additional Link URL',
+        ];
+    }
+
     /**
      * @return array<string, array<int, mixed>>
      */
