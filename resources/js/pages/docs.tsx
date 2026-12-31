@@ -3268,6 +3268,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             resource counts directly, or narrow the list with the inline search. When the result set refreshes, the current results
                             stay visible until the new response arrives.
                         </p>
+                        <p>
+                            In the temporal range filter, <strong>Coverage</strong> uses the periods from{' '}
+                            <strong>Spatial and Temporal Coverage</strong>. It is available as soon as a published record has such a period.
+                        </p>
 
                         <h4>Choosing Results per Page</h4>
                         <p>
@@ -3932,6 +3936,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <li>One-click copy or accept suggested DOI</li>
                             <li>Save is blocked until the DOI conflict is resolved</li>
                         </ul>
+                        <p>
+                            When you enter a DOI that no Resource in ERNIE uses, ERNIE also asks doi.org whether it is already registered. "DOI is
+                            available" appears only if it is not. A warning below the field tells you if the DOI is already registered, or if doi.org
+                            could not be reached. You can still save, for example to add a dataset that was published before.
+                        </p>
 
                         <h4>ORCID Pre-flight Validation</h4>
                         <p>

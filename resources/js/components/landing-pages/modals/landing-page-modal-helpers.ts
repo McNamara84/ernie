@@ -1,3 +1,4 @@
+import { isHttpUrl } from '@/components/curation/utils/form-helpers';
 import { apiErrorBody, apiErrorMessage, isApiStatus } from '@/lib/api-client';
 import {
     getDefaultIgsnTemplate,
@@ -127,16 +128,33 @@ interface BuildLandingPagePayloadOptions {
     includeEmptyLinks: boolean;
 }
 
+function isCompleteLandingPageLink(link: LandingPageLink): boolean {
+    return link.url.trim() !== '' && link.label.trim() !== '';
+}
+
 function getCompleteLandingPageLinks(links: LandingPageLink[] = []) {
-    return links
-        .filter((link) => link.url.trim() !== '' && link.label.trim() !== '')
-        .map((link, index) => ({
-            ...(link.id !== undefined ? { id: link.id } : {}),
-            url: link.url,
-            label: link.label,
-            kind: link.kind ?? 'related',
-            position: index,
-        }));
+    return links.filter(isCompleteLandingPageLink).map((link, index) => ({
+        ...(link.id !== undefined ? { id: link.id } : {}),
+        url: link.url,
+        label: link.label,
+        kind: link.kind ?? 'related',
+        position: index,
+    }));
+}
+
+/** Adds the messages of a rejected request to its links. Incomplete links are not sent, so the server does not count them. */
+export function assignLinkUrlErrors(links: LandingPageLink[], errors: Record<string, string[]>): LandingPageLink[] {
+    let sentIndex = 0;
+
+    return links.map((link) => ({
+        ...link,
+        _urlError: isCompleteLandingPageLink(link) ? errors[`links.${sentIndex++}.url`]?.[0] : undefined,
+    }));
+}
+
+/** Keeps the message for a rejected URL until the edited URL is empty or uses http(s). */
+export function getRemainingUrlError(urlError: string | undefined, url: string): string | undefined {
+    return url.trim() === '' || isHttpUrl(url) ? undefined : urlError;
 }
 
 function buildLandingPagePayload(options: BuildLandingPagePayloadOptions): Record<string, unknown> {

@@ -61,7 +61,12 @@ export interface DoiValidationResponse {
     };
     last_assigned_doi?: string;
     suggested_doi?: string;
+    /** Answer of doi.org, or null if ERNIE did not ask */
+    registration_status?: DoiRegistrationStatus | null;
 }
+
+/** Whether doi.org knows a DOI. `unknown` means that doi.org could not be asked. */
+export type DoiRegistrationStatus = 'registered' | 'not_registered' | 'unknown';
 
 /**
  * Conflict data when a DOI already exists
@@ -84,8 +89,11 @@ export interface UseDoiValidationOptions {
     excludeResourceId?: number;
     /** Debounce delay in milliseconds (default: 300) */
     debounceMs?: number;
-    /** Callback when validation is successful (DOI is available) */
-    onSuccess?: () => void;
+    /**
+     * Callback when no other resource in ERNIE uses the DOI. It is only free if
+     * the status is `not_registered`; null means that doi.org was not asked.
+     */
+    onSuccess?: (registrationStatus: DoiRegistrationStatus | null) => void;
     /** Callback when a conflict is detected */
     onConflict?: (conflictData: DoiConflictData) => void;
     /** Callback when an error occurs */
@@ -103,10 +111,12 @@ export interface UseDoiValidationOptions {
 export interface UseDoiValidationResult {
     /** Whether a validation request is in progress */
     isValidating: boolean;
-    /** Whether the last validation was successful (DOI is valid and available) */
+    /** Whether the last validation was successful (DOI is valid and unused in ERNIE) */
     isValid: boolean | null;
     /** Error message from the last validation (format error) */
     error: string | null;
+    /** The last DOI that was checked at doi.org, with the result */
+    registration: { doi: string; status: DoiRegistrationStatus } | null;
     /** Conflict data if the DOI already exists */
     conflictData: DoiConflictData | null;
     /** Whether the conflict modal should be shown */
@@ -122,7 +132,7 @@ export interface UseDoiValidationResult {
 }
 
 /**
- * Custom hook for validating DOIs against the database.
+ * Custom hook for validating DOIs against the database and doi.org.
  *
  * @example
  * ```tsx
@@ -168,6 +178,7 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
     const [isValidating, setIsValidating] = useState(false);
     const [isValid, setIsValid] = useState<boolean | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [registration, setRegistration] = useState<UseDoiValidationResult['registration']>(null);
     const [conflictData, setConflictData] = useState<DoiConflictData | null>(null);
     const [showConflictModal, setShowConflictModal] = useState(false);
 
@@ -199,6 +210,7 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
     const resetValidation = useCallback(() => {
         setIsValid(null);
         setError(null);
+        setRegistration(null);
         setConflictData(null);
         setShowConflictModal(false);
         setIsValidating(false);
@@ -234,6 +246,7 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
             // Set validating state immediately to provide user feedback that validation is queued
             setIsValidating(true);
             setError(null);
+            setRegistration(null);
             setConflictData(null);
 
             // Debounce the validation request
@@ -254,6 +267,7 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
                                 body: {
                                     doi: trimmedDoi,
                                     exclude_resource_id: excludeResourceId,
+                                    check_registration: true,
                                 },
                                 // Combine TanStack's signal (aborted by cancelQueries)
                                 // with the local controller so either source can
@@ -295,9 +309,15 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
                         return;
                     }
 
-                    // DOI is valid and available
+                    // DOI is valid and no other resource in ERNIE uses it
+                    const registrationStatus = data.registration_status ?? null;
                     setIsValid(true);
-                    onSuccess?.();
+                    setRegistration(registrationStatus && { doi: trimmedDoi, status: registrationStatus });
+                    if (registrationStatus === 'unknown') {
+                        // Ask doi.org again on the next attempt instead of reusing the failure
+                        queryClient.removeQueries({ queryKey, exact: true });
+                    }
+                    onSuccess?.(registrationStatus);
                 } catch (err) {
                     // Don't report aborted requests as errors
                     if (err instanceof DOMException && err.name === 'AbortError') {
@@ -340,7 +360,8 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
 
     /**
      * Synchronous (non-debounced) DOI duplicate check for use before form submission.
-     * Returns conflict data if the DOI already exists, or null if available.
+     * Returns conflict data if the DOI already exists in ERNIE, or null if not.
+     * It does not ask doi.org, because a registered DOI never blocks saving.
      * Also updates internal state (conflictData, showConflictModal, isValid, error)
      * to keep hook state consistent for consumers.
      */
@@ -377,7 +398,7 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
             setError(null);
             setConflictData(null);
 
-            const queryKey = queryKeys.doi.validate(trimmedDoi, excludeResourceId);
+            const queryKey = queryKeys.doi.checkBeforeSave(trimmedDoi, excludeResourceId);
             activeQueryKeyRef.current = queryKey;
 
             // Create a local abort controller so a subsequent call (another
@@ -389,8 +410,8 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
             // Pre-save uniqueness checks must always hit the backend: a cached
             // "available" response from a previous `validateDoi` call could
             // otherwise mask a freshly-created conflicting resource. Drop any
-            // cached entry for this key and force a network roundtrip.
-            queryClient.removeQueries({ queryKey, exact: true });
+            // cached entry for this DOI and force a network roundtrip.
+            queryClient.removeQueries({ queryKey: queryKeys.doi.validate(trimmedDoi, excludeResourceId) });
 
             try {
                 const data = await queryClient.fetchQuery<DoiValidationResponse>({
@@ -445,11 +466,11 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
                     return conflict;
                 }
 
-                // DOI is valid and available — update state accordingly
+                // No other resource in ERNIE uses the DOI — update state accordingly
                 setIsValid(true);
                 setConflictData(null);
                 setShowConflictModal(false);
-                onSuccess?.();
+                onSuccess?.(null);
                 return null;
             } catch (err) {
                 // Swallow aborts silently — the caller that triggered the
@@ -483,6 +504,7 @@ export function useDoiValidation(options: UseDoiValidationOptions = {}): UseDoiV
         isValidating,
         isValid,
         error,
+        registration,
         conflictData,
         showConflictModal,
         setShowConflictModal,
