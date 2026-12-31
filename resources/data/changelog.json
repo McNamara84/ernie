@@ -136,6 +136,10 @@
             {
                 "title": "Line breaks in descriptions with HTML tags",
                 "description": "If an abstract or another description contained an HTML tag, for example <sub>, the landing page showed the whole text as one block. Line breaks are now kept, also for descriptions that are already saved."
+            },
+            {
+                "title": "ISO export without a DOI",
+                "description": "The ISO 19115 export of a Resource without a DOI returned technical schema errors. It now says that the export needs a DOI."
             }
         ]
     },
