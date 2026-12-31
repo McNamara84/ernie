@@ -7,6 +7,7 @@ namespace App\Services\SubjectEnrichment;
 use App\Models\AssistantSuggestion;
 use App\Models\Resource;
 use App\Models\Subject;
+use App\Services\Resources\ResourceListingProjectionRefreshService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -105,6 +106,7 @@ final readonly class SubjectEnrichmentAcceptanceService
 
             if ($subject->isDirty()) {
                 $subject->save();
+                app(ResourceListingProjectionRefreshService::class)->schedule($resource->id);
             }
 
             AssistantSuggestion::query()
