@@ -139,14 +139,18 @@ test.each(PORTALS.flatMap((portal) => WIDTHS.map((width) => ({ portal, kind: por
     },
 );
 
-test.each([320, ...WIDTHS])('keeps the order and page size inside the list and in place while counting at %i px', async (width) => {
+test.each([
+    // On the narrowest phones, only the interim text of the first pages fits on one line.
+    { width: 320, from: 1, to: 20 },
+    ...WIDTHS.map((width) => ({ width, from: 9981, to: 10000 })),
+])('keeps the order and page size inside the list and in place while counting at $width px', async ({ width, from, to }) => {
     const props = pageProps(PORTALS[0]);
     // Browsers show a system font until the app font is cached. Take a wide one, so the result does not depend on the machine.
     document.documentElement.style.setProperty('--font-sans', "Verdana, 'DejaVu Sans', sans-serif");
     onTestFinished(() => void document.documentElement.style.removeProperty('--font-sans'));
     await page.viewport(width, 900);
     const measure = async (pagination: Partial<PortalPageProps['pagination']>, text: string) => {
-        const { unmount } = await render(<Portal {...props} pagination={{ ...props.pagination, from: 9981, to: 10000, ...pagination }} />);
+        const { unmount } = await render(<Portal {...props} pagination={{ ...props.pagination, from, to, ...pagination }} />);
         await expect.element(page.getByText(text)).toBeVisible();
         await expect.element(page.getByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Publication year (newest first)');
         const panel = page.getByTestId('portal-results-list').element().getBoundingClientRect();
@@ -158,8 +162,8 @@ test.each([320, ...WIDTHS])('keeps the order and page size inside the list and i
         return controls;
     };
 
-    const pending = await measure({ total: null, last_page: null, count_status: 'pending' }, 'Showing 9981-10000 results (counting total...)');
-    const ready = await measure({ total: 12345 }, 'Showing 9981-10000 of 12,345 results');
+    const pending = await measure({ total: null, last_page: null, count_status: 'pending' }, `Showing ${from}-${to} results (counting total...)`);
+    const ready = await measure({ total: 12345 }, `Showing ${from}-${to} of 12,345 results`);
     expect(ready).toEqual(pending);
     expect(ready.map(({ inside }) => inside)).toEqual([true, true]);
 });

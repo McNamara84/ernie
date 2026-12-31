@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\PortalScope;
+use App\Http\Requests\PortalMapRequest;
 use App\Models\GeoLocation;
 use App\Models\IgsnMetadata;
 use App\Models\LandingPage;
@@ -20,7 +21,7 @@ use function Pest\Laravel\get;
 use function Pest\Laravel\getJson;
 use function Pest\Laravel\withoutVite;
 
-covers(PortalFilterService::class, PortalSearchService::class);
+covers(PortalFilterService::class, PortalMapRequest::class, PortalSearchService::class);
 
 uses(RefreshDatabase::class);
 

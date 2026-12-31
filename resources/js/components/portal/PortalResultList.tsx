@@ -77,12 +77,13 @@ export function PortalResultList({
             </p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {sorting && (
-                    <div className="flex items-center gap-2">
+                    // On a narrow phone with a wide font, the label moves above the select.
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <Label htmlFor={sortId} className="text-xs whitespace-nowrap text-muted-foreground">
                             Sort by
                         </Label>
                         <Select value={sorting.active} onValueChange={(sort) => onSortChange(sort as PortalSort)} disabled={isLoading}>
-                            <SelectTrigger id={sortId} size="sm">
+                            <SelectTrigger id={sortId} size="sm" className="w-auto">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent position="popper" align="start">
