@@ -132,6 +132,10 @@
             {
                 "title": "Versions and given names in citations",
                 "description": "On landing pages, APA citations showed \"Versions 2.10\" instead of \"Version 2.10\", and \"Vols. 5\" instead of \"Vol. 5\" in Related Work. The short citation and the Related Item Manager in the Data Editor cut Chinese given names to one character. Given names in scripts without initials now stay complete."
+            },
+            {
+                "title": "ISO export without a DOI",
+                "description": "The ISO 19115 export of a Resource without a DOI returned technical schema errors. It now says that the export needs a DOI."
             }
         ]
     },

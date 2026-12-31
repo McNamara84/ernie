@@ -14,6 +14,7 @@ use App\Models\TitleType;
 use App\Models\User;
 use App\Services\DataCiteJsonLdContextService;
 use App\Services\Iso19115\Iso19115XmlValidator;
+use Illuminate\Support\Facades\Log;
 
 covers(PublicMetadataExportController::class);
 
@@ -201,3 +202,20 @@ test('authenticated ISO export returns 422 for excluded types', function () {
         ->assertUnprocessable()
         ->assertJsonPath('message', 'ISO 19115-3 is not available for this resource type.');
 });
+
+test('authenticated ISO export asks for a DOI instead of returning schema errors', function (bool $published, ?string $doi) {
+    [$resource] = publicMetadataResource($published);
+    $resource->update(['doi' => $doi]);
+    $this->actingAs(User::factory()->create());
+    Log::spy();
+
+    $this->get(route('resources.export-iso-19115-3', $resource))
+        ->assertUnprocessable()
+        ->assertExactJson(['message' => 'ISO export needs a DOI. Add a DOI to this Resource, then export it again.']);
+
+    Log::shouldNotHaveReceived('error');
+})->with([
+    'draft without a DOI' => [false, null],
+    'draft with an empty DOI' => [false, ''],
+    'published landing page without a DOI' => [true, null],
+]);

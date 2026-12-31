@@ -140,6 +140,13 @@ class ResourceExportController extends Controller
             ], 422);
         }
 
+        // The DOI is the mandatory metadata identifier of the ISO record.
+        if (blank($resource->doi)) {
+            return response()->json([
+                'message' => 'ISO export needs a DOI. Add a DOI to this Resource, then export it again.',
+            ], 422);
+        }
+
         try {
             $xml = $exporter->export($resource);
             $validation = $validator->validate($xml);
