@@ -221,14 +221,19 @@ class GeoLocation extends Model
             || $this->end_date !== null;
     }
 
-    private function isNear(float $actual, float $expected): bool
+    /** Allowed distance in degrees from the edges of the world for a global bounding box. */
+    public static function globalCoverageTolerance(): float
     {
         $configuredTolerance = config('app.geo.global_coverage_tolerance');
-        $tolerance = is_numeric($configuredTolerance)
+
+        return is_numeric($configuredTolerance)
             ? max(0.0, (float) $configuredTolerance)
             : self::GLOBAL_COVERAGE_TOLERANCE;
+    }
 
-        return abs($actual - $expected) <= $tolerance;
+    private function isNear(float $actual, float $expected): bool
+    {
+        return abs($actual - $expected) <= self::globalCoverageTolerance();
     }
 
     private function normaliseNullableDecimal(mixed $value): mixed

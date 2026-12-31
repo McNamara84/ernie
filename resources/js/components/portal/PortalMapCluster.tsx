@@ -54,7 +54,7 @@ export function portalMapPopupResource(feature: PortalMapResourceFeature): Porta
     };
 }
 
-/** Render the bounded server clusters and individual point markers. */
+/** Render the bounded server clusters and a marker for every single resource, also when its shape is drawn. */
 export function ClusterLayer({ features, maxZoom, interactive = true, onExpandCluster }: ClusterLayerProps) {
     const map = useMap();
 
@@ -90,12 +90,10 @@ export function ClusterLayer({ features, maxZoom, interactive = true, onExpandCl
                 return;
             }
 
-            if (feature.geometry.type !== 'point') return;
-
             const typeSlug = feature.resource.resourceType?.slug ?? null;
             const presentation = feature.resource.presentation;
-            const displayLongitude = rebaseLongitude(feature.geometry.longitude, referenceLongitude);
-            const marker = L.marker([feature.geometry.latitude, displayLongitude], {
+            const displayLongitude = rebaseLongitude(feature.position.lng, referenceLongitude);
+            const marker = L.marker([feature.position.lat, displayLongitude], {
                 icon:
                     typeSlug === 'physical-object'
                         ? createIgsnMarkerIcon(presentation?.dimension === 'material' ? presentation.key : undefined)

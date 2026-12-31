@@ -291,7 +291,7 @@ export interface PortalMapResourceFeature {
 export type PortalMapFeature = PortalMapClusterFeature | PortalMapResourceFeature;
 
 export interface PortalMapResponse {
-    schemaVersion: 1 | 2 | 3;
+    schemaVersion: 1 | 2 | 3 | 4;
     features: PortalMapFeature[];
     meta: {
         requestedZoom: number;
@@ -299,6 +299,9 @@ export interface PortalMapResponse {
         visibleLocations: number;
         returnedFeatures: number;
         totalLocations: number | null;
+        /** Absent from responses that were cached before version 4. */
+        totalResources?: number;
+        resourcesWithoutPosition?: number;
         extent: GeoBounds | null;
         coarsened: boolean;
         visualizationDimension?: PortalMapVisualizationDimension;

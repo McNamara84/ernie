@@ -148,6 +148,11 @@ final class WarmPortalCache extends Command
                 fn (): array => $this->mapService->calculateExtent($filters),
                 $scope,
             );
+            $this->mapCache->rememberPositionCounts(
+                $filters,
+                fn (): array => $this->mapService->countPositions($filters),
+                $scope,
+            );
         }
     }
 

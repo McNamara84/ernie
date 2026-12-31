@@ -697,6 +697,16 @@ verify them after reopening:
 - [ ] List and map interactions refer to the same resource; clusters and markers
       respond plausibly.
 
+- [ ] If results have no position or cover the whole globe, a note on the map
+      names their number, for example `17 of 19 results have no position or cover
+      the whole globe`. The note follows the filters, does not change when you only
+      move the map with `Filter by map area` off, and does not cover the legend or
+      the map attribution on a narrow mobile viewport.
+
+- [ ] A single Resource with a bounding box, polygon, or line has a normal marker
+      at every zoom level, never a circle with the number 1. Its popup opens the
+      intended record, and the outline appears in addition when you zoom in.
+
 - [ ] Repeatedly clicking the same cluster increases the map zoom on every click
       until the maximum is reached; large boxes or polygons must not send the map
       back to a country or world view. Verify this with the Spitzbergen cluster
