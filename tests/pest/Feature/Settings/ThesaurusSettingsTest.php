@@ -132,6 +132,37 @@ describe('ThesaurusSettingsController', function () {
             ]);
     });
 
+    test('offers an update for an ICS file with entries that are not time units although the source has fewer entries', function (array $names, bool $outdated) {
+        Storage::fake();
+        $ics = 'http://resource.geosciml.org/classifier/ics/ischart/';
+        Storage::put('chronostrat-timescale.json', json_encode([
+            'lastUpdated' => '2026-03-09T00:00:00Z',
+            'data' => array_map(fn (string $name): array => ['id' => $ics.$name, 'children' => []], $names),
+        ], JSON_THROW_ON_ERROR));
+        Http::fake(['vocabs.ardc.edu.au/*' => Http::response(['result' => ['items' => [
+            ['_about' => $ics.'Phanerozoic', 'prefLabel' => ['_value' => 'Phanerozoic', '_lang' => 'en'], 'notation' => 'a1.1'],
+            ['_about' => $ics.'Precambrian', 'prefLabel' => ['_value' => 'Precambrian', '_lang' => 'en'], 'notation' => 'a2'],
+            ['_about' => $ics.'Present', 'prefLabel' => ['_value' => 'The Present', '_lang' => 'en']],
+        ]]])]);
+        $setting = ThesaurusSetting::firstOrCreate(['type' => ThesaurusSetting::TYPE_CHRONOSTRAT], ['display_name' => 'ICS Chronostratigraphy']);
+
+        expect(app(ThesaurusStatusService::class)->getSettingsStatus($setting)['hasNonTimeUnits'])->toBe($outdated);
+        Http::assertNothingSent();
+
+        $this->actingAs(User::factory()->admin()->create())
+            ->postJson('/thesauri/chronostratigraphy/check')
+            ->assertOk()
+            ->assertJson([
+                'localCount' => count($names),
+                'remoteCount' => 2,
+                'updateAvailable' => $outdated,
+                'reason' => $outdated ? 'non_time_units' : null,
+            ]);
+    })->with([
+        'file from before the filter' => [['Phanerozoic', 'Precambrian', 'Present'], true],
+        'only time units' => [['Phanerozoic', 'Precambrian'], false],
+    ]);
+
     test('admins can poll update status', function () {
         $admin = User::factory()->admin()->create();
         $jobId = Str::uuid()->toString();

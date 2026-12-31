@@ -17,6 +17,7 @@ describe('extractConcepts', function () {
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Jurassic',
                 'prefLabel' => ['_value' => 'Jurassic', '_lang' => 'en'],
                 'broader' => 'http://resource.geosciml.org/classifier/ics/ischart/Mesozoic',
+                'notation' => 'a1.1.2.2',
             ],
         ];
 
@@ -81,6 +82,7 @@ describe('extractConcepts', function () {
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Phanerozoic',
                 'prefLabel' => ['_value' => 'Phanerozoic', '_lang' => 'en'],
                 'broader' => [],
+                'notation' => 'a1.1',
             ],
             [
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/BasePhanerozoic',
@@ -105,12 +107,32 @@ describe('extractConcepts', function () {
             ->and($concepts[0]['text'])->toBe('Phanerozoic');
     });
 
+    it('skips entries that are not time units', function (string $name, string $label) {
+        // The source lists these entries without a notation and without a broader concept.
+        $concepts = $this->parser->extractConcepts([
+            [
+                '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/'.$name,
+                'prefLabel' => ['_value' => $label, '_lang' => 'en'],
+            ],
+        ]);
+
+        expect($concepts)->toBeEmpty();
+    })->with([
+        ['BaseMeghalayanAuxSP', 'Auxiliary Stratotype Point Base of Meghalayan'],
+        ['BaseNorthgrippianAuxSP', 'Auxiliary Stratotype Point Base of Northgrippian'],
+        ['FormationOfEarth', 'Formation of the Earth'],
+        ['Present', 'The Present'],
+        ['Boundary-unspecified', 'Geochronologic Boundaries'],
+        ['Stratotype-unspecified', 'Stratigraphic points'],
+    ]);
+
     it('skips items without English labels', function () {
         $items = [
             [
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Ordovicien',
                 'prefLabel' => ['_value' => 'Ordovicien', '_lang' => 'fr'],
                 'broader' => [],
+                'notation' => 'a1.1.3.5',
             ],
         ];
 
@@ -128,6 +150,7 @@ describe('extractConcepts', function () {
                     ['_value' => 'Cambrian', '_lang' => 'en'],
                 ],
                 'broader' => [],
+                'notation' => 'a1.1.3.6',
             ],
         ];
 
@@ -167,6 +190,21 @@ describe('buildHierarchy', function () {
         expect($result['data'][0]['scheme'])->toBe('International Chronostratigraphic Chart')
             ->and($result['data'][0]['schemeURI'])->toBe('http://resource.geosciml.org/vocabulary/timescale/gts2020');
     });
+});
+
+describe('hasNonTimeUnits', function () {
+    it('recognizes files with entries that are not time units', function (array $names, bool $expected) {
+        $data = array_map(fn (string $name): array => [
+            'id' => 'http://resource.geosciml.org/classifier/ics/ischart/'.$name,
+            'children' => [],
+        ], $names);
+
+        expect($this->parser->hasNonTimeUnits($data))->toBe($expected);
+    })->with([
+        'file from before the filter' => [['Phanerozoic', 'Precambrian', 'Present'], true],
+        'only time units' => [['Phanerozoic', 'Precambrian'], false],
+        'empty file' => [[], false],
+    ]);
 });
 
 describe('countConcepts', function () {

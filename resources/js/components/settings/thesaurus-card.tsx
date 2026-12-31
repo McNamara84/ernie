@@ -28,6 +28,7 @@ export interface ThesaurusData {
     lastUpdated: string | null;
     sourceSha?: string | null;
     hasInvalidIds?: boolean;
+    hasNonTimeUnits?: boolean;
 }
 
 interface UpdateCheckResult {
@@ -42,7 +43,16 @@ interface UpdateCheckResult {
     remoteSha?: string | null;
 }
 
-type PublishedThesaurusStatus = Pick<ThesaurusData, 'exists' | 'conceptCount' | 'lastUpdated' | 'version' | 'sourceSha' | 'hasInvalidIds'>;
+type PublishedThesaurusStatus = Pick<
+    ThesaurusData,
+    'exists' | 'conceptCount' | 'lastUpdated' | 'version' | 'sourceSha' | 'hasInvalidIds' | 'hasNonTimeUnits'
+>;
+
+/** Update reasons that describe a faulty local file instead of new concepts in the source. */
+const LOCAL_FILE_PROBLEMS: Record<string, string> = {
+    invalid_concept_ids: 'wrong concept IDs',
+    non_time_units: 'entries that are not time units',
+};
 
 interface ThesaurusRowProps {
     thesaurus: ThesaurusData;
@@ -58,6 +68,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
     const [checkError, setCheckError] = useState<string | null>(null);
     const [published, setPublished] = useState<PublishedThesaurusStatus | null>(null);
     const localStatus = published ?? thesaurus;
+    const localFileProblem = LOCAL_FILE_PROBLEMS[updateInfo?.reason ?? ''];
     const { jobStatus, isUpdating, triggerUpdate, clearResult } = useVocabularyUpdate<PublishedThesaurusStatus>(
         '/thesauri',
         thesaurus.type,
@@ -84,7 +95,15 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
 
     useEffect(() => {
         setPublished(null);
-    }, [thesaurus.exists, thesaurus.conceptCount, thesaurus.lastUpdated, thesaurus.version, thesaurus.sourceSha, thesaurus.hasInvalidIds]);
+    }, [
+        thesaurus.exists,
+        thesaurus.conceptCount,
+        thesaurus.lastUpdated,
+        thesaurus.version,
+        thesaurus.sourceSha,
+        thesaurus.hasInvalidIds,
+        thesaurus.hasNonTimeUnits,
+    ]);
 
     const checkForUpdates = useCallback(async () => {
         setCheckStatus('loading');
@@ -183,6 +202,12 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                             <Badge variant="outline" className="text-amber-600">
                                 <AlertCircle className="mr-1 h-3 w-3" />
                                 Wrong concept IDs
+                            </Badge>
+                        )}
+                        {localStatus.hasNonTimeUnits && (
+                            <Badge variant="outline" className="text-amber-600">
+                                <AlertCircle className="mr-1 h-3 w-3" />
+                                Not only time units
                             </Badge>
                         )}
                         {localStatus.version && (
@@ -344,11 +369,11 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                                     : 'bg-green-50 text-green-700 dark:bg-green-950/50 dark:text-green-400'
                             }`}
                         >
-                            {updateInfo.reason === 'invalid_concept_ids' ? (
+                            {localFileProblem ? (
                                 <>
                                     <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                                     <span>
-                                        The local file of {thesaurus.displayName} contains wrong concept IDs. Would you like to update the thesaurus?
+                                        The local file of {thesaurus.displayName} contains {localFileProblem}. Would you like to update the thesaurus?
                                     </span>
                                 </>
                             ) : updateInfo.updateAvailable ? (

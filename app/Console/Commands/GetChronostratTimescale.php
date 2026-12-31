@@ -33,7 +33,7 @@ class GetChronostratTimescale extends Command
             $allItems = $ardcApi->fetchAllItems();
             $this->info('Fetched '.count($allItems).' items from ARDC API');
 
-            // Parse concepts (filters out boundaries automatically)
+            // Parse concepts (keeps only time units)
             $this->info('Parsing concepts...');
             $concepts = $parser->extractConcepts($allItems);
             $this->info('Extracted '.count($concepts).' interval concepts');

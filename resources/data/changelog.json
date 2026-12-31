@@ -26,6 +26,10 @@
                 "description": "GEMET keywords were exported with the ID of a group instead of the concept, for example as valueURI in DataCite XML, and updates of the GEMET Thesaurus failed. After an update, new keywords get the correct ID. The Editor Settings mark a file with wrong concept IDs, and Check for Updates offers to update it. Keywords that are already saved keep their old ID until you select them again."
             },
             {
+                "title": "Only time units in ICS Chronostratigraphy",
+                "description": "In the Data Editor, ICS Chronostratigraphy listed entries such as The Present or Auxiliary Stratotype Points next to the eons. After an update, only time units can be selected. The Editor Settings mark a file that still contains other entries, and Check for Updates offers to update it. Keywords that are already saved do not change."
+            },
+            {
                 "title": "Language of translated titles",
                 "description": "If a translated title had no language, DataCite exports gave it the language of the Resource. A German title of an English Resource was therefore marked as English. Translated titles without a known language are now exported without one."
             },

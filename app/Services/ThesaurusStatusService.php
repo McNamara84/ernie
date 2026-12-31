@@ -41,7 +41,8 @@ class ThesaurusStatusService
      *     lastUpdated: string|null,
      *     version?: string|null,
      *     sourceSha?: string|null,
-     *     hasInvalidIds?: bool
+     *     hasInvalidIds?: bool,
+     *     hasNonTimeUnits?: bool
      * }
      */
     public function getLocalStatus(ThesaurusSetting $thesaurus): array
@@ -116,10 +117,13 @@ class ThesaurusStatusService
             ...($thesaurus->type === ThesaurusSetting::TYPE_GEMET
                 ? ['hasInvalidIds' => (new GemetVocabularyParser)->hasInvalidConceptIds($concepts)]
                 : []),
+            ...($thesaurus->type === ThesaurusSetting::TYPE_CHRONOSTRAT
+                ? ['hasNonTimeUnits' => (new ChronostratVocabularyParser)->hasNonTimeUnits($concepts)]
+                : []),
         ];
     }
 
-    /** @return array{exists: bool, conceptCount: int, lastUpdated: ?string, version: ?string, sourceSha: ?string, hasInvalidIds?: bool} */
+    /** @return array{exists: bool, conceptCount: int, lastUpdated: ?string, version: ?string, sourceSha: ?string, hasInvalidIds?: bool, hasNonTimeUnits?: bool} */
     public function getSettingsStatus(ThesaurusSetting $thesaurus): array
     {
         $local = $this->getLocalStatus($thesaurus);
@@ -205,9 +209,8 @@ class ThesaurusStatusService
     /**
      * Get concept count from ARDC Linked Data API for Chronostratigraphy.
      *
-     * Fetches all items via ArdcApiService and counts concepts after filtering
-     * out boundary/GSSP entries, matching the same filter logic used by
-     * ChronostratVocabularyParser::extractConcepts().
+     * Fetches all items via ArdcApiService and counts the time units that
+     * ChronostratVocabularyParser::extractConcepts() keeps.
      *
      * @throws \RuntimeException If the API request fails
      */
@@ -249,7 +252,8 @@ class ThesaurusStatusService
      * than the local count. This indicates new concepts have been added to the
      * NASA GCMD thesaurus. We don't trigger updates when remote < local because
      * concept deletions in NASA's vocabulary are rare and may indicate API issues.
-     * A local file with wrong concept IDs always needs an update, whatever the counts.
+     * A local file with wrong concept IDs or with entries that are not time units
+     * always needs an update, whatever the counts.
      *
      * @return array{
      *     localCount: int,
@@ -277,14 +281,18 @@ class ThesaurusStatusService
 
         $localStatus = $this->getLocalStatus($thesaurus);
         $remoteCount = $this->getRemoteConceptCount($thesaurus);
-        $hasInvalidIds = $localStatus['hasInvalidIds'] ?? false;
+        $updateReason = match (true) {
+            $localStatus['hasInvalidIds'] ?? false => 'invalid_concept_ids',
+            $localStatus['hasNonTimeUnits'] ?? false => 'non_time_units',
+            default => null,
+        };
 
         return [
             'localCount' => $localStatus['conceptCount'],
             'remoteCount' => $remoteCount,
-            'updateAvailable' => $hasInvalidIds || $remoteCount > $localStatus['conceptCount'],
+            'updateAvailable' => $updateReason !== null || $remoteCount > $localStatus['conceptCount'],
             'lastUpdated' => $localStatus['lastUpdated'],
-            ...($hasInvalidIds ? ['updateReason' => 'invalid_concept_ids'] : []),
+            ...($updateReason !== null ? ['updateReason' => $updateReason] : []),
         ];
     }
 

@@ -1090,6 +1090,18 @@ separately and shows **Wrong concept IDs**, even while GEMET is unavailable.
 **Check for Updates** then offers an update. Updating the vocabulary does not
 change keywords that are already stored in Resources.
 
+### ICS Chronostratigraphy contains entries that are not time units
+
+The ARDC API also returns boundaries, stratotype points and entries such as
+"The Present". Only time units have a `notation`, their code in the chart, so
+`ChronostratVocabularyParser` keeps only entries with a notation.
+
+Files downloaded before this filter contain more entries than the source has time
+units. **Editor Settings / Thesauri** therefore shows **Not only time units**, and
+**Check for Updates** offers an update although the source has fewer entries.
+Updating the vocabulary does not change keywords that are already stored in
+Resources.
+
 ### GEMET update checks time out
 
 The GEMET check in **Editor Settings / Thesauri** uses at most four concurrent

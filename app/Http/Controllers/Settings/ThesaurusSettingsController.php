@@ -93,7 +93,7 @@ class ThesaurusSettingsController extends Controller
                 $response['remoteSha'] = $comparison['remoteSha'] ?? null;
             }
 
-            if ($type === ThesaurusSetting::TYPE_GEMET) {
+            if (in_array($type, [ThesaurusSetting::TYPE_GEMET, ThesaurusSetting::TYPE_CHRONOSTRAT], true)) {
                 $response['reason'] = $comparison['updateReason'] ?? null;
             }
 
