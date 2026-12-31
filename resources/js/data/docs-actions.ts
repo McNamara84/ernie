@@ -67,7 +67,8 @@ export const DOCS_ACTIONS: DocsAction[] = [
         label: 'Save Draft',
         area: 'editor',
         requirements: 'A Main Title is required. This action is unavailable for published resources.',
-        onClick: 'Saves the current editor values as a draft; there is no confirmation dialog.',
+        onClick:
+            'Saves the current editor values as a draft; there is no confirmation dialog. While a resource is in Review, the button is called Save Changes and the resource stays in Review.',
         afterConfirmation: 'No confirmation is required.',
         localEffect:
             'Creates or updates a draft in the ERNIE database and keeps the editor open. A newly saved draft gets a resource URL that can be reopened. Autosave can also save a draft while you work; check its visible status before leaving.',
@@ -168,7 +169,7 @@ export const DOCS_ACTIONS: DocsAction[] = [
         afterConfirmation:
             'Saving normal setup stores landing-page settings in ERNIE. Curators and higher roles can expand Tombstone page at the bottom to activate a tombstone for a verified registered DOI, or confirm restoration. Active tombstones open expanded.',
         localEffect:
-            'Saves the landing-page configuration for the selected resource. Curator, Group Leader and Admin can switch Resource in review beside a saved preview link when all required metadata is complete. The status saves immediately without sending email. A DOI is optional.',
+            'Saves the landing-page configuration for the selected resource. Curator, Group Leader and Admin can switch Resource in review beside a saved preview link when all required metadata is complete. The status saves immediately without sending email. A DOI is optional. Turning the switch off sets a resource to Draft until the switch is turned on again.',
         externalEffect:
             'Opening setup may read the existing DOI from DataCite to verify registration. Normal setup does not register a DOI. Tombstone activation automatically sets the existing DataCite DOI to Registered and updates its URL; restoration returns its previous state and URL.',
         publicEffect:

@@ -1027,6 +1027,7 @@ entity "landing_pages" as landing_pages {
     external_path : VARCHAR(2048)
     * is_published : BOOLEAN = false
     * manual_review : BOOLEAN = false
+    * manual_draft : BOOLEAN = false
     preview_token : VARCHAR(64) <<UK>>
     published_at : TIMESTAMP
     * is_tombstone : BOOLEAN = false //indexed//

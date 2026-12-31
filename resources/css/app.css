@@ -475,6 +475,26 @@
     }
 }
 
+/* Action bar of the Data Editor. It is part of the page, so the form ends above it,
+ * and it sticks to the window bottom while the form scrolls. The space it takes is
+ * measured in use-editor-action-bar-space.ts. In a short window, for example at a
+ * high zoom level, it would leave no room for the form and stays at its end. */
+@media (min-height: 30rem) {
+    html {
+        scroll-padding-bottom: var(--editor-action-bar-space, 0px);
+    }
+
+    .editor-action-bar {
+        position: sticky;
+        bottom: 0;
+    }
+
+    /* The bar lies in that padding itself. Without this, focusing an action scrolls the page. */
+    .editor-action-bar * {
+        scroll-margin-bottom: calc(-1 * var(--editor-action-bar-space, 0px));
+    }
+}
+
 /* Landing page: scroll-triggered fade-in animation.
  * Only applies when JS has set `.js-fade-ready` on <html>, so SSR/no-JS
  * content stays fully visible (opacity: 1) by default. */

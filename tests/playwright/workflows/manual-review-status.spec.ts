@@ -10,19 +10,17 @@ test('manually reviews a complete draft and persists the change in the Review fi
     const dataset = types.find((type) => type.name === 'Dataset');
     expect(dataset).toBeDefined();
     const title = `Manual review ${crypto.randomUUID()}`;
-    const created = await page.request.post('/editor/resources/draft', {
-        headers,
-        data: {
-            intent: 'save-draft',
-            titles: [{ title, titleType: 'main-title' }],
-            year: 2026,
-            resourceType: dataset!.id,
-            accessLevel: 'open',
-            authors: [{ type: 'person', firstName: 'Ada', lastName: 'Reviewer', isContact: false, position: 0, affiliations: [] }],
-            licenses: ['CC-BY-4.0'],
-            descriptions: [{ descriptionType: 'abstract', description: 'A dataset ready for author review.' }],
-        },
-    });
+    const data = {
+        intent: 'save-draft',
+        titles: [{ title, titleType: 'main-title' }],
+        year: 2026,
+        resourceType: dataset!.id,
+        accessLevel: 'open',
+        authors: [{ type: 'person', firstName: 'Ada', lastName: 'Reviewer', isContact: false, position: 0, affiliations: [] }],
+        licenses: ['CC-BY-4.0'],
+        descriptions: [{ descriptionType: 'abstract', description: 'A dataset ready for author review.' }],
+    };
+    const created = await page.request.post('/editor/resources/draft', { headers, data });
     expect(created.status()).toBe(201);
     const { resource } = await created.json();
     try {
@@ -46,6 +44,9 @@ test('manually reviews a complete draft and persists the change in the Review fi
         await dialog.getByRole('button', { name: 'Cancel' }).click();
         await expect(row.getByText('Review', { exact: true })).toBeVisible();
 
+        const saved = await page.request.post('/editor/resources/draft', { headers, data: { ...data, resourceId: resource.id } });
+        expect((await saved.json()).resource.publicStatus).toBe('review');
+
         query.set('status[]', 'review');
         await page.goto(`/resources?${query}`);
         await row.getByRole('checkbox').check();
@@ -55,6 +56,10 @@ test('manually reviews a complete draft and persists the change in the Review fi
         await expect(toggle).not.toBeChecked();
         await dialog.getByRole('button', { name: 'Cancel' }).click();
         await expect(row).toHaveCount(0);
+
+        query.set('status[]', 'draft');
+        await page.goto(`/resources?${query}`);
+        await expect(row.getByText('Draft', { exact: true })).toBeVisible();
     } finally {
         const removed = await page.request.delete(`/resources/${resource.id}`, { headers, maxRedirects: 0 });
         expect(removed.status()).toBe(302);

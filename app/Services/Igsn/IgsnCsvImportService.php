@@ -453,7 +453,7 @@ final class IgsnCsvImportService
         $run->rows()->whereNotNull('payload')->delete();
 
         if ($run->created > 0) {
-            $this->activities->summary($this->activities->actor($run->user_id), 'IGSN CSV import', $run->id, [
+            $this->activities->summary($this->activities->actor($run->user_id), "IGSN CSV import of \"{$run->filename}\"", $run->id, [
                 'created' => $run->created,
                 'failed' => $run->failed,
                 'unprocessed' => ($run->total ?? 0) - $run->created - $run->failed,
@@ -462,7 +462,8 @@ final class IgsnCsvImportService
 
         DB::afterCommit(function () use ($run): void {
             $this->deleteFile($run->filePath());
-            Log::info('IGSN CSV import finished', [
+            // The logs page already shows the summary of a completed import. Only a failure adds its reason there.
+            Log::channel($run->error === null ? 'igsn_imports' : null)->info('IGSN CSV import finished', [
                 'import_id' => $run->id,
                 'filename' => $run->filename,
                 'user_id' => $run->user_id,

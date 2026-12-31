@@ -60,19 +60,24 @@ export function useLandingPageReviewStatus(
 export function ReviewStatusSwitch({
     state,
     saving,
+    offSetsDraft = false,
     onChange,
 }: {
     state: LandingPageReviewStatus;
     saving: boolean;
+    /** Samples return to the status derived from their registration instead. */
+    offSetsDraft?: boolean;
     onChange: (enabled: boolean) => void;
 }) {
+    const inReview = state.manual || state.public_status === 'review';
+
     return (
         <>
             <div className="flex items-center gap-2">
                 <Switch
                     id="resource-in-review"
                     aria-describedby="resource-in-review-help"
-                    checked={state.manual || state.public_status === 'review'}
+                    checked={inReview}
                     disabled={saving || state.disabled_reason !== null}
                     onCheckedChange={onChange}
                 />
@@ -84,7 +89,9 @@ export function ReviewStatusSwitch({
                     : (state.disabled_reason ??
                       (state.manual && state.public_status === 'draft'
                           ? 'Review resumes when the required fields are complete. You can turn it off here.'
-                          : 'Saves immediately without sending email.'))}
+                          : offSetsDraft && inReview
+                            ? 'Turn this off to set the resource to Draft. Saves immediately without sending email.'
+                            : 'Saves immediately without sending email.'))}
             </p>
         </>
     );

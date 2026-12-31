@@ -661,6 +661,27 @@ describe('DataCiteForm', () => {
             expect(data.titles).toEqual([{ title: 'Draft Dataset', titleType: 'main-title', language: null }]);
         });
 
+        it('is called Save Changes only while the resource is in Review', { timeout: 30000 }, async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            await renderDataCiteForm({
+                initialResourceId: '42',
+                initialPublicStatus: 'review',
+                initialTitles: [{ title: 'Dataset in review', titleType: 'main-title' }],
+            });
+            const button = screen.getByTestId('save-draft-button');
+            expect(button).toHaveAccessibleName('Save Changes');
+
+            mockApi.post.mockResolvedValueOnce({ message: 'Changes saved.', resource: { id: 42, publicStatus: 'review' } });
+            await user.click(button);
+            await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Changes saved.'));
+            expect(mockApi.post.mock.calls[0][1].intent).toBe('save-draft');
+            expect(button).toHaveAccessibleName('Save Changes');
+
+            mockApi.post.mockResolvedValueOnce({ message: 'Draft updated.', resource: { id: 42, publicStatus: 'draft' } });
+            await user.click(button);
+            await waitFor(() => expect(button).toHaveAccessibleName('Save Draft'));
+        });
+
         it('preserves entry-specific legacy institution roles in the draft payload', { timeout: 60000 }, async () => {
             const user = userEvent.setup({ pointerEventsCheck: 0 });
 
@@ -1255,8 +1276,7 @@ describe('DataCiteForm', () => {
 
                 const autosaveStatus = screen.getByTestId('draft-autosave-status');
                 expect(autosaveStatus.textContent).toMatch(/Draft autosaved/);
-                expect(autosaveStatus).toHaveClass('group-focus-within:opacity-100');
-                expect(autosaveStatus).not.toHaveClass('focus-within:opacity-100');
+                expect(autosaveStatus.className).not.toContain('opacity');
             } finally {
                 view.unmount();
                 vi.useRealTimers();

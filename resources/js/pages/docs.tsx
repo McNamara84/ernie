@@ -937,7 +937,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             The <strong>Application Logs</strong> card includes successful user actions on resources, IGSNs, and landing pages as
                             English <strong>Info</strong> entries. These cover metadata edits, imports, identifier registration, landing-page and FTP
                             changes, tombstones, metadata exports, and review-link emails queued for delivery. Each record identifies the user and
-                            dataset and names changed fields. Batch operations include individual successful records and a summary.
+                            dataset and names changed fields. Batch operations include individual successful records and a summary. An IGSN CSV import
+                            has only the summary, with the file name and the number of created, failed, and unprocessed samples.
                         </p>
                         <p>
                             Select <strong>Info</strong> in the level filter and search for a user, dataset title, or DOI. Use{' '}
@@ -947,10 +948,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             failures remain visible in ordinary warning and error logs.
                         </p>
                         <p>
-                            The table combines single and daily application logs, newest first, within a shared <strong>50 MB</strong> window. A
-                            notice appears when older retained history falls outside this viewer limit. Filters apply within that window. Use the
-                            download menu to inspect retained entries outside the window; downloads follow the selected period and are independent of
-                            the table filters and viewer limit.
+                            The table combines single and daily application logs, newest first, within a shared <strong>50 MB</strong> window. All
+                            timestamps are in <strong>UTC</strong>. A notice appears when older retained history falls outside this viewer limit.
+                            Filters apply within that window. Use the download menu to inspect retained entries outside the window; downloads follow
+                            the selected period and are independent of the table filters and viewer limit.
                         </p>
 
                         <h4>Follow background jobs</h4>
@@ -1907,8 +1908,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <WorkflowSteps.Step number={5} title="Save or publish">
                                 <p>For an unpublished record, choose one of these actions from the bottom-right editor action bar:</p>
                                 <p className="mt-2">
-                                    The action bar stays available while you move through the form. On smaller pointer-based screens it fades back
-                                    until you hover near the bottom-right corner or focus a button; on touch screens it remains visible and compact.
+                                    The action bar stays available at the bottom of the window while you move through the form. It has its own space,
+                                    so it never covers fields or buttons, and the page scrolls a field above the bar when you reach it with the
+                                    keyboard. In a very low window, the bar is at the end of the form instead.
                                 </p>
                                 <p className="mt-2">
                                     To keep these actions unobstructed, the Data Editor does not show the global footer with the ERNIE version,{' '}
@@ -1920,7 +1922,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                         <strong>"Save Draft"</strong> – Save an incomplete dataset with just a Main Title. The editor stays open so
                                         you can keep working. The URL changes to <code>/editor?resourceId=...</code>; you can bookmark or share it to
                                         return to the same draft later. If an automatic save is in progress, Save Draft becomes available again after
-                                        it finishes. Drafts are shown with an amber badge in the resource list and on the dashboard.
+                                        it finishes. Drafts are shown with an amber badge in the resource list and on the dashboard. While a resource
+                                        is in Review, the button is called <strong>Save Changes</strong> and the resource stays in Review.
                                     </li>
                                     <li>
                                         <strong>"Validate"</strong> – Validate and save the complete dataset locally without contacting DataCite or
@@ -4259,7 +4262,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     To share a link yourself, open <strong>Set up landing page</strong> and switch on{' '}
                                     <strong>Resource in review</strong> beside the saved preview URL. Complete and save the required metadata first. A
                                     DOI is optional. The switch saves the status immediately without sending email. Copy the link and send it when
-                                    ready. Turning the switch off restores the status determined by the resource’s current workflow rules.
+                                    ready.
+                                </p>
+                                <p>
+                                    A resource stays in <strong>Review</strong> when you save changes in the editor. If a required field is missing,
+                                    ERNIE shows <strong>Draft</strong> until the field is complete again. To set a resource back to Draft because
+                                    something still needs work, turn the switch off. It then stays in Draft, also after <strong>Validate</strong>,
+                                    until you turn the switch on again. For IGSNs, turning the switch off restores the status that follows from the
+                                    registration.
                                 </p>
                                 <p>
                                     Open the <strong>Actions</strong> menu and choose <strong>Send review link</strong> to invite contributors to

@@ -44,7 +44,7 @@ final class UploadIgsnCsvController extends Controller
         }
 
         if ($run->wasRecentlyCreated) {
-            Log::info('IGSN CSV upload queued', ['import_id' => $run->id, 'filename' => $run->filename, 'size' => strlen($contents), 'user_id' => $user->id]);
+            Log::channel('igsn_imports')->info('IGSN CSV upload queued', ['import_id' => $run->id, 'filename' => $run->filename, 'size' => strlen($contents), 'user_id' => $user->id]);
         }
 
         return response()->json([

@@ -212,7 +212,11 @@ class ResourceController extends Controller
         }
 
         $message = match ($intent) {
-            EditorDraftSaveIntent::SAVE_DRAFT => $isUpdate ? 'Draft updated successfully.' : 'Draft saved successfully.',
+            EditorDraftSaveIntent::SAVE_DRAFT => match (true) {
+                $resource->publicStatus() === 'review' => 'Changes saved. The resource stays in Review.',
+                $isUpdate => 'Draft updated successfully.',
+                default => 'Draft saved successfully.',
+            },
             EditorDraftSaveIntent::AUTOSAVE => 'Draft autosaved successfully.',
             EditorDraftSaveIntent::LANDING_PAGE_PREVIEW => 'Resource saved for landing page preview.',
         };

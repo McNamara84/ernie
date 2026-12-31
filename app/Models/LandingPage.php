@@ -26,7 +26,8 @@ use Illuminate\Validation\ValidationException;
  *
  * @property int $id
  * @property int $resource_id
- * @property bool $manual_review
+ * @property bool $manual_review Review chosen with the switch in landing page setup
+ * @property bool $manual_draft Draft chosen with the same switch; never true together with manual_review
  * @property string|null $doi_prefix DOI for URL generation (e.g., "10.5880/igets.bu.l1.001"), NULL for drafts
  * @property string $slug URL-friendly title slug (immutable after creation - see note below)
  * @property string $template
@@ -110,7 +111,7 @@ class LandingPage extends Model
     /** @use HasFactory<LandingPageFactory> */
     use HasFactory;
 
-    protected $hidden = ['manual_review'];
+    protected $hidden = ['manual_review', 'manual_draft'];
 
     /**
      * The attributes that should be cast.
@@ -119,6 +120,7 @@ class LandingPage extends Model
      */
     protected $casts = [
         'manual_review' => 'boolean',
+        'manual_draft' => 'boolean',
         'is_tombstone' => 'boolean',
         'tombstone_reason' => TombstoneReason::class,
         'tombstoned_at' => 'datetime',

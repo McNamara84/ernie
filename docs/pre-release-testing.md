@@ -434,8 +434,11 @@ Run as curator using a new test resource.
       buttons respond without visible JavaScript errors.
 
 - [ ] The global application footer stays hidden while an existing Resource is
-      loading and in the ready Data Editor. The floating editor actions remain
-      fully usable, while `Changelog` remains available from the sidebar.
+      loading and in the ready Data Editor. The editor action bar remains fully
+      usable, while `Changelog` remains available from the sidebar.
+
+- [ ] In a Resource with several contributors, the action bar covers no field or
+      button. Pressing Tab through the form keeps every focused field above it.
 
 - [ ] Required fields are clearly identified; saving is prevented while required
       data is incomplete and the messages lead to the affected fields.
@@ -451,7 +454,11 @@ Run as curator using a new test resource.
 
 - [ ] An unpublished record shows exactly `Save Draft`, `Validate`, `Publish DOI and landing page`,
       and `Preview LP`; a published record shows exactly `Update DataCite metadata` and
-      `Show LP`.
+      `Show LP`. While a resource is in Review, `Save Draft` is called `Save Changes`.
+
+- [ ] A resource in Review stays in Review after `Save Changes`, `Validate` and
+      `Preview LP`. Turning off `Resource in review` in landing page setup sets it
+      to Draft, also with a DOI, and `Validate` keeps that Draft.
 
 - [ ] `Validate` saves complete required data locally, keeps the editor open, and
       does not send a DataCite request.

@@ -103,14 +103,14 @@ describe('IgsnStorageService::storeFromCsv()', function (): void {
         seedIgsnLookupData();
     });
 
-    it('correlates CSV import activities and skips duplicates', function () {
+    it('logs one summary for a CSV import instead of one entry per sample', function () {
         $user = User::factory()->create();
         Log::spy();
         $rows = [buildMinimalIgsnRow('IEDE00001'), buildMinimalIgsnRow('IEDE00002')];
         app(IgsnStorageService::class)->storeFromCsv($rows, 'test.csv', $user->id);
         app(IgsnStorageService::class)->storeFromCsv($rows, 'test.csv', $user->id);
-        Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context): bool => ($context['activity']['action'] ?? null) === 'igsn.imported' && $context['activity']['actor']['id'] === $user->id)->twice();
-        Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context): bool => ($context['activity']['action'] ?? null) === 'batch.completed' && str_contains($message, '2 created'))->once();
+        Log::shouldNotHaveReceived('info', fn (string $message, array $context): bool => ($context['activity']['action'] ?? null) === 'igsn.imported');
+        Log::shouldHaveReceived('info')->withArgs(fn (string $message, array $context): bool => ($context['activity']['action'] ?? null) === 'batch.completed' && $context['activity']['actor']['id'] === $user->id && str_contains($message, 'IGSN CSV import of "test.csv": 2 created'))->once();
     });
 
     it('creates a resource from minimal IGSN data', function (): void {

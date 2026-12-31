@@ -42,30 +42,48 @@ final class ResourceListingProjectionRefreshService
             return;
         }
 
+        if (! $this->deferUntilCommit()) {
+            $this->flush();
+        }
+    }
+
+    /**
+     * Wait for the surrounding transaction. False when there is none, or when the
+     * connection cannot tell. Errors of the refresh itself always reach the caller.
+     */
+    private function deferUntilCommit(): bool
+    {
         $manager = DB::getFacadeRoot();
         if (! $manager instanceof DatabaseManager) {
-            $this->flush();
-
-            return;
+            return false;
         }
 
+        $refreshStarted = false;
         try {
             $connection = $manager->connection();
             if ($connection->transactionLevel() === 0) {
-                $this->flush();
-
-                return;
+                return false;
             }
 
             $this->scheduled = true;
-            $connection->afterCommit(fn () => $this->flush());
+            // Runs at once when the transaction manager tracks no open transaction.
+            $connection->afterCommit(function () use (&$refreshStarted): void {
+                $refreshStarted = true;
+                $this->flush();
+            });
             $connection->afterRollBack(function (): void {
                 $this->scheduled = false;
                 $this->resourceIds = [];
             });
-        } catch (Throwable) {
+
+            return true;
+        } catch (Throwable $exception) {
+            if ($refreshStarted) {
+                throw $exception;
+            }
             $this->scheduled = false;
-            $this->flush();
+
+            return false;
         }
     }
 
@@ -88,10 +106,14 @@ final class ResourceListingProjectionRefreshService
         $ids = array_keys($this->resourceIds);
         $this->resourceIds = [];
         $this->scheduled = false;
-        app(CurationService::class)->reconcileMany($ids);
-        $this->projector->refreshMany($ids, invalidateCaches: false);
-        // Resource and IGSN metadata creation share this single post-commit invalidation.
-        $this->resourceCacheService->invalidateAllResourceCaches();
-        $this->listingCountService->scheduleInternalInvalidationAfterCommit();
+        try {
+            app(CurationService::class)->reconcileMany($ids);
+            $this->projector->refreshMany($ids, invalidateCaches: false);
+        } finally {
+            // The resources changed even if their refresh failed. Resource and IGSN
+            // metadata creation share this single post-commit invalidation.
+            $this->resourceCacheService->invalidateAllResourceCaches();
+            $this->listingCountService->scheduleInternalInvalidationAfterCommit();
+        }
     }
 }

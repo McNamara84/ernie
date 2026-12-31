@@ -33,7 +33,7 @@ final class IgsnCsvBatchMetricsService
         }
 
         // Include synchronous post-commit work such as listing projections.
-        Log::info('IGSN CSV batch processed', [
+        Log::channel('igsn_imports')->info('IGSN CSV batch processed', [
             'import_id' => $id,
             'sequence' => $sequence,
             'phase' => $run->last_written_row > 0 ? 'importing' : 'validating',

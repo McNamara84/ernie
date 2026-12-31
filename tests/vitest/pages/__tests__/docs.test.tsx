@@ -1044,8 +1044,8 @@ describe('Docs page', () => {
                 const text = element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
                 return (
-                    text.includes('The action bar stays available while you move through the form.') &&
-                    text.includes('on touch screens it remains visible and compact.')
+                    text.includes('The action bar stays available at the bottom of the window while you move through the form.') &&
+                    text.includes('it never covers fields or buttons')
                 );
             }),
         ).toBeInTheDocument();
@@ -1215,6 +1215,7 @@ describe('Docs page', () => {
 
         expect(screen.getByText('Send Review Links (Curator and above)')).toBeInTheDocument();
         expect(screen.getByText('Resource in review')).toBeInTheDocument();
+        expect(screen.getByText(/It then stays in Draft, also after/)).toHaveTextContent('until you turn the switch on again');
         expect(
             screen.getByText((_, element) => {
                 const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -1580,6 +1581,7 @@ describe('Docs page', () => {
         expect(saveDraft).toHaveTextContent('/editor?resourceId=...');
         expect(saveDraft).toHaveTextContent('bookmark or share it');
         expect(saveDraft).toHaveTextContent('Save Draft becomes available again after');
+        expect(saveDraft).toHaveTextContent('the button is called Save Changes and the resource stays in Review');
     });
 
     it.each(['beginner', 'curator', 'group_leader', 'admin'] as const)(
@@ -1810,7 +1812,9 @@ describe('Docs page', () => {
 
         expect(screen.getByText(/Coordinates in decimal degrees/i)).toHaveTextContent('from -90 to 90 and from -180 to 180');
         expect(screen.getByText(/The maximum depth must not be lower than the minimum depth/i)).toBeInTheDocument();
-        expect(screen.getByText(/neither in ERNIE nor in the file/i)).toHaveTextContent('the sample is still imported and the Import Hub shows a warning');
+        expect(screen.getByText(/neither in ERNIE nor in the file/i)).toHaveTextContent(
+            'the sample is still imported and the Import Hub shows a warning',
+        );
         expect(screen.getByText(/reversed depth or date range/i)).toHaveTextContent('lists every affected row with its column');
     });
 
