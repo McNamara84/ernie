@@ -263,7 +263,7 @@ describe('Resources overview', () => {
             expect(screen.getByRole('button', { name: /sort by the publication year/i })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /sort by the curator name/i })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /sort by the publication status/i })).toBeInTheDocument();
-            expect(screen.getByRole('button', { name: /sort by the created date/i })).toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /sort by the first saved date/i })).toBeInTheDocument();
             expect(screen.getByRole('button', { name: /sort by the updated date/i })).toBeInTheDocument();
         });
 
@@ -275,6 +275,11 @@ describe('Resources overview', () => {
         it('shows ascending copy for ascending sort', async () => {
             await renderPageReady({ sort: { key: 'id', direction: 'asc' } });
             expect(screen.getByText(/sorted by: id ascending/i)).toBeInTheDocument();
+        });
+
+        it('names the record date in the sort badge', async () => {
+            await renderPageReady({ sort: { key: 'created_at', direction: 'asc' } });
+            expect(screen.getByText(/sorted by: first saved date ascending/i)).toBeInTheDocument();
         });
 
         it('marks active and inactive sort buttons', async () => {
@@ -361,6 +366,14 @@ describe('Resources overview', () => {
             const datetimeValues = Array.from(document.querySelectorAll('time')).map((time) => time.getAttribute('datetime'));
             expect(datetimeValues.some((value) => value?.includes('2024-03-10'))).toBe(true);
             expect(datetimeValues.some((value) => value?.includes('2024-09-25'))).toBe(true);
+        });
+
+        it('names the date column after the record dates it shows', async () => {
+            await renderPage({ resources: [makeResource({ created_at: '2024-03-10T12:00:00Z', updated_at: '2024-09-25T12:00:00Z' })] });
+
+            expect(screen.getByRole('columnheader', { name: /first saved.*updated/i })).toBeInTheDocument();
+            expect(screen.queryByRole('columnheader', { name: /created/i })).not.toBeInTheDocument();
+            expect(screen.getByLabelText(/^First saved date: .*2024.*\. Updated date: .*2024/)).toBeInTheDocument();
         });
 
         it('formats personal and institutional authors', async () => {

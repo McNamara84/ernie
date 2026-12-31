@@ -30,8 +30,31 @@ describe('ResourcesFilters', () => {
         expect(screen.getByLabelText('Filter by publication status')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by curator')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by publication year range')).toBeInTheDocument();
-        expect(screen.getByLabelText('Filter by creation date range')).toBeInTheDocument();
+        expect(screen.getByLabelText('Filter by first saved date range')).toBeInTheDocument();
         expect(screen.getByLabelText('Filter by last update date range')).toBeInTheDocument();
+    });
+
+    it('names the first saved filter like the column and keeps its fields labelled', async () => {
+        const user = userEvent.setup();
+
+        render(
+            <ResourcesFilters
+                filters={{ created_from: '2026-03-01' }}
+                onFilterChange={vi.fn()}
+                filterOptions={defaultFilterOptions}
+                resultCount={1}
+                totalCount={10}
+            />,
+        );
+
+        expect(screen.getByText('First saved from: 2026-03-01')).toBeInTheDocument();
+
+        await user.click(screen.getByLabelText('Filter by first saved date range'));
+
+        expect(screen.getByRole('heading', { name: 'First Saved Date Range' })).toBeInTheDocument();
+        expect(screen.getByText('Filter resources by when they were first saved in ERNIE')).toBeInTheDocument();
+        expect(screen.getByLabelText('From Date').id).toBe('first-saved-from');
+        expect(screen.getByLabelText('To Date').id).toBe('first-saved-to');
     });
 
     it('filters by a single community', async () => {

@@ -229,18 +229,6 @@ final class ResourceListingProjectorService
             $firstCreator instanceof Institution => $firstCreator->name,
             default => '',
         };
-        $createdDate = $resource->dates
-            ->filter(fn ($date): bool => $date->dateType->slug === 'Created')
-            ->map(fn ($date): string => (string) ($date->date_value ?? $date->start_date ?? ''))
-            ->filter()
-            ->sort()
-            ->first();
-        $updatedDate = $resource->dates
-            ->filter(fn ($date): bool => $date->dateType->slug === 'Updated')
-            ->map(fn ($date): string => (string) ($date->date_value ?? $date->start_date ?? ''))
-            ->filter()
-            ->sortDesc()
-            ->first();
         $status = $resource->publicStatus();
         $curator = $resource->updatedBy ?? $resource->createdBy;
         if ($resource->relationLoaded('curationState') && ! $resource->isIgsn() && $resource->igsnMetadata === null) {
@@ -279,8 +267,9 @@ final class ResourceListingProjectorService
             'main_title' => $mainTitle,
             'main_title_sort' => mb_substr($mainTitle, 0, 512),
             'first_creator_sort' => $firstCreatorSort,
-            'created_sort' => $createdDate ?: $resource->created_at?->toIso8601String() ?? '',
-            'updated_sort' => $updatedDate ?: $resource->updated_at?->toIso8601String() ?? '',
+            // Always the record timestamps, never Created or Updated from the metadata.
+            'created_sort' => $resource->created_at?->toIso8601String() ?? '',
+            'updated_sort' => $resource->updated_at?->toIso8601String() ?? '',
             'search_text' => mb_strtolower(implode("\n", array_filter([
                 $resource->doi,
                 ...$resource->titles->pluck('value')->all(),

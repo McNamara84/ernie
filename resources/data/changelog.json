@@ -156,6 +156,10 @@
             {
                 "title": "Order of samples with the same parent",
                 "description": "Samples with the same parent were not sorted by depth. Sample Family on landing pages and the hierarchy in the IGSNs List now list them by depth, or by name if they have no depth, with Core 2 before Core 10. If you sort the IGSNs List by a column, the hierarchy still follows that column."
+            },
+            {
+                "title": "Dates in the Resources list",
+                "description": "The column Created showed the date Created from the metadata for some Resources and the day the Resource was saved in ERNIE for others. It is now called First saved and always shows the day a Resource was first saved in ERNIE. Updated no longer shows a date from the metadata either, so a Resource you just saved is listed first."
             }
         ]
     },
