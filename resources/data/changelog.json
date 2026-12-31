@@ -192,6 +192,10 @@
             {
                 "title": "Small wording errors",
                 "description": "The Data Editor Settings now show communities instead of communitys. The dialog for publishing a DOI calls every record a Resource, not only a Dataset. The CSV import of Related Work names DataCite Schema 4.7 instead of 4.6."
+            },
+            {
+                "title": "Results without a marker on the portal map",
+                "description": "The portals often list more results than the map shows, because some have no position or cover the whole globe. The map now names their number, for example 17 of 19 results. A single Resource with a bounding box, polygon, or line now has a normal marker instead of a circle with the number 1."
             }
         ]
     },

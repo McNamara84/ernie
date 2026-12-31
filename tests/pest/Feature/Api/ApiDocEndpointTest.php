@@ -208,7 +208,7 @@ it('returns the OpenAPI documentation as JSON', function () {
         ->assertJsonPath('paths./{portal}-search/map.get.responses.500.content.application/json.schema.$ref', '#/components/schemas/MessageResponse')
         ->assertJsonPath('paths./{portal}-search/map.get.responses.503.content.application/json.schema.$ref', '#/components/schemas/MessageResponse')
         ->assertJsonPath('components.schemas.PortalMapResponse.properties.features.items.$ref', '#/components/schemas/PortalMapFeature')
-        ->assertJsonPath('components.schemas.PortalMapResponse.properties.schemaVersion.enum.0', 3)
+        ->assertJsonPath('components.schemas.PortalMapResponse.properties.schemaVersion.enum.0', 4)
         ->assertJsonPath('components.schemas.PortalMapClusterFeature.properties.navigationBounds.$ref', '#/components/schemas/PortalMapBounds')
         ->assertJsonPath('paths./{portal}-search/map/clusters/{clusterId}.get.responses.200.content.application/json.schema.$ref', '#/components/schemas/PortalMapClusterMembersResponse')
         ->assertJsonPath('paths./{portal}-search/map/clusters/{clusterId}.get.responses.404.content.application/json.schema.$ref', '#/components/schemas/MessageResponse')
@@ -335,7 +335,7 @@ it('returns the OpenAPI documentation as JSON', function () {
         ->toContain('composition')
         ->and(data_get($spec, 'components.schemas.PortalMapMeta.required'))
         ->toBeArray()
-        ->toContain('visualizationDimension');
+        ->toContain('visualizationDimension', 'totalResources', 'resourcesWithoutPosition');
 
     $igsnFilterParameters = [
         'sample_types[]',

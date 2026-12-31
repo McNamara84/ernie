@@ -82,7 +82,8 @@ it('warms count, facet and map extent caches for both portal scopes', function (
         $mapRepository = method_exists(Cache::getStore(), 'tags')
             ? Cache::tags(PortalCacheNamespace::tags(CacheKey::PORTAL_MAP_EXTENT, $scope))
             : Cache::store();
-        expect($mapRepository->has($mapCache->extentKeyForFilters($filters, $scope)))->toBeTrue();
+        expect($mapRepository->has($mapCache->extentKeyForFilters($filters, $scope)))->toBeTrue()
+            ->and($mapRepository->has($mapCache->positionCountsKeyForFilters($filters, $scope)))->toBeTrue();
 
         if ($scope === PortalScope::IGSN) {
             $igsnFacetService = app(IgsnPortalFacetService::class);

@@ -35,12 +35,14 @@
         "sitemap",
         "curation",
         "communities",
+        "portal-map",
         "news"
     ],
     "aliases": {
         "oai-pmh": ["oai-schema", "oai-services"]
     },
     "slices": {
+        "portal-map": ["tests/pest/Feature/Portal/MapPositionCountsTest.php"],
         "communities": ["tests/pest/Feature/Database/CommunityRenameMigrationTest.php"],
         "sitemap": ["tests/pest/Feature/Sitemap/SitemapTest.php"],
         "news": [

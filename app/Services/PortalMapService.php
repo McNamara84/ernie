@@ -13,6 +13,7 @@ use App\Models\ResourceType;
 use App\Services\Creators\ResourceCreatorNameResolverService;
 use App\Services\Igsn\IgsnMapPresentationService;
 use App\Support\CircularLongitudeCoverage;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 
 class PortalMapService
@@ -27,6 +28,7 @@ class PortalMapService
     /**
      * @param  array<string, mixed>  $filters
      * @param  array{north: float, south: float, east: float, west: float, width: int, height: int}  $viewport
+     * @param  array{total: int, withoutPosition: int}  $positionCounts
      * @param  array{0: int, 1: array{south: float, west: float, north: float, east: float}|null}|null  $extentSummary
      * @return array<string, mixed>
      */
@@ -35,6 +37,7 @@ class PortalMapService
         array $viewport,
         int $zoom,
         PortalScope $scope,
+        array $positionCounts,
         ?array $extentSummary = null,
     ): array {
         $dimension = $this->visualizationDimension($scope);
@@ -49,13 +52,15 @@ class PortalMapService
         [$totalLocations, $extent] = $extentSummary ?? [null, null];
 
         return [
-            'schemaVersion' => 3,
+            'schemaVersion' => 4,
             'features' => $features,
             'meta' => [
                 ...$clustered['meta'],
                 'visualizationDimension' => $dimension,
                 'returnedFeatures' => count($features),
                 'totalLocations' => $totalLocations,
+                'totalResources' => $positionCounts['total'],
+                'resourcesWithoutPosition' => $positionCounts['withoutPosition'],
                 'extent' => $extent,
             ],
         ];
@@ -737,7 +742,7 @@ class PortalMapService
             return false;
         }
 
-        $tolerance = (float) config('app.geo.global_coverage_tolerance', GeoLocation::GLOBAL_COVERAGE_TOLERANCE);
+        $tolerance = GeoLocation::globalCoverageTolerance();
 
         return abs($south + 90.0) <= $tolerance
             && abs($west + 180.0) <= $tolerance
@@ -878,7 +883,14 @@ class PortalMapService
                 'id' => (string) $location->id,
                 'position' => $feature['position'],
                 'bounds' => $feature['bounds'],
-                'geometry' => $this->formatGeometry($location),
+                // Shapes can have thousands of points, so an overview only gets their marker position.
+                'geometry' => $feature['fullGeometry'] ?? true
+                    ? $this->formatGeometry($location)
+                    : [
+                        'type' => 'point',
+                        'latitude' => $feature['position']['lat'],
+                        'longitude' => $feature['position']['lng'],
+                    ],
                 'resource' => $this->formatResource($location->resource, $dimension),
             ];
         }
@@ -1035,6 +1047,82 @@ class PortalMapService
             && (bool) config('portal_map.igsn_material_visualization_enabled', true)
                 ? IgsnMapPresentationService::DIMENSION
                 : PortalMapClusterService::RESOURCE_TYPE_DIMENSION;
+    }
+
+    /**
+     * Count the results of a search and those that no map area can show.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array{total: int, withoutPosition: int}
+     */
+    public function countPositions(array $filters): array
+    {
+        return [
+            'total' => $this->portalSearchService->count($filters),
+            'withoutPosition' => $this->portalSearchService
+                ->buildFilteredResourceQuery($filters)
+                ->whereDoesntHave('geoLocations', fn (EloquentBuilder $location) => $this->whereHasMapPosition($location))
+                ->count(),
+        ];
+    }
+
+    /**
+     * SQL counterpart of normalizeLocation(): keep locations that the map can show.
+     *
+     * @param  EloquentBuilder<GeoLocation>  $location
+     */
+    private function whereHasMapPosition(EloquentBuilder $location): void
+    {
+        $boxColumns = ['south_bound_latitude', 'west_bound_longitude', 'north_bound_latitude', 'east_bound_longitude'];
+        $tolerance = GeoLocation::globalCoverageTolerance();
+
+        $point = static function (EloquentBuilder $query): void {
+            $query->whereNotNull(['point_latitude', 'point_longitude'])
+                ->orWhere(static function (EloquentBuilder $anchor): void {
+                    $anchor->whereNotNull(['in_polygon_point_latitude', 'in_polygon_point_longitude']);
+                });
+        };
+        $regionalBox = static function (EloquentBuilder $query) use ($boxColumns, $tolerance): void {
+            $query->whereNotNull($boxColumns)
+                ->whereNot(static function (EloquentBuilder $global) use ($tolerance): void {
+                    $global->where('south_bound_latitude', '<=', -90.0 + $tolerance)
+                        ->where('west_bound_longitude', '<=', -180.0 + $tolerance)
+                        ->where('north_bound_latitude', '>=', 90.0 - $tolerance)
+                        ->where('east_bound_longitude', '>=', 180.0 - $tolerance);
+                });
+        };
+
+        $location->where(static function (EloquentBuilder $query) use ($boxColumns, $point, $regionalBox): void {
+            $query
+                ->where(static function (EloquentBuilder $typed) use ($point): void {
+                    $typed->where('geo_type', 'point')->where($point);
+                })
+                ->orWhere(static function (EloquentBuilder $typed) use ($regionalBox): void {
+                    $typed->where('geo_type', 'box')->where($regionalBox);
+                })
+                ->orWhere(static function (EloquentBuilder $typed): void {
+                    $typed->where('geo_type', 'polygon')->whereJsonLength('polygon_points', '>=', 3);
+                })
+                ->orWhere(static function (EloquentBuilder $typed): void {
+                    $typed->where('geo_type', 'line')->whereJsonLength('polygon_points', '>=', 2);
+                })
+                ->orWhere(static function (EloquentBuilder $untyped) use ($boxColumns, $point, $regionalBox): void {
+                    $untyped
+                        ->where(static function (EloquentBuilder $type): void {
+                            $type->whereNull('geo_type')->orWhereNotIn('geo_type', ['point', 'box', 'polygon', 'line']);
+                        })
+                        ->where(static function (EloquentBuilder $shape) use ($boxColumns, $point, $regionalBox): void {
+                            $shape->whereJsonLength('polygon_points', '>=', 3)
+                                ->orWhere($regionalBox)
+                                ->orWhere(static function (EloquentBuilder $withoutBox) use ($boxColumns, $point): void {
+                                    // A complete box takes precedence over a point, also when it is global.
+                                    $withoutBox->whereNot(static function (EloquentBuilder $box) use ($boxColumns): void {
+                                        $box->whereNotNull($boxColumns);
+                                    })->where($point);
+                                });
+                        });
+                });
+        });
     }
 
     /**

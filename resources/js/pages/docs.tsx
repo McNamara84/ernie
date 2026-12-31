@@ -3183,7 +3183,14 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 paginated list
                             </li>
                             <li>Click an individual marker or shape to open its record preview, including Material and Sample Type for IGSNs</li>
-                            <li>Boxes, polygons, and lines appear when you zoom in far enough to inspect their geographic detail</li>
+                            <li>
+                                A single box, polygon, or line has a normal marker. Its outline appears when you zoom in far enough to inspect the
+                                geographic detail.
+                            </li>
+                            <li>
+                                Results without a position and results that cover the whole globe have no marker. A note on the map names their
+                                number, for example 17 of 19 results.
+                            </li>
                             <li>
                                 Both portals start with <strong>Filter by map area</strong> on and the whole world selected. The worldwide list
                                 includes records without coordinates. Zoom, pan, or apply coordinates under <strong>Location</strong> to search a
