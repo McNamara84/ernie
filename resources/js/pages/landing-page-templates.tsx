@@ -27,6 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/app-layout';
 import { apiErrorBody, apiErrorMessage, apiRequest, isApiStatus } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import {
     IGSN_SECTION_LABELS,
     normalizeIgsnColumnOrders,
@@ -47,7 +48,6 @@ export { moveIgsnSection, moveResourceSection, moveTemplateSection } from '@/com
 
 const breadcrumbs: BreadcrumbItem[] = [{ title: 'Landing Pages', href: '/landing-pages' }];
 const DISPLAY_LIMIT_DEFAULT = 50;
-const logoFileSizeFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
 interface LogoUploadConstraints {
     minWidth: number;
@@ -87,7 +87,7 @@ function summaryTitle(template: LandingPageTemplateConfig, key: IgsnSection | Re
 
 export default function LandingPageTemplatesPage() {
     const { templates, communities, logoUploadConstraints, dateTypes = [], relationTypes = [] } = usePage<PageProps>().props;
-    const maxLogoSizeMb = logoFileSizeFormatter.format(logoUploadConstraints.maxSizeKb / 1024);
+    const maxLogoSizeMb = formatNumber(logoUploadConstraints.maxSizeKb / 1024, { maximumFractionDigits: 2 });
 
     // Clone dialog
     const [cloneOpen, setCloneOpen] = useState(false);
@@ -297,7 +297,7 @@ export default function LandingPageTemplatesPage() {
                                         </Badge>
                                         {(tmpl.landing_pages_count ?? 0) > 0 && (
                                             <Badge variant="outline" className="text-xs">
-                                                {tmpl.landing_pages_count} {tmpl.landing_pages_count === 1 ? 'page' : 'pages'}
+                                                {formatNumber(tmpl.landing_pages_count ?? 0)} {tmpl.landing_pages_count === 1 ? 'page' : 'pages'}
                                             </Badge>
                                         )}
                                         {(tmpl.communities_count ?? 0) > 0 && (
@@ -544,8 +544,8 @@ export default function LandingPageTemplatesPage() {
                             Are you sure you want to delete &ldquo;{deleteTemplate?.name}&rdquo;?
                             {(deleteTemplate?.landing_pages_count ?? 0) > 0 && (
                                 <span className="mt-2 block font-medium text-destructive">
-                                    This template is currently used by {deleteTemplate?.landing_pages_count} landing page(s) and cannot be deleted.
-                                    Please reassign those pages to a different template first.
+                                    This template is currently used by {formatNumber(deleteTemplate?.landing_pages_count ?? 0)} landing page(s) and
+                                    cannot be deleted. Please reassign those pages to a different template first.
                                 </span>
                             )}
                         </AlertDialogDescription>

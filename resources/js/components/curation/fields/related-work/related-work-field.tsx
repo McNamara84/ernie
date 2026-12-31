@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { apiFetch } from '@/lib/api-client';
 import { normalizeDOI, validateDOIFormat, validateIdentifierFormat } from '@/lib/doi-validation';
+import { formatNumber } from '@/lib/format';
 import { getSwhidComparisonKey, normalizeSwhid } from '@/lib/swhid';
 import type { IdentifierType, RelatedIdentifier, RelationType } from '@/types';
 
@@ -415,13 +416,13 @@ export default function RelatedWorkField({
 
         if (skippedDuplicates.length > 0) {
             importWarnings.push(
-                `Skipped ${skippedDuplicates.length} ${skippedDuplicates.length === 1 ? 'duplicate' : 'duplicates'} from CSV import: ${skippedDuplicates.slice(0, 3).join(', ')}${skippedDuplicates.length > 3 ? '...' : ''}`,
+                `Skipped ${formatNumber(skippedDuplicates.length)} ${skippedDuplicates.length === 1 ? 'duplicate' : 'duplicates'} from CSV import: ${skippedDuplicates.slice(0, 3).join(', ')}${skippedDuplicates.length > 3 ? '...' : ''}`,
             );
         }
 
         if (skippedInactiveOptions.length > 0) {
             importWarnings.push(
-                `Skipped ${skippedInactiveOptions.length} CSV ${skippedInactiveOptions.length === 1 ? 'row' : 'rows'} using inactive options: ${skippedInactiveOptions.slice(0, 3).join(', ')}${skippedInactiveOptions.length > 3 ? '...' : ''}`,
+                `Skipped ${formatNumber(skippedInactiveOptions.length)} CSV ${skippedInactiveOptions.length === 1 ? 'row' : 'rows'} using inactive options: ${skippedInactiveOptions.slice(0, 3).join(', ')}${skippedInactiveOptions.length > 3 ? '...' : ''}`,
             );
         }
 
@@ -586,7 +587,7 @@ export default function RelatedWorkField({
 
             {pendingCount > 0 && (
                 <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
-                    {pendingCount} URL label {pendingCount === 1 ? 'update' : 'updates'} pending for Save Draft or Validate.
+                    {formatNumber(pendingCount)} URL label {pendingCount === 1 ? 'update' : 'updates'} pending for Save Draft or Validate.
                     <Button
                         type="button"
                         variant="outline"

@@ -336,11 +336,10 @@ describe('CoordinateCsvImport Component', () => {
         });
 
         it('rejects a file with more than 10,000 rows', async () => {
-            const maximum = (10_000).toLocaleString();
             await uploadFile(`lat,lon\n${Array.from({ length: 10_001 }, (_, index) => `${index / 1000},13.1`).join('\n')}`);
 
             expect(
-                await screen.findByText(`Too many coordinate pairs. Maximum is ${maximum}, file contains more than ${maximum} rows`),
+                await screen.findByText('Too many coordinate pairs. Maximum is 10,000, file contains more than 10,000 rows'),
             ).toBeInTheDocument();
             expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
         });

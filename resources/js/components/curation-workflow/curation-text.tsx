@@ -1,3 +1,5 @@
+import { formatDateTime } from '@/lib/format';
+
 export function CurationText({ text }: { text: string }) {
     return (
         <span className="break-words whitespace-pre-wrap">
@@ -24,6 +26,5 @@ export function locationHref(value: string): string | undefined {
 }
 
 export function dateLabel(value: string | null): string {
-    if (!value) return '—';
-    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : new Date(value).toLocaleString();
+    return value ? formatDateTime(value) : '—';
 }

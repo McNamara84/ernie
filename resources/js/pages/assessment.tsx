@@ -15,6 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { apiErrorBody, apiRequest, isApiStatus } from '@/lib/api-client';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import {
     type AssessmentEntry,
@@ -94,7 +95,7 @@ function getAssessmentErrorMessage(error: unknown, fallback: string): string {
 }
 
 function summaryText(summary: AssessmentSummary): string {
-    return `${summary.assessed} assessed, ${summary.failed} failed, ${summary.serviceErrors} service errors, ${summary.skipped} skipped, ${summary.unassessed} remaining.`;
+    return `${formatNumber(summary.assessed)} assessed, ${formatNumber(summary.failed)} failed, ${formatNumber(summary.serviceErrors)} service errors, ${formatNumber(summary.skipped)} skipped, ${formatNumber(summary.unassessed)} remaining.`;
 }
 
 function assessmentLabel(scope: AssessmentScope): string {
@@ -176,12 +177,6 @@ function stateFromStatus(status: Partial<AssessmentJobStatus>, jobId: string, sc
         ...initialScopeState(normalizedStatus),
         jobId,
     };
-}
-
-function formatRunTime(value: string): string {
-    const date = new Date(value);
-
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
 function hasCuratorAction(entry: AssessmentEntry): boolean {
@@ -429,7 +424,7 @@ export default function Assessment({
             case 'completed':
                 if ((data.failedResources ?? 0) > 0 || (data.serviceErrorResources ?? 0) > 0) {
                     toast.warning(
-                        `${scopeLabel(scope)} assessment completed with ${data.failedResources ?? 0} failed resources and ${data.serviceErrorResources ?? 0} service errors.`,
+                        `${scopeLabel(scope)} assessment completed with ${formatNumber(data.failedResources ?? 0)} failed resources and ${formatNumber(data.serviceErrorResources ?? 0)} service errors.`,
                     );
                 } else {
                     toast.success(`${scopeLabel(scope)} assessment completed.`);
@@ -654,9 +649,10 @@ export default function Assessment({
                                 <p>{state.progress}</p>
                                 {state.totalResources !== undefined && (
                                     <p className="text-xs">
-                                        {state.processedResources ?? 0}/{state.totalResources} processed; {state.assessedResources ?? 0} assessed,{' '}
-                                        {state.failedResources ?? 0} failed, {state.serviceErrorResources ?? 0} service errors,{' '}
-                                        {state.skippedResources ?? 0} skipped, {state.pendingResources ?? 0} pending.
+                                        {formatNumber(state.processedResources ?? 0)}/{formatNumber(state.totalResources)} processed;{' '}
+                                        {formatNumber(state.assessedResources ?? 0)} assessed, {formatNumber(state.failedResources ?? 0)} failed,{' '}
+                                        {formatNumber(state.serviceErrorResources ?? 0)} service errors, {formatNumber(state.skippedResources ?? 0)}{' '}
+                                        skipped, {formatNumber(state.pendingResources ?? 0)} pending.
                                     </p>
                                 )}
                                 {state.error && state.error !== state.progress && (
@@ -666,13 +662,13 @@ export default function Assessment({
                                     <p className="text-xs">
                                         {state.startedAt && (
                                             <>
-                                                Started <time dateTime={state.startedAt}>{formatRunTime(state.startedAt)}</time>
+                                                Started <time dateTime={state.startedAt}>{formatDateTime(state.startedAt)}</time>
                                             </>
                                         )}
                                         {state.startedAt && state.updatedAt && ' · '}
                                         {state.updatedAt && (
                                             <>
-                                                Updated <time dateTime={state.updatedAt}>{formatRunTime(state.updatedAt)}</time>
+                                                Updated <time dateTime={state.updatedAt}>{formatDateTime(state.updatedAt)}</time>
                                             </>
                                         )}
                                     </p>

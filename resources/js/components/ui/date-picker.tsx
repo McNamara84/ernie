@@ -71,7 +71,7 @@ export function DatePicker({
     value,
     onChange,
     placeholder = 'Pick a date',
-    dateFormat = 'PPP',
+    dateFormat = 'yyyy-MM-dd',
     disabled = false,
     clearable = true,
     minDate,

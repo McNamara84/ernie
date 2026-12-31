@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { formatNumber } from '@/lib/format';
 
 import BoxForm from './BoxForm';
 import LineForm from './LineForm';
@@ -35,14 +36,14 @@ const formatCoordinates = (entry: SpatialTemporalCoverageEntry): string => {
         if (!entry.polygonPoints || entry.polygonPoints.length === 0) {
             return 'Polygon: No points set';
         }
-        return `Polygon: ${entry.polygonPoints.length} points`;
+        return `Polygon: ${formatNumber(entry.polygonPoints.length)} points`;
     }
 
     if (entry.type === 'line') {
         if (!entry.polygonPoints || entry.polygonPoints.length === 0) {
             return 'Line: No points set';
         }
-        return `Line: ${entry.polygonPoints.length} points`;
+        return `Line: ${formatNumber(entry.polygonPoints.length)} points`;
     }
 
     if (!entry.latMin || !entry.lonMin) return 'No coordinates set';

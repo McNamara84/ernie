@@ -1,5 +1,7 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
+import { formatDateTime, formatNumber } from '@/lib/format';
+
 import { LandingPageCard } from './LandingPageCard';
 
 export interface UsageStatus {
@@ -20,7 +22,7 @@ export interface UsageData extends UsageStatus {
     months: { month: string; views: number | null; downloads: number | null; partial: boolean; incomplete: boolean }[];
 }
 
-const number = (value: number | null) => (value === null ? 'Pending' : value.toLocaleString('en-GB'));
+const number = (value: number | null) => (value === null ? 'Pending' : formatNumber(value));
 
 export function UsageSection({ usage, heading = 'Usage' }: { usage: UsageData; heading?: string }) {
     const hasDownloads = usage.downloads !== null;
@@ -59,8 +61,8 @@ export function UsageSection({ usage, heading = 'Usage' }: { usage: UsageData; h
                                 <LineChart data={usage.months} accessibilityLayer>
                                     <CartesianGrid strokeDasharray="3 3" />
                                     <XAxis dataKey="month" />
-                                    <YAxis allowDecimals={false} width={45} />
-                                    <Tooltip />
+                                    <YAxis allowDecimals={false} width={45} tickFormatter={(value: number) => formatNumber(value)} />
+                                    <Tooltip formatter={(value) => (typeof value === 'number' ? formatNumber(value) : value)} />
                                     <Legend />
                                     <Line type="monotone" dataKey="views" name="Views" stroke="#2563eb" strokeWidth={2} dot />
                                     {hasDownloads && (
@@ -117,8 +119,8 @@ export function UsageSection({ usage, heading = 'Usage' }: { usage: UsageData; h
                         </div>
                     </details>
                     <p className="text-xs text-muted-foreground">
-                        Data through {usage.dataThrough} (UTC). Last aggregated: {usage.lastAggregatedAt?.replace('T', ' ').replace('+00:00', ' UTC')}
-                        .
+                        Data through {usage.dataThrough} (UTC). Last aggregated:{' '}
+                        {usage.lastAggregatedAt && formatDateTime(usage.lastAggregatedAt, { timeZone: 'UTC', timeZoneName: 'short' })}.
                     </p>
                 </>
             ) : (

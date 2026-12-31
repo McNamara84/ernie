@@ -12,6 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { usePortalMapClusterMembers } from '@/hooks/use-portal-map-cluster-members';
 import { usePortalMapData } from '@/hooks/use-portal-map-data';
+import { formatNumber } from '@/lib/format';
 import { PORTAL_WORLD_BOUNDS, portalBoundsKey } from '@/lib/portal-map-bounds';
 import { formatAuthorsShort, getMaterialCategoryStyle, getMaterialDisplayLabel, getPresentationShapePathOptions } from '@/lib/portal-map-config';
 import { normalizeLongitude, unwrapLongitudeBounds, unwrapPathLongitudes } from '@/lib/portal-map-longitude';
@@ -559,7 +560,7 @@ export function PortalMap({
         </div>
     );
 
-    const headerCount = useMemo(() => `(${locationCount.toLocaleString()} ${locationCount === 1 ? 'location' : 'locations'})`, [locationCount]);
+    const headerCount = useMemo(() => `(${formatNumber(locationCount)} ${locationCount === 1 ? 'location' : 'locations'})`, [locationCount]);
 
     return (
         <div className={cn('flex h-full flex-col', className)} data-testid="portal-map-container">

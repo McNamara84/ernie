@@ -14,6 +14,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type {
     CommunityFacet,
@@ -80,7 +81,7 @@ type FilterSection =
 function CountBadge({ count }: { count: number }) {
     return count > 0 ? (
         <Badge variant="secondary" className="mr-2 ml-auto h-5 min-w-5 justify-center px-1 text-xs">
-            {count}
+            {formatNumber(count)}
         </Badge>
     ) : null;
 }

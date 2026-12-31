@@ -12,6 +12,7 @@ import { type DataCiteUploadResult, UnifiedDropzone } from '@/components/unified
 import AppLayout from '@/layouts/app-layout';
 import { apiRequest } from '@/lib/api-client';
 import { handleJsonFiles, handleXmlFiles } from '@/lib/datacite-upload';
+import { formatDate, formatNumber } from '@/lib/format';
 import { type GuidedTourAutostartPayload } from '@/lib/tours/definitions';
 import { cn } from '@/lib/utils';
 import { latestVersion } from '@/lib/version';
@@ -128,6 +129,10 @@ function QuickActionCard({ title, description, icon: Icon, href, variant = 'outl
     );
 }
 
+function metricDisplay(value: number | undefined): string {
+    return value === undefined ? '…' : formatNumber(value);
+}
+
 function OverviewMetric({ label, value, description }: { label: string; value: string | number; description: string }) {
     return (
         <div className="min-w-0 rounded-xl border bg-background/70 p-4">
@@ -240,11 +245,11 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
         return () => controller.abort();
     }, [metricsAttempt]);
 
-    const datasetCount = metrics?.dataResourceCount ?? '…';
-    const igsnCountDisplay = metrics?.igsnCount ?? '…';
-    const dataInstitutions = metrics?.dataInstitutionCount ?? '…';
-    const igsnInstitutions = metrics?.igsnInstitutionCount ?? '…';
-    const draftCountDisplay = metrics?.draftCount ?? '…';
+    const datasetCount = metricDisplay(metrics?.dataResourceCount);
+    const igsnCountDisplay = metricDisplay(metrics?.igsnCount);
+    const dataInstitutions = metricDisplay(metrics?.dataInstitutionCount);
+    const igsnInstitutions = metricDisplay(metrics?.igsnInstitutionCount);
+    const draftCountDisplay = metricDisplay(metrics?.draftCount);
 
     const hasRecentResources = Boolean(recentResources?.length);
     const recentResourceHref = recentResources?.[0] ? editorRoute({ query: { resourceId: recentResources[0].id } }).url : '/resources';
@@ -457,7 +462,7 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
                 {dueEmbargoCount > 0 && (
                     <Card className="border-amber-400" data-testid="due-embargos">
                         <CardHeader>
-                            <CardTitle>Embargos ready for manual release ({dueEmbargoCount})</CardTitle>
+                            <CardTitle>Embargos ready for manual release ({formatNumber(dueEmbargoCount)})</CardTitle>
                             <CardDescription>The Available date has been reached. Review each resource before releasing its data.</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-2">
@@ -566,7 +571,7 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
                                                     </div>
                                                     <p className="mt-1 text-sm text-muted-foreground">
                                                         {resource.updated_at
-                                                            ? `Updated ${new Date(resource.updated_at).toLocaleDateString()}`
+                                                            ? `Updated ${formatDate(resource.updated_at)}`
                                                             : 'Resource available to resume'}
                                                     </p>
                                                 </Link>
@@ -647,7 +652,7 @@ export default function Dashboard({ onXmlFiles = handleXmlFiles, onJsonFiles = h
                                 {auth.user?.can_access_assistance && (
                                     <OverviewMetric
                                         label="Assistance"
-                                        value={pendingAssistanceTotalCount ?? 0}
+                                        value={formatNumber(pendingAssistanceTotalCount ?? 0)}
                                         description="Pending suggestions currently waiting for review"
                                     />
                                 )}

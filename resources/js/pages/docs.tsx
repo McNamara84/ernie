@@ -2646,7 +2646,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             The <strong>Dates</strong> section accepts years from <code>0001</code> through <code>9999</code>. Type a year (
                             <code>YYYY</code>), year and month (<code>YYYY-MM</code>), or full date (<code>YYYY-MM-DD</code>) directly into the date
                             field. Year-only and year-month values remain editable without adding a day. With a German browser language, you can also
-                            enter a full date as <code>DD.MM.YYYY</code>; ERNIE displays full dates in that order and saves them in ISO format.
+                            type a full date as <code>DD.MM.YYYY</code>. ERNIE then shows and saves it as <code>YYYY-MM-DD</code>.
                         </p>
                         <p>
                             Use the calendar button to choose a day. Select the month from its dropdown and enter the year directly in the{' '}

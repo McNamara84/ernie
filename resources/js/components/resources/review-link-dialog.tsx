@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 
 interface ReviewLinkBatchResponse {
     message: string;
@@ -132,14 +133,14 @@ export function ReviewLinkDialog({
                     {isReviewLinkMigration ? (
                         <AlertDialogDescription>
                             Use this only when the ContactPerson previously received a review link that became invalid during the server migration.
-                            The email explicitly says that the old link no longer works and provides the replacement link for {selectedCount}{' '}
-                            {selectedCount === 1 ? 'resource' : 'resources'}.
+                            The email explicitly says that the old link no longer works and provides the replacement link for{' '}
+                            {formatNumber(selectedCount)} {selectedCount === 1 ? 'resource' : 'resources'}.
                         </AlertDialogDescription>
                     ) : (
                         <AlertDialogDescription>
-                            This will queue review invitations for {selectedCount} {selectedCount === 1 ? 'resource' : 'resources'}. Every
-                            ContactPerson contributor with a valid email address receives one separate invitation per resource. The GFZ Data Services
-                            contact address is included in Cc on every message.
+                            This will queue review invitations for {formatNumber(selectedCount)} {selectedCount === 1 ? 'resource' : 'resources'}.
+                            Every ContactPerson contributor with a valid email address receives one separate invitation per resource. The GFZ Data
+                            Services contact address is included in Cc on every message.
                         </AlertDialogDescription>
                     )}
                 </AlertDialogHeader>

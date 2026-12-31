@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useDebounce } from '@/hooks/use-debounce';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SelectedKeyword, VocabularyKeyword, VocabularyProblem, VocabularyType } from '@/types/vocabulary';
 import { getVocabularyTypeFromScheme } from '@/types/vocabulary';
@@ -541,7 +542,7 @@ export default function ControlledVocabulariesField({
                                             <span className="italic">Searching...</span>
                                         ) : (
                                             <>
-                                                {filteredKeywords.length} result
+                                                {formatNumber(filteredKeywords.length)} result
                                                 {filteredKeywords.length !== 1 ? 's' : ''} found
                                             </>
                                         )}

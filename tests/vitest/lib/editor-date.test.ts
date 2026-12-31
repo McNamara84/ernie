@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
     createEditorCalendarDate,
     editorDateToCalendarDate,
-    formatEditorDate,
     isEditorDateRangeReversed,
     parseEditorDate,
     requireEditorDateIso,
@@ -49,9 +48,6 @@ describe('editor dates', () => {
         expect(parseEditorDate('24.09.2020', 'de')?.iso).toBe('2020-09-24');
         expect(parseEditorDate('2020-09-24', 'de')?.iso).toBe('2020-09-24');
         expect(parseEditorDate('24.09.2020', 'iso')).toBeNull();
-        expect(formatEditorDate('2020-09-24', 'de')).toBe('24.09.2020');
-        expect(formatEditorDate('2020-09', 'de')).toBe('2020-09');
-        expect(formatEditorDate('2020-09-24', 'iso')).toBe('2020-09-24');
     });
 
     it.each(['2020-02-30', '2019-02-29', '2020-00', '2020-13', '2020-1-1', '20.09.20', '09/24/2020'])('rejects invalid or ambiguous %s', (value) => {
@@ -103,7 +99,6 @@ describe('editor dates', () => {
     it('preserves four-digit early years in German input and local calendar serialization', () => {
         expect(parseEditorDate('01.01.0001', 'de')?.iso).toBe('0001-01-01');
         expect(parseEditorDate('29.02.0004', 'de')?.iso).toBe('0004-02-29');
-        expect(formatEditorDate('0099-12-31', 'de')).toBe('31.12.0099');
         expect(requireEditorDateIso('29.02.0004', 'de')).toBe('0004-02-29');
         expect(todayLocalIso(createEditorCalendarDate(1, 0))).toBe('0001-01-01');
         expect(todayLocalIso(createEditorCalendarDate(9999, 11, 31))).toBe('9999-12-31');

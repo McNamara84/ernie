@@ -420,7 +420,7 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByRole('button', { name: /^validate$/i }));
 
             await waitFor(() => {
-                expect(screen.getByRole('button', { name: /Abstract must not exceed 17500 characters \(current: 17501\)/i })).toBeInTheDocument();
+                expect(screen.getByRole('button', { name: /Abstract must not exceed 17,500 characters \(current: 17,501\)/i })).toBeInTheDocument();
             });
             expect(getSaveRequest()).toBeNull();
         });

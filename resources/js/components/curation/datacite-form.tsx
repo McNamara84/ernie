@@ -67,6 +67,7 @@ import {
     validateEditorDate,
 } from '@/lib/editor-date';
 import { feedback } from '@/lib/feedback';
+import { formatNumber, formatTime } from '@/lib/format';
 import { applyGeoLocationChanges, type GeoLocationChanges, snapshotWithSavedGeoLocations } from '@/lib/geo-location-save-result';
 import { identityPart, type ImportedMetadata, mergeImportedEntries } from '@/lib/imported-metadata';
 import { toImportedFormParts } from '@/lib/imported-metadata-form';
@@ -1057,7 +1058,7 @@ export default function DataCiteForm({
                     const length = longAbstract.value.trim().length;
                     return {
                         severity: 'warning',
-                        message: `Abstract is very long (${length}/${ABSTRACT_MAX_LENGTH} characters). Consider condensing if possible.`,
+                        message: `Abstract is very long (${formatNumber(length)}/${formatNumber(ABSTRACT_MAX_LENGTH)} characters). Consider condensing if possible.`,
                         fieldId: longAbstract.id,
                     };
                 }
@@ -2476,8 +2477,7 @@ export default function DataCiteForm({
             return 'Autosave failed';
         }
 
-        const savedAt = lastDraftAutosaveAt?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return savedAt ? 'Draft autosaved at ' + savedAt : 'Draft autosaved';
+        return lastDraftAutosaveAt ? 'Draft autosaved at ' + formatTime(lastDraftAutosaveAt) : 'Draft autosaved';
     }, [draftAutosaveStatus, lastDraftAutosaveAt, hasRorDrafts]);
 
     // Shared payload builder for both Save & Validate and Save Draft (Issue #548)
@@ -4226,7 +4226,7 @@ export default function DataCiteForm({
                         data-testid="descriptions-accordion-trigger"
                         actions={renderSectionActions(
                             'Descriptions',
-                            `Abstract is required (maximum ${ABSTRACT_MAX_LENGTH.toLocaleString('en-US')} characters). Other description types are optional.`,
+                            `Abstract is required (maximum ${formatNumber(ABSTRACT_MAX_LENGTH)} characters). Other description types are optional.`,
                         )}
                     >
                         <AccordionSectionHeader

@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { gfzDataServicesUrls } from '@/data/gfz-data-services';
 import { ApiError, apiErrorBody, apiRequest } from '@/lib/api-client';
 import { createFeedbackTechnicalSnapshot } from '@/lib/feedback-diagnostics';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SharedData, User } from '@/types';
 import type {
@@ -377,7 +378,7 @@ function FeedbackFormDialog({ user, resourceId, trigger }: { user: User; resourc
                         />
                         <div id={messageHelpId} className="flex justify-between gap-4 text-xs text-muted-foreground">
                             <span>Do not include confidential or personal data.</span>
-                            <span className="shrink-0 tabular-nums">{message.length.toLocaleString('en-US')} / 5,000</span>
+                            <span className="shrink-0 tabular-nums">{formatNumber(message.length)} / 5,000</span>
                         </div>
                         {messageError && (
                             <p id={messageErrorId} className="text-sm text-destructive" role="alert">

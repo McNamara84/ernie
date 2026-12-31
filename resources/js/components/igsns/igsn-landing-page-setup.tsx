@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { useLandingPageTemplates } from '@/hooks/use-landing-page-lookups';
 import { apiRequest } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 
 const endpoint = '/igsns/landing-page-setup';
@@ -106,15 +107,15 @@ export function IgsnLandingPageSetupDialog({ ids, onClose, onStarted }: { ids: n
                     <DialogTitle>{confirming ? 'Confirm publication in ERNIE' : 'Set up landing pages'}</DialogTitle>
                     <DialogDescription>
                         {confirming
-                            ? `The ${missing} new ${pages} will be publicly accessible in ERNIE. DOI registration is a separate action.`
+                            ? `The ${formatNumber(missing)} new ${pages} will be publicly accessible in ERNIE. DOI registration is a separate action.`
                             : 'Create the missing landing pages for the selected IGSNs. Existing pages are skipped.'}
                     </DialogDescription>
                 </DialogHeader>
                 <p role="status">
                     {preview
-                        ? `${preview.total} selected · ${missing} to create · ${preview.skipped} already set up`
+                        ? `${formatNumber(preview.total)} selected · ${formatNumber(missing)} to create · ${formatNumber(preview.skipped)} already set up`
                         : error
-                          ? `${ids.length} selected`
+                          ? `${formatNumber(ids.length)} selected`
                           : 'Checking selected IGSNs…'}
                 </p>
                 {!confirming && preview?.missing !== 0 && (
@@ -260,7 +261,8 @@ export function IgsnLandingPageSetupProgress({
                             value={(100 * (result.run.total - result.run.pending)) / result.run.total}
                         />
                         <p role="status">
-                            {result.run.created} created · {result.run.skipped} skipped · {result.run.failed} failed · {result.run.pending} pending
+                            {formatNumber(result.run.created)} created · {formatNumber(result.run.skipped)} skipped ·{' '}
+                            {formatNumber(result.run.failed)} failed · {formatNumber(result.run.pending)} pending
                         </p>
                         {result.errors.length > 0 && (
                             <ul aria-label="Failed IGSNs" className="max-h-60 space-y-2 overflow-auto text-sm">
