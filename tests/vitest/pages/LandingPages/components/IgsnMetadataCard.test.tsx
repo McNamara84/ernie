@@ -42,4 +42,20 @@ describe('IGSN metadata placeholders', () => {
         expect([...container.querySelectorAll('dd')].map((node) => node.textContent)).toEqual(fields.map(() => 'N/A'));
         expect(container.querySelector('a, button')).toBeNull();
     });
+
+    it('drops missing fields with their labels but keeps zeroes and real statements when N/A is off', () => {
+        const igsn = metadata({ depth_min: '0', material: 'NotApplicable', sample_purpose: ' n/a ', user_code: ' ' });
+        const { container } = render(
+            <SampleCard card="general" fields={['project', 'purpose', 'minimum_depth', 'material', 'method_entries']} igsn={igsn} showMissing={false} />,
+        );
+        expect([...container.querySelectorAll('dt')].map((node) => [node.textContent, node.nextElementSibling?.textContent])).toEqual([
+            [FIELD_LABELS.minimum_depth, '0'],
+            [FIELD_LABELS.material, 'Not applicable'],
+        ]);
+    });
+
+    it.each(FIELD_CARDS)('removes the %s card when N/A is off and none of its fields has a value', (card) => {
+        const { container } = render(<SampleCard card={card} igsn={metadata()} showMissing={false} />);
+        expect(container).toBeEmptyDOMElement();
+    });
 });

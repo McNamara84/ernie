@@ -1213,6 +1213,7 @@ Table landing_page_templates {
   contributor_display_limit "smallint unsigned" [not null, default: 50]
   citation_author_display_limit "smallint unsigned" [not null, default: 50]
   hidden_sections json
+  show_missing_values tinyint(1) [not null, default: 1]
   created_by "bigint unsigned"
   created_at timestamp
   updated_at timestamp

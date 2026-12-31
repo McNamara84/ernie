@@ -926,6 +926,11 @@ Modify only purpose-created `MANUAL-TEST` users.
       work by keyboard, persist after saving and reopening, and Version Notice can
       move left or right but cannot be hidden.
 
+- [ ] In a cloned IGSN template, turning off `Show N/A for missing values` under
+      `Metadata fields` removes fields without a value, and cards without any
+      value, from the preview and from an already published landing page. Turning
+      it on again restores N/A. `Templates IGSN` does not offer the switch.
+
 - [ ] A custom IGSN template that existed before the migration retains its
       visible cards and relative order. Map follows its former combined Location
       position, Version Notice is first on the right, and a formerly disabled

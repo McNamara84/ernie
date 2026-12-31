@@ -1176,6 +1176,7 @@ describe('Landing Page with Custom Template', function () {
                 ->where('displayLimits.creators', 17)
                 ->where('cardTitles.dataset_description', 'Research data')
                 ->missing('igsnFieldLayout')
+                ->missing('showMissingValues')
                 ->where('customLogoUrl', fn ($url) => str_contains($url, 'landing-page-logos/gfz-resource/header.png'))
             );
     });
@@ -1188,6 +1189,7 @@ describe('Landing Page with Custom Template', function () {
         $template = LandingPageTemplate::factory()->igsn()->create([
             'card_titles' => ['general' => 'Sample information'],
             'igsn_field_layout' => ['general' => ['purpose']] + IgsnFieldLayout::defaults(),
+            'show_missing_values' => false,
             'logo_path' => 'landing-page-logos/gfz-igsn/header.png',
         ]);
         $gfz = Community::factory()->create([
@@ -1217,6 +1219,7 @@ describe('Landing Page with Custom Template', function () {
                 ->where('effectiveLandingPageTemplate.id', $template->id)
                 ->where('cardTitles.general', 'Sample information')
                 ->where('igsnFieldLayout.general.0', 'purpose')
+                ->where('showMissingValues', false)
                 ->where('sectionOrder.hiddenSections', LandingPageTemplate::IGSN_HIDDEN_SECTIONS)
                 ->where('customLogoUrl', fn ($url) => str_contains($url, 'landing-page-logos/gfz-igsn/header.png'))
             );

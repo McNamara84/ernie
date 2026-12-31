@@ -39,6 +39,7 @@ use Illuminate\Support\Str;
  * @property array<int, string> $hidden_sections Ordered section keys hidden from the landing page
  * @property array<string, string>|null $card_titles
  * @property array<string, list<string>>|null $igsn_field_layout
+ * @property bool $show_missing_values Whether IGSN metadata fields without a value show N/A
  * @property int $creator_display_limit Number of creators shown initially on landing pages
  * @property int $contributor_display_limit Number of contributors shown initially on landing pages
  * @property int $citation_author_display_limit Number of creators shown before et al. in citations
@@ -241,6 +242,12 @@ class LandingPageTemplate extends Model
         return array_filter($titles, static fn (mixed $title): bool => is_string($title) && trim($title) !== '') ?: null;
     }
 
+    /** Whether IGSN metadata fields without a value show N/A. Built-in templates always do. */
+    public function showsMissingValues(): bool
+    {
+        return $this->isDefault() || $this->getAttribute('show_missing_values') !== false;
+    }
+
     /** @return array{left: list<string>, right: list<string>, hidden: list<string>} */
     public function sectionOrders(): array
     {
@@ -266,6 +273,7 @@ class LandingPageTemplate extends Model
         'hidden_sections',
         'card_titles',
         'igsn_field_layout',
+        'show_missing_values',
         'creator_display_limit',
         'contributor_display_limit',
         'citation_author_display_limit',
@@ -284,6 +292,7 @@ class LandingPageTemplate extends Model
         'hidden_sections' => 'array',
         'card_titles' => 'array',
         'igsn_field_layout' => 'array',
+        'show_missing_values' => 'boolean',
         'creator_display_limit' => 'integer',
         'contributor_display_limit' => 'integer',
         'citation_author_display_limit' => 'integer',
@@ -1078,6 +1087,9 @@ class LandingPageTemplate extends Model
                 if (isset($template->getAttributes()[$key])) {
                     $template->setAttribute($key, null);
                 }
+            }
+            if (isset($template->getAttributes()['show_missing_values'])) {
+                $template->setAttribute('show_missing_values', true);
             }
 
             if ($template->isDirty()) {

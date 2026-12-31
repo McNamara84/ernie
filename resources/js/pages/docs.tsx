@@ -3776,10 +3776,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 </p>
                                 <p>
                                     Each visible IGSN metadata field shows <strong>N/A</strong> when its value is missing, even after you move it to
-                                    another card. Cards with no assigned fields stay hidden. <strong>Description groups</strong> shows general CSV
-                                    descriptions on separate lines under <strong>Description</strong>, followed by any structured groups.{' '}
-                                    <strong>Collection Method Description</strong> displays each item in a semicolon-separated list of key-value pairs
-                                    on its own line. Use <code>\;</code> for a literal semicolon.
+                                    another card. A custom template can leave these fields out instead, see step 4. Cards with no assigned fields stay
+                                    hidden. <strong>Description groups</strong> shows general CSV descriptions on separate lines under{' '}
+                                    <strong>Description</strong>, followed by any structured groups. <strong>Collection Method Description</strong>{' '}
+                                    displays each item in a semicolon-separated list of key-value pairs on its own line. Use <code>\;</code> for a
+                                    literal semicolon.
                                 </p>
                                 <p>
                                     Sample Family uses the same hierarchy as the IGSN list. ERNIE recognizes a child’s <code>IsPartOf</code> or a
@@ -3837,6 +3838,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                     can supply fields. Show it under Cards &amp; titles before using it as a destination. Drilling starts empty. To
                                     display drilling details separately, show Drilling and move the relevant fields there. Use Undo to reverse the
                                     last move or Reset field layout to restore the default order. Save Changes applies all tabs to the clone.
+                                </p>
+                                <p>
+                                    Turn off <strong>Show N/A for missing values</strong> on the same tab to leave out IGSN metadata fields without a
+                                    value. A card disappears if none of its fields has a value. The switch applies to every landing page using this
+                                    template and is on by default. The built-in <strong>Templates IGSN</strong> always shows N/A.
                                 </p>
                                 <p>
                                     On the <strong>Visibility</strong> tab, use <strong>Dates visibility</strong> and{' '}

@@ -519,6 +519,7 @@ describe('Session Preview Display', function () {
             'left_column_order' => ['contact', 'general', 'acquisition', 'model_description', 'related_work'],
             'card_titles' => ['general' => 'Sample information'],
             'igsn_field_layout' => ['general' => ['purpose']] + IgsnFieldLayout::defaults(),
+            'show_missing_values' => false,
             'logo_path' => 'landing-page-logos/test/custom-igsn-logo.png',
             'creator_display_limit' => 13,
             'contributor_display_limit' => 14,
@@ -555,6 +556,7 @@ describe('Session Preview Display', function () {
                 ])
                 ->where('cardTitles.general', 'Sample information')
                 ->where('igsnFieldLayout.general.0', 'purpose')
+                ->where('showMissingValues', false)
                 ->where('displayLimits.creators', 13)
                 ->where('displayLimits.contributors', 14)
                 ->where('displayLimits.citationAuthors', 15)
