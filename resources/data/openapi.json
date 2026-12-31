@@ -7197,37 +7197,48 @@
                             "description": "Whether this thesaurus is enabled",
                             "example": true
                         },
+                        "needsDownload": {
+                            "type": "boolean",
+                            "description": "Whether this thesaurus is enabled but its data has not been downloaded yet",
+                            "example": false
+                        },
                         "displayName": {
                             "type": "string",
                             "description": "Human-readable name of the thesaurus",
                             "example": "GCMD Science Keywords"
                         }
                     },
-                    "required": ["available", "displayName"]
+                    "required": ["available", "needsDownload", "displayName"]
                 },
                 "example": {
                     "science_keywords": {
                         "available": true,
+                        "needsDownload": false,
                         "displayName": "GCMD Science Keywords"
                     },
                     "platforms": {
                         "available": true,
+                        "needsDownload": false,
                         "displayName": "GCMD Platforms"
                     },
                     "instruments": {
                         "available": true,
+                        "needsDownload": false,
                         "displayName": "GCMD Instruments"
                     },
                     "chronostratigraphy": {
                         "available": true,
+                        "needsDownload": false,
                         "displayName": "ICS Chronostratigraphy"
                     },
                     "gemet": {
                         "available": true,
+                        "needsDownload": false,
                         "displayName": "GEMET Thesaurus"
                     },
                     "msl_keywords": {
                         "available": true,
+                        "needsDownload": false,
                         "displayName": "EPOS MSL Keywords"
                     }
                 }

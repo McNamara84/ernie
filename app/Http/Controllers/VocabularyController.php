@@ -229,6 +229,7 @@ class VocabularyController extends Controller
      * Return thesauri availability status.
      *
      * Returns availability for the editor specified by the route.
+     * needsDownload marks thesauri that are active there but have no local data yet.
      */
     public function thesauriAvailability(): JsonResponse
     {
@@ -236,6 +237,7 @@ class VocabularyController extends Controller
 
         $thesauri = ThesaurusSetting::all()->mapWithKeys(function (ThesaurusSetting $setting) use ($column): array {
             $available = (bool) $setting->getAttribute($column);
+            $needsDownload = $available && ! Storage::exists($setting->getFilePath());
 
             if ($available && $setting->type === ThesaurusSetting::TYPE_MSL_LABORATORIES) {
                 try {
@@ -256,6 +258,7 @@ class VocabularyController extends Controller
             return [
                 $setting->type => [
                     'available' => $available,
+                    'needsDownload' => $needsDownload,
                     'displayName' => $setting->display_name,
                 ],
             ];

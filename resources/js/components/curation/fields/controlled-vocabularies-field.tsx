@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useDebounce } from '@/hooks/use-debounce';
 import { cn } from '@/lib/utils';
-import type { SelectedKeyword, VocabularyKeyword, VocabularyType } from '@/types/vocabulary';
+import type { SelectedKeyword, VocabularyKeyword, VocabularyProblem, VocabularyType } from '@/types/vocabulary';
 import { getVocabularyTypeFromScheme } from '@/types/vocabulary';
 
 import { GCMDTree } from './gcmd-tree';
@@ -40,6 +40,12 @@ const VOCABULARY_TAB_DEFINITIONS = {
     euroscivoc: { label: 'EuroSciVoc', icon: Library },
     simple_lithology: { label: 'Simple Lithology', icon: Mountain },
 } satisfies Record<VocabularyType, VocabularyTabDefinition>;
+
+const PROBLEM_MESSAGES: Record<VocabularyProblem, string> = {
+    'needs-download':
+        'This vocabulary has not been downloaded yet. An Admin or Group Leader can download it under Thesauri in the Data Editor Settings.',
+    failed: 'This vocabulary could not be loaded. Please try again later.',
+};
 
 /**
  * Identifies the persisted Subject represented by a selected keyword.
@@ -96,6 +102,7 @@ interface ControlledVocabulariesFieldProps {
     autoSwitchToMsl?: boolean; // Auto-switch to MSL tab when it becomes available
     enabledThesauri?: ThesauriAvailability; // Which thesauri are enabled in settings
     loading?: boolean; // The vocabularies and their availability are still loading
+    problems?: Partial<Record<VocabularyType, VocabularyProblem>>; // Why a vocabulary without keywords has none
 }
 
 /**
@@ -161,6 +168,7 @@ export default function ControlledVocabulariesField({
         simple_lithology: false,
     },
     loading = false,
+    problems = {},
 }: ControlledVocabulariesFieldProps) {
     const keywordStatusIdPrefix = useId();
 
@@ -367,6 +375,8 @@ export default function ControlledVocabulariesField({
     const hasAnyThesaurus = visibleVocabularyTypes.length > 0;
     const activeTabDefinition = VOCABULARY_TAB_DEFINITIONS[activeTab];
     const ActiveTabIcon = activeTabDefinition.icon;
+    const activeProblem = currentKeywords.length === 0 ? problems[activeTab] : undefined;
+    const problemMessage = activeProblem && PROBLEM_MESSAGES[activeProblem];
 
     return (
         <div className="space-y-4">
@@ -540,7 +550,7 @@ export default function ControlledVocabulariesField({
                                         keywords={filteredKeywords}
                                         selectedIds={selectedIdsForCurrentVocabulary}
                                         onToggle={handleToggle}
-                                        emptyMessage="No keywords match your search"
+                                        emptyMessage={problemMessage ?? 'No keywords match your search'}
                                         searchQuery={effectiveSearchQuery}
                                     />
                                 </div>
@@ -549,7 +559,7 @@ export default function ControlledVocabulariesField({
                                     keywords={currentKeywords}
                                     selectedIds={selectedIdsForCurrentVocabulary}
                                     onToggle={handleToggle}
-                                    emptyMessage="No keywords available"
+                                    emptyMessage={problemMessage ?? 'No keywords available'}
                                     loading={loading}
                                 />
                             )}

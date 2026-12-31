@@ -29,6 +29,9 @@ export type VocabularyType =
     | 'euroscivoc'
     | 'simple_lithology';
 
+/** Why an active vocabulary has no keywords to select. */
+export type VocabularyProblem = 'needs-download' | 'failed';
+
 export interface SelectedKeyword {
     id: string;
     text: string;

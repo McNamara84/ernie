@@ -704,6 +704,11 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             <li>Trigger vocabulary updates with one click</li>
                             <li>Configure the vocabulary version for versioned thesauri (e.g. Analytical Methods)</li>
                         </ul>
+                        <p>
+                            A warning at the top of the page names vocabularies that are active in ERNIE, ELMO or ELMO-MSL but have not been
+                            downloaded. To download them, use <strong>Check for Updates</strong> and then <strong>Update Now</strong> in the Thesauri
+                            section.
+                        </p>
 
                         <h4>Persistent Identifiers Management</h4>
                         <p>The Persistent Identifiers section allows you to manage PID registries:</p>
@@ -2418,6 +2423,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             instead of their full names, while the active vocabulary remains named beside its icon. On very narrow screens, the active
                             vocabulary name appears directly below the icon row. Hover over an icon to see its full name, or use the arrow keys to
                             move between tabs. A green dot marks vocabularies that contain selected keywords.
+                        </p>
+                        <p>
+                            If an active vocabulary has not been downloaded yet, its tab says so. An Admin or Group Leader can then download it under{' '}
+                            <strong>Thesauri</strong> in the Data Editor Settings.
                         </p>
 
                         {editorSettings.features.hasActiveGcmd && (

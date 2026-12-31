@@ -75,7 +75,7 @@ import { editor, resources } from '@/routes';
 import { store, storeDraft } from '@/routes/editor/resources';
 import type { CurationAccordionItemValue, InstrumentSelection, MSLLaboratory, SharedData } from '@/types';
 import type { LandingPageConfig } from '@/types/landing-page';
-import type { SelectedKeyword, VocabularyKeyword } from '@/types/vocabulary';
+import type { SelectedKeyword, VocabularyKeyword, VocabularyProblem, VocabularyType } from '@/types/vocabulary';
 import { getVocabularyTypeFromScheme } from '@/types/vocabulary';
 import {
     validateLandingPageDOI,
@@ -165,6 +165,18 @@ const DOI_REGISTRATION_WARNINGS: Partial<Record<DoiRegistrationStatus, string>> 
 };
 
 type DraftAutosaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+/** The vocabularies that load with the form. The MSL vocabulary follows once it is needed. */
+const FORM_VOCABULARIES = [
+    { key: 'science', type: 'science_keywords', slug: 'gcmd-science-keywords' },
+    { key: 'platforms', type: 'platforms', slug: 'gcmd-platforms' },
+    { key: 'instruments', type: 'instruments', slug: 'gcmd-instruments' },
+    { key: 'chronostratigraphy', type: 'chronostratigraphy', slug: 'chronostrat-timescale' },
+    { key: 'gemet', type: 'gemet', slug: 'gemet' },
+    { key: 'analytical_methods', type: 'analytical_methods', slug: 'analytical-methods' },
+    { key: 'euroscivoc', type: 'euroscivoc', slug: 'euroscivoc' },
+    { key: 'simple_lithology', type: 'simple_lithology', slug: 'cgi-simple-lithology' },
+] as const;
 
 function fetchVocabulary(slug: string): Promise<Response> {
     return apiFetch(`/vocabularies/${slug}`);
@@ -1074,6 +1086,7 @@ export default function DataCiteForm({
         simple_lithology: [],
     });
     const [isLoadingVocabularies, setIsLoadingVocabularies] = useState(true);
+    const [vocabularyProblems, setVocabularyProblems] = useState<Partial<Record<VocabularyType, VocabularyProblem>>>({});
 
     // Track which thesauri are enabled in settings
     const [thesauriAvailability, setThesauriAvailability] = useState<{
@@ -1162,97 +1175,51 @@ export default function DataCiteForm({
                             euroscivoc: availabilityData.euroscivoc?.available ?? true,
                             msl_laboratories: availabilityData.msl_laboratories?.available ?? true,
                             msl_keywords: availabilityData.msl_keywords?.available ?? true,
-                            simple_lithology: availabilityData.simple_lithology?.available ?? false,
+                            // Unavailable until its file exists, but then the tab has to say that the download is missing.
+                            simple_lithology:
+                                availabilityData.simple_lithology?.available || availabilityData.simple_lithology?.needsDownload || false,
                         };
                         setThesauriAvailability(availability);
+
+                        const needsDownload: typeof vocabularyProblems = {};
+                        for (const { key, type } of [...FORM_VOCABULARIES, { key: 'msl', type: 'msl_keywords' } as const]) {
+                            if (availabilityData[type]?.needsDownload) needsDownload[key] = 'needs-download';
+                        }
+                        setVocabularyProblems((prev) => ({ ...prev, ...needsDownload }));
                     }
                 } catch {
                     // If availability check fails, assume all are available
                     console.warn('Failed to check thesauri availability, assuming all are enabled');
                 }
 
-                // Only fetch vocabularies that are enabled
-                const fetchPromises: Promise<Response>[] = [];
-                const fetchOrder: (
-                    | 'science'
-                    | 'platforms'
-                    | 'instruments'
-                    | 'chronostratigraphy'
-                    | 'gemet'
-                    | 'analytical_methods'
-                    | 'euroscivoc'
-                    | 'simple_lithology'
-                )[] = [];
-
-                if (availability.science_keywords) {
-                    fetchPromises.push(fetchVocabulary('gcmd-science-keywords'));
-                    fetchOrder.push('science');
-                }
-                if (availability.platforms) {
-                    fetchPromises.push(fetchVocabulary('gcmd-platforms'));
-                    fetchOrder.push('platforms');
-                }
-                if (availability.instruments) {
-                    fetchPromises.push(fetchVocabulary('gcmd-instruments'));
-                    fetchOrder.push('instruments');
-                }
-                if (availability.chronostratigraphy) {
-                    fetchPromises.push(fetchVocabulary('chronostrat-timescale'));
-                    fetchOrder.push('chronostratigraphy');
-                }
-                if (availability.gemet) {
-                    fetchPromises.push(fetchVocabulary('gemet'));
-                    fetchOrder.push('gemet');
-                }
-                if (availability.analytical_methods) {
-                    fetchPromises.push(fetchVocabulary('analytical-methods'));
-                    fetchOrder.push('analytical_methods');
-                }
-                if (availability.euroscivoc) {
-                    fetchPromises.push(fetchVocabulary('euroscivoc'));
-                    fetchOrder.push('euroscivoc');
-                }
-                if (availability.simple_lithology) {
-                    fetchPromises.push(fetchVocabulary('cgi-simple-lithology'));
-                    fetchOrder.push('simple_lithology');
-                }
-
-                if (fetchPromises.length === 0) {
-                    // No thesauri enabled
-                    setIsLoadingVocabularies(false);
-                    return;
-                }
-
-                const responses = await Promise.all(fetchPromises);
-
-                // Build vocabulary object based on successful responses
-                const vocabularies: typeof gcmdVocabularies = {
+                const vocabularies: Omit<typeof gcmdVocabularies, 'msl'> = {
                     science: [],
                     platforms: [],
                     instruments: [],
-                    msl: [],
                     chronostratigraphy: [],
                     gemet: [],
                     analytical_methods: [],
                     euroscivoc: [],
                     simple_lithology: [],
                 };
+                const failed: typeof vocabularyProblems = {};
 
-                // Process each response with its corresponding key
-                const parsePromises = responses.map(async (response, index) => {
-                    const key = fetchOrder[index];
-                    if (response.ok) {
-                        const data = await response.json();
-                        return { key, data: data?.data || [] };
-                    }
-                    console.error(`Failed to load vocabulary: ${key}`);
-                    return { key, data: [] };
-                });
-
-                const results = await Promise.all(parsePromises);
-                for (const { key, data } of results) {
-                    vocabularies[key] = data;
-                }
+                // Only fetch vocabularies that are enabled
+                await Promise.all(
+                    FORM_VOCABULARIES.filter(({ type }) => availability[type]).map(async ({ key, slug }) => {
+                        try {
+                            const response = await fetchVocabulary(slug);
+                            if (response.ok) {
+                                vocabularies[key] = (await response.json())?.data || [];
+                                return;
+                            }
+                        } catch {
+                            // An interrupted request must not hide the other vocabularies.
+                        }
+                        console.error(`Failed to load vocabulary: ${key}`);
+                        failed[key] = 'failed';
+                    }),
+                );
 
                 if (import.meta.env.DEV) {
                     console.debug('Loaded vocabularies:', {
@@ -1268,7 +1235,9 @@ export default function DataCiteForm({
                     });
                 }
 
-                setGcmdVocabularies(vocabularies);
+                setGcmdVocabularies((prev) => ({ ...vocabularies, msl: prev.msl }));
+                // A missing download explains the failure better.
+                setVocabularyProblems((prev) => ({ ...failed, ...prev }));
             } catch (error) {
                 console.error('Error loading vocabularies:', error);
             } finally {
@@ -1464,11 +1433,14 @@ export default function DataCiteForm({
     useEffect(() => {
         if (hasMslTrigger && thesauriAvailability.msl_keywords && gcmdVocabularies.msl.length === 0) {
             const loadMslVocabulary = async () => {
+                const reportFailure = () => setVocabularyProblems((prev) => ({ msl: 'failed', ...prev }));
+
                 try {
                     const response = await fetchVocabulary('msl');
 
                     if (!response.ok) {
                         console.error('Failed to load MSL vocabulary', response.status);
+                        reportFailure();
                         return;
                     }
 
@@ -1484,6 +1456,7 @@ export default function DataCiteForm({
                     }));
                 } catch (error) {
                     console.error('Error loading MSL vocabulary:', error);
+                    reportFailure();
                 }
             };
 
@@ -4341,6 +4314,7 @@ export default function DataCiteForm({
                             autoSwitchToMsl={shouldAutoSwitchToMsl}
                             enabledThesauri={thesauriAvailability}
                             loading={isLoadingVocabularies}
+                            problems={vocabularyProblems}
                         />
                     </AccordionContent>
                 </AccordionItem>
