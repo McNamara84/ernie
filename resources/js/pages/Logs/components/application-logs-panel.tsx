@@ -379,7 +379,7 @@ export default function ApplicationLogsPanel({
                             <Table containerClassName="max-w-full">
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead className="w-48">Timestamp</TableHead>
+                                        <TableHead className="w-48">Timestamp (UTC)</TableHead>
                                         <TableHead className="w-28">Level</TableHead>
                                         <TableHead>Message</TableHead>
                                         {can_delete && <TableHead className="w-20">Actions</TableHead>}
@@ -404,8 +404,9 @@ export default function ApplicationLogsPanel({
                                                 </Badge>
                                             </TableCell>
                                             <TableCell>
-                                                <div className="max-w-2xl">
-                                                    <p className={cn('font-medium', log.activity ? 'break-words' : 'truncate')}>{log.message}</p>
+                                                {/* Table cells do not wrap by default, so long messages would run into the next column. */}
+                                                <div className="max-w-2xl min-w-64 whitespace-normal">
+                                                    <p className={cn('font-medium wrap-anywhere', !log.activity && 'line-clamp-2')}>{log.message}</p>
                                                     {log.activity && (
                                                         <div className="mt-1 flex flex-wrap gap-3 text-sm">
                                                             {log.activity.dataset_path && safeDatasetPath(log.activity.dataset_path) && (

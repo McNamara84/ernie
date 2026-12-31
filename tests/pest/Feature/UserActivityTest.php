@@ -162,6 +162,11 @@ it('uses safe fallback identities and keeps log messages on one line', function 
     Log::shouldHaveReceived('info')->withArgs(fn (string $message): bool => ! str_contains($message, "\n"))->once();
 });
 
+it('keeps a summary with an uploaded file name on one line', function () {
+    $this->activities->summary($this->activities->actor($this->actor), "IGSN CSV import of \"a\n[2026-01-01 00:00:00] production.ERROR: b.csv\"", 'operation', ['created' => 1]);
+    Log::shouldHaveReceived('info')->once()->withArgs(fn (string $message): bool => str_contains($message, '"a [2026-01-01 00:00:00] production.ERROR: b.csv": 1 created') && ! str_contains($message, "\n"));
+});
+
 it('preserves a committed save when the log sink is unavailable', function () {
     Log::shouldReceive('info')->once()->andThrow(new RuntimeException('Log disk unavailable'));
     TitleType::firstOrCreate(['slug' => 'MainTitle'], ['name' => 'Main Title']);

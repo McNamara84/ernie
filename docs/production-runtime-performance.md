@@ -38,10 +38,13 @@ that cannot read the paused state.
 On Stage, compare the same dashboard and editor requests before and during a
 representative import. Record the 95th percentile response time, VM CPU, and
 separate CPU readings for the worker and MySQL. Check the total run time and
-compare full 20-row batches near the beginning and end. The
-`IGSN CSV batch processed` log entry includes the import ID, sequence, phase,
-cumulative rows processed, elapsed time, SQL count and duration, and allocated
-PHP memory. Timings include synchronous work after commit. If the editor slows
+compare full 20-row batches near the beginning and end. The worker writes one
+`IGSN CSV batch processed` entry per batch to
+`storage/logs/igsn-imports-YYYY-MM-DD.log` on the shared storage volume. The
+file is not part of the `/logs` page and its downloads. An entry includes the
+import ID, sequence, phase, cumulative rows processed, elapsed time, SQL count
+and duration, and allocated PHP memory. Timings include synchronous work after
+commit. If the editor slows
 down, lower the CPU allowance for a busy worker or the SQL budget for a busy
 database, redeploy and repeat the same test. Change one value at a time.
 

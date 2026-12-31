@@ -170,6 +170,10 @@
                 "description": "The column Created showed the date Created from the metadata for some Resources and the day the Resource was saved in ERNIE for others. It is now called First saved and always shows the day a Resource was first saved in ERNIE. Updated no longer shows a date from the metadata either, so a Resource you just saved is listed first."
             },
             {
+                "title": "Readable Logs page",
+                "description": "On the Logs page, long messages ran over the delete button, and nothing said that the times are in UTC. Messages now wrap or are shortened, and the time zone is shown. An IGSN CSV import creates one summary instead of one entry per sample. The page also loads faster when there are many entries."
+            },
+            {
                 "title": "Date of the last change after accepted keywords",
                 "description": "If you accepted a suggestion for keywords in Assistance, the Resources list kept the old date under Updated and the old order. It now shows the new date and sorts by it."
             },
