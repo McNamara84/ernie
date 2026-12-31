@@ -862,6 +862,17 @@ describe('EditorSettings accordion page', () => {
         },
     );
 
+    it.each([
+        [1, '1 community'],
+        [2, '2 communities'],
+    ])('summarizes %i saved communities as "%s"', async (count, summary) => {
+        await renderSettings({
+            communities: Array.from({ length: count }, (_, index) => ({ id: index + 1, name: `Community ${index + 1}`, resources_count: 0 })),
+        });
+
+        expect(within(section('communities')).getByText(summary)).toBeInTheDocument();
+    });
+
     it('renames an assigned community immediately and retains its count and global save state', async () => {
         const user = userEvent.setup();
         mockApi.patch.mockResolvedValue({

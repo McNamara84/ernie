@@ -191,7 +191,7 @@ async function parseRelatedWorks(file: File, identifierTypes: string[], relation
             });
         }
         if (!relationTypes.includes(relationType)) {
-            errors.push({ row, field: 'relation_type', message: 'Invalid relation type. Must be one of DataCite Schema 4.6 types' });
+            errors.push({ row, field: 'relation_type', message: 'Invalid relation type. Must be one of DataCite Schema 4.7 types' });
         }
 
         if (errors.length === errorCount) {
