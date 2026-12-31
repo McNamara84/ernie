@@ -3156,10 +3156,11 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <p>
                             Filter groups without an active URL filter start collapsed. Below the <strong>Search</strong> field, the Data Portal
                             orders them as <strong>Community</strong>, <strong>Resource Type</strong>, <strong>Location</strong>,{' '}
-                            <strong>Thesaurus Keywords</strong>, and <strong>Time</strong>. The IGSN Portal uses <strong>Community</strong>,{' '}
-                            <strong>Sample Type</strong>, <strong>Material</strong>, <strong>Classification</strong>, <strong>Geological Age</strong>,{' '}
-                            <strong>Geological Unit</strong>, <strong>Location</strong>, and <strong>Time</strong>. When you open a bookmarked or
-                            shared URL, every group containing an active filter opens automatically so its applied selections remain visible.
+                            <strong>Thesaurus Keywords</strong>, <strong>Publication Year</strong>, and <strong>Time</strong>. The IGSN Portal uses{' '}
+                            <strong>Community</strong>, <strong>Sample Type</strong>, <strong>Material</strong>, <strong>Classification</strong>,{' '}
+                            <strong>Geological Age</strong>, <strong>Geological Unit</strong>, <strong>Location</strong>,{' '}
+                            <strong>Publication Year</strong>, and <strong>Time</strong>. When you open a bookmarked or shared URL, every group
+                            containing an active filter opens automatically so its applied selections remain visible.
                         </p>
 
                         <h4>Exploring Results on the Map</h4>
@@ -3274,16 +3275,49 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <h4>Other Portal Filters</h4>
                         <p>
-                            Community, temporal range, and spatial map filters work in both portals. Resource Type and Thesaurus Keywords are
-                            DOI-specific; the IGSN scope is fixed to physical samples and uses the five sample-metadata filters instead. All controls
-                            work together with the unified search. Open the Community section to browse its alphabetically ordered values and current
-                            resource counts directly, or narrow the list with the inline search. When the result set refreshes, the current results
-                            stay visible until the new response arrives.
+                            Community, publication year, temporal range, and spatial map filters work in both portals. Resource Type and Thesaurus
+                            Keywords are DOI-specific; the IGSN scope is fixed to physical samples and uses the five sample-metadata filters instead.
+                            All controls work together with the unified search. Open the Community section to browse its alphabetically ordered values
+                            and current resource counts directly, or narrow the list with the inline search. When the result set refreshes, the
+                            current results stay visible until the new response arrives.
+                        </p>
+                        <p>
+                            To see only records from certain years, open <strong>Publication Year</strong>, enter the first year under{' '}
+                            <strong>From</strong> and the last year under <strong>To</strong>, and select <strong>Apply</strong>. Both years are
+                            included, and you can leave one field empty. Records without a publication year are not shown while this filter is active.
+                            The <strong>Time</strong> filter is different: it uses the dates when data was created or collected, or the period that it
+                            covers.
                         </p>
                         <p>
                             In the temporal range filter, <strong>Coverage</strong> uses the periods from{' '}
                             <strong>Spatial and Temporal Coverage</strong>. It is available as soon as a published record has such a period.
                         </p>
+
+                        <h4>Sorting Results</h4>
+                        <p>
+                            Use <strong>Sort by</strong> above the results list in either portal to choose the order. The portal then opens the first
+                            page. Your order stays when you search, change filters, or choose <strong>Clear all filters</strong>, and it is part of
+                            the link that you copy.
+                        </p>
+                        <ul className="list-inside list-disc space-y-1">
+                            <li>
+                                <strong>Relevance</strong> is available after you enter a search text, and is then the default. A record whose DOI,
+                                IGSN, or sample name is exactly your search text comes first. Next are records with the whole text in a title, then
+                                all words in a title, and then some of the words in a title. Last are matches in other fields, such as names,
+                                keywords, or descriptions. Within each of these groups, newer publication years come first.
+                            </li>
+                            <li>
+                                <strong>Recently added</strong> starts with the records that were published last in the portal. This is the default
+                                without a search text.
+                            </li>
+                            <li>
+                                <strong>Publication year</strong> starts with the newest or the oldest year. Records without a publication year come
+                                last.
+                            </li>
+                            <li>
+                                <strong>Title</strong> sorts from A to Z or from Z to A by the main title.
+                            </li>
+                        </ul>
 
                         <h4>Choosing Results per Page</h4>
                         <p>

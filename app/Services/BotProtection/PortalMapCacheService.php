@@ -42,6 +42,7 @@ final class PortalMapCacheService
         'community',
         'bounds',
         'temporal',
+        'publication_years',
     ];
 
     /**

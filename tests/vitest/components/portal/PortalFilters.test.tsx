@@ -109,6 +109,7 @@ const defaultProps = {
     geoFilterEnabled: true,
     onGeoFilterToggle: vi.fn(),
     onBoundsChange: vi.fn(),
+    onPublicationYearsChange: vi.fn(),
     temporalRange: { Created: { min: 2000, max: 2024 } },
     temporalFilterEnabled: false,
     onTemporalFilterToggle: vi.fn(),
@@ -159,7 +160,7 @@ describe('PortalFilters', () => {
     it('renders DOI filter groups in the requested order and keeps them collapsed by default', () => {
         render(<PortalFilters {...defaultProps} />);
 
-        expectClosedFilterSections(['community', 'resource-type', 'geographic', 'thesaurus', 'temporal']);
+        expectClosedFilterSections(['community', 'resource-type', 'geographic', 'thesaurus', 'publication-year', 'temporal']);
 
         expect(screen.queryByText('Science Keywords')).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /sample type/i })).not.toBeInTheDocument();
@@ -182,6 +183,7 @@ describe('PortalFilters', () => {
             'geological-age',
             'geological-unit',
             'geographic',
+            'publication-year',
             'temporal',
         ]);
 
@@ -306,6 +308,27 @@ describe('PortalFilters', () => {
 
         view.rerender(<PortalFilters {...defaultProps} filters={{ ...defaultFilters, bounds: { north: 53, south: 52, east: 14, west: 13 } }} />);
         expect(screen.getByRole('button', { name: /Location/ })).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it.each(['/doi-search', '/igsn-search'] as const)('opens active publication years in %s and removes them', async (basePath) => {
+        const user = userEvent.setup();
+        render(
+            <PortalFilters
+                {...defaultProps}
+                basePath={basePath}
+                igsnFacets={igsnFacets}
+                filters={{ ...defaultFilters, publicationYears: { from: 2019, to: null } }}
+                hasActiveFilters
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: /^publication year1$/i })).toHaveAttribute('data-state', 'open');
+        expect(screen.getByRole('textbox', { name: 'From' })).toHaveValue('2019');
+        // The time filter has its own years.
+        expect(screen.getByRole('button', { name: 'Time' })).toHaveAttribute('data-state', 'closed');
+
+        await user.click(screen.getByRole('button', { name: 'Clear publication years' }));
+        expect(defaultProps.onPublicationYearsChange).toHaveBeenCalledExactlyOnceWith(null);
     });
 
     it('forwards unified text and keyword actions', async () => {

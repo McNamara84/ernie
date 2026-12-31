@@ -131,6 +131,24 @@ export interface PortalFilters {
     mapFilterEnabled?: boolean;
     bounds: GeoBounds | null;
     temporal: TemporalFilterValue | null;
+    /** Absent from page history created before this filter existed. */
+    publicationYears?: PublicationYearRange | null;
+    /** The order chosen by the visitor, or null for the default order. */
+    sort?: PortalSort | null;
+}
+
+/** Publication years to include. An open side has no limit. */
+export interface PublicationYearRange {
+    from: number | null;
+    to: number | null;
+}
+
+export type PortalSort = 'relevance' | 'recent' | 'year-desc' | 'year-asc' | 'title-asc' | 'title-desc';
+
+/** The order of the shown results and the orders that fit the current search. */
+export interface PortalSorting {
+    active: PortalSort;
+    options: PortalSort[];
 }
 
 /**
@@ -186,6 +204,8 @@ export interface PortalPageProps {
     resources: PortalResource[];
     pagination: PortalPagination;
     filters: PortalFilters;
+    /** Absent from page history created before results could be sorted. */
+    sorting?: PortalSorting;
     thesaurusFacets?: PortalThesaurusFacet[];
     igsnFacets?: PortalIgsnFacets | null;
     temporalRange: TemporalRange;

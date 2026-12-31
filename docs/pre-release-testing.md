@@ -685,6 +685,20 @@ verify them after reopening:
 - [ ] Visible filters for community, resource type, keyword, thesaurus, time,
       and geography work individually and in combination.
 
+- [ ] In both DOI and IGSN portals, enter a range under `Publication Year`, then
+      only one of the two years. The list, result count, map, and the counts of
+      the IGSN filters show only records from these years. A reversed range
+      shows a message below the fields and does not search.
+
+- [ ] In both portals, choose every order under `Sort by`. The list opens on its
+      first page in the chosen order, and the map does not load again. After a
+      search for a title, a sample name, or a DOI, the best match comes first
+      with `Relevance`. `Relevance` is not offered without a search text.
+
+- [ ] Copy the link of a sorted list with a range of publication years into a
+      private window: it shows the same records in the same order. `Clear all
+      filters` removes the years and keeps the order.
+
 - [ ] In both DOI and IGSN portals, opening `Community` once displays the
       alphabetically ordered checkbox list and resource counts directly. Verify
       its inline search, multiple selection, and removable selection chips on a

@@ -18,6 +18,7 @@
         "projection-spdx",
         "projection-party",
         "igsn-facets",
+        "portal-sort",
         "assessment",
         "editor-background",
         "data-embargo",
@@ -95,6 +96,7 @@
         "projection-spdx": ["tests/pest/Feature/Database/ResourceListingProjectionSpdxLicenseMigrationTest.php"],
         "projection-party": ["tests/pest/Feature/Database/ResourceListingProjectionPartySearchMigrationTest.php"],
         "igsn-facets": ["tests/pest/Feature/Database/IgsnPortalFacetIndexesTest.php"],
+        "portal-sort": ["tests/pest/Feature/Portal/PortalSortTest.php"],
         "assessment": ["tests/pest/Feature/Database/AssessmentRunSchemaTest.php"],
         "editor-background": [
             "tests/pest/Feature/Database/EditorBackgroundConcurrencyTest.php",

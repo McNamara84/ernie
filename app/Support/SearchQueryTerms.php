@@ -13,7 +13,9 @@ final class SearchQueryTerms
     private const string QUOTATION_MARKS = '"“”„';
 
     /** A phrase has to start like a word, so that 5" and 6" are not read as a phrase. */
-    private const string TERM_PATTERN = '/(?<!\S)["“”„]([^"“”„]+)["“”„]|\S+/u';
+    private const string PHRASE = '(?<!\S)["“”„]([^"“”„]+)["“”„]';
+
+    private const string TERM_PATTERN = '/'.self::PHRASE.'|\S+/u';
 
     /** @return list<string> */
     public static function parse(string $query): array
@@ -36,6 +38,14 @@ final class SearchQueryTerms
         }
 
         return $terms === [] ? [$query] : array_slice(array_values($terms), 0, self::MAX_TERMS);
+    }
+
+    /** The whole query as one text, without the quotation marks of phrases and repeated spaces. */
+    public static function phrase(string $query): string
+    {
+        $phrase = preg_replace(['/'.self::PHRASE.'/u', '/\s+/u'], ['$1', ' '], $query);
+
+        return IdentifierSearchQuery::withoutPrefix(trim($phrase ?? $query));
     }
 
     /**

@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react';
 
 import type { PortalVisit } from '@/hooks/use-portal-navigation';
 import { buildPortalFilterUrl, mergePortalFilters } from '@/lib/portal-filter-url';
-import type { GeoBounds, PortalBasePath, PortalFilters, TemporalFilterValue } from '@/types/portal';
+import type { GeoBounds, PortalBasePath, PortalFilters, PortalSort, PublicationYearRange, TemporalFilterValue } from '@/types/portal';
 
 interface UsePortalFiltersOptions {
     filters: PortalFilters;
@@ -34,6 +34,8 @@ interface UsePortalFiltersReturn {
     setBounds: (bounds: GeoBounds | null) => void;
     setMapFilterEnabled: (enabled: boolean) => void;
     setTemporal: (temporal: TemporalFilterValue | null) => void;
+    setPublicationYears: (years: PublicationYearRange | null) => void;
+    setSort: (sort: PortalSort) => void;
     clearFilters: () => void;
     clearTopic: () => void;
     hasActiveFilters: boolean;
@@ -158,9 +160,18 @@ export function usePortalFilters({
         [updateFilters],
     );
 
+    const setPublicationYears = useCallback(
+        (publicationYears: PublicationYearRange | null) => updateFilters({ publicationYears }, true),
+        [updateFilters],
+    );
+
+    const setSort = useCallback((sort: PortalSort) => updateFilters({ sort }, true, false), [updateFilters]);
+
     const clearFilters = useCallback(() => {
-        navigate(basePath, perPage === null ? {} : { per_page: perPage }, { preserveState: true, preserveScroll: true });
-    }, [basePath, perPage, navigate]);
+        // The order and the page size are settings of the list, not filters.
+        const url = filters.sort ? `${basePath}?sort=${filters.sort}` : basePath;
+        navigate(url, perPage === null ? {} : { per_page: perPage }, { preserveState: true, preserveScroll: true });
+    }, [basePath, filters.sort, perPage, navigate]);
 
     const clearTopic = useCallback(() => {
         // Inertia updates the URL before React commits new props. Read that URL
@@ -191,7 +202,8 @@ export function usePortalFilters({
             (filters.geologicalAges?.length ?? 0) > 0 ||
             (filters.geologicalUnits?.length ?? 0) > 0 ||
             filters.bounds !== null ||
-            filters.temporal !== null
+            filters.temporal !== null ||
+            filters.publicationYears != null
         );
     }, [basePath, filters]);
 
@@ -214,6 +226,8 @@ export function usePortalFilters({
         setBounds,
         setMapFilterEnabled,
         setTemporal,
+        setPublicationYears,
+        setSort,
         clearFilters,
         clearTopic,
         hasActiveFilters,

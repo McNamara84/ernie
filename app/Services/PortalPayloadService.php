@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\PortalScope;
+use App\Enums\PortalSort;
 use App\Models\AlternateIdentifier;
 use App\Models\Title;
 use App\Services\Resources\ResourcePartySearchMatchService;
@@ -23,6 +24,7 @@ final class PortalPayloadService
         private readonly ListingCountService $listingCountService,
         private readonly IgsnPortalFacetService $igsnFacetService,
         private readonly ResourcePartySearchMatchService $partySearchMatchService,
+        private readonly PortalSortService $sortService,
     ) {}
 
     /** @return array<string, mixed> */
@@ -73,6 +75,13 @@ final class PortalPayloadService
                 'filter_fingerprint' => $filterFingerprint,
             ],
             'filters' => $this->filterService->forFrontend($filters, $this->filterService->mapFilterEnabled($request)),
+            'sorting' => [
+                'active' => $this->sortService->active($filters)->value,
+                'options' => array_map(
+                    static fn (PortalSort $sort): string => $sort->value,
+                    $this->sortService->options($filters),
+                ),
+            ],
             'thesaurusFacets' => $scope === PortalScope::DOI
                 ? $this->keywordService->getThesaurusFacets($scope)
                 : [],

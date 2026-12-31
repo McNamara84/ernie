@@ -29,7 +29,7 @@ async function openPortal(page: Page, path = '/doi-search') {
     await expect(page.getByTestId('portal-workspace')).toBeVisible();
 }
 
-async function openFilterSection(page: Page, name: 'Resource Type' | 'Community' | 'Location') {
+async function openFilterSection(page: Page, name: 'Resource Type' | 'Community' | 'Location' | 'Publication Year') {
     const trigger = page.getByRole('button', { name: new RegExp(`^${name}(?: \\d+)?$`) });
     await expect(async () => {
         if ((await trigger.getAttribute('data-state')) !== 'open') await trigger.click();
@@ -61,7 +61,7 @@ test.describe('Portal Page', () => {
             await expect(sidebar).toBeVisible();
             await expect(sidebar.getByText('Filters', { exact: true })).toBeVisible();
             await expect(sidebar.getByRole('button', { name: 'Resource Type', exact: true })).toBeVisible();
-            await expectFilterLayout(page, ['community', 'resource-type', 'geographic', 'thesaurus', 'temporal']);
+            await expectFilterLayout(page, ['community', 'resource-type', 'geographic', 'thesaurus', 'publication-year', 'temporal']);
         });
 
         await test.step('Show the map and resource cards or their empty state', async () => {
@@ -377,12 +377,13 @@ test.describe('Numbered result pages', () => {
             const target = (url: URL) => url.pathname === path && url.searchParams.get(pageTurn ? 'page' : 'map_filter') === (pageTurn ? '2' : '0');
             await page.route(
                 target,
-                (route) => route.fulfill({
-                    status: 429,
-                    contentType: 'text/html',
-                    headers: pageTurn ? { 'Retry-After': '60' } : {},
-                    body: '<h1>Too Many Requests</h1>',
-                }),
+                (route) =>
+                    route.fulfill({
+                        status: 429,
+                        contentType: 'text/html',
+                        headers: pageTurn ? { 'Retry-After': '60' } : {},
+                        body: '<h1>Too Many Requests</h1>',
+                    }),
                 { times: 1 },
             );
             if (pageTurn) {
@@ -562,6 +563,62 @@ test('keeps the restored page size when searching and filtering after Back', asy
     await expect(select).toHaveText('100');
 });
 
+for (const path of ['/doi-search', '/igsn-search'] as const) {
+    test(`opens the same sorted years from a copied link on ${path}`, async ({ page, context }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await openPortal(page, path);
+        const sort = page.getByRole('combobox', { name: 'Sort by' });
+        await expect(sort).toHaveText('Recently added');
+        await sort.click();
+        await expect(page.getByRole('option', { name: 'Relevance' })).toHaveCount(0);
+        await page.getByRole('option', { name: 'Title (A–Z)' }).click();
+        await expect(page).toHaveURL((url) => url.searchParams.get('sort') === 'title-asc');
+
+        await openFilterSection(page, 'Publication Year');
+        const years = page.locator('[data-accordion-value="publication-year"]');
+        await years.getByRole('textbox', { name: 'From' }).fill('2030');
+        await years.getByRole('textbox', { name: 'To' }).fill('2000');
+        await years.getByRole('button', { name: 'Apply' }).click();
+        await expect(years.getByRole('alert')).toHaveText('From must not be later than To.');
+        await years.getByRole('textbox', { name: 'From' }).fill('1950');
+        await years.getByRole('textbox', { name: 'To' }).fill('2024');
+        await years.getByRole('textbox', { name: 'To' }).press('Enter');
+        await expect(page).toHaveURL(
+            (url) =>
+                url.searchParams.get('publication_year_from') === '1950' &&
+                url.searchParams.get('publication_year_to') === '2024' &&
+                url.searchParams.get('sort') === 'title-asc',
+        );
+        await expect(page.getByTestId('portal-results-refreshing')).toHaveCount(0);
+        const titles = await page.getByTestId('portal-result-title').allTextContents();
+
+        const copy = await context.newPage();
+        await copy.setViewportSize({ width: 1440, height: 900 });
+        await openPortal(copy, page.url());
+        await expect(copy.getByRole('combobox', { name: 'Sort by' })).toHaveText('Title (A–Z)');
+        await expect(copy.getByRole('textbox', { name: 'From' })).toHaveValue('1950');
+        await expect(copy.getByRole('textbox', { name: 'To' })).toHaveValue('2024');
+        await expect(copy.getByTestId('portal-result-title')).toHaveText(titles);
+
+        await copy.getByRole('button', { name: 'Clear all filters' }).click();
+        await expect(copy).toHaveURL((url) => url.searchParams.get('sort') === 'title-asc' && !url.searchParams.has('publication_year_from'));
+        await expect(copy.getByRole('textbox', { name: 'From' })).toHaveValue('');
+        await copy.close();
+    });
+
+    test(`sorts a text search by relevance on ${path}`, async ({ page }) => {
+        await openPortal(page, `${path}?q=test`);
+        const sort = page.getByRole('combobox', { name: 'Sort by' });
+        await expect(sort).toHaveText('Relevance');
+        await sort.click();
+        await page.getByRole('option', { name: 'Publication year (newest first)' }).click();
+        await expect(page).toHaveURL((url) => url.searchParams.get('q') === 'test' && url.searchParams.get('sort') === 'year-desc');
+        await expect(sort).toHaveText('Publication year (newest first)');
+        await page.goBack();
+        await expect(sort).toHaveText('Relevance');
+    });
+}
+
 test('remembers results per page independently in both portals on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 852 });
     await openPortal(page);
@@ -616,6 +673,7 @@ test.describe('IGSN Portal Page', () => {
             'geological-age',
             'geological-unit',
             'geographic',
+            'publication-year',
             'temporal',
         ]);
     });
@@ -707,7 +765,8 @@ for (const portal of [
         ]);
         const previousUrl = new URL(page.url());
         const previousWest = Number(previousUrl.searchParams.get('west'));
-        const movedBounds = (url: URL) => url.pathname === portal.path && url.searchParams.has('west') && Number(url.searchParams.get('west')) !== previousWest;
+        const movedBounds = (url: URL) =>
+            url.pathname === portal.path && url.searchParams.has('west') && Number(url.searchParams.get('west')) !== previousWest;
         await page.route(movedBounds, (route) => route.fulfill({ status: 429, contentType: 'text/html', body: 'Too Many Requests' }), { times: 1 });
         const [blocked] = await Promise.all([
             page.waitForResponse((response) => movedBounds(new URL(response.url()))),

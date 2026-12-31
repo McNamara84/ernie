@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\PortalSort;
 use App\Enums\ScienceTopic;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -483,8 +484,20 @@ it('publishes the map area filter on every portal operation that uses search bou
     $pageFilters = collect($page['parameters'])->where('in', 'query')->pluck('name')->all();
     $countFilters = collect($count['parameters'])->where('in', 'query')->pluck('name')->all();
 
-    expect($pageFilters)->toEqualCanonicalizing([...$countFilters, 'page'])
+    expect($pageFilters)->toEqualCanonicalizing([...$countFilters, 'page', 'sort'])
         ->and($page['responses']['200']['content'])->toHaveKeys(['text/html', 'application/json']);
+});
+
+it('documents the publication years on every portal search and the orders of the result page', function () {
+    $paths = getJson('/api/v1/doc')->assertOk()->json('paths');
+
+    foreach (['/{portal}-search', '/{portal}-search/count', '/{portal}-search/map', '/{portal}-search/map/clusters/{clusterId}'] as $endpoint) {
+        $parameters = collect($paths[$endpoint]['get']['parameters'])->keyBy('name');
+        expect($parameters)->toHaveKeys(['publication_year_from', 'publication_year_to']);
+    }
+
+    expect(collect($paths['/{portal}-search']['get']['parameters'])->firstWhere('name', 'sort')['schema']['enum'])
+        ->toBe(array_column(PortalSort::cases(), 'value'));
 });
 
 it('serves an OpenAPI 3.2 document without legacy nullable keywords', function () {

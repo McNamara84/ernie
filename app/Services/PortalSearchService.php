@@ -11,7 +11,6 @@ use App\Models\Community;
 use App\Models\DateType;
 use App\Models\GeoLocation;
 use App\Models\Institution;
-use App\Models\LandingPage;
 use App\Models\Person;
 use App\Models\Resource;
 use App\Models\ResourceCreator;
@@ -50,6 +49,8 @@ class PortalSearchService
 
     private readonly ResourceCreatorNameResolverService $creatorNameResolver;
 
+    private readonly PortalSortService $sortService;
+
     private ?bool $hasPartyNameSearchColumn = null;
 
     private ?bool $hasPartyNameTermsTable = null;
@@ -60,8 +61,10 @@ class PortalSearchService
         private readonly ResourcePartySearchNormalizerService $partySearchNormalizer,
         private readonly ResourceListingProjectionRefreshService $projectionRefreshScheduler,
         ?ResourceCreatorNameResolverService $creatorNameResolver = null,
+        ?PortalSortService $sortService = null,
     ) {
         $this->creatorNameResolver = $creatorNameResolver ?? new ResourceCreatorNameResolverService;
+        $this->sortService = $sortService ?? new PortalSortService($partySearchNormalizer, $projectionRefreshScheduler);
     }
 
     public const DEFAULT_PER_PAGE = 20;
@@ -123,6 +126,8 @@ class PortalSearchService
      *     community?: string[]|null,
      *     bounds?: array{north: float, south: float, east: float, west: float}|null,
      *     temporal?: array{dateType: string, yearFrom: int, yearTo: int}|null,
+     *     publication_years?: array{from: int|null, to: int|null}|null,
+     *     sort?: string|null,
      *     page?: int,
      *     per_page?: int,
      * }  $filters
@@ -199,6 +204,8 @@ class PortalSearchService
      *     community?: string[]|null,
      *     bounds?: array{north: float, south: float, east: float, west: float}|null,
      *     temporal?: array{dateType: string, yearFrom: int, yearTo: int}|null,
+     *     publication_years?: array{from: int|null, to: int|null}|null,
+     *     sort?: string|null,
      * }  $filters
      * @return Builder<Resource>
      */
@@ -212,15 +219,8 @@ class PortalSearchService
                 'language:id,code',
                 'geoLocations',
                 'landingPage',
-            ])
-            // Order by actual publication date (when landing page was published)
-            // Then by resource creation date as fallback
-            ->orderByDesc(
-                LandingPage::select('published_at')
-                    ->whereColumn('landing_pages.resource_id', 'resources.id')
-                    ->limit(1)
-            )
-            ->orderByDesc('created_at');
+            ]);
+        $this->sortService->apply($query, $filters);
 
         return $query;
     }
@@ -249,6 +249,7 @@ class PortalSearchService
      *     community?: string[]|null,
      *     bounds?: array{north: float, south: float, east: float, west: float}|null,
      *     temporal?: array{dateType: string, yearFrom: int, yearTo: int}|null,
+     *     publication_years?: array{from: int|null, to: int|null}|null,
      * }  $filters
      * @return Builder<Resource>
      */
@@ -332,6 +333,9 @@ class PortalSearchService
 
         // Apply temporal date filter
         $this->applyTemporalFilter($query, $filters['temporal'] ?? null);
+
+        // Apply publication year filter
+        $this->applyPublicationYearFilter($query, $filters['publication_years'] ?? null);
 
         // Apply spatial bounds filter (skipped for map data to keep all markers visible)
         if ($applyBounds) {
@@ -1116,6 +1120,23 @@ class PortalSearchService
     }
 
     /**
+     * Records without a publication year do not match a limited range.
+     *
+     * @param  Builder<Resource>  $query
+     * @param  array{from: int|null, to: int|null}|null  $years
+     */
+    private function applyPublicationYearFilter(Builder $query, ?array $years): void
+    {
+        if (isset($years['from'])) {
+            $query->where('resources.publication_year', '>=', $years['from']);
+        }
+
+        if (isset($years['to'])) {
+            $query->where('resources.publication_year', '<=', $years['to']);
+        }
+    }
+
+    /**
      * Apply temporal date filter.
      *
      * Matches resources that have a date of the specified type whose year
@@ -1624,7 +1645,7 @@ class PortalSearchService
     private function getMainTitle(Resource $resource): string
     {
         $mainTitle = $resource->titles
-            ->first(fn (Title $t): bool => $t->titleType?->slug === 'main-title');
+            ->first(fn (Title $t): bool => $t->isMainTitle());
 
         if ($mainTitle !== null) {
             return $mainTitle->value;

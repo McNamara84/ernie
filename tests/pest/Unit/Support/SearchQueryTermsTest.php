@@ -56,3 +56,15 @@ it('returns the terms that none of the texts contains', function (): void {
     expect(SearchQueryTerms::missingIn(['ROCK', 'gfabc', 'Marble', 'Orna*so'], $texts))->toBe(['Marble', 'Orna*so'])
         ->and(SearchQueryTerms::missingIn(['ROCK', 'Marble', 'Orna*so'], $texts, allowWildcard: true))->toBe(['Marble']);
 });
+
+it('returns the whole query as one text', function (string $query, string $expected): void {
+    expect(SearchQueryTerms::phrase($query))->toBe($expected);
+})->with([
+    'words' => ['Rock from Ornavasso', 'Rock from Ornavasso'],
+    'repeated spaces' => ["  Rock \t from  Ornavasso ", 'Rock from Ornavasso'],
+    'quotation marks' => ['"Rock from" „Ornavasso“', 'Rock from Ornavasso'],
+    'quoted link' => ['"https://doi.org/10.60510/GFABC0001"', '10.60510/GFABC0001'],
+    'only a quotation mark' => ['"', '"'],
+    'inch marks' => ['Core 5" and 6"', 'Core 5" and 6"'],
+    'not valid UTF-8' => ["Rock \xFF", "Rock \xFF"],
+]);

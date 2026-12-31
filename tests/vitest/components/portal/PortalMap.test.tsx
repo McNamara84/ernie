@@ -764,6 +764,11 @@ describe('PortalMap', () => {
         act(() => mapEvents.get('moveend')?.());
         expect(usePortalMapClusterMembersMock).toHaveBeenLastCalledWith(synchronized, expect.anything(), cluster.id, 2, '/doi-search');
 
+        // Another order of the list changes nothing on the map.
+        rerender(<PortalMap filters={{ ...synchronized, sort: 'title-asc' }} maxZoom={18} basemap={basemap} hideHeader />);
+        expect(screen.getByTestId('cluster-members-panel')).toHaveTextContent(cluster.id);
+        rerender(<PortalMap filters={synchronized} maxZoom={18} basemap={basemap} hideHeader />);
+
         fireEvent.click(screen.getByRole('button', { name: 'close' }));
         expect(screen.queryByTestId('cluster-members-panel')).not.toBeInTheDocument();
         expect(usePortalMapClusterMembersMock).toHaveBeenLastCalledWith(synchronized, null, null, 1, '/doi-search');
