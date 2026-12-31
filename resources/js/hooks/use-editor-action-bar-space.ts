@@ -16,7 +16,7 @@ const FOCUS_RING_GAP = 8;
 export function useEditorActionBarSpace(barRef: RefObject<HTMLElement | null>): void {
     useEffect(() => {
         const bar = barRef.current;
-        if (!bar || typeof ResizeObserver === 'undefined') return;
+        if (!bar) return;
 
         const root = document.documentElement;
         const observer = new ResizeObserver(() => root.style.setProperty(SPACE_PROPERTY, `${bar.offsetHeight + FOCUS_RING_GAP}px`));

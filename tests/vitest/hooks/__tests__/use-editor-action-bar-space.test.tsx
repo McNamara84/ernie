@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useEditorActionBarSpace } from '@/hooks/use-editor-action-bar-space';
 
-function Form() {
+function Form({ withBar = true }: { withBar?: boolean }) {
     const barRef = useRef<HTMLDivElement | null>(null);
     useEditorActionBarSpace(barRef);
 
@@ -14,9 +14,11 @@ function Form() {
         <>
             <form>
                 <input aria-label="Field" />
-                <div ref={barRef}>
-                    <button type="button">Save Draft</button>
-                </div>
+                {withBar && (
+                    <div ref={barRef}>
+                        <button type="button">Save Draft</button>
+                    </div>
+                )}
             </form>
             <input aria-label="Search outside the form" />
         </>
@@ -63,6 +65,16 @@ describe('useEditorActionBarSpace', () => {
 
         unmount();
         expect(space()).toBe('');
+    });
+
+    it('changes nothing on a page without the bar', () => {
+        render(<Form withBar={false} />);
+        const field = screen.getByLabelText('Field');
+
+        field.focus();
+        fireEvent.keyUp(field, { key: 'Tab' });
+        expect(space()).toBe('');
+        expect(scrollIntoView).not.toHaveBeenCalled();
     });
 
     it('reveals a field that is reached with the Tab key', () => {
