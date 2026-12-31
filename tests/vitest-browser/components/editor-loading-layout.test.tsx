@@ -88,7 +88,7 @@ function AppShell({ children }: { children: ReactNode }) {
             </Sidebar>
             <SidebarInset className="min-w-0 overflow-x-clip">
                 <header className="flex h-16 shrink-0 items-center border-b px-4">Editor</header>
-                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4">{children}</div>
+                <div className="flex min-h-0 flex-1 flex-col gap-4 rounded-xl p-4">{children}</div>
             </SidebarInset>
         </SidebarProvider>
     );

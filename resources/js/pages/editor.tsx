@@ -269,7 +269,8 @@ export default function Editor({
     return (
         <AppLayout breadcrumbs={breadcrumbs} showFooter={false}>
             <Head title="Editor" />
-            <div className="flex h-full flex-1 flex-col gap-4 overflow-x-auto rounded-xl p-4" aria-busy={isLoading && !isEditorReady}>
+            {/* No overflow here: the action bar of the form would stick to this element instead of the window. */}
+            <div className="flex h-full flex-1 flex-col gap-4 rounded-xl p-4" aria-busy={isLoading && !isEditorReady}>
                 {trackedResourceLoad && !isEditorReady && (
                     <EditorLoadingModal
                         progress={editorLoadProgress}

@@ -18,6 +18,10 @@
         ],
         "fixes": [
             {
+                "title": "Action bar in the Data Editor",
+                "description": "The bar with Save Draft and Validate covered fields and buttons, for example Make Author. It now has its own space at the bottom of the window. If you move to a field with the Tab key, the page scrolls until the field is above the bar."
+            },
+            {
                 "title": "Citations of journal articles in Related Work",
                 "description": "Landing pages often showed only the DOI of a journal article instead of its citation, because ERNIE stopped waiting for Crossref too early. ERNIE now waits longer. If a service is still too slow, ERNIE tries again in the background and once every night, also for Resources that are already saved."
             },

@@ -1255,8 +1255,7 @@ describe('DataCiteForm', () => {
 
                 const autosaveStatus = screen.getByTestId('draft-autosave-status');
                 expect(autosaveStatus.textContent).toMatch(/Draft autosaved/);
-                expect(autosaveStatus).toHaveClass('group-focus-within:opacity-100');
-                expect(autosaveStatus).not.toHaveClass('focus-within:opacity-100');
+                expect(autosaveStatus.className).not.toContain('opacity');
             } finally {
                 view.unmount();
                 vi.useRealTimers();

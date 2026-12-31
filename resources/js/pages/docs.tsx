@@ -1907,8 +1907,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             <WorkflowSteps.Step number={5} title="Save or publish">
                                 <p>For an unpublished record, choose one of these actions from the bottom-right editor action bar:</p>
                                 <p className="mt-2">
-                                    The action bar stays available while you move through the form. On smaller pointer-based screens it fades back
-                                    until you hover near the bottom-right corner or focus a button; on touch screens it remains visible and compact.
+                                    The action bar stays available at the bottom of the window while you move through the form. It has its own space,
+                                    so it never covers fields or buttons, and the page scrolls a field above the bar when you reach it with the
+                                    keyboard. In a very low window, the bar is at the end of the form instead.
                                 </p>
                                 <p className="mt-2">
                                     To keep these actions unobstructed, the Data Editor does not show the global footer with the ERNIE version,{' '}
