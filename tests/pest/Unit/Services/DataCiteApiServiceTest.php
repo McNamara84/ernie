@@ -707,6 +707,28 @@ describe('buildCitationFromMetadata', function (): void {
         expect($result)->toStartWith('Dupont, J.-P. (2024)');
     });
 
+    it('keeps given names complete in scripts without initials', function (string $given, string $expected): void {
+        $metadata = [
+            'author' => [['family' => 'Li', 'given' => $given]],
+            'issued' => ['date-parts' => [[2024]]],
+            'title' => 'Test',
+            'publisher' => 'GFZ',
+            'DOI' => '10.5880/test',
+        ];
+
+        $result = $this->service->buildCitationFromMetadata($metadata);
+
+        expect($result)->toStartWith("Li, {$expected} (2024)");
+    })->with([
+        'Chinese' => ['小龙', '小龙'],
+        'single Chinese character' => ['龙', '龙'],
+        'Japanese' => ['タロウ', 'タロウ'],
+        'hyphenated Korean' => ['길-동', '길-동'],
+        'Arabic' => ['محمد', 'محمد'],
+        'Latin with Chinese' => ['Xiaolong (小龙)', 'X. (小龙)'],
+        'Cyrillic has initials' => ['Ольга', 'О.'],
+    ]);
+
     it('normalizes array-valued CSL fields before building citations', function (): void {
         $metadata = [
             'author' => [

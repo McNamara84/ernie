@@ -175,6 +175,27 @@ it('does not invent version output for official styles when version metadata is 
     }
 });
 
+it('uses the singular "Version" for every single version number', function (string $version) {
+    $styles = array_column(app(LandingPageCitationService::class)->format(
+        landingPageCitationServiceTestFixture('software', 'Software', ['version' => $version]),
+    ), 'text', 'id');
+
+    expect($styles['apa-7'])->toContain("(Version {$version})")
+        ->and($styles['agu'])->toContain("(Version {$version})");
+})->with(['1.0', '2', '2.10', '2.1.0', 'v2.10']);
+
+it('keeps given names complete in scripts without initials in every official style', function () {
+    $resource = landingPageCitationServiceTestFixture(personFamilyName: '李');
+    $resource->creators->first()->creatorable->given_name = '小龙';
+
+    foreach (app(LandingPageCitationService::class)->format($resource) as $style) {
+        expect($style)
+            ->available->toBeTrue()
+            ->text->toContain('小龙')
+            ->text->not->toContain('小.');
+    }
+});
+
 it('omits DOI output without making any official style unavailable', function () {
     $styles = app(LandingPageCitationService::class)->format(
         landingPageCitationServiceTestFixture(overrides: ['doi' => null]),

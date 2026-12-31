@@ -70,6 +70,16 @@ it('renders a conference chapter with its proceedings and a preprint with its ar
     expect($unknownArchive->text)->not->toContain('Science', 'American Association')->and($unknownArchive->hasSource)->toBeFalse();
 });
 
+it('labels a single volume, issue and article number of proceedings in the singular', function () {
+    $citation = app(RelatedWorkCitationFormatter::class)->format('10.1234/chapter', examplePaperMetadata([
+        'type' => 'paper-conference', 'container-title' => ['Earth science proceedings'], 'ISBN' => ['1234'],
+        'volume' => '5', 'issue' => '3', 'article-number' => '7',
+    ]));
+
+    expect($citation->text)->toContain('Vol. 5', 'Issue 3', 'No. 7', 'pp. 635–641')
+        ->not->toContain('Vols.', 'Issues', 'Nos.');
+});
+
 it('omits an absent journal, preserves literal author names and prints an article number', function () {
     $citation = app(RelatedWorkCitationFormatter::class)->format('10.1234/number', examplePaperMetadata([
         'author' => [['literal' => 'R&D Council']], 'container-title' => null, 'page' => null, 'issue' => null,

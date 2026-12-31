@@ -128,6 +128,10 @@
             {
                 "title": "Rejected links in Setup Landing Page",
                 "description": "If a Download URL or an Additional Link did not start with http or https, for example an FTP link, the error disappeared after a few seconds. The message now names the field and stays there until you correct the link."
+            },
+            {
+                "title": "Versions and given names in citations",
+                "description": "On landing pages, APA citations showed \"Versions 2.10\" instead of \"Version 2.10\", and \"Vols. 5\" instead of \"Vol. 5\" in Related Work. The short citation cut Chinese given names to one character. Given names in scripts without initials now stay complete."
             }
         ]
     },
