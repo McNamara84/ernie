@@ -13,9 +13,9 @@ vi.mock('recharts', () => ({
     Line: ({ name }: { name: string }) => <span data-testid="chart-series">{name}</span>,
     CartesianGrid: () => null,
     Legend: () => null,
-    Tooltip: () => null,
+    Tooltip: ({ formatter }: { formatter: (value: number) => string }) => <span data-testid="tooltip-value">{formatter(5669)}</span>,
     XAxis: () => null,
-    YAxis: () => null,
+    YAxis: ({ tickFormatter }: { tickFormatter: (value: number) => string }) => <span data-testid="axis-value">{tickFormatter(5669)}</span>,
 }));
 
 const usage: UsageData = {
@@ -48,6 +48,8 @@ describe('UsageSection', () => {
         expect(methodLink).toHaveAttribute('href', '/usage-statistics?landing_page=42');
         expect(methodLink).not.toHaveAttribute('target');
         expect(screen.getAllByTestId('chart-series')).toHaveLength(2);
+        expect(screen.getByTestId('axis-value')).toHaveTextContent('5,669');
+        expect(screen.getByTestId('tooltip-value')).toHaveTextContent('5,669');
         fireEvent.click(screen.getByText('Monthly data table'));
         const table = screen.getByRole('table');
         expect(within(table).getByRole('columnheader', { name: 'Downloads' })).toBeInTheDocument();

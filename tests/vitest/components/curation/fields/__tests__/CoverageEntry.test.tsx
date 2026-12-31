@@ -257,6 +257,17 @@ describe('CoverageEntry', () => {
             // Verify description is shown
             expect(screen.getByText('Test description')).toBeInTheDocument();
         });
+
+        test.each([
+            ['polygon', 'Polygon'],
+            ['line', 'Line'],
+        ] as const)('groups the number of points in the preview of a %s', (type, label) => {
+            const polygonPoints = Array.from({ length: 1200 }, (_, index) => ({ lat: index / 100, lon: index / 100 }));
+
+            render(<CoverageEntry {...defaultProps} entry={{ ...defaultEntry, type, polygonPoints }} initiallyExpanded={false} />);
+
+            expect(screen.getByText(new RegExp(`Coordinates: ${label}: 1,200 points`))).toBeInTheDocument();
+        });
     });
 
     describe('Map Interaction', () => {

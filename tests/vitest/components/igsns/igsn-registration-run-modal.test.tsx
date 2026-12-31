@@ -73,6 +73,24 @@ describe('IgsnRegistrationRunModal', () => {
         expect(mockApi.get).toHaveBeenCalledWith(`/igsns/batch-register/${baseRun.id}`);
     });
 
+    it('groups the numbers of a completed registration', async () => {
+        const run = {
+            ...baseRun,
+            status: 'completed' as const,
+            total: 3600,
+            processed: 3600,
+            registered: 1200,
+            updated: 1100,
+            already_registered: 1300,
+            failed: 0,
+        };
+        mockApi.get.mockResolvedValueOnce({ run });
+
+        render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={run} />);
+
+        expect(await screen.findByText('1,200 registered and 1,100 updated successfully. 1,300 already registered.')).toBeInTheDocument();
+    });
+
     it('counts registered selections separately and closes an all-skipped simulation without confirming a preview', async () => {
         const run = { ...baseRun, status: 'completed' as const, is_simulation: true, processed: 2, total: 2, already_registered: 2, failed: 0 };
         mockApi.get.mockImplementation(async (url: string) => (url.endsWith('/items') ? emptyIssues : { run }));

@@ -58,6 +58,11 @@ describe('formatTime and formatWeekday', () => {
     it('names the weekday in English', () => {
         expect(formatWeekday('2026-12-25T21:05:00Z', { timeZone: 'UTC' })).toBe('Fri');
     });
+
+    it('returns text that is not a date unchanged', () => {
+        expect(formatTime('unknown')).toBe('unknown');
+        expect(formatWeekday('unknown')).toBe('unknown');
+    });
 });
 
 describe('formatNumber', () => {

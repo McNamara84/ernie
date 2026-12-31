@@ -424,7 +424,7 @@ export default function Assessment({
             case 'completed':
                 if ((data.failedResources ?? 0) > 0 || (data.serviceErrorResources ?? 0) > 0) {
                     toast.warning(
-                        `${scopeLabel(scope)} assessment completed with ${data.failedResources ?? 0} failed resources and ${data.serviceErrorResources ?? 0} service errors.`,
+                        `${scopeLabel(scope)} assessment completed with ${formatNumber(data.failedResources ?? 0)} failed resources and ${formatNumber(data.serviceErrorResources ?? 0)} service errors.`,
                     );
                 } else {
                     toast.success(`${scopeLabel(scope)} assessment completed.`);

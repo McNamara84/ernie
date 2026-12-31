@@ -664,21 +664,23 @@ describe('Assessment page', () => {
                         jobId: '11111111-1111-4111-8111-111111111111',
                         scope: 'resource',
                         status: 'running',
-                        progress: 'Assessing resources 7 of 10...',
-                        totalResources: 10,
-                        processedResources: 7,
-                        assessedResources: 6,
-                        failedResources: 1,
+                        progress: 'Assessing resources...',
+                        totalResources: 5669,
+                        processedResources: 4200,
+                        assessedResources: 3100,
+                        failedResources: 1100,
                         serviceErrorResources: 0,
                         skippedResources: 0,
-                        pendingResources: 3,
+                        pendingResources: 1469,
                     },
                 })}
             />,
         );
 
-        expect(screen.getByText('Assessing resources 7 of 10...')).toBeInTheDocument();
-        expect(screen.getByText('7/10 processed; 6 assessed, 1 failed, 0 service errors, 0 skipped, 3 pending.')).toBeInTheDocument();
+        expect(screen.getByText('Assessing resources...')).toBeInTheDocument();
+        expect(
+            screen.getByText('4,200/5,669 processed; 3,100 assessed, 1,100 failed, 0 service errors, 0 skipped, 1,469 pending.'),
+        ).toBeInTheDocument();
         expect(screen.getAllByRole('button', { name: 'Checking...' }).every((button) => button.getAttribute('aria-busy') === 'true')).toBe(true);
 
         await pollOnce();
