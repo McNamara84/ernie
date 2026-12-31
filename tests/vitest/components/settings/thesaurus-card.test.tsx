@@ -533,6 +533,53 @@ describe('ThesaurusCard', () => {
             expect(screen.queryByText('Wrong concept IDs')).not.toBeInTheDocument();
         });
 
+        it('marks an ICS file with entries that are not time units and explains the update although the source has fewer entries', async () => {
+            const user = userEvent.setup();
+            const chronostrat: ThesaurusData = {
+                type: 'chronostratigraphy',
+                displayName: 'ICS Chronostratigraphy',
+                isActive: true,
+                isElmoActive: false,
+                exists: true,
+                conceptCount: 184,
+                lastUpdated: '2026-12-01T00:00:00Z',
+                hasNonTimeUnits: true,
+            };
+            vi.mocked(fetch).mockResolvedValueOnce(
+                Response.json({
+                    localCount: 184,
+                    remoteCount: 178,
+                    updateAvailable: true,
+                    lastUpdated: '2026-12-01T00:00:00Z',
+                    reason: 'non_time_units',
+                }),
+            );
+
+            const { rerender } = render(
+                <ThesaurusCard thesauri={[chronostrat]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />,
+            );
+            expect(screen.getByText('Not only time units')).toBeInTheDocument();
+
+            await user.click(screen.getByRole('button', { name: /check for updates/i }));
+
+            expect(
+                await screen.findByText(
+                    'The local file of ICS Chronostratigraphy contains entries that are not time units. Would you like to update the thesaurus?',
+                ),
+            ).toBeInTheDocument();
+            expect(screen.queryByText(/but ICS Chronostratigraphy contains/)).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /update now/i })).toBeEnabled();
+
+            rerender(
+                <ThesaurusCard
+                    thesauri={[{ ...chronostrat, hasNonTimeUnits: false }]}
+                    onActiveChange={mockOnActiveChange}
+                    onElmoActiveChange={mockOnElmoActiveChange}
+                />,
+            );
+            expect(screen.queryByText('Not only time units')).not.toBeInTheDocument();
+        });
+
         it('displays correct display name for each thesaurus type in update message', async () => {
             const user = userEvent.setup();
             const scienceThesauri: ThesaurusData[] = [
