@@ -6,6 +6,7 @@ use App\Console\Commands\DeduplicateSubjects;
 use App\Models\AssistantDismissed;
 use App\Models\AssistantSuggestion;
 use App\Models\LandingPage;
+use App\Models\ResourceListingProjection;
 use App\Models\Subject;
 use App\Services\BotProtection\LandingPageRenderDataCacheService;
 use App\Services\DataCiteJsonExporter;
@@ -60,6 +61,25 @@ it('audits then applies each reported case and rejects reuse of the original sna
     expect($resource->subjects()->count())->toBe(1);
     Http::assertNothingSent();
 })->with(['aquifers', 'instruments']);
+
+it('refreshes the updated date of the Resources list only after applying a repair', function (): void {
+    $resource = F::resource();
+    $listed = fn (): array => ResourceListingProjection::findOrFail($resource->id)->getAttributes();
+    $before = $listed();
+    $reviewPath = Storage::disk('local')->path('review.json');
+    $run = fn (array $options): int => withNativeFileStreams(
+        fn () => $this->artisan('subjects:deduplicate', ['--mode' => 'equivalent', ...$options])->run()
+    );
+    $this->travel(1)->hour();
+
+    expect($run(['--report' => $reviewPath]))->toBe(Command::SUCCESS)
+        ->and($listed())->toBe($before);
+
+    expect($run(['--apply' => true, '--from-report' => $reviewPath, '--report' => Storage::disk('local')->path('apply.jsonl')]))->toBe(Command::SUCCESS)
+        ->and($resource->subjects()->count())->toBe(1)
+        ->and($listed()['updated_sort'])->toBe($resource->fresh()->updated_at->toIso8601String())
+        ->and($listed()['updated_sort'])->toBeGreaterThan($before['updated_sort']);
+});
 
 it('rejects a reviewed snapshot after subject or vocabulary changes', function (string $change): void {
     $resource = F::resource();
