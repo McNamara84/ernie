@@ -24,10 +24,11 @@ use App\Models\User;
 use App\Services\DataCiteJsonExporter;
 use App\Services\DataCiteXmlExporter;
 use App\Services\Editor\EditorDataTransformer;
+use App\Services\Editor\EditorResourceSaveService;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 
-covers(ResourceController::class);
+covers(ResourceController::class, EditorResourceSaveService::class);
 
 beforeEach(function () {
     $this->user = User::factory()->create();
