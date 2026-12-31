@@ -305,10 +305,7 @@ class DataCiteXmlExporter
                 $titleElement->setAttribute('titleType', $slug);
             }
 
-            // Fallback order: valid Title.language, Resource.language, then English for IGSN exports.
-            $lang = LanguageTag::validOrNull($title->language)
-                ?? LanguageTag::validOrNull($resource->language?->code)
-                ?? ($resource->igsnMetadata ? 'en' : null);
+            $lang = $this->titleLanguage($title, $resource);
 
             if ($lang !== null) {
                 $titleElement->setAttributeNS(

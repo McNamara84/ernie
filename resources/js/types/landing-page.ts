@@ -376,6 +376,9 @@ export interface LandingPageLink {
     /** Stable client-side identifier for new unsaved links (not sent to server) */
     _clientId?: string;
 
+    /** Message of the server that rejected the URL (not sent to server) */
+    _urlError?: string;
+
     /** Link URL */
     url: string;
 

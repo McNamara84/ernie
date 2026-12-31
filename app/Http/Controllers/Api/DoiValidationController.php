@@ -7,19 +7,21 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ValidateDoiRequest;
 use App\Rules\LandingPageDoi;
+use App\Services\DoiRegistrationLookupService;
 use App\Services\DoiSuggestionService;
 use Illuminate\Http\JsonResponse;
 
 /**
  * API Controller for DOI validation.
  *
- * Validates DOIs against the local database and provides suggestions
- * for the next available DOI when duplicates are detected.
+ * Validates DOIs against the local database and, on request, against doi.org.
+ * Provides suggestions for the next available DOI when duplicates are detected.
  */
 class DoiValidationController extends Controller
 {
     public function __construct(
-        private readonly DoiSuggestionService $doiSuggestionService
+        private readonly DoiSuggestionService $doiSuggestionService,
+        private readonly DoiRegistrationLookupService $doiRegistrationLookup,
     ) {}
 
     /**
@@ -46,10 +48,15 @@ class DoiValidationController extends Controller
         $existingResource = $this->doiSuggestionService->getResourceByDoi($doi, $excludeResourceId);
 
         if ($existingResource === null) {
-            // DOI is available
+            // No other Resource in ERNIE uses the DOI, but it can still be registered elsewhere.
+            // The DOI that the edited Resource already has needs no such check.
+            $checkRegistration = $request->wantsRegistrationCheck()
+                && ! $this->doiSuggestionService->resourceHasDoi($excludeResourceId, $doi);
+
             return response()->json([
                 'is_valid_format' => true,
                 'exists' => false,
+                'registration_status' => $checkRegistration ? $this->doiRegistrationLookup->status($doi) : null,
             ]);
         }
 

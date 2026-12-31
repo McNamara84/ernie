@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\LandingPageController;
+use App\Http\Requests\LandingPage\StoreLandingPagePreviewRequest;
+use App\Http\Requests\LandingPage\StoreLandingPageRequest;
+use App\Http\Requests\LandingPage\UpdateLandingPageRequest;
 use App\Models\LandingPage;
 use App\Models\LandingPageDomain;
 use App\Models\LandingPageLink;
@@ -10,7 +13,12 @@ use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\User;
 
-covers(LandingPageController::class);
+covers(
+    LandingPageController::class,
+    StoreLandingPagePreviewRequest::class,
+    StoreLandingPageRequest::class,
+    UpdateLandingPageRequest::class,
+);
 
 uses()->group('landing-pages', 'landing-page-links');
 
@@ -20,6 +28,34 @@ beforeEach(function () {
 
     $this->resource = Resource::factory()->create([
         'created_by_user_id' => $this->user->id,
+    ]);
+});
+
+describe('Landing Page Links - Messages', function () {
+    test('names rejected URLs like the fields of the setup form', function (string $method, string $path) {
+        if ($method === 'PUT') {
+            LandingPage::factory()->draft()->create(['resource_id' => $this->resource->id]);
+        }
+
+        $this->json($method, "/resources/{$this->resource->id}/{$path}", [
+            'template' => 'default_gfz',
+            'ftp_url' => 'ftp://example.org/data.zip',
+            'links' => [
+                ['url' => 'https://example.org/project', 'label' => 'Project', 'position' => 0],
+                ['url' => 'ftp://example.org/more.zip', 'label' => 'More data', 'position' => 1],
+            ],
+        ])->assertUnprocessable()
+            ->assertExactJson([
+                'message' => 'The Download URL must use http or https protocol. (and 1 more error)',
+                'errors' => [
+                    'ftp_url' => ['The Download URL must use http or https protocol.'],
+                    'links.1.url' => ['The Additional Link URL must use http or https protocol.'],
+                ],
+            ]);
+    })->with([
+        'create' => ['POST', 'landing-page'],
+        'update' => ['PUT', 'landing-page'],
+        'preview' => ['POST', 'landing-page/preview'],
     ]);
 });
 

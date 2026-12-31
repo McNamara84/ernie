@@ -1,6 +1,6 @@
 import userEvent from '@testing-library/user-event';
 import { act, screen, waitFor, within } from '@tests/vitest/utils/render';
-import { describe, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
     ApiError,
@@ -68,6 +68,100 @@ describe('DataCiteForm', () => {
             expect(screen.queryByText(/cannot provide a landing page/)).not.toBeInTheDocument();
             expect(doiInput).not.toHaveAttribute('aria-invalid', 'true');
         }
+    });
+
+    describe('availability of an entered DOI', () => {
+        const alreadyRegistered = /already registered at doi\.org/;
+        const checkFailed = /could not check at doi\.org/;
+
+        const answerDoiCheck = (...answers: object[]) => {
+            const fetchMock = vi.mocked(global.fetch);
+            const defaultFetch = fetchMock.getMockImplementation()!;
+            const requests: Array<Record<string, unknown>> = [];
+            fetchMock.mockImplementation(async (input, init) => {
+                if (!String(input).endsWith('/api/v1/doi/validate')) return defaultFetch(input, init);
+                requests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+                return new Response(JSON.stringify({ is_valid_format: true, ...(answers[requests.length - 1] ?? answers.at(-1)) }), {
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            });
+            return requests;
+        };
+
+        const enterDoi = async (doi: string) => {
+            const user = userEvent.setup();
+            const doiInput = screen.getByLabelText('DOI');
+            await user.clear(doiInput);
+            await user.type(doiInput, doi);
+            await user.tab();
+            return doiInput;
+        };
+
+        beforeEach(() => {
+            vi.mocked(toast.success).mockClear();
+        });
+
+        it('confirms a DOI that neither ERNIE nor doi.org knows', async () => {
+            answerDoiCheck({ exists: false, registration_status: 'not_registered' });
+            await renderDataCiteForm();
+
+            await enterDoi('10.5880/gfz.new.2026.001');
+
+            await waitFor(() => expect(toast.success).toHaveBeenCalledWith('DOI is available', { duration: 2000 }));
+            expect(screen.queryByText(alreadyRegistered)).not.toBeInTheDocument();
+            expect(screen.queryByText(checkFailed)).not.toBeInTheDocument();
+        });
+
+        it.each([
+            ['registered', alreadyRegistered],
+            ['unknown', checkFailed],
+        ])('warns without blocking when the registration status is %s', async (status, warning) => {
+            answerDoiCheck({ exists: false, registration_status: status });
+            await renderDataCiteForm();
+
+            const doiInput = await enterDoi('10.5880/GFZ.1.4.2016.001');
+
+            expect(await screen.findByText(warning)).toBeInTheDocument();
+            expect(doiInput).not.toHaveAttribute('aria-invalid', 'true');
+            expect(toast.success).not.toHaveBeenCalled();
+
+            // The warning belongs to the checked DOI only.
+            await userEvent.setup().type(doiInput, '2');
+            expect(screen.queryByText(warning)).not.toBeInTheDocument();
+        });
+
+        it('makes no claim about the DOI that the resource already has', async () => {
+            const requests = answerDoiCheck({ exists: false, registration_status: null });
+            await renderDataCiteForm({ initialResourceId: '42', initialDoi: '10.5880/own.2026.001', initialPublicStatus: 'draft', canEditDoi: true });
+
+            const doiInput = await enterDoi('10.5880/own.2026.001');
+
+            await waitFor(() => expect(requests).toHaveLength(1));
+            await waitFor(() => expect(doiInput).toBeEnabled());
+            expect(requests[0]).toMatchObject({ exclude_resource_id: 42, check_registration: true });
+            expect(toast.success).not.toHaveBeenCalled();
+            expect(screen.queryByText(alreadyRegistered)).not.toBeInTheDocument();
+        });
+
+        it('checks a suggested DOI at doi.org as well', async () => {
+            const requests = answerDoiCheck(
+                {
+                    exists: true,
+                    existing_resource: { id: 7, title: 'Existing' },
+                    last_assigned_doi: '10.5880/gfz.2026.001',
+                    suggested_doi: '10.5880/gfz.2026.002',
+                },
+                { exists: false, registration_status: 'registered' },
+            );
+            await renderDataCiteForm();
+            await enterDoi('10.5880/gfz.2026.001');
+
+            await userEvent.setup().click(await screen.findByRole('button', { name: 'Use suggestion' }));
+
+            expect(await screen.findByText(alreadyRegistered)).toBeInTheDocument();
+            expect(screen.getByLabelText('DOI')).toHaveValue('10.5880/gfz.2026.002');
+            expect(requests[1]).toMatchObject({ doi: '10.5880/gfz.2026.002', check_registration: true });
+        });
     });
 
     describe('saved DOI editing', () => {

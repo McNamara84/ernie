@@ -18,6 +18,11 @@ final class PortalFilterService
 {
     public const PAGE_SIZE_COOKIE = 'portal_page_size';
 
+    /** Coverage periods can lie before 1900 or in the future, so every four-digit year is allowed. */
+    public const int MIN_TEMPORAL_YEAR = 1;
+
+    public const int MAX_TEMPORAL_YEAR = 9999;
+
     private const PAGE_SIZES = ['20', '50', '100'];
 
     private const WORLD_BOUNDS = ['north' => 90.0, 'south' => -90.0, 'east' => 180.0, 'west' => -180.0];
@@ -222,11 +227,8 @@ final class PortalFilterService
 
         $yearFrom = (int) $yearFrom;
         $yearTo = (int) $yearTo;
-        $currentYear = (int) date('Y');
 
-        if ($yearFrom < 1900 || $yearFrom > $currentYear + 1
-            || $yearTo < 1900 || $yearTo > $currentYear + 1
-            || $yearFrom > $yearTo) {
+        if ($yearFrom < self::MIN_TEMPORAL_YEAR || $yearTo > self::MAX_TEMPORAL_YEAR || $yearFrom > $yearTo) {
             return null;
         }
 

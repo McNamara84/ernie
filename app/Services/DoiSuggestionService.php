@@ -77,6 +77,16 @@ class DoiSuggestionService
     }
 
     /**
+     * Check if the given resource already has the DOI.
+     */
+    public function resourceHasDoi(?int $resourceId, string $doi): bool
+    {
+        $storedDoi = $resourceId !== null ? Resource::whereKey($resourceId)->value('doi') : null;
+
+        return is_string($storedDoi) && $this->normalizeDoi($storedDoi) === $this->normalizeDoi($doi);
+    }
+
+    /**
      * Get the last assigned DOI globally (most recently created resource with a DOI).
      */
     public function getLastAssignedDoi(): ?string

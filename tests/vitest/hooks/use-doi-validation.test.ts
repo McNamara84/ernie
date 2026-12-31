@@ -4,6 +4,7 @@ import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type DoiValidationResponse, useDoiValidation } from '@/hooks/use-doi-validation';
+import { createQueryClient } from '@/lib/query-client';
 import { apiEndpoints } from '@/lib/query-keys';
 
 import { http, HttpResponse, server } from '../helpers/msw-server';
@@ -90,7 +91,64 @@ describe('useDoiValidation', () => {
             expect(captured.body).toEqual({
                 doi: '10.5880/test.2026.001',
                 exclude_resource_id: 123,
+                check_registration: true,
             });
+        });
+
+        it.each(['registered', 'not_registered', 'unknown', null] as const)('exposes the registration status %s of an unused DOI', async (status) => {
+            mockDoiEndpoint({ is_valid_format: true, exists: false, registration_status: status });
+
+            const onSuccess = vi.fn();
+            const { result } = renderHookWithQueryClient(() => useDoiValidation({ debounceMs: 0, onSuccess }));
+
+            await act(async () => {
+                result.current.validateDoi(' 10.5880/test.2026.001 ');
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(100);
+            });
+
+            await waitFor(() => expect(result.current.isValid).toBe(true));
+            expect(result.current.registration).toEqual(status === null ? null : { doi: '10.5880/test.2026.001', status });
+            expect(onSuccess).toHaveBeenCalledExactlyOnceWith(status);
+        });
+
+        it.each([
+            ['unknown', 2],
+            ['not_registered', 1],
+        ] as const)('asks again only if the status is unknown: %s, %i request(s)', async (status, requests) => {
+            const captured = mockDoiEndpoint({ is_valid_format: true, exists: false, registration_status: status });
+            // The test client keeps no answers, so this needs the real one.
+            const { result } = renderHookWithQueryClient(() => useDoiValidation({ debounceMs: 0 }), { client: createQueryClient() });
+
+            for (let entry = 0; entry < 2; entry++) {
+                await act(async () => {
+                    result.current.validateDoi('10.5880/test.2026.001');
+                });
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(100);
+                });
+                await waitFor(() => expect(result.current.registration?.status).toBe(status));
+            }
+
+            expect(captured.count).toBe(requests);
+        });
+
+        it('forgets the registration status when the next DOI is checked', async () => {
+            mockDoiEndpoint({ is_valid_format: true, exists: false, registration_status: 'registered' });
+            const { result } = renderHookWithQueryClient(() => useDoiValidation({ debounceMs: 0 }));
+
+            await act(async () => {
+                result.current.validateDoi('10.5880/first');
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(100);
+            });
+            await waitFor(() => expect(result.current.registration?.status).toBe('registered'));
+
+            act(() => result.current.validateDoi('10.5880/second'));
+
+            expect(result.current.registration).toBeNull();
         });
 
         it('sets isValid=true when DOI is available', async () => {
@@ -343,6 +401,54 @@ describe('useDoiValidation', () => {
             expect(captured.count).toBe(0);
             expect(result.current.isValid).toBeNull();
             expect(result.current.conflictData).toBeNull();
+        });
+
+        it('keeps the registration status and does not claim availability', async () => {
+            const captured = mockDoiEndpoint((body) => ({
+                is_valid_format: true,
+                exists: false,
+                registration_status: (body as { check_registration?: boolean }).check_registration ? 'registered' : null,
+            }));
+            const onSuccess = vi.fn();
+            const { result } = renderHookWithQueryClient(() => useDoiValidation({ debounceMs: 0, onSuccess }));
+
+            await act(async () => {
+                result.current.validateDoi('10.5880/test.2026.001');
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(100);
+            });
+            await waitFor(() => expect(result.current.registration?.status).toBe('registered'));
+
+            await act(async () => {
+                await result.current.checkDoiBeforeSave('10.5880/test.2026.001');
+            });
+
+            expect(captured.body).not.toHaveProperty('check_registration');
+            expect(result.current.registration).toEqual({ doi: '10.5880/test.2026.001', status: 'registered' });
+            expect(onSuccess).toHaveBeenLastCalledWith(null);
+        });
+
+        it('does not serve its answer to a later check that needs the registration status', async () => {
+            const captured = mockDoiEndpoint((body) => ({
+                is_valid_format: true,
+                exists: false,
+                registration_status: (body as { check_registration?: boolean }).check_registration ? 'registered' : null,
+            }));
+            const { result } = renderHookWithQueryClient(() => useDoiValidation({ debounceMs: 0 }), { client: createQueryClient() });
+
+            await act(async () => {
+                await result.current.checkDoiBeforeSave('10.5880/test.2026.001');
+            });
+            await act(async () => {
+                result.current.validateDoi('10.5880/test.2026.001');
+            });
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(100);
+            });
+
+            await waitFor(() => expect(result.current.registration?.status).toBe('registered'));
+            expect(captured.count).toBe(2);
         });
 
         it('returns null when DOI is available', async () => {
@@ -744,10 +850,11 @@ describe('useDoiValidation', () => {
         it('aborts the in-flight fetch when cancelQueries is invoked (e.g. on unmount)', async () => {
             // Hold the fetch itself so this cancellation test cannot race
             // MSW's socket interception against a real connection failure.
-            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) =>
-                new Promise<Response>((_resolve, reject) => {
-                    init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
-                }),
+            const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+                (_input, init) =>
+                    new Promise<Response>((_resolve, reject) => {
+                        init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+                    }),
             );
 
             const queryClient = createTestQueryClient();
@@ -763,7 +870,8 @@ describe('useDoiValidation', () => {
 
             await waitFor(() => expect(fetchSpy).toHaveBeenCalledOnce());
             // Observe the signal actually passed to the in-flight fetch.
-            const receivedSignal = fetchSpy.mock.calls.find(([, init]) => init?.body === JSON.stringify({ doi: '10.5880/cancel-queries' }))?.[1]?.signal;
+            const receivedSignal = fetchSpy.mock.calls.find(([, init]) => init?.body === JSON.stringify({ doi: '10.5880/cancel-queries' }))?.[1]
+                ?.signal;
             expect(receivedSignal).toBeDefined();
             expect(receivedSignal?.aborted).toBe(false);
 

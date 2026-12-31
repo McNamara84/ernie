@@ -5,12 +5,14 @@ use App\Models\Title;
 use App\Models\TitleType;
 use App\Models\User;
 use App\Services\DoiSuggestionService;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
     // Create and authenticate a user for all requests
     // The DOI validation endpoint requires authentication
     $this->user = User::factory()->create();
     $this->actingAs($this->user);
+    Http::preventStrayRequests();
 });
 
 describe('DoiValidationController - Format Validation', function () {
@@ -144,6 +146,88 @@ describe('DoiValidationController - Duplicate Detection', function () {
                 'is_valid_format' => true,
                 'exists' => true,
             ]);
+    });
+});
+
+describe('DoiValidationController - Registration at doi.org', function () {
+    test('reports whether a DOI that ERNIE does not use is registered', function (array $body, int $httpStatus, string $expected) {
+        Http::fake(['doi.org/api/handles/*' => Http::response($body, $httpStatus)]);
+
+        $this->postJson('/api/v1/doi/validate', [
+            'doi' => '10.5880/GFZ.1.4.2016.001',
+            'check_registration' => true,
+        ])
+            ->assertOk()
+            ->assertExactJson([
+                'is_valid_format' => true,
+                'exists' => false,
+                'registration_status' => $expected,
+            ]);
+    })->with([
+        'registered' => [['responseCode' => 1], 200, 'registered'],
+        'not registered' => [['responseCode' => 100], 404, 'not_registered'],
+        'doi.org fails' => [[], 503, 'unknown'],
+    ]);
+
+    test('does not ask doi.org unless requested', function () {
+        Http::fake();
+
+        $this->postJson('/api/v1/doi/validate', ['doi' => '10.5880/gfz.test.2026.001'])
+            ->assertOk()
+            ->assertJson(['exists' => false, 'registration_status' => null]);
+
+        Http::assertNothingSent();
+    });
+
+    test('does not ask doi.org about the DOI that the edited resource already has', function () {
+        Http::fake();
+        $resource = Resource::factory()->create(['doi' => '10.5880/own.2026.001']);
+
+        $this->postJson('/api/v1/doi/validate', [
+            'doi' => 'https://doi.org/10.5880/OWN.2026.001',
+            'exclude_resource_id' => $resource->id,
+            'check_registration' => true,
+        ])
+            ->assertOk()
+            ->assertJson(['exists' => false, 'registration_status' => null]);
+
+        Http::assertNothingSent();
+    });
+
+    test('asks doi.org about a new DOI for an existing resource', function () {
+        Http::fake(['doi.org/api/handles/*' => Http::response(['responseCode' => 1])]);
+        $resource = Resource::factory()->create(['doi' => '10.5880/own.2026.001']);
+
+        $this->postJson('/api/v1/doi/validate', [
+            'doi' => '10.5880/other.2026.001',
+            'exclude_resource_id' => $resource->id,
+            'check_registration' => true,
+        ])
+            ->assertOk()
+            ->assertJson(['exists' => false, 'registration_status' => 'registered']);
+    });
+
+    test('does not ask doi.org about a DOI that ERNIE already uses', function () {
+        Http::fake();
+        Resource::factory()->create(['doi' => '10.5880/existing.2026.001']);
+
+        $this->postJson('/api/v1/doi/validate', [
+            'doi' => '10.5880/existing.2026.001',
+            'check_registration' => true,
+        ])
+            ->assertOk()
+            ->assertJson(['exists' => true]);
+
+        Http::assertNothingSent();
+    });
+
+    test('requires check_registration to be a boolean', function () {
+        $this->postJson('/api/v1/doi/validate', [
+            'doi' => '10.5880/test.2026.001',
+            'check_registration' => 'maybe',
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['check_registration']);
     });
 });
 

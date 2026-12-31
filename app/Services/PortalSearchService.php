@@ -70,6 +70,11 @@ class PortalSearchService
 
     private const MAX_PORTAL_PER_PAGE = 100;
 
+    private const COVERAGE_DATE_TYPE = 'Coverage';
+
+    /** Last date of a coverage period. An instant ends when it starts, an open interval has no end. */
+    private const COVERAGE_PERIOD_END = "COALESCE(geo_locations.end_date, CASE WHEN geo_locations.temporal_mode = 'instant' THEN geo_locations.start_date END)";
+
     /**
      * Map legacy type filter values to resource type slugs.
      *
@@ -619,33 +624,33 @@ class PortalSearchService
     /** @param Builder<Resource> $query */
     private function applySearchTerm(Builder $query, string $term, bool $includePartyNameSearch): void
     {
-        $searchTerm = '%'.$term.'%';
+        $pattern = $this->partySearchNormalizer->likePattern($term);
         $partyQueryTerms = $includePartyNameSearch
             ? $this->partySearchNormalizer->queryTerms($term)
             : [];
 
-        $query->where(function (Builder $q) use ($partyQueryTerms, $searchTerm, $term): void {
+        $query->where(function (Builder $q) use ($partyQueryTerms, $pattern, $term): void {
             // Search in DOI
-            $q->where('doi', 'like', $searchTerm)
+            $q->whereRaw("resources.doi LIKE ? ESCAPE '!'", [$pattern])
                 // Search in titles
-                ->orWhereHas('titles', function (Builder $titleQuery) use ($searchTerm): void {
-                    $titleQuery->where('value', 'like', $searchTerm);
+                ->orWhereHas('titles', function (Builder $titleQuery) use ($pattern): void {
+                    $titleQuery->whereRaw("value LIKE ? ESCAPE '!'", [$pattern]);
                 })
                 // Search in descriptions
-                ->orWhereHas('descriptions', function (Builder $descQuery) use ($searchTerm): void {
-                    $descQuery->where('value', 'like', $searchTerm);
+                ->orWhereHas('descriptions', function (Builder $descQuery) use ($pattern): void {
+                    $descQuery->whereRaw("value LIKE ? ESCAPE '!'", [$pattern]);
                 })
                 // Search in creator names (persons)
-                ->orWhereHas('creators', function (Builder $creatorQuery) use ($searchTerm): void {
-                    $creatorQuery->where(function (Builder $nameQuery) use ($searchTerm): void {
+                ->orWhereHas('creators', function (Builder $creatorQuery) use ($pattern): void {
+                    $creatorQuery->where(function (Builder $nameQuery) use ($pattern): void {
                         $nameQuery
-                            ->where(function (Builder $snapshotQuery) use ($searchTerm): void {
-                                $snapshotQuery->where('name_snapshot', 'like', $searchTerm)
-                                    ->orWhere('given_name_snapshot', 'like', $searchTerm)
-                                    ->orWhere('family_name_snapshot', 'like', $searchTerm);
+                            ->where(function (Builder $snapshotQuery) use ($pattern): void {
+                                $snapshotQuery->whereRaw("name_snapshot LIKE ? ESCAPE '!'", [$pattern])
+                                    ->orWhereRaw("given_name_snapshot LIKE ? ESCAPE '!'", [$pattern])
+                                    ->orWhereRaw("family_name_snapshot LIKE ? ESCAPE '!'", [$pattern]);
                             })
                             ->whereHasMorph('creatorable', [Person::class])
-                            ->orWhere(function (Builder $personFallbackQuery) use ($searchTerm): void {
+                            ->orWhere(function (Builder $personFallbackQuery) use ($pattern): void {
                                 $personFallbackQuery
                                     ->whereNull('name_snapshot')
                                     ->whereNull('given_name_snapshot')
@@ -653,27 +658,27 @@ class PortalSearchService
                                     ->whereHasMorph(
                                         'creatorable',
                                         [Person::class],
-                                        function (Builder $personQuery) use ($searchTerm): void {
-                                            $personQuery->where('family_name', 'like', $searchTerm)
-                                                ->orWhere('given_name', 'like', $searchTerm);
+                                        function (Builder $personQuery) use ($pattern): void {
+                                            $personQuery->whereRaw("family_name LIKE ? ESCAPE '!'", [$pattern])
+                                                ->orWhereRaw("given_name LIKE ? ESCAPE '!'", [$pattern]);
                                         },
                                     );
                             });
                     });
                 })
                 // Search in creator names (institutions)
-                ->orWhereHas('creators', function (Builder $creatorQuery) use ($searchTerm): void {
+                ->orWhereHas('creators', function (Builder $creatorQuery) use ($pattern): void {
                     $creatorQuery->whereHasMorph(
                         'creatorable',
                         [Institution::class],
-                        function (Builder $instQuery) use ($searchTerm): void {
-                            $instQuery->where('name', 'like', $searchTerm);
+                        function (Builder $instQuery) use ($pattern): void {
+                            $instQuery->whereRaw("name LIKE ? ESCAPE '!'", [$pattern]);
                         }
                     );
                 })
                 // Search in subjects/keywords
-                ->orWhereHas('subjects', function (Builder $subjectQuery) use ($searchTerm): void {
-                    $subjectQuery->where('value', 'like', $searchTerm);
+                ->orWhereHas('subjects', function (Builder $subjectQuery) use ($pattern): void {
+                    $subjectQuery->whereRaw("value LIKE ? ESCAPE '!'", [$pattern]);
                 });
 
             if ($partyQueryTerms !== []) {
@@ -1115,7 +1120,9 @@ class PortalSearchService
      *
      * Matches resources that have a date of the specified type whose year
      * overlaps the requested [yearFrom, yearTo] range. Handles single dates,
-     * closed ranges, and open-ended ranges.
+     * closed ranges, and open-ended ranges. Coverage also matches the periods
+     * from "Spatial and Temporal Coverage", which are stored with the geo
+     * locations instead of the dates.
      *
      * @param  Builder<Resource>  $query
      * @param  array{dateType: string, yearFrom: int, yearTo: int}|null  $temporal
@@ -1134,26 +1141,60 @@ class PortalSearchService
         $sdYear = $this->yearExpression('start_date');
         $edYear = $this->yearExpression('end_date');
 
-        $query->whereHas('dates', function (Builder $q) use ($slug, $yearFrom, $yearTo, $dvYear, $sdYear, $edYear): void {
-            $q->whereHas('dateType', fn (Builder $dt): Builder => $dt->where('slug', $slug));
+        $query->where(function (Builder $match) use ($slug, $yearFrom, $yearTo, $dvYear, $sdYear, $edYear): void {
+            $match->whereHas('dates', function (Builder $q) use ($slug, $yearFrom, $yearTo, $dvYear, $sdYear, $edYear): void {
+                $q->whereHas('dateType', fn (Builder $dt): Builder => $dt->where('slug', $slug));
 
-            $q->where(function (Builder $dateQ) use ($yearFrom, $yearTo, $dvYear, $sdYear, $edYear): void {
-                // Case 1: Single date (date_value) – year within range
-                $dateQ->where(function (Builder $single) use ($yearFrom, $yearTo, $dvYear): void {
-                    $single->whereNotNull('date_value')
-                        ->whereRaw("{$dvYear} >= ?", [$yearFrom])
-                        ->whereRaw("{$dvYear} <= ?", [$yearTo]);
-                })
-                // Case 2: Date range (start_date/end_date) – overlap check
-                    ->orWhere(function (Builder $range) use ($yearFrom, $yearTo, $sdYear, $edYear): void {
-                        $range->whereNotNull('start_date')
-                            ->whereRaw("{$sdYear} <= ?", [$yearTo])
-                            ->where(function (Builder $endCheck) use ($yearFrom, $edYear): void {
-                                $endCheck->whereRaw("{$edYear} >= ?", [$yearFrom])
-                                    ->orWhereNull('end_date');
-                            });
-                    });
+                $q->where(function (Builder $dateQ) use ($yearFrom, $yearTo, $dvYear, $sdYear, $edYear): void {
+                    // Case 1: Single date (date_value) – year within range
+                    $dateQ->where(function (Builder $single) use ($yearFrom, $yearTo, $dvYear): void {
+                        $single->whereNotNull('date_value')
+                            ->whereRaw("{$dvYear} >= ?", [$yearFrom])
+                            ->whereRaw("{$dvYear} <= ?", [$yearTo]);
+                    })
+                    // Case 2: Date range (start_date/end_date) – overlap check
+                        ->orWhere(function (Builder $range) use ($yearFrom, $yearTo, $sdYear, $edYear): void {
+                            $range->whereNotNull('start_date')
+                                ->whereRaw("{$sdYear} <= ?", [$yearTo])
+                                ->where(function (Builder $endCheck) use ($yearFrom, $edYear): void {
+                                    $endCheck->whereRaw("{$edYear} >= ?", [$yearFrom])
+                                        ->orWhereNull('end_date');
+                                });
+                        });
+                });
             });
+
+            if ($slug === self::COVERAGE_DATE_TYPE) {
+                $this->orWhereCoveragePeriodOverlaps($match, $yearFrom, $yearTo);
+            }
+        });
+    }
+
+    /**
+     * Also match resources with a period from "Spatial and Temporal Coverage"
+     * that overlaps [yearFrom, yearTo].
+     *
+     * @param  Builder<Resource>  $query
+     */
+    private function orWhereCoveragePeriodOverlaps(Builder $query, int $yearFrom, int $yearTo): void
+    {
+        $startYear = $this->yearExpression('geo_locations.start_date');
+        $endYear = $this->yearExpression(self::COVERAGE_PERIOD_END);
+
+        $query->orWhereHas('geoLocations', function (Builder $location) use ($yearFrom, $yearTo, $startYear, $endYear): void {
+            $location
+                ->where(function (Builder $period): void {
+                    $period->whereNotNull('geo_locations.start_date')
+                        ->orWhereNotNull('geo_locations.end_date');
+                })
+                ->where(function (Builder $start) use ($startYear, $yearTo): void {
+                    $start->whereNull('geo_locations.start_date')
+                        ->orWhereRaw("{$startYear} <= ?", [$yearTo]);
+                })
+                ->where(function (Builder $end) use ($endYear, $yearFrom): void {
+                    $end->whereRaw(self::COVERAGE_PERIOD_END.' IS NULL')
+                        ->orWhereRaw("{$endYear} >= ?", [$yearFrom]);
+                });
         });
     }
 
@@ -1161,7 +1202,9 @@ class PortalSearchService
      * Get the available year ranges for temporal filtering.
      *
      * Returns min/max years for each active date type that has data
-     * in published resources. Results are cached for 1 hour.
+     * in published resources. Results are cached for 1 hour. Coverage is also
+     * available when only "Spatial and Temporal Coverage" has periods. The
+     * Coverage date type setting does not apply to that section.
      *
      * @return array<string, array{min: int, max: int}>
      */
@@ -1171,87 +1214,148 @@ class PortalSearchService
 
         /** @var array<string, array{min: int, max: int}> */
         return $this->rememberFacet($cacheKey, $scope, function () use ($scope): array {
-            $slugs = ['Created', 'Collected', 'Coverage'];
+            $ranges = $this->dateTypeYearRanges($scope);
+            $periodRange = $this->coveragePeriodYearRange($scope);
 
-            $activeSlugs = DateType::query()
-                ->where('is_active', true)
-                ->whereIn('slug', $slugs)
-                ->pluck('slug')
-                ->all();
-
-            if ($activeSlugs === []) {
-                return [];
-            }
-
-            // Query min/max years across date_value, start_date, and end_date
-            // Only for resources with published landing pages
-            $isSqlite = DB::getDriverName() === 'sqlite';
-
-            // SQLite: MIN/MAX with multiple args act as scalar LEAST/GREATEST
-            // MySQL: requires dedicated LEAST/GREATEST functions
-            $dvYear = $this->yearExpression('dates.date_value');
-            $sdYear = $this->yearExpression('dates.start_date');
-            $edYear = $this->yearExpression('dates.end_date');
-
-            // Fallback for open-ended ranges (NULL end_date) – treat as current year
-            // so the slider range aligns with applyTemporalFilter() semantics.
-            // Only applies when start_date is set (true date range), not for single dates.
-            /** @var literal-string $currentYearFallback */
-            $currentYearFallback = (string) date('Y');
-            /** @var literal-string $openEndedMax */
-            $openEndedMax = "CASE WHEN dates.start_date IS NOT NULL AND dates.end_date IS NULL THEN {$currentYearFallback} ELSE COALESCE({$edYear}, 0) END";
-
-            if ($isSqlite) {
-                $minYearExpr = "MIN(MIN(COALESCE({$dvYear}, 9999), COALESCE({$sdYear}, 9999), COALESCE({$edYear}, 9999))) as min_year";
-                $maxYearExpr = "MAX(MAX(COALESCE({$dvYear}, 0), COALESCE({$sdYear}, 0), {$openEndedMax})) as max_year";
-            } else {
-                $minYearExpr = "MIN(LEAST(COALESCE({$dvYear}, 9999), COALESCE({$sdYear}, 9999), COALESCE({$edYear}, 9999))) as min_year";
-                $maxYearExpr = "MAX(GREATEST(COALESCE({$dvYear}, 0), COALESCE({$sdYear}, 0), {$openEndedMax})) as max_year";
-            }
-
-            $results = DB::table('dates')
-                ->join('date_types', 'dates.date_type_id', '=', 'date_types.id')
-                ->join('resources', 'dates.resource_id', '=', 'resources.id')
-                ->join('landing_pages', 'landing_pages.resource_id', '=', 'resources.id')
-                ->leftJoin('resource_types', 'resource_types.id', '=', 'resources.resource_type_id')
-                ->where('landing_pages.is_published', true)
-                ->where('landing_pages.is_tombstone', false)
-                ->when($scope === PortalScope::DOI, function ($query): void {
-                    $query->where(function ($typeQuery): void {
-                        $typeQuery
-                            ->whereNull('resource_types.slug')
-                            ->orWhere('resource_types.slug', '!=', PortalScope::PHYSICAL_SAMPLE_RESOURCE_TYPE);
-                    });
-                })
-                ->when(
-                    $scope === PortalScope::IGSN,
-                    fn ($query) => $query->where('resource_types.slug', PortalScope::PHYSICAL_SAMPLE_RESOURCE_TYPE),
-                )
-                ->whereIn('date_types.slug', $activeSlugs)
-                ->select(
-                    'date_types.slug',
-                    DB::raw($minYearExpr),
-                    DB::raw($maxYearExpr),
-                )
-                ->groupBy('date_types.slug')
-                ->orderBy('date_types.slug')
-                ->get();
-
-            $ranges = [];
-            foreach ($results as $row) {
-                $minYear = (int) $row->min_year;
-                $maxYear = (int) $row->max_year;
-
-                if ($minYear > 0 && $maxYear > 0 && $minYear <= $maxYear) {
-                    $ranges[$row->slug] = [
-                        'min' => $minYear,
-                        'max' => $maxYear,
-                    ];
-                }
+            if ($periodRange !== null) {
+                $dateRange = $ranges[self::COVERAGE_DATE_TYPE] ?? $periodRange;
+                $ranges[self::COVERAGE_DATE_TYPE] = [
+                    'min' => min($dateRange['min'], $periodRange['min']),
+                    'max' => max($dateRange['max'], $periodRange['max']),
+                ];
             }
 
             return $ranges;
         });
+    }
+
+    /**
+     * Min/max years of the published dates for each active date type.
+     *
+     * @return array<string, array{min: int, max: int}>
+     */
+    private function dateTypeYearRanges(?PortalScope $scope): array
+    {
+        $activeSlugs = DateType::query()
+            ->where('is_active', true)
+            ->whereIn('slug', ['Created', 'Collected', self::COVERAGE_DATE_TYPE])
+            ->pluck('slug')
+            ->all();
+
+        if ($activeSlugs === []) {
+            return [];
+        }
+
+        // Query min/max years across date_value, start_date, and end_date
+        // Only for resources with published landing pages
+        $isSqlite = DB::getDriverName() === 'sqlite';
+
+        // SQLite: MIN/MAX with multiple args act as scalar LEAST/GREATEST
+        // MySQL: requires dedicated LEAST/GREATEST functions
+        $dvYear = $this->yearExpression('dates.date_value');
+        $sdYear = $this->yearExpression('dates.start_date');
+        $edYear = $this->yearExpression('dates.end_date');
+
+        // Fallback for open-ended ranges (NULL end_date) – treat as current year
+        // so the slider range aligns with applyTemporalFilter() semantics.
+        // Only applies when start_date is set (true date range), not for single dates.
+        /** @var literal-string $currentYearFallback */
+        $currentYearFallback = (string) date('Y');
+        /** @var literal-string $openEndedMax */
+        $openEndedMax = "CASE WHEN dates.start_date IS NOT NULL AND dates.end_date IS NULL THEN {$currentYearFallback} ELSE COALESCE({$edYear}, 0) END";
+
+        if ($isSqlite) {
+            $minYearExpr = "MIN(MIN(COALESCE({$dvYear}, 9999), COALESCE({$sdYear}, 9999), COALESCE({$edYear}, 9999))) as min_year";
+            $maxYearExpr = "MAX(MAX(COALESCE({$dvYear}, 0), COALESCE({$sdYear}, 0), {$openEndedMax})) as max_year";
+        } else {
+            $minYearExpr = "MIN(LEAST(COALESCE({$dvYear}, 9999), COALESCE({$sdYear}, 9999), COALESCE({$edYear}, 9999))) as min_year";
+            $maxYearExpr = "MAX(GREATEST(COALESCE({$dvYear}, 0), COALESCE({$sdYear}, 0), {$openEndedMax})) as max_year";
+        }
+
+        $results = $this->publishedRows('dates', $scope)
+            ->join('date_types', 'dates.date_type_id', '=', 'date_types.id')
+            ->whereIn('date_types.slug', $activeSlugs)
+            ->select(
+                'date_types.slug',
+                DB::raw($minYearExpr),
+                DB::raw($maxYearExpr),
+            )
+            ->groupBy('date_types.slug')
+            ->orderBy('date_types.slug')
+            ->get();
+
+        $ranges = [];
+        foreach ($results as $row) {
+            $minYear = (int) $row->min_year;
+            $maxYear = (int) $row->max_year;
+
+            if ($minYear > 0 && $maxYear > 0 && $minYear <= $maxYear) {
+                $ranges[$row->slug] = [
+                    'min' => $minYear,
+                    'max' => $maxYear,
+                ];
+            }
+        }
+
+        return $ranges;
+    }
+
+    /**
+     * Min/max years of the published periods from "Spatial and Temporal Coverage".
+     *
+     * @return array{min: int, max: int}|null
+     */
+    private function coveragePeriodYearRange(?PortalScope $scope): ?array
+    {
+        $startYear = $this->yearExpression('geo_locations.start_date');
+        $endYear = $this->yearExpression(self::COVERAGE_PERIOD_END);
+        $periodEnd = self::COVERAGE_PERIOD_END;
+
+        $row = $this->publishedRows('geo_locations', $scope)
+            ->where(function (QueryBuilder $period): void {
+                $period->whereNotNull('geo_locations.start_date')
+                    ->orWhereNotNull('geo_locations.end_date');
+            })
+            ->selectRaw("MIN(COALESCE({$startYear}, {$endYear})) as min_year")
+            ->selectRaw("MAX({$startYear}) as max_start_year")
+            ->selectRaw("MAX({$endYear}) as max_end_year")
+            ->selectRaw("MAX(CASE WHEN {$periodEnd} IS NULL THEN 1 ELSE 0 END) as has_open_end")
+            ->first();
+
+        $minYear = (int) ($row->min_year ?? 0);
+        if ($row === null || $minYear <= 0) {
+            return null;
+        }
+
+        // An open end reaches the current year, as for dates.
+        $openEndYear = (int) $row->has_open_end === 1 ? (int) date('Y') : 0;
+
+        return [
+            'min' => $minYear,
+            'max' => max($minYear, (int) $row->max_start_year, (int) $row->max_end_year, $openEndYear),
+        ];
+    }
+
+    /** Rows of a resource-owned table that belong to published records in the portal scope. */
+    private function publishedRows(string $table, ?PortalScope $scope): QueryBuilder
+    {
+        return DB::table($table)
+            ->join('resources', "{$table}.resource_id", '=', 'resources.id')
+            ->join('landing_pages', 'landing_pages.resource_id', '=', 'resources.id')
+            ->leftJoin('resource_types', 'resource_types.id', '=', 'resources.resource_type_id')
+            ->where('landing_pages.is_published', true)
+            ->where('landing_pages.is_tombstone', false)
+            ->when($scope === PortalScope::DOI, function ($query): void {
+                $query->where(function ($typeQuery): void {
+                    $typeQuery
+                        ->whereNull('resource_types.slug')
+                        ->orWhere('resource_types.slug', '!=', PortalScope::PHYSICAL_SAMPLE_RESOURCE_TYPE);
+                });
+            })
+            ->when(
+                $scope === PortalScope::IGSN,
+                fn ($query) => $query->where('resource_types.slug', PortalScope::PHYSICAL_SAMPLE_RESOURCE_TYPE),
+            );
     }
 
     /**

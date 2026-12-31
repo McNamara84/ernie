@@ -1888,6 +1888,147 @@ describe('SetupLandingPageModal', () => {
             });
             expect(diagnostic).toHaveBeenCalledExactlyOnceWith('Failed to save landing page:', expect.any(ApiError));
         });
+
+        describe('rejected URLs', () => {
+            const ftpUrlMessage = 'The Download URL must use http or https protocol.';
+            const rejection = (errors: Record<string, string[]>) =>
+                new ApiError('Request failed', 422, { message: Object.values(errors)[0][0], errors });
+            const linkUrlInputs = () => screen.getAllByPlaceholderText('https://...');
+
+            beforeEach(() => {
+                const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+                return () => consoleError.mockRestore();
+            });
+
+            it('keeps the message at the download URL field until the URL is corrected', async () => {
+                const user = userEvent.setup();
+                mockModalGetRequests();
+                mockApi.post.mockRejectedValue(rejection({ ftp_url: [ftpUrlMessage] }));
+                await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+
+                const input = await openDownloadInput();
+                expect(input).not.toHaveAttribute('aria-invalid');
+                await user.type(input, 'ftp://example.org/data.zip');
+                await user.click(screen.getByRole('button', { name: 'Create Preview' }));
+
+                expect(await screen.findByText(ftpUrlMessage)).toBeInTheDocument();
+                expect(input).toBeInvalid();
+                expect(input).toHaveAccessibleDescription(ftpUrlMessage);
+
+                await user.type(input, '.gz');
+                expect(input).toHaveAccessibleDescription(ftpUrlMessage);
+
+                await user.clear(input);
+                await user.type(input, 'https://example.org/data.zip');
+                expect(screen.queryByText(ftpUrlMessage)).not.toBeInTheDocument();
+                expect(input).not.toHaveAttribute('aria-invalid');
+            });
+
+            it('keeps the message when a later save fails without a validation result', async () => {
+                const user = userEvent.setup();
+                mockModalGetRequests();
+                mockApi.post.mockRejectedValueOnce(rejection({ ftp_url: [ftpUrlMessage] })).mockRejectedValueOnce(new Error('Network error'));
+                await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+
+                const input = await openDownloadInput();
+                await user.type(input, 'ftp://example.org/data.zip');
+                await user.click(screen.getByRole('button', { name: 'Create Preview' }));
+                expect(await screen.findByText(ftpUrlMessage)).toBeInTheDocument();
+                await user.click(screen.getByRole('button', { name: 'Create Preview' }));
+
+                await waitFor(() => expect(mockedToastError).toHaveBeenLastCalledWith('Failed to save landing page configuration'));
+                expect(input).toHaveAccessibleDescription(ftpUrlMessage);
+            });
+
+            it('removes the message when a suggested URL replaces the rejected one', async () => {
+                const user = userEvent.setup();
+                mockModalGetRequests();
+                mockApi.post.mockRejectedValue(rejection({ ftp_url: [ftpUrlMessage] }));
+                await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+
+                const input = await openDownloadInput();
+                await user.type(input, 'ftp://');
+                await user.click(screen.getByRole('button', { name: 'Create Preview' }));
+                expect(await screen.findByText(ftpUrlMessage)).toBeInTheDocument();
+
+                // Reopening the field lists all suggestions, because leaving it reset the filter.
+                await user.click(input);
+                await user.click(await screen.findByRole('option', { name: /datapub\.gfz\.de\/download/ }));
+                expect(screen.queryByText(ftpUrlMessage)).not.toBeInTheDocument();
+                expect(input).not.toHaveAttribute('aria-invalid');
+            });
+
+            it('does not show the message again after the download URL is removed and added anew', async () => {
+                const user = userEvent.setup();
+                mockModalGetRequests();
+                mockApi.post.mockRejectedValue(rejection({ ftp_url: [ftpUrlMessage] }));
+                await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+
+                await user.type(await openDownloadInput(), 'ftp://example.org/data.zip');
+                await user.click(screen.getByRole('button', { name: 'Create Preview' }));
+                expect(await screen.findByText(ftpUrlMessage)).toBeInTheDocument();
+
+                await user.click(screen.getByRole('button', { name: 'Remove download URL' }));
+                expect(await openDownloadInput()).not.toHaveAttribute('aria-invalid');
+                expect(screen.queryByText(ftpUrlMessage)).not.toBeInTheDocument();
+            });
+
+            it('shows the message at the field when the preview is rejected', async () => {
+                const user = userEvent.setup();
+                const { close, previewWindow } = createPreopenedPreviewWindow();
+                vi.stubGlobal('open', vi.fn().mockReturnValue(previewWindow));
+                mockModalGetRequests();
+                mockApi.post.mockRejectedValue(rejection({ ftp_url: [ftpUrlMessage] }));
+                await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+
+                const input = await openDownloadInput();
+                await user.type(input, 'ftp://example.org/data.zip');
+                await user.click(screen.getByRole('button', { name: /^Preview$/i }));
+
+                expect(await screen.findByText(ftpUrlMessage)).toBeInTheDocument();
+                expect(input).toHaveAccessibleDescription(ftpUrlMessage);
+                expect(close).toHaveBeenCalledTimes(1);
+                vi.unstubAllGlobals();
+            });
+
+            it('marks the additional link that the server rejected, although incomplete links are not sent', async () => {
+                const linkMessage = 'The Additional Link URL must use http or https protocol.';
+                const user = userEvent.setup();
+                mockModalGetRequests({
+                    landingPage: {
+                        ...mockExistingConfig,
+                        links: [
+                            { id: 1, url: 'https://example.org/a', label: 'A', kind: 'download', position: 0 },
+                            { id: 2, url: 'https://example.org/unnamed', label: '', kind: 'download', position: 1 },
+                            { id: 3, url: 'ftp://example.org/b', label: 'B', kind: 'download', position: 2 },
+                        ],
+                    },
+                });
+                mockApi.put.mockRejectedValue(rejection({ 'links.1.url': [linkMessage] }));
+                await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
+
+                await user.click(await screen.findByRole('button', { name: 'Update' }));
+                expect(await screen.findByText(linkMessage)).toBeInTheDocument();
+                const [first, unnamed, rejected] = linkUrlInputs();
+                expect(first).not.toHaveAttribute('aria-invalid');
+                expect(unnamed).not.toHaveAttribute('aria-invalid');
+                expect(rejected).toBeInvalid();
+                expect(rejected).toHaveAccessibleDescription(linkMessage);
+
+                // The message belongs to the link, not to its place in the list.
+                await user.click(screen.getAllByRole('button', { name: 'Remove link' })[0]);
+                expect(linkUrlInputs()[1]).toHaveAccessibleDescription(linkMessage);
+                expect(linkUrlInputs()[0]).not.toHaveAttribute('aria-invalid');
+
+                await user.type(linkUrlInputs()[1], '/c');
+                expect(linkUrlInputs()[1]).toHaveAccessibleDescription(linkMessage);
+                await user.clear(linkUrlInputs()[1]);
+                await user.type(linkUrlInputs()[1], 'https://example.org/b');
+                expect(screen.queryByText(linkMessage)).not.toBeInTheDocument();
+                expect(linkUrlInputs()[1]).not.toHaveAttribute('aria-invalid');
+            });
+        });
     });
 
     describe('Close Behavior', () => {

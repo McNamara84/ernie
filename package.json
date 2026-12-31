@@ -193,6 +193,9 @@
     "deepmerge": "$deepmerge",
     "remarkable": {
       "argparse": "^2.0.1"
+    },
+    "swagger-ui-react": {
+      "js-yaml": "^4.3.3"
     }
   },
   "allowScripts": {
