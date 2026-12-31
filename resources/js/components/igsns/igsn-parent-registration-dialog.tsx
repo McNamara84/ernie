@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { formatNumber } from '@/lib/format';
 
 export interface IgsnRegistrationPlan {
     parents: { id: number; identifier: string; title: string | null }[];
@@ -44,7 +45,8 @@ export function IgsnParentRegistrationDialog({ plan, issues, submitting, onCance
                 {plan && (
                     <>
                         <p className="text-sm">
-                            {plan.total - plan.parents.length} selected · {plan.parents.length} additional parents · {plan.total} total
+                            {formatNumber(plan.total - plan.parents.length)} selected · {formatNumber(plan.parents.length)} additional parents ·{' '}
+                            {formatNumber(plan.total)} total
                             {Boolean(plan.already_registered) && ` · ${plan.already_registered} already registered`}
                         </p>
                         <ol

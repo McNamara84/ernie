@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import type { IgsnSampleRow } from '@/hooks/use-igsn-hierarchy';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const INDENT = 24;
@@ -86,7 +87,7 @@ export function IgsnHierarchyCell({ row, filtered, disabled, onToggle }: IgsnHie
                         {filtered && <span className="sr-only">Matching sample</span>}
                         {!filtered && hasChildren && (
                             <div className="text-xs text-muted-foreground">
-                                {childCount} {childCount === 1 ? 'child' : 'children'}
+                                {formatNumber(childCount)} {childCount === 1 ? 'child' : 'children'}
                             </div>
                         )}
                     </>

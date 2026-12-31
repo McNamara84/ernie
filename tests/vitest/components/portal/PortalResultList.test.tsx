@@ -99,7 +99,7 @@ describe('PortalResultList', () => {
             expect(screen.getByText(/showing 1-3 of 3 results/i)).toBeInTheDocument();
         });
 
-        it('formats large result counts with locale separators', () => {
+        it('separates thousands in large result counts with a comma', () => {
             const pagination = createMockPagination({
                 from: 1,
                 to: 12,
@@ -107,8 +107,7 @@ describe('PortalResultList', () => {
             });
             render(<PortalResultList {...defaultProps} pagination={pagination} />);
 
-            // Should show localized number (1,500 in en-US or 1.500 in de-DE)
-            expect(screen.getByText(/showing 1-12 of 1[,.]500 results/i)).toBeInTheDocument();
+            expect(screen.getByText(/showing 1-12 of 1,500 results/i)).toBeInTheDocument();
         });
 
         it('keeps next-page navigation available while the total is pending', () => {

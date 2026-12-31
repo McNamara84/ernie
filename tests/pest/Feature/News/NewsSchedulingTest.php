@@ -35,7 +35,7 @@ it('rejects all overlap shapes but allows adjacent intervals', function (string 
         $response->assertOk();
     } else {
         $response->assertUnprocessable()->assertJsonValidationErrors('starts_at');
-        expect($response->json('errors.starts_at.0'))->toContain('Existing maintenance', 'Europe/Berlin');
+        expect($response->json('errors.starts_at.0'))->toContain('Existing maintenance', '2030-01-20 11:00 +01:00 – 2030-01-20 13:00 +01:00', 'Europe/Berlin');
     }
     expect($news->fresh()->is_scheduled)->toBe($allowed);
 })->with([

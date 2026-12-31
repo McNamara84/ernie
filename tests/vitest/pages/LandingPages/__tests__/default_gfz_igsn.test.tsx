@@ -261,8 +261,8 @@ describe('DefaultGfzIgsnTemplate', () => {
 
     describe('Layout Structure', () => {
         it.each([
-            { embargoDue: false, notice: 'The data is under embargo until 01.01.2027.' },
-            { embargoDue: true, notice: 'The data embargo expired on 01.01.2027; data is awaiting manual release.' },
+            { embargoDue: false, notice: 'The data is under embargo until 2027-01-01.' },
+            { embargoDue: true, notice: 'The data embargo expired on 2027-01-01; data is awaiting manual release.' },
         ])('shows a hidden embargo status until manual release when embargoDue=$embargoDue', ({ embargoDue, notice }) => {
             mockUsePage.mockReturnValue({
                 props: {

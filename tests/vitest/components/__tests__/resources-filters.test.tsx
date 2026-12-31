@@ -34,6 +34,12 @@ describe('ResourcesFilters', () => {
         expect(screen.getByLabelText('Filter by last update date range')).toBeInTheDocument();
     });
 
+    it('separates thousands in the result counter with a comma', () => {
+        render(<ResourcesFilters filters={{}} onFilterChange={vi.fn()} filterOptions={defaultFilterOptions} resultCount={5669} totalCount={5669} />);
+
+        expect(screen.getByText('5,669')).toBeInTheDocument();
+    });
+
     it('names the first saved filter like the column and keeps its fields labelled', async () => {
         const user = userEvent.setup();
 

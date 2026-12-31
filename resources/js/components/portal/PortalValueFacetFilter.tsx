@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PortalValueFacet } from '@/types/portal';
 
@@ -117,7 +118,7 @@ export function PortalValueFacetFilter({
                                 {option.label}
                             </span>
                             <span className={cn('text-xs text-muted-foreground tabular-nums', wrapLabels && 'mt-0.5 shrink-0')}>
-                                {option.count.toLocaleString('en-US')}
+                                {formatNumber(option.count)}
                             </span>
                         </label>
                     ))}

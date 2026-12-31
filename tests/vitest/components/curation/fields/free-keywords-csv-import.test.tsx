@@ -330,7 +330,7 @@ ${longKeyword}`;
             await user.upload(fileInput, file);
 
             await waitFor(() => {
-                expect(screen.getByText(/Too many keywords. Maximum is 1000/)).toBeInTheDocument();
+                expect(screen.getByText(/Too many keywords. Maximum is 1,000, found 1,001/)).toBeInTheDocument();
             });
         });
 

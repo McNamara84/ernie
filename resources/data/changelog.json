@@ -172,6 +172,10 @@
             {
                 "title": "Date of the last change after removed duplicate keywords",
                 "description": "If an admin removed duplicate keywords from Resources on the server, the Resources list kept the old date under Updated and the old order. It now shows the new date and sorts by it."
+            },
+            {
+                "title": "One format for dates and numbers",
+                "description": "Dates and numbers depended on the page and on the language of the browser, for example 25. Dez. 2026 or 30.06.2027, and 5.669 for five thousand. ERNIE now shows every date as 2026-12-25, every time as 10:54, and every number as 5,669, also on landing pages and in emails. If your browser is set to German, you can still type 30.06.2027 in the Data Editor. Fields with the date picker of the browser, for example the deadline in Tracking, keep the format of the browser."
             }
         ]
     },

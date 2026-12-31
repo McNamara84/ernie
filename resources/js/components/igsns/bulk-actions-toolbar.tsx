@@ -2,6 +2,7 @@ import { CloudUpload, Globe, Trash2, Users } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { formatNumber } from '@/lib/format';
 
 interface BulkActionsToolbarProps {
     selectedCount: number;
@@ -42,7 +43,7 @@ export function BulkActionsToolbar({
     return (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/50 px-4 py-2">
             <span className="text-sm text-muted-foreground">
-                {selectedCount} {selectedCount === 1 ? 'item' : 'items'} selected
+                {formatNumber(selectedCount)} {selectedCount === 1 ? 'item' : 'items'} selected
             </span>
             <div className="flex flex-wrap items-center gap-2">
                 {onSendReviewLinks && (

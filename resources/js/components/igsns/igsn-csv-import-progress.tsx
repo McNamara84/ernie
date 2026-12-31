@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import type { useIgsnCsvImport } from '@/hooks/use-igsn-csv-import';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { dashboard } from '@/routes';
 import { index as igsns } from '@/routes/igsns';
 
@@ -71,10 +72,10 @@ export function IgsnCsvImportProgress({ upload }: { upload: CsvImport }) {
                     {failed || partial ? <AlertCircle className="size-4" /> : <CheckCircle2 className="size-4 text-green-600" />}
                     <AlertTitle>{failed ? 'IGSN import failed' : partial ? 'IGSN import completed with errors' : 'IGSN import complete'}</AlertTitle>
                     <AlertDescription>
-                        <span className="font-medium">{run.filename}</span> imported {run.created} IGSN resource(s).
+                        <span className="font-medium">{run.filename}</span> imported {formatNumber(run.created)} IGSN resource(s).
                         {failed && run.message && <p>{run.message}</p>}
-                        {partial && <p>{run.failed} row(s) could not be saved.</p>}
-                        {remaining > 0 && <p>{remaining} row(s) were not processed.</p>}
+                        {partial && <p>{formatNumber(run.failed)} row(s) could not be saved.</p>}
+                        {remaining > 0 && <p>{formatNumber(remaining)} row(s) were not processed.</p>}
                     </AlertDescription>
                 </Alert>
                 {run.errors.length > 0 && (
@@ -149,18 +150,18 @@ export function IgsnCsvImportProgress({ upload }: { upload: CsvImport }) {
                     {run?.filename ?? filename}
                     {paused && run.pause_expires_at && (
                         <p>
-                            Resume before <time dateTime={run.pause_expires_at}>{new Date(run.pause_expires_at).toLocaleString()}</time> (local time).
-                            After that, the import expires. Saved samples remain available.
+                            Resume before <time dateTime={run.pause_expires_at}>{formatDateTime(run.pause_expires_at)}</time> (local time). After
+                            that, the import expires. Saved samples remain available.
                         </p>
                     )}
                     {run && total > 0 && (
                         <p>
-                            {run.processed} of {total} rows processed
+                            {formatNumber(run.processed)} of {formatNumber(total)} rows processed
                         </p>
                     )}
                     {run?.pace && (
                         <p>
-                            {run.pace.rowsPerMinute} rows/min · About {run.pace.minutesRemaining} min remaining
+                            {formatNumber(run.pace.rowsPerMinute)} rows/min · About {run.pace.minutesRemaining} min remaining
                         </p>
                     )}
                 </AlertDescription>

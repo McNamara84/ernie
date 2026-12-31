@@ -927,7 +927,7 @@ describe('DataCiteForm', () => {
             const start = screen.getByRole('textbox', { name: 'Start Date' });
             const end = screen.getByRole('textbox', { name: 'End Date' });
             expect(start).toHaveValue('2020-06');
-            expect(end).toHaveValue('24.09.2020');
+            expect(end).toHaveValue('2020-09-24');
 
             await user.clear(end);
             await user.type(end, '25.09.2020');

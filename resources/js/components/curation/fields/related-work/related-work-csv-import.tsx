@@ -2,6 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { formatNumber } from '@/lib/format';
 import { checkIdentifiers, supportsChecksum } from '@/lib/identifier-checksum';
 import { readRelatedWorkCsv } from '@/lib/related-work-csv';
 import { isSwhidCandidate, normalizeSwhid, validateSwhid } from '@/lib/swhid';
@@ -274,8 +275,9 @@ function ChecksumNotice({ result }: { result: RelatedWorkCsvResult | null }) {
                 ) : (
                     <div className="space-y-2">
                         <p className="font-semibold">
-                            Found {warnings.length} identifier{several ? 's' : ''} with a wrong check digit. The {several ? 'rows are' : 'row is'}{' '}
-                            still imported. Save Draft keeps {several ? 'them' : 'it'}, but Validate rejects {several ? 'them' : 'it'}.
+                            Found {formatNumber(warnings.length)} identifier{several ? 's' : ''} with a wrong check digit. The{' '}
+                            {several ? 'rows are' : 'row is'} still imported. Save Draft keeps {several ? 'them' : 'it'}, but Validate rejects{' '}
+                            {several ? 'them' : 'it'}.
                         </p>
                         <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
                             {warnings.slice(0, MAX_LISTED_WARNINGS).map((warning) => (
@@ -319,7 +321,7 @@ export default function RelatedWorkCsvImport({
             <ChecksumNotice result={csv.result} />
 
             {canImport && (
-                <CsvImportSuccess message={`Successfully parsed ${works.length} related work${works.length > 1 ? 's' : ''}.`}>
+                <CsvImportSuccess message={`Successfully parsed ${formatNumber(works.length)} related work${works.length > 1 ? 's' : ''}.`}>
                     <CsvImportPreviewList
                         items={works.map((work) => `${work.relationType}: ${work.identifier} (${work.identifierType}) ${work.citationLabel ?? ''}`)}
                         limit={PREVIEW_COUNT}

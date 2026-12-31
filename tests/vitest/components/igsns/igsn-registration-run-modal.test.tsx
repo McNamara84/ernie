@@ -66,7 +66,7 @@ describe('IgsnRegistrationRunModal', () => {
 
         render(<IgsnRegistrationRunModal open onOpenChange={vi.fn()} initialRun={baseRun} />);
 
-        expect(await screen.findByText('275 / 1000')).toBeInTheDocument();
+        expect(await screen.findByText('275 / 1,000')).toBeInTheDocument();
         expect(screen.getByText('DataCite Test')).toBeInTheDocument();
         expect(screen.getByText('Registering at DataCite')).toBeInTheDocument();
         expect(screen.getByText('725')).toBeInTheDocument();
@@ -318,7 +318,7 @@ describe('IgsnRegistrationRunModal', () => {
 
         expect(screen.getByText('10.60510/PERSISTENT-ISSUE')).toBeInTheDocument();
         expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
-        expect(screen.getByText('276 / 1000')).toBeInTheDocument();
+        expect(screen.getByText('276 / 1,000')).toBeInTheDocument();
     });
 
     it('requests cancellation without closing the dialog', async () => {

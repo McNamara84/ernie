@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { apiErrorBody, apiErrorMessage, apiRequest, isApiStatus } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 
 export interface IgsnRegistrationRun {
@@ -273,7 +274,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                                         <div className="flex justify-between text-sm">
                                             <span>Progress</span>
                                             <span>
-                                                {run.processed} / {run.total}
+                                                {formatNumber(run.processed)} / {formatNumber(run.total)}
                                             </span>
                                         </div>
                                         <Progress value={progress} />
@@ -295,7 +296,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                                             ] as Array<[string, number]>
                                         ).map(([label, value]) => (
                                             <div key={label} className="rounded-md border p-3 text-center">
-                                                <p className="text-2xl font-semibold">{value}</p>
+                                                <p className="text-2xl font-semibold">{formatNumber(value)}</p>
                                                 <p className="text-xs text-muted-foreground">{label}</p>
                                             </div>
                                         ))}
@@ -319,8 +320,9 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                                     <CheckCircle2 className="text-green-600" />
                                     <AlertTitle>IGSN registration completed</AlertTitle>
                                     <AlertDescription>
-                                        {run.registered} registered{run.updated ? ` and ${run.updated} updated` : ''} successfully.
-                                        {run.already_registered ? ` ${run.already_registered} already registered.` : ''}
+                                        {formatNumber(run.registered)} registered{run.updated ? ` and ${formatNumber(run.updated)} updated` : ''}{' '}
+                                        successfully.
+                                        {run.already_registered ? ` ${formatNumber(run.already_registered)} already registered.` : ''}
                                     </AlertDescription>
                                 </Alert>
                             )}
@@ -328,7 +330,7 @@ export function IgsnRegistrationRunModal({ open, onOpenChange, initialRun, onRun
                             {issues && issues.pagination.total > 0 && (
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <h3 className="font-medium">Issues ({issues.pagination.total})</h3>
+                                        <h3 className="font-medium">Issues ({formatNumber(issues.pagination.total)})</h3>
                                         <span className="text-xs text-muted-foreground">
                                             Page {issues.pagination.current_page} of {issues.pagination.last_page}
                                         </span>

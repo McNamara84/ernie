@@ -81,10 +81,10 @@ describe('PID4INST diagnostics', () => {
         await screen.findByText(/Use Update Now to refresh both sources/);
         await userEvent.click(screen.getByRole('button', { name: 'Update Now' }));
         await screen.findByText(/last registry update excluded 1 instrument\./);
-        expect(screen.getByText(`${(3914).toLocaleString()} instruments`)).toBeInTheDocument();
+        expect(screen.getByText('3,914 instruments')).toBeInTheDocument();
         rerender(<PidSettingsCard {...props} pidSettings={[{ ...setting, isActive: false }]} />);
         expect(screen.getByText(/last registry update excluded 1 instrument\./)).toBeInTheDocument();
-        expect(screen.getByText(`${(3914).toLocaleString()} instruments`)).toBeInTheDocument();
+        expect(screen.getByText('3,914 instruments')).toBeInTheDocument();
         rerender(
             <PidSettingsCard
                 {...props}
@@ -92,7 +92,7 @@ describe('PID4INST diagnostics', () => {
             />,
         );
         expect(screen.getByText(/last registry update excluded 1 instrument\./)).toBeInTheDocument();
-        expect(screen.queryByText(`${(3915).toLocaleString()} instruments`)).not.toBeInTheDocument();
+        expect(screen.queryByText('3,915 instruments')).not.toBeInTheDocument();
         rerender(<PidSettingsCard {...props} pidSettings={[{ ...setting, itemCount: 4, excludedCount: 0 }]} />);
         expect(screen.getByText('4 instruments')).toBeInTheDocument();
         expect(screen.queryByText(/last registry update excluded/)).not.toBeInTheDocument();

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { formatNumber } from '@/lib/format';
 import { compareMapCategoryKeys, getMapCategoryColor, getMapCategoryLabel, getMaterialCategoryStyle, isIgsnType } from '@/lib/portal-map-config';
 import type { PortalMapFeature, PortalMapVisualizationDimension, PortalResource } from '@/types/portal';
 
@@ -109,9 +110,9 @@ export function PortalMapLegend({ resources = [], features = [] }: PortalMapLege
                             <span>{entry.label}</span>
                             <span
                                 className="ml-auto text-muted-foreground tabular-nums"
-                                aria-label={`${entry.count} ${entry.count === 1 ? 'location' : 'locations'}`}
+                                aria-label={`${formatNumber(entry.count)} ${entry.count === 1 ? 'location' : 'locations'}`}
                             >
-                                {entry.count.toLocaleString()}
+                                {formatNumber(entry.count)}
                             </span>
                         </div>
                     );

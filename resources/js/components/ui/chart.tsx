@@ -4,6 +4,7 @@ import * as React from 'react';
 import type { TooltipValueType } from 'recharts';
 import * as RechartsPrimitive from 'recharts';
 
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 // Format: { THEME_NAME: CSS_SELECTOR }
@@ -227,7 +228,7 @@ function ChartTooltipContent({
                                             {item.value != null && (
                                                 <span className="font-mono font-medium tabular-nums text-foreground">
                                                     {typeof item.value === 'number'
-                                                        ? item.value.toLocaleString()
+                                                        ? formatNumber(item.value)
                                                         : String(item.value)}
                                                 </span>
                                             )}

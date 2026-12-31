@@ -45,13 +45,13 @@ async function saveDraft(page: Page) {
 test.describe('Date validation in the German locale', () => {
     test.use({ viewport: { width: 1129, height: 946 }, locale: 'de-DE', timezoneId: 'Europe/Berlin' });
 
-    test('saves a German date as ISO after browsing historical years and restores its localized value', async ({ page }) => {
+    test('saves a German date as ISO after browsing historical years and restores it', async ({ page }) => {
         const section = await prefillDates(page, []);
         await section.getByRole('button', { name: 'Add Date', exact: true }).click();
         const date = section.getByRole('textbox', { name: 'Date', exact: true });
         await date.fill('24.09.2020');
         await date.blur();
-        await expect(date).toHaveValue('24.09.2020');
+        await expect(date).toHaveValue('2020-09-24');
 
         await section.getByRole('button', { name: 'Choose date', exact: true }).click();
         const year = page.locator('[data-slot="popover-content"][data-state="open"]').getByRole('spinbutton', { name: 'Year' });
@@ -65,7 +65,7 @@ test.describe('Date validation in the German locale', () => {
         expect(payload.dates[0].startDate).toBe('2020-09-24');
         await page.goto('/editor?resourceId=' + id);
         const reopened = await openDates(page);
-        await expect(reopened.getByRole('textbox', { name: 'Date', exact: true })).toHaveValue('24.09.2020', { timeout: 60_000 });
+        await expect(reopened.getByRole('textbox', { name: 'Date', exact: true })).toHaveValue('2020-09-24', { timeout: 60_000 });
     });
 
     test('removes the only date from a saved draft and can add a date after reopening', async ({ page }) => {
@@ -152,17 +152,17 @@ test.describe('Date validation in the German locale', () => {
         await expect(picker.getByRole('button', { name: 'Go to the Previous Month' })).toHaveAttribute('aria-disabled', 'true');
         await year.fill('1661');
         await year.press('Enter');
-        await expect(start).toHaveValue('01.01.0001');
+        await expect(start).toHaveValue('0001-01-01');
         const label = await page.evaluate(() => new Date(1661, 0, 2).toLocaleDateString());
         await picker.locator('button[data-day="' + label + '"]').click();
-        await expect(start).toHaveValue('02.01.1661');
+        await expect(start).toHaveValue('1661-01-02');
         await expect(page.locator('[data-slot="popover-content"] [data-slot="calendar"]')).toBeHidden();
         await section.getByRole('button', { name: 'Choose end date', exact: true }).click();
         await expect(year).toHaveValue('9999');
         await expect(picker.getByRole('button', { name: 'Go to the Next Month' })).toHaveAttribute('aria-disabled', 'true');
         await expect(picker.getByRole('option')).toHaveCount(12);
         await page.keyboard.press('Escape');
-        await expect(end).toHaveValue('31.12.9999');
+        await expect(end).toHaveValue('9999-12-31');
         const { payload } = await saveDraft(page);
         expect(payload.dates).toEqual([{ dateType: 'collected', dateMode: 'range', startDate: '1661-01-02', endDate: '9999-12-31' }]);
     });
@@ -232,7 +232,7 @@ test.describe('Editor calendar dropdowns', () => {
 
     for (const scenario of [
         { name: 'existing ISO date on desktop', locale: 'en-GB', width: 1280, initial: '2020-09-24', expected: '1900-02-02' },
-        { name: 'empty German date on mobile', locale: 'de-DE', width: 375, initial: '', expected: '02.02.1900' },
+        { name: 'empty German date on mobile', locale: 'de-DE', width: 375, initial: '', expected: '1900-02-02' },
     ]) {
         test.describe(scenario.name, () => {
             test.use({ locale: scenario.locale, viewport: { width: scenario.width, height: 900 } });

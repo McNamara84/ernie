@@ -290,8 +290,8 @@ describe('Users/Index', () => {
         render(<Index {...defaultProps} />);
 
         // Check for formatted dates
-        expect(screen.getByText('Jan 1, 2024')).toBeInTheDocument();
-        expect(screen.getByText('Jun 15, 2024')).toBeInTheDocument();
+        expect(screen.getByText('2024-01-01')).toBeInTheDocument();
+        expect(screen.getByText('2024-06-15')).toBeInTheDocument();
     });
 
     it('shows alert when no users exist', () => {

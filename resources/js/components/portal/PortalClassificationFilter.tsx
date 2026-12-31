@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { formatNumber } from '@/lib/format';
 import type { PortalClassificationFacetGroup } from '@/types/portal';
 
 interface PortalClassificationFilterProps {
@@ -91,7 +92,7 @@ export function PortalClassificationFilter({ groups, selectedValues, onSelection
                                         <span className="min-w-0 flex-1 truncate text-sm" title={option.label}>
                                             {option.label}
                                         </span>
-                                        <span className="text-xs text-muted-foreground tabular-nums">{option.count.toLocaleString('en-US')}</span>
+                                        <span className="text-xs text-muted-foreground tabular-nums">{formatNumber(option.count)}</span>
                                     </label>
                                 ))}
                             </div>

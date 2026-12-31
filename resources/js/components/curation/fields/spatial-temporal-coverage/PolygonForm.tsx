@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatNumber } from '@/lib/format';
 
 import CoordinateCsvImport from './coordinate-csv-import';
 import { isValidPolygonPoint } from './coordinate-points';
@@ -264,7 +265,7 @@ export default function PolygonForm({ entry, apiKey, onBatchChange }: PolygonFor
                 {/* Right Column: Coordinates Table */}
                 <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                        <Label className="text-sm font-medium">Polygon Points ({points.length})</Label>
+                        <Label className="text-sm font-medium">Polygon Points ({formatNumber(points.length)})</Label>
                         <div className="flex gap-2">
                             <Button type="button" variant="outline" size="sm" onClick={handleAddPoint}>
                                 <Plus className="mr-2 h-4 w-4" />

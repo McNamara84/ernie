@@ -49,6 +49,7 @@ import { handleXmlFiles } from '@/lib/datacite-upload';
 import { openDetachedTab } from '@/lib/detached-tab';
 import { validateDOIFormat } from '@/lib/doi-validation';
 import { downloadFile, exportValidationErrors } from '@/lib/download';
+import { formatDate, formatNumber } from '@/lib/format';
 import {
     clearStoredResourceCommunityFilter,
     persistResourceCommunityFilter,
@@ -309,7 +310,7 @@ const normalizeDeleteStatus = (resource: Resource): ResourceDeleteStatus => {
 };
 
 const formatDeleteStatusCount = (status: ResourceDeleteStatus, count: number): string =>
-    `${count} ${DELETE_STATUS_LABELS[status]} ${count === 1 ? 'resource' : 'resources'}`;
+    `${formatNumber(count)} ${DELETE_STATUS_LABELS[status]} ${count === 1 ? 'resource' : 'resources'}`;
 
 const getResourceActionLabel = (resource: Resource): string => resource.title ?? resource.doi ?? `Resource #${resource.id}`;
 
@@ -695,14 +696,8 @@ const getDateDetails = (isoDate: string | null): DateDetails => {
             return { label: '-', iso: null };
         }
 
-        const formatter = new Intl.DateTimeFormat(undefined, {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-        });
-
         return {
-            label: formatter.format(date),
+            label: formatDate(date),
             iso: date.toISOString(),
         };
     } catch {
@@ -1275,10 +1270,10 @@ function ResourcesPage({
 
             const { success = [], failed = [] } = updates ?? {};
             if (success.length > 0) {
-                toast.success(`${success.length} ${success.length === 1 ? 'resource' : 'resources'} updated at DataCite`);
+                toast.success(`${formatNumber(success.length)} ${success.length === 1 ? 'resource' : 'resources'} updated at DataCite`);
             }
             if (failed.length > 0) {
-                toast.error(`${failed.length} failed: ${failed[0].reason}`);
+                toast.error(`${formatNumber(failed.length)} failed: ${failed[0].reason}`);
             }
             router.reload({ only: ['resources', 'pagination'] });
             setSelectedIds(new Set());
@@ -1419,7 +1414,9 @@ function ResourcesPage({
                 onSuccess: () => {
                     setSelectedIds(new Set());
                     setIsDeleteDialogOpen(false);
-                    toast.success(deleteCount === 1 ? 'Resource deleted successfully.' : `${deleteCount} resources deleted successfully.`);
+                    toast.success(
+                        deleteCount === 1 ? 'Resource deleted successfully.' : `${formatNumber(deleteCount)} resources deleted successfully.`,
+                    );
                 },
                 onError: (errors) => {
                     toast.error(resolveBatchDeleteErrorMessage(errors, getDefaultBatchDeleteErrorMessage(deleteCount)));
@@ -1538,7 +1535,7 @@ function ResourcesPage({
                     method: 'POST',
                     body: { ids: selectedResourceIds, format },
                 });
-                toast.success(`${selectedResourceIds.length} resources exported as ZIP.`);
+                toast.success(`${formatNumber(selectedResourceIds.length)} resources exported as ZIP.`);
             } catch (error) {
                 console.error('Failed to export resource ZIP:', error);
                 toast.error(apiErrorMessage(error, 'Failed to export resources'));
@@ -1569,7 +1566,7 @@ function ResourcesPage({
     );
 
     const formatSelectionCount = useCallback((count: number, singular: string, plural: string): string => {
-        return `${count} ${count === 1 ? singular : plural}`;
+        return `${formatNumber(count)} ${count === 1 ? singular : plural}`;
     }, []);
 
     const selectedWithoutLandingPageCount = selectedResources.filter((resource) => !resource.landingPage).length;
@@ -2304,7 +2301,7 @@ function ResourcesPage({
 
                                     {!loading && !pagination.has_more && sortedResources.length > 0 && (
                                         <div className="py-4 text-center text-sm text-muted-foreground">
-                                            All resources have been loaded ({pagination.total ?? sortedResources.length} total)
+                                            All resources have been loaded ({formatNumber(pagination.total ?? sortedResources.length)} total)
                                         </div>
                                     )}
                                 </div>
@@ -2416,9 +2413,9 @@ function ResourcesPage({
                     <AlertDialogHeader>
                         <AlertDialogTitle>Update metadata?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This sends the saved metadata for {selectedCount} {selectedCount === 1 ? 'resource' : 'resources'} to DataCite, updating
-                            existing DOIs one by one. It does not save unsaved editor changes or create a new DOI. Some updates may succeed even if
-                            others fail; check the results before retrying.
+                            This sends the saved metadata for {formatNumber(selectedCount)} {selectedCount === 1 ? 'resource' : 'resources'} to
+                            DataCite, updating existing DOIs one by one. It does not save unsaved editor changes or create a new DOI. Some updates may
+                            succeed even if others fail; check the results before retrying.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -2450,9 +2447,9 @@ function ResourcesPage({
                     <div className="space-y-4 text-sm" data-testid="resources-delete-confirmation-groups">
                         {publishedDeleteCount > 0 && !canDeletePublishedResources && (
                             <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-destructive">
-                                You have selected {selectedCount} {selectedCount === 1 ? 'resource' : 'resources'} for deletion. Of these,{' '}
-                                {publishedDeleteCount} {publishedDeleteCount === 1 ? 'resource cannot' : 'resources cannot'} be deleted because{' '}
-                                {publishedDeleteCount === 1 ? 'it is' : 'they are'} already registered.
+                                You have selected {formatNumber(selectedCount)} {selectedCount === 1 ? 'resource' : 'resources'} for deletion. Of
+                                these, {formatNumber(publishedDeleteCount)} {publishedDeleteCount === 1 ? 'resource cannot' : 'resources cannot'} be
+                                deleted because {publishedDeleteCount === 1 ? 'it is' : 'they are'} already registered.
                             </div>
                         )}
 
@@ -2539,7 +2536,7 @@ function ResourcesPage({
                                 ? 'Deleting...'
                                 : selectedDeletableDeleteCount === 1
                                   ? 'Delete Resource'
-                                  : `Delete ${selectedDeletableDeleteCount} Resources`}
+                                  : `Delete ${formatNumber(selectedDeletableDeleteCount)} Resources`}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

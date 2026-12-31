@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePortalKeywordSuggestions } from '@/hooks/use-portal-keyword-suggestions';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PortalBasePath } from '@/types/portal';
 
@@ -187,7 +188,7 @@ export function PortalSearchInput({
                                     >
                                         <Tag className="h-3.5 w-3.5 shrink-0" />
                                         <span className="min-w-0 flex-1 truncate">{suggestion.value}</span>
-                                        <span className="text-xs text-muted-foreground tabular-nums">{suggestion.count}</span>
+                                        <span className="text-xs text-muted-foreground tabular-nums">{formatNumber(suggestion.count)}</span>
                                     </li>
                                 ))
                             )}
