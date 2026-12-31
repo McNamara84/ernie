@@ -25,6 +25,9 @@ final class PortalFilterService
 
     private const PAGE_SIZES = ['20', '50', '100'];
 
+    /** Far above every real page. Without a limit, the offset of a huge number does not fit into an integer. */
+    private const int MAX_PAGE = 1_000_000;
+
     private const WORLD_BOUNDS = ['north' => 90.0, 'south' => -90.0, 'east' => 180.0, 'west' => -180.0];
 
     /**
@@ -108,7 +111,7 @@ final class PortalFilterService
             'community' => $this->normalizeStringFilters($request->query('community', [])),
             'bounds' => $this->mapFilterEnabled($request) ? $this->parseBounds($request) : null,
             'temporal' => $this->parseTemporal($request, $temporalRange),
-            'page' => max(1, (int) $request->query('page', 1)),
+            'page' => min(self::MAX_PAGE, max(1, (int) $request->query('page', 1))),
             'per_page' => self::perPage($request),
         ];
     }
