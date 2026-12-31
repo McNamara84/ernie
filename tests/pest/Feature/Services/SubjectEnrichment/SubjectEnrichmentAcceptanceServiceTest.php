@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\AssistantSuggestion;
 use App\Models\Resource;
+use App\Models\ResourceListingProjection;
 use App\Models\Subject;
 use App\Services\SubjectEnrichment\SubjectEnrichmentAcceptanceService;
 use App\Services\SubjectEnrichment\SubjectEnrichmentDiscoveryService;
@@ -310,6 +311,21 @@ it('accepts controlled GCMD suggestions and preserves the imported subject text'
         ->and($subject->classification_code)->toBeNull()
         ->and($subject->breadcrumb_path)->toBe('EARTH SCIENCE > ATMOSPHERE > AEROSOLS > PARTICULATE MATTER')
         ->and($subject->getAttribute('language'))->toBe('en');
+});
+
+it('refreshes the updated date of the Resources list after acceptance', function (): void {
+    subjectAcceptancePutVocabulary('gcmd-science-keywords.json', subjectAcceptanceGcmdData());
+
+    $resource = Resource::factory()->create();
+    $subject = subjectAcceptanceCreateSubject($resource, ['subject_scheme' => 'NASA/GCMD Earth Science Keywords']);
+    $suggestion = subjectAcceptanceSuggestionFor($subject);
+    $updatedSort = fn (): string => ResourceListingProjection::findOrFail($resource->id)->updated_sort;
+    $before = $updatedSort();
+    $this->travel(1)->hour();
+
+    expect(subjectAcceptanceService()->accept($suggestion)['success'])->toBeTrue()
+        ->and($updatedSort())->toBe($resource->fresh()->updated_at->toIso8601String())
+        ->and($updatedSort())->toBeGreaterThan($before);
 });
 
 it('rejects suggestions that propose internal GCMD lookup keys as subject schemes', function (): void {

@@ -450,7 +450,7 @@ it('retains every broader relation in GCMD and EuroSciVoc RDF parsers', function
 });
 
 it('retains every broader relation in both ARDC parser formats', function (): void {
-    $items = [['_about' => 'https://example.org/leaf', 'prefLabel' => ['_value' => 'Leaf', '_lang' => 'en'],
+    $items = [['_about' => 'https://example.org/leaf', 'prefLabel' => ['_value' => 'Leaf', '_lang' => 'en'], 'notation' => 'a1',
         'broader' => [['_about' => 'https://example.org/one'], ['_about' => 'https://example.org/two']]]];
     foreach ([(new ChronostratVocabularyParser)->extractConcepts($items), (new AnalyticalMethodsVocabularyParser)->extractConcepts($items)] as $concepts) {
         expect($concepts[0]['broaderIds'])->toBe(['https://example.org/one', 'https://example.org/two']);

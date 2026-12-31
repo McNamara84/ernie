@@ -18,6 +18,9 @@ class DescriptionFormattingService
     /** @var list<string> */
     private const DROP_WITH_CONTENT_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'base'];
 
+    /** @var list<string> */
+    private const BLOCK_TAGS = ['<p>', '</p>', '<ul>', '</ul>', '<ol>', '</ol>', '<li>', '</li>'];
+
     /**
      * @return array{plainText: string, landingPageHtml: string|null}
      */
@@ -60,6 +63,44 @@ class DescriptionFormattingService
         $wrapper = $this->parseFragment($html);
 
         return trim($this->sanitizeChildren($wrapper));
+    }
+
+    /**
+     * Sanitize stored HTML for landing pages and show its line breaks.
+     *
+     * Browsers collapse line breaks in HTML to spaces, so they become <br>. Next
+     * to a block tag or a <br>, the HTML already starts a new line there.
+     */
+    public function landingPageDisplayHtml(string $html): string
+    {
+        $sanitizedHtml = str_replace(["\r\n", "\r"], "\n", $this->sanitizeHtml($html));
+        $parts = preg_split('/(<[^>]+>)/', $sanitizedHtml, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$sanitizedHtml];
+
+        // Even indexes hold text, odd indexes hold the tags between it.
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 1 || ! str_contains($part, "\n")) {
+                continue;
+            }
+
+            $previousTag = $parts[$index - 1] ?? '';
+            $nextTag = $parts[$index + 1] ?? '';
+
+            if (in_array($previousTag, self::BLOCK_TAGS, true)) {
+                $part = ltrim($part);
+            } elseif ($previousTag === '<br>') {
+                $part = preg_replace('/^[ \t]*\n/', '', $part) ?? $part;
+            }
+
+            if (in_array($nextTag, self::BLOCK_TAGS, true)) {
+                $part = rtrim($part);
+            } elseif ($nextTag === '<br>') {
+                $part = preg_replace('/\n[ \t]*$/D', '', $part) ?? $part;
+            }
+
+            $parts[$index] = str_replace("\n", '<br>', $part);
+        }
+
+        return implode('', $parts);
     }
 
     public function plainTextFromHtml(string $html): string

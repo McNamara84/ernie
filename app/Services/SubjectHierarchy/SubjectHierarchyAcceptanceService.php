@@ -9,6 +9,7 @@ use App\Models\AssistantSuggestion;
 use App\Models\Resource;
 use App\Models\Subject;
 use App\Services\DataCiteSyncService;
+use App\Services\Resources\ResourceListingProjectionRefreshService;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -84,6 +85,8 @@ final readonly class SubjectHierarchyAcceptanceService
                     }
                 }
             }
+            // Every accepted correction adds a narrower term or removes the broader one.
+            app(ResourceListingProjectionRefreshService::class)->schedule($resource->id);
             $locked->delete();
             // Reconcile affected overlapping proposals within the same transaction.
             $this->vocabulary->reset();

@@ -996,8 +996,8 @@ final class LandingPageResourceTransformer
             return null;
         }
 
-        $sanitizedHtml = $descriptionFormattingService->sanitizeHtml($html);
+        $displayHtml = $descriptionFormattingService->landingPageDisplayHtml($html);
 
-        return $sanitizedHtml !== '' ? $sanitizedHtml : null;
+        return $displayHtml !== '' ? $displayHtml : null;
     }
 }

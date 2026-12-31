@@ -6,6 +6,7 @@ use App\Enums\PortalCacheArea;
 use App\Models\AssistantDismissed;
 use App\Models\AssistantSuggestion;
 use App\Models\Resource;
+use App\Models\ResourceListingProjection;
 use App\Models\Subject;
 use App\Models\Title;
 use App\Models\User;
@@ -408,6 +409,24 @@ it('preserves SubjectObserver invalidation for additions and broader removals', 
         ->with($resource->id, Mockery::on(fn (array $areas): bool => in_array(PortalCacheArea::KEYWORDS, $areas, true)));
     app(Assistant::class)->acceptSuggestion($proposal->id, hierarchyInput($proposal));
 });
+
+it('refreshes the updated date of the Resources list after acceptance', function (array $assigned, array $selected): void {
+    $resource = Resource::factory()->create();
+    foreach ($assigned as $name) {
+        hierarchySubject($resource, $name);
+    }
+    $proposal = hierarchyProposal($resource);
+    $updatedSort = fn (): string => ResourceListingProjection::findOrFail($resource->id)->updated_sort;
+    $before = $updatedSort();
+    $this->travel(1)->hour();
+
+    expect(app(SubjectHierarchyAcceptanceService::class)->accept($proposal, hierarchyInput($proposal, $selected))['success'])->toBeTrue()
+        ->and($updatedSort())->toBe($resource->fresh()->updated_at->toIso8601String())
+        ->and($updatedSort())->toBeGreaterThan($before);
+})->with([
+    'narrower terms added' => [['Root'], ['https://example.org/alpha', 'https://example.org/beta']],
+    'only the broader term removed' => [['Root', 'Alpha'], ['https://example.org/alpha']],
+]);
 
 it('isolates scheme identities in a batch and synchronizes a shared resource once', function (): void {
     publishHierarchy(scheme: 'Instruments');

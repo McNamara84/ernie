@@ -28,6 +28,7 @@ export interface ThesaurusData {
     lastUpdated: string | null;
     sourceSha?: string | null;
     hasInvalidIds?: boolean;
+    hasNonTimeUnits?: boolean;
 }
 
 interface UpdateCheckResult {
@@ -42,27 +43,39 @@ interface UpdateCheckResult {
     remoteSha?: string | null;
 }
 
-type PublishedThesaurusStatus = Pick<ThesaurusData, 'exists' | 'conceptCount' | 'lastUpdated' | 'version' | 'sourceSha' | 'hasInvalidIds'>;
+type PublishedThesaurusStatus = Pick<
+    ThesaurusData,
+    'exists' | 'conceptCount' | 'lastUpdated' | 'version' | 'sourceSha' | 'hasInvalidIds' | 'hasNonTimeUnits'
+>;
+
+/** Update reasons that describe a faulty local file instead of new concepts in the source. */
+const LOCAL_FILE_PROBLEMS: Record<string, string> = {
+    invalid_concept_ids: 'wrong concept IDs',
+    non_time_units: 'entries that are not time units',
+};
 
 interface ThesaurusRowProps {
     thesaurus: ThesaurusData;
     onActiveChange: (type: string, isActive: boolean) => void;
     onElmoActiveChange: (type: string, isElmoActive: boolean) => void;
     onElmoMslActiveChange?: (type: string, isElmoMslActive: boolean) => void;
+    onExistsChange?: (type: string, exists: boolean) => void;
 }
 
-function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMslActiveChange }: ThesaurusRowProps) {
+function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMslActiveChange, onExistsChange }: ThesaurusRowProps) {
     const queryClient = useQueryClient();
     const [checkStatus, setCheckStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
     const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
     const [checkError, setCheckError] = useState<string | null>(null);
     const [published, setPublished] = useState<PublishedThesaurusStatus | null>(null);
     const localStatus = published ?? thesaurus;
+    const localFileProblem = LOCAL_FILE_PROBLEMS[updateInfo?.reason ?? ''];
     const { jobStatus, isUpdating, triggerUpdate, clearResult } = useVocabularyUpdate<PublishedThesaurusStatus>(
         '/thesauri',
         thesaurus.type,
         (result) => {
             setPublished(result);
+            onExistsChange?.(thesaurus.type, result.exists);
             setCheckStatus('idle');
             setUpdateInfo(null);
             if (thesaurus.type === 'msl_laboratories') {
@@ -81,10 +94,19 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
     const isMslLaboratories = thesaurus.type === 'msl_laboratories';
     const itemLabel = isMslLaboratories ? 'laboratories' : 'concepts';
     const supportsManualVersioning = thesaurus.supportsVersioning && !isMslLaboratories;
+    const isActiveWithoutData = !localStatus.exists && (thesaurus.isActive || thesaurus.isElmoActive || thesaurus.isElmoMslActive);
 
     useEffect(() => {
         setPublished(null);
-    }, [thesaurus.exists, thesaurus.conceptCount, thesaurus.lastUpdated, thesaurus.version, thesaurus.sourceSha, thesaurus.hasInvalidIds]);
+    }, [
+        thesaurus.exists,
+        thesaurus.conceptCount,
+        thesaurus.lastUpdated,
+        thesaurus.version,
+        thesaurus.sourceSha,
+        thesaurus.hasInvalidIds,
+        thesaurus.hasNonTimeUnits,
+    ]);
 
     const checkForUpdates = useCallback(async () => {
         setCheckStatus('loading');
@@ -121,6 +143,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                 body: { version: trimmed },
             });
             setPublished(result);
+            onExistsChange?.(thesaurus.type, result.exists);
             setIsEditingVersion(false);
             setCheckStatus('idle');
             setUpdateInfo(null);
@@ -185,6 +208,12 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                                 Wrong concept IDs
                             </Badge>
                         )}
+                        {localStatus.hasNonTimeUnits && (
+                            <Badge variant="outline" className="text-amber-600">
+                                <AlertCircle className="mr-1 h-3 w-3" />
+                                Not only time units
+                            </Badge>
+                        )}
                         {localStatus.version && (
                             <>
                                 {localStatus.exists && <span className="text-muted-foreground/50">•</span>}
@@ -233,6 +262,12 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                     </div>
                 </div>
             </div>
+
+            {isActiveWithoutData && !isUpdating && (
+                <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">
+                    This vocabulary is active but has no data. To download it, use Check for Updates and then Update Now.
+                </p>
+            )}
 
             {/* Update check section – visible to admins and group leaders (routes require manage-thesauri) */}
             {canManageThesauri && (
@@ -344,11 +379,11 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                                     : 'bg-green-50 text-green-700 dark:bg-green-950/50 dark:text-green-400'
                             }`}
                         >
-                            {updateInfo.reason === 'invalid_concept_ids' ? (
+                            {localFileProblem ? (
                                 <>
                                     <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                                     <span>
-                                        The local file of {thesaurus.displayName} contains wrong concept IDs. Would you like to update the thesaurus?
+                                        The local file of {thesaurus.displayName} contains {localFileProblem}. Would you like to update the thesaurus?
                                     </span>
                                 </>
                             ) : updateInfo.updateAvailable ? (
@@ -424,6 +459,8 @@ export interface ThesaurusCardProps {
     onActiveChange: (type: string, isActive: boolean) => void;
     onElmoActiveChange: (type: string, isElmoActive: boolean) => void;
     onElmoMslActiveChange?: (type: string, isElmoMslActive: boolean) => void;
+    /** Called when a download or a version change on this card adds or removes the local data. */
+    onExistsChange?: (type: string, exists: boolean) => void;
     onBulkActiveChange?: (isActive: boolean) => void;
     onBulkElmoActiveChange?: (isElmoActive: boolean) => void;
     onBulkElmoMslActiveChange?: (isElmoMslActive: boolean) => void;
@@ -434,6 +471,7 @@ export function ThesaurusCard({
     onActiveChange,
     onElmoActiveChange,
     onElmoMslActiveChange,
+    onExistsChange,
     onBulkActiveChange,
     onBulkElmoActiveChange,
     onBulkElmoMslActiveChange,
@@ -515,6 +553,7 @@ export function ThesaurusCard({
                     onActiveChange={onActiveChange}
                     onElmoActiveChange={onElmoActiveChange}
                     onElmoMslActiveChange={onElmoMslActiveChange}
+                    onExistsChange={onExistsChange}
                 />
             ))}
         </div>

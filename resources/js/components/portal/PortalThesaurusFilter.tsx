@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { getSchemeLabel } from '@/lib/keyword-schemes';
 import { cn } from '@/lib/utils';
 import type { PortalThesaurusFacet } from '@/types/portal';
 import type { VocabularyKeyword } from '@/types/vocabulary';
@@ -24,20 +25,35 @@ interface ThesaurusTreeNodeProps {
     onToggleNode: (nodeId: string) => void;
 }
 
+interface ThesaurusVocabularyProps extends Omit<ThesaurusTreeNodeProps, 'node' | 'level'> {
+    facet: PortalThesaurusFacet;
+}
+
 function noopSelectionChange(): void {}
 
-function ThesaurusTreeNode({ node, level = 0, expandedAncestorIds, selectedNodeIdSet, onToggleNode }: ThesaurusTreeNodeProps) {
-    const hasChildren = node.children.length > 0;
-    const shouldExpand = expandedAncestorIds.has(node.id);
+/** Expanded state that opens as soon as the branch contains a selected node. */
+function useBranchExpansion(shouldExpand: boolean) {
     const [isExpanded, setIsExpanded] = useState(shouldExpand);
-    const isSelected = selectedNodeIdSet.has(node.id);
-    const labelId = useId();
 
     useEffect(() => {
         if (shouldExpand) {
             setIsExpanded(true);
         }
     }, [shouldExpand]);
+
+    return [isExpanded, setIsExpanded] as const;
+}
+
+/** The GCMD vocabularies have a single root concept that already carries the name of the vocabulary. */
+function hasRootNamedLikeVocabulary({ scheme, roots }: PortalThesaurusFacet): boolean {
+    return roots.length === 1 && roots[0].text.toLowerCase() === scheme.toLowerCase();
+}
+
+function ThesaurusTreeNode({ node, level = 0, expandedAncestorIds, selectedNodeIdSet, onToggleNode }: ThesaurusTreeNodeProps) {
+    const hasChildren = node.children.length > 0;
+    const [isExpanded, setIsExpanded] = useBranchExpansion(expandedAncestorIds.has(node.id));
+    const isSelected = selectedNodeIdSet.has(node.id);
+    const labelId = useId();
 
     return (
         <li
@@ -97,6 +113,50 @@ function ThesaurusTreeNode({ node, level = 0, expandedAncestorIds, selectedNodeI
                     ))}
                 </ul>
             )}
+        </li>
+    );
+}
+
+function ThesaurusVocabulary({ facet, expandedAncestorIds, selectedNodeIdSet, onToggleNode }: ThesaurusVocabularyProps) {
+    const isNamedByRoot = hasRootNamedLikeVocabulary(facet);
+    const [isExpanded, setIsExpanded] = useBranchExpansion(
+        facet.roots.some((root) => selectedNodeIdSet.has(root.id) || expandedAncestorIds.has(root.id)),
+    );
+    const labelId = useId();
+
+    const roots = facet.roots.map((root) => (
+        <ThesaurusTreeNode
+            key={root.id}
+            node={root}
+            level={isNamedByRoot ? 0 : 1}
+            expandedAncestorIds={expandedAncestorIds}
+            selectedNodeIdSet={selectedNodeIdSet}
+            onToggleNode={onToggleNode}
+        />
+    ));
+
+    if (isNamedByRoot) {
+        return roots;
+    }
+
+    return (
+        <li role="treeitem" aria-level={1} aria-expanded={isExpanded} aria-labelledby={labelId}>
+            <Button
+                type="button"
+                variant="ghost"
+                className="h-auto min-h-8 w-full justify-start gap-2 px-2 py-1 text-left text-sm text-muted-foreground hover:bg-muted/60"
+                onClick={() => setIsExpanded((value) => !value)}
+                aria-expanded={isExpanded}
+            >
+                <span className="flex w-5 shrink-0 justify-center text-foreground">
+                    {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </span>
+                <span id={labelId} className="block min-w-0 truncate">
+                    {getSchemeLabel(facet.scheme)}
+                </span>
+            </Button>
+
+            {isExpanded && <ul role="group">{roots}</ul>}
         </li>
     );
 }
@@ -186,17 +246,15 @@ export function PortalThesaurusFilter({
             ) : (
                 <div className="rounded-lg border bg-background/80">
                     <ul role="tree" aria-label="Thesaurus keyword hierarchies" aria-multiselectable={true} className="py-1">
-                        {facets.flatMap((facet) =>
-                            facet.roots.map((root) => (
-                                <ThesaurusTreeNode
-                                    key={`${facet.scheme}-${root.id}`}
-                                    node={root}
-                                    expandedAncestorIds={expandedAncestorIds}
-                                    selectedNodeIdSet={selectedNodeIdSet}
-                                    onToggleNode={toggleNode}
-                                />
-                            )),
-                        )}
+                        {facets.map((facet) => (
+                            <ThesaurusVocabulary
+                                key={facet.scheme}
+                                facet={facet}
+                                expandedAncestorIds={expandedAncestorIds}
+                                selectedNodeIdSet={selectedNodeIdSet}
+                                onToggleNode={toggleNode}
+                            />
+                        ))}
                     </ul>
                 </div>
             )}

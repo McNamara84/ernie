@@ -18,8 +18,13 @@ class ChronostratVocabularyParser
 
     private const SCHEME_URI = 'http://resource.geosciml.org/vocabulary/timescale/gts2020';
 
+    private const PRESENT_URI = 'http://resource.geosciml.org/classifier/ics/ischart/Present';
+
     /**
      * Parse ARDC Linked Data API response items into flat concept array.
+     *
+     * Only time units have a notation, their code in the chart (for example "a1.1.2").
+     * Boundaries, stratotype points and entries such as "The Present" have none.
      *
      * @param  array<int, array<string, mixed>>  $items  Raw items from ARDC API response
      * @return array<int, array{id: string, text: string, language: string, broaderId: string|null, broaderIds?: list<string>}>
@@ -42,8 +47,7 @@ class ChronostratVocabularyParser
                 continue;
             }
 
-            // Filter out boundary/GSSP concepts (e.g., "Base of Bajocian")
-            if ($this->isBoundaryConcept($englishLabel)) {
+            if (($item['notation'] ?? '') === '') {
                 continue;
             }
 
@@ -137,6 +141,18 @@ class ChronostratVocabularyParser
     }
 
     /**
+     * Check whether a vocabulary file contains entries that are not time units.
+     *
+     * Files from before extractConcepts() filtered by notation always contain "The Present".
+     *
+     * @param  array<int, array<string, mixed>>  $data
+     */
+    public function hasNonTimeUnits(array $data): bool
+    {
+        return in_array(self::PRESENT_URI, array_column($data, 'id'), true);
+    }
+
+    /**
      * Extract the English label from a prefLabel array.
      *
      * The ARDC API returns prefLabel as either an array of language-tagged values
@@ -161,16 +177,6 @@ class ChronostratVocabularyParser
         }
 
         return null;
-    }
-
-    /**
-     * Check if a concept is a boundary/GSSP concept that should be filtered out.
-     */
-    private function isBoundaryConcept(string $label): bool
-    {
-        return str_starts_with($label, 'Base of ')
-            || str_starts_with($label, 'GSSP ')
-            || str_starts_with($label, 'Stratotype Point');
     }
 
     /**
