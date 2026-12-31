@@ -123,6 +123,7 @@ final class ResourceListingProjectorService
         $pageColumns = Schema::getColumnListing('landing_pages');
         $tombstoneColumn = in_array('is_tombstone', $pageColumns, true) ? 'is_tombstone' : DB::raw('0 as is_tombstone');
         $reviewColumn = in_array('manual_review', $pageColumns, true) ? 'manual_review' : DB::raw('0 as manual_review');
+        $draftColumn = in_array('manual_draft', $pageColumns, true) ? 'manual_draft' : DB::raw('0 as manual_draft');
 
         return Resource::query()->with([
             ...(app(CurationService::class)->available() ? ['curationState', 'checklistItems', 'curators', 'registrationEvidence', 'reviewDispatches', 'igsnMetadata', 'contributors.contributorTypes'] : []),
@@ -132,7 +133,7 @@ final class ResourceListingProjectorService
             'createdBy:id,name',
             'updatedBy:id,name',
             'landingPage' => fn ($query) => $query
-                ->select(['id', 'resource_id', 'is_published', 'published_at', 'preview_token', 'template', 'doi_prefix', 'slug', 'external_domain_id', 'external_path', $tombstoneColumn, $reviewColumn]),
+                ->select(['id', 'resource_id', 'is_published', 'published_at', 'preview_token', 'template', 'doi_prefix', 'slug', 'external_domain_id', 'external_path', $tombstoneColumn, $reviewColumn, $draftColumn]),
             'landingPage.externalDomain',
             'titles' => fn ($query) => $query
                 ->select(['id', 'resource_id', 'value', 'title_type_id', 'language'])

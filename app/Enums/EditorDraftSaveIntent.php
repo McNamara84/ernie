@@ -7,9 +7,9 @@ namespace App\Enums;
 /**
  * Describes why the editor uses the relaxed draft-validation endpoint.
  *
- * Only an explicit user-initiated draft save changes workflow state. Autosave
- * and landing-page preparation persist partial metadata without reclassifying
- * the resource.
+ * Only an explicit user-initiated draft save changes workflow state, and only
+ * outside Review. Autosave and landing-page preparation persist partial metadata
+ * without reclassifying the resource.
  */
 enum EditorDraftSaveIntent: string
 {
