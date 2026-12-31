@@ -68,21 +68,8 @@ final class ResourceListItemResource extends JsonResource
         } else {
             // Keep the transformer reusable for IGSN and other non-projected
             // call sites while the internal resource list avoids these relations.
-            $createdDateRecord = $resource->dates
-                ->filter(fn ($date): bool => $date->dateType->slug === 'Created')
-                ->sortBy(fn ($date) => $date->date_value ?? $date->start_date ?? '')
-                ->first();
-            $createdDate = $createdDateRecord !== null
-                ? ($createdDateRecord->date_value ?? $createdDateRecord->start_date)
-                : null;
-
-            $updatedDateRecord = $resource->dates
-                ->filter(fn ($date): bool => $date->dateType->slug === 'Updated')
-                ->sortByDesc(fn ($date) => $date->date_value ?? $date->start_date ?? '')
-                ->first();
-            $updatedDate = $updatedDateRecord !== null
-                ? ($updatedDateRecord->date_value ?? $updatedDateRecord->start_date)
-                : null;
+            $createdDate = $resource->created_at?->toIso8601String();
+            $updatedDate = $resource->updated_at?->toIso8601String();
             // @phpstan-ignore nullsafe.neverNull (updatedBy is nullable in the database)
             $curator = $resource->updatedBy?->name ?? $resource->createdBy?->name;
             if (app(CurationService::class)->available() && ! $resource->isIgsn() && $resource->igsnMetadata === null) {
@@ -102,8 +89,8 @@ final class ResourceListItemResource extends JsonResource
             'doi' => $resource->doi,
             'year' => $resource->publication_year,
             'version' => $resource->version,
-            'created_at' => $createdDate ?? $resource->created_at?->toIso8601String(),
-            'updated_at' => $updatedDate ?? $resource->updated_at?->toIso8601String(),
+            'created_at' => $createdDate,
+            'updated_at' => $updatedDate,
             'curator' => $curator,
             'publicstatus' => $publicStatus,
             'doiPublication' => $resource->latestDoiPublication?->summary(),

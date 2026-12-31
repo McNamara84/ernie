@@ -88,7 +88,10 @@
         "size-precision": ["tests/pest/Feature/Database/AlterSizesNumericValuePrecisionMigrationTest.php"],
         "rights-raw-fields": ["tests/pest/Feature/Database/RepairResourceRightsRawFieldsSchemaMigrationTest.php"],
         "suggested-relation-title": ["tests/pest/Feature/Database/WidenSuggestedRelationsSourceTitleMigrationTest.php"],
-        "projection-sort": ["tests/pest/Feature/Database/ResourceListingProjectionSortIndexesTest.php"],
+        "projection-sort": [
+            "tests/pest/Feature/Database/ResourceListingProjectionSortIndexesTest.php",
+            "tests/pest/Feature/Database/ResourceListingProjectionRecordDatesMigrationTest.php"
+        ],
         "projection-spdx": ["tests/pest/Feature/Database/ResourceListingProjectionSpdxLicenseMigrationTest.php"],
         "projection-party": ["tests/pest/Feature/Database/ResourceListingProjectionPartySearchMigrationTest.php"],
         "igsn-facets": ["tests/pest/Feature/Database/IgsnPortalFacetIndexesTest.php"],

@@ -4303,6 +4303,13 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </>
                         )}
 
+                        <h4>First Saved and Updated</h4>
+                        <p>
+                            <strong>First saved</strong> shows when a resource was saved in ERNIE for the first time, for imported resources the day
+                            of the import. <strong>Updated</strong> shows when it was last changed in ERNIE. You can sort and filter by both dates.
+                            The dates Created and Updated from the metadata of a resource are not shown in the list.
+                        </p>
+
                         <h4>Resizable Columns</h4>
                         <p>
                             On tablet and desktop screens, drag the resize handle at the right edge of a column header to adjust the Resources table
@@ -4317,7 +4324,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <h4>Responsive Layout</h4>
                         <p>
-                            On smaller screens, less critical sub-rows (Resource Type, Curator) and the Created/Updated column are hidden so the
+                            On smaller screens, less critical sub-rows (Resource Type, Curator) and the First saved/Updated column are hidden so the
                             essential columns (Title, Author/Year, Status, Actions) remain readable without horizontal scrolling.
                         </p>
                     </>

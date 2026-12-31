@@ -24,7 +24,7 @@ export const RESOURCE_COLUMN_RESIZE_LABELS: Record<ResourceColumnKey, string> = 
     doi_title: 'DOI and Title',
     author_year: 'Author and Year',
     curator_status: 'Curator and Status',
-    created_updated: 'Created and Updated dates',
+    created_updated: 'First saved and Updated dates',
 };
 export const RESOURCE_COLUMN_KEYS = Object.keys(RESOURCE_COLUMN_WIDTH_DEFINITIONS) as ResourceColumnKey[];
 
