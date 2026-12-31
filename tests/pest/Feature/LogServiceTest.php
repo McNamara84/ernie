@@ -84,6 +84,18 @@ describe('getLogs', function () {
         expect($result['data'][1]['line_number'])->toBe(1); // First entry
     });
 
+    it('does not reserve the size of the file for every line it reads', function () {
+        File::put($this->logPath, str_repeat("[2024-01-15 10:30:00] local.DEBUG: Routine message\n", 80_000)."[2024-01-15 10:31:00] local.ERROR: Rare message\n");
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        $result = $this->logService->getLogs(level: 'error');
+
+        expect($result['total'])->toBe(1)
+            ->and($result['data'][0]['line_number'])->toBe(80_001)
+            ->and(memory_get_peak_usage() - $before)->toBeLessThan((int) (filesize($this->logPath) / 2));
+    });
+
     it('returns newest entries first', function () {
         $logContent = "[2024-01-15 08:00:00] local.INFO: Old message\n";
         $logContent .= "[2024-01-15 12:00:00] local.INFO: New message\n";

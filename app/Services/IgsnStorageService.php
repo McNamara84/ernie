@@ -87,11 +87,8 @@ class IgsnStorageService
     public function storeFromCsv(array $parsedRows, string $filename, ?int $userId = null, ?string $runId = null): array
     {
         $this->loadLookupIds();
-        $operationId = $runId ?? (string) Str::uuid();
-        $activities = app(UserActivityService::class);
-        $actor = $activities->actor($userId);
 
-        return DB::transaction(function () use ($parsedRows, $filename, $userId, $operationId, $activities, $actor, $runId): array {
+        return DB::transaction(function () use ($parsedRows, $filename, $userId, $runId): array {
             $this->contributorIds = [];
             $created = 0;
             $errors = [];
@@ -100,9 +97,7 @@ class IgsnStorageService
 
             foreach ($parsedRows as $row) {
                 try {
-                    [$resource, $rowWarnings] = DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId, $taxa));
-                    array_push($warnings, ...$rowWarnings);
-                    $activities->recordIgsnImport($actor, $resource, $row['title'], $operationId);
+                    array_push($warnings, ...DB::transaction(fn () => $this->createIgsnResource($row, $filename, $userId, $taxa)));
                     $created++;
                 } catch (\Exception $e) {
                     // A rolled-back savepoint can invalidate newly allocated person IDs.
@@ -135,7 +130,8 @@ class IgsnStorageService
             }
 
             if ($created > 0 && $runId === null) {
-                $activities->summary($actor, 'IGSN CSV import', $operationId, ['created' => $created, 'failed' => count($errors)]);
+                $activities = app(UserActivityService::class);
+                $activities->summary($activities->actor($userId), "IGSN CSV import of \"{$filename}\"", (string) Str::uuid(), ['created' => $created, 'failed' => count($errors)]);
             }
 
             return ['created' => $created, 'errors' => $errors, 'warnings' => $warnings];
@@ -148,7 +144,7 @@ class IgsnStorageService
      * @param  array<string, mixed>  $data  Parsed row data
      * @param  string  $filename  Original CSV filename
      * @param  int|null  $userId  User ID
-     * @return array{Resource, list<array{row: int, field: string, message: string}>}
+     * @return list<array{row: int, field: string, message: string}> Warnings
      */
     private function createIgsnResource(array $data, string $filename, ?int $userId, WfoTaxonLookupService $taxa): array
     {
@@ -196,7 +192,7 @@ class IgsnStorageService
         // Create IGSN-specific relations (classifications, geological ages/units)
         $this->createIgsnRelations($resource, $data);
 
-        return [$resource, $warnings];
+        return $warnings;
     }
 
     /**

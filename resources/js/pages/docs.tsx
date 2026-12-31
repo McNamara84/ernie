@@ -937,7 +937,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             The <strong>Application Logs</strong> card includes successful user actions on resources, IGSNs, and landing pages as
                             English <strong>Info</strong> entries. These cover metadata edits, imports, identifier registration, landing-page and FTP
                             changes, tombstones, metadata exports, and review-link emails queued for delivery. Each record identifies the user and
-                            dataset and names changed fields. Batch operations include individual successful records and a summary.
+                            dataset and names changed fields. Batch operations include individual successful records and a summary. An IGSN CSV import
+                            has only the summary, with the file name and the number of created, failed, and unprocessed samples.
                         </p>
                         <p>
                             Select <strong>Info</strong> in the level filter and search for a user, dataset title, or DOI. Use{' '}
@@ -947,10 +948,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             failures remain visible in ordinary warning and error logs.
                         </p>
                         <p>
-                            The table combines single and daily application logs, newest first, within a shared <strong>50 MB</strong> window. A
-                            notice appears when older retained history falls outside this viewer limit. Filters apply within that window. Use the
-                            download menu to inspect retained entries outside the window; downloads follow the selected period and are independent of
-                            the table filters and viewer limit.
+                            The table combines single and daily application logs, newest first, within a shared <strong>50 MB</strong> window. All
+                            timestamps are in <strong>UTC</strong>. A notice appears when older retained history falls outside this viewer limit.
+                            Filters apply within that window. Use the download menu to inspect retained entries outside the window; downloads follow
+                            the selected period and are independent of the table filters and viewer limit.
                         </p>
 
                         <h4>Follow background jobs</h4>

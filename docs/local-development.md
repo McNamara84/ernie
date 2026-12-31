@@ -727,12 +727,18 @@ the user and dataset, name changed fields, and offer dataset and DOI links when
 available. This includes metadata and landing-page edits, tombstones, imports,
 registrations, metadata exports and review-link emails queued for delivery.
 Batch actions have individual successful-record entries and a correlated summary.
+An IGSN CSV import is the exception: it writes only the summary, with the file
+name and the number of created, failed and unprocessed samples, because one entry
+per sample would bury all others. Each sample keeps its file name and creator in
+the database. A failed import adds an entry with the reason, and a sample that
+could not be saved keeps its own error entry. The technical entries of an import
+are in `storage/logs/igsn-imports-YYYY-MM-DD.log`.
 Unchanged saves and failed actions do not create success entries; existing
 technical warnings and errors remain available.
 
-The viewer reads both single and daily application logs, newest first. It uses
-one shared 50 MB window across log files and shows a notice when older history
-falls outside that window. Downloads can include retained history outside it.
+The viewer reads both single and daily application logs, newest first, and shows
+their timestamps in UTC. It uses one shared 50 MB window across log files and
+shows a notice when older history falls outside that window. Downloads can include retained history outside it.
 Activities follow the same administrator access, deletion and rotation rules as
 other application logs; there is no separate permanent audit database and no
 retroactive reconstruction of earlier activity. Queue processing retains the
