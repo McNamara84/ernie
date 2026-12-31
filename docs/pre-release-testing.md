@@ -434,8 +434,11 @@ Run as curator using a new test resource.
       buttons respond without visible JavaScript errors.
 
 - [ ] The global application footer stays hidden while an existing Resource is
-      loading and in the ready Data Editor. The floating editor actions remain
-      fully usable, while `Changelog` remains available from the sidebar.
+      loading and in the ready Data Editor. The editor action bar remains fully
+      usable, while `Changelog` remains available from the sidebar.
+
+- [ ] In a Resource with several contributors, the action bar covers no field or
+      button. Pressing Tab through the form keeps every focused field above it.
 
 - [ ] Required fields are clearly identified; saving is prevented while required
       data is incomplete and the messages lead to the affected fields.

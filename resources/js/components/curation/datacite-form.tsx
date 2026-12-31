@@ -41,6 +41,7 @@ import { ValidationAlert } from '@/components/ui/validation-alert';
 import { docsActionHref } from '@/data/docs-actions';
 import { useContentMetadata } from '@/hooks/use-content-metadata';
 import { type DoiRegistrationStatus, useDoiValidation } from '@/hooks/use-doi-validation';
+import { useEditorActionBarSpace } from '@/hooks/use-editor-action-bar-space';
 import { useEditorLeaveGuard } from '@/hooks/use-editor-leave-guard';
 import { useFormValidation, type ValidationRule } from '@/hooks/use-form-validation';
 import { validateAllFundingReferences } from '@/hooks/use-funding-reference-validation';
@@ -398,6 +399,8 @@ export default function DataCiteForm({
 
     const errorRef = useRef<HTMLDivElement | null>(null);
     const editorFormRef = useRef<HTMLFormElement | null>(null);
+    const actionBarRef = useRef<HTMLDivElement | null>(null);
+    useEditorActionBarSpace(actionBarRef);
     const controlledVocabulariesRef = useRef<HTMLDivElement | null>(null);
 
     // Tracking refs for MSL notification
@@ -3860,7 +3863,7 @@ export default function DataCiteForm({
             onInput={updatePendingTagInput}
             onBlur={updatePendingTagInput}
             noValidate
-            className="space-y-6 pb-36 sm:pb-28 lg:pb-24"
+            className="flex flex-1 flex-col space-y-6"
         >
             {mappedValidationErrors.length > 0 ? (
                 <ClickableValidationAlert
@@ -4575,11 +4578,13 @@ export default function DataCiteForm({
                         : []
                 }
             />
+            {/* The negative margins cover the page padding, so no field shows beside or below the bar. */}
             <div
+                ref={actionBarRef}
                 data-testid="editor-floating-actions"
-                className="group fixed right-2 bottom-2 z-40 flex max-w-[calc(100vw-1rem)] flex-col items-end gap-2 p-2 sm:right-4 sm:bottom-4 sm:max-w-[calc(100vw-2rem)] lg:right-6 lg:bottom-6 lg:p-0"
+                className="editor-action-bar z-40 -mx-4 mt-auto -mb-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 border-t bg-background px-4 py-2 md:rounded-b-xl"
             >
-                <div className="max-w-md rounded-md border bg-background p-2 text-right text-xs text-foreground shadow-sm">
+                <div className="min-w-0 flex-1 basis-md text-right text-xs text-foreground">
                     {!isPublishedResource && (
                         <p>
                             <strong>Validate</strong> saves in ERNIE only.{' '}
@@ -4605,15 +4610,12 @@ export default function DataCiteForm({
                         </p>
                     )}
                 </div>
-                <div
-                    data-testid="editor-floating-actions-panel"
-                    className="flex max-w-full flex-wrap justify-end gap-2 opacity-20 transition-opacity duration-200 ease-out group-hover:opacity-100 focus-within:opacity-100 hover:opacity-100 sm:gap-3 lg:opacity-100 [@media(hover:none)]:opacity-100"
-                >
+                <div data-testid="editor-floating-actions-panel" className="flex max-w-full flex-wrap justify-end gap-2">
                     {renderEditorActions()}
                 </div>
                 {draftAutosaveMessage && (
                     <p
-                        className={`${draftAutosaveStatus === 'error' ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} max-w-[calc(100vw-1rem)] text-right opacity-20 transition-opacity duration-200 ease-out group-focus-within:opacity-100 group-hover:opacity-100 lg:opacity-100 [@media(hover:none)]:opacity-100`}
+                        className={`${draftAutosaveStatus === 'error' ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} basis-full text-right`}
                         data-testid="draft-autosave-status"
                         aria-live="polite"
                     >

@@ -250,11 +250,16 @@ test.describe('Related Work Identifier Type Detection', () => {
         expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(maximumSubpixelShift);
         expect((after?.y ?? 0) + (after?.height ?? 0)).toBeLessThanOrEqual(676);
 
+        // Select the last option with the keyboard. When a list reaches its end, the arrow below it can
+        // disappear and move the options. A mouse click during this move is released on another option
+        // than it was pressed on and selects nothing.
         const lastRelationOption = page.getByRole('option').last();
-        await lastRelationOption.scrollIntoViewIfNeeded();
+        await page.keyboard.press('End');
+        await expect(lastRelationOption).toBeFocused();
+        await expect(lastRelationOption).toBeInViewport();
         const relationLabel = (await lastRelationOption.textContent())?.trim();
         expect(relationLabel).toBeTruthy();
-        await lastRelationOption.click();
+        await lastRelationOption.press('Enter');
         await expect(trigger).toContainText(relationLabel ?? '');
 
         const resourceTypeTrigger = page.getByTestId('resource-type-select');
@@ -271,10 +276,12 @@ test.describe('Related Work Identifier Type Detection', () => {
         expect((resourceTypeBounds?.y ?? 0) + (resourceTypeBounds?.height ?? 0)).toBeLessThanOrEqual(676);
 
         const lastResourceTypeOption = page.getByRole('option').last();
-        await lastResourceTypeOption.scrollIntoViewIfNeeded();
+        await page.keyboard.press('End');
+        await expect(lastResourceTypeOption).toBeFocused();
+        await expect(lastResourceTypeOption).toBeInViewport();
         const resourceTypeLabel = (await lastResourceTypeOption.textContent())?.trim();
         expect(resourceTypeLabel).toBeTruthy();
-        await lastResourceTypeOption.click();
+        await lastResourceTypeOption.press('Enter');
         await expect(resourceTypeTrigger).toContainText(resourceTypeLabel ?? '');
     });
 
