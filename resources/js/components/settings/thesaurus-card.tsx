@@ -59,9 +59,10 @@ interface ThesaurusRowProps {
     onActiveChange: (type: string, isActive: boolean) => void;
     onElmoActiveChange: (type: string, isElmoActive: boolean) => void;
     onElmoMslActiveChange?: (type: string, isElmoMslActive: boolean) => void;
+    onExistsChange?: (type: string, exists: boolean) => void;
 }
 
-function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMslActiveChange }: ThesaurusRowProps) {
+function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMslActiveChange, onExistsChange }: ThesaurusRowProps) {
     const queryClient = useQueryClient();
     const [checkStatus, setCheckStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
     const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
@@ -74,6 +75,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
         thesaurus.type,
         (result) => {
             setPublished(result);
+            onExistsChange?.(thesaurus.type, result.exists);
             setCheckStatus('idle');
             setUpdateInfo(null);
             if (thesaurus.type === 'msl_laboratories') {
@@ -92,6 +94,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
     const isMslLaboratories = thesaurus.type === 'msl_laboratories';
     const itemLabel = isMslLaboratories ? 'laboratories' : 'concepts';
     const supportsManualVersioning = thesaurus.supportsVersioning && !isMslLaboratories;
+    const isActiveWithoutData = !localStatus.exists && (thesaurus.isActive || thesaurus.isElmoActive || thesaurus.isElmoMslActive);
 
     useEffect(() => {
         setPublished(null);
@@ -140,6 +143,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                 body: { version: trimmed },
             });
             setPublished(result);
+            onExistsChange?.(thesaurus.type, result.exists);
             setIsEditingVersion(false);
             setCheckStatus('idle');
             setUpdateInfo(null);
@@ -258,6 +262,12 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                     </div>
                 </div>
             </div>
+
+            {isActiveWithoutData && !isUpdating && (
+                <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">
+                    This vocabulary is active but has no data. To download it, use Check for Updates and then Update Now.
+                </p>
+            )}
 
             {/* Update check section – visible to admins and group leaders (routes require manage-thesauri) */}
             {canManageThesauri && (
@@ -449,6 +459,8 @@ export interface ThesaurusCardProps {
     onActiveChange: (type: string, isActive: boolean) => void;
     onElmoActiveChange: (type: string, isElmoActive: boolean) => void;
     onElmoMslActiveChange?: (type: string, isElmoMslActive: boolean) => void;
+    /** Called when a download or a version change on this card adds or removes the local data. */
+    onExistsChange?: (type: string, exists: boolean) => void;
     onBulkActiveChange?: (isActive: boolean) => void;
     onBulkElmoActiveChange?: (isElmoActive: boolean) => void;
     onBulkElmoMslActiveChange?: (isElmoMslActive: boolean) => void;
@@ -459,6 +471,7 @@ export function ThesaurusCard({
     onActiveChange,
     onElmoActiveChange,
     onElmoMslActiveChange,
+    onExistsChange,
     onBulkActiveChange,
     onBulkElmoActiveChange,
     onBulkElmoMslActiveChange,
@@ -540,6 +553,7 @@ export function ThesaurusCard({
                     onActiveChange={onActiveChange}
                     onElmoActiveChange={onElmoActiveChange}
                     onElmoMslActiveChange={onElmoMslActiveChange}
+                    onExistsChange={onExistsChange}
                 />
             ))}
         </div>

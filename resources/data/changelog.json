@@ -30,6 +30,10 @@
                 "description": "In the Data Editor, ICS Chronostratigraphy listed entries such as The Present or Auxiliary Stratotype Points next to the eons. After an update, only time units can be selected. The Editor Settings mark a file that still contains other entries, and Check for Updates offers to update it. Keywords that are already saved do not change."
             },
             {
+                "title": "Vocabularies that have not been downloaded",
+                "description": "If a vocabulary was active but had never been downloaded, the Data Editor only showed No keywords available. It now says that the download is missing and that an Admin or Group Leader can start it. The Data Editor Settings show a warning with all active vocabularies without data."
+            },
+            {
                 "title": "Language of translated titles",
                 "description": "If a translated title had no language, DataCite exports gave it the language of the Resource. A German title of an English Resource was therefore marked as English. Translated titles without a known language are now exported without one."
             },

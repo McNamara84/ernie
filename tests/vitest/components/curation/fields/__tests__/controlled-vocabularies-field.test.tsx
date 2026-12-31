@@ -876,3 +876,29 @@ describe('ControlledVocabulariesField - while the vocabularies load', () => {
         expect(screen.getByText('Research aircraft')).toBeInTheDocument();
     });
 });
+
+describe('ControlledVocabulariesField - vocabularies without data', () => {
+    it('does not blame the search when the vocabulary has not been downloaded', async () => {
+        const user = userEvent.setup();
+        render(
+            <ControlledVocabulariesField
+                scienceKeywords={[]}
+                platforms={[]}
+                instruments={[]}
+                selectedKeywords={[]}
+                onChange={vi.fn()}
+                problems={{ science: 'needs-download' }}
+            />,
+        );
+
+        await user.type(screen.getByPlaceholderText(/search all vocabularies/i), 'ocean');
+
+        expect(screen.getByText(/^This vocabulary has not been downloaded yet\./)).toBeInTheDocument();
+        expect(screen.queryByText('No keywords match your search')).not.toBeInTheDocument();
+
+        await user.clear(screen.getByPlaceholderText(/search all vocabularies/i));
+        await user.click(screen.getByRole('tab', { name: 'Platforms' }));
+
+        expect(screen.getByText('No keywords available')).toBeInTheDocument();
+    });
+});

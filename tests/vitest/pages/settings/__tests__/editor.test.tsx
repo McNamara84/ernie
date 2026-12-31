@@ -21,6 +21,8 @@ const formHarness = vi.hoisted(() => ({
     post: vi.fn(),
 }));
 
+const thesaurusCard = vi.hoisted(() => ({ changeExists: null as ((type: string, exists: boolean) => void) | null }));
+
 vi.mock('@/lib/api-client', async (importOriginal) => (await import('@tests/vitest/helpers/mock-api')).apiClientMock(importOriginal));
 
 vi.mock('@inertiajs/react', async () => {
@@ -96,7 +98,10 @@ vi.mock('@/layouts/app-layout', () => {
 });
 
 vi.mock('@/components/settings/thesaurus-card', () => ({
-    ThesaurusCard: () => <div data-testid="thesaurus-card-mock">Thesaurus settings content</div>,
+    ThesaurusCard: ({ onExistsChange }: { onExistsChange: (type: string, exists: boolean) => void }) => {
+        thesaurusCard.changeExists = onExistsChange;
+        return <div data-testid="thesaurus-card-mock">Thesaurus settings content</div>;
+    },
 }));
 
 vi.mock('@/components/settings/pid-settings-card', () => ({
@@ -985,5 +990,44 @@ describe('EditorSettings accordion page', () => {
                 ],
             }),
         );
+    });
+});
+
+describe('EditorSettings warning about active vocabularies without data', () => {
+    const mslKeywords = {
+        type: 'msl_keywords',
+        displayName: 'EPOS MSL Keywords',
+        isActive: true,
+        isElmoActive: false,
+        isElmoMslActive: true,
+        exists: false,
+        conceptCount: 0,
+        lastUpdated: null,
+    };
+    const warning = () => screen.queryByRole('alert');
+
+    it('names active vocabularies without data and their editors while all sections are collapsed', async () => {
+        const inactive = { ...mslKeywords, type: 'gemet', displayName: 'GEMET Thesaurus', isActive: false, isElmoMslActive: false };
+        await renderSettings({ thesauri: [...defaultThesauri, mslKeywords, inactive] });
+
+        expect(warning()).toHaveTextContent('Active vocabularies without data');
+        expect(within(warning()!).getAllByRole('listitem')).toHaveLength(1);
+        expect(within(warning()!).getByRole('listitem')).toHaveTextContent('EPOS MSL Keywords (ERNIE, ELMO-MSL)');
+    });
+
+    it('shows no warning when every active vocabulary has data', async () => {
+        await renderSettings();
+
+        expect(warning()).not.toBeInTheDocument();
+    });
+
+    it('follows downloads and version changes made on the page', async () => {
+        await renderSettings({ thesauri: [mslKeywords] });
+
+        act(() => thesaurusCard.changeExists!('msl_keywords', true));
+        expect(warning()).not.toBeInTheDocument();
+
+        act(() => thesaurusCard.changeExists!('msl_keywords', false));
+        expect(warning()).toBeInTheDocument();
     });
 });

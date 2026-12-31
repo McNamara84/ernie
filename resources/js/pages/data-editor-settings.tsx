@@ -8,6 +8,7 @@ import { DownloadUrlSuggestions } from '@/components/settings/download-url-sugge
 import { EditorSettingsSaveBar } from '@/components/settings/editor-settings-save-bar';
 import { EditorSettingsAccordion, EditorSettingsSection } from '@/components/settings/editor-settings-section';
 import { LicenseResourceTypePopover } from '@/components/settings/license-resource-type-popover';
+import { MissingThesauriAlert } from '@/components/settings/missing-thesauri-alert';
 import { type PidSettingData, PidSettingsCard } from '@/components/settings/pid-settings-card';
 import { pluralizedCount, SettingsSectionSummary } from '@/components/settings/settings-section-summary';
 import { ThesaurusCard, type ThesaurusData } from '@/components/settings/thesaurus-card';
@@ -178,6 +179,8 @@ export default function EditorSettings({
     const [isAddingDomain, setIsAddingDomain] = useState(false);
     const [expandedIdentifierTypes, setExpandedIdentifierTypes] = useState<Set<number>>(new Set());
     const [openSections, setOpenSections] = useState<string[]>(focusSection === 'thesauri' ? ['thesauri'] : []);
+    // Downloads and version changes on the Thesauri card do not reload the page props.
+    const [changedThesaurusExists, setChangedThesaurusExists] = useState<Record<string, boolean>>({});
     const [savedDownloadUrlSuggestionOrder, setSavedDownloadUrlSuggestionOrder] = useState(downloadUrlSuggestionOrder);
 
     // Community management - managed separately via API
@@ -706,6 +709,8 @@ export default function EditorSettings({
             <Head title="Data Editor Settings" />
             <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-4">
                 <EditorSettingsSaveBar isDirty={isDirty} processing={processing} recentlySuccessful={recentlySuccessful} />
+
+                <MissingThesauriAlert thesauri={thesauri.map((t) => ({ ...t, exists: changedThesaurusExists[t.type] ?? t.exists }))} />
 
                 <EditorSettingsAccordion value={openSections} onValueChange={setOpenSections}>
                     <EditorSettingsSection
@@ -1788,6 +1793,7 @@ export default function EditorSettings({
                             onActiveChange={handleThesaurusActiveChange}
                             onElmoActiveChange={handleThesaurusElmoActiveChange}
                             onElmoMslActiveChange={handleThesaurusElmoMslActiveChange}
+                            onExistsChange={(type, exists) => setChangedThesaurusExists((previous) => ({ ...previous, [type]: exists }))}
                             onBulkActiveChange={handleBulkThesaurusActiveChange}
                             onBulkElmoActiveChange={handleBulkThesaurusElmoActiveChange}
                             onBulkElmoMslActiveChange={handleBulkThesaurusElmoMslActiveChange}

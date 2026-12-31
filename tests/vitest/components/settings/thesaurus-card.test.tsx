@@ -125,6 +125,26 @@ describe('ThesaurusCard', () => {
             expect(screen.getByText('Not yet downloaded')).toBeInTheDocument();
         });
 
+        it.each([
+            { editor: 'ERNIE', active: { isActive: true } },
+            { editor: 'ELMO', active: { isElmoActive: true } },
+            { editor: 'ELMO-MSL', active: { isElmoMslActive: true } },
+        ])('explains how to download a thesaurus that is active for $editor but has no data', ({ active }) => {
+            const inactive = { ...mockThesauri[2], isActive: false, isElmoActive: false, isElmoMslActive: false };
+            const hint = 'This vocabulary is active but has no data. To download it, use Check for Updates and then Update Now.';
+            const card = (thesaurus: ThesaurusData) => (
+                <ThesaurusCard thesauri={[thesaurus]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />
+            );
+            const { rerender } = render(card({ ...inactive, ...active }));
+            expect(screen.getByText(hint)).toBeInTheDocument();
+
+            rerender(card(inactive));
+            expect(screen.queryByText(hint)).not.toBeInTheDocument();
+
+            rerender(card({ ...inactive, ...active, exists: true }));
+            expect(screen.queryByText(hint)).not.toBeInTheDocument();
+        });
+
         it('renders ERNIE and ELMO checkboxes for each thesaurus', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
@@ -351,11 +371,13 @@ describe('ThesaurusCard', () => {
                     }),
                 );
 
+            const onExistsChange = vi.fn();
             const { client } = render(
                 <ThesaurusCard
                     thesauri={[mslLaboratoriesThesaurus]}
                     onActiveChange={mockOnActiveChange}
                     onElmoActiveChange={mockOnElmoActiveChange}
+                    onExistsChange={onExistsChange}
                 />,
             );
             const invalidateQueries = vi.spyOn(client, 'invalidateQueries');
@@ -367,6 +389,7 @@ describe('ThesaurusCard', () => {
                 expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.msl.laboratories() });
             });
             expect(screen.getByText('117 laboratories')).toBeInTheDocument();
+            expect(onExistsChange).toHaveBeenCalledExactlyOnceWith('msl_laboratories', true);
             expect(screen.getByText('v1.2')).toBeInTheDocument();
             expect(screen.getByTitle('new-source-sha')).toBeInTheDocument();
             expect(screen.getByText('Never')).toBeInTheDocument();
@@ -744,6 +767,7 @@ describe('ThesaurusCard', () => {
         it.each(['Enter', 'Save'])('updates the displayed version with %s and leaves the settings draft alone', async (action) => {
             const user = userEvent.setup();
             const onSubmit = vi.fn();
+            const onExistsChange = vi.fn();
             global.fetch = vi
                 .fn()
                 .mockImplementation(async () =>
@@ -756,7 +780,12 @@ describe('ThesaurusCard', () => {
                         onSubmit();
                     }}
                 >
-                    <ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />
+                    <ThesaurusCard
+                        thesauri={versionedThesauri}
+                        onActiveChange={mockOnActiveChange}
+                        onElmoActiveChange={mockOnElmoActiveChange}
+                        onExistsChange={onExistsChange}
+                    />
                 </form>,
             );
             await user.click(screen.getByRole('button', { name: 'Change Version' }));
@@ -768,6 +797,7 @@ describe('ThesaurusCard', () => {
 
             expect(await screen.findByText('v1-5')).toBeInTheDocument();
             expect(screen.getByText('Not yet downloaded')).toBeInTheDocument();
+            expect(onExistsChange).toHaveBeenCalledExactlyOnceWith('analytical_methods', false);
             await user.click(screen.getByRole('button', { name: 'Change Version' }));
             expect(screen.getByRole('textbox')).toHaveValue('1-5');
             await user.click(screen.getByRole('button', { name: 'Cancel' }));

@@ -908,6 +908,60 @@ describe('DataCiteForm', () => {
         });
     });
 
+    describe('Vocabularies without data', () => {
+        const notDownloaded =
+            'This vocabulary has not been downloaded yet. An Admin or Group Leader can download it under Thesauri in the Data Editor Settings.';
+
+        it.each([
+            { tab: 'GEMET', type: 'gemet', slug: 'gemet', available: true },
+            { tab: 'MSL Vocabulary', type: 'msl_keywords', slug: 'msl', available: true },
+            // The server reports Simple Lithology as unavailable until its file exists.
+            { tab: 'Simple Lithology', type: 'simple_lithology', slug: 'cgi-simple-lithology', available: false },
+        ])('says that $tab has not been downloaded and who can do it', async ({ tab, type, slug, available }) => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            vi.mocked(fetch).mockImplementation(async (input) => {
+                const url = input.toString();
+                if (url === '/api/v1/vocabularies/thesauri-availability') {
+                    return createJsonResponse({ ...thesauriAvailabilityResponse, [type]: { available, needsDownload: true } });
+                }
+                if (url === `/vocabularies/${slug}`) return createJsonResponse({ error: 'Vocabulary file not found.' }, { status: 404 });
+                return createDefaultFetchResponse(url);
+            });
+
+            await renderDataCiteForm({ initialFreeKeywords: ['EPOS'] });
+            await ensureControlledVocabulariesOpen(user);
+            await user.click(await screen.findByRole('tab', { name: tab }));
+
+            expect(await screen.findByText(notDownloaded)).toBeVisible();
+            expect(screen.queryByText('No keywords available')).not.toBeInTheDocument();
+        });
+
+        it.each([
+            { tab: 'GEMET', slug: 'gemet' },
+            { tab: 'MSL Vocabulary', slug: 'msl' },
+        ])('says that $tab could not be loaded when the request is interrupted', async ({ tab, slug }) => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            vi.mocked(fetch).mockImplementation(async (input) => {
+                const url = input.toString();
+                if (url === `/vocabularies/${slug}`) throw new TypeError('Failed to fetch');
+                if (url === '/vocabularies/gcmd-platforms') {
+                    return createJsonResponse({ data: [{ id: 'platform-1', text: 'Research aircraft', children: [] }] });
+                }
+                return createDefaultFetchResponse(url);
+            });
+
+            await renderDataCiteForm({ initialFreeKeywords: ['EPOS'] });
+            await ensureControlledVocabulariesOpen(user);
+            await user.click(await screen.findByRole('tab', { name: tab }));
+            expect(await screen.findByText('This vocabulary could not be loaded. Please try again later.')).toBeVisible();
+
+            await user.click(screen.getByRole('tab', { name: 'Platforms' }));
+            expect(await screen.findByText('Research aircraft')).toBeVisible();
+        });
+    });
+
     it('loads vocabulary trees as background requests and shows available trees when one fails', async () => {
         const user = userEvent.setup({ pointerEventsCheck: 0 });
         const error = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -928,6 +982,8 @@ describe('DataCiteForm', () => {
         await user.click(await screen.findByRole('tab', { name: 'Platforms' }));
         expect(await screen.findByText('Research aircraft')).toBeVisible();
         expect(error).toHaveBeenCalledWith('Failed to load vocabulary: instruments');
+        await user.click(screen.getByRole('tab', { name: 'Instruments' }));
+        expect(await screen.findByText('This vocabulary could not be loaded. Please try again later.')).toBeVisible();
 
         for (const slug of [
             'gcmd-science-keywords',
