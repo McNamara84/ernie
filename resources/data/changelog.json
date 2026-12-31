@@ -138,6 +138,10 @@
                 "description": "If another title, for example a translation, was saved before the main title of a Resource, the result lists of both portals showed that title. They now always show the main title."
             },
             {
+                "title": "Links to result pages that no longer exist",
+                "description": "Links to a page of the results in the Data Portal or the IGSN Portal showed No results found if the page number was too high, for example because there are fewer results than before. The portals now open the last page of the results."
+            },
+            {
                 "title": "Title types in DataCite JSON",
                 "description": "Subtitles, alternative titles and translated titles had the type Other in DataCite JSON and JSON-LD, and ERNIE also sent them to DataCite this way. They now keep their type. DOIs that are already registered are corrected the next time their metadata is updated at DataCite."
             },

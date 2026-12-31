@@ -339,6 +339,8 @@ test.describe('Numbered result pages', () => {
                 const response = await route.fetch();
                 const payload: { props: PortalPageProps } = await response.json();
                 const { pagination } = payload.props;
+                // The server finds nothing for this search and therefore always returns its first page.
+                pagination.current_page = Number(new URL(route.request().url()).searchParams.get('page') ?? 1);
                 const perPage = pagination.per_page;
                 const offset = (pagination.current_page - 1) * perPage;
                 payload.props.resources = resources.slice(offset, offset + perPage);
