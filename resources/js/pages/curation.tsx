@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import AppLayout from '@/layouts/app-layout';
 import { apiRequest } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import type { CurationPanelData, CurationRow, CurationUser } from '@/types/curation';
 
 type Filters = Record<string, string | number | boolean | null>;
@@ -227,7 +228,7 @@ export default function CurationOverview({ resources, filters: serverFilters, co
                 </div>
                 <div className="overflow-x-auto rounded-lg border">
                     <table className="w-full text-left">
-                        <caption className="sr-only">Curation resources, {resources.total} matching records</caption>
+                        <caption className="sr-only">Curation resources, {formatNumber(resources.total)} matching records</caption>
                         <thead className="bg-muted">
                             <tr>
                                 {[
@@ -329,7 +330,7 @@ export default function CurationOverview({ resources, filters: serverFilters, co
                         Previous
                     </Button>
                     <p>
-                        Page {resources.current_page} of {resources.last_page} · {resources.total} resources
+                        Page {resources.current_page} of {resources.last_page} · {formatNumber(resources.total)} resources
                     </p>
                     <Button
                         type="button"

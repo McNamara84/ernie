@@ -3,7 +3,7 @@ import { mockApi } from '@tests/vitest/helpers/mock-api';
 import { act, fireEvent, render, screen, waitFor, within } from '@tests/vitest/utils/render';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CurationText, locationHref } from '@/components/curation-workflow/curation-text';
+import { CurationText, dateLabel, locationHref } from '@/components/curation-workflow/curation-text';
 import CurationPanel, { CurationContent } from '@/components/curation-workflow/CurationPanel';
 import { ApiError } from '@/lib/api-client';
 import type { CurationEvent, CurationPanelData } from '@/types/curation';
@@ -446,6 +446,12 @@ it.each(['javascript:alert(1)', 'data:text/html,bad', 'file:///server/private', 
         expect(locationHref(location)).toBeUndefined();
     },
 );
+
+it('shows deadlines and activity times in ISO format', () => {
+    expect(dateLabel('2027-06-30')).toBe('2027-06-30');
+    expect(dateLabel('2026-12-25T10:54:30')).toBe('2026-12-25 10:54');
+    expect(dateLabel(null)).toBe('—');
+});
 
 it('only linkifies web URLs in plain text', () => {
     const plainText = '<script>bad</script> javascript:alert(1)';

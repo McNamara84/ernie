@@ -12,6 +12,7 @@ import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
+import { formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 
 export type DataCiteUrlUpdateScope = 'resources' | 'igsns';
@@ -302,7 +303,7 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                         <>
                             <div className="grid gap-3 rounded-md border p-4 text-sm sm:grid-cols-2">
                                 <div>
-                                    <span className="font-medium">Eligible in ERNIE:</span> {preview.total}
+                                    <span className="font-medium">Eligible in ERNIE:</span> {formatNumber(preview.total)}
                                 </div>
                                 <div>
                                     <span className="font-medium">DataCite endpoint:</span> {preview.datacite_endpoint}
@@ -382,7 +383,7 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                                 <div className="flex justify-between text-sm">
                                     <span>Progress</span>
                                     <span>
-                                        {run.processed} / {run.total}
+                                        {formatNumber(run.processed)} / {formatNumber(run.total)}
                                     </span>
                                 </div>
                                 <Progress value={progress} />
@@ -399,7 +400,7 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                                     ] as Array<[string, number]>
                                 ).map(([label, value]) => (
                                     <div key={String(label)} className="rounded-md border p-3 text-center">
-                                        <p className="text-2xl font-semibold">{value}</p>
+                                        <p className="text-2xl font-semibold">{formatNumber(value)}</p>
                                         <p className="text-xs text-muted-foreground">{label}</p>
                                     </div>
                                 ))}
@@ -418,7 +419,8 @@ export function DataCiteUrlUpdateModal({ scope, open, onOpenChange, initialRun }
                                     <CheckCircle2 className="text-green-600" />
                                     <AlertTitle>DataCite URL update completed</AlertTitle>
                                     <AlertDescription>
-                                        {run.updated} updated, {run.already_current} already current, and {run.skipped} safely skipped.
+                                        {formatNumber(run.updated)} updated, {formatNumber(run.already_current)} already current, and{' '}
+                                        {formatNumber(run.skipped)} safely skipped.
                                     </AlertDescription>
                                 </Alert>
                             )}

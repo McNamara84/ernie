@@ -6,6 +6,7 @@ import { FileJsonIcon, FileXmlIcon } from '@/components/icons/file-icons';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { docsActionHref } from '@/data/docs-actions';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 export type ResourcesActionKey =
@@ -162,7 +163,7 @@ export function ResourcesBulkActionsToolbar({ selectedCount, actions, onAction, 
             <div className="text-sm">
                 <span className="text-muted-foreground" aria-live="polite">
                     {hasSelection
-                        ? `${selectedCount} ${selectedCount === 1 ? 'resource' : 'resources'} selected`
+                        ? `${formatNumber(selectedCount)} ${selectedCount === 1 ? 'resource' : 'resources'} selected`
                         : 'Select rows to enable resource actions'}
                 </span>
                 <a href={docsActionHref('resources-actions')} className="ml-2 text-primary underline underline-offset-2">

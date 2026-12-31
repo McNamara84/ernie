@@ -1,3 +1,5 @@
+import { formatNumber } from '@/lib/format';
+
 import { type CsvRow, readCsvRows } from './csv-import/csv-file';
 import { CsvImportActions, CsvImportPanel, CsvImportPreviewList, CsvImportSuccess } from './csv-import/csv-import-panel';
 import { type CsvImportError, type CsvImportResult, useCsvImport } from './csv-import/use-csv-import';
@@ -43,7 +45,7 @@ function readKeyword(row: CsvRow): string {
 async function parseKeywords(file: File, existingKeywords: string[]): Promise<KeywordCsvResult> {
     const rows = await readCsvRows(file);
     if (rows.length > MAX_KEYWORDS_COUNT) {
-        throw new Error(`Too many keywords. Maximum is ${MAX_KEYWORDS_COUNT}, found ${rows.length}`);
+        throw new Error(`Too many keywords. Maximum is ${formatNumber(MAX_KEYWORDS_COUNT)}, found ${formatNumber(rows.length)}`);
     }
 
     const errors: CsvImportError[] = [];
@@ -91,7 +93,7 @@ export default function FreeKeywordsCsvImport({ onImport, onClose, existingKeywo
             {canImport && (
                 <CsvImportSuccess
                     message={
-                        `Successfully parsed ${keywords.length} keyword${keywords.length > 1 ? 's' : ''}` +
+                        `Successfully parsed ${formatNumber(keywords.length)} keyword${keywords.length > 1 ? 's' : ''}` +
                         (duplicates > 0 ? ` (${duplicates} duplicate${duplicates > 1 ? 's' : ''} removed)` : '') +
                         (existing > 0 ? `, ${existing} already exist${existing > 1 ? '' : 's'}` : '') +
                         '. Ready to import!'

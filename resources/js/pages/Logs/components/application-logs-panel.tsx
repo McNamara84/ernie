@@ -38,6 +38,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 interface LogEntry {
@@ -246,7 +247,7 @@ export default function ApplicationLogsPanel({
                         <div className="min-w-0">
                             <CardTitle>Application Logs</CardTitle>
                             <CardDescription>
-                                {pagination.total} log {pagination.total === 1 ? 'entry' : 'entries'} found
+                                {formatNumber(pagination.total)} log {pagination.total === 1 ? 'entry' : 'entries'} found
                             </CardDescription>
                         </div>
                     </div>
@@ -287,7 +288,8 @@ export default function ApplicationLogsPanel({
                                     <AlertDialogHeader>
                                         <AlertDialogTitle>Clear all logs?</AlertDialogTitle>
                                         <AlertDialogDescription>
-                                            This will permanently delete all {pagination.total} log entries. This action cannot be undone.
+                                            This will permanently delete all {formatNumber(pagination.total)} log entries. This action cannot be
+                                            undone.
                                         </AlertDialogDescription>
                                     </AlertDialogHeader>
                                     <AlertDialogFooter>

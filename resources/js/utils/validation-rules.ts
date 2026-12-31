@@ -4,6 +4,7 @@
  */
 
 import { apiFetch } from '@/lib/api-client';
+import { formatDate, formatNumber } from '@/lib/format';
 
 /**
  * DOI Format Validation
@@ -295,14 +296,14 @@ export function validateDate(
     if (date < minDate) {
         return {
             isValid: false,
-            error: `Date must be on or after ${minDate.toLocaleDateString()}`,
+            error: `Date must be on or after ${formatDate(minDate, { timeZone: 'UTC' })}`,
         };
     }
 
     if (maxDate && date > maxDate) {
         return {
             isValid: false,
-            error: options.allowFuture ? `Date must be on or before ${maxDate.toLocaleDateString()}` : 'Date cannot be in the future',
+            error: options.allowFuture ? `Date must be on or before ${formatDate(maxDate, { timeZone: 'UTC' })}` : 'Date cannot be in the future',
         };
     }
 
@@ -332,14 +333,14 @@ export function validateTextLength(
     if (options.min && length < options.min) {
         return {
             isValid: false,
-            error: `${fieldName} must be at least ${options.min} characters (current: ${length})`,
+            error: `${fieldName} must be at least ${formatNumber(options.min)} characters (current: ${formatNumber(length)})`,
         };
     }
 
     if (options.max && length > options.max) {
         return {
             isValid: false,
-            error: `${fieldName} must not exceed ${options.max} characters (current: ${length})`,
+            error: `${fieldName} must not exceed ${formatNumber(options.max)} characters (current: ${formatNumber(length)})`,
         };
     }
 
@@ -347,7 +348,7 @@ export function validateTextLength(
     if (options.max && length > options.max * 0.9) {
         return {
             isValid: true,
-            warning: `${fieldName} is approaching maximum length (${length}/${options.max})`,
+            warning: `${fieldName} is approaching maximum length (${formatNumber(length)}/${formatNumber(options.max)})`,
         };
     }
 

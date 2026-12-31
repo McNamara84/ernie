@@ -555,6 +555,10 @@ verify them after reopening:
 - [ ] `Resources` loads the table or list, counts, and status indicators without a
       persistent spinner.
 
+- [ ] With the browser language set to German, dates appear as `2026-12-25`, times as
+      `10:54`, and numbers as `5,669` in `/resources`, `/tracking`, `/users`, and the
+      Data Editor Settings. Date fields drawn by the browser itself are an exception.
+
 - [ ] Search finds the current `MANUAL-TEST` resource by title and identifier; a
       search with no match shows a meaningful empty state.
 

@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { useMap } from 'react-leaflet';
 
 import { Button } from '@/components/ui/button';
+import { formatNumber } from '@/lib/format';
 import { createCircleMarkerIcon, createIgsnMarkerIcon, renderPopupHtml } from '@/lib/portal-map-config';
 import { rebaseLongitude } from '@/lib/portal-map-longitude';
 import type { PortalMapClusterMembersResponse, PortalMapResourceFeature } from '@/types/portal';
@@ -92,7 +93,7 @@ export function ClusterMembersPanel({ result, isLoading, isError, onClose, onPag
             data-testid="portal-map-cluster-members"
         >
             <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
-                <h3 className="text-sm font-semibold">Records at this location{result ? ` (${result.total})` : ''}</h3>
+                <h3 className="text-sm font-semibold">Records at this location{result ? ` (${formatNumber(result.total)})` : ''}</h3>
                 <Button variant="ghost" size="icon-xs" aria-label="Close cluster results" onClick={onClose}>
                     <X className="h-4 w-4" />
                 </Button>

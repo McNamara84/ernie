@@ -104,8 +104,8 @@ final class NewsManagementService
             ->where('starts_at', '<', $news->ends_at)->where('ends_at', '>', $news->starts_at)
             ->orderBy('id')->lockForUpdate()->first();
         if ($conflict !== null) {
-            $start = $conflict->starts_at?->setTimezone(NewsLocalTimeService::ZONE)->format('d.m.Y H:i P');
-            $end = $conflict->ends_at?->setTimezone(NewsLocalTimeService::ZONE)->format('d.m.Y H:i P');
+            $start = $conflict->starts_at?->setTimezone(NewsLocalTimeService::ZONE)->format('Y-m-d H:i P');
+            $end = $conflict->ends_at?->setTimezone(NewsLocalTimeService::ZONE)->format('Y-m-d H:i P');
             throw ValidationException::withMessages(['starts_at' => "This period overlaps with \"{$conflict->title}\" ({$start} – {$end}, Europe/Berlin)."]);
         }
     }

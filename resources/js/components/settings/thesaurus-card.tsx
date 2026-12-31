@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useVocabularyUpdate } from '@/hooks/use-vocabulary-update';
 import { ApiError, apiErrorBody, apiRequest } from '@/lib/api-client';
+import { formatDateTime, formatNumber } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import { getSelectAllState } from '@/lib/select-all';
 import { type SharedData } from '@/types';
@@ -156,21 +157,6 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
         }
     };
 
-    const formatDate = (dateString: string | null) => {
-        if (!dateString) return 'Never';
-        try {
-            return new Date(dateString).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        } catch {
-            return dateString;
-        }
-    };
-
     return (
         <div className="rounded-lg border p-4" data-testid={`thesaurus-row-${thesaurus.type}`}>
             {/* Header with name and toggles */}
@@ -182,12 +168,12 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                             <>
                                 <span className="flex items-center gap-1">
                                     <Database className="h-3.5 w-3.5" />
-                                    {localStatus.conceptCount.toLocaleString()} {itemLabel}
+                                    {formatNumber(localStatus.conceptCount)} {itemLabel}
                                 </span>
                                 <span className="text-muted-foreground/50">•</span>
                                 <span className="flex items-center gap-1">
                                     <Calendar className="h-3.5 w-3.5" />
-                                    {formatDate(localStatus.lastUpdated)}
+                                    {localStatus.lastUpdated ? formatDateTime(localStatus.lastUpdated) : 'Never'}
                                 </span>
                                 {localStatus.sourceSha && (
                                     <>
@@ -390,9 +376,9 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                                 <>
                                     <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                                     <span>
-                                        ERNIE contains {updateInfo.localCount.toLocaleString()} {itemLabel}
+                                        ERNIE contains {formatNumber(updateInfo.localCount)} {itemLabel}
                                         {updateInfo.localVersion ? ` (v${updateInfo.localVersion})` : ''}, but {thesaurus.displayName} contains{' '}
-                                        {updateInfo.remoteCount.toLocaleString()} {itemLabel}
+                                        {formatNumber(updateInfo.remoteCount)} {itemLabel}
                                         {updateInfo.remoteVersion ? ` (v${updateInfo.remoteVersion})` : ''}. Would you like to update the thesaurus?
                                         {updateInfo.reason && (
                                             <span className="mt-1 block">Update reason: {updateInfo.reason.replaceAll('_', ' ')}</span>
@@ -408,7 +394,7 @@ function ThesaurusRow({ thesaurus, onActiveChange, onElmoActiveChange, onElmoMsl
                                 <>
                                     <CheckCircle2 className="mt-0.5 h-4 w-4 flex-shrink-0" />
                                     <span>
-                                        Thesaurus is up to date ({updateInfo.localCount.toLocaleString()} {itemLabel}
+                                        Thesaurus is up to date ({formatNumber(updateInfo.localCount)} {itemLabel}
                                         {updateInfo.localVersion ? `, v${updateInfo.localVersion}` : ''})
                                     </span>
                                 </>

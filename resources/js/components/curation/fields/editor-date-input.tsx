@@ -1,4 +1,3 @@
-import { de } from 'date-fns/locale';
 import { CalendarDays, X } from 'lucide-react';
 import { useState } from 'react';
 
@@ -15,7 +14,6 @@ import {
     EDITOR_MIN_YEAR,
     type EditorDateLocale,
     editorDateToCalendarDate,
-    formatEditorDate,
     todayLocalIso,
     validateEditorDate,
 } from '@/lib/editor-date';
@@ -115,14 +113,14 @@ export function EditorDateInput({
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
-                    value={focused && !readOnly ? draft : formatEditorDate(value, locale)}
+                    value={focused && !readOnly ? draft : (value ?? '')}
                     readOnly={readOnly}
-                    placeholder={locale === 'de' ? 'DD.MM.YYYY or YYYY-MM-DD' : 'YYYY-MM-DD'}
+                    placeholder="YYYY-MM-DD"
                     aria-invalid={Boolean(error)}
                     aria-describedby={error ? errorId : undefined}
-                    title={locale === 'de' ? 'Also accepts YYYY, YYYY-MM and YYYY-MM-DD' : 'Also accepts YYYY and YYYY-MM'}
+                    title={locale === 'de' ? 'Also accepts YYYY, YYYY-MM and DD.MM.YYYY' : 'Also accepts YYYY and YYYY-MM'}
                     onFocus={() => {
-                        setDraft(formatEditorDate(value, locale));
+                        setDraft(value ?? '');
                         setFocused(true);
                         onEditingChange?.(id, true);
                     }}
@@ -209,7 +207,8 @@ export function EditorDateInput({
                                 date.getFullYear() > EDITOR_MAX_YEAR ||
                                 (!allowFuture && todayLocalIso(date) > todayLocalIso(today))
                             }
-                            locale={locale === 'de' ? de : undefined}
+                            // German users keep Monday as the first day of the week.
+                            weekStartsOn={locale === 'de' ? 1 : undefined}
                             autoFocus
                         />
                     </PopoverContent>

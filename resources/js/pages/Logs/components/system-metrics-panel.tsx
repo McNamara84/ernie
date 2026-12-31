@@ -10,6 +10,7 @@ import { type ChartConfig, ChartContainer, ChartTooltip } from '@/components/ui/
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { apiRequest } from '@/lib/api-client';
+import { formatDateTime, formatNumber, formatTime, formatWeekday } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
@@ -72,33 +73,11 @@ const statusContent: Record<MetricsStatus, { label: string; description: string 
 };
 
 function formatTimestamp(value: number | string): string {
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return String(value);
-    }
-
-    return new Intl.DateTimeFormat(undefined, {
-        month: 'short',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZoneName: 'short',
-    }).format(date);
+    return formatDateTime(value, { timeZoneName: 'short' });
 }
 
 function formatAxisTimestamp(value: string, period: MetricsPeriod): string {
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) {
-        return value;
-    }
-
-    return new Intl.DateTimeFormat(undefined, {
-        ...(period === 'week' ? { weekday: 'short' as const } : {}),
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(date);
+    return period === 'week' ? `${formatWeekday(value)} ${formatTime(value)}` : formatTime(value);
 }
 
 function formatBytes(bytes: number): string {
@@ -108,7 +87,7 @@ function formatBytes(bytes: number): string {
 
     const gibibytes = bytes / 1024 ** 3;
 
-    return `${gibibytes.toLocaleString(undefined, { maximumFractionDigits: 1 })} GiB`;
+    return `${formatNumber(gibibytes, { maximumFractionDigits: 1 })} GiB`;
 }
 
 function MetricTooltip({ active, label, payload, metricLabel }: MetricTooltipProps) {

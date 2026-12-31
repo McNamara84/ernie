@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { formatNumber } from '@/lib/format';
 
 import FreeKeywordsCsvImport from './free-keywords-csv-import';
 import TagInputField, { type TagInputChangeDetail, type TagInputItem } from './tag-input-field';
@@ -91,7 +92,7 @@ export default function FreeKeywordsField({ keywords, onChange }: FreeKeywordsFi
             {/* Keywords count indicator */}
             {keywords.length > 0 && (
                 <div className="text-sm text-muted-foreground">
-                    {keywords.length} {keywords.length === 1 ? 'keyword' : 'keywords'} added
+                    {formatNumber(keywords.length)} {keywords.length === 1 ? 'keyword' : 'keywords'} added
                 </div>
             )}
 

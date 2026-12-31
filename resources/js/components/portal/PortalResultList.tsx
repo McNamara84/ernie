@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { formatNumber } from '@/lib/format';
 import { PORTAL_PAGE_SIZES, type PortalBasePath, type PortalPagination, type PortalResource } from '@/types/portal';
 
 interface PortalResultListProps {
@@ -50,7 +51,7 @@ export function PortalResultList({
                               ? count_status === 'failed'
                                   ? ' results'
                                   : ' results (counting total...)'
-                              : ` of ${total.toLocaleString()} results`
+                              : ` of ${formatNumber(total)} results`
                       }`}
             </p>
             <div className="flex flex-wrap items-center gap-2">

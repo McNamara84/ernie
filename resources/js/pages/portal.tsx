@@ -15,6 +15,7 @@ import { usePortalFilters } from '@/hooks/use-portal-filters';
 import { usePortalNavigation } from '@/hooks/use-portal-navigation';
 import { usePortalPagination } from '@/hooks/use-portal-pagination';
 import PortalLayout from '@/layouts/portal-layout';
+import { formatNumber } from '@/lib/format';
 import { buildPortalFilterUrl } from '@/lib/portal-filter-url';
 import { isPortalWorld, PORTAL_WORLD_BOUNDS, portalBoundsKey } from '@/lib/portal-map-bounds';
 import { cn } from '@/lib/utils';
@@ -356,7 +357,7 @@ export default function Portal({
                                                     <MapIcon className="h-4 w-4 shrink-0" />
                                                     <span className="font-medium">Map</span>
                                                     <span className="truncate text-sm text-muted-foreground">
-                                                        ({geoCount} {geoCount === 1 ? 'location' : 'locations'})
+                                                        ({formatNumber(geoCount)} {geoCount === 1 ? 'location' : 'locations'})
                                                     </span>
                                                     {geoFilterEnabled && filters.bounds && (
                                                         <Badge variant="secondary" className="text-xs">
@@ -399,7 +400,7 @@ export default function Portal({
                                         className="h-auto w-full flex-1 rounded-none px-0 py-2 text-xs font-normal text-muted-foreground [writing-mode:vertical-lr]"
                                         onClick={() => setIsMapCollapsed(false)}
                                     >
-                                        Show Map ({geoCount})
+                                        Show Map ({formatNumber(geoCount)})
                                     </Button>
                                 </div>
                             )}

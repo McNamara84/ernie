@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import type { ValidationMessage } from '@/hooks/use-form-validation';
+import { formatNumber } from '@/lib/format';
 import type { DescriptionType as DescriptionTypeFromApi, Language } from '@/types';
 
 import { ABSTRACT_MAX_LENGTH } from '../utils/description-rules';
@@ -372,7 +373,7 @@ export default function DescriptionField({
                                                 )}
                                                 {isAbstract && validationTouched && entryValidationMessages.length === 0 && hasLocalAbstractError && (
                                                     <p className="text-sm text-destructive" role="alert">
-                                                        Abstract must not exceed {ABSTRACT_MAX_LENGTH.toLocaleString('en-US')} characters.
+                                                        Abstract must not exceed {formatNumber(ABSTRACT_MAX_LENGTH)} characters.
                                                     </p>
                                                 )}
                                                 <div
@@ -384,9 +385,9 @@ export default function DescriptionField({
                                                             : 'text-muted-foreground'
                                                     }`}
                                                 >
-                                                    {charCount.toLocaleString('en-US')} characters
+                                                    {formatNumber(charCount)} characters
                                                     {isAbstract && charCount > 0 && (
-                                                        <span className="ml-1">(of {ABSTRACT_MAX_LENGTH.toLocaleString('en-US')})</span>
+                                                        <span className="ml-1">(of {formatNumber(ABSTRACT_MAX_LENGTH)})</span>
                                                     )}
                                                 </div>
                                             </div>

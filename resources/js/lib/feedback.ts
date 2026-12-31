@@ -1,5 +1,7 @@
 import { toast } from 'sonner';
 
+import { formatNumber } from '@/lib/format';
+
 type FeedbackOptions = {
     description?: string;
     duration?: number;
@@ -26,7 +28,7 @@ export const feedback = {
     sessionExpired: () => toast.error('Session expired. Please log in again.'),
     importStarted: (entity: string) => toast.info(`${entity} import started`),
     importCompleted: (entity: string, count?: number) =>
-        toast.success(count !== undefined ? `${entity} import completed: ${count} items imported` : `${entity} import completed`),
+        toast.success(count !== undefined ? `${entity} import completed: ${formatNumber(count)} items imported` : `${entity} import completed`),
     uploadSucceeded: (filename: string, description: string) => toast.success(`Upload finished: ${filename}`, { description }),
     uploadFailed: (filename: string, description: string) => toast.error(`Upload failed: ${filename}`, { description, duration: 10000 }),
 };

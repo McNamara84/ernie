@@ -296,8 +296,8 @@ export default function DefaultGfzIgsnTemplate() {
                             {!embargoDate
                                 ? 'The data remains under embargo; the Available date needs correction.'
                                 : embargoDue
-                                  ? `The data embargo expired on ${embargoDate.split('-').reverse().join('.')}; data is awaiting manual release.`
-                                  : `The data is under embargo until ${embargoDate.split('-').reverse().join('.')}.`}
+                                  ? `The data embargo expired on ${embargoDate}; data is awaiting manual release.`
+                                  : `The data is under embargo until ${embargoDate}.`}
                         </div>
                     ) : undefined
                 }

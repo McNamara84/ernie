@@ -42,6 +42,7 @@ import { type IgsnListRow as Igsn, type IgsnPageUnit, type IgsnSampleRow, useIgs
 import AppLayout from '@/layouts/app-layout';
 import { apiErrorBody, apiErrorMessage, apiRequest } from '@/lib/api-client';
 import { downloadFile, exportValidationErrors } from '@/lib/download';
+import { formatNumber } from '@/lib/format';
 import {
     clearStoredIgsnCommunityFilter,
     persistIgsnCommunityFilter,
@@ -157,10 +158,13 @@ function paginationSummary(pagination: PaginationInfo, unit: IgsnPageUnit, inven
     const noun =
         unit === 'roots' ? (singular ? 'top-level sample' : 'top-level samples') : unit === 'matches' ? (singular ? 'match' : 'matches') : 'samples';
     const wholePage = unit !== 'samples' && total !== null && from === 1 && to === total;
-    const range = wholePage ? String(total) : `Showing ${from ?? 0} to ${to ?? 0}${total === null ? '' : ` of ${total}`}`;
+    const range = wholePage
+        ? formatNumber(total)
+        : `Showing ${formatNumber(from ?? 0)} to ${formatNumber(to ?? 0)}${total === null ? '' : ` of ${formatNumber(total)}`}`;
     const countStatus = total === null ? (count_status === 'failed' ? ' (count unavailable)' : ' (counting total...)') : '';
-    const inventoryLabel = unit === 'roots' && inventory !== null ? ` · ${inventory} samples total` : '';
-    const contextLabel = contextCount > 0 ? ` · ${contextCount} parent ${contextCount === 1 ? 'sample' : 'samples'} shown for context` : '';
+    const inventoryLabel = unit === 'roots' && inventory !== null ? ` · ${formatNumber(inventory)} samples total` : '';
+    const contextLabel =
+        contextCount > 0 ? ` · ${formatNumber(contextCount)} parent ${contextCount === 1 ? 'sample' : 'samples'} shown for context` : '';
 
     return `${range} ${noun}${countStatus}${inventoryLabel}${contextLabel}`;
 }
@@ -779,7 +783,7 @@ function IgsnListing({
                         setSelectedIds(new Set());
                         if (skipped > 0) refreshIgsnRowsRef.current();
                         if (skipped === result.run.total && skipped > 0) {
-                            toast.info(`0 to register. ${skipped} already registered.`);
+                            toast.info(`0 to register. ${formatNumber(skipped)} already registered.`);
                             return;
                         }
                     }
@@ -788,8 +792,8 @@ function IgsnListing({
                     if (batch || parentApproval) {
                         const message = result.run.is_simulation
                             ? 'Preparing IGSN previews.'
-                            : `${result.run.total - skipped} IGSN(s) queued for DataCite registration.`;
-                        toast.success(skipped ? `${message} ${skipped} already registered.` : message);
+                            : `${formatNumber(result.run.total - skipped)} IGSN(s) queued for DataCite registration.`;
+                        toast.success(skipped ? `${message} ${formatNumber(skipped)} already registered.` : message);
                     }
                     return;
                 }
@@ -948,8 +952,7 @@ function IgsnListing({
                             {selectionLimitExceeded && (
                                 <Alert>
                                     <AlertDescription>
-                                        Select up to {MAX_SELECTED_IGSNS.toLocaleString('en-US')} samples individually, or collapse branches to use
-                                        Select all.
+                                        Select up to {formatNumber(MAX_SELECTED_IGSNS)} samples individually, or collapse branches to use Select all.
                                     </AlertDescription>
                                 </Alert>
                             )}

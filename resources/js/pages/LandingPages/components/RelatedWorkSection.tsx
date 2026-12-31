@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { formatNumber } from '@/lib/format';
 import { isRepositoryCurationRelatedIdentifier } from '@/lib/related-identifier-provenance';
 import type { LandingPageRelatedIdentifier, LandingPageRelatedItem, LandingPageResource } from '@/types/landing-page';
 
@@ -375,7 +376,7 @@ export function RelatedWorkSection({
                         ) : (
                             <>
                                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                                Show all ({displayableRelations.length})
+                                Show all ({formatNumber(displayableRelations.length)})
                             </>
                         )}
                     </Button>

@@ -3,6 +3,7 @@ import { cloneElement, isValidElement, type ReactNode, useId, useState } from 'r
 
 import { Button } from '@/components/ui/button';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
+import { formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const DEFAULT_THRESHOLD = 10;
@@ -67,7 +68,9 @@ export function CollapsibleList<T>({
 
             {showSummary && (
                 <p className="mt-2 text-sm text-gray-600 dark:text-gray-400" data-testid="collapsible-list-summary">
-                    {isExpanded ? `Showing all ${items.length} ${itemLabel}` : `Showing ${threshold} of ${items.length} ${itemLabel}`}
+                    {isExpanded
+                        ? `Showing all ${formatNumber(items.length)} ${itemLabel}`
+                        : `Showing ${threshold} of ${formatNumber(items.length)} ${itemLabel}`}
                 </p>
             )}
 
@@ -86,7 +89,7 @@ export function CollapsibleList<T>({
                     className={cn('h-4 w-4', !reducedMotion && 'transition-transform duration-200', isExpanded && 'rotate-180')}
                     aria-hidden="true"
                 />
-                {isExpanded ? 'Show less' : `Show all ${items.length} ${itemLabel}`}
+                {isExpanded ? 'Show less' : `Show all ${formatNumber(items.length)} ${itemLabel}`}
             </Button>
         </div>
     );

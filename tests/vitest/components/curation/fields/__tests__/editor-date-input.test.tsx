@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -75,19 +75,21 @@ describe('EditorDateInput', () => {
         expect(screen.getByRole('textbox', { name: 'Date' })).toHaveValue('');
     });
 
-    it('accepts German input and commits an ISO date on blur', async () => {
+    it('accepts German input but always shows the ISO date', async () => {
         const user = userEvent.setup();
         const onValueChange = vi.fn();
         render(<DateInputHarness initial="2020-09-24" locale="de" onValueChange={onValueChange} />);
         const input = screen.getByRole('textbox', { name: 'Date' });
 
-        expect(input).toHaveValue('24.09.2020');
+        expect(input).toHaveValue('2020-09-24');
+        expect(input).toHaveAttribute('placeholder', 'YYYY-MM-DD');
+        expect(input).toHaveAttribute('title', 'Also accepts YYYY, YYYY-MM and DD.MM.YYYY');
         await user.clear(input);
         await user.type(input, '25.09.2020');
         await user.tab();
 
         expect(onValueChange).toHaveBeenLastCalledWith('2020-09-25', true);
-        expect(input).toHaveValue('25.09.2020');
+        expect(input).toHaveValue('2020-09-25');
     });
 
     it('commits a typed date with Enter', async () => {
@@ -100,7 +102,7 @@ describe('EditorDateInput', () => {
         await user.type(input, '25.09.2020{Enter}');
 
         expect(onValueChange).toHaveBeenLastCalledWith('2020-09-25', true);
-        expect(input).toHaveValue('25.09.2020');
+        expect(input).toHaveValue('2020-09-25');
     });
 
     it('retains invalid typed text with an accessible error', async () => {
@@ -197,7 +199,7 @@ describe('EditorDateInput', () => {
         { initial: '', locale: 'iso', expected: '1900-02-02' },
         { initial: '2020-09-24', locale: 'iso', expected: '1900-02-02' },
         { initial: '2020-09', locale: 'iso', expected: '1900-02-02' },
-        { initial: '2020-09-24', locale: 'de', expected: '02.02.1900' },
+        { initial: '2020-09-24', locale: 'de', expected: '1900-02-02' },
     ] as const)('navigates without committing $locale input "$initial" until a day is selected', async ({ initial, locale, expected }) => {
         const user = userEvent.setup();
         const onValueChange = vi.fn();
@@ -227,6 +229,24 @@ describe('EditorDateInput', () => {
         await user.click(screen.getByRole('button', { name: 'Choose date' }));
         expect(screen.getByRole('combobox', { name: 'Choose the Month' })).toHaveValue('1');
         expect(screen.getByRole('spinbutton', { name: 'Year' })).toHaveValue(1900);
+    });
+
+    it('names months and weekdays in English and starts German weeks on Monday', async () => {
+        const user = userEvent.setup();
+        render(<DateInputHarness initial="2026-12-25" locale="de" />);
+        await user.click(screen.getByRole('button', { name: 'Choose date' }));
+
+        const months = within(screen.getByRole('combobox', { name: 'Choose the Month' })).getAllByRole('option', { hidden: true });
+        expect(months.map((option) => option.textContent)).toEqual(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+        expect(screen.getAllByRole('columnheader', { hidden: true }).map((header) => header.getAttribute('aria-label'))).toEqual([
+            'Monday',
+            'Tuesday',
+            'Wednesday',
+            'Thursday',
+            'Friday',
+            'Saturday',
+            'Sunday',
+        ]);
     });
 
     it.each([

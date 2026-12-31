@@ -137,6 +137,7 @@ describe('DatabasePage', () => {
         ]);
 
         expect(screen.getByRole('heading', { name: 'Database Dumps' })).toBeInTheDocument();
+        expect(screen.getByText(/requested 2026-07-13 \d{2}:00$/)).toBeInTheDocument();
         expect(screen.getByText('Admin exports for ERNIE and legacy metadata databases.')).toBeInTheDocument();
         expect(screen.getByText('ernie.sql.gz')).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /download ernie database dump/i })).toHaveAttribute('href', '/database/dumps/dump-1/download');

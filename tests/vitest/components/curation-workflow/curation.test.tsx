@@ -39,7 +39,7 @@ const row: CurationRow = {
     last_activity_at: '2026-10-21',
 };
 const props = {
-    resources: { data: [row], current_page: 1, last_page: 2, total: 51 },
+    resources: { data: [row], current_page: 1, last_page: 2, total: 5669 },
     filters: { tab: 'all', mine: 1, open: 1 },
     counts: { progress: 20, review: 10, embargo: 1, published: 20 },
     curators: row.curators,
@@ -63,6 +63,7 @@ it('preserves combined filters in navigation and CSV, including dashboard all-st
 it('paginates on Tracking with the current filters and sort order', async () => {
     const filters = { ...props.filters, sort: 'deadline', direction: 'asc' };
     const view = render(<CurationOverview {...props} filters={filters} />);
+    expect(screen.getByText('Page 1 of 2 · 5,669 resources')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(router.get).toHaveBeenLastCalledWith('/tracking', { ...filters, page: 2 }, expect.any(Object));

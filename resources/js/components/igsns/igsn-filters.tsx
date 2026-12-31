@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { formatNumber } from '@/lib/format';
 import type { IgsnsView } from '@/lib/igsns-view-storage';
 import { type ContactSelection, contactSelectionLabel } from '@/types/contact-persons';
 
@@ -467,12 +468,12 @@ export function IgsnFilters({
                             <span>{countStatus === 'failed' ? 'Count unavailable' : 'Counting samples...'}</span>
                         ) : isFiltered ? (
                             <span>
-                                Showing <span className="font-semibold text-foreground">{resultCount}</span> of{' '}
-                                <span className="font-semibold text-foreground">{totalCount}</span> samples
+                                Showing <span className="font-semibold text-foreground">{formatNumber(resultCount)}</span> of{' '}
+                                <span className="font-semibold text-foreground">{formatNumber(totalCount)}</span> samples
                             </span>
                         ) : (
                             <span>
-                                <span className="font-semibold text-foreground">{totalCount}</span> samples total
+                                <span className="font-semibold text-foreground">{formatNumber(totalCount)}</span> samples total
                             </span>
                         )}
                     </div>

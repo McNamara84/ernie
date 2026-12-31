@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 
+import { formatDateTime } from '@/lib/format';
 import { relationCorrectionMetadata } from '@/lib/relation-type-correction';
 import { isSafeHttpUrl } from '@/pages/LandingPages/lib/resolveIdentifierUrl';
 import { editor } from '@/routes';
@@ -43,7 +44,7 @@ export function RelationTypeCorrectionCard({ suggestion }: { suggestion: BaseSug
                                 {claim.provider}: asserted by {claim.claimant}. {claim.primary ? 'Primary assertion' : 'Supporting evidence'}.
                             </p>
                             <p>
-                                Source relation: {claim.original_relation}. Retrieved: {claim.fetched_at}.
+                                Source relation: {claim.original_relation}. Retrieved: {formatDateTime(claim.fetched_at)}.
                             </p>
                             {isSafeHttpUrl(claim.source_url) && (
                                 <a className="text-primary underline" href={claim.source_url} target="_blank" rel="noopener noreferrer">

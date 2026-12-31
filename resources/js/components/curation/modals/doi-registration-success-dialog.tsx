@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PublishedRecordCounts } from '@/components/curation/types/datacite-form-types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { formatNumber } from '@/lib/format';
 
 interface DoiRegistrationSuccessDialogProps {
     open: boolean;
@@ -104,10 +105,10 @@ export function DoiRegistrationSuccessDialog({ open, doi, counts, onContinue, re
                         transition={{ delay: 0.15, type: 'spring', stiffness: 180 }}
                         data-testid="published-record-total"
                     >
-                        {counts.total.toLocaleString('en-US')}
+                        {formatNumber(counts.total)}
                     </motion.p>
                     <p className="mt-2 text-sm text-muted-foreground">
-                        {counts.resources.toLocaleString('en-US')} Resources + {counts.igsns.toLocaleString('en-US')} IGSNs
+                        {formatNumber(counts.resources)} Resources + {formatNumber(counts.igsns)} IGSNs
                     </p>
                 </div>
 

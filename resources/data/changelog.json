@@ -184,6 +184,10 @@
             {
                 "title": "Review status stays until you change it",
                 "description": "Save Draft in the Data Editor always set a Resource in Review back to Draft. It now stays in Review when you save changes, and the button is called Save Changes. To set it to Draft, turn off Resource in review in landing page setup. This now also works for a Resource with a DOI, and Validate keeps the Draft."
+            },
+            {
+                "title": "One format for dates and numbers",
+                "description": "Dates and numbers depended on the page and on the language of the browser, for example 25. Dez. 2026 or 30.06.2027, and 5.669 for five thousand. ERNIE now shows every date as 2026-12-25, every time as 10:54, and every number as 5,669, also on landing pages and in emails. If your browser is set to German, you can still type 30.06.2027 in the Data Editor. Fields with the date picker of the browser, for example the deadline in Tracking, keep the format of the browser."
             }
         ]
     },
