@@ -2548,7 +2548,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Manual Entry</h4>
                         <p>You can also enter coordinates manually:</p>
                         <ul className="list-inside list-disc space-y-1">
-                            <li>Latitude/Longitude in decimal degrees</li>
+                            <li>Latitude/Longitude in decimal degrees, with up to eight decimal places</li>
                             <li>
                                 North/South/East/West bounds for bounding boxes. <strong>Validate</strong> rejects a minimum latitude that is greater
                                 than the maximum latitude.

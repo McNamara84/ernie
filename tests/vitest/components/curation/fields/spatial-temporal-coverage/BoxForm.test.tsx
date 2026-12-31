@@ -133,10 +133,10 @@ describe('BoxForm', () => {
         await user.click(screen.getByRole('button', { name: /global/i }));
 
         expect(onBatchChange).toHaveBeenCalledWith({
-            latMin: '-90.000000',
-            latMax: '90.000000',
-            lonMin: '-180.000000',
-            lonMax: '180.000000',
+            latMin: '-90',
+            latMax: '90',
+            lonMin: '-180',
+            lonMax: '180',
         });
     });
 
@@ -148,10 +148,10 @@ describe('BoxForm', () => {
         selectButton.click();
 
         expect(onBatchChange).toHaveBeenCalledWith({
-            latMin: '51.000000',
-            latMax: '53.000000',
-            lonMin: '12.000000',
-            lonMax: '14.000000',
+            latMin: '51',
+            latMax: '53',
+            lonMin: '12',
+            lonMax: '14',
         });
     });
 

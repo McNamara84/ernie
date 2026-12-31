@@ -192,6 +192,10 @@
             {
                 "title": "Small wording errors",
                 "description": "The Data Editor Settings now show communities instead of communitys. The dialog for publishing a DOI calls every record a Resource, not only a Dataset. The CSV import of Related Work names DataCite Schema 4.7 instead of 4.6."
+            },
+            {
+                "title": "Coordinates without added zeros",
+                "description": "ERNIE added zeros to coordinates, for example -19.70000000 for -19.7. The Data Editor, DataCite XML and Dublin Core in OAI-PMH now show only the digits that were entered. The Data Editor and uploaded files also keep eight decimal places instead of six, so 52.38123456 stays complete."
             }
         ]
     },

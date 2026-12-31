@@ -249,8 +249,8 @@ describe('JSON Upload - DataCite API normalization', function () {
             ->and($data['year'])->toBe('2026')
             ->and($data['authors'][0]['affiliations'][0]['value'])->toBe('GFZ Helmholtz Centre for Geosciences')
             ->and($data['rawRights'][0]['rightsUri'])->toBe('https://creativecommons.org/licenses/by/4.0/')
-            ->and($data['coverages'][0]['lonMin'])->toBe('13.064000')
-            ->and($data['coverages'][0]['latMin'])->toBe('52.379000');
+            ->and($data['coverages'][0]['lonMin'])->toBe('13.064')
+            ->and($data['coverages'][0]['latMin'])->toBe('52.379');
     });
 
     test('retains unknown API fields for strict rejection', function () {
@@ -313,10 +313,27 @@ describe('JSON Upload - Geo location edge cases', function () {
         $data = getJsonUploadData($response);
 
         expect($data['coverages'])->toHaveCount(1);
-        expect($data['coverages'][0]['lonMin'])->toBe('12.000000');
-        expect($data['coverages'][0]['lonMax'])->toBe('14.000000');
-        expect($data['coverages'][0]['latMin'])->toBe('51.000000');
-        expect($data['coverages'][0]['latMax'])->toBe('53.000000');
+        expect($data['coverages'][0]['lonMin'])->toBe('12');
+        expect($data['coverages'][0]['lonMax'])->toBe('14');
+        expect($data['coverages'][0]['latMin'])->toBe('51');
+        expect($data['coverages'][0]['latMax'])->toBe('53');
+    });
+
+    test('keeps all digits of imported coordinates', function () {
+        $this->actingAs(User::factory()->create());
+
+        $json = dataCiteJson(minimalAttributes([
+            'geoLocations' => [
+                ['geoLocationPoint' => ['pointLongitude' => 13.06612345, 'pointLatitude' => 52.38123456]],
+            ],
+        ]));
+
+        $data = getJsonUploadData($this->postJson('/dashboard/upload-json', [
+            'file' => UploadedFile::fake()->createWithContent('point.json', $json),
+        ]));
+
+        expect($data['coverages'][0]['lonMin'])->toBe('13.06612345')
+            ->and($data['coverages'][0]['latMin'])->toBe('52.38123456');
     });
 
     test('extracts polygon geo location', function () {

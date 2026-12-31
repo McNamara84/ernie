@@ -186,7 +186,7 @@ describe('editor synchronization', function () {
         [$saved, , $changes] = app(ResourceStorageService::class)->store([...$this->data, 'spatialTemporalCoverages' => $coverages]);
         expect($saved->geoLocations->pluck('id')->all())->toBe($old->pluck('id')->all())
             ->and($saved->geoLocations->pluck('country')->unique()->all())->toBe(['stored country'])
-            ->and($saved->geoLocations->first()->point_latitude)->toBe('-89.99999700')
+            ->and($saved->geoLocations->first()->point_latitude)->toBe('-89.999997')
             ->and($changes['removedCount'])->toBe(0);
     });
 
@@ -221,8 +221,8 @@ describe('editor synchronization', function () {
         [$saved] = app(ResourceStorageService::class)->store([...$this->data, 'spatialTemporalCoverages' => [$coverage]]);
         $location = $saved->geoLocations->first();
         expect($location->id)->toBe($old->id)->and($location->geo_type)->toBeNull()
-            ->and($location->point_latitude)->toBe('52.38000000')
-            ->and($location->west_bound_longitude)->toBe('10.00000000')
+            ->and($location->point_latitude)->toBe('52.38')
+            ->and($location->west_bound_longitude)->toBe('10')
             ->and($location->temporal_mode)->toBeNull()->and($location->timezone)->toBe('Z')
             ->and($location->city)->toBe('stored city')->and($location->place)->toBe('Manually updated description');
     });
@@ -280,7 +280,7 @@ describe('editor synchronization', function () {
             ->and($saved->geoLocations->last()->country)->toBe('stored country')
             ->and($saved->geoLocations->last()->elevation)->toBe('42.00')
             ->and($saved->geoLocations->last()->geo_type)->toBeNull()
-            ->and($saved->geoLocations->last()->point_latitude)->toBe('53.38000000');
+            ->and($saved->geoLocations->last()->point_latitude)->toBe('53.38');
     });
 
     it('rejects metadata copies from a different resource', function () {

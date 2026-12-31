@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -158,22 +158,16 @@ describe('CoordinateInputs', () => {
     });
 
     describe('Coordinate Formatting', () => {
-        test('formats coordinates to max 6 decimal places', async () => {
-            const user = userEvent.setup();
+        test.each([
+            ['keeps all eight decimal places', '52.38123456', '52.38123456'],
+            ['adds no zeros', '-19.7', '-19.7'],
+            ['cuts digits that the database cannot store', '48.1234567890', '48.12345678'],
+        ])('%s', (_, entered, expected) => {
             const { container } = render(<CoordinateInputs {...defaultProps} />);
 
-            const latMinInput = container.querySelector('#lat-min') as HTMLInputElement;
+            fireEvent.change(container.querySelector('#lat-min') as HTMLInputElement, { target: { value: entered } });
 
-            await user.type(latMinInput, '48.1234567890');
-
-            // Check that onChange was called and input value respects formatting
-            expect(mockOnChange).toHaveBeenCalled();
-            const inputValue = latMinInput.value;
-            // Input should have decimal places (max 6)
-            if (inputValue.includes('.')) {
-                const decimals = inputValue.split('.')[1];
-                expect(decimals.length).toBeLessThanOrEqual(6);
-            }
+            expect(mockOnChange).toHaveBeenCalledExactlyOnceWith('latMin', expected);
         });
 
         test('allows negative coordinates', async () => {
@@ -372,32 +366,6 @@ describe('CoordinateInputs', () => {
             const allCalls = mockOnChange.mock.calls;
             const latMinCalls = allCalls.filter(call => call[0] === 'latMin');
             expect(latMinCalls.length).toBeGreaterThan(0);
-        });
-
-        test('formats coordinates to max 6 decimal places', async () => {
-            const user = userEvent.setup();
-            const { container } = render(<CoordinateInputs {...defaultProps} />);
-
-            const latMinInput = container.querySelector('#lat-min') as HTMLInputElement;
-
-            // Clear the field first
-            await user.clear(latMinInput);
-
-            // Type a value with more than 6 decimal places
-            await user.type(latMinInput, '7.1234567');
-
-            // The component should truncate values to 6 decimal places
-            // Check that all onChange calls have values with max 6 decimal places
-            const allCalls = mockOnChange.mock.calls;
-            const latMinCalls = allCalls.filter(call => call[0] === 'latMin');
-
-            for (const call of latMinCalls) {
-                const value = call[1];
-                if (value.includes('.')) {
-                    const decimalPart = value.split('.')[1];
-                    expect(decimalPart.length).toBeLessThanOrEqual(6);
-                }
-            }
         });
 
         test('shows error for latitude outside valid range', () => {

@@ -28,19 +28,19 @@ test('extracts coverages from datacite-xml-example-full-v4.xml (with envelope ta
     expect($coverages[0])->toMatchArray([
         'description' => 'Test Coverage 1',
         'type' => 'box',
-        'lonMin' => '11.659700',
-        'lonMax' => '35.214400',
-        'latMin' => '53.334500',
-        'latMax' => '62.596100',
+        'lonMin' => '11.6597',
+        'lonMax' => '35.2144',
+        'latMin' => '53.3345',
+        'latMax' => '62.5961',
     ]);
 
     // Second coverage should be "Test Coverage 2" with a bounding box
     expect($coverages[1])->toMatchArray([
         'description' => 'Test Coverage 2',
         'type' => 'box',
-        'lonMin' => '13.066000',
-        'lonMax' => '25.019100',
-        'latMin' => '50.068100',
-        'latMax' => '63.707400',
+        'lonMin' => '13.066',
+        'lonMax' => '25.0191',
+        'latMin' => '50.0681',
+        'latMax' => '63.7074',
     ]);
 });

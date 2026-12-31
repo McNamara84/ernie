@@ -70,10 +70,10 @@ describe('CoverageEntry global bounding box shortcut', () => {
         await user.click(globalButton);
 
         expect(onBatchChange).toHaveBeenCalledWith({
-            latMin: '-90.000000',
-            latMax: '90.000000',
-            lonMin: '-180.000000',
-            lonMax: '180.000000',
+            latMin: '-90',
+            latMax: '90',
+            lonMin: '-180',
+            lonMax: '180',
         });
     });
 
