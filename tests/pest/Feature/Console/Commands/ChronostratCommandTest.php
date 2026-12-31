@@ -23,16 +23,19 @@ describe('handle', function (): void {
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Phanerozoic',
                 'prefLabel' => ['_value' => 'Phanerozoic', '_lang' => 'en'],
                 'broader' => [],
+                'notation' => 'a1.1',
             ],
             [
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Mesozoic',
                 'prefLabel' => ['_value' => 'Mesozoic', '_lang' => 'en'],
                 'broader' => 'http://resource.geosciml.org/classifier/ics/ischart/Phanerozoic',
+                'notation' => 'a1.1.2',
             ],
             [
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Jurassic',
                 'prefLabel' => ['_value' => 'Jurassic', '_lang' => 'en'],
                 'broader' => 'http://resource.geosciml.org/classifier/ics/ischart/Mesozoic',
+                'notation' => 'a1.1.2.2',
             ],
             // Boundary concept – should be filtered out
             [
@@ -51,6 +54,11 @@ describe('handle', function (): void {
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/StratotypePointBaseJurassic',
                 'prefLabel' => ['_value' => 'Stratotype Point Base of Jurassic', '_lang' => 'en'],
                 'broader' => 'http://resource.geosciml.org/classifier/ics/ischart/Jurassic',
+            ],
+            // Not a time unit – should not appear next to the eons
+            [
+                '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Present',
+                'prefLabel' => ['_value' => 'The Present', '_lang' => 'en'],
             ],
         ];
 
@@ -91,6 +99,7 @@ describe('handle', function (): void {
             '_about' => "http://resource.geosciml.org/classifier/ics/ischart/Concept{$i}",
             'prefLabel' => ['_value' => "Concept {$i}", '_lang' => 'en'],
             'broader' => [],
+            'notation' => "a{$i}",
         ], range(1, 200));
 
         // Page 1: final page with 1 item
@@ -99,6 +108,7 @@ describe('handle', function (): void {
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Concept201',
                 'prefLabel' => ['_value' => 'Concept 201', '_lang' => 'en'],
                 'broader' => [],
+                'notation' => 'a201',
             ],
         ];
 
@@ -155,12 +165,14 @@ describe('handle', function (): void {
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Cambrian',
                 'prefLabel' => ['_value' => 'Cambrian', '_lang' => 'en'],
                 'broader' => [],
+                'notation' => 'a1.1.3.6',
             ],
             // French-only label – should be filtered out
             [
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Ordovicien',
                 'prefLabel' => ['_value' => 'Ordovicien', '_lang' => 'fr'],
                 'broader' => [],
+                'notation' => 'a1.1.3.5',
             ],
         ];
 
@@ -183,7 +195,7 @@ describe('handle', function (): void {
         Storage::fake('local');
         $concept = static fn (string $label): array => [
             '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/'.$label,
-            'prefLabel' => ['_value' => $label, '_lang' => 'en'], 'broader' => [],
+            'prefLabel' => ['_value' => $label, '_lang' => 'en'], 'broader' => [], 'notation' => 'a1',
         ];
         Http::fake([
             'vocabs.ardc.edu.au/*' => Http::sequence()
@@ -229,11 +241,13 @@ describe('handle', function (): void {
                 'prefLabel' => ['_value' => 'Triassic', '_lang' => 'en'],
                 // A missing source parent cannot establish a complete hierarchy.
                 'broader' => 'http://resource.geosciml.org/classifier/ics/ischart/NotInDataset',
+                'notation' => 'a1.1.2.3',
             ],
             [
                 '_about' => 'http://resource.geosciml.org/classifier/ics/ischart/Cretaceous',
                 'prefLabel' => ['_value' => 'Cretaceous', '_lang' => 'en'],
                 'broader' => [],
+                'notation' => 'a1.1.2.1',
             ],
         ];
 

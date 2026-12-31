@@ -191,7 +191,7 @@ const DOI_COPY_FEEDBACK_DURATION_MS = 2000;
 const DATE_COLUMN_CONTAINER_CLASSES = 'flex min-w-0 flex-col gap-1 text-left text-gray-600 dark:text-gray-300';
 const DATE_COLUMN_HEADER_LABEL = (
     <span className="flex flex-col leading-tight normal-case">
-        <span>Created</span>
+        <span>First saved</span>
         <span>Updated</span>
     </span>
 );
@@ -407,7 +407,7 @@ const getSortLabel = (key: ResourceSortKey): string => {
         year: 'Year',
         curator: 'Curator',
         publicstatus: 'Status',
-        created_at: 'Created Date',
+        created_at: 'First Saved Date',
         updated_at: 'Updated Date',
     };
     return labels[key];
@@ -1955,8 +1955,8 @@ function ResourcesPage({
             sortOptions: [
                 {
                     key: 'created_at',
-                    label: 'Created',
-                    description: 'Sort by the Created date',
+                    label: 'First saved',
+                    description: 'Sort by the First saved date',
                 },
                 {
                     key: 'updated_at',
@@ -1964,13 +1964,13 @@ function ResourcesPage({
                     description: 'Sort by the Updated date',
                 },
             ],
-            sortGroupLabel: 'Sort options for created and updated dates',
+            sortGroupLabel: 'Sort options for first saved and updated dates',
             render: (resource: Resource) => {
                 const createdDetails = getDateDetails(resource.created_at ?? null);
                 const updatedDetails = getDateDetails(resource.updated_at ?? null);
 
                 const ariaLabelParts = [
-                    describeDate(createdDetails.label, createdDetails.iso, resource.created_at, 'Created'),
+                    describeDate(createdDetails.label, createdDetails.iso, resource.created_at, 'First saved'),
                     describeDate(updatedDetails.label, updatedDetails.iso, resource.updated_at, 'Updated'),
                 ].filter((part): part is string => part !== null);
 

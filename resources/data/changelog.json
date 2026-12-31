@@ -26,6 +26,14 @@
                 "description": "GEMET keywords were exported with the ID of a group instead of the concept, for example as valueURI in DataCite XML, and updates of the GEMET Thesaurus failed. After an update, new keywords get the correct ID. The Editor Settings mark a file with wrong concept IDs, and Check for Updates offers to update it. Keywords that are already saved keep their old ID until you select them again."
             },
             {
+                "title": "Only time units in ICS Chronostratigraphy",
+                "description": "In the Data Editor, ICS Chronostratigraphy listed entries such as The Present or Auxiliary Stratotype Points next to the eons. After an update, only time units can be selected. The Editor Settings mark a file that still contains other entries, and Check for Updates offers to update it. Keywords that are already saved do not change."
+            },
+            {
+                "title": "Vocabularies that have not been downloaded",
+                "description": "If a vocabulary was active but had never been downloaded, the Data Editor only showed No keywords available. It now says that the download is missing and that an Admin or Group Leader can start it. The Data Editor Settings show a warning with all active vocabularies without data."
+            },
+            {
                 "title": "Language of translated titles",
                 "description": "If a translated title had no language, DataCite exports gave it the language of the Resource. A German title of an English Resource was therefore marked as English. Translated titles without a known language are now exported without one."
             },
@@ -52,6 +60,10 @@
             {
                 "title": "Impossible values in IGSN CSV files",
                 "description": "The IGSN CSV import now rejects files with invalid IGSNs, coordinates outside the valid range, or depth and date ranges that end before they start. The Import Hub lists every affected row with its column. Samples whose parent IGSN is missing are still imported, now with a warning."
+            },
+            {
+                "title": "Clear message for IGSN CSV files with commas",
+                "description": "If the columns of an IGSN CSV file are separated by commas, semicolons or tabs instead of |, the Import Hub now says so. Before, it reported required columns as missing although they were in the file."
             },
             {
                 "title": "Rock classifications with hyphens in IGSN CSV files",
@@ -128,6 +140,34 @@
             {
                 "title": "Rejected links in Setup Landing Page",
                 "description": "If a Download URL or an Additional Link did not start with http or https, for example an FTP link, the error disappeared after a few seconds. The message now names the field and stays there until you correct the link."
+            },
+            {
+                "title": "Versions and given names in citations",
+                "description": "On landing pages, APA citations showed \"Versions 2.10\" instead of \"Version 2.10\", and \"Vols. 5\" instead of \"Vol. 5\" in Related Work. The short citation and the Related Item Manager in the Data Editor cut Chinese given names to one character. Given names in scripts without initials now stay complete."
+            },
+            {
+                "title": "Line breaks in descriptions with HTML tags",
+                "description": "If an abstract or another description contained an HTML tag, for example <sub>, the landing page showed the whole text as one block. Line breaks are now kept, also for descriptions that are already saved."
+            },
+            {
+                "title": "ISO export without a DOI",
+                "description": "The ISO 19115 export of a Resource without a DOI returned technical schema errors. It now says that the export needs a DOI."
+            },
+            {
+                "title": "Names of vocabularies in the portal filter",
+                "description": "In the DOI Portal, the filter Thesaurus Keywords listed the top entries of GEMET and some other vocabularies without the name of their vocabulary. All entries are now grouped under the name of their vocabulary, as GCMD entries already were."
+            },
+            {
+                "title": "Order of samples with the same parent",
+                "description": "Samples with the same parent were not sorted by depth. Sample Family on landing pages and the hierarchy in the IGSNs List now list them by depth, or by name if they have no depth, with Core 2 before Core 10. If you sort the IGSNs List by a column, the hierarchy still follows that column."
+            },
+            {
+                "title": "Dates in the Resources list",
+                "description": "The column Created showed the date Created from the metadata for some Resources and the day the Resource was saved in ERNIE for others. It is now called First saved and always shows the day a Resource was first saved in ERNIE. Updated no longer shows a date from the metadata either, so a Resource you just saved is listed first."
+            },
+            {
+                "title": "Date of the last change after accepted keywords",
+                "description": "If you accepted a suggestion for keywords in Assistance, the Resources list kept the old date under Updated and the old order. It now shows the new date and sorts by it."
             }
         ]
     },

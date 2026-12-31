@@ -71,6 +71,23 @@ final class IgsnSampleFamilyService
     }
 
     /**
+     * Sort samples in the order in which the sample family lists siblings.
+     *
+     * @param  Builder<Resource>  $samples
+     * @return list<int>
+     */
+    public function sortedIds(Builder $samples): array
+    {
+        return array_values(IgsnMetadata::query()
+            ->whereIn('resource_id', $samples->select('resources.id'))
+            ->with(['resource:id,doi', 'resource.alternateIdentifiers'])
+            ->get(['resource_id', 'depth_min', 'depth_max'])
+            ->sort($this->compareNodes(...))
+            ->map(static fn (IgsnMetadata $metadata): int => (int) $metadata->resource_id)
+            ->all());
+    }
+
+    /**
      * @param  array<int, IgsnMetadata>  $family
      * @param  array<int, ?int>  $parents
      * @return array<int, list<IgsnMetadata>>
@@ -85,7 +102,7 @@ final class IgsnSampleFamilyService
         }
 
         foreach ($childrenByParent as $parentResourceId => $children) {
-            usort($children, fn (IgsnMetadata $left, IgsnMetadata $right): int => $this->compareNodes($left, $right));
+            usort($children, $this->compareNodes(...));
             $childrenByParent[$parentResourceId] = $children;
         }
 
@@ -136,6 +153,11 @@ final class IgsnSampleFamilyService
 
     private function compareNodes(IgsnMetadata $left, IgsnMetadata $right): int
     {
+        $depthComparison = $this->depthRange($left) <=> $this->depthRange($right);
+        if ($depthComparison !== 0) {
+            return $depthComparison;
+        }
+
         $leftResource = $left->resource;
         $rightResource = $right->resource;
         $leftName = $this->sampleName($leftResource) ?? '';
@@ -153,6 +175,22 @@ final class IgsnSampleFamilyService
         return $igsnComparison !== 0
             ? $igsnComparison
             : ((int) $leftResource->id <=> (int) $rightResource->id);
+    }
+
+    /**
+     * Samples without a depth come last. A single known value is both top and bottom.
+     *
+     * @return array{withoutDepth: bool, top: float, bottom: float}
+     */
+    private function depthRange(IgsnMetadata $metadata): array
+    {
+        $top = $metadata->depth_min ?? $metadata->depth_max;
+
+        return [
+            'withoutDepth' => $top === null,
+            'top' => (float) $top,
+            'bottom' => (float) ($metadata->depth_max ?? $top),
+        ];
     }
 
     private function sampleName(Resource $resource): ?string

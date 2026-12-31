@@ -323,6 +323,25 @@ describe('thesauri availability', function () {
         $response->assertOk()
             ->assertJsonPath('science_keywords.available', false);
     });
+
+    it('reports active thesauri whose data has not been downloaded', function (bool $isActive, bool $isDownloaded, bool $needsDownload) {
+        ThesaurusSetting::where('type', ThesaurusSetting::TYPE_MSL_KEYWORDS)->update([
+            'is_active' => $isActive,
+            'is_elmo_active' => ! $isActive,
+        ]);
+        if ($isDownloaded) {
+            Storage::put('msl-vocabulary.json', '[]');
+        }
+
+        $this->getJson('/api/v1/vocabularies/thesauri-availability')
+            ->assertOk()
+            ->assertJsonPath('msl_keywords.available', $isActive)
+            ->assertJsonPath('msl_keywords.needsDownload', $needsDownload);
+    })->with([
+        'active without data' => [true, false, true],
+        'active with data' => [true, true, false],
+        'inactive without data' => [false, false, false],
+    ]);
 });
 
 describe('pid availability', function () {

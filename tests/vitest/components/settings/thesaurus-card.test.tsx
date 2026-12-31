@@ -125,6 +125,26 @@ describe('ThesaurusCard', () => {
             expect(screen.getByText('Not yet downloaded')).toBeInTheDocument();
         });
 
+        it.each([
+            { editor: 'ERNIE', active: { isActive: true } },
+            { editor: 'ELMO', active: { isElmoActive: true } },
+            { editor: 'ELMO-MSL', active: { isElmoMslActive: true } },
+        ])('explains how to download a thesaurus that is active for $editor but has no data', ({ active }) => {
+            const inactive = { ...mockThesauri[2], isActive: false, isElmoActive: false, isElmoMslActive: false };
+            const hint = 'This vocabulary is active but has no data. To download it, use Check for Updates and then Update Now.';
+            const card = (thesaurus: ThesaurusData) => (
+                <ThesaurusCard thesauri={[thesaurus]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />
+            );
+            const { rerender } = render(card({ ...inactive, ...active }));
+            expect(screen.getByText(hint)).toBeInTheDocument();
+
+            rerender(card(inactive));
+            expect(screen.queryByText(hint)).not.toBeInTheDocument();
+
+            rerender(card({ ...inactive, ...active, exists: true }));
+            expect(screen.queryByText(hint)).not.toBeInTheDocument();
+        });
+
         it('renders ERNIE and ELMO checkboxes for each thesaurus', () => {
             render(<ThesaurusCard thesauri={mockThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />);
 
@@ -351,11 +371,13 @@ describe('ThesaurusCard', () => {
                     }),
                 );
 
+            const onExistsChange = vi.fn();
             const { client } = render(
                 <ThesaurusCard
                     thesauri={[mslLaboratoriesThesaurus]}
                     onActiveChange={mockOnActiveChange}
                     onElmoActiveChange={mockOnElmoActiveChange}
+                    onExistsChange={onExistsChange}
                 />,
             );
             const invalidateQueries = vi.spyOn(client, 'invalidateQueries');
@@ -367,6 +389,7 @@ describe('ThesaurusCard', () => {
                 expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: queryKeys.msl.laboratories() });
             });
             expect(screen.getByText('117 laboratories')).toBeInTheDocument();
+            expect(onExistsChange).toHaveBeenCalledExactlyOnceWith('msl_laboratories', true);
             expect(screen.getByText('v1.2')).toBeInTheDocument();
             expect(screen.getByTitle('new-source-sha')).toBeInTheDocument();
             expect(screen.getByText('Never')).toBeInTheDocument();
@@ -533,6 +556,53 @@ describe('ThesaurusCard', () => {
             expect(screen.queryByText('Wrong concept IDs')).not.toBeInTheDocument();
         });
 
+        it('marks an ICS file with entries that are not time units and explains the update although the source has fewer entries', async () => {
+            const user = userEvent.setup();
+            const chronostrat: ThesaurusData = {
+                type: 'chronostratigraphy',
+                displayName: 'ICS Chronostratigraphy',
+                isActive: true,
+                isElmoActive: false,
+                exists: true,
+                conceptCount: 184,
+                lastUpdated: '2026-12-01T00:00:00Z',
+                hasNonTimeUnits: true,
+            };
+            vi.mocked(fetch).mockResolvedValueOnce(
+                Response.json({
+                    localCount: 184,
+                    remoteCount: 178,
+                    updateAvailable: true,
+                    lastUpdated: '2026-12-01T00:00:00Z',
+                    reason: 'non_time_units',
+                }),
+            );
+
+            const { rerender } = render(
+                <ThesaurusCard thesauri={[chronostrat]} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />,
+            );
+            expect(screen.getByText('Not only time units')).toBeInTheDocument();
+
+            await user.click(screen.getByRole('button', { name: /check for updates/i }));
+
+            expect(
+                await screen.findByText(
+                    'The local file of ICS Chronostratigraphy contains entries that are not time units. Would you like to update the thesaurus?',
+                ),
+            ).toBeInTheDocument();
+            expect(screen.queryByText(/but ICS Chronostratigraphy contains/)).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: /update now/i })).toBeEnabled();
+
+            rerender(
+                <ThesaurusCard
+                    thesauri={[{ ...chronostrat, hasNonTimeUnits: false }]}
+                    onActiveChange={mockOnActiveChange}
+                    onElmoActiveChange={mockOnElmoActiveChange}
+                />,
+            );
+            expect(screen.queryByText('Not only time units')).not.toBeInTheDocument();
+        });
+
         it('displays correct display name for each thesaurus type in update message', async () => {
             const user = userEvent.setup();
             const scienceThesauri: ThesaurusData[] = [
@@ -697,6 +767,7 @@ describe('ThesaurusCard', () => {
         it.each(['Enter', 'Save'])('updates the displayed version with %s and leaves the settings draft alone', async (action) => {
             const user = userEvent.setup();
             const onSubmit = vi.fn();
+            const onExistsChange = vi.fn();
             global.fetch = vi
                 .fn()
                 .mockImplementation(async () =>
@@ -709,7 +780,12 @@ describe('ThesaurusCard', () => {
                         onSubmit();
                     }}
                 >
-                    <ThesaurusCard thesauri={versionedThesauri} onActiveChange={mockOnActiveChange} onElmoActiveChange={mockOnElmoActiveChange} />
+                    <ThesaurusCard
+                        thesauri={versionedThesauri}
+                        onActiveChange={mockOnActiveChange}
+                        onElmoActiveChange={mockOnElmoActiveChange}
+                        onExistsChange={onExistsChange}
+                    />
                 </form>,
             );
             await user.click(screen.getByRole('button', { name: 'Change Version' }));
@@ -721,6 +797,7 @@ describe('ThesaurusCard', () => {
 
             expect(await screen.findByText('v1-5')).toBeInTheDocument();
             expect(screen.getByText('Not yet downloaded')).toBeInTheDocument();
+            expect(onExistsChange).toHaveBeenCalledExactlyOnceWith('analytical_methods', false);
             await user.click(screen.getByRole('button', { name: 'Change Version' }));
             expect(screen.getByRole('textbox')).toHaveValue('1-5');
             await user.click(screen.getByRole('button', { name: 'Cancel' }));

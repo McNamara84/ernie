@@ -925,6 +925,9 @@ Modify only purpose-created `MANUAL-TEST` users.
       zoom 2 but can be zoomed manually; neither narrow cards nor long metadata
       cause horizontal page overflow on desktop or mobile.
 
+- [ ] Sample Family and the hierarchy of the IGSN list show the cores of a borehole
+      by depth, and samples without a depth by name (2 before 10).
+
 - [ ] Sample Family uses normal body text, initially expands only the ancestors
       of the current sample, and lets every parent be collapsed and expanded by
       mouse and keyboard. Its resize handle respects the first-row minimum and

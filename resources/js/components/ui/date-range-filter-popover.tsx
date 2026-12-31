@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 interface DateRangeFilterPopoverProps {
-    /** Label for the filter (e.g., "Created", "Updated") */
+    /** Label for the filter (e.g., "First Saved", "Updated") */
     label: string;
     /** Description shown inside the popover */
     description?: string;
@@ -46,6 +46,7 @@ export function DateRangeFilterPopover({
     ariaLabel,
 }: DateRangeFilterPopoverProps) {
     const hasValue = fromValue || toValue;
+    const fieldId = label.toLowerCase().replaceAll(' ', '-');
 
     // Parse ISO strings to Date objects for the DatePicker
     const fromDate = fromValue ? parseISO(fromValue) : undefined;
@@ -88,11 +89,11 @@ export function DateRangeFilterPopover({
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label htmlFor={`${label.toLowerCase()}-from`} className="text-xs">
+                            <Label htmlFor={`${fieldId}-from`} className="text-xs">
                                 From Date
                             </Label>
                             <DatePicker
-                                id={`${label.toLowerCase()}-from`}
+                                id={`${fieldId}-from`}
                                 value={fromDate}
                                 onChange={handleFromChange}
                                 placeholder="Select date"
@@ -102,11 +103,11 @@ export function DateRangeFilterPopover({
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor={`${label.toLowerCase()}-to`} className="text-xs">
+                            <Label htmlFor={`${fieldId}-to`} className="text-xs">
                                 To Date
                             </Label>
                             <DatePicker
-                                id={`${label.toLowerCase()}-to`}
+                                id={`${fieldId}-to`}
                                 value={toDate}
                                 onChange={handleToChange}
                                 placeholder="Select date"

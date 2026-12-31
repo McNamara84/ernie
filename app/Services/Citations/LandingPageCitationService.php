@@ -17,6 +17,18 @@ use UnexpectedValueException;
  */
 final class LandingPageCitationService
 {
+    /**
+     * citeproc-php 2.7.1 labels every number above 1 in the plural, for example
+     * "Versions 2.10". CSL reserves the plural for several numbers, which the
+     * engine never detects for these terms, so they only need the singular.
+     */
+    private const SINGULAR_NUMBER_TERMS = '<locale xml:lang="en"><terms>'
+        .'<term name="version">version</term>'
+        .'<term name="volume" form="short">vol.</term>'
+        .'<term name="issue">issue</term>'
+        .'<term name="number" form="short">no.</term>'
+        .'</terms></locale>';
+
     public function __construct(
         private readonly LandingPageCslItemMapperService $mapper,
         private readonly CitationHtmlSanitizerService $sanitizer,
@@ -139,7 +151,11 @@ final class LandingPageCitationService
         error_reporting($previousErrorReporting & ~E_DEPRECATED);
 
         try {
-            $styleSheet = StyleSheet::loadStyleSheet($style['path']);
+            $styleSheet = str_replace(
+                '</style>',
+                self::SINGULAR_NUMBER_TERMS.'</style>',
+                StyleSheet::loadStyleSheet($style['path']),
+            );
             $processor = new CiteProc($styleSheet, $style['locale']);
             // render() always initializes citeproc-php's global context. Run it
             // before the CSS pass so a context left by a previously broken

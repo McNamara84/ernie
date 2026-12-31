@@ -82,7 +82,9 @@ export interface ResourceListItem {
     doi?: string | null;
     year: number;
     version?: string | null;
+    /** When the record was first saved in ERNIE, not the Created date of the metadata. */
     created_at?: string;
+    /** When the record was last updated in ERNIE, not the Updated date of the metadata. */
     updated_at?: string;
     curator?: string;
     publicstatus?: string;

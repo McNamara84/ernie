@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CacheKey;
+use App\Services\Citations\CitationFormatter;
 use App\Support\Traits\ChecksCacheTagging;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
@@ -562,6 +563,8 @@ class DataCiteApiService
      * Hyphenated parts preserve the hyphen (e.g. Jean-Pierre → J.-P.).
      * Already-abbreviated names with dot pass through unchanged.
      * Single letters without dot get a dot appended (e.g. "A" → "A.").
+     * Parts in scripts without upper and lower case, such as Chinese, have no
+     * initials and stay complete (e.g. 小龙 → 小龙).
      */
     private function abbreviateGivenName(string $givenName): string
     {
@@ -575,6 +578,10 @@ class DataCiteApiService
 
         $abbreviated = array_map(function (string $part): string {
             return implode('-', array_map(function (string $sub): string {
+                if (preg_match(CitationFormatter::SCRIPT_WITHOUT_INITIALS, $sub) === 1) {
+                    return $sub;
+                }
+
                 // Already abbreviated (e.g. "A." or "A")
                 if (mb_strlen($sub) <= 2 && (mb_strlen($sub) === 1 || str_ends_with($sub, '.'))) {
                     return str_ends_with($sub, '.') ? $sub : $sub.'.';

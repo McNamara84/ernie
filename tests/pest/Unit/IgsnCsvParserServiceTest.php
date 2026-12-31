@@ -293,6 +293,32 @@ describe('CSV Header Parsing', function () {
         expect($result['rows'])->toBeEmpty()
             ->and($result['errors'])->toBe([['row' => 1, 'message' => 'Missing required columns: igsn']]);
     });
+
+    it('names the separator when the columns are not separated by pipes', function (string $header, string $separator) {
+        $result = $this->parser->parse($header."\n10.58052/IGSN.1234,Test Title,Sample Name");
+
+        expect($result['rows'])->toBeEmpty()
+            ->and($result['errors'])->toBe([[
+                'row' => 1,
+                'message' => "The columns are separated by {$separator}, but IGSN CSV files need | between the columns.",
+            ]]);
+    })->with([
+        'commas' => ['igsn,title,name', 'commas'],
+        'quoted columns after a byte order mark' => ["\xEF\xBB\xBF\"igsn\",\"title\",\"name\"", 'commas'],
+        'commas without the name column' => ['igsn,title', 'commas'],
+        'semicolons' => ['igsn;title;name', 'semicolons'],
+        'semicolons and a comma inside a column' => ['igsn;name;"size, unit"', 'semicolons'],
+        'tabs' => ["igsn\ttitle\tname", 'tabs'],
+    ]);
+
+    it('reports missing columns when the separator is correct or there is only one column', function (string $header) {
+        $result = $this->parser->parse($header."\n10.58052/IGSN.1234|Test Title");
+
+        expect($result['errors'])->toBe([['row' => 1, 'message' => 'Missing required columns: name']]);
+    })->with([
+        'pipes with commas inside a column' => ['igsn|size, unit, type'],
+        'a single column' => ['igsn'],
+    ]);
 });
 
 describe('CSV Data Parsing', function () {

@@ -42,6 +42,7 @@ use App\Services\IgsnRegistrationPlanService;
 use App\Services\IgsnRegistrationPreviewService;
 use App\Services\IgsnRegistrationRunPresenterService;
 use App\Services\IgsnRegistrationRunService;
+use App\Services\IgsnSampleFamilyService;
 use App\Services\JsonSchemaValidator;
 use App\Services\ListingCountService;
 use App\Services\ResourceDoiPublicationService;
@@ -81,6 +82,7 @@ class IgsnController extends Controller
         private readonly ResourceCreatorNameResolverService $creatorNameResolver,
         private readonly IgsnListingHierarchyIndexService $hierarchyIndex,
         private readonly IgsnListingHierarchyQueryService $hierarchyQuery,
+        private readonly IgsnSampleFamilyService $sampleFamily,
     ) {}
 
     private const DEFAULT_SORT_KEY = 'updated_at';
@@ -141,7 +143,7 @@ class IgsnController extends Controller
         $resources = $paginated->getCollection();
         $igsns = match ($unit) {
             'roots' => $this->listingRows($resources, $this->hierarchyQuery->rowDetails($this->resourceIds($resources))),
-            'matches' => $this->matchingHierarchyRows($resources, $base),
+            'matches' => $this->matchingHierarchyRows($resources, $base, $this->isDefaultSort($sortKey, $sortDirection)),
             default => $this->listingRows($resources),
         };
 
@@ -248,15 +250,26 @@ class IgsnController extends Controller
         $this->hierarchyIndex->refreshPending();
         [$sortKey, $sortDirection] = $this->resolveSortState($request);
         $page = max(1, min($request->integer('page', 1), intdiv(PHP_INT_MAX, IgsnListingHierarchyQueryService::CHILDREN_PER_PAGE)));
-        $query = $this->hierarchyQuery->children($this->buildQueryFrom($base), $resource->id);
-        $this->applySorting($query, $sortKey, $sortDirection);
+        $perPage = IgsnListingHierarchyQueryService::CHILDREN_PER_PAGE;
 
-        $paginated = $query->orderBy('resources.id')->simplePaginate(IgsnListingHierarchyQueryService::CHILDREN_PER_PAGE, ['*'], 'page', $page);
-        $resources = $paginated->getCollection();
+        if ($this->isDefaultSort($sortKey, $sortDirection)) {
+            // MySQL has no natural sort order, so the page is cut from the sorted IDs of all children.
+            $ids = $this->sampleFamily->sortedIds($this->hierarchyQuery->children(clone $base, $resource->id));
+            $positions = array_flip(array_slice($ids, ($page - 1) * $perPage, $perPage));
+            $resources = $this->buildQueryFrom($base)->whereIntegerInRaw('resources.id', array_keys($positions))->get()
+                ->sortBy(static fn (Resource $child): int => $positions[$child->id])->values();
+            $hasMore = count($ids) > $page * $perPage;
+        } else {
+            $query = $this->hierarchyQuery->children($this->buildQueryFrom($base), $resource->id);
+            $this->applySorting($query, $sortKey, $sortDirection);
+            $paginated = $query->orderBy('resources.id')->simplePaginate($perPage, ['*'], 'page', $page);
+            $resources = $paginated->getCollection();
+            $hasMore = $paginated->hasMorePages();
+        }
 
         return response()->json([
             'igsns' => $this->listingRows($resources, $this->hierarchyQuery->rowDetails($this->resourceIds($resources))),
-            'has_more' => $paginated->hasMorePages(),
+            'has_more' => $hasMore,
         ]);
     }
 
@@ -829,7 +842,7 @@ class IgsnController extends Controller
      * @param  Builder<Resource>  $base
      * @return list<array<string, mixed>>
      */
-    private function matchingHierarchyRows(Collection $matches, Builder $base): array
+    private function matchingHierarchyRows(Collection $matches, Builder $base, bool $inFamilyOrder): array
     {
         $matchIds = $this->resourceIds($matches);
         $paths = $this->hierarchyQuery->ancestorPaths($matchIds);
@@ -837,7 +850,10 @@ class IgsnController extends Controller
         foreach (array_chunk(array_diff(array_keys($paths), $matchIds), 500) as $ids) {
             $visible += $this->buildQueryFrom($base)->whereIntegerInRaw('resources.id', $ids)->get()->keyBy('id')->all();
         }
-        $details = $this->hierarchyQuery->orderedMatches($matchIds, $paths, $visible);
+        $siblingPositions = $inFamilyOrder
+            ? array_flip($this->sampleFamily->sortedIds((clone $base)->whereIntegerInRaw('resources.id', array_keys($visible))))
+            : [];
+        $details = $this->hierarchyQuery->orderedMatches($matchIds, $paths, $visible, $siblingPositions);
 
         return $this->listingRows(array_map(static fn (int $id): Resource => $visible[$id], array_keys($details)), $details);
     }
@@ -995,6 +1011,15 @@ class IgsnController extends Controller
         }
 
         return [$sortKey, $sortDirection];
+    }
+
+    /**
+     * No column has been chosen: the page also sends the default sort explicitly.
+     * Children then follow the order of the sample family.
+     */
+    private function isDefaultSort(string $sortKey, string $sortDirection): bool
+    {
+        return $sortKey === self::DEFAULT_SORT_KEY && $sortDirection === self::DEFAULT_SORT_DIRECTION;
     }
 
     /**

@@ -453,4 +453,35 @@ describe('APA edge cases', function () {
 
         expect($out)->toContain('Ångström, Ö.');
     });
+
+    it('keeps given names complete in scripts without initials', function (string $given, string $expected) {
+        $item = RelatedItem::factory()->create([
+            'related_item_type' => 'Report',
+            'publication_year' => 2024,
+        ]);
+        RelatedItemTitle::factory()->create([
+            'related_item_id' => $item->id,
+            'title' => 'T',
+            'title_type' => 'MainTitle',
+        ]);
+        RelatedItemCreator::factory()->create([
+            'related_item_id' => $item->id,
+            'name_type' => 'Personal',
+            'name' => "Li, {$given}",
+            'given_name' => $given,
+            'family_name' => 'Li',
+        ]);
+        $item = $item->fresh(['titles', 'creators']);
+
+        expect((new CitationFormatter)->format($item))->toContain("Li, {$expected} (2024).")
+            ->and((new CitationFormatter)->format($item, CitationFormatter::STYLE_IEEE))->toContain("{$expected} Li,");
+    })->with([
+        'Chinese' => ['小龙', '小龙'],
+        'single Chinese character' => ['龙', '龙'],
+        'Japanese' => ['タロウ', 'タロウ'],
+        'hyphenated Korean' => ['길-동', '길-동'],
+        'Arabic' => ['محمد', 'محمد'],
+        'Latin with Chinese' => ['Xiaolong (小龙)', 'X. (小龙)'],
+        'Cyrillic has initials' => ['Ольга', 'О.'],
+    ]);
 });

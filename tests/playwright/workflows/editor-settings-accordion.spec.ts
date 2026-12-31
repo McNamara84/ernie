@@ -104,14 +104,17 @@ test.describe('Editor Settings accordion', () => {
             await entry.getByRole('button', { name: 'Check for Updates' }).click();
             const update = entry.getByRole('button', { name: 'Update Now' });
             await update.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
-            const before = await page.evaluate(() => window.scrollY);
+            // The first download shortens the warning above this row. Browsers then change scrollY to keep the row
+            // in place, so only its position on the screen shows whether the page moved for the user.
+            const top = () => entry.evaluate((element) => element.getBoundingClientRect().top);
+            const before = await top();
             await page.clock.install();
             await update.click();
             await expect(entry.getByText(`12 ${label}`, { exact: true })).toBeVisible();
             await page.clock.fastForward(2000);
 
             expect(requests).toEqual([`POST /${base}/${type}/check`, `POST /${base}/${type}/update`, `GET /${base}/update-status/vocabulary-job`]);
-            expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThanOrEqual(1);
+            expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
             await expect(trigger(page, section)).toHaveAttribute('aria-expanded', 'true');
             await expect(toggle).toBeChecked({ checked: !original });
             await expect(save).toBeEnabled();

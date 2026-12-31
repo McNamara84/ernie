@@ -302,8 +302,8 @@ export function ResourcesFilters({
                 search: 'Search',
                 year_from: 'Year from',
                 year_to: 'Year to',
-                created_from: 'Created from',
-                created_to: 'Created to',
+                created_from: 'First saved from',
+                created_to: 'First saved to',
                 updated_from: 'Updated from',
                 updated_to: 'Updated to',
             };
@@ -503,10 +503,10 @@ export function ResourcesFilters({
                     </PopoverContent>
                 </Popover>
 
-                {/* Created Date Range Popover */}
+                {/* First Saved Date Range Popover */}
                 <DateRangeFilterPopover
-                    label="Created"
-                    description="Filter resources by when they were created in the system"
+                    label="First Saved"
+                    description="Filter resources by when they were first saved in ERNIE"
                     fromValue={filters.created_from}
                     toValue={filters.created_to}
                     onFromChange={handleCreatedFromChange}
@@ -518,13 +518,13 @@ export function ResourcesFilters({
                         onFilterChange(newFilters);
                     }}
                     disabled={isLoading}
-                    ariaLabel="Filter by creation date range"
+                    ariaLabel="Filter by first saved date range"
                 />
 
                 {/* Updated Date Range Popover */}
                 <DateRangeFilterPopover
                     label="Updated"
-                    description="Filter resources by when they were last updated"
+                    description="Filter resources by when they were last updated in ERNIE"
                     fromValue={filters.updated_from}
                     toValue={filters.updated_to}
                     onFromChange={handleUpdatedFromChange}

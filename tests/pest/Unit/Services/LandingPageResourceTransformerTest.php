@@ -421,6 +421,42 @@ test('sanitizes landing page html before exposing it to the client', function ()
     ]);
 });
 
+test('keeps line breaks of descriptions with html tags', function () {
+    $transformer = new LandingPageResourceTransformer;
+
+    $resource = new Resource;
+
+    $descriptionType = new DescriptionType;
+    $descriptionType->forceFill([
+        'id' => 1,
+        'name' => 'Abstract',
+        'slug' => 'Abstract',
+    ]);
+
+    $description = new Description;
+    $description->forceFill([
+        'id' => 1,
+        'value' => "First paragraph.\n\nSecond paragraph with H2O.",
+        'landing_page_html' => "First paragraph.\n\nSecond paragraph with H<sub>2</sub>O.",
+    ]);
+    $description->setRelation('descriptionType', $descriptionType);
+
+    $resource->setRelation('titles', new EloquentCollection);
+    $resource->setRelation('creators', new EloquentCollection);
+    $resource->setRelation('contributors', new EloquentCollection);
+    $resource->setRelation('relatedIdentifiers', new EloquentCollection);
+    $resource->setRelation('descriptions', new EloquentCollection([$description]));
+    $resource->setRelation('fundingReferences', new EloquentCollection);
+    $resource->setRelation('subjects', new EloquentCollection);
+    $resource->setRelation('geoLocations', new EloquentCollection);
+    $resource->setRelation('rights', new EloquentCollection);
+
+    $data = $transformer->transform($resource);
+
+    expect($data['descriptions'][0]['landing_page_html'])
+        ->toBe('First paragraph.<br><br>Second paragraph with H<sub>2</sub>O.');
+});
+
 test('transforms controlled subjects with breadcrumb_path and narrow labels for landing pages', function () {
     $transformer = new LandingPageResourceTransformer;
 

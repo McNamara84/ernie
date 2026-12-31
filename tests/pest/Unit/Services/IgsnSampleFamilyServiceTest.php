@@ -24,6 +24,8 @@ function createIssue1127FamilyMember(
     bool $published = true,
     ?string $sampleType = null,
     bool $isPrivate = false,
+    ?float $depthMin = null,
+    ?float $depthMax = null,
 ): array {
     $resource = Resource::factory()->create([
         'resource_type_id' => ResourceType::firstOrCreate(['slug' => 'physical-object'], ['name' => 'Physical Object'])->id,
@@ -36,6 +38,8 @@ function createIssue1127FamilyMember(
         'parent_resource_id' => $parent?->id,
         'sample_type' => $sampleType,
         'is_private' => $isPrivate,
+        'depth_min' => $depthMin,
+        'depth_max' => $depthMax,
         'upload_status' => IgsnMetadata::STATUS_REGISTERED,
     ]);
 
@@ -153,6 +157,30 @@ it('shows and sorts every family member independently of the stored is_private f
         $member['metadata']->update(['is_private' => ! $member['metadata']->is_private]);
     }
     expect($service->forResource($root['resource']))->toBe($family);
+});
+
+it('sorts children by depth, then naturally by name, with children without depth last', function (): void {
+    $borehole = createIssue1127FamilyMember('GFHOLE02', 'Borehole')['resource'];
+    foreach ([
+        ['Core 10', null, null],
+        ['Core 2', null, null],
+        ['Split 10', 200.0, 201.0],
+        ['Split 2', 200.0, 201.0],
+        ['Core A', 100.5, 103.0],
+        ['Core B', null, 11.0],
+        ['Core C', 10.0, null],
+        ['Core D', 9.5, 12.0],
+        ['Core E', 9.5, 10.0],
+        ['Core F', 0.0, 9.5],
+    ] as $index => [$name, $depthMin, $depthMax]) {
+        createIssue1127FamilyMember("GFDEPTH{$index}", $name, $borehole, depthMin: $depthMin, depthMax: $depthMax);
+    }
+
+    $family = (new IgsnSampleFamilyService)->forResource($borehole);
+
+    expect(array_column($family['root']['children'], 'name'))->toBe([
+        'Core F', 'Core E', 'Core D', 'Core C', 'Core B', 'Core A', 'Split 2', 'Split 10', 'Core 2', 'Core 10',
+    ]);
 });
 
 it('shows a flagged draft parent without linking to its draft page', function () {

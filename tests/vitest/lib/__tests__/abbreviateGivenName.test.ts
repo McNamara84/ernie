@@ -58,4 +58,20 @@ describe('abbreviateGivenName', () => {
     it('handles already abbreviated hyphenated name', () => {
         expect(abbreviateGivenName('J.-P.')).toBe('J.-P.');
     });
+
+    it.each(['小龙', '龙', '太郎', 'タロウ', '길동', '길-동', 'محمد', '(小龙)'])('keeps %s complete because its script has no initials', (givenName) => {
+        expect(abbreviateGivenName(givenName)).toBe(givenName);
+    });
+
+    it('decides per name part whether it has an initial', () => {
+        expect(abbreviateGivenName('Xiaolong (小龙)')).toBe('X. (小龙)');
+    });
+
+    it.each([
+        ['Ольга', 'О.'],
+        ['Γιώργος', 'Γ.'],
+        ['Øyvind', 'Ø.'],
+    ])('abbreviates %s because its script has initials', (givenName, expected) => {
+        expect(abbreviateGivenName(givenName)).toBe(expected);
+    });
 });

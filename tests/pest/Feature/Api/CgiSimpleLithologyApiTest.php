@@ -73,15 +73,18 @@ it('reports the vocabulary unavailable while the local file is missing or invali
 
     $this->getJson('/api/v1/vocabularies/thesauri-availability')
         ->assertOk()
-        ->assertJsonPath('simple_lithology.available', false);
+        ->assertJsonPath('simple_lithology.available', false)
+        ->assertJsonPath('simple_lithology.needsDownload', true);
 
     Storage::disk('local')->put('cgi-simple-lithology.json', '{}');
     $this->getJson('/api/v1/vocabularies/thesauri-availability')
-        ->assertJsonPath('simple_lithology.available', false);
+        ->assertJsonPath('simple_lithology.available', false)
+        ->assertJsonPath('simple_lithology.needsDownload', false);
 
     storeSimpleLithologyApiFixture();
     $this->getJson('/api/v1/vocabularies/thesauri-availability')
-        ->assertJsonPath('simple_lithology.available', true);
+        ->assertJsonPath('simple_lithology.available', true)
+        ->assertJsonPath('simple_lithology.needsDownload', false);
 });
 
 it('migrates CGI Simple Lithology as disabled for ERNIE and ELMO', function (): void {

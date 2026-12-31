@@ -44,6 +44,17 @@ class IgsnCsvParserService
     private const DELIMITER = '|';
 
     /**
+     * Separators that other programs write between the columns. They are only
+     * named in the error message: cells contain unquoted commas and semicolons
+     * between multiple values, so reading such a file could shift its columns.
+     */
+    private const UNSUPPORTED_DELIMITERS = [
+        'commas' => ',',
+        'semicolons' => ';',
+        'tabs' => "\t",
+    ];
+
+    /**
      * Required fields that must be present and non-empty.
      */
     private const REQUIRED_FIELDS = [
@@ -147,9 +158,12 @@ class IgsnCsvParserService
         $headers = $this->parseHeaders($headerLine);
         $missingHeaders = $this->getMissingRequiredHeaders($headers);
         if ($missingHeaders !== []) {
+            $separator = count($headers) === 1 ? $this->unsupportedSeparator($headerLine) : null;
             yield 1 => [
                 'data' => [], 'warnings' => [], 'next_offset' => null,
-                'errors' => [['row' => 1, 'message' => 'Missing required columns: '.implode(', ', $missingHeaders)]],
+                'errors' => [['row' => 1, 'message' => $separator === null
+                    ? 'Missing required columns: '.implode(', ', $missingHeaders)
+                    : "The columns are separated by {$separator}, but IGSN CSV files need | between the columns."]],
             ];
 
             return $headers;
@@ -740,6 +754,21 @@ class IgsnCsvParserService
     private function getMissingRequiredHeaders(array $headers): array
     {
         return array_values(array_diff(['igsn', 'name'], $headers));
+    }
+
+    /**
+     * Name the separator that splits the header into the most columns.
+     */
+    private function unsupportedSeparator(string $headerLine): ?string
+    {
+        $columns = array_map(
+            fn (string $delimiter): int => count(str_getcsv($headerLine, $delimiter, '"', '')),
+            self::UNSUPPORTED_DELIMITERS,
+        );
+        arsort($columns);
+        $separator = array_key_first($columns);
+
+        return $columns[$separator] > 1 ? $separator : null;
     }
 
     /**

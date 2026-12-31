@@ -704,6 +704,11 @@ export default function Docs({ userRole, editorSettings, dataCite, capabilities 
                             <li>Trigger vocabulary updates with one click</li>
                             <li>Configure the vocabulary version for versioned thesauri (e.g. Analytical Methods)</li>
                         </ul>
+                        <p>
+                            A warning at the top of the page names vocabularies that are active in ERNIE, ELMO or ELMO-MSL but have not been
+                            downloaded. To download them, use <strong>Check for Updates</strong> and then <strong>Update Now</strong> in the Thesauri
+                            section.
+                        </p>
 
                         <h4>Persistent Identifiers Management</h4>
                         <p>The Persistent Identifiers section allows you to manage PID registries:</p>
@@ -2419,6 +2424,10 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             vocabulary name appears directly below the icon row. Hover over an icon to see its full name, or use the arrow keys to
                             move between tabs. A green dot marks vocabularies that contain selected keywords.
                         </p>
+                        <p>
+                            If an active vocabulary has not been downloaded yet, its tab says so. An Admin or Group Leader can then download it under{' '}
+                            <strong>Thesauri</strong> in the Data Editor Settings.
+                        </p>
 
                         {editorSettings.features.hasActiveGcmd && (
                             <>
@@ -3230,8 +3239,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>DOI Thesaurus Keywords</h4>
                         <p>
                             In the DOI Portal, all controlled vocabularies share one hierarchy in the <strong>Thesaurus Keywords</strong> card. It
-                            initially shows only the available root categories, such as Science Keywords, Platforms, and Instruments. Expand a root
-                            and then only the branches you need to browse terms used by published records.
+                            initially shows only the names of the available vocabularies, such as Science Keywords, Platforms, or GEMET Thesaurus.
+                            Expand a vocabulary and then only the branches you need to browse terms used by published records.
                         </p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Select a parent node to include matching descendant terms automatically</li>
@@ -3771,7 +3780,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 </p>
                                 <p>
                                     Sample Family uses the same hierarchy as the IGSN list. ERNIE recognizes a child’s <code>IsPartOf</code> or a
-                                    parent’s <code>HasPart</code> when it identifies a unique local sample. The card stays hidden for a single sample.
+                                    parent’s <code>HasPart</code> when it identifies a unique local sample. Samples with the same parent are listed by
+                                    depth, or by name if they have no depth. The card stays hidden for a single sample.
                                 </p>
                                 <p>
                                     Sample Family initially opens only the ancestors needed to reach the current sample. The sample name and IGSN
@@ -4302,6 +4312,13 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                             </>
                         )}
 
+                        <h4>First Saved and Updated</h4>
+                        <p>
+                            <strong>First saved</strong> shows when a resource was saved in ERNIE for the first time, for imported resources the day
+                            of the import. <strong>Updated</strong> shows when it was last changed in ERNIE. You can sort and filter by both dates.
+                            The dates Created and Updated from the metadata of a resource are not shown in the list.
+                        </p>
+
                         <h4>Resizable Columns</h4>
                         <p>
                             On tablet and desktop screens, drag the resize handle at the right edge of a column header to adjust the Resources table
@@ -4316,7 +4333,7 @@ DATACITE_TEST_PASSWORD=your_test_password`}
 
                         <h4>Responsive Layout</h4>
                         <p>
-                            On smaller screens, less critical sub-rows (Resource Type, Curator) and the Created/Updated column are hidden so the
+                            On smaller screens, less critical sub-rows (Resource Type, Curator) and the First saved/Updated column are hidden so the
                             essential columns (Title, Author/Year, Status, Actions) remain readable without horizontal scrolling.
                         </p>
                     </>
@@ -4754,8 +4771,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Browsing Sample Families</h4>
                         <p>
                             Switch to <strong>Hierarchy</strong> above the table to see top-level and standalone samples. A parent shows the number of
-                            its direct children. Open its branch to load children, and use <strong>Load more</strong> for larger branches. ERNIE
-                            remembers your chosen view in this browser.
+                            its direct children. Open its branch to load children, and use <strong>Load more</strong> for larger branches. Children
+                            are listed by depth, or by name if they have no depth. If you sort the table by a column, children follow that column too.
+                            ERNIE remembers your chosen view in this browser.
                         </p>
                         <p>
                             With search or filters active, the hierarchy shows matching samples and their available parent paths. Parents added for
