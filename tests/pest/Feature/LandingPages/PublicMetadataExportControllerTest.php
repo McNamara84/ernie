@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\PublicMetadataExportController;
+use App\Http\Controllers\ResourceExportController;
 use App\Models\Description;
 use App\Models\GeoLocation;
 use App\Models\LandingPage;
@@ -16,7 +17,7 @@ use App\Services\DataCiteJsonLdContextService;
 use App\Services\Iso19115\Iso19115XmlValidator;
 use Illuminate\Support\Facades\Log;
 
-covers(PublicMetadataExportController::class);
+covers(PublicMetadataExportController::class, ResourceExportController::class);
 
 /**
  * @return array{0: Resource, 1: LandingPage}
