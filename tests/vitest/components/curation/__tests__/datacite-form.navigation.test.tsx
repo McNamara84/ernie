@@ -17,6 +17,7 @@ import {
     DataCiteForm,
     dateTypes,
     descriptionTypes,
+    ensureContributorsOpen,
     ensureFreeKeywordsOpen,
     feedback,
     getAccordionTrigger,
@@ -594,6 +595,38 @@ describe('DataCiteForm', () => {
             });
             const trigger = screen.getByTestId('related-work-accordion-trigger');
             expect(within(trigger).getByLabelText('Section incomplete or has errors')).toBeInTheDocument();
+        });
+
+        it('reports Contributors as incomplete until a contact person has an email address', async () => {
+            await renderDataCiteForm({
+                initialContributors: [{ type: 'person', firstName: 'Ada', lastName: 'Lovelace', roles: ['ContactPerson'] }],
+            });
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            await ensureContributorsOpen(user);
+            const trigger = getAccordionTrigger(/Contributors/i);
+            const emailInput = within(screen.getByRole('region', { name: 'Contributor 1' })).getByRole('textbox', { name: /^Email/ });
+            expect(within(trigger).getByLabelText('Section incomplete or has errors')).toBeInTheDocument();
+
+            fireEvent.change(emailInput, { target: { value: 'ada@example.org' } });
+            expect(await within(trigger).findByLabelText('Section complete')).toBeInTheDocument();
+
+            fireEvent.change(emailInput, { target: { value: '' } });
+            expect(await within(trigger).findByLabelText('Section incomplete or has errors')).toBeInTheDocument();
+        });
+
+        it('reports Contributors as incomplete while a contact person has neither a name nor an email address', async () => {
+            await renderDataCiteForm({ initialContributors: [{ type: 'person', roles: ['Contact Person'] }] });
+
+            expect(within(getAccordionTrigger(/Contributors/i)).getByLabelText('Section incomplete or has errors')).toBeInTheDocument();
+        });
+
+        it.each([
+            ['a person without the Contact Person role', { type: 'person', lastName: 'Lovelace', roles: ['Researcher'] }],
+            ['an institution, which has no email field', { type: 'institution', institutionName: 'Example Institute', roles: ['ContactPerson'] }],
+        ] as const)('does not require an email address for %s', async (_description, contributor) => {
+            await renderDataCiteForm({ initialContributors: [{ ...contributor, roles: [...contributor.roles] }] });
+
+            expect(within(getAccordionTrigger(/Contributors/i)).getByLabelText('Section complete')).toBeInTheDocument();
         });
 
         it('keeps help actions outside accordion trigger buttons', async () => {

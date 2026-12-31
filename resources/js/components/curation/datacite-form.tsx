@@ -1908,6 +1908,16 @@ export default function DataCiteForm({
     }, [authors.length, authorValidationIssues.length]);
 
     const contributorsStatus = useMemo(() => {
+        // The server rejects a contact person without an email address, even if the name is still empty
+        const isContactEmailMissing = contributors.some(
+            (contributor) =>
+                contributor.type === 'person' && contributor.roles.some(({ value }) => isContactPersonRole(value)) && !contributor.email.trim(),
+        );
+
+        if (isContactEmailMissing) {
+            return 'invalid';
+        }
+
         // Contributors are optional
         const hasAnyContributor = contributors.some((contributor) => {
             if (contributor.type === 'person') {
@@ -1920,8 +1930,6 @@ export default function DataCiteForm({
             return 'optional-empty';
         }
 
-        // If present, check for validation issues
-        // (Currently no specific contributor validation, but could be added)
         return 'valid';
     }, [contributors]);
 
