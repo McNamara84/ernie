@@ -96,24 +96,56 @@ final class PortalMapCacheService
      */
     public function rememberExtent(array $filters, Closure $resolver, ?PortalScope $scope = null): array
     {
+        $scope ??= $this->scopeForFilters($filters);
+
+        /** @var array{0: int, 1: array{south: float, west: float, north: float, east: float}|null} */
+        return $this->rememberForFilters($this->extentKeyForFilters($filters, $scope), $resolver, $scope);
+    }
+
+    /**
+     * Cache the number of results without a map position. It depends on the same
+     * filters and locations as the extent, so both share lifetime and invalidation.
+     *
+     * @param  array<string, mixed>  $filters
+     * @param  Closure(): array{total: int, withoutPosition: int}  $resolver
+     * @return array{total: int, withoutPosition: int}
+     */
+    public function rememberPositionCounts(array $filters, Closure $resolver, ?PortalScope $scope = null): array
+    {
+        $scope ??= $this->scopeForFilters($filters);
+
+        /** @var array{total: int, withoutPosition: int} */
+        return $this->rememberForFilters($this->positionCountsKeyForFilters($filters, $scope), $resolver, $scope);
+    }
+
+    /**
+     * @param  Closure(): array<int|string, mixed>  $resolver
+     * @return array<int|string, mixed>
+     */
+    private function rememberForFilters(string $key, Closure $resolver, PortalScope $scope): array
+    {
         $cacheKey = CacheKey::PORTAL_MAP_EXTENT;
 
         if (! (bool) config('bot_protection.enabled', true) || $cacheKey->ttl() <= 0) {
             return $resolver();
         }
 
-        $scope ??= $this->scopeForFilters($filters);
-
-        /** @var array{0: int, 1: array{south: float, west: float, north: float, east: float}|null} */
+        /** @var array<int|string, mixed> */
         return $this->flexibleCache->remember(
             $this->getCacheInstance(PortalCacheNamespace::tags($cacheKey, $scope)),
-            $this->extentKeyForFilters($filters, $scope),
+            $key,
             intdiv($cacheKey->ttl(), 2),
             $cacheKey->ttl(),
             $resolver,
             (int) config('bot_protection.portal_cache_lock_seconds', 15),
             (int) config('bot_protection.portal_cache_lock_wait_seconds', 10),
         );
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function positionCountsKeyForFilters(array $filters, ?PortalScope $scope = null): string
+    {
+        return $this->extentKeyForFilters($filters, $scope).':positions';
     }
 
     /**

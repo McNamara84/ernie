@@ -339,6 +339,8 @@ test.describe('Numbered result pages', () => {
                 const response = await route.fetch();
                 const payload: { props: PortalPageProps } = await response.json();
                 const { pagination } = payload.props;
+                // The server finds nothing for this search and therefore always returns its first page.
+                pagination.current_page = Number(new URL(route.request().url()).searchParams.get('page') ?? 1);
                 const perPage = pagination.per_page;
                 const offset = (pagination.current_page - 1) * perPage;
                 payload.props.resources = resources.slice(offset, offset + perPage);
@@ -807,7 +809,7 @@ for (const portal of [
             await route.fulfill({
                 contentType: 'application/json',
                 body: JSON.stringify({
-                    schemaVersion: 3,
+                    schemaVersion: 4,
                     features: [
                         {
                             kind: 'cluster',
@@ -829,6 +831,8 @@ for (const portal of [
                         visibleLocations: 39,
                         returnedFeatures: 1,
                         totalLocations: 39,
+                        totalResources: 40,
+                        resourcesWithoutPosition: 1,
                         extent: null,
                         coarsened: false,
                         visualizationDimension: portal.typeSlug === 'physical-object' ? 'material' : 'resource-type',
@@ -844,6 +848,7 @@ for (const portal of [
         const cluster = () => map.locator('.portal-pie-cluster').first();
 
         await expect(cluster()).toBeVisible();
+        await expect(page.getByText('1 of 40 results has no position or covers the whole globe')).toBeVisible();
         // Fit the Svalbard fixture after the map has opened at its desktop size.
         await openFilterSection(page, 'Location');
         await page.getByRole('spinbutton', { name: 'North latitude' }).fill('80');

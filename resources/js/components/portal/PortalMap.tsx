@@ -368,6 +368,22 @@ function ResourceShapes({ features }: { features: PortalMapFeature[] }) {
     });
 }
 
+/** Explain why the search can have more results than the map has locations. */
+function ResultsWithoutPosition({ total = 0, withoutPosition = 0 }: { total?: number; withoutPosition?: number }) {
+    if (withoutPosition === 0) return null;
+
+    const results = `${formatNumber(withoutPosition)} of ${formatNumber(total)} ${total === 1 ? 'result' : 'results'}`;
+
+    return (
+        <p
+            data-testid="portal-map-without-position"
+            className="max-w-xs min-w-0 rounded-lg border bg-background/90 px-3 py-2 text-xs shadow-md backdrop-blur-sm"
+        >
+            {results} {withoutPosition === 1 ? 'has no position or covers' : 'have no position or cover'} the whole globe
+        </p>
+    );
+}
+
 function sameViewport(first: PortalMapViewport, second: PortalMapViewport): boolean {
     return (
         first.zoom === second.zoom &&
@@ -501,7 +517,11 @@ export function PortalMap({
                 <ResourceShapes features={features} />
             </MapContainer>
 
-            <PortalMapLegend features={features} />
+            {/* Stay above the map attribution, which needs two lines on a narrow map. */}
+            <div className="pointer-events-none absolute inset-x-4 bottom-10 z-1000 flex items-end gap-2">
+                <ResultsWithoutPosition total={mapQuery.data?.meta.totalResources} withoutPosition={mapQuery.data?.meta.resourcesWithoutPosition} />
+                <PortalMapLegend features={features} />
+            </div>
 
             {expandedCluster && (
                 <ClusterMembersPanel

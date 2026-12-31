@@ -120,16 +120,14 @@ final class PortalMapClusterService
                 'east' => $cell['navigation_east'],
                 'west' => $cell['navigation_west'],
             ];
-            $canReturnResource = $cell['count'] === 1
-                && $cell['singleton_location_id'] !== null
-                && ($cell['singleton_geometry_type'] === 'point' || $effectiveZoom >= $shapeDetailZoom);
 
-            if ($canReturnResource) {
+            if ($cell['count'] === 1 && $cell['singleton_location_id'] !== null) {
                 $features[] = [
                     'kind' => 'resource-candidate',
                     'locationId' => $cell['singleton_location_id'],
                     'position' => $position,
                     'bounds' => $bounds,
+                    'fullGeometry' => $cell['singleton_geometry_type'] === 'point' || $effectiveZoom >= $shapeDetailZoom,
                 ];
 
                 continue;

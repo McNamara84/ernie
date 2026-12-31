@@ -192,12 +192,14 @@ it('uses the same wildcard filter for search results, count, facets and map feat
     $facets = app(IgsnPortalFacetService::class)->getFacets($filters);
     $map = app(PortalMapService::class)->getMapData($filters, [
         'north' => 54.0, 'south' => 50.0, 'east' => 16.0, 'west' => 10.0, 'width' => 1000, 'height' => 700,
-    ], 12, PortalScope::IGSN);
+    ], 12, PortalScope::IGSN, app(PortalMapService::class)->countPositions($filters));
 
     expect(collect($search->search($filters)->items())->pluck('id')->all())->toBe([$matching->id])
         ->and($search->count($filters))->toBe(1)
         ->and(collect($facets['sampleTypes'])->pluck('count', 'value')->all())->toBe(['Core' => 1])
-        ->and(collect($map['features'])->pluck('resource.id')->all())->toBe([$matching->id]);
+        ->and(collect($map['features'])->pluck('resource.id')->all())->toBe([$matching->id])
+        ->and($map['meta']['totalResources'])->toBe(1)
+        ->and($map['meta']['resourcesWithoutPosition'])->toBe(0);
 });
 
 it('preserves title, description, subject and identity-identifier search with wildcards', function (): void {

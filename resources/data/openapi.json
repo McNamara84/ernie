@@ -6182,7 +6182,8 @@
                     },
                     "count": {
                         "type": "integer",
-                        "minimum": 1
+                        "minimum": 2,
+                        "description": "Number of locations. A single location is always returned as a resource feature."
                     },
                     "resourceTypeCounts": {
                         "type": "object",
@@ -6215,6 +6216,7 @@
                         "$ref": "#/components/schemas/PortalMapBounds"
                     },
                     "geometry": {
+                        "description": "The map endpoint reduces boxes, polygons, and lines to a point at `position` below the deployment's PORTAL_MAP_SHAPE_DETAIL_ZOOM setting. `bounds` always covers the full shape.",
                         "$ref": "#/components/schemas/PortalMapGeometry"
                     },
                     "resource": {
@@ -6257,6 +6259,16 @@
                         "type": ["integer", "null"],
                         "minimum": 0
                     },
+                    "totalResources": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Number of results for the active filters, independent of the viewport."
+                    },
+                    "resourcesWithoutPosition": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Results for the active filters that no map area can show, because they have no position or cover the whole globe."
+                    },
                     "extent": {
                         "oneOf": [
                             {
@@ -6280,6 +6292,8 @@
                     "visibleLocations",
                     "returnedFeatures",
                     "totalLocations",
+                    "totalResources",
+                    "resourcesWithoutPosition",
                     "extent",
                     "coarsened",
                     "visualizationDimension"
@@ -6291,7 +6305,7 @@
                 "properties": {
                     "schemaVersion": {
                         "type": "integer",
-                        "enum": [3]
+                        "enum": [4]
                     },
                     "features": {
                         "type": "array",

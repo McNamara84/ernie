@@ -31,6 +31,11 @@ final class PortalPayloadService
         $temporalRange = $this->searchService->getTemporalRange($scope);
         $filters = $this->filterService->fromRequest($request, $temporalRange, $scope);
         $paginator = $this->searchService->simpleSearch($filters);
+        if ($paginator->isEmpty() && $filters['page'] > 1) {
+            // The number of results changes over time, so an old page number is valid input. Only then is a count needed.
+            $lastPage = max(1, (int) ceil($this->searchService->count($filters) / $filters['per_page']));
+            $paginator = $this->searchService->simpleSearch([...$filters, 'page' => $lastPage]);
+        }
         $filterFingerprint = $this->listingCountService->fingerprint($filters);
         $igsnFacets = $scope === PortalScope::IGSN
             ? $this->igsnFacetService->getFacets($filters)
