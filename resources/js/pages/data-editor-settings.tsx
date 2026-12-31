@@ -968,7 +968,7 @@ export default function EditorSettings({
                         summary={
                             <SettingsSectionSummary
                                 items={[
-                                    pluralizedCount(communities.length, 'community'),
+                                    pluralizedCount(communities.length, 'community', 'communities'),
                                     pluralizedCount(
                                         communities.reduce((count, community) => count + community.resources_count, 0),
                                         'assigned resource',
