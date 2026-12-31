@@ -284,6 +284,32 @@ describe('formatCitation (APA edge cases)', () => {
         expect(out).toContain('Ågren, Ö.');
     });
 
+    it.each([
+        ['小龙', '小龙'],
+        ['龙', '龙'],
+        ['タロウ', 'タロウ'],
+        ['길-동', '길-동'],
+        ['محمد', 'محمد'],
+        ['Xiaolong (小龙)', 'X. (小龙)'],
+        ['Ольга', 'О.'],
+    ])('formats the given name %s as %s in APA and IEEE', (givenName, expected) => {
+        const item = baseItem({
+            creators: [
+                {
+                    name: `Li, ${givenName}`,
+                    name_type: 'Personal',
+                    given_name: givenName,
+                    family_name: 'Li',
+                    position: 0,
+                    affiliations: [],
+                },
+            ],
+        });
+
+        expect(formatCitation(item, 'apa')).toContain(`Li, ${expected} (2024).`);
+        expect(formatCitation(item, 'ieee')).toContain(`${expected} Li,`);
+    });
+
     it('omits publisher segment when empty string', () => {
         const out = formatCitation(
             baseItem({

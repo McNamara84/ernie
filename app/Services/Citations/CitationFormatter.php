@@ -20,6 +20,9 @@ final class CitationFormatter
 
     public const STYLE_IEEE = 'ieee';
 
+    /** Matches a name part whose first letter has no upper or lower case, e.g. Chinese, Korean or Arabic. */
+    public const SCRIPT_WITHOUT_INITIALS = '/^\P{L}*\p{Lo}/u';
+
     public function format(RelatedItem $item, string $style = self::STYLE_APA): string
     {
         return match ($style) {
@@ -264,13 +267,19 @@ final class CitationFormatter
 
     private function initials(string $given): string
     {
-        $parts = preg_split('/[\s\-]+/', trim($given)) ?: [];
+        $parts = preg_split('/\s+/', trim($given)) ?: [];
         $initials = [];
         foreach ($parts as $part) {
-            if ($part === '') {
+            if (preg_match(self::SCRIPT_WITHOUT_INITIALS, $part) === 1) {
+                $initials[] = $part;
+
                 continue;
             }
-            $initials[] = mb_strtoupper(mb_substr($part, 0, 1)).'.';
+            foreach (explode('-', $part) as $sub) {
+                if ($sub !== '') {
+                    $initials[] = mb_strtoupper(mb_substr($sub, 0, 1)).'.';
+                }
+            }
         }
 
         return implode(' ', $initials);

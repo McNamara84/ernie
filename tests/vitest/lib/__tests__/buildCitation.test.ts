@@ -95,6 +95,21 @@ describe('buildCitation', () => {
         expect(citation).toBe('Doe, J.; Smith, J. (2025): Collaborative Research. GFZ Data Services. https://doi.org/10.5880/GFZ.TEST.2025');
     });
 
+    it('keeps a Chinese given name complete', () => {
+        const names = { given_name: '小龙', family_name: '李' };
+        const resource: CitationResource = {
+            creators: [{ creatorable: { type: 'Person', ...names } }, names],
+            titles: [{ title: 'Test Software', title_type: 'MainTitle' }],
+            year: 2025,
+            version: '2.10',
+            doi: '10.5880/GFZ.TEST.2025',
+        };
+
+        expect(buildCitation(resource)).toBe(
+            '李, 小龙; 李, 小龙 (2025): Test Software. V. 2.10. GFZ Data Services. https://doi.org/10.5880/GFZ.TEST.2025',
+        );
+    });
+
     it('handles missing year with n.d.', () => {
         const resource: CitationResource = {
             creators: [
