@@ -3230,8 +3230,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>DOI Thesaurus Keywords</h4>
                         <p>
                             In the DOI Portal, all controlled vocabularies share one hierarchy in the <strong>Thesaurus Keywords</strong> card. It
-                            initially shows only the available root categories, such as Science Keywords, Platforms, and Instruments. Expand a root
-                            and then only the branches you need to browse terms used by published records.
+                            initially shows only the names of the available vocabularies, such as Science Keywords, Platforms, or GEMET Thesaurus.
+                            Expand a vocabulary and then only the branches you need to browse terms used by published records.
                         </p>
                         <ul className="list-inside list-disc space-y-1">
                             <li>Select a parent node to include matching descendant terms automatically</li>

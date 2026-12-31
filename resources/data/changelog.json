@@ -144,6 +144,10 @@
             {
                 "title": "ISO export without a DOI",
                 "description": "The ISO 19115 export of a Resource without a DOI returned technical schema errors. It now says that the export needs a DOI."
+            },
+            {
+                "title": "Names of vocabularies in the portal filter",
+                "description": "In the DOI Portal, the filter Thesaurus Keywords listed the top entries of GEMET and some other vocabularies without the name of their vocabulary. All entries are now grouped under the name of their vocabulary, as GCMD entries already were."
             }
         ]
     },
