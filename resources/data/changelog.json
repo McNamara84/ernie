@@ -134,6 +134,10 @@
                 "description": "On landing pages, APA citations showed \"Versions 2.10\" instead of \"Version 2.10\", and \"Vols. 5\" instead of \"Vol. 5\" in Related Work. The short citation and the Related Item Manager in the Data Editor cut Chinese given names to one character. Given names in scripts without initials now stay complete."
             },
             {
+                "title": "Line breaks in descriptions with HTML tags",
+                "description": "If an abstract or another description contained an HTML tag, for example <sub>, the landing page showed the whole text as one block. Line breaks are now kept, also for descriptions that are already saved."
+            },
+            {
                 "title": "ISO export without a DOI",
                 "description": "The ISO 19115 export of a Resource without a DOI returned technical schema errors. It now says that the export needs a DOI."
             }
