@@ -168,6 +168,10 @@
             {
                 "title": "Date of the last change after accepted keywords",
                 "description": "If you accepted a suggestion for keywords in Assistance, the Resources list kept the old date under Updated and the old order. It now shows the new date and sorts by it."
+            },
+            {
+                "title": "Date of the last change after removed duplicate keywords",
+                "description": "If an admin removed duplicate keywords from Resources on the server, the Resources list kept the old date under Updated and the old order. It now shows the new date and sorts by it."
             }
         ]
     },
