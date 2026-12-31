@@ -40,7 +40,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ValidationAlert } from '@/components/ui/validation-alert';
 import { docsActionHref } from '@/data/docs-actions';
 import { useContentMetadata } from '@/hooks/use-content-metadata';
-import { useDoiValidation } from '@/hooks/use-doi-validation';
+import { type DoiRegistrationStatus, useDoiValidation } from '@/hooks/use-doi-validation';
 import { useEditorLeaveGuard } from '@/hooks/use-editor-leave-guard';
 import { useFormValidation, type ValidationRule } from '@/hooks/use-form-validation';
 import { validateAllFundingReferences } from '@/hooks/use-funding-reference-validation';
@@ -159,6 +159,10 @@ const CURATION_ACCORDION_REVISION_HEADER = 'x-curation-accordion-revision';
 const CURATION_ACCORDION_REVISION_PRECISION = 1_000;
 const SECTION_TRIGGER_CLASS_NAME = 'hover:no-underline';
 const DRAFT_AUTOSAVE_INTERVAL_MS = 60_000;
+const DOI_REGISTRATION_WARNINGS: Partial<Record<DoiRegistrationStatus, string>> = {
+    registered: 'This DOI is already registered at doi.org, although no Resource in ERNIE uses it. Keep it only if it belongs to this Resource.',
+    unknown: 'No Resource in ERNIE uses this DOI, but ERNIE could not check at doi.org whether it is already registered.',
+};
 
 type DraftAutosaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -834,6 +838,7 @@ export default function DataCiteForm({
     // DOI validation hook for duplicate checking
     const {
         isValidating: isDoiValidating,
+        registration: doiRegistration,
         conflictData,
         showConflictModal,
         setShowConflictModal,
@@ -842,10 +847,15 @@ export default function DataCiteForm({
         checkDoiBeforeSave,
     } = useDoiValidation({
         excludeResourceId: initialResourceId ? parseInt(initialResourceId, 10) : undefined,
-        onSuccess: () => {
-            toast.success('DOI is available', { duration: 2000 });
+        onSuccess: (registrationStatus) => {
+            // Without an answer from doi.org, ERNIE only knows that no other Resource uses the DOI.
+            if (registrationStatus === 'not_registered') {
+                toast.success('DOI is available', { duration: 2000 });
+            }
         },
     });
+    const doiRegistrationWarning =
+        doiRegistration && doiRegistration.doi === form.doi?.trim() ? DOI_REGISTRATION_WARNINGS[doiRegistration.status] : undefined;
 
     // DOI validation rules (format only - duplicate check is done via useDoiValidation hook)
     // Memoized to prevent unnecessary callback recreations
@@ -868,8 +878,8 @@ export default function DataCiteForm({
     );
 
     // Handler to use the suggested DOI from the conflict modal
-    // Note: The backend already verified this DOI is available, but we still need to
-    // trigger format validation so the field shows the correct validation state
+    // Note: The backend only knows that no Resource in ERNIE uses this DOI, so it is
+    // checked like an entered one, including the format and the registration at doi.org
     const handleUseSuggestedDoi = useCallback(
         (suggestedDoi: string) => {
             setForm((prev) => ({ ...prev, doi: suggestedDoi }));
@@ -882,14 +892,15 @@ export default function DataCiteForm({
                 // Use functional update pattern to get current form state
                 formData: { doi: suggestedDoi },
             });
-            // Clear any existing DOI conflict state since this is a verified available DOI
+            // Clear the conflict state and check the suggested DOI
             resetDoiValidation();
+            validateDoi(suggestedDoi);
             // Show success toast to confirm the DOI was accepted
             toast.success('Suggested DOI applied', { duration: 2000 });
             // Note: 'form' is intentionally excluded - we use functional update for setForm
             // and only need the new DOI value for validation
         },
-        [markFieldTouched, validateField, doiValidationRules, resetDoiValidation],
+        [markFieldTouched, validateField, doiValidationRules, resetDoiValidation, validateDoi],
     );
 
     // Helper to handle field blur: mark as touched AND trigger validation
@@ -3934,12 +3945,16 @@ export default function DataCiteForm({
                             onBlur={(e) => {
                                 // Trigger format validation (shows errors immediately)
                                 handleFieldBlur('doi', e.target.value, doiValidationRules);
-                                // Trigger async DOI validation (duplicate check)
+                                // Trigger async DOI validation (duplicates in ERNIE and registration at doi.org)
                                 if (e.target.value.trim()) {
                                     validateDoi(e.target.value);
                                 }
                             }}
-                            validationMessages={getFieldState('doi').messages}
+                            validationMessages={
+                                doiRegistrationWarning
+                                    ? [...getFieldState('doi').messages, { severity: 'warning', message: doiRegistrationWarning }]
+                                    : getFieldState('doi').messages
+                            }
                             touched={getFieldState('doi').touched}
                             placeholder="10.xxxx/xxxxx"
                             labelTooltip={

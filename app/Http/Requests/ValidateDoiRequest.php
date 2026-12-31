@@ -29,6 +29,7 @@ class ValidateDoiRequest extends FormRequest
         return [
             'doi' => ['required', 'string', 'max:255'],
             'exclude_resource_id' => ['nullable', 'integer', 'min:1'],
+            'check_registration' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -45,6 +46,7 @@ class ValidateDoiRequest extends FormRequest
             'doi.max' => 'The DOI must not exceed 255 characters.',
             'exclude_resource_id.integer' => 'The resource ID must be an integer.',
             'exclude_resource_id.min' => 'The resource ID must be a positive integer.',
+            'check_registration.boolean' => 'The registration check must be true or false.',
         ];
     }
 
@@ -64,5 +66,13 @@ class ValidateDoiRequest extends FormRequest
         $value = $this->input('exclude_resource_id');
 
         return $value !== null ? (int) $value : null;
+    }
+
+    /**
+     * Whether ERNIE should also ask doi.org if the DOI is registered.
+     */
+    public function wantsRegistrationCheck(): bool
+    {
+        return $this->boolean('check_registration');
     }
 }
