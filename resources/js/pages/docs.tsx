@@ -3771,7 +3771,8 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                                 </p>
                                 <p>
                                     Sample Family uses the same hierarchy as the IGSN list. ERNIE recognizes a child’s <code>IsPartOf</code> or a
-                                    parent’s <code>HasPart</code> when it identifies a unique local sample. The card stays hidden for a single sample.
+                                    parent’s <code>HasPart</code> when it identifies a unique local sample. Samples with the same parent are listed by
+                                    depth, or by name if they have no depth. The card stays hidden for a single sample.
                                 </p>
                                 <p>
                                     Sample Family initially opens only the ancestors needed to reach the current sample. The sample name and IGSN
@@ -4754,8 +4755,9 @@ DATACITE_TEST_PASSWORD=your_test_password`}
                         <h4>Browsing Sample Families</h4>
                         <p>
                             Switch to <strong>Hierarchy</strong> above the table to see top-level and standalone samples. A parent shows the number of
-                            its direct children. Open its branch to load children, and use <strong>Load more</strong> for larger branches. ERNIE
-                            remembers your chosen view in this browser.
+                            its direct children. Open its branch to load children, and use <strong>Load more</strong> for larger branches. Children
+                            are listed by depth, or by name if they have no depth. If you sort the table by a column, children follow that column too.
+                            ERNIE remembers your chosen view in this browser.
                         </p>
                         <p>
                             With search or filters active, the hierarchy shows matching samples and their available parent paths. Parents added for
