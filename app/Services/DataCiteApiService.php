@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\CacheKey;
+use App\Services\Citations\CitationFormatter;
 use App\Support\Traits\ChecksCacheTagging;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Http\Client\Response;
@@ -577,7 +578,7 @@ class DataCiteApiService
 
         $abbreviated = array_map(function (string $part): string {
             return implode('-', array_map(function (string $sub): string {
-                if (preg_match('/^\P{L}*\p{Lo}/u', $sub) === 1) {
+                if (preg_match(CitationFormatter::SCRIPT_WITHOUT_INITIALS, $sub) === 1) {
                     return $sub;
                 }
 

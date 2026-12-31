@@ -1,5 +1,4 @@
-/** Matches a name part whose first letter has no upper or lower case, e.g. Chinese, Korean or Arabic. */
-const SCRIPT_WITHOUT_INITIALS = /^\P{L}*\p{Lo}/u;
+import { SCRIPT_WITHOUT_INITIALS } from '@/lib/citation-formatter';
 
 /**
  * Abbreviates a given name to initials for citation display.

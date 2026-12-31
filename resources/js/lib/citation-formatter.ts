@@ -2,6 +2,9 @@ import type { RelatedItem, RelatedItemCreator } from '@/types/related-item';
 
 export type CitationStyle = 'apa' | 'ieee';
 
+/** Matches a name part whose first letter has no upper or lower case, e.g. Chinese, Korean or Arabic. */
+export const SCRIPT_WITHOUT_INITIALS = /^\P{L}*\p{Lo}/u;
+
 const CONTAINER_TYPES = ['JournalArticle', 'BookChapter', 'ConferencePaper'];
 
 /**
@@ -154,8 +157,14 @@ function creatorIeeeName(c: RelatedItemCreator): string {
 function initials(given: string): string {
     return given
         .trim()
-        .split(/[\s-]+/)
-        .filter((p) => p !== '')
-        .map((p) => p.charAt(0).toUpperCase() + '.')
+        .split(/\s+/)
+        .flatMap((part) =>
+            SCRIPT_WITHOUT_INITIALS.test(part)
+                ? [part]
+                : part
+                      .split('-')
+                      .filter((p) => p !== '')
+                      .map((p) => p.charAt(0).toUpperCase() + '.'),
+        )
         .join(' ');
 }
