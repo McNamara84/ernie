@@ -10,12 +10,14 @@ import { toast } from 'sonner';
 import { LANDING_PAGE_POPUP_BLOCKED_MESSAGE, openLandingPagePreviewPlaceholder } from '@/components/landing-pages/landing-page-preview-window';
 import { ExternalLandingPageFields } from '@/components/landing-pages/modals/ExternalLandingPageFields';
 import {
+    assignLinkUrlErrors,
     buildLandingPagePreviewPayload,
     buildLandingPageSetupPayload,
     getHydratedLandingPageTemplateId,
     getLandingPageRequestErrorMessage,
     getPreferredTemplateForResource,
     getPreviewableExternalUrl,
+    getRemainingUrlError,
     isLandingPageNotFoundError,
 } from '@/components/landing-pages/modals/landing-page-modal-helpers';
 import { ReviewStatusSwitch, useLandingPageReviewStatus } from '@/components/landing-pages/modals/review-status-switch';
@@ -29,7 +31,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { ResourceFeedbackButton } from '@/components/user-feedback-dialog';
 import { useDownloadUrlSuggestions, useLandingPageDomains, useLandingPageTemplateOptions } from '@/hooks/use-landing-page-lookups';
-import { apiRequest } from '@/lib/api-client';
+import { apiErrorBody, apiRequest } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type { User as AuthUser } from '@/types';
 import {
@@ -278,6 +280,7 @@ function SortableLinkItem({
     onUpdate: (index: number, field: 'url' | 'label' | 'kind', value: string) => void;
 }) {
     const sortableId = link.id ?? link._clientId ?? `new-${link.position}`;
+    const urlErrorId = `link-url-error-${sortableId}`;
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: sortableId });
 
     const style = {
@@ -320,7 +323,14 @@ function SortableLinkItem({
                     value={link.url}
                     onChange={(e) => onUpdate(index, 'url', e.target.value)}
                     className="h-8 text-sm"
+                    aria-invalid={link._urlError ? true : undefined}
+                    aria-describedby={link._urlError ? urlErrorId : undefined}
                 />
+                {link._urlError && (
+                    <p id={urlErrorId} role="alert" className="text-sm text-destructive">
+                        {link._urlError}
+                    </p>
+                )}
             </div>
             <Button
                 type="button"
@@ -434,6 +444,7 @@ export default function SetupLandingPageModal({
     const applyDraftState = useCallback((draftState: PersistedLandingPageDraftState) => {
         setTemplate(draftState.template);
         setFtpUrl(draftState.ftpUrl);
+        setFtpUrlError(undefined);
         setDownloadInputOpen(draftState.ftpUrl.trim() !== '');
         setPrimaryDownloadLabel(draftState.primaryDownloadLabel);
         setActivateDownloads(draftState.activateDownloads);
@@ -450,6 +461,7 @@ export default function SetupLandingPageModal({
     const downloadInputRef = useRef<HTMLInputElement>(null);
     const addDownloadButtonRef = useRef<HTMLButtonElement>(null);
     const [ftpUrl, setFtpUrl] = useState<string>(existingConfig?.ftp_url ?? '');
+    const [ftpUrlError, setFtpUrlError] = useState<string>();
     const [primaryDownloadLabel, setPrimaryDownloadLabel] = useState<string>(existingConfig?.primary_download_label ?? '');
     const [activateDownloads, setActivateDownloads] = useState<boolean>(false);
     const [isPublished, setIsPublished] = useState<boolean>((existingConfig?.status ?? 'draft') === 'published');
@@ -644,6 +656,20 @@ export default function SetupLandingPageModal({
         }
     }, [hasUsableImportedFiles, supportsFtpUrl]);
 
+    const changeFtpUrl = (value: string) => {
+        setFtpUrl(value);
+        setFtpUrlError((current) => getRemainingUrlError(current, value));
+    };
+
+    /** Shows the messages for rejected URLs at their fields. Other failures say nothing about the URLs and keep earlier messages. */
+    const showUrlErrors = (error: unknown) => {
+        const errors = apiErrorBody<{ errors: Record<string, string[]> }>(error)?.errors;
+        if (!errors) return;
+
+        setFtpUrlError(errors.ftp_url?.[0]);
+        setLinks((current) => assignLinkUrlErrors(current, errors));
+    };
+
     const handleSave = async () => {
         if (!resource.id) {
             toast.error('Resource ID is missing');
@@ -711,6 +737,7 @@ export default function SetupLandingPageModal({
         } catch (error) {
             preopenedPreviewWindow?.close();
             console.error('Failed to save landing page:', error);
+            showUrlErrors(error);
             toast.error(getLandingPageRequestErrorMessage(error, 'Failed to save landing page configuration'));
         } finally {
             setIsSaving(false);
@@ -858,7 +885,7 @@ export default function SetupLandingPageModal({
     };
 
     const applyDownloadUrlSuggestion = (value: string) => {
-        setFtpUrl(value);
+        changeFtpUrl(value);
         setDownloadUrlSuggestionQuery('');
         setDownloadUrlSuggestionsOpen(false);
         setActiveDownloadUrlSuggestionIndex(null);
@@ -940,6 +967,7 @@ export default function SetupLandingPageModal({
             } catch (error) {
                 previewWindow.close();
                 console.error('Failed to create preview:', error);
+                showUrlErrors(error);
                 toast.error(getLandingPageRequestErrorMessage(error, 'Failed to create preview'));
             }
             return;
@@ -994,6 +1022,8 @@ export default function SetupLandingPageModal({
                 if (i !== index) return link;
 
                 const updated = { ...link, [field]: value };
+
+                if (field === 'url') updated._urlError = getRemainingUrlError(link._urlError, value);
 
                 return updated;
             }),
@@ -1193,7 +1223,7 @@ export default function SetupLandingPageModal({
                                             size="icon"
                                             aria-label="Remove download URL"
                                             onClick={() => {
-                                                setFtpUrl('');
+                                                changeFtpUrl('');
                                                 setPrimaryDownloadLabel('');
                                                 setDownloadInputOpen(false);
                                                 setDownloadUrlSuggestionsOpen(false);
@@ -1224,7 +1254,7 @@ export default function SetupLandingPageModal({
                                             placeholder="https://example.org/download/..."
                                             value={ftpUrl}
                                             onChange={(e) => {
-                                                setFtpUrl(e.target.value);
+                                                changeFtpUrl(e.target.value);
                                                 setDownloadUrlSuggestionQuery(e.target.value);
                                                 setActiveDownloadUrlSuggestionIndex(null);
 
@@ -1272,7 +1302,15 @@ export default function SetupLandingPageModal({
                                             aria-expanded={shouldShowDownloadUrlSuggestions}
                                             aria-controls={shouldShowDownloadUrlSuggestions ? 'ftp-url-suggestions' : undefined}
                                             aria-haspopup="listbox"
+                                            aria-invalid={ftpUrlError ? true : undefined}
+                                            aria-describedby={ftpUrlError ? 'ftp-url-error' : undefined}
                                         />
+                                        {/* Before the suggestions, so that their list opens below the message instead of covering it. */}
+                                        {ftpUrlError && (
+                                            <p id="ftp-url-error" role="alert" className="mt-1 text-sm text-destructive">
+                                                {ftpUrlError}
+                                            </p>
+                                        )}
 
                                         {shouldShowDownloadUrlSuggestions && (
                                             <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md">

@@ -10,6 +10,7 @@ use App\Models\FunderIdentifierType;
 use App\Models\FundingReference;
 use App\Models\GeoLocation;
 use App\Models\IdentifierType;
+use App\Models\IgsnMetadata;
 use App\Models\Institution;
 use App\Models\Language;
 use App\Models\Person;
@@ -582,6 +583,38 @@ describe('DataCiteXmlExporter - Titles', function () {
             ->and($titleElements->item(0)?->hasAttribute('xml:lang'))->toBeFalse()
             ->and($xml)->toContain('Title without Language');
     });
+
+    test('omits xml:lang for translated titles without a known language', function (?string $titleLanguage, ?string $resourceLanguage, bool $isIgsn) {
+        $resource = Resource::factory()->create([
+            'language_id' => $resourceLanguage === null
+                ? null
+                : Language::firstOrCreate(['code' => $resourceLanguage], ['name' => 'English'])->id,
+        ]);
+        if ($isIgsn) {
+            IgsnMetadata::create(['resource_id' => $resource->id, 'upload_status' => IgsnMetadata::STATUS_UPLOADED]);
+        }
+        Title::factory()->for($resource)->create(['value' => 'Magnetic measurements', 'language' => null]);
+        Title::factory()->for($resource)->subtitle()->create(['value' => 'Results from 2026', 'language' => null]);
+        Title::factory()->for($resource)->translatedTitle()->create(['value' => 'Magnetische Messungen', 'language' => $titleLanguage]);
+
+        $dom = new DOMDocument;
+        $dom->loadXML($this->exporter->export($resource->fresh()));
+
+        $languages = [];
+        foreach ($dom->getElementsByTagName('title') as $title) {
+            $languages[$title->textContent] = $title->hasAttribute('xml:lang') ? $title->getAttribute('xml:lang') : null;
+        }
+
+        expect($languages)->toBe([
+            'Magnetic measurements' => 'en',
+            'Results from 2026' => 'en',
+            'Magnetische Messungen' => null,
+        ]);
+    })->with([
+        'no language' => [null, 'en', false],
+        'invalid language' => ['not valid', 'en', false],
+        'IGSN without a Resource language' => [null, null, true],
+    ]);
 });
 
 describe('DataCiteXmlExporter - Descriptions', function () {

@@ -213,6 +213,22 @@ describe('DataCiteJsonExporter - Titles', function () {
 
         expect($titles[0])->toHaveKey('titleType', 'AlternativeTitle');
     });
+
+    test('exports the DataCite title type for every stored slug', function (string $slug, string $expected) {
+        $titleType = TitleType::firstOrCreate(['slug' => $slug], ['name' => $slug]);
+        $title = Title::factory()->create(['title_type_id' => $titleType->id]);
+
+        $titles = $this->exporter->export($title->resource)['data']['attributes']['titles'];
+
+        expect($titles[0]['titleType'])->toBe($expected);
+    })->with([
+        ['Subtitle', 'Subtitle'],
+        ['AlternativeTitle', 'AlternativeTitle'],
+        ['TranslatedTitle', 'TranslatedTitle'],
+        ['Other', 'Other'],
+        ['translated-title', 'TranslatedTitle'],
+        ['UnknownType', 'Other'],
+    ]);
 });
 
 describe('DataCiteJsonExporter - Creators', function () {
@@ -1933,6 +1949,35 @@ describe('DataCiteJsonExporter - Title-Level Languages', function () {
         expect($titles)->toHaveCount(1)
             ->and($titles[0])->not->toHaveKey('lang');
     });
+
+    test('omits lang for translated titles without a known language', function (?string $titleLanguage, ?string $resourceLanguage, bool $isIgsn) {
+        $resource = Resource::factory()->create([
+            'language_id' => $resourceLanguage === null
+                ? null
+                : Language::firstOrCreate(['code' => $resourceLanguage], ['name' => 'English'])->id,
+        ]);
+        if ($isIgsn) {
+            IgsnMetadata::create(['resource_id' => $resource->id, 'upload_status' => IgsnMetadata::STATUS_UPLOADED]);
+        }
+        Title::factory()->for($resource)->create(['value' => 'Magnetic measurements', 'language' => null]);
+        Title::factory()->for($resource)->subtitle()->create(['value' => 'Results from 2026', 'language' => null]);
+        Title::factory()->for($resource)->translatedTitle()->create(['value' => 'Magnetische Messungen', 'language' => $titleLanguage]);
+
+        $languages = [];
+        foreach ($this->exporter->export($resource->fresh())['data']['attributes']['titles'] as $title) {
+            $languages[$title['title']] = $title['lang'] ?? null;
+        }
+
+        expect($languages)->toBe([
+            'Magnetic measurements' => 'en',
+            'Results from 2026' => 'en',
+            'Magnetische Messungen' => null,
+        ]);
+    })->with([
+        'no language' => [null, 'en', false],
+        'invalid language' => ['not valid', 'en', false],
+        'IGSN without a Resource language' => [null, null, true],
+    ]);
 });
 
 describe('DataCiteJsonExporter - canonical API contract', function () {

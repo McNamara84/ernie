@@ -36,6 +36,13 @@ describe('queryKeys', () => {
             expect(key[2]).toBeNull();
         });
 
+        it('keeps the check before saving apart from the check on entry', () => {
+            const onEntry = queryKeys.doi.validate('10.5880/test', 42);
+            const beforeSave = queryKeys.doi.checkBeforeSave('10.5880/test', 42);
+            expect(beforeSave).not.toEqual(onEntry);
+            expect(beforeSave.slice(0, onEntry.length)).toEqual(onEntry);
+        });
+
         it('shares the same leading URL segment across invocations', () => {
             const a = queryKeys.doi.validate('a');
             const b = queryKeys.doi.validate('b', 1);

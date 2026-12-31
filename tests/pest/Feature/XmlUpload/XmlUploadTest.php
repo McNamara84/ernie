@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Language;
 use App\Models\Resource;
 use App\Models\ResourceType;
 use App\Models\User;
@@ -1088,6 +1089,38 @@ describe('Multilingual descriptions, titles and keywords', function (): void {
             ->assertOk();
 
         $response->assertSessionDataPath('titles.0.language', null);
+    });
+
+    test('adds no xml:lang to translated titles between import and export', function () {
+        $this->actingAs(User::factory()->create());
+        Language::firstOrCreate(['code' => 'en'], ['name' => 'English']);
+
+        $xml = <<<'XML'
+    <?xml version="1.0" encoding="UTF-8"?>
+    <resource xmlns="http://datacite.org/schema/kernel-4">
+      <identifier identifierType="DOI">10.5072/test</identifier>
+      <creators><creator><creatorName>Test</creatorName></creator></creators>
+      <titles>
+        <title>Magnetic measurements</title>
+        <title titleType="TranslatedTitle">Magnetische Messungen</title>
+        <title titleType="TranslatedTitle" xml:lang="fr">Mesures magnétiques</title>
+      </titles>
+      <publisher>Test</publisher>
+      <publicationYear>2026</publicationYear>
+      <resourceType resourceTypeGeneral="Dataset"/>
+      <language>en</language>
+    </resource>
+    XML;
+
+        $response = $this->postJson('/dashboard/upload-xml', [
+            'file' => UploadedFile::fake()->createWithContent('translated-title.xml', $xml),
+        ])->assertOk();
+        $resource = Resource::findOrFail((int) $response->json('resourceId'));
+
+        expect(app(DataCiteXmlExporter::class)->export($resource))
+            ->toContain('<title xml:lang="en">Magnetic measurements</title>')
+            ->toContain('<title titleType="TranslatedTitle">Magnetische Messungen</title>')
+            ->toContain('<title titleType="TranslatedTitle" xml:lang="fr">Mesures magnétiques</title>');
     });
 
     test('extracts xml:lang attribute from descriptions', function () {

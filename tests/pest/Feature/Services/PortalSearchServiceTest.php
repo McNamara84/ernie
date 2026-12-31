@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\PortalScope;
 use App\Models\AlternateIdentifier;
 use App\Models\Community;
+use App\Models\Description;
 use App\Models\GeoLocation;
 use App\Models\IdentifierType;
 use App\Models\Institution;
@@ -293,6 +294,47 @@ describe('full-text search', function () {
         }
         expect($this->service->search(['query' => 'Lovelace Andes'])->total())->toBe(0);
     });
+
+    it('finds % and _ only where they occur in the text', function (string $query) {
+        $resource = createPublishedResourceForSearch('Porosity of 40 % in core_7a', $this->titleType);
+        createPublishedResourceForSearch('Porosity of 40 percent in core-7a', $this->titleType);
+        $filters = ['portal_scope' => PortalScope::DOI->value, 'query' => $query];
+
+        expect(collect($this->service->search($filters)->items())->pluck('id')->all())
+            ->toBe([$resource->id])
+            ->and($this->service->count($filters))->toBe(1);
+    })->with(['%', '_', 'core_7a', '"40 %"']);
+
+    it('treats _ as normal text in every searched field', function (Closure $store) {
+        $resource = createPublishedResourceForSearch('First publication', $this->titleType);
+        $store($resource, 'core_7a');
+        $store(createPublishedResourceForSearch('Second publication', $this->titleType), 'core-7a');
+
+        expect(collect($this->service->search(['query' => 'core_7a'])->items())->pluck('id')->all())
+            ->toBe([$resource->id]);
+    })->with([
+        'DOI' => [fn (Resource $resource, string $value) => $resource->update(['doi' => "10.5880/{$value}"])],
+        'title' => [fn (Resource $resource, string $value) => $resource->titles()->update(['value' => $value])],
+        'description' => [fn (Resource $resource, string $value) => Description::factory()
+            ->create(['resource_id' => $resource->id, 'value' => $value])],
+        'creator family name' => [fn (Resource $resource, string $value) => ResourceCreator::factory()
+            ->forPerson(Person::factory()->create(['family_name' => $value]))
+            ->create(['resource_id' => $resource->id])],
+        'creator given name' => [fn (Resource $resource, string $value) => ResourceCreator::factory()
+            ->forPerson(Person::factory()->create(['given_name' => $value]))
+            ->create(['resource_id' => $resource->id])],
+        'creator full name of the resource' => [fn (Resource $resource, string $value) => ResourceCreator::factory()
+            ->forPerson()->create(['resource_id' => $resource->id, 'name_snapshot' => $value])],
+        'creator given name of the resource' => [fn (Resource $resource, string $value) => ResourceCreator::factory()
+            ->forPerson()->create(['resource_id' => $resource->id, 'given_name_snapshot' => $value])],
+        'creator family name of the resource' => [fn (Resource $resource, string $value) => ResourceCreator::factory()
+            ->forPerson()->create(['resource_id' => $resource->id, 'family_name_snapshot' => $value])],
+        'creator institution' => [fn (Resource $resource, string $value) => ResourceCreator::factory()
+            ->forInstitution(Institution::factory()->create(['name' => $value]))
+            ->create(['resource_id' => $resource->id])],
+        'subject' => [fn (Resource $resource, string $value) => Subject::factory()
+            ->create(['resource_id' => $resource->id, 'value' => $value])],
+    ]);
 
     it('returns all resources when query is empty', function () {
         createPublishedResourceForSearch('Paper A', $this->titleType);

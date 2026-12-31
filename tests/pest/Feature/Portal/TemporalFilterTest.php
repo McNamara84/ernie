@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\CacheKey;
 use App\Enums\PortalScope;
 use App\Models\DateType;
+use App\Models\GeoLocation;
 use App\Models\LandingPage;
 use App\Models\Resource;
 use App\Models\ResourceDate;
@@ -51,14 +52,8 @@ beforeEach(function () {
     $this->searchService = app(PortalSearchService::class);
 });
 
-function createPublishedResourceWithDate(
-    ResourceType $type,
-    string $title,
-    DateType $dateType,
-    ?string $dateValue = null,
-    ?string $startDate = null,
-    ?string $endDate = null,
-): Resource {
+function createPublishedTemporalResource(ResourceType $type, string $title): Resource
+{
     $mainTitleType = TitleType::firstOrCreate(
         ['slug' => 'MainTitle'],
         ['name' => 'Main Title'],
@@ -81,12 +76,45 @@ function createPublishedResourceWithDate(
         'published_at' => now(),
     ]);
 
+    return $resource;
+}
+
+function createPublishedResourceWithDate(
+    ResourceType $type,
+    string $title,
+    DateType $dateType,
+    ?string $dateValue = null,
+    ?string $startDate = null,
+    ?string $endDate = null,
+): Resource {
+    $resource = createPublishedTemporalResource($type, $title);
+
     ResourceDate::create([
         'resource_id' => $resource->id,
         'date_type_id' => $dateType->id,
         'date_value' => $dateValue,
         'start_date' => $startDate,
         'end_date' => $endDate,
+    ]);
+
+    return $resource;
+}
+
+/** Publish a resource whose period is only entered in "Spatial and Temporal Coverage". */
+function createPublishedResourceWithCoveragePeriod(
+    ResourceType $type,
+    string $title,
+    ?string $startDate,
+    ?string $endDate = null,
+    string $temporalMode = 'interval',
+): Resource {
+    $resource = createPublishedTemporalResource($type, $title);
+
+    GeoLocation::factory()->withPoint(13.06, 52.38)->create([
+        'resource_id' => $resource->id,
+        'start_date' => $startDate,
+        'end_date' => $endDate,
+        'temporal_mode' => $temporalMode,
     ]);
 
     return $resource;
@@ -206,6 +234,70 @@ describe('Temporal Filter - Coverage Date Type', function () {
 
         $results = $this->searchService->search([
             'temporal' => ['dateType' => 'Coverage', 'yearFrom' => 2020, 'yearTo' => 2025],
+        ]);
+
+        expect($results->total())->toBe(1);
+    });
+});
+
+describe('Temporal Filter - Spatial and Temporal Coverage Periods', function () {
+    it('matches a coverage period only when it overlaps the filter', function (
+        ?string $startDate,
+        ?string $endDate,
+        string $temporalMode,
+        bool $matches,
+    ) {
+        createPublishedResourceWithCoveragePeriod(
+            $this->datasetType, 'Coverage Period', $startDate, $endDate, $temporalMode,
+        );
+
+        $results = $this->searchService->search([
+            'temporal' => ['dateType' => 'Coverage', 'yearFrom' => 2015, 'yearTo' => 2020],
+        ]);
+
+        expect($results->total())->toBe($matches ? 1 : 0);
+    })->with([
+        'inside the filter' => ['2016-03-01', '2018-04-30', 'interval', true],
+        'encloses the filter' => ['2000', '2030', 'interval', true],
+        'ends in the first filter year' => ['2010-05', '2015-01', 'interval', true],
+        'starts in the last filter year' => ['2020-12-31', '2024', 'interval', true],
+        'ends before the filter' => ['2010', '2014-12-31', 'interval', false],
+        'starts after the filter' => ['2021', '2024', 'interval', false],
+        'open end, started before the filter' => ['2010', null, 'interval', true],
+        'open end, started after the filter' => ['2021', null, 'interval', false],
+        'open start, ends after the filter began' => [null, '2016', 'interval', true],
+        'open start, ends before the filter' => [null, '2014', 'interval', false],
+        'instant inside the filter' => ['2017-06-15', null, 'instant', true],
+        'instant before the filter' => ['2010-06-15', null, 'instant', false],
+    ]);
+
+    it('ignores locations without a period', function () {
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Location Only', null);
+
+        $results = $this->searchService->search([
+            'temporal' => ['dateType' => 'Coverage', 'yearFrom' => 2015, 'yearTo' => 2020],
+        ]);
+
+        expect($results->total())->toBe(0);
+    });
+
+    it('does not use coverage periods for the other date types', function (string $dateType) {
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Coverage Period', '2016', '2018');
+
+        $results = $this->searchService->search([
+            'temporal' => ['dateType' => $dateType, 'yearFrom' => 2015, 'yearTo' => 2020],
+        ]);
+
+        expect($results->total())->toBe(0);
+    })->with(['Created', 'Collected']);
+
+    it('keeps the other filters when it matches coverage periods', function () {
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Earthquake Data', '2016', '2018');
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Climate Data', '2016', '2018');
+
+        $results = $this->searchService->search([
+            'query' => 'Earthquake',
+            'temporal' => ['dateType' => 'Coverage', 'yearFrom' => 2015, 'yearTo' => 2020],
         ]);
 
         expect($results->total())->toBe(1);
@@ -375,9 +467,122 @@ describe('Temporal Range Data', function () {
         expect($ranges['Collected']['min'])->toBe(2010);
         expect($ranges['Collected']['max'])->toBe((int) date('Y'));
     });
+
+    it('offers coverage periods although the Coverage date type is inactive', function () {
+        $this->coverageType->update(['is_active' => false]);
+
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Early', '1987-05', '1990');
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Late', '2016', '2018-04-30');
+
+        expect($this->searchService->getTemporalRange())
+            ->toBe(['Coverage' => ['min' => 1987, 'max' => 2018]]);
+    });
+
+    it('offers coverage periods when no date type is active', function () {
+        DateType::query()->update(['is_active' => false]);
+
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Coverage Period', '2016', '2018');
+
+        expect($this->searchService->getTemporalRange())
+            ->toBe(['Coverage' => ['min' => 2016, 'max' => 2018]]);
+    });
+
+    it('combines coverage dates and coverage periods in one range', function () {
+        $this->coverageType->update(['is_active' => true]);
+
+        createPublishedResourceWithDate(
+            $this->datasetType, 'Coverage Date', $this->coverageType,
+            dateValue: '1995',
+        );
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Coverage Period', '2016', '2018');
+
+        expect($this->searchService->getTemporalRange()['Coverage'])
+            ->toBe(['min' => 1995, 'max' => 2018]);
+    });
+
+    it('calculates the range of open and single coverage periods', function (
+        ?string $startDate,
+        ?string $endDate,
+        string $temporalMode,
+        int $min,
+        int $max,
+    ) {
+        createPublishedResourceWithCoveragePeriod(
+            $this->datasetType, 'Coverage Period', $startDate, $endDate, $temporalMode,
+        );
+
+        expect($this->searchService->getTemporalRange()['Coverage'])
+            ->toBe(['min' => $min, 'max' => $max]);
+    })->with([
+        'open end' => ['2010', null, 'interval', 2010, (int) date('Y')],
+        'open start' => [null, '2010', 'interval', 2010, 2010],
+        'instant' => ['2010-06-15', null, 'instant', 2010, 2010],
+    ]);
+
+    it('ignores coverage periods of unpublished resources', function () {
+        $resource = createPublishedResourceWithCoveragePeriod($this->datasetType, 'Draft', '2016', '2018');
+        $resource->landingPage()->update(['is_published' => false]);
+
+        expect($this->searchService->getTemporalRange())->toBeEmpty();
+    });
+
+    it('scopes coverage periods to the portal of the resource', function () {
+        $physicalObjectType = ResourceType::factory()->create([
+            'name' => 'Physical Object',
+            'slug' => 'physical-object',
+        ]);
+
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'DOI Resource', '1995', '1996');
+        createPublishedResourceWithCoveragePeriod($physicalObjectType, 'IGSN Sample', '2023', '2024');
+
+        expect($this->searchService->getTemporalRange(PortalScope::DOI)['Coverage'])
+            ->toBe(['min' => 1995, 'max' => 1996])
+            ->and($this->searchService->getTemporalRange(PortalScope::IGSN)['Coverage'])
+            ->toBe(['min' => 2023, 'max' => 2024]);
+    });
+
+    it('refreshes the range when a coverage period changes', function () {
+        $resource = createPublishedResourceWithCoveragePeriod($this->datasetType, 'Coverage Period', '2016', '2018');
+        expect($this->searchService->getTemporalRange(PortalScope::DOI)['Coverage']['max'])->toBe(2018);
+
+        $resource->geoLocations()->sole()->update(['end_date' => '2022']);
+
+        expect($this->searchService->getTemporalRange(PortalScope::DOI)['Coverage']['max'])->toBe(2022);
+    });
 });
 
 describe('Temporal Filter - Controller URL Parsing', function () {
+    it('finds a published resource by its coverage period', function (string $startDate, string $endDate) {
+        createPublishedResourceWithCoveragePeriod($this->datasetType, 'Coverage Period', $startDate, $endDate);
+        createPublishedTemporalResource($this->datasetType, 'No Period');
+
+        $yearFrom = (int) substr($startDate, 0, 4);
+        $yearTo = (int) substr($endDate, 0, 4);
+        $filter = ['date_type' => 'Coverage', 'year_from' => $yearFrom, 'year_to' => $yearTo];
+
+        $this->get('/doi-search?'.http_build_query($filter))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('temporalRange.Coverage', ['min' => $yearFrom, 'max' => $yearTo])
+                ->where('filters.temporal', ['dateType' => 'Coverage', 'yearFrom' => $yearFrom, 'yearTo' => $yearTo])
+                ->has('resources', 1)
+            );
+
+        $this->getJson('/doi-search/count?'.http_build_query($filter))
+            ->assertOk()
+            ->assertJsonPath('total', 1);
+
+        $this->getJson('/doi-search/map?'.http_build_query([
+            ...$filter,
+            'viewport' => ['north' => 60, 'south' => 40, 'east' => 20, 'west' => 0, 'width' => 800, 'height' => 600],
+            'zoom' => 5,
+        ]))->assertOk();
+    })->with([
+        'recent period' => ['2016-03-01', '2018-04-30'],
+        'historical period' => ['1000', '1899'],
+        'projection into the future' => ['2050', '2100'],
+    ]);
+
     it('parses valid temporal filter parameters from URL', function () {
         createPublishedResourceWithDate(
             $this->datasetType, 'Test Dataset', $this->createdType,
