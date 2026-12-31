@@ -901,4 +901,23 @@ describe('ControlledVocabulariesField - vocabularies without data', () => {
 
         expect(screen.getByText('No keywords available')).toBeInTheDocument();
     });
+
+    it('says that nothing matches the search when the vocabulary has data', async () => {
+        const user = userEvent.setup();
+        render(
+            <ControlledVocabulariesField
+                scienceKeywords={[{ id: 'science-1', text: 'Earth science', language: 'en', scheme: '', schemeURI: '', description: '', children: [] }]}
+                platforms={[]}
+                instruments={[]}
+                selectedKeywords={[]}
+                onChange={vi.fn()}
+                problems={{ platforms: 'needs-download' }}
+            />,
+        );
+
+        await user.type(screen.getByPlaceholderText(/search all vocabularies/i), 'no such keyword');
+
+        expect(await screen.findByText('No keywords match your search')).toBeInTheDocument();
+        expect(screen.queryByText(/^This vocabulary has not been downloaded yet\./)).not.toBeInTheDocument();
+    });
 });

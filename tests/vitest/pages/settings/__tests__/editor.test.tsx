@@ -1008,11 +1008,15 @@ describe('EditorSettings warning about active vocabularies without data', () => 
 
     it('names active vocabularies without data and their editors while all sections are collapsed', async () => {
         const inactive = { ...mslKeywords, type: 'gemet', displayName: 'GEMET Thesaurus', isActive: false, isElmoMslActive: false };
-        await renderSettings({ thesauri: [...defaultThesauri, mslKeywords, inactive] });
+        const onlyInElmo = { ...inactive, type: 'euroscivoc', displayName: 'EuroSciVoc', isElmoActive: true };
+        await renderSettings({ thesauri: [...defaultThesauri, mslKeywords, inactive, onlyInElmo] });
 
         expect(warning()).toHaveTextContent('Active vocabularies without data');
-        expect(within(warning()!).getAllByRole('listitem')).toHaveLength(1);
-        expect(within(warning()!).getByRole('listitem')).toHaveTextContent('EPOS MSL Keywords (ERNIE, ELMO-MSL)');
+        expect(
+            within(warning()!)
+                .getAllByRole('listitem')
+                .map((item) => item.textContent),
+        ).toEqual(['EPOS MSL Keywords (ERNIE, ELMO-MSL)', 'EuroSciVoc (ELMO)']);
     });
 
     it('shows no warning when every active vocabulary has data', async () => {

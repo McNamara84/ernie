@@ -960,6 +960,20 @@ describe('DataCiteForm', () => {
             await user.click(screen.getByRole('tab', { name: 'Platforms' }));
             expect(await screen.findByText('Research aircraft')).toBeVisible();
         });
+
+        it('reports no problem when a downloaded vocabulary has no entries', async () => {
+            const user = userEvent.setup({ pointerEventsCheck: 0 });
+            vi.mocked(fetch).mockImplementation(async (input) => {
+                const url = input.toString();
+                return url === '/vocabularies/gemet' ? createJsonResponse({}) : createDefaultFetchResponse(url);
+            });
+
+            await renderDataCiteForm();
+            await ensureControlledVocabulariesOpen(user);
+            await user.click(await screen.findByRole('tab', { name: 'GEMET' }));
+
+            expect(await screen.findByText('No keywords available')).toBeVisible();
+        });
     });
 
     it('loads vocabulary trees as background requests and shows available trees when one fails', async () => {
