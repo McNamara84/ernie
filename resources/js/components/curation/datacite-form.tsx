@@ -3743,7 +3743,7 @@ export default function DataCiteForm({
                                 onClick={handleSaveDraft}
                             >
                                 <Save className="mr-2 h-4 w-4" />
-                                {isSavingDraft ? 'Saving...' : 'Save Draft'}
+                                {isSavingDraft ? 'Saving...' : currentPublicStatus === 'review' ? 'Save Changes' : 'Save Draft'}
                             </Button>
                         </span>
                     </TooltipTrigger>

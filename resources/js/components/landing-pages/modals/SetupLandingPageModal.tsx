@@ -1565,6 +1565,7 @@ export default function SetupLandingPageModal({
                                         <ReviewStatusSwitch
                                             state={currentConfig.review_status}
                                             saving={isSavingReview}
+                                            offSetsDraft
                                             onChange={handleReviewStatusChange}
                                         />
                                     )}

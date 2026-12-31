@@ -1253,6 +1253,7 @@ Table landing_pages {
   tombstoned_by_user_id "bigint unsigned"
   tombstone_revision "int unsigned" [not null, default: 0]
   manual_review tinyint(1) [not null, default: 0]
+  manual_draft tinyint(1) [not null, default: 0]
 
   indexes {
     external_domain_id [name: 'landing_pages_external_domain_id_foreign']

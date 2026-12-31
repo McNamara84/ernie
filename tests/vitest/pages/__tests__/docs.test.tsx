@@ -1215,6 +1215,7 @@ describe('Docs page', () => {
 
         expect(screen.getByText('Send Review Links (Curator and above)')).toBeInTheDocument();
         expect(screen.getByText('Resource in review')).toBeInTheDocument();
+        expect(screen.getByText(/It then stays in Draft, also after/)).toHaveTextContent('until you turn the switch on again');
         expect(
             screen.getByText((_, element) => {
                 const text = element?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -1580,6 +1581,7 @@ describe('Docs page', () => {
         expect(saveDraft).toHaveTextContent('/editor?resourceId=...');
         expect(saveDraft).toHaveTextContent('bookmark or share it');
         expect(saveDraft).toHaveTextContent('Save Draft becomes available again after');
+        expect(saveDraft).toHaveTextContent('the button is called Save Changes and the resource stays in Review');
     });
 
     it.each(['beginner', 'curator', 'group_leader', 'admin'] as const)(

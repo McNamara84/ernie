@@ -941,6 +941,7 @@ erDiagram
         varchar external_path "2048, nullable"
         boolean is_published
         boolean manual_review "default false"
+        boolean manual_draft "default false"
         varchar preview_token UK
         timestamp published_at
         boolean is_tombstone "default false, indexed"

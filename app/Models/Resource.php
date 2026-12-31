@@ -819,11 +819,13 @@ class Resource extends Model
      * 1. An active tombstone is dead, regardless of completeness or workflow overrides.
      *    IGSNs require a current production publication check. Other DOIs with a
      *    published landing page are published or under data embargo.
-     * 2. Explicit legacy review overrides select review. A manual review on a
+     * 2. A draft chosen with the review switch stays draft until the switch is
+     *    turned on again.
+     * 3. Explicit legacy review overrides select review. A manual review on a
      *    complete draft preview can take precedence over an explicit draft.
-     * 3. A resource missing any mandatory field is draft.
-     * 4. A complete resource with a DOI and an unpublished landing page is review.
-     * 5. Every other complete resource is in curation.
+     * 4. A resource missing any mandatory field is draft.
+     * 5. A complete resource with a DOI and an unpublished landing page is review.
+     * 6. Every other complete resource is in curation.
      */
     public function publicStatus(): string
     {
@@ -845,6 +847,10 @@ class Resource extends Model
 
         if (! $isIgsn && $this->doi && $this->landingPage?->is_published) {
             return app(EmbargoService::class)->isEmbargoed($this) ? 'embargo' : 'published';
+        }
+
+        if ($this->landingPage?->manual_draft && $this->landingPage->hasDraftPreview()) {
+            return 'draft';
         }
 
         if ($this->workflow_status_override === ResourceWorkflowStatus::REVIEW || $this->force_review_status) {

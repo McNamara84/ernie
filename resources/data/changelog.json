@@ -180,6 +180,10 @@
             {
                 "title": "Date of the last change after removed duplicate keywords",
                 "description": "If an admin removed duplicate keywords from Resources on the server, the Resources list kept the old date under Updated and the old order. It now shows the new date and sorts by it."
+            },
+            {
+                "title": "Review status stays until you change it",
+                "description": "Save Draft in the Data Editor always set a Resource in Review back to Draft. It now stays in Review when you save changes, and the button is called Save Changes. To set it to Draft, turn off Resource in review in landing page setup. This now also works for a Resource with a DOI, and Validate keeps the Draft."
             }
         ]
     },

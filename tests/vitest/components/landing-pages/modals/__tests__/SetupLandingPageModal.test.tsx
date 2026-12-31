@@ -1509,6 +1509,32 @@ describe('SetupLandingPageModal', () => {
             expect(toggle).toHaveAccessibleDescription(status.disabled_reason);
         });
 
+        it('sets a review without a manual choice to draft', async () => {
+            const user = userEvent.setup();
+            const onReviewStatusChanged = vi.fn();
+            mockModalGetRequests({ landingPage: { ...draft, review_status: { ...inReview, manual: false } } });
+            await render(
+                <SetupLandingPageModal
+                    context="resource-list"
+                    resource={mockResource}
+                    isOpen
+                    onClose={mockOnClose}
+                    onReviewStatusChanged={onReviewStatusChanged}
+                />,
+            );
+            const toggle = await screen.findByRole('switch', { name: 'Resource in review' });
+            expect(toggle).toBeChecked();
+            expect(toggle).toBeEnabled();
+            expect(toggle).toHaveAccessibleDescription(/turn this off to set the resource to draft/i);
+
+            mockApi.put.mockResolvedValueOnce({ review_status: { ...available, public_status: 'draft' } });
+            await user.click(toggle);
+            expect(mockApi.put).toHaveBeenCalledExactlyOnceWith('/resources/123/landing-page/review-status', { landing_page_id: 1, enabled: false });
+            expect(toggle).not.toBeChecked();
+            expect(toggle).toHaveAccessibleDescription('Saves immediately without sending email.');
+            expect(onReviewStatusChanged).toHaveBeenCalledExactlyOnceWith('draft');
+        });
+
         it('permits removing a suspended manual choice', async () => {
             mockModalGetRequests({ landingPage: { ...draft, review_status: { ...inReview, public_status: 'draft' } } });
             await render(<SetupLandingPageModal context="resource-list" resource={mockResource} isOpen onClose={mockOnClose} />);
