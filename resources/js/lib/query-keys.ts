@@ -16,6 +16,8 @@ export const queryKeys = {
     },
     doi: {
         validate: (doi: string, excludeResourceId?: number) => [doiValidate.url(), doi, excludeResourceId ?? null] as const,
+        // Below `validate`, so that invalidating a DOI covers both checks.
+        checkBeforeSave: (doi: string, excludeResourceId?: number) => [...queryKeys.doi.validate(doi, excludeResourceId), 'before-save'] as const,
     },
     pid4inst: {
         instruments: () => ['pid4inst', 'instruments'] as const,

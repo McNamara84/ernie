@@ -38,6 +38,10 @@
                 "description": "If an XML file is not well-formed, for example because a closing tag is missing, the Import Hub now names the line and the problem. The message no longer contains a path on the server."
             },
             {
+                "title": "Registered DOIs in the Data Editor",
+                "description": "The Data Editor said that a DOI was available although it was already registered, because it only checked ERNIE. It now also asks doi.org and shows a warning if the DOI is registered or if doi.org cannot be reached. You can still save the Resource."
+            },
+            {
                 "title": "Impossible values in the Data Editor",
                 "description": "Validate now rejects a publication year before 1900 or after next year, a minimum latitude greater than the maximum latitude, and Related Work of type DOI that is not a DOI. With Embargoed access, the year can be as late as the year of the Available date. ERNIE jumps to the first affected field, and a click on any other error leads to its field."
             },
