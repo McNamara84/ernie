@@ -201,14 +201,16 @@ final class IgsnListingHierarchyQueryService
 
     /**
      * Order each family and sibling branch by its first match on this page.
+     * Sibling positions, if given, replace that order below a parent.
      * A path stops at the first unavailable record.
      *
      * @param  list<int>  $matches
      * @param  array<int, array{parent_id: ?int, parent_unavailable: bool}>  $paths
      * @param  array<int, Resource>  $visible
+     * @param  array<int, int>  $siblingPositions  Resource ID => position.
      * @return array<int, array{parent_id: ?int, child_count: int, parent_unavailable: bool, context: bool}>
      */
-    public function orderedMatches(array $matches, array $paths, array $visible): array
+    public function orderedMatches(array $matches, array $paths, array $visible, array $siblingPositions = []): array
     {
         $matchSet = array_fill_keys($matches, true);
         $parents = [];
@@ -234,6 +236,9 @@ final class IgsnListingHierarchyQueryService
         while ($stack !== []) {
             $id = array_pop($stack);
             $direct = $children[$id] ?? [];
+            if ($siblingPositions !== []) {
+                usort($direct, static fn (int $left, int $right): int => ($siblingPositions[$left] ?? PHP_INT_MAX) <=> ($siblingPositions[$right] ?? PHP_INT_MAX));
+            }
             $rows[$id] = [
                 'parent_id' => $parents[$id],
                 'child_count' => count($direct),

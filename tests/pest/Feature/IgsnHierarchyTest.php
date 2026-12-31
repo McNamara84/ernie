@@ -158,6 +158,54 @@ it('limits large branches to one page and keeps tied sibling order stable', func
     expect(array_column($family['root']['children'], 'resource_id'))->toEqualCanonicalizing($children);
 });
 
+it('lists children by depth or name across pages and in the same order as Sample Family', function (string $sort): void {
+    $root = hierarchySample($this->type, '10.60510/BOREHOLE');
+    $expected = [];
+    foreach (range(IgsnListingHierarchyQueryService::CHILDREN_PER_PAGE, 1) as $depth) {
+        $core = hierarchySample($this->type, "10.60510/CORE-{$depth}", $root);
+        $core->igsnMetadata->update(['depth_min' => $depth, 'depth_max' => $depth + 1]);
+        array_unshift($expected, $core->id);
+    }
+    // The names contradict the order of the IGSNs and of the import.
+    $tenth = hierarchySample($this->type, '10.60510/A', $root);
+    $tenth->alternateIdentifiers()->create(['type' => 'Local accession number', 'value' => 'Cutting 10', 'position' => 0]);
+    $second = hierarchySample($this->type, '10.60510/B', $root);
+    $second->alternateIdentifiers()->create(['type' => 'Local accession number', 'value' => 'Cutting 2', 'position' => 0]);
+    array_push($expected, $second->id, $tenth->id);
+
+    $url = "/igsns/{$root->id}/children?{$sort}";
+    $first = $this->actingAs($this->user)->getJson($url)->assertOk()->assertJsonPath('has_more', true);
+    $next = $this->getJson($url.'&page=2')->assertOk()->assertJsonPath('has_more', false);
+    $listed = [...array_column($first->json('igsns'), 'id'), ...array_column($next->json('igsns'), 'id')];
+    expect($listed)->toBe($expected)
+        ->and($first->json('igsns.0.hierarchy.parent_id'))->toBe($root->id)
+        ->and(array_column(app(IgsnSampleFamilyService::class)->forResource($root)['root']['children'], 'resource_id'))->toBe($listed);
+    $this->getJson($url.'&page=3')->assertOk()->assertJsonCount(0, 'igsns')->assertJsonPath('has_more', false);
+})->with(['without a chosen column' => 'sort=updated_at&direction=desc', 'without sort parameters' => '']);
+
+it('orders matching siblings by depth until a column is chosen', function (): void {
+    $olderRoot = hierarchySample($this->type, '10.60510/OLDER');
+    $newerRoot = hierarchySample($this->type, '10.60510/NEWER');
+    $samples = [];
+    foreach ([['deep', $olderRoot, 30], ['shallow', $olderRoot, 2], ['middle', $olderRoot, 10], ['other', $newerRoot, 50]] as $minutes => [$name, $root, $depth]) {
+        $sample = hierarchySample($this->type, "10.60510/MATCH-{$name}", $root);
+        $sample->igsnMetadata->update(['depth_min' => $depth]);
+        Resource::query()->whereKey($sample->id)->toBase()->update(['updated_at' => now()->addMinutes($minutes)]);
+        $samples[$name] = $sample->id;
+    }
+    $url = '/igsns?view=hierarchy&search=MATCH-';
+
+    // Families stay in the order of their first match.
+    $this->actingAs($this->user)->get($url.'&sort=updated_at&direction=desc')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('igsns', fn ($rows): bool => collect($rows)->pluck('id')->all() === [
+            $newerRoot->id, $samples['other'], $olderRoot->id, $samples['shallow'], $samples['middle'], $samples['deep'],
+        ]));
+    $this->get($url.'&sort=id&direction=asc')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('igsns', fn ($rows): bool => collect($rows)->pluck('id')->all() === [
+            $olderRoot->id, $samples['deep'], $samples['shallow'], $samples['middle'], $newerRoot->id, $samples['other'],
+        ]));
+});
+
 it('keeps ancestors across community and prefix filters as context and orders families by the first match', function (): void {
     $target = Community::factory()->create();
     $other = Community::factory()->create();

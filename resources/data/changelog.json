@@ -144,6 +144,10 @@
             {
                 "title": "ISO export without a DOI",
                 "description": "The ISO 19115 export of a Resource without a DOI returned technical schema errors. It now says that the export needs a DOI."
+            },
+            {
+                "title": "Order of samples with the same parent",
+                "description": "Samples with the same parent were not sorted by depth. Sample Family on landing pages and the hierarchy in the IGSNs List now list them by depth, or by name if they have no depth, with Core 2 before Core 10. If you sort the IGSNs List by a column, the hierarchy still follows that column."
             }
         ]
     },
