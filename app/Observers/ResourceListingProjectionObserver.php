@@ -10,6 +10,7 @@ use App\Models\ResourceContributor;
 use App\Models\ResourceContributorTypePivot;
 use App\Services\Resources\ResourceListingProjectionRefreshService;
 use Illuminate\Database\Eloquent\Model;
+use Throwable;
 
 final class ResourceListingProjectionObserver
 {
@@ -24,7 +25,7 @@ final class ResourceListingProjectionObserver
         $resourceId = $this->resourceId($model);
 
         if (is_numeric($resourceId)) {
-            $this->scheduler->schedule((int) $resourceId);
+            $this->schedule((int) $resourceId);
         }
     }
 
@@ -42,7 +43,20 @@ final class ResourceListingProjectionObserver
             return;
         }
 
-        $this->scheduler->schedule((int) $resourceId);
+        $this->schedule((int) $resourceId);
+    }
+
+    /**
+     * Without a transaction the change is already stored when the refresh runs.
+     * Report a failed refresh, so that it cannot interrupt the rest of the save.
+     */
+    private function schedule(int $resourceId): void
+    {
+        try {
+            $this->scheduler->schedule($resourceId);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     private function resourceId(Model $model): mixed
